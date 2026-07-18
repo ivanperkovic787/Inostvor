@@ -103,9 +103,9 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
 
         if (isClosed)
         {
-            var context = BuildLeadContext(contour, path, technology);
+            var context = BuildLeadContext(contour, ring, path, technology);
 
-            var leadIn = _leads.BuildLeadIn(technology.LeadInStyle, context with { Length = technology.LeadInLength });
+            var leadIn = _leads.BuildLeadIn(technology.LeadInStyle, context with { Length = technology.LeadInLength }, ring);
             moves.AddRange(leadIn);
             if (leadIn.Count > 0)
             {
@@ -115,7 +115,7 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
             moves.AddRange(cutMoves);
             moves = _overcut.Apply(moves, technology.OvercutLength, technology.FeedRate).ToList();
 
-            var leadOut = _leads.BuildLeadOut(technology.LeadOutStyle, context with { Length = technology.LeadOutLength });
+            var leadOut = _leads.BuildLeadOut(technology.LeadOutStyle, context with { Length = technology.LeadOutLength }, ring);
             moves.AddRange(leadOut);
         }
         else
@@ -126,14 +126,18 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         return new CutSequence(contour.Id, piercePoint, moves);
     }
 
-    private static LeadContext BuildLeadContext(Contour contour, IReadOnlyList<ISegment> path, TechnologySettings technology)
+    private static LeadContext BuildLeadContext(
+        Contour contour, IReadOnlyList<Point2> ring, IReadOnlyList<ISegment> path, TechnologySettings technology)
     {
         var attach = path[0].StartPoint;
         var tangent = Tangent(path[0]);
 
-        // Materijal koji OSTAJE: Outer CCW → lijevo od tangente je dio (unutra);
-        // Hole CW → lijevo od tangente je dio (izvan rupe). U oba slučaja: lijevo.
-        var inwardNormal = tangent.Perpendicular();
+        // Strana materijala iz STVARNE orijentacije offset prstena (shoelace), ne
+        // iz pretpostavljene konvencije (Outer=CCW/Hole=CW): interior prstena je
+        // lijevo od tangente za CCW obilazak, desno za CW. Materijal koji OSTAJE:
+        // rupa → izvan njezina prstena; vanjska kontura → unutar prstena.
+        var interiorNormal = MathUtil.IsCcw(ring) ? tangent.Perpendicular() : -tangent.Perpendicular();
+        var inwardNormal = contour.Kind == ContourKind.Hole ? -interiorNormal : interiorNormal;
 
         return new LeadContext(attach, tangent, inwardNormal, contour, technology.LeadInLength, technology.FeedRate);
     }

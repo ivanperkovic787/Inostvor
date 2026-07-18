@@ -2,6 +2,7 @@ using Inostvor.Cam.Fitting;
 using Inostvor.Cam.Generation;
 using Inostvor.Cam.Leads;
 using Inostvor.Cam.Offset;
+using Inostvor.Cam.Review;
 using Inostvor.Core.Abstractions;
 using Inostvor.Sdk.Cam;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICutOrderStrategy, NearestNeighborCutOrderStrategy>();
         services.AddSingleton<ICutOrderStrategyProvider, CutOrderStrategyProvider>();
         services.AddSingleton<IToolpathGenerator, ToolpathGenerator>();
+
+        // Manufacturing Review (ADR-007): dijagnostika topoloških promjena kerfa.
+        services.AddSingleton<IManufacturingReviewer, KerfTopologyReviewer>();
 
         return services;
     }

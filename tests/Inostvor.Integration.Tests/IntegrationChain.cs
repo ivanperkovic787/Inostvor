@@ -2,8 +2,10 @@ using Inostvor.Cam.Fitting;
 using Inostvor.Cam.Generation;
 using Inostvor.Cam.Leads;
 using Inostvor.Cam.Offset;
+using Inostvor.Cam.Review;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Import;
+using Inostvor.Core.Model.Review;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
 using Inostvor.Geometry.Contours;
@@ -20,6 +22,7 @@ internal sealed record ChainResult(
     ImportResult Import,
     IReadOnlyList<Contour> Contours,
     ValidationReport Report,
+    IReadOnlyList<ManufacturingFinding> Review,
     ToolpathProgram Program,
     string GCode);
 
@@ -81,6 +84,9 @@ internal static class IntegrationChain
         ]);
         var report = validator.Validate(new ValidationContext(contours, built.Joins, ContourBuildSettings.Default));
 
+        // Manufacturing Review (ADR-007) — isti kerf servis kao generator.
+        var review = new KerfTopologyReviewer(new KerfOffsetService()).Review(contours, technology);
+
         var generator = new ToolpathGenerator(
             new KerfOffsetService(),
             new ArcFitter(),
@@ -93,6 +99,6 @@ internal static class IntegrationChain
         var gcode = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Uc300EthPlasma)
             .Generate(program).GCode;
 
-        return new ChainResult(import, contours, report, program, gcode);
+        return new ChainResult(import, contours, report, review, program, gcode);
     }
 }
