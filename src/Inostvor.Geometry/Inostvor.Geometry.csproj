@@ -15,6 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Geometry.Tests" />
     <InternalsVisibleTo Include="Inostvor.Cam.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
     <InternalsVisibleTo Include="Inostvor.Rendering.Tests" />
     <InternalsVisibleTo Include="Inostvor.ViewModels.Tests" />
     <InternalsVisibleTo Include="Inostvor.Benchmarks" />

@@ -17,6 +17,7 @@
   <!-- Implementacije su internal (registrira ih AddInostvorImport). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Import.NetDxf.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
     <InternalsVisibleTo Include="Inostvor.Benchmarks" />
   </ItemGroup>
 </Project>

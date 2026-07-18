@@ -48,6 +48,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Post.Tests", "test
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.ViewModels.Tests", "tests\Inostvor.ViewModels.Tests\Inostvor.ViewModels.Tests.csproj", "{0D2EE088-A828-4D8F-8149-88335238F828}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Integration.Tests", "tests\Inostvor.Integration.Tests\Inostvor.Integration.Tests.csproj", "{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Benchmarks", "benchmarks\Inostvor.Benchmarks\Inostvor.Benchmarks.csproj", "{96B75301-445C-43F2-B51D-6B8EA3293621}"
 EndProject
 Global
@@ -140,6 +142,10 @@ Global
 		{96B75301-445C-43F2-B51D-6B8EA3293621}.Debug|x64.Build.0 = Debug|Any CPU
 		{96B75301-445C-43F2-B51D-6B8EA3293621}.Release|x64.ActiveCfg = Release|Any CPU
 		{96B75301-445C-43F2-B51D-6B8EA3293621}.Release|x64.Build.0 = Release|Any CPU
+		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Debug|x64.Build.0 = Debug|Any CPU
+		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Release|x64.ActiveCfg = Release|Any CPU
+		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -165,6 +171,7 @@ Global
 		{49AF8896-A121-4FB2-9A2A-4A0FF524A6C8} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 		{2144ED8B-60FB-4FB7-AEF5-1B96101A5F1A} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 		{0D2EE088-A828-4D8F-8149-88335238F828} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
+		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 		{96B75301-445C-43F2-B51D-6B8EA3293621} = {E0FFD4A4-286E-4574-9438-438635DE07CA}
 	EndGlobalSection
 EndGlobal

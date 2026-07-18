@@ -13,6 +13,7 @@
        GoldenBless: alat tools/bless-golden.ps1 instancira pluginove direktno. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Post.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
     <InternalsVisibleTo Include="Inostvor.Benchmarks" />
     <InternalsVisibleTo Include="GoldenBless" />
   </ItemGroup>

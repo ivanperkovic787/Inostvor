@@ -15,6 +15,7 @@
   <!-- Implementacije su internal (registrira ih AddInostvorCam); testovi i benchmarkovi ih vide. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Cam.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
     <InternalsVisibleTo Include="Inostvor.Benchmarks" />
   </ItemGroup>
 </Project>
