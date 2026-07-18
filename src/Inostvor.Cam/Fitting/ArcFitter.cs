@@ -16,7 +16,7 @@ namespace Inostvor.Cam.Fitting;
 /// Na svakoj poziciji računaju se maksimalni linijski i maksimalni lučni niz;
 /// bira se dulji (tie → linija, jer je jednostavnija). Deterministički.
 /// </summary>
-public sealed class ArcFitter : IArcFitter
+internal sealed class ArcFitter : IArcFitter
 {
     /// <summary>Polumjer iznad ovoga tretira se kao pravac (numerička stabilnost G2/G3 centra).</summary>
     private const double MaxArcRadius = 1e5;

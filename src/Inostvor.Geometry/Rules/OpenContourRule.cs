@@ -8,7 +8,7 @@ namespace Inostvor.Geometry.Rules;
 /// Prijavljuje otvorene konture — s razmakom krajeva i uputom, tako da korisnik
 /// jasno vidi ŠTO je ostalo otvoreno i ZAŠTO (razmak veći od tolerancije spajanja).
 /// </summary>
-public sealed class OpenContourRule : IValidationRule
+internal sealed class OpenContourRule : IValidationRule
 {
     public string Code => "OPEN_CONTOUR";
 

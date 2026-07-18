@@ -17,7 +17,7 @@ namespace Inostvor.Data.Project;
 /// Nepoznate sekcije u Extensions čuvaju se netaknute (forward compatibility).
 /// Učitavanje starijih verzija ide kroz lanac IProjectMigration koraka.
 /// </summary>
-public sealed class ProjectStore : IProjectStore
+internal sealed class ProjectStore : IProjectStore
 {
     private readonly IReadOnlyList<IProjectMigration> _migrations;
 

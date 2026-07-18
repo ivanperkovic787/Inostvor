@@ -9,7 +9,7 @@ namespace Inostvor.Cam.Leads;
 /// rupe: bez zareza na ulazu, glatka promjena smjera. Polumjer = Length,
 /// centar na strani otpada (suprotno od InwardNormal).
 /// </summary>
-public sealed class ArcLeadStrategy : ILeadStrategy
+internal sealed class ArcLeadStrategy : ILeadStrategy
 {
     public LeadStyle Style => LeadStyle.Arc;
 

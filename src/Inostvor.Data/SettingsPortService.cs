@@ -8,13 +8,13 @@ using Inostvor.Data.Project;
 namespace Inostvor.Data;
 
 /// <summary>Bundle za prijenos među računalima: profili + tehnologije u jednoj JSON datoteci.</summary>
-public sealed record SettingsBundle(
+internal sealed record SettingsBundle(
     int BundleVersion,
     IReadOnlyList<MachineProfile> MachineProfiles,
     IReadOnlyList<TechnologyEntry> Technologies);
 
 /// <summary>Izvoz/uvoz postavki; uvoz zamjenjuje zapise istog identiteta (ime/Id).</summary>
-public sealed class SettingsPortService : ISettingsPortService
+internal sealed class SettingsPortService : ISettingsPortService
 {
     private readonly IMachineProfileRepository _machines;
     private readonly ITechnologyRepository _technologies;

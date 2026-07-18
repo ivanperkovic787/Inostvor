@@ -43,7 +43,7 @@ namespace Inostvor.Import.NetDxf;
 /// Sva geometrija izlazi u milimetrima, world koordinatama, s razriješenim
 /// INSERT transformacijama i nasljeđivanjem layera.
 /// </summary>
-public sealed class NetDxfImporter : IDxfImporter
+internal sealed class NetDxfImporter : IDxfImporter
 {
     private readonly ImportSettings _settings;
 

@@ -17,7 +17,7 @@ namespace Inostvor.Cam.Generation;
 /// servisi kroz sučelja (IKerfOffsetService, IArcFitter, ILeadStrategy,
 /// IOvercutService, ICutOrderStrategy).
 /// </summary>
-public sealed class ToolpathGenerator : IToolpathGenerator
+internal sealed class ToolpathGenerator : IToolpathGenerator
 {
     private readonly IKerfOffsetService _kerf;
     private readonly IArcFitter _arcFitter;

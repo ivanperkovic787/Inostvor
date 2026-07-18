@@ -6,7 +6,7 @@ namespace Inostvor.Cam.Generation;
 /// Rezolucija strategije po Id-u iz DI registracija. Nepoznat Id → "bottom-to-top"
 /// (konzervativni default), nikad iznimka — posao se uvijek može izrezati.
 /// </summary>
-public sealed class CutOrderStrategyProvider : ICutOrderStrategyProvider
+internal sealed class CutOrderStrategyProvider : ICutOrderStrategyProvider
 {
     private readonly Dictionary<string, ICutOrderStrategy> _strategies;
     private readonly ICutOrderStrategy _fallback;

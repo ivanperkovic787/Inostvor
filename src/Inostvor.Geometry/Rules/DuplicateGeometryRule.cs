@@ -12,7 +12,7 @@ namespace Inostvor.Geometry.Rules;
 /// Kvantizacija na granici ćelije može propustiti NE-egzaktni duplikat — prihvatljivo,
 /// CAD duplikati su u praksi egzaktne kopije (dokumentirana aproksimacija).
 /// </summary>
-public sealed class DuplicateGeometryRule : IValidationRule
+internal sealed class DuplicateGeometryRule : IValidationRule
 {
     private const double Quantum = Tolerance.Geometric * 10.0;
 

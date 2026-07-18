@@ -9,7 +9,7 @@ namespace Inostvor.Cam.Leads;
 /// strategije) dodaju se REGISTRACIJOM, bez izmjene ovog servisa ili jezgre.
 /// Nepoznat/neregistriran stil → bez leada (konzervativno, nikad pogrešan lead).
 /// </summary>
-public sealed class LeadGeneratorService
+internal sealed class LeadGeneratorService
 {
     private readonly Dictionary<LeadStyle, ILeadStrategy> _strategies;
 

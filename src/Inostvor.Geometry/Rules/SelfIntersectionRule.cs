@@ -8,7 +8,7 @@ namespace Inostvor.Geometry.Rules;
 /// Samopresijecanje konture je greška: kerf offset (M5) nad samopresijecajućom
 /// konturom daje nepredvidivu geometriju reza.
 /// </summary>
-public sealed class SelfIntersectionRule : IValidationRule
+internal sealed class SelfIntersectionRule : IValidationRule
 {
     public string Code => "SELF_INTERSECTION";
 

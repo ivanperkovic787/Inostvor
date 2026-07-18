@@ -12,7 +12,7 @@ namespace Inostvor.Cam.Generation;
 /// ContourId. Nije globalni optimum (TSP) — "minimal-rapids" strategija je
 /// posebna buduća implementacija kroz isti kontrakt.
 /// </summary>
-public sealed class NearestNeighborCutOrderStrategy : ICutOrderStrategy
+internal sealed class NearestNeighborCutOrderStrategy : ICutOrderStrategy
 {
     public string Id => "nearest-neighbor";
 

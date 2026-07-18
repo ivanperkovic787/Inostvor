@@ -14,7 +14,7 @@ namespace Inostvor.Geometry.Contours;
 /// aproksimaciju lukova (tolerancija 0.01 mm) — dovoljno za odnos ugnježđivanja,
 /// dokumentirana aproksimacija. Izlazni redoslijed = ulazni (po Id), deterministički.
 /// </summary>
-public sealed class ContourClassifier : IContourClassifier
+internal sealed class ContourClassifier : IContourClassifier
 {
     private const double ContainmentTessellationTolerance = 0.01;
 

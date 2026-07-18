@@ -12,5 +12,11 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="netDxf" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+  <!-- Implementacije su internal (registrira ih AddInostvorImport). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.Import.NetDxf.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Benchmarks" />
   </ItemGroup>
 </Project>

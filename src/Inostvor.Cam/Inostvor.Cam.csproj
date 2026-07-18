@@ -10,5 +10,11 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Clipper2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+  <!-- Implementacije su internal (registrira ih AddInostvorCam); testovi i benchmarkovi ih vide. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.Cam.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Benchmarks" />
   </ItemGroup>
 </Project>

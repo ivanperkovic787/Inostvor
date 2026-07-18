@@ -9,7 +9,7 @@ namespace Inostvor.Post.Emission;
 /// invariant formatiranje brojeva (deterministički — golden testovi ovise o tome).
 /// Redci se odvajaju sa "\n" (fiksno, neovisno o OS-u).
 /// </summary>
-public sealed class GCodeBuilder
+internal sealed class GCodeBuilder
 {
     private readonly StringBuilder _text = new();
     private readonly GCodeDialect _dialect;

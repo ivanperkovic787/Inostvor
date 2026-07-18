@@ -10,6 +10,9 @@ using Inostvor.App.Controls;
 
 namespace Inostvor.App;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WinUI Window se ne odlaže kroz IDisposable (nema ga tko pozvati) — životni ciklus završava Closed eventom, gdje se _renderer deterministički Dispose-a.")]
 public sealed partial class MainWindow : Window
 {
     private readonly SceneRenderer _renderer = new();
@@ -142,6 +145,9 @@ public sealed partial class MainWindow : Window
     /// (klasični Binding radi), pa je ovo najčišći put bez IValueConvertera.
     /// NIJE static: x:Bind generira INSTANCNI poziv (this.BoolToVisibility(...)).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno (this.BoolToVisibility), static bi dao CS0176.")]
     public Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
 

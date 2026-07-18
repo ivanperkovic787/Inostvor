@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
 using Inostvor.ViewModels.Messages;
 using Serilog.Core;
@@ -26,6 +27,6 @@ public sealed class ConsolePanelSink : ILogEventSink
         _messenger.Send(new LogMessage(
             logEvent.Timestamp,
             logEvent.Level.ToString().ToUpperInvariant(),
-            logEvent.RenderMessage()));
+            logEvent.RenderMessage(CultureInfo.InvariantCulture)));
     }
 }

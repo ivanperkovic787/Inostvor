@@ -8,7 +8,7 @@ using Inostvor.Data.Project;
 namespace Inostvor.Data.Sqlite;
 
 /// <summary>Profili strojeva kao JSON redci (shema se ne mijenja s poljima profila).</summary>
-public sealed class MachineProfileRepository : IMachineProfileRepository
+internal sealed class MachineProfileRepository : IMachineProfileRepository
 {
     private readonly SqliteDatabase _db;
 
@@ -44,7 +44,7 @@ public sealed class MachineProfileRepository : IMachineProfileRepository
 }
 
 /// <summary>Biblioteka tehnologija.</summary>
-public sealed class TechnologyRepository : ITechnologyRepository
+internal sealed class TechnologyRepository : ITechnologyRepository
 {
     private readonly SqliteDatabase _db;
 
@@ -79,7 +79,7 @@ public sealed class TechnologyRepository : ITechnologyRepository
 }
 
 /// <summary>Key-value postavke.</summary>
-public sealed class SettingsRepository : ISettingsRepository
+internal sealed class SettingsRepository : ISettingsRepository
 {
     private readonly SqliteDatabase _db;
 

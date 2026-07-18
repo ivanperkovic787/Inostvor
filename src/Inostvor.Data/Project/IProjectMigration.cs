@@ -8,7 +8,7 @@ namespace Inostvor.Data.Project;
 /// stari format ne mora imati živuće C# tipove da bi se otvorio. Kompatibilnost
 /// se NIKAD ne razbija: lanac migracija samo raste.
 /// </summary>
-public interface IProjectMigration
+internal interface IProjectMigration
 {
     int FromVersion { get; }
 

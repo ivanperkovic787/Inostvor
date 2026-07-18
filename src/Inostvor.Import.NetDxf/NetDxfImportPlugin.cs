@@ -7,7 +7,7 @@ using Inostvor.Sdk.Import;
 namespace Inostvor.Import.NetDxf;
 
 /// <summary>Registracija netDxf importera kroz plugin kontrakt (isti put kao budući vanjski plugini).</summary>
-public sealed class NetDxfImportPlugin : IImportPlugin
+internal sealed class NetDxfImportPlugin : IImportPlugin
 {
     private ILogger? _logger;
 

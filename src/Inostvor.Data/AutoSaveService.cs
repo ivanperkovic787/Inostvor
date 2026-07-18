@@ -10,7 +10,7 @@ namespace Inostvor.Data;
 /// Autosave je OBIČAN .ino projekt (isti ProjectStore) — oporavljena datoteka je
 /// potpuno valjan projekt, ne poseban format.
 /// </summary>
-public sealed class AutoSaveService : IAutoSaveService
+internal sealed class AutoSaveService : IAutoSaveService
 {
     private readonly string _sessionLockPath;
 

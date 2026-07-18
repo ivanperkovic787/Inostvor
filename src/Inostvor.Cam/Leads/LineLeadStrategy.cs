@@ -8,7 +8,7 @@ namespace Inostvor.Cam.Leads;
 /// Ravni lead pod 45° prema strani OTPADA (suprotno od InwardNormal) — pierce
 /// dalje od dobre površine, ulaz/izlaz ne oštećuju dio.
 /// </summary>
-public sealed class LineLeadStrategy : ILeadStrategy
+internal sealed class LineLeadStrategy : ILeadStrategy
 {
     public LeadStyle Style => LeadStyle.Line;
 

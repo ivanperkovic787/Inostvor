@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -6,26 +7,15 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Inostvor.App.Logging;
 using Inostvor.App.Services;
+using Inostvor.Cam;
 using Inostvor.Core.Abstractions;
-using Inostvor.Cam.Fitting;
-using Inostvor.Cam.Generation;
-using Inostvor.Cam.Leads;
-using Inostvor.Cam.Offset;
 using Inostvor.Core.Services;
-using Inostvor.Geometry.Contours;
-using Inostvor.Geometry.Rules;
-using Inostvor.Geometry.Validation;
-using Inostvor.Import.NetDxf;
 using Inostvor.Data;
-using Inostvor.Data.Project;
-using Inostvor.Data.Sqlite;
+using Inostvor.Geometry;
+using Inostvor.Import.NetDxf;
 using Inostvor.Post;
-using Inostvor.Post.Plugins;
 using Inostvor.Sdk;
 using Inostvor.Sdk.Import;
-using Inostvor.Sdk.Cam;
-using Inostvor.Sdk.Post;
-using Inostvor.Sdk.Validation;
 using Inostvor.ViewModels;
 using Serilog;
 
@@ -58,7 +48,8 @@ public partial class App : Application
             .WriteTo.File(
                 Path.Combine(logDirectory, "inostvor-.log"),
                 rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 14)
+                retainedFileCountLimit: 14,
+                formatProvider: CultureInfo.InvariantCulture)
             .WriteTo.Sink(new ConsolePanelSink(messenger))
             .CreateLogger();
 
@@ -70,61 +61,28 @@ public partial class App : Application
             new DispatcherService(DispatcherQueue.GetForCurrentThread()));
         builder.Services.AddSingleton<IMessenger>(messenger);
         builder.Services.AddSingleton<IUndoService, UndoRedoService>();
-
-        // Import (M2): ugrađeni netDxf importer registrira se kroz plugin kontrakt —
-        // isti put kojim će ići vanjski plugini (Baseline v1.1, §4.5).
-        builder.Services.AddSingleton<IPluginHost, PluginHost>();
-        builder.Services.AddSingleton<IImportPlugin, NetDxfImportPlugin>();
-        builder.Services.AddSingleton<IDxfImporter>(sp => sp.GetRequiredService<IImportPlugin>().CreateImporter());
-        builder.Services.AddSingleton<IFilePickerService>(
-            new FilePickerService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
-
-        // Geometrija (M3): detekcija kontura, klasifikacija, validacija.
-        // Ugrađena pravila registriraju se kroz isti IValidationRule kontrakt kao buduća plugin pravila.
-        builder.Services.AddSingleton<IContourBuilder, ContourBuilder>();
-        builder.Services.AddSingleton<IContourClassifier, ContourClassifier>();
-        builder.Services.AddSingleton<IValidationRule, OpenContourRule>();
-        builder.Services.AddSingleton<IValidationRule, JoinedGapsRule>();
-        builder.Services.AddSingleton<IValidationRule, SelfIntersectionRule>();
-        builder.Services.AddSingleton<IValidationRule, DuplicateGeometryRule>();
-        builder.Services.AddSingleton<IValidationRule>(_ => new ZeroLengthSegmentRule());
-        builder.Services.AddSingleton<IToolpathValidator, ToolpathValidator>();
         builder.Services.AddSingleton<IGeometryPipeline, GeometryPipeline>();
+        builder.Services.AddSingleton<IPluginHost, PluginHost>();
 
-        // CAM (M5): modularne operacije kroz sučelja — svaka zamjenjiva bez izmjene jezgre.
-        builder.Services.AddSingleton<IKerfOffsetService, KerfOffsetService>();
-        builder.Services.AddSingleton<IArcFitter, ArcFitter>();
-        builder.Services.AddSingleton<ILeadStrategy, LineLeadStrategy>();
-        builder.Services.AddSingleton<ILeadStrategy, ArcLeadStrategy>();
-        builder.Services.AddSingleton<LeadGeneratorService>();
-        builder.Services.AddSingleton<IOvercutService, OvercutService>();
-        builder.Services.AddSingleton<ICutOrderStrategy, DefaultCutOrderStrategy>();
-        builder.Services.AddSingleton<ICutOrderStrategy, NearestNeighborCutOrderStrategy>();
-        builder.Services.AddSingleton<ICutOrderStrategyProvider, CutOrderStrategyProvider>();
-        builder.Services.AddSingleton<IToolpathGenerator, ToolpathGenerator>();
+        // Moduli registriraju vlastite (internal) implementacije kroz jedinu javnu
+        // ulaznu točku — kompozicijski korijen ne vidi nijedan konkretni tip modula.
+        builder.Services.AddInostvorImport();     // M2: DXF import kroz plugin kontrakt
+        builder.Services.AddInostvorGeometry();   // M3: konture, klasifikacija, validacija
+        builder.Services.AddInostvorCam();        // M5/M6: kerf, arc fit, leadovi, redoslijed
+        builder.Services.AddInostvorPost();       // M7 (ADR-004): postprocesori kao pluginovi
 
-        // Postprocesori (M7, ADR-004): SVI kao ravnopravni pluginovi kroz IPostProcessorPlugin.
-        builder.Services.AddSingleton<IPostProcessorPlugin, Mach3PostPlugin>();
-        builder.Services.AddSingleton<IPostProcessorPlugin, Ec300PostPlugin>();
-        builder.Services.AddSingleton<IPostProcessorCatalog, PostProcessorCatalog>();
-        builder.Services.AddSingleton<IFileSaveService>(
-            new FileSaveService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
-
-        // Persistencija (M8, ADR-005): projekt = .ino datoteka (jedina istina korisnikova rada);
-        // SQLite = aplikacijska razina (biblioteke profila/tehnologija, postavke).
+        // M8 (ADR-005): projekt = .ino (jedina istina rada); SQLite = aplikacijska razina.
         var appData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Inostvor");
-        Directory.CreateDirectory(appData);
+        builder.Services.AddInostvorData(appData);
 
-        builder.Services.AddSingleton(new SqliteDatabase(
-            "Data Source=" + Path.Combine(appData, "inostvor.db")));
-        builder.Services.AddSingleton<IMachineProfileRepository, MachineProfileRepository>();
-        builder.Services.AddSingleton<ITechnologyRepository, TechnologyRepository>();
-        builder.Services.AddSingleton<ISettingsRepository, SettingsRepository>();
-        builder.Services.AddSingleton<ISettingsPortService, SettingsPortService>();
-        builder.Services.AddSingleton<IProjectStore, ProjectStore>();
-        builder.Services.AddSingleton<IAutoSaveService>(new AutoSaveService(appData));
+        // Servisi vezani uz WinUI prozor / datotečni sustav — pripadaju kompozicijskom korijenu.
+        builder.Services.AddSingleton<IFilePickerService>(
+            new FilePickerService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
+        builder.Services.AddSingleton<IFileSaveService>(
+            new FileSaveService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
         builder.Services.AddSingleton<IFileHashService, FileHashService>();
+
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
         builder.Services.AddSingleton<TechnologyLibraryViewModel>();

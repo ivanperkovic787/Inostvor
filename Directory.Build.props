@@ -17,22 +17,35 @@
     Cilj: TreatWarningsAsErrors + latest-recommended je konačno stanje projekta —
     svako stilsko/performansno upozorenje mora biti riješeno prije izdanja.
 
-    Trenutno je PRIVREMENO isključen jer se cijeli kod (M0–M8) prvi put kompilira:
-    strogi režim ruši build na prvom upozorenju i skriva prave greške
-    (API površine netDxf/Clipper2, WinUI). Redoslijed je: (1) funkcionalni build i
-    zeleni testovi, (2) uključiti StrictAnalysis i počistiti upozorenja skupno.
+    UKLJUČEN od RC1: cijeli solution je počišćen (0 upozorenja pri
+    latest-recommended), pa strogi režim od sada trajno čuva to stanje —
+    svaki novi warning ruši build. Namjerno suzbijena pravila su niže (NoWarn),
+    svako s obrazloženjem.
 
-    UKLJUČIVANJE:  dotnet build -p:StrictAnalysis=true
-    ili trajno: promijeni default ispod u 'true'.
+    Privremeno OPUŠTANJE (samo za lokalni eksperiment):
+      dotnet build -p:StrictAnalysis=false
   -->
   <PropertyGroup>
-    <StrictAnalysis Condition="'$(StrictAnalysis)' == ''">false</StrictAnalysis>
+    <StrictAnalysis Condition="'$(StrictAnalysis)' == ''">true</StrictAnalysis>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(StrictAnalysis)' == 'true'">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+
+  <!--
+    SVJESNO SUZBIJENA PRAVILA (RC1 odluka, obrazložena):
+
+    CA1848 (Use LoggerMessage delegates) — mikro-performansno pravilo za high-throughput
+    logiranje. Inostvor loga na KORISNIČKE akcije (otvori DXF, generiraj putanju, izvezi
+    G-kod), ne u petljama; skupi argumenti su već ograđeni s _logger.IsEnabled(...).
+    Pretvaranje 38 poziva u source-generirane delegate ruši čitljivost bez mjerljive
+    koristi — protivno pravilu "bez mikrooptimizacija koje narušavaju čitljivost".
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CA1848</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(StrictAnalysis)' != 'true'">

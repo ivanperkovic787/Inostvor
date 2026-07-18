@@ -8,7 +8,7 @@ namespace Inostvor.Cam.Generation;
 /// Overcut: produljenje reza preko točke zatvaranja ponavljanjem početka putanje
 /// do zadane duljine — eliminira "bradavicu" na spoju kod plazme. 0 = isključeno.
 /// </summary>
-public sealed class OvercutService : IOvercutService
+internal sealed class OvercutService : IOvercutService
 {
     public IReadOnlyList<CutMove> Apply(IReadOnlyList<CutMove> moves, double overcutLength, double feedRate)
     {

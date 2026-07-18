@@ -9,7 +9,7 @@ namespace Inostvor.Geometry.Rules;
 /// koji su geometrijski validni, ali praktično nerezljivi (obrana u dubinu —
 /// konture u budućnosti neće dolaziti samo iz importa).
 /// </summary>
-public sealed class ZeroLengthSegmentRule : IValidationRule
+internal sealed class ZeroLengthSegmentRule : IValidationRule
 {
     private readonly double _minimumLength;
 

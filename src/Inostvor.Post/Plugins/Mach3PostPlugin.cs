@@ -5,7 +5,7 @@ using Inostvor.Sdk.Post;
 namespace Inostvor.Post.Plugins;
 
 /// <summary>Mach3 dijalekt — OBIČAN plugin bez privilegija (ADR-004).</summary>
-public sealed class Mach3PostPlugin : IPostProcessorPlugin
+internal sealed class Mach3PostPlugin : IPostProcessorPlugin
 {
     public string Id => "inostvor.post.mach3";
 

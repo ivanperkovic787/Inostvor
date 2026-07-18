@@ -3,7 +3,7 @@ using Inostvor.Sdk.Post;
 namespace Inostvor.Post;
 
 /// <summary>Katalog iz DI registracija; rezolucija po id-u (Ordinal).</summary>
-public sealed class PostProcessorCatalog : IPostProcessorCatalog
+internal sealed class PostProcessorCatalog : IPostProcessorCatalog
 {
     private readonly Dictionary<string, IPostProcessorPlugin> _byId;
 

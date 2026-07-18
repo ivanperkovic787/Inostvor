@@ -11,7 +11,7 @@ namespace Inostvor.Cam.Generation;
 /// (3) rupe unutar dijela po istoj poziciji. Stabilan tie-break: ContourId.
 /// Napredne strategije (najkraći put, toplinska ravnoteža) u M6 kroz isti kontrakt.
 /// </summary>
-public sealed class DefaultCutOrderStrategy : ICutOrderStrategy
+internal sealed class DefaultCutOrderStrategy : ICutOrderStrategy
 {
     public string Id => "bottom-to-top";
 

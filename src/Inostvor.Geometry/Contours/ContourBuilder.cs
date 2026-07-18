@@ -22,7 +22,7 @@ namespace Inostvor.Geometry.Contours;
 /// pohlepno — bira se najmanji razmak pa najmanji indeks. Za CAD podatke to je
 /// ispravno u praksi; globalna optimizacija grafa nije potrebna u V1.
 /// </summary>
-public sealed class ContourBuilder : IContourBuilder
+internal sealed class ContourBuilder : IContourBuilder
 {
     public ContourBuildResult Build(IReadOnlyList<ImportedEntity> entities, ContourBuildSettings settings)
     {

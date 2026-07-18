@@ -16,7 +16,7 @@ namespace Inostvor.Post.Emission;
 /// NAPOMENA O DETERMINIZMU: ugrađeni dijalekti namjerno NE koriste {DATE}
 /// placeholder — isti program mora dati bajt-identičan izlaz (golden testovi).
 /// </summary>
-public class GCodePostBase : IPostProcessor
+internal class GCodePostBase : IPostProcessor
 {
     public GCodePostBase(GCodeDialect dialect, MachineProfile profile)
     {

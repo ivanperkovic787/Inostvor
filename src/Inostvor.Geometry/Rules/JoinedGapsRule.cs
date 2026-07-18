@@ -7,7 +7,7 @@ namespace Inostvor.Geometry.Rules;
 /// Prijavljuje SVAKI automatski premošteni razmak iz detekcije kontura — korisnik
 /// mora vidjeti točno što je spojeno, gdje i koliki je razmak bio.
 /// </summary>
-public sealed class JoinedGapsRule : IValidationRule
+internal sealed class JoinedGapsRule : IValidationRule
 {
     public string Code => "AUTO_JOINED_GAP";
 

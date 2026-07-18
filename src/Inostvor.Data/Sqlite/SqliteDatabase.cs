@@ -8,7 +8,7 @@ namespace Inostvor.Data.Sqlite;
 /// korisnikov PROJEKT nikad ne živi samo ovdje). Jedna trajna konekcija
 /// podržava i ":memory:" u testovima.
 /// </summary>
-public sealed class SqliteDatabase : IDisposable
+internal sealed class SqliteDatabase : IDisposable
 {
     public SqliteDatabase(string connectionString)
     {

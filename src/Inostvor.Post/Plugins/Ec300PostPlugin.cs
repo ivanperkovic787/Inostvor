@@ -11,7 +11,7 @@ namespace Inostvor.Post.Plugins;
 /// EC300 firmware nema pouzdan G31, touch-off ide kroz ProbeMacro profila).
 /// OBIČAN plugin — ista pravila kao svi budući kontroleri.
 /// </summary>
-public sealed class Ec300PostPlugin : IPostProcessorPlugin
+internal sealed class Ec300PostPlugin : IPostProcessorPlugin
 {
     public string Id => "inostvor.post.ec300";
 

@@ -8,7 +8,7 @@ namespace Inostvor.Geometry.Validation;
 /// Orkestrator validacije: izvršava pravila i agregira nalaze. Determinizam NE ovisi
 /// o redoslijedu registracije pravila — ValidationReport stabilno sortira sve nalaze.
 /// </summary>
-public sealed class ToolpathValidator : IToolpathValidator
+internal sealed class ToolpathValidator : IToolpathValidator
 {
     private readonly IReadOnlyList<IValidationRule> _rules;
 

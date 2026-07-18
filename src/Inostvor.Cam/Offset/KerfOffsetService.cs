@@ -22,7 +22,7 @@ namespace Inostvor.Cam.Offset;
 /// Otvorene konture NE dobivaju kerf kompenzaciju u V1 (režu se po središnjici) —
 /// vraća se tessellirana središnjica; odluka dokumentirana u M5 izvještaju.
 /// </summary>
-public sealed class KerfOffsetService : IKerfOffsetService
+internal sealed class KerfOffsetService : IKerfOffsetService
 {
     public IReadOnlyList<IReadOnlyList<Point2>> Offset(Contour contour, double kerfWidth, double tessellationTolerance)
     {
