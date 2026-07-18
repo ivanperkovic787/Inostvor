@@ -44,11 +44,22 @@ public static class BuiltInMachineProfiles
         TableHeight = 1200,
     };
 
+    /// <summary>
+    /// UC300ETH kontroler + UCCNC softver, plazma s FLOATING HEADOM (bez THC-a).
+    /// UCCNC govori Mach3-kompatibilan dijalekt za emitirani podskup — nije
+    /// poseban post (ADR-004). Touch-off prije SVAKOG probijanja radi M31 makro
+    /// u UCCNC-u: spusti glavu do okidanja prekidača, postavi Z0 uz kompenzaciju
+    /// hoda prekidača (switch offset). Sadržaj makroa je odgovornost UCCNC
+    /// konfiguracije — G-kod samo poziva makro, strojno specifična sekvenca
+    /// živi u stroju (isti princip kao THC/IHS ciklusi drugih kontrolera).
+    /// </summary>
     public static MachineProfile Uc300EthPlasma { get; } = new()
     {
-        Name = "UC300ETH Plasma",
+        Name = "UC300ETH / UCCNC Plasma (floating head)",
         PostProcessorId = "inostvor.post.mach3", // čisti Mach3 dijalekt — nije poseban post!
         Process = CutProcess.Plasma,
+        HasThc = false,
+        ProbeMacro = "M31",
     };
 
     public static IReadOnlyList<MachineProfile> All { get; } =

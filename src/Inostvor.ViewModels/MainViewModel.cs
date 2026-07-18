@@ -61,9 +61,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ProjectViewModel Project => _project;
 
-    /// <summary>Aktivni stroj projekta; mijenja se odabirom profila iz biblioteke.</summary>
+    /// <summary>
+    /// Aktivni stroj projekta; mijenja se odabirom profila iz biblioteke (UI u V2)
+    /// ili učitavanjem projekta. Default: Ivanov stroj — UC300ETH/UCCNC s floating headom.
+    /// </summary>
     [ObservableProperty]
-    private MachineProfile _activeMachine = BuiltInMachineProfiles.Ec300Plasma;
+    private MachineProfile _activeMachine = BuiltInMachineProfiles.Uc300EthPlasma;
 
     /// <summary>Aktivna tehnologija projekta (iz biblioteke ili profila).</summary>
     [ObservableProperty]

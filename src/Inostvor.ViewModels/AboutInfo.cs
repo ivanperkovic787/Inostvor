@@ -8,6 +8,7 @@ namespace Inostvor.ViewModels;
 /// </summary>
 public sealed record OpenSourceLicense(string Component, string License);
 
+/// <summary>Statični podaci o aplikaciji (naziv, autor, verzija, licence) za budući About dijalog.</summary>
 public static class AboutInfo
 {
     public const string ApplicationName = "Inostvor";

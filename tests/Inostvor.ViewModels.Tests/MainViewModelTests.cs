@@ -106,6 +106,18 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
+    public void DefaultProfil_JeUc300EthUccncFloatingHead()
+    {
+        // Ivanov stroj: UC300ETH + UCCNC, floating head. Mach3 dijalekt + M31 touch-off
+        // makro prije svakog probijanja. Promjena defaulta je svjesna odluka, ne slučajnost.
+        var vm = Create();
+
+        vm.ActiveMachine.ShouldBeSameAs(Inostvor.Post.BuiltInMachineProfiles.Uc300EthPlasma);
+        vm.ActiveMachine.ProbeMacro.ShouldBe("M31");
+        vm.ActiveMachine.PostProcessorId.ShouldBe("inostvor.post.mach3");
+    }
+
+    [Fact]
     public void ReportRecoveryFailure_ProgutaIznimku_PostaviStatus()
     {
         // REGRESIJA: aplikacija se rušila na startu jer je oporavak autosavea (async

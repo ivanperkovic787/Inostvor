@@ -1,5 +1,6 @@
 namespace Inostvor.Sdk.Post;
 
+/// <summary>Jedinice emitiranog G-koda; interno je sve u mm, pretvorba je u emitteru.</summary>
 public enum UnitsMode
 {
     /// <summary>G21.</summary>
@@ -9,6 +10,7 @@ public enum UnitsMode
     Inches = 1,
 }
 
+/// <summary>Način pozicioniranja u emitiranom G-kodu.</summary>
 public enum PositioningMode
 {
     /// <summary>G90.</summary>

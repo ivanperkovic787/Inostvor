@@ -2,6 +2,7 @@ using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Core.Model.Validation;
 
+/// <summary>Težina nalaza validacije — određuje smije li se putanja uopće generirati.</summary>
 public enum ValidationSeverity
 {
     /// <summary>Blokira generiranje putanje.</summary>
