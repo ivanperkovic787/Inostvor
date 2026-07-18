@@ -156,7 +156,7 @@
 
       <controls:PanelSplitter Grid.Column="3" Width="6" Orientation="Vertical" />
 
-      <!-- Properties (sadržaj dolazi u M5) -->
+      <!-- Properties: detalji odabranog nalaza + prijedlozi popravka (ADR-007) -->
       <Grid Grid.Column="4" Background="{ThemeResource LayerFillColorDefaultBrush}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
@@ -167,6 +167,36 @@
             Style="{ThemeResource CaptionTextBlockStyle}"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Text="PROPERTIES" />
+        <ScrollViewer Grid.Row="1" Padding="12,0,12,12"
+                      Visibility="{x:Bind BoolToVisibility(ViewModel.HasSelectedIssue), Mode=OneWay}">
+          <StackPanel Spacing="8">
+            <TextBlock FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Text="{x:Bind ViewModel.SelectedIssue.Header, Mode=OneWay}" />
+            <TextBlock FontSize="12" TextWrapping="Wrap"
+                       Text="{x:Bind ViewModel.SelectedIssue.Message, Mode=OneWay}" />
+            <TextBlock Margin="0,8,0,0"
+                       Style="{ThemeResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="PRIJEDLOZI POPRAVKA"
+                       Visibility="{x:Bind BoolToVisibility(ViewModel.SelectedIssue.HasSuggestions), Mode=OneWay}" />
+            <ItemsControl ItemsSource="{x:Bind ViewModel.SelectedIssue.Suggestions, Mode=OneWay}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SuggestionDisplay">
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="{x:Bind Title}" />
+                    <TextBlock FontSize="11" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="{x:Bind Description}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock FontSize="11" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       Text="Prijedlozi su informativni — automatska primjena (Apply) dolazi u V2."
+                       Visibility="{x:Bind BoolToVisibility(ViewModel.SelectedIssue.HasSuggestions), Mode=OneWay}" />
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
     </Grid>
 

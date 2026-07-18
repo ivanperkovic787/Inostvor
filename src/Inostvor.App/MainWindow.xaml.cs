@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
     public Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
 
+
     public MainViewModel ViewModel { get; }
 
     public ConsoleViewModel Console { get; }

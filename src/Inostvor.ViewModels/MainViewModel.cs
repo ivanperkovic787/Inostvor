@@ -7,6 +7,7 @@ using Inostvor.Core.Model.Import;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Review;
 using Inostvor.Core.Model.Validation;
 using Inostvor.Post;
 using Inostvor.Rendering.Scene;
@@ -26,10 +27,14 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IFilePickerService _filePicker;
     private readonly IGeometryPipeline _pipeline;
     private readonly IToolpathGenerator _toolpathGenerator;
+    private readonly IManufacturingReviewer _reviewer;
     private readonly IPostProcessorCatalog _postCatalog;
     private readonly IFileSaveService _fileSave;
     private readonly ProjectViewModel _project;
     private readonly ILogger<MainViewModel> _logger;
+
+    /// <summary>Nalazi Manufacturing Reviewa (ADR-007) za aktualnu geometriju + tehnologiju.</summary>
+    private IReadOnlyList<ManufacturingFinding> _lastReview = [];
 
     [ObservableProperty]
     private string _statusText = "Spremno";
@@ -203,8 +208,17 @@ public sealed partial class MainViewModel : ObservableObject
         StatusText = FormattableString.Invariant($"G-kod spremljen: {Path.GetFileName(path)}");
     }
 
+    /// <summary>
+    /// Vidljivost Properties detalja kao zaseban bool: x:Bind na putanju kroz
+    /// null objekt (SelectedIssue.Header) NE osvježava prikaz, pa bi panel
+    /// zadržao sadržaj STAROG dokumenta nakon otvaranja novog DXF-a.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasSelectedIssue;
+
     partial void OnSelectedIssueChanged(IssueDisplay? value)
     {
+        HasSelectedIssue = value is not null;
         if (value is not null)
         {
             Viewport.ZoomToIssue(value.Issue);
@@ -213,11 +227,29 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnLastPipelineChanged(GeometryPipelineResult? value)
     {
-        Issues = value is null ? [] : value.Report.Issues.Select(i => new IssueDisplay(i)).ToList();
+        if (value is null)
+        {
+            _lastReview = [];
+            Issues = [];
+            SelectedIssue = null;
+            Viewport.SetScene(RenderScene.Empty);
+            return;
+        }
+
+        // Validacijski nalazi + Manufacturing Review (ADR-007) u ISTOM panelu:
+        // klik radi postojeći ZoomToIssue, review nalazi dodatno nose prijedloge.
+        var reviewIssues = _lastReview.Select(f => f.ToValidationIssue()).ToList();
+        Issues =
+        [
+            .. value.Report.Issues.Select(i => new IssueDisplay(i)),
+            .. _lastReview.Select(f => new IssueDisplay(
+                f.ToValidationIssue(),
+                f.Suggestions.Select(SuggestionDisplay.From).ToList())),
+        ];
         SelectedIssue = null;
-        Viewport.SetScene(value is null
-            ? RenderScene.Empty
-            : new RenderScene(value.Contours, value.Report.Issues));
+
+        // Scena dobiva SVE nalaze — review lokacije postaju markeri na viewportu.
+        Viewport.SetScene(new RenderScene(value.Contours, [.. value.Report.Issues, .. reviewIssues]));
     }
 
     public MainViewModel(
@@ -226,6 +258,7 @@ public sealed partial class MainViewModel : ObservableObject
         IFilePickerService filePicker,
         IGeometryPipeline pipeline,
         IToolpathGenerator toolpathGenerator,
+        IManufacturingReviewer reviewer,
         IPostProcessorCatalog postCatalog,
         IFileSaveService fileSave,
         ProjectViewModel project,
@@ -236,6 +269,7 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(filePicker);
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(toolpathGenerator);
+        ArgumentNullException.ThrowIfNull(reviewer);
         ArgumentNullException.ThrowIfNull(postCatalog);
         ArgumentNullException.ThrowIfNull(fileSave);
         ArgumentNullException.ThrowIfNull(project);
@@ -246,6 +280,7 @@ public sealed partial class MainViewModel : ObservableObject
         _filePicker = filePicker;
         _pipeline = pipeline;
         _toolpathGenerator = toolpathGenerator;
+        _reviewer = reviewer;
         _postCatalog = postCatalog;
         _fileSave = fileSave;
         _project = project;
@@ -319,6 +354,16 @@ public sealed partial class MainViewModel : ObservableObject
 
         // M3: detekcija kontura + klasifikacija + validacija.
         var pipeline = await Task.Run(() => _pipeline.Process(result.Entities, ContourBuildSettings.Default)).ConfigureAwait(true);
+
+        // Manufacturing Review (ADR-007): topološke promjene kerfa. Računa se PRIJE
+        // dodjele LastPipeline jer OnLastPipelineChanged spaja nalaze u Issues/scenu.
+        var technology = ActiveTechnology;
+        _lastReview = await Task.Run(() => _reviewer.Review(pipeline.Contours, technology)).ConfigureAwait(true);
+        foreach (var finding in _lastReview)
+        {
+            _logger.LogWarning("[{Code}] {Message}", finding.Code, finding.Message);
+        }
+
         LastPipeline = pipeline;
 
         var outer = pipeline.Contours.Count(c => c.Kind == ContourKind.Outer);
