@@ -61,7 +61,7 @@ internal sealed class ContourClassifier : IContourClassifier
                     continue; // roditelj mora biti veći
                 }
 
-                if (PointInPolygon(current.RepresentativePoint, candidate.Polygon)
+                if (MathUtil.PointInPolygon(candidate.Polygon, current.RepresentativePoint)
                     && Math.Abs(candidate.Area) < parentArea)
                 {
                     parentArea = Math.Abs(candidate.Area);
@@ -144,23 +144,6 @@ internal sealed class ContourClassifier : IContourClassifier
         return points;
     }
 
-    /// <summary>Ray-casting (even-odd). Točke NA rubu su nedefinirane — pozivatelj koristi reprezentativne točke koje ne leže na rubu kandidata.</summary>
-    private static bool PointInPolygon(Point2 p, List<Point2> polygon)
-    {
-        var inside = false;
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
-        {
-            var a = polygon[i];
-            var b = polygon[j];
-            if ((a.Y > p.Y) != (b.Y > p.Y)
-                && p.X < ((b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y)) + a.X)
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
 
     private sealed record ClosedInfo(Contour Contour, double Area, List<Point2> Polygon, Point2 RepresentativePoint);
 }

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Cam.Simulation;
+using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.ViewModels;

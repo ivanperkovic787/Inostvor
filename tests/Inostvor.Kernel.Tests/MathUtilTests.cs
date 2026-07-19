@@ -77,4 +77,26 @@ public sealed class MathUtilTests
     {
         MathUtil.SignedArea([new Point2(0, 0), new Point2(1, 1)]).ShouldBe(0.0);
     }
+
+    [Fact]
+    public void PointInPolygon_UnutraIVani_KvadratNeovisnoOSmjeru()
+    {
+        Point2[] ccw = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
+        Point2[] cw = [new(0, 0), new(0, 10), new(10, 10), new(10, 0)];
+
+        MathUtil.PointInPolygon(ccw, new Point2(5, 5)).ShouldBeTrue();
+        MathUtil.PointInPolygon(cw, new Point2(5, 5)).ShouldBeTrue();   // smjer nije bitan
+        MathUtil.PointInPolygon(ccw, new Point2(15, 5)).ShouldBeFalse();
+        MathUtil.PointInPolygon(ccw, new Point2(-1, 5)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void PointInPolygon_KonkavniOblik_UdubljenjeVani()
+    {
+        // L-oblik: točka u "usjeku" mora biti izvan.
+        Point2[] lShape = [new(0, 0), new(10, 0), new(10, 4), new(4, 4), new(4, 10), new(0, 10)];
+
+        MathUtil.PointInPolygon(lShape, new Point2(2, 2)).ShouldBeTrue();
+        MathUtil.PointInPolygon(lShape, new Point2(8, 8)).ShouldBeFalse(); // usjek
+    }
 }

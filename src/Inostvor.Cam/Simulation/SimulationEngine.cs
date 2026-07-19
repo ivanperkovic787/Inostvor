@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
 

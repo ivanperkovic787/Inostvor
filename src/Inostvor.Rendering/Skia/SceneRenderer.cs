@@ -1,4 +1,4 @@
-using Inostvor.Cam.Simulation;
+using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;

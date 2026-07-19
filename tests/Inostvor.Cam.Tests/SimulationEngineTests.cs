@@ -3,6 +3,8 @@ using Inostvor.Cam.Generation;
 using Inostvor.Cam.Leads;
 using Inostvor.Cam.Offset;
 using Inostvor.Cam.Simulation;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
 using Shouldly;

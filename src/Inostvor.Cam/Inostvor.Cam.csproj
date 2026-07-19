@@ -5,7 +5,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Inostvor.Kernel\Inostvor.Kernel.csproj" />
     <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
-    <ProjectReference Include="..\Inostvor.Geometry\Inostvor.Geometry.csproj" />
     <ProjectReference Include="..\Inostvor.Sdk\Inostvor.Sdk.csproj" />
   </ItemGroup>
   <ItemGroup>

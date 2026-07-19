@@ -1,5 +1,6 @@
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Cam.Leads;
@@ -49,22 +50,13 @@ internal static class LeadContainment
         return true;
     }
 
-    /// <summary>Even-odd test preko SVIH prstenova (neparan broj presjeka horizontalne zrake = unutra).</summary>
+    /// <summary>Even-odd test preko SVIH prstenova: XOR pripadnosti po prstenu (poligon-s-rupama).</summary>
     private static bool EvenOddInside(IReadOnlyList<IReadOnlyList<Point2>> rings, Point2 point)
     {
         var inside = false;
         foreach (var ring in rings)
         {
-            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
-            {
-                var a = ring[i];
-                var b = ring[j];
-                if (a.Y > point.Y != b.Y > point.Y
-                    && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
-                {
-                    inside = !inside;
-                }
-            }
+            inside ^= MathUtil.PointInPolygon(ring, point);
         }
 
         return inside;

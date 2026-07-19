@@ -1,6 +1,6 @@
 using Inostvor.Kernel.Primitives;
 
-namespace Inostvor.Cam.Simulation;
+namespace Inostvor.Core.Model.Simulation;
 
 /// <summary>Faza u kojoj se stroj (planirano ili stvarno) nalazi.</summary>
 public enum MachinePhase
@@ -23,9 +23,10 @@ public sealed record TimeBreakdown(double Cut, double Rapid, double Pierce)
 
 /// <summary>
 /// ČISTI MODEL STANJA — bez ikakve ovisnosti o rendereru, SkiaSharpu ili WinUI-ju.
-/// Isti oblik stanja opisuje planiranu simulaciju (SimulationEngine) i, u budućnosti,
-/// STVARNI stroj (Live Monitor / Digital Twin): pozicija, gori li luk, faza,
-/// aktivni potez. Renderer ovo stanje isključivo prikazuje.
+/// Isti oblik stanja opisuje planiranu simulaciju (SimulationEngine u Cam) i, u
+/// budućnosti, STVARNI stroj (Live Monitor / Digital Twin): pozicija, gori li luk,
+/// faza, aktivni potez. Živi u Core (a ne Cam) da renderer i ViewModeli ovise samo
+/// o domenskom modelu, ne o CAM assemblyju (ADR — arhitektonski pregled RC1).
 /// </summary>
 /// <param name="Time">Vrijeme od početka. [s]</param>
 /// <param name="Position">Trenutna pozicija torcha. [mm]</param>
@@ -45,15 +46,7 @@ public sealed record SimulationState(
     double MoveProgress,
     TimeBreakdown Elapsed);
 
-/// <summary>
-/// Izvor stanja stroja — apstrakcija preko koje UI promatra i PLANIRANU simulaciju
-/// i (budući) STVARNI stroj. Live Monitor / Digital Twin = nova implementacija
-/// ovog sučelja hranjena telemetrijom (pozicija, stanje luka, M-kodovi) — bez
-/// ijedne promjene u rendereru ili ViewModelima.
-/// </summary>
-public interface IMachineStateSource
-{
-    SimulationState Current { get; }
-
-    event EventHandler? StateChanged;
-}
+/// <summary>Checkpoint sesije — dovoljan za spremanje i nastavak BEZ ponovnog izračuna programa.</summary>
+/// <param name="TimeSeconds">Pozicija na vremenskoj crti. [s]</param>
+/// <param name="SpeedMultiplier">Brzina reprodukcije.</param>
+public sealed record SimulationCheckpoint(double TimeSeconds, double SpeedMultiplier);

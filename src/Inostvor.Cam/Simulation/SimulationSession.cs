@@ -1,11 +1,8 @@
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Cam.Simulation;
-
-/// <summary>Checkpoint sesije — dovoljan za spremanje i nastavak BEZ ponovnog izračuna programa.</summary>
-/// <param name="TimeSeconds">Pozicija na vremenskoj crti. [s]</param>
-/// <param name="SpeedMultiplier">Brzina reprodukcije.</param>
-public sealed record SimulationCheckpoint(double TimeSeconds, double SpeedMultiplier);
 
 /// <summary>
 /// Reprodukcija planirane simulacije: Play/Pause/Seek/Advance nad čistim

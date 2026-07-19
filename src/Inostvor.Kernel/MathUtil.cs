@@ -57,4 +57,30 @@ public static class MathUtil
 
     /// <summary>Je li poligon orijentiran suprotno kazaljci na satu (CCW).</summary>
     public static bool IsCcw(IReadOnlyList<Point2> vertices) => SignedArea(vertices) > 0.0;
+
+    /// <summary>
+    /// Leži li točka UNUTAR poligona (even-odd ray casting horizontalnom zrakom).
+    /// Poligon je zatvoren implicitno (zadnji vrh spojen s prvim); smjer obilaska
+    /// nije bitan. Točke NA rubu su nedefinirane — pozivatelj koristi reprezentativne
+    /// točke ili posebnu provjeru granice. Za poligon-s-rupama koristiti XOR po
+    /// prstenovima (neparan broj "unutra" = stvarno unutra).
+    /// </summary>
+    public static bool PointInPolygon(IReadOnlyList<Point2> polygon, Point2 point)
+    {
+        ArgumentNullException.ThrowIfNull(polygon);
+
+        var inside = false;
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            var a = polygon[i];
+            var b = polygon[j];
+            if (a.Y > point.Y != b.Y > point.Y
+                && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
 }
