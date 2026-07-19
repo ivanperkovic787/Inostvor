@@ -21,6 +21,12 @@ public enum RepairKind
 
     /// <summary>Zamijeni detalj jednim ravnim prorezom (slot) širine kerfa.</summary>
     ReplaceWithSingleSlot = 4,
+
+    /// <summary>
+    /// Isključi konturu iz reza (pomoćne linije: savijanje, oznake, konstrukcija).
+    /// V2: per-contour override kao IUndoableCommand; RC1: samo prijedlog.
+    /// </summary>
+    ExcludeFromCutting = 5,
 }
 
 /// <summary>

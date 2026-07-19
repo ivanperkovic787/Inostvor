@@ -68,7 +68,13 @@ internal sealed class NetDxfImporter : IDxfImporter
             var version = DxfDocument.CheckDxfFileVersion(filePath, out _);
             if (version == DxfVersion.Unknown)
             {
-                return ImportResult.Fail("Datoteka nije prepoznata kao DXF.");
+                // Razlikuj STVARNO ne-DXF smeće od valjanog ali MINIMALNOG DXF-a bez
+                // HEADER sekcije ($ACADVER nedostaje) — "entities-only" izvoz starih
+                // CAM/nesting programa (regresija: DXFPAR10.DXF). AutoCAD takve čita,
+                // netDxf ne — poruka mora reći ISTINU i uputiti na rješenje.
+                return ImportResult.Fail(LooksLikeHeaderlessDxf(filePath)
+                    ? "DXF bez HEADER sekcije ($ACADVER nedostaje) — stari \"entities-only\" izvoz. netDxf parser ga ne podržava: otvoriti u CAD-u i spremiti kao DXF 2000 ili noviji."
+                    : "Datoteka nije prepoznata kao DXF.");
             }
 
             if (version < DxfVersion.AutoCad2000)
@@ -619,6 +625,30 @@ internal sealed class NetDxfImporter : IDxfImporter
             warnings.Add(ImportWarningCodes.NonPlanarFlattened, "Entitet s Z ≠ 0 spljošten u XY ravninu.", entity.Handle);
         }
     }
+    /// <summary>
+    /// Prepoznaje valjani ali MINIMALNI DXF bez HEADER sekcije: počinje group codeom
+    /// "0"/"SECTION" i sadrži ENTITIES — struktura koju CheckDxfFileVersion odbija
+    /// (nema $ACADVER), a stvarni je DXF (stari "entities-only" izvozi).
+    /// </summary>
+    private static bool LooksLikeHeaderlessDxf(string filePath)
+    {
+        const int HeadBytes = 2048;
+
+        using var stream = File.OpenRead(filePath);
+        var count = (int)Math.Min(HeadBytes, stream.Length);
+        if (count == 0)
+        {
+            return false;
+        }
+
+        var buffer = new byte[count];
+        stream.ReadExactly(buffer);
+        var head = System.Text.Encoding.ASCII.GetString(buffer);
+
+        return head.Contains("SECTION", StringComparison.Ordinal)
+            && head.Contains("ENTITIES", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// OBRANA 1: brza provjera da datoteka završava DXF EOF markerom. Čita samo
     /// zadnjih nekoliko stotina bajtova — jeftino i hvata odrezane datoteke.

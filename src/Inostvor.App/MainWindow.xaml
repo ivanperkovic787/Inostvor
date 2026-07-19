@@ -174,6 +174,11 @@
                        Text="{x:Bind ViewModel.SelectedIssue.Header, Mode=OneWay}" />
             <TextBlock FontSize="12" TextWrapping="Wrap"
                        Text="{x:Bind ViewModel.SelectedIssue.Message, Mode=OneWay}" />
+            <Button Margin="0,8,0,0"
+                    Command="{x:Bind ViewModel.ToggleCutExclusionCommand}"
+                    Content="{x:Bind ViewModel.ToggleCutExclusionLabel, Mode=OneWay}"
+                    Visibility="{x:Bind BoolToVisibility(ViewModel.CanToggleCutExclusion), Mode=OneWay}"
+                    ToolTipService.ToolTip="Sudbina konture na stolu: REZATI / NE REZATI. Odluka je undoable i sprema se u projekt." />
             <TextBlock Margin="0,8,0,0"
                        Style="{ThemeResource CaptionTextBlockStyle}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"

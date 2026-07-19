@@ -66,6 +66,38 @@ public sealed class ValidationRulesTests
     }
 
     [Fact]
+    public void JoinedGaps_MikroRazmaci_JednaAgregiranaPoruka()
+    {
+        // REGRESIJA (DXFPAR0106.dxf): konverter ostavlja mikro-razmake (~1e-4 mm,
+        // preciznost zapisa koordinata) — 29 × "razmak od 0 mm" utapalo je stvarne
+        // nalaze. Mikro-razmaci (< Tolerance.NoticeableGap) → JEDNA agregirana INFO.
+        var ctx = Context(Entity("0",
+            L(0, 0, 100, 0), L(100, 0.0001, 100, 50), L(100.0001, 50, 0, 50), L(0, 50.0001, 0, 0)));
+
+        var issues = new JoinedGapsRule().Evaluate(ctx).ToList();
+
+        var issue = issues.ShouldHaveSingleItem();
+        issue.Severity.ShouldBe(ValidationSeverity.Info);
+        issue.Message.ShouldContain("3 mikro-razmaka");
+        issue.Message.ShouldContain("preciznost");
+        issue.Message.ShouldNotContain("0 mm u konturi"); // stara besmislena poruka
+    }
+
+    [Fact]
+    public void JoinedGaps_MjesovitiRazmaci_ZamjetniPojedinacno_MikroAgregirano()
+    {
+        // 0.02 (zamjetan) + 2 × 0.0002 (mikro) → 1 pojedinačan + 1 agregat.
+        var ctx = Context(Entity("0",
+            L(0, 0, 100, 0), L(100, 0.02, 100, 50), L(100.0002, 50, 0, 50), L(0, 50.0002, 0, 0)));
+
+        var issues = new JoinedGapsRule().Evaluate(ctx).ToList();
+
+        issues.Count.ShouldBe(2);
+        issues.ShouldContain(i => i.Message.Contains("0.02 mm") && i.ContourId >= 0);
+        issues.ShouldContain(i => i.Message.Contains("2 mikro-razmaka"));
+    }
+
+    [Fact]
     public void SelfIntersection_MasnaKravata_Error()
     {
         var ctx = Context(Entity("0",

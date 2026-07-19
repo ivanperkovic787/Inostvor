@@ -92,7 +92,11 @@ public sealed class SceneRenderer : IDisposable
             var paint = highlighted ? _highlightStroke : _stroke;
             if (!highlighted)
             {
-                _stroke.Color = ColorFor(item.Contour.Kind);
+                // NE REZATI konture: prigušeno sivo — vidljive su (operater zna da postoje),
+                // ali jasno razlučive od svega što će plamen stvarno rezati.
+                _stroke.Color = scene.IsExcluded(item.Contour.Id)
+                    ? UnclassifiedColor
+                    : ColorFor(item.Contour.Kind);
             }
 
             DrawSegment(canvas, camera, item, paint);

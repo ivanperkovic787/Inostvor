@@ -22,6 +22,13 @@ public static class Tolerance
     /// </summary>
     public const double DefaultContourJoin = 0.05;
 
+    /// <summary>
+    /// Prag ZAMJETNOG razmaka za prijavu korisniku: premošteni razmaci ispod ovoga
+    /// su numerička preciznost datoteke (zaokruživanje koordinata pri izvozu), ne
+    /// greška crteža — prijavljuju se agregirano, ne pojedinačno. [mm]
+    /// </summary>
+    public const double NoticeableGap = 0.01;
+
     /// <summary>Jesu li dvije skalarne vrijednosti jednake unutar tolerancije.</summary>
     public static bool AreEqual(double a, double b, double tolerance = Geometric)
         => Math.Abs(a - b) <= tolerance;

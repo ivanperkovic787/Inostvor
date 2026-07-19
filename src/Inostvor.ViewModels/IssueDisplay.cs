@@ -19,6 +19,7 @@ public sealed record SuggestionDisplay(RepairKind Kind, string Title, string Des
         RepairKind.WidenChannelToKerf => "Proširi na širinu kerfa",
         RepairKind.RemoveTinyHole => "Ukloni sitni detalj",
         RepairKind.ReplaceWithSingleSlot => "Zamijeni jednim prorezom",
+        RepairKind.ExcludeFromCutting => "Isključi iz reza",
         _ => kind.ToString(),
     };
 }

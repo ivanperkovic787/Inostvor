@@ -77,8 +77,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private TechnologySettings _activeTechnology = TechnologySettings.Default;
 
-    private ProjectDocument CurrentDocument() => _project.BuildDocument(
-        ActiveTechnology, ActiveMachine, Simulation.CurrentTime, Simulation.SpeedMultiplier);
+    private ProjectDocument CurrentDocument()
+    {
+        // REZATI/NE REZATI putuje s projektom kroz Extensions kanal (ADR-005) —
+        // bez promjene formata; Contour.Id je deterministički (isti DXF → isti Id).
+        _project.SetExtension(CutExclusionsExtensionKey,
+            System.Text.Json.JsonSerializer.SerializeToElement(_excludedContourIds.Order().ToArray()));
+
+        return _project.BuildDocument(
+            ActiveTechnology, ActiveMachine, Simulation.CurrentTime, Simulation.SpeedMultiplier);
+    }
 
     /// <summary>Cache putanje za spremanje (ADR-006) — null ako putanje nema.</summary>
     private ToolpathCache? CurrentCache()
@@ -121,6 +129,20 @@ public sealed partial class MainViewModel : ObservableObject
         _project.ApplyLoaded(loaded, path == _project.AutoSavePath ? null : path);
         ActiveMachine = loaded.Document.Machine;
         ActiveTechnology = loaded.Document.Technology;
+
+        // REZATI/NE REZATI: učitaj odluke PRIJE regeneracije (utječu na putanju).
+        _excludedContourIds.Clear();
+        if (_project.TryGetExtension(CutExclusionsExtensionKey, out var storedExclusions)
+            && storedExclusions.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var element in storedExclusions.EnumerateArray())
+            {
+                if (element.TryGetInt32(out var contourId))
+                {
+                    _excludedContourIds.Add(contourId);
+                }
+            }
+        }
 
         // Geometrija se uvijek regenerira (potrebna je za prikaz i selekciju);
         // PUTANJA se uzima iz cachea ako je hash valjan, inače se regenerira (ADR-006).
@@ -209,6 +231,22 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Prijedlozi za validacijske nalaze (RC1: samo prikaz, ADR-007). Otvorena
+    /// kontura se u V1 REŽE po središnjici — ako je pomoćna linija (savijanje,
+    /// oznaka iz starog CAM-a), operater to mora znati PRIJE stroja i vidjeti
+    /// izlaz: isključivanje iz reza (V2 Apply) ili brisanje u CAD-u.
+    /// </summary>
+    private static IReadOnlyList<SuggestionDisplay> SuggestionsFor(ValidationIssue issue) =>
+        issue.Code == "OPEN_CONTOUR"
+            ?
+            [
+                SuggestionDisplay.From(new GeometryRepairSuggestion(
+                    RepairKind.ExcludeFromCutting,
+                    "Otvorena kontura REZAT ĆE SE po središnjici. Ako je to pomoćna linija (savijanje, oznaka), isključi je iz reza — dolazi u V2; do tada obriši liniju u CAD-u prije učitavanja.")),
+            ]
+            : [];
+
+    /// <summary>
     /// Vidljivost Properties detalja kao zaseban bool: x:Bind na putanju kroz
     /// null objekt (SelectedIssue.Header) NE osvježava prikaz, pa bi panel
     /// zadržao sadržaj STAROG dokumenta nakon otvaranja novog DXF-a.
@@ -219,10 +257,121 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedIssueChanged(IssueDisplay? value)
     {
         HasSelectedIssue = value is not null;
+        RefreshCutExclusionUi();
         if (value is not null)
         {
             Viewport.ZoomToIssue(value.Issue);
         }
+    }
+
+    // ===== REZATI / NE REZATI po konturi (RC1 minimalni opseg; V2: puni per-contour override) =====
+
+    private const string CutExclusionsExtensionKey = "inostvor.cutExclusions";
+
+    /// <summary>Konture isključene iz reza — vidljive (prigušene), ali plamen ih preskače.</summary>
+    private readonly HashSet<int> _excludedContourIds = [];
+
+    [ObservableProperty]
+    private bool _canToggleCutExclusion;
+
+    [ObservableProperty]
+    private string _toggleCutExclusionLabel = "";
+
+    private IReadOnlyList<Contour> CutContours(GeometryPipelineResult pipeline)
+        => _excludedContourIds.Count == 0
+            ? pipeline.Contours
+            : pipeline.Contours.Where(c => !_excludedContourIds.Contains(c.Id)).ToList();
+
+    private void RefreshCutExclusionUi()
+    {
+        var contourId = SelectedIssue?.Issue.ContourId ?? -1;
+        CanToggleCutExclusion = contourId >= 0 && LastPipeline is not null;
+        ToggleCutExclusionLabel = contourId >= 0 && _excludedContourIds.Contains(contourId)
+            ? FormattableString.Invariant($"Vrati konturu #{contourId} u rez")
+            : FormattableString.Invariant($"Ne reži konturu #{contourId}");
+    }
+
+    /// <summary>Sudbina konture na stolu: REZATI ↔ NE REZATI. Undoable (pravilo #5).</summary>
+    [RelayCommand]
+    private void ToggleCutExclusion()
+    {
+        var contourId = SelectedIssue?.Issue.ContourId ?? -1;
+        if (contourId < 0 || LastPipeline is null)
+        {
+            return;
+        }
+
+        _undoService.Execute(new CutExclusionCommand(this, contourId, exclude: !_excludedContourIds.Contains(contourId)));
+    }
+
+    private void ApplyCutExclusion(int contourId, bool exclude)
+    {
+        if (exclude)
+        {
+            _excludedContourIds.Add(contourId);
+        }
+        else
+        {
+            _excludedContourIds.Remove(contourId);
+        }
+
+        _project.IsDirty = true;
+        StatusText = exclude
+            ? FormattableString.Invariant($"Kontura #{contourId} isključena iz reza ({_excludedContourIds.Count} isključenih).")
+            : FormattableString.Invariant($"Kontura #{contourId} vraćena u rez ({_excludedContourIds.Count} isključenih).");
+        CutExclusionRegeneration = RegenerateAfterExclusionChangeAsync();
+    }
+
+    /// <summary>Zadnja regeneracija nakon REZATI/NE REZATI — testovi je awaitaju (determinizam bez čekanja).</summary>
+    internal Task CutExclusionRegeneration { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Regeneracija deriviranog stanja nakon REZATI/NE REZATI: review + putanja se
+    /// računaju nad preostalim konturama; geometrija (pipeline) se NE mijenja.
+    /// Fire-and-forget iz undoable komande — iznimka NIKAD ne smije srušiti proces.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Fire-and-forget iz IUndoableCommand.Execute/Undo — neuhvaćena iznimka bi tvrdo srušila aplikaciju; greška se logira i prijavljuje u status.")]
+    private async Task RegenerateAfterExclusionChangeAsync()
+    {
+        var pipeline = LastPipeline;
+        if (pipeline is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var technology = ActiveTechnology;
+            var cutContours = CutContours(pipeline);
+            _lastReview = await Task.Run(() => _reviewer.Review(cutContours, technology)).ConfigureAwait(true);
+            RebuildIssuesAndScene(pipeline, preserveSelection: true);
+
+            if (!pipeline.Report.HasErrors)
+            {
+                LastToolpath = cutContours.Count > 0
+                    ? await Task.Run(() => _toolpathGenerator.Generate(cutContours, technology)).ConfigureAwait(true)
+                    : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Regeneracija nakon REZATI/NE REZATI nije uspjela.");
+            StatusText = "Greška pri regeneraciji putanje — detalji u konzoli.";
+        }
+    }
+
+    /// <summary>REZATI/NE REZATI kao IUndoableCommand — Ctrl+Z vraća odluku (pravilo #5).</summary>
+    private sealed class CutExclusionCommand(MainViewModel owner, int contourId, bool exclude) : IUndoableCommand
+    {
+        public string Description => exclude
+            ? FormattableString.Invariant($"Ne reži konturu #{contourId}")
+            : FormattableString.Invariant($"Vrati konturu #{contourId} u rez");
+
+        public void Execute() => owner.ApplyCutExclusion(contourId, exclude);
+
+        public void Undo() => owner.ApplyCutExclusion(contourId, !exclude);
     }
 
     partial void OnLastPipelineChanged(GeometryPipelineResult? value)
@@ -233,23 +382,39 @@ public sealed partial class MainViewModel : ObservableObject
             Issues = [];
             SelectedIssue = null;
             Viewport.SetScene(RenderScene.Empty);
+            RefreshCutExclusionUi();
             return;
         }
 
-        // Validacijski nalazi + Manufacturing Review (ADR-007) u ISTOM panelu:
-        // klik radi postojeći ZoomToIssue, review nalazi dodatno nose prijedloge.
+        RebuildIssuesAndScene(value, preserveSelection: false);
+    }
+
+    /// <summary>
+    /// Validacijski nalazi + Manufacturing Review (ADR-007) u ISTOM panelu: klik radi
+    /// postojeći ZoomToIssue, review nalazi dodatno nose prijedloge. Kod REZATI/NE
+    /// REZATI promjene odabir se ČUVA (operater ostaje na nalazu koji je odlučivao).
+    /// </summary>
+    private void RebuildIssuesAndScene(GeometryPipelineResult pipeline, bool preserveSelection)
+    {
+        var selectedCode = preserveSelection ? SelectedIssue?.Issue.Code : null;
+        var selectedContourId = SelectedIssue?.Issue.ContourId ?? -1;
+
         var reviewIssues = _lastReview.Select(f => f.ToValidationIssue()).ToList();
         Issues =
         [
-            .. value.Report.Issues.Select(i => new IssueDisplay(i)),
+            .. pipeline.Report.Issues.Select(i => new IssueDisplay(i, SuggestionsFor(i))),
             .. _lastReview.Select(f => new IssueDisplay(
                 f.ToValidationIssue(),
                 f.Suggestions.Select(SuggestionDisplay.From).ToList())),
         ];
-        SelectedIssue = null;
+        SelectedIssue = selectedCode is null
+            ? null
+            : Issues.FirstOrDefault(i => i.Issue.Code == selectedCode && i.Issue.ContourId == selectedContourId);
 
-        // Scena dobiva SVE nalaze — review lokacije postaju markeri na viewportu.
-        Viewport.SetScene(new RenderScene(value.Contours, [.. value.Report.Issues, .. reviewIssues]));
+        // Scena dobiva SVE nalaze (markeri) + NE REZATI konture (prigušeni prikaz).
+        Viewport.SetScene(new RenderScene(
+            pipeline.Contours, [.. pipeline.Report.Issues, .. reviewIssues], [.. _excludedContourIds]));
+        RefreshCutExclusionUi();
     }
 
     public MainViewModel(
@@ -304,6 +469,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         StatusText = FormattableString.Invariant($"Učitavanje: {Path.GetFileName(path)}…");
 
+        // Novi dokument = nove konture s novim Id-jevima — stare odluke ne vrijede.
+        _excludedContourIds.Clear();
+
         // Izvor se u projekt dodaje TEK NAKON uspješnog importa — neuspjeh je ranije
         // ostavljao fantomski DXF izvor u projektu (i markirao projekt dirty), koji bi
         // se potom i spremio u .ino datoteku.
@@ -355,10 +523,12 @@ public sealed partial class MainViewModel : ObservableObject
         // M3: detekcija kontura + klasifikacija + validacija.
         var pipeline = await Task.Run(() => _pipeline.Process(result.Entities, ContourBuildSettings.Default)).ConfigureAwait(true);
 
-        // Manufacturing Review (ADR-007): topološke promjene kerfa. Računa se PRIJE
-        // dodjele LastPipeline jer OnLastPipelineChanged spaja nalaze u Issues/scenu.
+        // Manufacturing Review (ADR-007): topološke promjene kerfa — samo za konture
+        // koje se STVARNO režu (REZATI/NE REZATI filtar). Računa se PRIJE dodjele
+        // LastPipeline jer OnLastPipelineChanged spaja nalaze u Issues/scenu.
         var technology = ActiveTechnology;
-        _lastReview = await Task.Run(() => _reviewer.Review(pipeline.Contours, technology)).ConfigureAwait(true);
+        var cutContours = CutContours(pipeline);
+        _lastReview = await Task.Run(() => _reviewer.Review(cutContours, technology)).ConfigureAwait(true);
         foreach (var finding in _lastReview)
         {
             _logger.LogWarning("[{Code}] {Message}", finding.Code, finding.Message);
@@ -418,7 +588,7 @@ public sealed partial class MainViewModel : ObservableObject
             return true; // import je USPIO — izvor pripada projektu, samo putanje nema
         }
 
-        var toolpath = await Task.Run(() => _toolpathGenerator.Generate(pipeline.Contours, ActiveTechnology)).ConfigureAwait(true);
+        var toolpath = await Task.Run(() => _toolpathGenerator.Generate(cutContours, ActiveTechnology)).ConfigureAwait(true);
         LastToolpath = toolpath;
         if (_logger.IsEnabled(LogLevel.Information))
         {

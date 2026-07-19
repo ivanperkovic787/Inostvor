@@ -72,7 +72,7 @@ public sealed class KerfTopologyReviewerTests
         var finding = findings.ShouldHaveSingleItem();
         finding.Code.ShouldBe("KERF_REMOVES_CONTOUR");
         finding.Severity.ShouldBe(ValidationSeverity.Warning);
-        finding.Message.ShouldContain("NEĆE se izrezati");
+        finding.Message.ShouldContain("NEĆE izrezati");
         finding.Location.ShouldNotBeNull();
         finding.Suggestions.ShouldContain(s => s.Kind == RepairKind.RemoveTinyHole);
         finding.Suggestions.ShouldContain(s => s.Kind == RepairKind.WidenChannelToKerf);

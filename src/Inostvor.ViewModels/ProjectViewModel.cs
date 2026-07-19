@@ -43,6 +43,30 @@ public sealed partial class ProjectViewModel : ObservableObject
     public IReadOnlyDictionary<string, System.Text.Json.JsonElement> Extensions { get; private set; } =
         new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Upis sekcije u Extensions kanal (ADR-005 forward-compatibility): postojeći
+    /// mehanizam kojim dokument nosi podatke modula bez promjene formata.
+    /// Koristi ga REZATI/NE REZATI (ključ "inostvor.cutExclusions").
+    /// </summary>
+    public void SetExtension(string key, System.Text.Json.JsonElement value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var copy = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal);
+        foreach (var pair in Extensions)
+        {
+            copy[pair.Key] = pair.Value;
+        }
+
+        copy[key] = value;
+        Extensions = copy;
+    }
+
+    public bool TryGetExtension(string key, out System.Text.Json.JsonElement value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return Extensions.TryGetValue(key, out value);
+    }
+
     public bool RecoveryAvailable => _autoSave.RecoveryAvailable;
 
     public string AutoSavePath => _autoSave.AutoSavePath;

@@ -13,4 +13,8 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
+  <!-- Testovi awaitaju internu regeneraciju (REZATI/NE REZATI) — determinizam bez čekanja. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.ViewModels.Tests" />
+  </ItemGroup>
 </Project>

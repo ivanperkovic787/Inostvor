@@ -39,7 +39,7 @@ public sealed class ManufacturingReviewTests
 
         var finding = r.Review.ShouldHaveSingleItem();
         finding.Code.ShouldBe("KERF_REMOVES_CONTOUR");
-        finding.Message.ShouldContain("NEĆE se izrezati");
+        finding.Message.ShouldContain("NEĆE izrezati");
         finding.Suggestions.ShouldContain(s => s.Kind == RepairKind.RemoveTinyHole);
 
         // Stvarna posljedica: 2 konture, ali samo 1 sekvenca — rupa je tiho nestala.

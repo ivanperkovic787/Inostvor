@@ -48,7 +48,22 @@ odstupanja oblika unutar istog broja prstenova.
 ## RepairKind (V2 će implementirati Apply)
 
 `BridgeIslands` (jedan pierce, rez kroz kanal — kanal postaje širine kerfa),
-`MergeIslands`, `WidenChannelToKerf`, `RemoveTinyHole`, `ReplaceWithSingleSlot`.
+`MergeIslands`, `WidenChannelToKerf`, `RemoveTinyHole`, `ReplaceWithSingleSlot`,
+`ExcludeFromCutting` (pomoćne linije — savijanje, oznake — uvoze se kao otvorene
+konture i u V1 se režu po središnjici; OPEN_CONTOUR nalaz nudi prijedlog
+isključivanja, V2 donosi per-contour override kao IUndoableCommand; slučaj
+otkriven na DXFPAR0113.dxf s 4 linije savijanja preko dijela).
+
+## REZATI/NE REZATI (svjesna RC1 iznimka od "samo dijagnostika")
+
+Odlukom vlasnika (2026-07-18): isključivanje konture iz reza NIJE popravak
+geometrije nego ODLUKA O REZANJU (kao tehnologija), pa se minimalni oblik
+implementira već u RC1: akcija na nalazu u Properties panelu, prigušeni prikaz
+isključene konture, regeneracija putanje, `IUndoableCommand` (pravilo #5),
+persistencija kroz POSTOJEĆI `Extensions` kanal projekta (ADR-005, ključ
+`inostvor.cutExclusions`, oslanja se na deterministički `Contour.Id`) — bez
+promjene formata. Puni per-contour override (uklj. Apply ostalih prijedloga)
+ostaje V2.
 
 ## Posljedice
 

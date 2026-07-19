@@ -74,9 +74,13 @@ public sealed class LeadStrategyTests
         var service = new LeadGeneratorService([new LineLeadStrategy(), new ArcLeadStrategy()]);
         var ctx = Context();
 
-        service.BuildLeadIn(LeadStyle.Line, ctx).Single().Geometry.ShouldBeOfType<LineSeg>();
-        service.BuildLeadIn(LeadStyle.Arc, ctx).Single().Geometry.ShouldBeOfType<ArcSeg>();
-        service.BuildLeadIn(LeadStyle.None, ctx).ShouldBeEmpty();
-        service.BuildLeadIn(LeadStyle.Loop, ctx).ShouldBeEmpty(); // neregistriran → konzervativno ništa
+        // Ring = kvadrat konture: attach (0,0) je NA prstenu, otpad (−Y) je izvan —
+        // containment garancija (LeadContainment) propušta ispravne leadove.
+        Point2[] ring = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
+
+        service.BuildLeadIn(LeadStyle.Line, ctx, ring).Single().Geometry.ShouldBeOfType<LineSeg>();
+        service.BuildLeadIn(LeadStyle.Arc, ctx, ring).Single().Geometry.ShouldBeOfType<ArcSeg>();
+        service.BuildLeadIn(LeadStyle.None, ctx, ring).ShouldBeEmpty();
+        service.BuildLeadIn(LeadStyle.Loop, ctx, ring).ShouldBeEmpty(); // neregistriran → konzervativno ništa
     }
 }

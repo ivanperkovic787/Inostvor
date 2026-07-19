@@ -92,6 +92,22 @@ public sealed class ByVendorRegressionTests
     }
 
     [Fact]
+    public void Dxfpar10_BezHeadera_PorukaGovoriIstinu()
+    {
+        // REGRESIJA: DXFPAR10.DXF je VALJAN minimalni DXF bez HEADER sekcije
+        // ("entities-only" izvoz starog CAM programa; AutoCAD ga čita). Poruka je
+        // tvrdila "nije prepoznata kao DXF" — mora reći da JE DXF, bez zaglavlja,
+        // i uputiti na rješenje (spremiti kao DXF 2000+).
+        var result = IntegrationChain.ImportFile(IntegrationChain.ByVendor("DXFPAR10.DXF"));
+
+        result.Success.ShouldBeFalse();
+        result.Error.ShouldNotBeNull();
+        result.Error.ShouldContain("HEADER");
+        result.Error.ShouldContain("2000");
+        result.Error.ShouldNotContain("nije prepoznata");
+    }
+
+    [Fact]
     public void Lubanja_PuniLanac_Deterministican()
     {
         // Ista datoteka, dva neovisna prolaza kroz CIJELI lanac → bajt-identičan G-kod.

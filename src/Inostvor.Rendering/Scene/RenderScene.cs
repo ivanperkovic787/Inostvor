@@ -15,13 +15,17 @@ public sealed class RenderScene
 {
     private readonly AabbTree<SceneSegment> _spatialIndex = new();
 
-    public RenderScene(IReadOnlyList<Contour> contours, IReadOnlyList<ValidationIssue> issues)
+    public RenderScene(
+        IReadOnlyList<Contour> contours,
+        IReadOnlyList<ValidationIssue> issues,
+        IReadOnlyCollection<int>? excludedContourIds = null)
     {
         ArgumentNullException.ThrowIfNull(contours);
         ArgumentNullException.ThrowIfNull(issues);
 
         Contours = contours;
         Issues = issues;
+        _excludedContourIds = excludedContourIds is { Count: > 0 } ? [.. excludedContourIds] : [];
 
         var segments = new List<SceneSegment>();
         var bounds = default(Aabb?);
@@ -40,9 +44,14 @@ public sealed class RenderScene
         Bounds = bounds ?? new Aabb(0, 0, 1, 1);
     }
 
+    private readonly HashSet<int> _excludedContourIds;
+
     public IReadOnlyList<Contour> Contours { get; }
 
     public IReadOnlyList<ValidationIssue> Issues { get; }
+
+    /// <summary>Kontura isključena iz reza (REZATI/NE REZATI) — crta se prigušeno.</summary>
+    public bool IsExcluded(int contourId) => _excludedContourIds.Contains(contourId);
 
     public IReadOnlyList<SceneSegment> Segments { get; }
 
