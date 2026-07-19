@@ -1,0 +1,83 @@
+# Inostvor — V2 Backlog
+
+Zabilježene ideje i odgođene stavke za nakon RC1. **RC1 se ne proširuje ovime** —
+fokus RC1 je kvaliteta, stabilnost i pouzdanost (vidi RC1 plan). Stavke se ovamo
+upisuju čim se pojave da se ne izgube; redoslijed nije konačan.
+
+## Tema: Sheet & Placement (postavljanje na lim)
+
+Temelj za nesting; rotacija i skaliranje dijele isti mehanizam "transform dokumenta
+→ regeneracija cjevovoda s istim tehnološkim parametrima".
+
+- **Extents okvir + dimenzije lima.** Pri učitanju ocrtati pravokutnik oko crteža
+  (minimalni potreban lim) i ispisati: dimenzije lima i udaljenost nul-točke od
+  donjeg lijevog kuta. Čisti prikaz — `RenderScene.Bounds` već postoji, ne dira
+  geometriju. NAJJEFTINIJA stavka; kandidat za prvi V2 inkrement.
+- **Rotacija crteža.** Zakretanje radi povoljnijeg smještaja na lim. Transform
+  dokumenta → undoable (`IUndoableCommand`) → regeneracija putanje. Persistira se
+  u projekt.
+- **Skaliranje (%).** Skaliranje geometrije prije ili nakon izračuna putanje;
+  rekalkulacija s ISTIM tehnološkim parametrima (cjevovod to već radi na promjenu
+  ulaza). Undoable, persistira se.
+- **Pozicija/offset nul-točke** na limu (ide uz gornje).
+
+Napomena: rotacija+skaliranje+pozicija = "placement transform" po dijelu — izravan
+prethodnik automatskog nestinga i višestrukih limova.
+
+## Tema: Editori (uređivanje podataka, ne geometrije)
+
+- **Editor Technology Libraryja** — PRVA V2 stavka (dogovoreno): kerf, feed, pierce,
+  lead stilovi (Line/Arc/…) + duljine, overcut, strategija redoslijeda. Sva
+  infrastruktura (`TechnologySettings`, `ITechnologyRepository`, persistencija)
+  već postoji; fali samo XAML panel + izmjene kroz `IUndoableCommand`. Preduvjet
+  za rad na više debljina lima.
+- **Editor Machine Profilea** — radno područje, visine (SafeZ/Pierce/Cut),
+  postprocesor, ProbeMacro. `MachineProfileManagerViewModel` već postoji.
+- **Grafički editor postprocesora** — uređivanje `GCodeDialect` (deklarativni
+  record je namjerno projektiran za ovo).
+- **About dijalog** — `AboutInfo` model gotov, fali XAML.
+
+## Tema: CAM asistent (Apply popravaka — ADR-007 V2 dio)
+
+RC1 daje dijagnostiku i prijedloge; V2 daje interaktivnu primjenu kao
+`IUndoableCommand` po svakom `RepairKind`:
+
+- **BridgeIslands** — spoji otoke jednim rezom kroz kanal (jedan pierce).
+- **MergeIslands**, **WidenChannelToKerf**, **RemoveTinyHole**, **ReplaceWithSingleSlot**.
+- **ExcludeFromCutting Apply** — puni per-contour override (RC1 već ima osnovni
+  REZATI/NE REZATI; V2 širi na sve prijedloge i UI).
+- **Prepoznavanje pomoćnih linija** heuristikom (layer, duljina preko dijela,
+  otvorenost) → automatski prijedlog "ne reži".
+
+## Tema: Simulacija i vizualizacija
+
+- **Vizualna simulacija rezanja** + **prikaz konačnog proizvoda**: obojati
+  unutrašnjost izreska i originala radi usporedbe (preklop), da operater vidi što
+  stvarno ostaje nakon reza vs DXF.
+- **Live Machine Monitor** — telemetrija stroja (pozicija, faza) hrani isti
+  `SimulationState` (M6 arhitektura to predviđa).
+
+## Tema: Nesting i materijal
+
+- **Automatski nesting** (KD/R-Tree dolaze ovdje — `ISpatialIndex` postoji).
+- **Tabs / micro-joints** (mostići da dio ne ispadne).
+- **Ostatci limova (Remnants).**
+- **Višestruki limovi u projektu.**
+- **Napredne strategije rezanja** (Left-to-Right, Grid, Minimal-Rapids/TSP,
+  Custom-User-Order — `ICutOrderStrategy` otvoren skup).
+
+## Tema: Import / Post / Plugini
+
+- **R12/R13/R14 importer plugin** — stari "entities-only" i R12 DXF-ovi (netDxf ih
+  ne čita; kontrakt `IImportPlugin` spreman). Otkriveno na New.dxf, DXFPAR10.DXF.
+- **Dodatni postprocesori** — LinuxCNC, GRBL, Fanuc, Haas, Mach4, Siemens…
+  (svi kao ravnopravni `IPostProcessorPlugin`).
+- **Plugin loader** (AssemblyLoadContext, izolacija, manifest — V3 po arhitekturi,
+  ali kontrakti dokazani od RC1).
+
+## Sitnije (otkriveno tijekom RC1 Faze 4)
+
+- **Izvještaj o skraćenim/izostavljenim leadovima** — kad `LeadContainment`
+  smanji ili izostavi lead, operater to sad ne vidi eksplicitno.
+- **Kolizija leadova sa SUSJEDNIM konturama** — RC1 garancija je per-kontura;
+  `AabbTree` postoji baš za provjeru protiv okoline.
