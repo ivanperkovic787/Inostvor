@@ -1,0 +1,101 @@
+#nullable enable
+Inostvor.Sdk.Cam.ILeadStrategy
+Inostvor.Sdk.Cam.ILeadStrategy.BuildLeadIn(Inostvor.Sdk.Cam.LeadContext! context) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>!
+Inostvor.Sdk.Cam.ILeadStrategy.BuildLeadOut(Inostvor.Sdk.Cam.LeadContext! context) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>!
+Inostvor.Sdk.Cam.ILeadStrategy.Style.get -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Sdk.Cam.LeadContext
+Inostvor.Sdk.Cam.LeadContext.AttachPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Sdk.Cam.LeadContext.AttachPoint.init -> void
+Inostvor.Sdk.Cam.LeadContext.Contour.get -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Sdk.Cam.LeadContext.Contour.init -> void
+Inostvor.Sdk.Cam.LeadContext.FeedRate.get -> double
+Inostvor.Sdk.Cam.LeadContext.FeedRate.init -> void
+Inostvor.Sdk.Cam.LeadContext.InwardNormal.get -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Sdk.Cam.LeadContext.InwardNormal.init -> void
+Inostvor.Sdk.Cam.LeadContext.LeadContext(Inostvor.Kernel.Primitives.Point2 AttachPoint, Inostvor.Kernel.Primitives.Vector2 Tangent, Inostvor.Kernel.Primitives.Vector2 InwardNormal, Inostvor.Core.Model.Geometry.Contour! Contour, double Length, double FeedRate) -> void
+Inostvor.Sdk.Cam.LeadContext.Length.get -> double
+Inostvor.Sdk.Cam.LeadContext.Length.init -> void
+Inostvor.Sdk.Cam.LeadContext.Tangent.get -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Sdk.Cam.LeadContext.Tangent.init -> void
+Inostvor.Sdk.Import.IImportPlugin
+Inostvor.Sdk.Import.IImportPlugin.CreateImporter() -> Inostvor.Core.Abstractions.IDxfImporter!
+Inostvor.Sdk.Import.IImportPlugin.FileExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.IPlugin
+Inostvor.Sdk.IPlugin.Id.get -> string!
+Inostvor.Sdk.IPlugin.Initialize(Inostvor.Sdk.IPluginHost! host) -> void
+Inostvor.Sdk.IPlugin.Name.get -> string!
+Inostvor.Sdk.IPlugin.Version.get -> System.Version!
+Inostvor.Sdk.IPluginHost
+Inostvor.Sdk.IPluginHost.Logger.get -> Microsoft.Extensions.Logging.ILogger!
+Inostvor.Sdk.Post.GCodeDialect
+Inostvor.Sdk.Post.GCodeDialect.ArcCcwCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.ArcCcwCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.ArcCwCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.ArcCwCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.CommentEnd.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.CommentEnd.init -> void
+Inostvor.Sdk.Post.GCodeDialect.CommentStart.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.CommentStart.init -> void
+Inostvor.Sdk.Post.GCodeDialect.Decimals.get -> int
+Inostvor.Sdk.Post.GCodeDialect.Decimals.init -> void
+Inostvor.Sdk.Post.GCodeDialect.EmitComments.get -> bool
+Inostvor.Sdk.Post.GCodeDialect.EmitComments.init -> void
+Inostvor.Sdk.Post.GCodeDialect.EmitFeedOnlyOnChange.get -> bool
+Inostvor.Sdk.Post.GCodeDialect.EmitFeedOnlyOnChange.init -> void
+Inostvor.Sdk.Post.GCodeDialect.FileExtension.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.FileExtension.init -> void
+Inostvor.Sdk.Post.GCodeDialect.FooterLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.Post.GCodeDialect.FooterLines.init -> void
+Inostvor.Sdk.Post.GCodeDialect.HeaderLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.Post.GCodeDialect.HeaderLines.init -> void
+Inostvor.Sdk.Post.GCodeDialect.LinearCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.LinearCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.LineNumberPrefix.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.LineNumberPrefix.init -> void
+Inostvor.Sdk.Post.GCodeDialect.LineNumberStart.get -> int
+Inostvor.Sdk.Post.GCodeDialect.LineNumberStart.init -> void
+Inostvor.Sdk.Post.GCodeDialect.LineNumberStep.get -> int
+Inostvor.Sdk.Post.GCodeDialect.LineNumberStep.init -> void
+Inostvor.Sdk.Post.GCodeDialect.ModalMotionCodes.get -> bool
+Inostvor.Sdk.Post.GCodeDialect.ModalMotionCodes.init -> void
+Inostvor.Sdk.Post.GCodeDialect.Name.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.Name.init -> void
+Inostvor.Sdk.Post.GCodeDialect.Positioning.get -> Inostvor.Sdk.Post.PositioningMode
+Inostvor.Sdk.Post.GCodeDialect.Positioning.init -> void
+Inostvor.Sdk.Post.GCodeDialect.RapidCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.RapidCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.TorchOffCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.TorchOffCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.TorchOnCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.TorchOnCode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.Units.get -> Inostvor.Sdk.Post.UnitsMode
+Inostvor.Sdk.Post.GCodeDialect.Units.init -> void
+Inostvor.Sdk.Post.GCodeDialect.UseLineNumbers.get -> bool
+Inostvor.Sdk.Post.GCodeDialect.UseLineNumbers.init -> void
+Inostvor.Sdk.Post.IPostProcessor
+Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> Inostvor.Sdk.Post.PostResult!
+Inostvor.Sdk.Post.IPostProcessorCatalog
+Inostvor.Sdk.Post.IPostProcessorCatalog.Find(string! id) -> Inostvor.Sdk.Post.IPostProcessorPlugin?
+Inostvor.Sdk.Post.IPostProcessorCatalog.Plugins.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Sdk.Post.IPostProcessorPlugin!>!
+Inostvor.Sdk.Post.IPostProcessorPlugin
+Inostvor.Sdk.Post.IPostProcessorPlugin.Create(Inostvor.Sdk.Post.GCodeDialect! dialect, Inostvor.Core.Model.Machines.MachineProfile! profile) -> Inostvor.Sdk.Post.IPostProcessor!
+Inostvor.Sdk.Post.IPostProcessorPlugin.DefaultDialect.get -> Inostvor.Sdk.Post.GCodeDialect!
+Inostvor.Sdk.Post.IPostProcessorPlugin.DisplayName.get -> string!
+Inostvor.Sdk.Post.IPostProcessorPlugin.Id.get -> string!
+Inostvor.Sdk.Post.PositioningMode
+Inostvor.Sdk.Post.PositioningMode.Absolute = 0 -> Inostvor.Sdk.Post.PositioningMode
+Inostvor.Sdk.Post.PositioningMode.Relative = 1 -> Inostvor.Sdk.Post.PositioningMode
+Inostvor.Sdk.Post.PostResult
+Inostvor.Sdk.Post.PostResult.FileExtension.get -> string!
+Inostvor.Sdk.Post.PostResult.FileExtension.init -> void
+Inostvor.Sdk.Post.PostResult.GCode.get -> string!
+Inostvor.Sdk.Post.PostResult.GCode.init -> void
+Inostvor.Sdk.Post.PostResult.PostResult(string! GCode, string! FileExtension, System.Collections.Generic.IReadOnlyList<string!>! Warnings) -> void
+Inostvor.Sdk.Post.PostResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.Post.PostResult.Warnings.init -> void
+Inostvor.Sdk.Post.UnitsMode
+Inostvor.Sdk.Post.UnitsMode.Inches = 1 -> Inostvor.Sdk.Post.UnitsMode
+Inostvor.Sdk.Post.UnitsMode.Millimeters = 0 -> Inostvor.Sdk.Post.UnitsMode
+Inostvor.Sdk.Validation.IValidationRule
+Inostvor.Sdk.Validation.IValidationRule.Code.get -> string!
+Inostvor.Sdk.Validation.IValidationRule.Evaluate(Inostvor.Core.Model.Validation.ValidationContext! context) -> System.Collections.Generic.IEnumerable<Inostvor.Core.Model.Validation.ValidationIssue!>!

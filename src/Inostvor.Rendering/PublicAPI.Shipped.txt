@@ -1,0 +1,51 @@
+#nullable enable
+const Inostvor.Rendering.Scene.DisplayTessellation.ChordTolerancePixels = 0.5 -> double
+const Inostvor.Rendering.Scene.DisplayTessellation.SubPixelCullThreshold = 0.75 -> double
+const Inostvor.Rendering.Viewport.Camera2D.MaxScale = 1000000 -> double
+const Inostvor.Rendering.Viewport.Camera2D.MinScale = 0.0001 -> double
+Inostvor.Rendering.Scene.DisplayTessellation
+Inostvor.Rendering.Scene.DisplayTessellation.CachedEntryCount.get -> int
+Inostvor.Rendering.Scene.DisplayTessellation.DisplayTessellation() -> void
+Inostvor.Rendering.Scene.DisplayTessellation.GetArcPoints(int segmentId, Inostvor.Kernel.Primitives.ArcSeg! arc, double scale) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Rendering.Scene.RenderScene
+Inostvor.Rendering.Scene.RenderScene.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Rendering.Scene.RenderScene.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Rendering.Scene.RenderScene.IsExcluded(int contourId) -> bool
+Inostvor.Rendering.Scene.RenderScene.Issues.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Validation.ValidationIssue!>!
+Inostvor.Rendering.Scene.RenderScene.QueryVisible(Inostvor.Kernel.Primitives.Aabb visibleWorld, System.Collections.Generic.ICollection<Inostvor.Rendering.Scene.SceneSegment!>! results) -> void
+Inostvor.Rendering.Scene.RenderScene.RenderScene(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Validation.ValidationIssue!>! issues, System.Collections.Generic.IReadOnlyCollection<int>? excludedContourIds = null) -> void
+Inostvor.Rendering.Scene.RenderScene.SegmentCount.get -> int
+Inostvor.Rendering.Scene.RenderScene.Segments.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneSegment!>!
+Inostvor.Rendering.Scene.SceneSegment
+Inostvor.Rendering.Scene.SceneSegment.Contour.get -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Rendering.Scene.SceneSegment.Contour.init -> void
+Inostvor.Rendering.Scene.SceneSegment.SceneSegment(Inostvor.Core.Model.Geometry.Contour! Contour, int SegmentIndex, Inostvor.Kernel.Primitives.ISegment! Segment) -> void
+Inostvor.Rendering.Scene.SceneSegment.Segment.get -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Rendering.Scene.SceneSegment.Segment.init -> void
+Inostvor.Rendering.Scene.SceneSegment.SegmentIndex.get -> int
+Inostvor.Rendering.Scene.SceneSegment.SegmentIndex.init -> void
+Inostvor.Rendering.Skia.SceneRenderer
+Inostvor.Rendering.Skia.SceneRenderer.Dispose() -> void
+Inostvor.Rendering.Skia.SceneRenderer.Draw(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Rendering.Scene.RenderScene! scene, int highlightedContourId, Inostvor.Kernel.Primitives.Point2? issueMarker, Inostvor.Core.Model.Toolpath.ToolpathProgram? toolpath = null, Inostvor.Core.Model.Simulation.SimulationState? simulation = null) -> void
+Inostvor.Rendering.Skia.SceneRenderer.LastDrawnCount.get -> int
+Inostvor.Rendering.Skia.SceneRenderer.LastVisibleCount.get -> int
+Inostvor.Rendering.Skia.SceneRenderer.SceneRenderer() -> void
+Inostvor.Rendering.Viewport.Camera2D
+Inostvor.Rendering.Viewport.Camera2D.Camera2D() -> void
+Inostvor.Rendering.Viewport.Camera2D.Center.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Viewport.Camera2D.CenterOn(Inostvor.Kernel.Primitives.Point2 world, double scale) -> void
+Inostvor.Rendering.Viewport.Camera2D.PanScreen(double deltaXPixels, double deltaYPixels) -> void
+Inostvor.Rendering.Viewport.Camera2D.Scale.get -> double
+Inostvor.Rendering.Viewport.Camera2D.ScreenToWorld(Inostvor.Kernel.Primitives.Point2 screen) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Viewport.Camera2D.SetViewportSize(double width, double height) -> void
+Inostvor.Rendering.Viewport.Camera2D.Version.get -> long
+Inostvor.Rendering.Viewport.Camera2D.ViewportHeight.get -> double
+Inostvor.Rendering.Viewport.Camera2D.ViewportWidth.get -> double
+Inostvor.Rendering.Viewport.Camera2D.VisibleWorldBounds() -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Rendering.Viewport.Camera2D.WorldToScreen(Inostvor.Kernel.Primitives.Point2 world) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Viewport.Camera2D.ZoomAt(Inostvor.Kernel.Primitives.Point2 screenPoint, double factor) -> void
+Inostvor.Rendering.Viewport.Camera2D.ZoomExtents(Inostvor.Kernel.Primitives.Aabb bounds, double margin = 0.05) -> void
+static Inostvor.Rendering.Scene.DisplayTessellation.IsSubPixel(Inostvor.Kernel.Primitives.ISegment! segment, double scale) -> bool
+static Inostvor.Rendering.Scene.DisplayTessellation.ToleranceBucket(double worldTolerance) -> int
+static Inostvor.Rendering.Scene.DisplayTessellation.WorldChordTolerance(double scale) -> double
+static Inostvor.Rendering.Scene.RenderScene.Empty.get -> Inostvor.Rendering.Scene.RenderScene!

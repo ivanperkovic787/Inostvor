@@ -1,0 +1,3 @@
+#nullable enable
+Inostvor.Data.ServiceCollectionExtensions
+static Inostvor.Data.ServiceCollectionExtensions.AddInostvorData(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! appDataDirectory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

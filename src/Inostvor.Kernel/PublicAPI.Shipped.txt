@@ -1,0 +1,200 @@
+#nullable enable
+const Inostvor.Kernel.Tessellation.MaxChordsPerArc = 4096 -> int
+const Inostvor.Kernel.Tolerance.Angular = 1E-09 -> double
+const Inostvor.Kernel.Tolerance.DefaultContourJoin = 0.05 -> double
+const Inostvor.Kernel.Tolerance.Geometric = 1E-06 -> double
+const Inostvor.Kernel.Tolerance.NoticeableGap = 0.01 -> double
+const Inostvor.Kernel.Tolerance.Relative = 1E-09 -> double
+Inostvor.Kernel.Intersections.ArcArcIntersection
+Inostvor.Kernel.Intersections.LineArcIntersection
+Inostvor.Kernel.Intersections.LineLineIntersection
+Inostvor.Kernel.Intersections.PolylineSelfIntersection
+Inostvor.Kernel.Intersections.SegmentIntersection
+Inostvor.Kernel.Intersections.SelfIntersectionHit
+Inostvor.Kernel.Intersections.SelfIntersectionHit.Point.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Intersections.SelfIntersectionHit.Point.init -> void
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SegmentA.get -> int
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SegmentA.init -> void
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SegmentB.get -> int
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SegmentB.init -> void
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SelfIntersectionHit() -> void
+Inostvor.Kernel.Intersections.SelfIntersectionHit.SelfIntersectionHit(int SegmentA, int SegmentB, Inostvor.Kernel.Primitives.Point2 Point) -> void
+Inostvor.Kernel.MathUtil
+Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.Aabb.Aabb() -> void
+Inostvor.Kernel.Primitives.Aabb.Aabb(double minX, double minY, double maxX, double maxY) -> void
+Inostvor.Kernel.Primitives.Aabb.Center.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Aabb.Contains(Inostvor.Kernel.Primitives.Aabb other) -> bool
+Inostvor.Kernel.Primitives.Aabb.Contains(Inostvor.Kernel.Primitives.Point2 point, double tolerance = 0) -> bool
+Inostvor.Kernel.Primitives.Aabb.Height.get -> double
+Inostvor.Kernel.Primitives.Aabb.Inflate(double margin) -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.Aabb.Intersects(Inostvor.Kernel.Primitives.Aabb other, double tolerance = 0) -> bool
+Inostvor.Kernel.Primitives.Aabb.MaxX.get -> double
+Inostvor.Kernel.Primitives.Aabb.MaxY.get -> double
+Inostvor.Kernel.Primitives.Aabb.MinX.get -> double
+Inostvor.Kernel.Primitives.Aabb.MinY.get -> double
+Inostvor.Kernel.Primitives.Aabb.Perimeter.get -> double
+Inostvor.Kernel.Primitives.Aabb.Union(Inostvor.Kernel.Primitives.Aabb other) -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.Aabb.Width.get -> double
+Inostvor.Kernel.Primitives.ArcSeg
+Inostvor.Kernel.Primitives.ArcSeg.ArcSeg(Inostvor.Kernel.Primitives.Point2 center, double radius, double startAngle, double sweepAngle) -> void
+Inostvor.Kernel.Primitives.ArcSeg.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.ArcSeg.Center.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.ClosestPoint(Inostvor.Kernel.Primitives.Point2 point) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.ContainsAngle(double angle) -> bool
+Inostvor.Kernel.Primitives.ArcSeg.EndAngle.get -> double
+Inostvor.Kernel.Primitives.ArcSeg.EndPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.IsCcw.get -> bool
+Inostvor.Kernel.Primitives.ArcSeg.IsFullCircle.get -> bool
+Inostvor.Kernel.Primitives.ArcSeg.Length.get -> double
+Inostvor.Kernel.Primitives.ArcSeg.PointAt(double t) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.PointAtAngle(double angle) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.Radius.get -> double
+Inostvor.Kernel.Primitives.ArcSeg.Reversed() -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Kernel.Primitives.ArcSeg.StartAngle.get -> double
+Inostvor.Kernel.Primitives.ArcSeg.StartPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ArcSeg.SweepAngle.get -> double
+Inostvor.Kernel.Primitives.ISegment
+Inostvor.Kernel.Primitives.ISegment.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.ISegment.ClosestPoint(Inostvor.Kernel.Primitives.Point2 point) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ISegment.EndPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ISegment.Length.get -> double
+Inostvor.Kernel.Primitives.ISegment.PointAt(double t) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.ISegment.Reversed() -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Kernel.Primitives.ISegment.StartPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.LineSeg
+Inostvor.Kernel.Primitives.LineSeg.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.LineSeg.ClosestPoint(Inostvor.Kernel.Primitives.Point2 point) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.LineSeg.Direction.get -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Primitives.LineSeg.DistanceTo(Inostvor.Kernel.Primitives.Point2 point) -> double
+Inostvor.Kernel.Primitives.LineSeg.EndPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.LineSeg.Length.get -> double
+Inostvor.Kernel.Primitives.LineSeg.LineSeg(Inostvor.Kernel.Primitives.Point2 start, Inostvor.Kernel.Primitives.Point2 end) -> void
+Inostvor.Kernel.Primitives.LineSeg.PointAt(double t) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.LineSeg.Reversed() -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Kernel.Primitives.LineSeg.StartPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Point2.AlmostEquals(Inostvor.Kernel.Primitives.Point2 other, double tolerance = 1E-06) -> bool
+Inostvor.Kernel.Primitives.Point2.DistanceSquaredTo(Inostvor.Kernel.Primitives.Point2 other) -> double
+Inostvor.Kernel.Primitives.Point2.DistanceTo(Inostvor.Kernel.Primitives.Point2 other) -> double
+Inostvor.Kernel.Primitives.Point2.MidPointTo(Inostvor.Kernel.Primitives.Point2 other) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Point2.Point2() -> void
+Inostvor.Kernel.Primitives.Point2.Point2(double X, double Y) -> void
+Inostvor.Kernel.Primitives.Point2.X.get -> double
+Inostvor.Kernel.Primitives.Point2.X.init -> void
+Inostvor.Kernel.Primitives.Point2.Y.get -> double
+Inostvor.Kernel.Primitives.Point2.Y.init -> void
+Inostvor.Kernel.Primitives.Polyline2
+Inostvor.Kernel.Primitives.Polyline2.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Kernel.Primitives.Polyline2.Count.get -> int
+Inostvor.Kernel.Primitives.Polyline2.EndPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Polyline2.GetEnumerator() -> System.Collections.Generic.IEnumerator<Inostvor.Kernel.Primitives.ISegment!>!
+Inostvor.Kernel.Primitives.Polyline2.IsClosed.get -> bool
+Inostvor.Kernel.Primitives.Polyline2.JoinTolerance.get -> double
+Inostvor.Kernel.Primitives.Polyline2.Length.get -> double
+Inostvor.Kernel.Primitives.Polyline2.Polyline2(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.ISegment!>! segments, double joinTolerance = 0.05) -> void
+Inostvor.Kernel.Primitives.Polyline2.Reversed() -> Inostvor.Kernel.Primitives.Polyline2!
+Inostvor.Kernel.Primitives.Polyline2.StartPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Primitives.Polyline2.this[int index].get -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Kernel.Primitives.Polyline2.Vertices.get -> System.Collections.Generic.IEnumerable<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Primitives.Vector2.Angle.get -> double
+Inostvor.Kernel.Primitives.Vector2.Cross(Inostvor.Kernel.Primitives.Vector2 other) -> double
+Inostvor.Kernel.Primitives.Vector2.Dot(Inostvor.Kernel.Primitives.Vector2 other) -> double
+Inostvor.Kernel.Primitives.Vector2.Length.get -> double
+Inostvor.Kernel.Primitives.Vector2.LengthSquared.get -> double
+Inostvor.Kernel.Primitives.Vector2.Normalized() -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Primitives.Vector2.Perpendicular() -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Primitives.Vector2.Rotated(double angle) -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Primitives.Vector2.Vector2() -> void
+Inostvor.Kernel.Primitives.Vector2.Vector2(double X, double Y) -> void
+Inostvor.Kernel.Primitives.Vector2.X.get -> double
+Inostvor.Kernel.Primitives.Vector2.X.init -> void
+Inostvor.Kernel.Primitives.Vector2.Y.get -> double
+Inostvor.Kernel.Primitives.Vector2.Y.init -> void
+Inostvor.Kernel.Spatial.AabbTree<T>
+Inostvor.Kernel.Spatial.AabbTree<T>.AabbTree() -> void
+Inostvor.Kernel.Spatial.AabbTree<T>.Clear() -> void
+Inostvor.Kernel.Spatial.AabbTree<T>.Count.get -> int
+Inostvor.Kernel.Spatial.AabbTree<T>.Insert(Inostvor.Kernel.Primitives.Aabb bounds, T item) -> void
+Inostvor.Kernel.Spatial.AabbTree<T>.Query(Inostvor.Kernel.Primitives.Aabb area, System.Collections.Generic.ICollection<T>! results) -> void
+Inostvor.Kernel.Spatial.AabbTree<T>.Query(Inostvor.Kernel.Primitives.Point2 point, System.Collections.Generic.ICollection<T>! results) -> void
+Inostvor.Kernel.Spatial.ISpatialIndex<T>
+Inostvor.Kernel.Spatial.ISpatialIndex<T>.Clear() -> void
+Inostvor.Kernel.Spatial.ISpatialIndex<T>.Count.get -> int
+Inostvor.Kernel.Spatial.ISpatialIndex<T>.Insert(Inostvor.Kernel.Primitives.Aabb bounds, T item) -> void
+Inostvor.Kernel.Spatial.ISpatialIndex<T>.Query(Inostvor.Kernel.Primitives.Aabb area, System.Collections.Generic.ICollection<T>! results) -> void
+Inostvor.Kernel.Spatial.ISpatialIndex<T>.Query(Inostvor.Kernel.Primitives.Point2 point, System.Collections.Generic.ICollection<T>! results) -> void
+Inostvor.Kernel.Tessellation
+Inostvor.Kernel.Tolerance
+Inostvor.Kernel.Transforms.Matrix3x2d
+Inostvor.Kernel.Transforms.Matrix3x2d.Determinant.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M11.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M11.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.M12.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M12.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.M21.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M21.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.M22.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M22.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.M31.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M31.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.M32.get -> double
+Inostvor.Kernel.Transforms.Matrix3x2d.M32.init -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.Matrix3x2d() -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.Matrix3x2d(double M11, double M12, double M21, double M22, double M31, double M32) -> void
+Inostvor.Kernel.Transforms.Matrix3x2d.TransformPoint(Inostvor.Kernel.Primitives.Point2 p) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Kernel.Transforms.Matrix3x2d.TransformVector(Inostvor.Kernel.Primitives.Vector2 v) -> Inostvor.Kernel.Primitives.Vector2
+Inostvor.Kernel.Transforms.Matrix3x2d.TryInvert(out Inostvor.Kernel.Transforms.Matrix3x2d inverse) -> bool
+Inostvor.Kernel.Transforms.SegmentTransform
+override Inostvor.Kernel.Primitives.ArcSeg.ToString() -> string!
+override Inostvor.Kernel.Primitives.LineSeg.ToString() -> string!
+override Inostvor.Kernel.Primitives.Point2.ToString() -> string!
+override Inostvor.Kernel.Primitives.Vector2.ToString() -> string!
+static Inostvor.Kernel.Intersections.ArcArcIntersection.Intersect(Inostvor.Kernel.Primitives.ArcSeg! a, Inostvor.Kernel.Primitives.ArcSeg! b, System.Span<Inostvor.Kernel.Primitives.Point2> results) -> int
+static Inostvor.Kernel.Intersections.LineArcIntersection.Intersect(Inostvor.Kernel.Primitives.LineSeg! line, Inostvor.Kernel.Primitives.ArcSeg! arc, System.Span<Inostvor.Kernel.Primitives.Point2> results) -> int
+static Inostvor.Kernel.Intersections.LineLineIntersection.AreCollinearOverlapping(Inostvor.Kernel.Primitives.LineSeg! a, Inostvor.Kernel.Primitives.LineSeg! b) -> bool
+static Inostvor.Kernel.Intersections.LineLineIntersection.TryIntersect(Inostvor.Kernel.Primitives.LineSeg! a, Inostvor.Kernel.Primitives.LineSeg! b, out Inostvor.Kernel.Primitives.Point2 point) -> bool
+static Inostvor.Kernel.Intersections.PolylineSelfIntersection.Find(Inostvor.Kernel.Primitives.Polyline2! polyline) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Intersections.SelfIntersectionHit>!
+static Inostvor.Kernel.Intersections.SegmentIntersection.Intersect(Inostvor.Kernel.Primitives.ISegment! first, Inostvor.Kernel.Primitives.ISegment! second, System.Span<Inostvor.Kernel.Primitives.Point2> results) -> int
+static Inostvor.Kernel.MathUtil.DegToRad(double degrees) -> double
+static Inostvor.Kernel.MathUtil.IsCcw(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! vertices) -> bool
+static Inostvor.Kernel.MathUtil.Lerp(double a, double b, double t) -> double
+static Inostvor.Kernel.MathUtil.NormalizeAngle(double angle) -> double
+static Inostvor.Kernel.MathUtil.NormalizeAngleSigned(double angle) -> double
+static Inostvor.Kernel.MathUtil.PointInPolygon(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! polygon, Inostvor.Kernel.Primitives.Point2 point) -> bool
+static Inostvor.Kernel.MathUtil.RadToDeg(double radians) -> double
+static Inostvor.Kernel.MathUtil.SignedArea(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! vertices) -> double
+static Inostvor.Kernel.Primitives.Aabb.FromCorners(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b) -> Inostvor.Kernel.Primitives.Aabb
+static Inostvor.Kernel.Primitives.Aabb.FromPoints(System.Collections.Generic.IEnumerable<Inostvor.Kernel.Primitives.Point2>! points) -> Inostvor.Kernel.Primitives.Aabb
+static Inostvor.Kernel.Primitives.Aabb.Union(Inostvor.Kernel.Primitives.Aabb a, Inostvor.Kernel.Primitives.Aabb b) -> Inostvor.Kernel.Primitives.Aabb
+static Inostvor.Kernel.Primitives.ArcSeg.FromBulge(Inostvor.Kernel.Primitives.Point2 start, Inostvor.Kernel.Primitives.Point2 end, double bulge) -> Inostvor.Kernel.Primitives.ArcSeg!
+static Inostvor.Kernel.Primitives.ArcSeg.FromStartEndCenter(Inostvor.Kernel.Primitives.Point2 start, Inostvor.Kernel.Primitives.Point2 end, Inostvor.Kernel.Primitives.Point2 center, bool isCcw) -> Inostvor.Kernel.Primitives.ArcSeg!
+static Inostvor.Kernel.Primitives.Point2.Lerp(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b, double t) -> Inostvor.Kernel.Primitives.Point2
+static Inostvor.Kernel.Primitives.Point2.operator +(Inostvor.Kernel.Primitives.Point2 p, Inostvor.Kernel.Primitives.Vector2 v) -> Inostvor.Kernel.Primitives.Point2
+static Inostvor.Kernel.Primitives.Point2.operator -(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Point2.operator -(Inostvor.Kernel.Primitives.Point2 p, Inostvor.Kernel.Primitives.Vector2 v) -> Inostvor.Kernel.Primitives.Point2
+static Inostvor.Kernel.Primitives.Point2.Origin.get -> Inostvor.Kernel.Primitives.Point2
+static Inostvor.Kernel.Primitives.Vector2.FromAngle(double angle) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator *(double scalar, Inostvor.Kernel.Primitives.Vector2 v) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator *(Inostvor.Kernel.Primitives.Vector2 v, double scalar) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator +(Inostvor.Kernel.Primitives.Vector2 a, Inostvor.Kernel.Primitives.Vector2 b) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator -(Inostvor.Kernel.Primitives.Vector2 a, Inostvor.Kernel.Primitives.Vector2 b) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator -(Inostvor.Kernel.Primitives.Vector2 v) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.operator /(Inostvor.Kernel.Primitives.Vector2 v, double scalar) -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.UnitX.get -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.UnitY.get -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Primitives.Vector2.Zero.get -> Inostvor.Kernel.Primitives.Vector2
+static Inostvor.Kernel.Tessellation.TessellateArc(Inostvor.Kernel.Primitives.ArcSeg! arc, double chordTolerance) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+static Inostvor.Kernel.Tolerance.AreEqual(double a, double b, double tolerance = 1E-06) -> bool
+static Inostvor.Kernel.Tolerance.IsZero(double value, double tolerance = 1E-06) -> bool
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateRotation(double angle) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateRotation(double angle, Inostvor.Kernel.Primitives.Point2 center) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateScale(double sx, double sy) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateScale(double sx, double sy, Inostvor.Kernel.Primitives.Point2 center) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateTranslation(double dx, double dy) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.CreateTranslation(Inostvor.Kernel.Primitives.Vector2 offset) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.Identity.get -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.Matrix3x2d.operator *(Inostvor.Kernel.Transforms.Matrix3x2d a, Inostvor.Kernel.Transforms.Matrix3x2d b) -> Inostvor.Kernel.Transforms.Matrix3x2d
+static Inostvor.Kernel.Transforms.SegmentTransform.IsConformal(in Inostvor.Kernel.Transforms.Matrix3x2d m, out double scale) -> bool
+static Inostvor.Kernel.Transforms.SegmentTransform.Transform(Inostvor.Kernel.Primitives.ISegment! segment, in Inostvor.Kernel.Transforms.Matrix3x2d m, double tessellationTolerance, out bool tessellated) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.ISegment!>!

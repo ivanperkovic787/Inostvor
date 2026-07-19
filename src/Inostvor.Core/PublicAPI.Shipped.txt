@@ -1,0 +1,498 @@
+#nullable enable
+const Inostvor.Core.Model.Import.ImportWarningCodes.ArcEqualAngles = "ARC_EQUAL_ANGLES" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.CyclicBlock = "CYCLIC_BLOCK" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.DegenerateEntity = "DEGENERATE_ENTITY" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.EllipseTessellated = "ELLIPSE_TESSELLATED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.HiddenLayerSkipped = "HIDDEN_LAYER_SKIPPED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.InsertDepthExceeded = "INSERT_DEPTH_EXCEEDED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.NonPlanarFlattened = "NONPLANAR_FLATTENED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.NonUniformScale = "NONUNIFORM_SCALE" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.SplineTessellated = "SPLINE_TESSELLATED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.UnitlessAssumedMm = "UNITLESS_ASSUMED_MM" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.UnknownUnitsAssumedMm = "UNKNOWN_UNITS_ASSUMED_MM" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.UnsupportedEntity = "UNSUPPORTED_ENTITY" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.UnsupportedNormal = "UNSUPPORTED_NORMAL" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.WarningLimitReached = "WARNING_LIMIT_REACHED" -> string!
+const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 2 -> int
+Inostvor.Core.Abstractions.GeometryPipelineResult
+Inostvor.Core.Abstractions.GeometryPipelineResult.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Abstractions.GeometryPipelineResult.Contours.init -> void
+Inostvor.Core.Abstractions.GeometryPipelineResult.GeometryPipelineResult(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>! Joins, Inostvor.Core.Model.Validation.ValidationReport! Report) -> void
+Inostvor.Core.Abstractions.GeometryPipelineResult.Joins.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>!
+Inostvor.Core.Abstractions.GeometryPipelineResult.Joins.init -> void
+Inostvor.Core.Abstractions.GeometryPipelineResult.Report.get -> Inostvor.Core.Model.Validation.ValidationReport!
+Inostvor.Core.Abstractions.GeometryPipelineResult.Report.init -> void
+Inostvor.Core.Abstractions.IAutoSaveService
+Inostvor.Core.Abstractions.IAutoSaveService.AutoSavePath.get -> string!
+Inostvor.Core.Abstractions.IAutoSaveService.ClearAutoSave() -> void
+Inostvor.Core.Abstractions.IAutoSaveService.MarkCleanExit() -> void
+Inostvor.Core.Abstractions.IAutoSaveService.MarkSessionStart() -> void
+Inostvor.Core.Abstractions.IAutoSaveService.RecoveryAvailable.get -> bool
+Inostvor.Core.Abstractions.IContourBuilder
+Inostvor.Core.Abstractions.IContourBuilder.Build(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>! entities, Inostvor.Core.Model.Geometry.ContourBuildSettings! settings) -> Inostvor.Core.Model.Geometry.ContourBuildResult!
+Inostvor.Core.Abstractions.IContourClassifier
+Inostvor.Core.Abstractions.IContourClassifier.Classify(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Abstractions.IDispatcherService
+Inostvor.Core.Abstractions.IDispatcherService.Enqueue(System.Action! action) -> void
+Inostvor.Core.Abstractions.IDispatcherService.HasThreadAccess.get -> bool
+Inostvor.Core.Abstractions.IDxfImporter
+Inostvor.Core.Abstractions.IDxfImporter.Import(string! filePath) -> Inostvor.Core.Model.Import.ImportResult!
+Inostvor.Core.Abstractions.IDxfImporter.Name.get -> string!
+Inostvor.Core.Abstractions.IFileHashService
+Inostvor.Core.Abstractions.IFileHashService.HashFile(string! path) -> string!
+Inostvor.Core.Abstractions.IFilePickerService
+Inostvor.Core.Abstractions.IFilePickerService.PickOpenFileAsync(System.Collections.Generic.IReadOnlyList<string!>! extensions) -> System.Threading.Tasks.Task<string?>!
+Inostvor.Core.Abstractions.IFileSaveService
+Inostvor.Core.Abstractions.IFileSaveService.PickSavePathAsync(string! suggestedFileName, string! extension) -> System.Threading.Tasks.Task<string?>!
+Inostvor.Core.Abstractions.IFileSaveService.SaveTextAsync(string! suggestedFileName, string! extension, string! content) -> System.Threading.Tasks.Task<string?>!
+Inostvor.Core.Abstractions.IGeometryPipeline
+Inostvor.Core.Abstractions.IGeometryPipeline.Process(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>! entities, Inostvor.Core.Model.Geometry.ContourBuildSettings! settings) -> Inostvor.Core.Abstractions.GeometryPipelineResult!
+Inostvor.Core.Abstractions.ILeadDiagnostics
+Inostvor.Core.Abstractions.ILeadDiagnostics.Analyze(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, Inostvor.Core.Model.Toolpath.TechnologySettings! technology, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>!
+Inostvor.Core.Abstractions.IMachineProfileRepository
+Inostvor.Core.Abstractions.IMachineProfileRepository.Delete(System.Guid id) -> void
+Inostvor.Core.Abstractions.IMachineProfileRepository.GetAll() -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>!
+Inostvor.Core.Abstractions.IMachineProfileRepository.Save(Inostvor.Core.Model.Machines.MachineProfile! profile) -> void
+Inostvor.Core.Abstractions.IMachineStateSource
+Inostvor.Core.Abstractions.IMachineStateSource.Current.get -> Inostvor.Core.Model.Simulation.SimulationState!
+Inostvor.Core.Abstractions.IMachineStateSource.StateChanged -> System.EventHandler?
+Inostvor.Core.Abstractions.IManufacturingReviewer
+Inostvor.Core.Abstractions.IManufacturingReviewer.Review(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, Inostvor.Core.Model.Toolpath.TechnologySettings! technology) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>!
+Inostvor.Core.Abstractions.IProjectStore
+Inostvor.Core.Abstractions.IProjectStore.CurrentFormatVersion.get -> int
+Inostvor.Core.Abstractions.IProjectStore.LoadAsync(string! path) -> System.Threading.Tasks.Task<Inostvor.Core.Model.Project.LoadedProject!>!
+Inostvor.Core.Abstractions.IProjectStore.SaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, string! path, Inostvor.Core.Model.Project.ToolpathCache? cache = null) -> System.Threading.Tasks.Task!
+Inostvor.Core.Abstractions.ISettingsPortService
+Inostvor.Core.Abstractions.ISettingsPortService.ExportToJson() -> string!
+Inostvor.Core.Abstractions.ISettingsPortService.ImportFromJson(string! json) -> string!
+Inostvor.Core.Abstractions.ISettingsRepository
+Inostvor.Core.Abstractions.ISettingsRepository.GetValue(string! key) -> string?
+Inostvor.Core.Abstractions.ISettingsRepository.SetValue(string! key, string! value) -> void
+Inostvor.Core.Abstractions.ITechnologyRepository
+Inostvor.Core.Abstractions.ITechnologyRepository.Delete(System.Guid id) -> void
+Inostvor.Core.Abstractions.ITechnologyRepository.GetAll() -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
+Inostvor.Core.Abstractions.ITechnologyRepository.Save(Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
+Inostvor.Core.Abstractions.IToolpathValidator
+Inostvor.Core.Abstractions.IToolpathValidator.Validate(Inostvor.Core.Model.Validation.ValidationContext! context) -> Inostvor.Core.Model.Validation.ValidationReport!
+Inostvor.Core.Abstractions.IUndoableCommand
+Inostvor.Core.Abstractions.IUndoableCommand.Description.get -> string!
+Inostvor.Core.Abstractions.IUndoableCommand.Execute() -> void
+Inostvor.Core.Abstractions.IUndoableCommand.Undo() -> void
+Inostvor.Core.Abstractions.IUndoService
+Inostvor.Core.Abstractions.IUndoService.CanRedo.get -> bool
+Inostvor.Core.Abstractions.IUndoService.CanUndo.get -> bool
+Inostvor.Core.Abstractions.IUndoService.Clear() -> void
+Inostvor.Core.Abstractions.IUndoService.Execute(Inostvor.Core.Abstractions.IUndoableCommand! command) -> void
+Inostvor.Core.Abstractions.IUndoService.Redo() -> void
+Inostvor.Core.Abstractions.IUndoService.RedoDescription.get -> string?
+Inostvor.Core.Abstractions.IUndoService.StateChanged -> System.EventHandler?
+Inostvor.Core.Abstractions.IUndoService.Undo() -> void
+Inostvor.Core.Abstractions.IUndoService.UndoDescription.get -> string?
+Inostvor.Core.Model.Geometry.Contour
+Inostvor.Core.Model.Geometry.Contour.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Model.Geometry.Contour.ClosedByTolerance.get -> bool
+Inostvor.Core.Model.Geometry.Contour.Contour(int id, Inostvor.Kernel.Primitives.Polyline2! polyline, string! layer, Inostvor.Core.Model.Geometry.ContourKind kind, bool closedByTolerance) -> void
+Inostvor.Core.Model.Geometry.Contour.Id.get -> int
+Inostvor.Core.Model.Geometry.Contour.IsClosed.get -> bool
+Inostvor.Core.Model.Geometry.Contour.Kind.get -> Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.Geometry.Contour.Layer.get -> string!
+Inostvor.Core.Model.Geometry.Contour.Length.get -> double
+Inostvor.Core.Model.Geometry.Contour.Polyline.get -> Inostvor.Kernel.Primitives.Polyline2!
+Inostvor.Core.Model.Geometry.Contour.Reversed() -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Core.Model.Geometry.Contour.SegmentCount.get -> int
+Inostvor.Core.Model.Geometry.Contour.WithKind(Inostvor.Core.Model.Geometry.ContourKind kind) -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Core.Model.Geometry.ContourBuildResult
+Inostvor.Core.Model.Geometry.ContourBuildResult.ContourBuildResult(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>! Joins) -> void
+Inostvor.Core.Model.Geometry.ContourBuildResult.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Model.Geometry.ContourBuildResult.Contours.init -> void
+Inostvor.Core.Model.Geometry.ContourBuildResult.Joins.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>!
+Inostvor.Core.Model.Geometry.ContourBuildResult.Joins.init -> void
+Inostvor.Core.Model.Geometry.ContourBuildSettings
+Inostvor.Core.Model.Geometry.ContourBuildSettings.JoinTolerance.get -> double
+Inostvor.Core.Model.Geometry.ContourBuildSettings.JoinTolerance.init -> void
+Inostvor.Core.Model.Geometry.ContourJoin
+Inostvor.Core.Model.Geometry.ContourJoin.ContourId.get -> int
+Inostvor.Core.Model.Geometry.ContourJoin.ContourId.init -> void
+Inostvor.Core.Model.Geometry.ContourJoin.ContourJoin(int ContourId, Inostvor.Kernel.Primitives.Point2 Location, double GapSize, bool IsClosingJoin) -> void
+Inostvor.Core.Model.Geometry.ContourJoin.GapSize.get -> double
+Inostvor.Core.Model.Geometry.ContourJoin.GapSize.init -> void
+Inostvor.Core.Model.Geometry.ContourJoin.IsClosingJoin.get -> bool
+Inostvor.Core.Model.Geometry.ContourJoin.IsClosingJoin.init -> void
+Inostvor.Core.Model.Geometry.ContourJoin.Location.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Geometry.ContourJoin.Location.init -> void
+Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.Geometry.ContourKind.Hole = 3 -> Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.Geometry.ContourKind.Open = 1 -> Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.Geometry.ContourKind.Outer = 2 -> Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.Geometry.ContourKind.Unclassified = 0 -> Inostvor.Core.Model.Geometry.ContourKind
+Inostvor.Core.Model.IIdentifiable
+Inostvor.Core.Model.IIdentifiable.Id.get -> System.Guid
+Inostvor.Core.Model.Import.ImportedEntity
+Inostvor.Core.Model.Import.ImportedEntity.Handle.get -> string?
+Inostvor.Core.Model.Import.ImportedEntity.Handle.init -> void
+Inostvor.Core.Model.Import.ImportedEntity.ImportedEntity(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.ISegment!>! Segments, string! Layer, string! SourceType, string? Handle) -> void
+Inostvor.Core.Model.Import.ImportedEntity.Layer.get -> string!
+Inostvor.Core.Model.Import.ImportedEntity.Layer.init -> void
+Inostvor.Core.Model.Import.ImportedEntity.Segments.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.ISegment!>!
+Inostvor.Core.Model.Import.ImportedEntity.Segments.init -> void
+Inostvor.Core.Model.Import.ImportedEntity.SourceType.get -> string!
+Inostvor.Core.Model.Import.ImportedEntity.SourceType.init -> void
+Inostvor.Core.Model.Import.ImportResult
+Inostvor.Core.Model.Import.ImportResult.Entities.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>!
+Inostvor.Core.Model.Import.ImportResult.Error.get -> string?
+Inostvor.Core.Model.Import.ImportResult.Layers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Core.Model.Import.ImportResult.SourceUnits.get -> string!
+Inostvor.Core.Model.Import.ImportResult.Success.get -> bool
+Inostvor.Core.Model.Import.ImportResult.TotalSegmentCount.get -> int
+Inostvor.Core.Model.Import.ImportResult.UnitScaleToMm.get -> double
+Inostvor.Core.Model.Import.ImportResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportWarning!>!
+Inostvor.Core.Model.Import.ImportSettings
+Inostvor.Core.Model.Import.ImportSettings.MaxInsertDepth.get -> int
+Inostvor.Core.Model.Import.ImportSettings.MaxInsertDepth.init -> void
+Inostvor.Core.Model.Import.ImportSettings.MaxWarnings.get -> int
+Inostvor.Core.Model.Import.ImportSettings.MaxWarnings.init -> void
+Inostvor.Core.Model.Import.ImportSettings.TessellationTolerance.get -> double
+Inostvor.Core.Model.Import.ImportSettings.TessellationTolerance.init -> void
+Inostvor.Core.Model.Import.ImportSettings.TimeoutSeconds.get -> int
+Inostvor.Core.Model.Import.ImportSettings.TimeoutSeconds.init -> void
+Inostvor.Core.Model.Import.ImportWarning
+Inostvor.Core.Model.Import.ImportWarning.Code.get -> string!
+Inostvor.Core.Model.Import.ImportWarning.Code.init -> void
+Inostvor.Core.Model.Import.ImportWarning.Handle.get -> string?
+Inostvor.Core.Model.Import.ImportWarning.Handle.init -> void
+Inostvor.Core.Model.Import.ImportWarning.ImportWarning(string! Code, string! Message, string? Handle = null) -> void
+Inostvor.Core.Model.Import.ImportWarning.Message.get -> string!
+Inostvor.Core.Model.Import.ImportWarning.Message.init -> void
+Inostvor.Core.Model.Import.ImportWarningCodes
+Inostvor.Core.Model.Library.TechnologyEntry
+Inostvor.Core.Model.Library.TechnologyEntry.Amperage.get -> double
+Inostvor.Core.Model.Library.TechnologyEntry.Amperage.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Extra.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Inostvor.Core.Model.Library.TechnologyEntry.Extra.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Gas.get -> string!
+Inostvor.Core.Model.Library.TechnologyEntry.Gas.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Id.get -> System.Guid
+Inostvor.Core.Model.Library.TechnologyEntry.Id.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Material.get -> string!
+Inostvor.Core.Model.Library.TechnologyEntry.Material.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Name.get -> string!
+Inostvor.Core.Model.Library.TechnologyEntry.Name.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.Settings.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+Inostvor.Core.Model.Library.TechnologyEntry.Settings.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.ThicknessMm.get -> double
+Inostvor.Core.Model.Library.TechnologyEntry.ThicknessMm.init -> void
+Inostvor.Core.Model.Machines.MachineProfile
+Inostvor.Core.Model.Machines.MachineProfile.CutHeight.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.CutHeight.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Extra.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Inostvor.Core.Model.Machines.MachineProfile.Extra.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.HasThc.get -> bool
+Inostvor.Core.Model.Machines.MachineProfile.HasThc.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Id.get -> System.Guid
+Inostvor.Core.Model.Machines.MachineProfile.Id.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Manufacturer.get -> string!
+Inostvor.Core.Model.Machines.MachineProfile.Manufacturer.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Name.get -> string!
+Inostvor.Core.Model.Machines.MachineProfile.Name.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.PierceHeight.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.PierceHeight.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.PostProcessorId.get -> string!
+Inostvor.Core.Model.Machines.MachineProfile.PostProcessorId.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.ProbeMacro.get -> string!
+Inostvor.Core.Model.Machines.MachineProfile.ProbeMacro.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Process.get -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Machines.MachineProfile.Process.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.SafeZ.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.SafeZ.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.TableHeight.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.TableHeight.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.TableWidth.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.TableWidth.init -> void
+Inostvor.Core.Model.Project.CacheKey
+Inostvor.Core.Model.Project.LoadedProject
+Inostvor.Core.Model.Project.LoadedProject.Cache.get -> Inostvor.Core.Model.Project.ToolpathCache?
+Inostvor.Core.Model.Project.LoadedProject.Cache.init -> void
+Inostvor.Core.Model.Project.LoadedProject.Document.get -> Inostvor.Core.Model.Project.ProjectDocument!
+Inostvor.Core.Model.Project.LoadedProject.Document.init -> void
+Inostvor.Core.Model.Project.LoadedProject.FormatVersion.get -> int
+Inostvor.Core.Model.Project.LoadedProject.FormatVersion.init -> void
+Inostvor.Core.Model.Project.LoadedProject.LoadedProject(Inostvor.Core.Model.Project.ProjectDocument! Document, int FormatVersion, Inostvor.Core.Model.Project.ToolpathCache? Cache) -> void
+Inostvor.Core.Model.Project.ProjectDocument
+Inostvor.Core.Model.Project.ProjectDocument.DxfSources.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>!
+Inostvor.Core.Model.Project.ProjectDocument.DxfSources.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Extensions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Inostvor.Core.Model.Project.ProjectDocument.Extensions.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Id.get -> System.Guid
+Inostvor.Core.Model.Project.ProjectDocument.Id.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Machine.get -> Inostvor.Core.Model.Machines.MachineProfile!
+Inostvor.Core.Model.Project.ProjectDocument.Machine.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Name.get -> string!
+Inostvor.Core.Model.Project.ProjectDocument.Name.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.SimulationSpeed.get -> double
+Inostvor.Core.Model.Project.ProjectDocument.SimulationSpeed.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.SimulationTimeSeconds.get -> double?
+Inostvor.Core.Model.Project.ProjectDocument.SimulationTimeSeconds.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Technology.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+Inostvor.Core.Model.Project.ProjectDocument.Technology.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.TechnologyId.get -> System.Guid
+Inostvor.Core.Model.Project.ProjectDocument.TechnologyId.init -> void
+Inostvor.Core.Model.Project.ProjectDxfSource
+Inostvor.Core.Model.Project.ProjectDxfSource.FileName.get -> string!
+Inostvor.Core.Model.Project.ProjectDxfSource.FileName.init -> void
+Inostvor.Core.Model.Project.ProjectDxfSource.Id.get -> System.Guid
+Inostvor.Core.Model.Project.ProjectDxfSource.Id.init -> void
+Inostvor.Core.Model.Project.ProjectDxfSource.ProjectDxfSource(System.Guid Id, string! FileName, string! SourcePath, string! Sha256 = "") -> void
+Inostvor.Core.Model.Project.ProjectDxfSource.Sha256.get -> string!
+Inostvor.Core.Model.Project.ProjectDxfSource.Sha256.init -> void
+Inostvor.Core.Model.Project.ProjectDxfSource.SourcePath.get -> string!
+Inostvor.Core.Model.Project.ProjectDxfSource.SourcePath.init -> void
+Inostvor.Core.Model.Project.ToolpathCache
+Inostvor.Core.Model.Project.ToolpathCache.InputHash.get -> string!
+Inostvor.Core.Model.Project.ToolpathCache.InputHash.init -> void
+Inostvor.Core.Model.Project.ToolpathCache.PipelineVersion.get -> int
+Inostvor.Core.Model.Project.ToolpathCache.PipelineVersion.init -> void
+Inostvor.Core.Model.Project.ToolpathCache.Program.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Model.Project.ToolpathCache.Program.init -> void
+Inostvor.Core.Model.Project.ToolpathCache.ToolpathCache(string! InputHash, int PipelineVersion, Inostvor.Core.Model.Toolpath.ToolpathProgram! Program) -> void
+Inostvor.Core.Model.Review.GeometryRepairSuggestion
+Inostvor.Core.Model.Review.GeometryRepairSuggestion.Description.get -> string!
+Inostvor.Core.Model.Review.GeometryRepairSuggestion.Description.init -> void
+Inostvor.Core.Model.Review.GeometryRepairSuggestion.GeometryRepairSuggestion(Inostvor.Core.Model.Review.RepairKind Kind, string! Description) -> void
+Inostvor.Core.Model.Review.GeometryRepairSuggestion.Kind.get -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.GeometryRepairSuggestion.Kind.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding
+Inostvor.Core.Model.Review.ManufacturingFinding.Code.get -> string!
+Inostvor.Core.Model.Review.ManufacturingFinding.Code.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.ContourId.get -> int
+Inostvor.Core.Model.Review.ManufacturingFinding.ContourId.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.Location.get -> Inostvor.Kernel.Primitives.Point2?
+Inostvor.Core.Model.Review.ManufacturingFinding.Location.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.ManufacturingFinding(Inostvor.Core.Model.Validation.ValidationSeverity Severity, string! Code, string! Message, int ContourId, Inostvor.Kernel.Primitives.Point2? Location, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.GeometryRepairSuggestion!>! Suggestions) -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.Message.get -> string!
+Inostvor.Core.Model.Review.ManufacturingFinding.Message.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.Severity.get -> Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Model.Review.ManufacturingFinding.Severity.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.Suggestions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.GeometryRepairSuggestion!>!
+Inostvor.Core.Model.Review.ManufacturingFinding.Suggestions.init -> void
+Inostvor.Core.Model.Review.ManufacturingFinding.ToValidationIssue() -> Inostvor.Core.Model.Validation.ValidationIssue!
+Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.BridgeIslands = 0 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.ExcludeFromCutting = 5 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.MergeIslands = 1 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.RemoveTinyHole = 3 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.ReplaceWithSingleSlot = 4 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Review.RepairKind.WidenChannelToKerf = 2 -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.MachinePhase.Completed = 4 -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.MachinePhase.Cutting = 3 -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.MachinePhase.Idle = 0 -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.MachinePhase.Piercing = 2 -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.MachinePhase.Rapid = 1 -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.SimulationCheckpoint
+Inostvor.Core.Model.Simulation.SimulationCheckpoint.SimulationCheckpoint(double TimeSeconds, double SpeedMultiplier) -> void
+Inostvor.Core.Model.Simulation.SimulationCheckpoint.SpeedMultiplier.get -> double
+Inostvor.Core.Model.Simulation.SimulationCheckpoint.SpeedMultiplier.init -> void
+Inostvor.Core.Model.Simulation.SimulationCheckpoint.TimeSeconds.get -> double
+Inostvor.Core.Model.Simulation.SimulationCheckpoint.TimeSeconds.init -> void
+Inostvor.Core.Model.Simulation.SimulationState
+Inostvor.Core.Model.Simulation.SimulationState.Elapsed.get -> Inostvor.Core.Model.Simulation.TimeBreakdown!
+Inostvor.Core.Model.Simulation.SimulationState.Elapsed.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.MoveIndex.get -> int
+Inostvor.Core.Model.Simulation.SimulationState.MoveIndex.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.MoveProgress.get -> double
+Inostvor.Core.Model.Simulation.SimulationState.MoveProgress.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.Phase.get -> Inostvor.Core.Model.Simulation.MachinePhase
+Inostvor.Core.Model.Simulation.SimulationState.Phase.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.Position.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Simulation.SimulationState.Position.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.SequenceIndex.get -> int
+Inostvor.Core.Model.Simulation.SimulationState.SequenceIndex.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.SimulationState(double Time, Inostvor.Kernel.Primitives.Point2 Position, bool TorchOn, Inostvor.Core.Model.Simulation.MachinePhase Phase, int SequenceIndex, int MoveIndex, double MoveProgress, Inostvor.Core.Model.Simulation.TimeBreakdown! Elapsed) -> void
+Inostvor.Core.Model.Simulation.SimulationState.Time.get -> double
+Inostvor.Core.Model.Simulation.SimulationState.Time.init -> void
+Inostvor.Core.Model.Simulation.SimulationState.TorchOn.get -> bool
+Inostvor.Core.Model.Simulation.SimulationState.TorchOn.init -> void
+Inostvor.Core.Model.Simulation.TimeBreakdown
+Inostvor.Core.Model.Simulation.TimeBreakdown.Cut.get -> double
+Inostvor.Core.Model.Simulation.TimeBreakdown.Cut.init -> void
+Inostvor.Core.Model.Simulation.TimeBreakdown.Pierce.get -> double
+Inostvor.Core.Model.Simulation.TimeBreakdown.Pierce.init -> void
+Inostvor.Core.Model.Simulation.TimeBreakdown.Rapid.get -> double
+Inostvor.Core.Model.Simulation.TimeBreakdown.Rapid.init -> void
+Inostvor.Core.Model.Simulation.TimeBreakdown.TimeBreakdown(double Cut, double Rapid, double Pierce) -> void
+Inostvor.Core.Model.Simulation.TimeBreakdown.Total.get -> double
+Inostvor.Core.Model.Toolpath.CutMove
+Inostvor.Core.Model.Toolpath.CutMove.CutMove(Inostvor.Kernel.Primitives.ISegment! Geometry, Inostvor.Core.Model.Toolpath.MoveKind Kind, double FeedRate) -> void
+Inostvor.Core.Model.Toolpath.CutMove.Duration.get -> double
+Inostvor.Core.Model.Toolpath.CutMove.FeedRate.get -> double
+Inostvor.Core.Model.Toolpath.CutMove.FeedRate.init -> void
+Inostvor.Core.Model.Toolpath.CutMove.Geometry.get -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Core.Model.Toolpath.CutMove.Geometry.init -> void
+Inostvor.Core.Model.Toolpath.CutMove.Kind.get -> Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.CutMove.Kind.init -> void
+Inostvor.Core.Model.Toolpath.CutMove.Length.get -> double
+Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.Laser = 1 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.Mill = 5 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.OxyFuel = 2 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.Plasma = 0 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.Router = 4 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutProcess.WaterJet = 3 -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.CutSequence
+Inostvor.Core.Model.Toolpath.CutSequence.CutLength.get -> double
+Inostvor.Core.Model.Toolpath.CutSequence.CutSequence(int SourceContourId, Inostvor.Kernel.Primitives.Point2 PiercePoint, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>! Moves) -> void
+Inostvor.Core.Model.Toolpath.CutSequence.EndPoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Toolpath.CutSequence.Moves.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>!
+Inostvor.Core.Model.Toolpath.CutSequence.Moves.init -> void
+Inostvor.Core.Model.Toolpath.CutSequence.PiercePoint.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Toolpath.CutSequence.PiercePoint.init -> void
+Inostvor.Core.Model.Toolpath.CutSequence.SourceContourId.get -> int
+Inostvor.Core.Model.Toolpath.CutSequence.SourceContourId.init -> void
+Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.Arc = 2 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.Corner = 5 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.Line = 1 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.Loop = 4 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.None = 0 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.PierceOnScrap = 6 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.LeadStyle.Tangential = 3 -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.MoveKind.Cut = 1 -> Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.MoveKind.LeadIn = 0 -> Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.MoveKind.LeadOut = 2 -> Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.MoveKind.Overcut = 3 -> Inostvor.Core.Model.Toolpath.MoveKind
+Inostvor.Core.Model.Toolpath.RapidMove
+Inostvor.Core.Model.Toolpath.RapidMove.From.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Toolpath.RapidMove.From.init -> void
+Inostvor.Core.Model.Toolpath.RapidMove.Length.get -> double
+Inostvor.Core.Model.Toolpath.RapidMove.RapidMove(Inostvor.Kernel.Primitives.Point2 From, Inostvor.Kernel.Primitives.Point2 To) -> void
+Inostvor.Core.Model.Toolpath.RapidMove.To.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Toolpath.RapidMove.To.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings
+Inostvor.Core.Model.Toolpath.TechnologySettings.ArcFittingTolerance.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.ArcFittingTolerance.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.CutOrderStrategyId.get -> string!
+Inostvor.Core.Model.Toolpath.TechnologySettings.CutOrderStrategyId.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.EnableArcFitting.get -> bool
+Inostvor.Core.Model.Toolpath.TechnologySettings.EnableArcFitting.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.FeedRate.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.FeedRate.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.KerfWidth.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.KerfWidth.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadInLength.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadInLength.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadInStyle.get -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadInStyle.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadOutLength.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadOutLength.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadOutStyle.get -> Inostvor.Core.Model.Toolpath.LeadStyle
+Inostvor.Core.Model.Toolpath.TechnologySettings.LeadOutStyle.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.OffsetTessellationTolerance.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.OffsetTessellationTolerance.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.OvercutLength.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.OvercutLength.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.PierceTime.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.PierceTime.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.Process.get -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Model.Toolpath.TechnologySettings.Process.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.RapidRate.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.RapidRate.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathProgram
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Rapids.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.RapidMove!>!
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Rapids.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Sequences.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>!
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Sequences.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Statistics.get -> Inostvor.Core.Model.Toolpath.ToolpathStatistics!
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Statistics.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Technology.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+Inostvor.Core.Model.Toolpath.ToolpathProgram.Technology.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathProgram.ToolpathProgram(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>! Sequences, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.RapidMove!>! Rapids, Inostvor.Core.Model.Toolpath.TechnologySettings! Technology, Inostvor.Core.Model.Toolpath.ToolpathStatistics! Statistics) -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.CutLength.get -> double
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.CutLength.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.CutTimeSeconds.get -> double
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.CutTimeSeconds.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.PierceCount.get -> int
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.PierceCount.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.PierceTimeSeconds.get -> double
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.PierceTimeSeconds.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.RapidLength.get -> double
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.RapidLength.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.RapidTimeSeconds.get -> double
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.RapidTimeSeconds.init -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.ToolpathStatistics(double CutLength, double RapidLength, double CutTimeSeconds, double RapidTimeSeconds, double PierceTimeSeconds, int PierceCount) -> void
+Inostvor.Core.Model.Toolpath.ToolpathStatistics.TotalTimeSeconds.get -> double
+Inostvor.Core.Model.Validation.ValidationContext
+Inostvor.Core.Model.Validation.ValidationContext.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Model.Validation.ValidationContext.Contours.init -> void
+Inostvor.Core.Model.Validation.ValidationContext.Joins.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>!
+Inostvor.Core.Model.Validation.ValidationContext.Joins.init -> void
+Inostvor.Core.Model.Validation.ValidationContext.Settings.get -> Inostvor.Core.Model.Geometry.ContourBuildSettings!
+Inostvor.Core.Model.Validation.ValidationContext.Settings.init -> void
+Inostvor.Core.Model.Validation.ValidationContext.ValidationContext(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourJoin!>! Joins, Inostvor.Core.Model.Geometry.ContourBuildSettings! Settings) -> void
+Inostvor.Core.Model.Validation.ValidationIssue
+Inostvor.Core.Model.Validation.ValidationIssue.Code.get -> string!
+Inostvor.Core.Model.Validation.ValidationIssue.Code.init -> void
+Inostvor.Core.Model.Validation.ValidationIssue.ContourId.get -> int
+Inostvor.Core.Model.Validation.ValidationIssue.ContourId.init -> void
+Inostvor.Core.Model.Validation.ValidationIssue.Location.get -> Inostvor.Kernel.Primitives.Point2?
+Inostvor.Core.Model.Validation.ValidationIssue.Location.init -> void
+Inostvor.Core.Model.Validation.ValidationIssue.Message.get -> string!
+Inostvor.Core.Model.Validation.ValidationIssue.Message.init -> void
+Inostvor.Core.Model.Validation.ValidationIssue.Severity.get -> Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Model.Validation.ValidationIssue.Severity.init -> void
+Inostvor.Core.Model.Validation.ValidationIssue.ValidationIssue(Inostvor.Core.Model.Validation.ValidationSeverity Severity, string! Code, string! Message, int ContourId = -1, Inostvor.Kernel.Primitives.Point2? Location = null) -> void
+Inostvor.Core.Model.Validation.ValidationReport
+Inostvor.Core.Model.Validation.ValidationReport.ErrorCount.get -> int
+Inostvor.Core.Model.Validation.ValidationReport.HasErrors.get -> bool
+Inostvor.Core.Model.Validation.ValidationReport.InfoCount.get -> int
+Inostvor.Core.Model.Validation.ValidationReport.Issues.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Validation.ValidationIssue!>!
+Inostvor.Core.Model.Validation.ValidationReport.ValidationReport(System.Collections.Generic.IEnumerable<Inostvor.Core.Model.Validation.ValidationIssue!>! issues) -> void
+Inostvor.Core.Model.Validation.ValidationReport.WarningCount.get -> int
+Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Model.Validation.ValidationSeverity.Error = 0 -> Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Model.Validation.ValidationSeverity.Info = 2 -> Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Model.Validation.ValidationSeverity.Warning = 1 -> Inostvor.Core.Model.Validation.ValidationSeverity
+Inostvor.Core.Services.CompositeCommand
+Inostvor.Core.Services.CompositeCommand.CompositeCommand(string! description, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.IUndoableCommand!>! commands) -> void
+Inostvor.Core.Services.CompositeCommand.Description.get -> string!
+Inostvor.Core.Services.CompositeCommand.Execute() -> void
+Inostvor.Core.Services.CompositeCommand.Undo() -> void
+Inostvor.Core.Services.GeometryPipeline
+Inostvor.Core.Services.GeometryPipeline.GeometryPipeline(Inostvor.Core.Abstractions.IContourBuilder! builder, Inostvor.Core.Abstractions.IContourClassifier! classifier, Inostvor.Core.Abstractions.IToolpathValidator! validator) -> void
+Inostvor.Core.Services.GeometryPipeline.Process(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>! entities, Inostvor.Core.Model.Geometry.ContourBuildSettings! settings) -> Inostvor.Core.Abstractions.GeometryPipelineResult!
+Inostvor.Core.Services.UndoRedoService
+Inostvor.Core.Services.UndoRedoService.CanRedo.get -> bool
+Inostvor.Core.Services.UndoRedoService.CanUndo.get -> bool
+Inostvor.Core.Services.UndoRedoService.Clear() -> void
+Inostvor.Core.Services.UndoRedoService.Execute(Inostvor.Core.Abstractions.IUndoableCommand! command) -> void
+Inostvor.Core.Services.UndoRedoService.Redo() -> void
+Inostvor.Core.Services.UndoRedoService.RedoDescription.get -> string?
+Inostvor.Core.Services.UndoRedoService.StateChanged -> System.EventHandler?
+Inostvor.Core.Services.UndoRedoService.Undo() -> void
+Inostvor.Core.Services.UndoRedoService.UndoDescription.get -> string?
+Inostvor.Core.Services.UndoRedoService.UndoRedoService(int capacity = 100) -> void
+static Inostvor.Core.Model.Geometry.ContourBuildSettings.Default.get -> Inostvor.Core.Model.Geometry.ContourBuildSettings!
+static Inostvor.Core.Model.Import.ImportResult.Fail(string! error) -> Inostvor.Core.Model.Import.ImportResult!
+static Inostvor.Core.Model.Import.ImportResult.Ok(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>! entities, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportWarning!>! warnings, string! sourceUnits, double unitScaleToMm, System.Collections.Generic.IReadOnlyList<string!>! layers) -> Inostvor.Core.Model.Import.ImportResult!
+static Inostvor.Core.Model.Import.ImportSettings.Default.get -> Inostvor.Core.Model.Import.ImportSettings!
+static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! sources, Inostvor.Core.Model.Toolpath.TechnologySettings! technology) -> string!
+static Inostvor.Core.Model.Project.CacheKey.HashFile(string! path) -> string!
+static Inostvor.Core.Model.Project.ProjectDxfSource.Create(string! fileName, string! sourcePath, string! sha256 = "") -> Inostvor.Core.Model.Project.ProjectDxfSource!
+static Inostvor.Core.Model.Toolpath.TechnologySettings.Default.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+static Inostvor.Core.Model.Toolpath.ToolpathProgram.Empty.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Abstractions.IKerfOffsetService
+Inostvor.Core.Abstractions.IKerfOffsetService.Offset(Inostvor.Core.Model.Geometry.Contour! contour, double kerfWidth, double tessellationTolerance) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>!
+Inostvor.Core.Abstractions.IArcFitter
+Inostvor.Core.Abstractions.IArcFitter.Fit(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! points, bool closed, double tolerance) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.ISegment!>!
+Inostvor.Core.Abstractions.IOvercutService
+Inostvor.Core.Abstractions.IOvercutService.Apply(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>! moves, double overcutLength, double feedRate) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutMove!>!
+Inostvor.Core.Abstractions.ICutOrderStrategy
+Inostvor.Core.Abstractions.ICutOrderStrategy.Id.get -> string!
+Inostvor.Core.Abstractions.ICutOrderStrategy.Order(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>! sequences, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>!
+Inostvor.Core.Abstractions.ICutOrderStrategyProvider
+Inostvor.Core.Abstractions.ICutOrderStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ICutOrderStrategy!
+Inostvor.Core.Abstractions.IToolpathGenerator
+Inostvor.Core.Abstractions.IToolpathGenerator.Generate(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, Inostvor.Core.Model.Toolpath.TechnologySettings! technology) -> Inostvor.Core.Model.Toolpath.ToolpathProgram!

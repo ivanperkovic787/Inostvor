@@ -8,7 +8,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <Company>Inostvor</Company>
     <Product>Inostvor</Product>
-    <Version>0.1.0-m8</Version>
+    <Version>1.0.0-rc1</Version>
   </PropertyGroup>
 
   <!--
@@ -54,4 +54,22 @@
     <!-- Upozorenja se i dalje ISPISUJU (vidljiva su), ali ne ruše build. -->
     <AnalysisLevel>latest-minimum</AnalysisLevel>
   </PropertyGroup>
+
+  <!--
+    ZAMRZNUTA JAVNA POVRŠINA (RC1) — Microsoft.CodeAnalysis.PublicApiAnalyzers.
+    Uključuje se AUTOMATSKI za svaki projekt koji ima PublicAPI.Shipped.txt (sve
+    produkcijske biblioteke; App/testovi/benchmarks ih nemaju). Javni tip/član koji
+    NIJE u PublicAPI.Shipped.txt javlja RS0016 — pod StrictAnalysis je to greška.
+    Namjerne promjene idu u PublicAPI.Unshipped.txt (vidljivo u reviewu), pa se pri
+    izdanju "shippaju". Interni API se mijenja slobodno.
+  -->
+  <PropertyGroup>
+    <TrackPublicApi Condition="Exists('$(MSBuildProjectDirectory)/PublicAPI.Shipped.txt')">true</TrackPublicApi>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TrackPublicApi)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
 </Project>

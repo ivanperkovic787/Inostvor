@@ -1,0 +1,27 @@
+#nullable enable
+Inostvor.Cam.ServiceCollectionExtensions
+Inostvor.Cam.Simulation.SimulationEngine
+Inostvor.Cam.Simulation.SimulationEngine.FinalBreakdown.get -> Inostvor.Core.Model.Simulation.TimeBreakdown!
+Inostvor.Cam.Simulation.SimulationEngine.Program.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Cam.Simulation.SimulationEngine.SimulationEngine(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> void
+Inostvor.Cam.Simulation.SimulationEngine.StateAt(double timeSeconds) -> Inostvor.Core.Model.Simulation.SimulationState!
+Inostvor.Cam.Simulation.SimulationEngine.TotalDuration.get -> double
+Inostvor.Cam.Simulation.SimulationSession
+Inostvor.Cam.Simulation.SimulationSession.Advance(double realSeconds) -> void
+Inostvor.Cam.Simulation.SimulationSession.Current.get -> Inostvor.Core.Model.Simulation.SimulationState!
+Inostvor.Cam.Simulation.SimulationSession.CurrentTime.get -> double
+Inostvor.Cam.Simulation.SimulationSession.FinalBreakdown.get -> Inostvor.Core.Model.Simulation.TimeBreakdown!
+Inostvor.Cam.Simulation.SimulationSession.IsCompleted.get -> bool
+Inostvor.Cam.Simulation.SimulationSession.IsPlaying.get -> bool
+Inostvor.Cam.Simulation.SimulationSession.Pause() -> void
+Inostvor.Cam.Simulation.SimulationSession.Play() -> void
+Inostvor.Cam.Simulation.SimulationSession.Restore(Inostvor.Core.Model.Simulation.SimulationCheckpoint! checkpoint) -> void
+Inostvor.Cam.Simulation.SimulationSession.Save() -> Inostvor.Core.Model.Simulation.SimulationCheckpoint!
+Inostvor.Cam.Simulation.SimulationSession.Seek(double timeSeconds) -> void
+Inostvor.Cam.Simulation.SimulationSession.SimulationSession(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> void
+Inostvor.Cam.Simulation.SimulationSession.SpeedMultiplier.get -> double
+Inostvor.Cam.Simulation.SimulationSession.SpeedMultiplier.set -> void
+Inostvor.Cam.Simulation.SimulationSession.StateChanged -> System.EventHandler?
+Inostvor.Cam.Simulation.SimulationSession.Stop() -> void
+Inostvor.Cam.Simulation.SimulationSession.TotalDuration.get -> double
+static Inostvor.Cam.ServiceCollectionExtensions.AddInostvorCam(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

@@ -1,0 +1,106 @@
+#nullable enable
+const Inostvor.ViewModels.AboutInfo.ApplicationName = "Inostvor" -> string!
+const Inostvor.ViewModels.AboutInfo.Author = "Ivan" -> string!
+const Inostvor.ViewModels.AboutInfo.Description = "Profesionalna CAM aplikacija za CNC rezanje: uvoz DXF-a, detekcija i validacija kontura, kerf kompenzacija, leadovi, simulacija i generiranje G-koda kroz plugin postprocesore." -> string!
+const Inostvor.ViewModels.AboutInfo.Greeting = "Hvala što koristite Inostvor. Neka rezovi budu čisti, a razmaci točni." -> string!
+Inostvor.ViewModels.AboutInfo
+Inostvor.ViewModels.ConsoleViewModel
+Inostvor.ViewModels.ConsoleViewModel.ConsoleViewModel(Inostvor.Core.Abstractions.IDispatcherService! dispatcher, CommunityToolkit.Mvvm.Messaging.IMessenger! messenger) -> void
+Inostvor.ViewModels.ConsoleViewModel.Lines.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.LogLine!>!
+Inostvor.ViewModels.ConsoleViewModel.Receive(Inostvor.ViewModels.Messages.LogMessage! message) -> void
+Inostvor.ViewModels.IssueDisplay
+Inostvor.ViewModels.IssueDisplay.HasSuggestions.get -> bool
+Inostvor.ViewModels.IssueDisplay.Header.get -> string!
+Inostvor.ViewModels.IssueDisplay.Issue.get -> Inostvor.Core.Model.Validation.ValidationIssue!
+Inostvor.ViewModels.IssueDisplay.Issue.init -> void
+Inostvor.ViewModels.IssueDisplay.IssueDisplay(Inostvor.Core.Model.Validation.ValidationIssue! issue) -> void
+Inostvor.ViewModels.IssueDisplay.IssueDisplay(Inostvor.Core.Model.Validation.ValidationIssue! Issue, System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.SuggestionDisplay!>! Suggestions) -> void
+Inostvor.ViewModels.IssueDisplay.Message.get -> string!
+Inostvor.ViewModels.IssueDisplay.Suggestions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.SuggestionDisplay!>!
+Inostvor.ViewModels.IssueDisplay.Suggestions.init -> void
+Inostvor.ViewModels.LogLine
+Inostvor.ViewModels.LogLine.Level.get -> string!
+Inostvor.ViewModels.LogLine.Level.init -> void
+Inostvor.ViewModels.LogLine.LogLine(string! Timestamp, string! Level, string! Text) -> void
+Inostvor.ViewModels.LogLine.Text.get -> string!
+Inostvor.ViewModels.LogLine.Text.init -> void
+Inostvor.ViewModels.LogLine.Timestamp.get -> string!
+Inostvor.ViewModels.LogLine.Timestamp.init -> void
+Inostvor.ViewModels.MachineProfileManagerViewModel
+Inostvor.ViewModels.MachineProfileManagerViewModel.MachineProfileManagerViewModel(Inostvor.Core.Abstractions.IMachineProfileRepository! repository, Inostvor.Sdk.Post.IPostProcessorCatalog! catalog) -> void
+Inostvor.ViewModels.MachineProfileManagerViewModel.PostProcessorIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.MachineProfileManagerViewModel.Processes.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutProcess>!
+Inostvor.ViewModels.MachineProfileManagerViewModel.Refresh() -> void
+Inostvor.ViewModels.MainViewModel
+Inostvor.ViewModels.MainViewModel.AutoSaveAsync() -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.IToolpathGenerator! toolpathGenerator, Inostvor.Core.Abstractions.IManufacturingReviewer! reviewer, Inostvor.Core.Abstractions.ILeadDiagnostics! leadDiagnostics, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger) -> void
+Inostvor.ViewModels.MainViewModel.OpenProjectAsync(string! path) -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.MainViewModel.Project.get -> Inostvor.ViewModels.ProjectViewModel!
+Inostvor.ViewModels.MainViewModel.ReportRecoveryFailure(System.Exception! exception) -> void
+Inostvor.ViewModels.MainViewModel.Simulation.get -> Inostvor.ViewModels.SimulationViewModel!
+Inostvor.ViewModels.MainViewModel.Viewport.get -> Inostvor.ViewModels.ViewportViewModel!
+Inostvor.ViewModels.Messages.LogMessage
+Inostvor.ViewModels.Messages.LogMessage.Level.get -> string!
+Inostvor.ViewModels.Messages.LogMessage.Level.init -> void
+Inostvor.ViewModels.Messages.LogMessage.LogMessage(System.DateTimeOffset Timestamp, string! Level, string! Text) -> void
+Inostvor.ViewModels.Messages.LogMessage.Text.get -> string!
+Inostvor.ViewModels.Messages.LogMessage.Text.init -> void
+Inostvor.ViewModels.Messages.LogMessage.Timestamp.get -> System.DateTimeOffset
+Inostvor.ViewModels.Messages.LogMessage.Timestamp.init -> void
+Inostvor.ViewModels.OpenSourceLicense
+Inostvor.ViewModels.OpenSourceLicense.Component.get -> string!
+Inostvor.ViewModels.OpenSourceLicense.Component.init -> void
+Inostvor.ViewModels.OpenSourceLicense.License.get -> string!
+Inostvor.ViewModels.OpenSourceLicense.License.init -> void
+Inostvor.ViewModels.OpenSourceLicense.OpenSourceLicense(string! Component, string! License) -> void
+Inostvor.ViewModels.ProjectViewModel
+Inostvor.ViewModels.ProjectViewModel.AddDxf(string! path) -> void
+Inostvor.ViewModels.ProjectViewModel.ApplyLoaded(Inostvor.Core.Model.Project.LoadedProject! loaded, string? path) -> void
+Inostvor.ViewModels.ProjectViewModel.AutoSaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, Inostvor.Core.Model.Project.ToolpathCache? cache) -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.ProjectViewModel.AutoSavePath.get -> string!
+Inostvor.ViewModels.ProjectViewModel.BuildDocument(Inostvor.Core.Model.Toolpath.TechnologySettings! technology, Inostvor.Core.Model.Machines.MachineProfile! machine, double? simulationTime, double simulationSpeed) -> Inostvor.Core.Model.Project.ProjectDocument!
+Inostvor.ViewModels.ProjectViewModel.ClearAutoSave() -> void
+Inostvor.ViewModels.ProjectViewModel.DxfSources.get -> System.Collections.Generic.List<Inostvor.Core.Model.Project.ProjectDxfSource!>!
+Inostvor.ViewModels.ProjectViewModel.Extensions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Inostvor.ViewModels.ProjectViewModel.Id.get -> System.Guid
+Inostvor.ViewModels.ProjectViewModel.LoadAsync(string! path) -> System.Threading.Tasks.Task<Inostvor.Core.Model.Project.LoadedProject!>!
+Inostvor.ViewModels.ProjectViewModel.MarkCleanExit() -> void
+Inostvor.ViewModels.ProjectViewModel.ProjectViewModel(Inostvor.Core.Abstractions.IProjectStore! store, Inostvor.Core.Abstractions.IAutoSaveService! autoSave, Inostvor.Core.Abstractions.IFileHashService! fileHash) -> void
+Inostvor.ViewModels.ProjectViewModel.RecoveryAvailable.get -> bool
+Inostvor.ViewModels.ProjectViewModel.SaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, string! path, Inostvor.Core.Model.Project.ToolpathCache? cache) -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.ProjectViewModel.SetExtension(string! key, System.Text.Json.JsonElement value) -> void
+Inostvor.ViewModels.ProjectViewModel.TryGetExtension(string! key, out System.Text.Json.JsonElement value) -> bool
+Inostvor.ViewModels.SimulationViewModel
+Inostvor.ViewModels.SimulationViewModel.Advance(double realSeconds) -> void
+Inostvor.ViewModels.SimulationViewModel.CurrentState.get -> Inostvor.Core.Model.Simulation.SimulationState?
+Inostvor.ViewModels.SimulationViewModel.RedrawRequested -> System.EventHandler?
+Inostvor.ViewModels.SimulationViewModel.SetProgram(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> void
+Inostvor.ViewModels.SimulationViewModel.SimulationViewModel() -> void
+Inostvor.ViewModels.SuggestionDisplay
+Inostvor.ViewModels.SuggestionDisplay.Description.get -> string!
+Inostvor.ViewModels.SuggestionDisplay.Description.init -> void
+Inostvor.ViewModels.SuggestionDisplay.Kind.get -> Inostvor.Core.Model.Review.RepairKind
+Inostvor.ViewModels.SuggestionDisplay.Kind.init -> void
+Inostvor.ViewModels.SuggestionDisplay.SuggestionDisplay(Inostvor.Core.Model.Review.RepairKind Kind, string! Title, string! Description) -> void
+Inostvor.ViewModels.SuggestionDisplay.Title.get -> string!
+Inostvor.ViewModels.SuggestionDisplay.Title.init -> void
+Inostvor.ViewModels.TechnologyLibraryViewModel
+Inostvor.ViewModels.TechnologyLibraryViewModel.Refresh() -> void
+Inostvor.ViewModels.TechnologyLibraryViewModel.TechnologyLibraryViewModel(Inostvor.Core.Abstractions.ITechnologyRepository! repository) -> void
+Inostvor.ViewModels.ViewportViewModel
+Inostvor.ViewModels.ViewportViewModel.Camera.get -> Inostvor.Rendering.Viewport.Camera2D!
+Inostvor.ViewModels.ViewportViewModel.Pan(double deltaXPixels, double deltaYPixels) -> void
+Inostvor.ViewModels.ViewportViewModel.RedrawRequested -> System.EventHandler?
+Inostvor.ViewModels.ViewportViewModel.Scene.get -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.ViewModels.ViewportViewModel.SetScene(Inostvor.Rendering.Scene.RenderScene! scene) -> void
+Inostvor.ViewModels.ViewportViewModel.SetViewportSize(double width, double height) -> void
+Inostvor.ViewModels.ViewportViewModel.ViewportViewModel() -> void
+Inostvor.ViewModels.ViewportViewModel.ZoomAt(Inostvor.Kernel.Primitives.Point2 screenPoint, double factor) -> void
+Inostvor.ViewModels.ViewportViewModel.ZoomExtents() -> void
+Inostvor.ViewModels.ViewportViewModel.ZoomSelected() -> void
+Inostvor.ViewModels.ViewportViewModel.ZoomToIssue(Inostvor.Core.Model.Validation.ValidationIssue! issue) -> void
+static Inostvor.ViewModels.AboutInfo.Copyright.get -> string!
+static Inostvor.ViewModels.AboutInfo.Licenses.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.OpenSourceLicense!>!
+static Inostvor.ViewModels.AboutInfo.Version.get -> string!
+static Inostvor.ViewModels.AboutInfo.Year.get -> int
+static Inostvor.ViewModels.SuggestionDisplay.From(Inostvor.Core.Model.Review.GeometryRepairSuggestion! suggestion) -> Inostvor.ViewModels.SuggestionDisplay!

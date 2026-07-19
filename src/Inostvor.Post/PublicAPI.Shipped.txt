@@ -1,0 +1,9 @@
+#nullable enable
+Inostvor.Post.BuiltInMachineProfiles
+Inostvor.Post.ServiceCollectionExtensions
+static Inostvor.Post.BuiltInMachineProfiles.All.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>!
+static Inostvor.Post.BuiltInMachineProfiles.Ec300Plasma.get -> Inostvor.Core.Model.Machines.MachineProfile!
+static Inostvor.Post.BuiltInMachineProfiles.Mach3Plasma.get -> Inostvor.Core.Model.Machines.MachineProfile!
+static Inostvor.Post.BuiltInMachineProfiles.Mach3Router.get -> Inostvor.Core.Model.Machines.MachineProfile!
+static Inostvor.Post.BuiltInMachineProfiles.Uc300EthPlasma.get -> Inostvor.Core.Model.Machines.MachineProfile!
+static Inostvor.Post.ServiceCollectionExtensions.AddInostvorPost(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

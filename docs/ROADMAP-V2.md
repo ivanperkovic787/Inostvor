@@ -24,6 +24,19 @@ Temelj za nesting; rotacija i skaliranje dijele isti mehanizam "transform dokume
 Napomena: rotacija+skaliranje+pozicija = "placement transform" po dijelu — izravan
 prethodnik automatskog nestinga i višestrukih limova.
 
+## Tema: Katalog oblika (rezanje bez CAD-a)
+
+Korisnik odabere PARAMETARSKI oblik iz kataloga i zada dimenzije — bez DXF-a.
+Arhitektonski: template generira `Contour`(e) izravno i uvodi ih u POSTOJEĆI
+cjevovod (kerf, leadovi, Manufacturing Review, G-kod), zaobilazeći import.
+Katalog je otvoren skup (novi oblici bez izmjene jezgre — isti obrazac kao
+`ICutOrderStrategy`/`ILeadStrategy`).
+
+Početni oblici: krug, kružni prsten, pravokutnik sa zaobljenim kutovima
+(r=0 → oštri kut), … (proširivo: elipsa, poligon, utor/slot, prirubnica s
+rupama). Svaki oblik = `IShapeTemplate` s parametrima + validacijom (npr.
+unutarnji promjer prstena < vanjski).
+
 ## Tema: Editori (uređivanje podataka, ne geometrije)
 
 - **Editor Technology Libraryja** — PRVA V2 stavka (dogovoreno): kerf, feed, pierce,
