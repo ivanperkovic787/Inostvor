@@ -124,6 +124,56 @@ public sealed class LeadContainmentTests
     }
 
     [Fact]
+    public void RaspadnutaKontura_LeadNijedneOtokaNijeUMostuMaterijala()
+    {
+        // REGRESIJA (LUBANJA kontura #9): kad se offset RASPADNE na 2 prstena, lead
+        // svakog otoka mora se validirati protiv SVIH prstenova. Bučica-rupa (dva
+        // 10×10 lobusa spojena vratom 1.0 mm < kerf 1.5) → slug se raspada na 2;
+        // vrat postaje MOST MATERIJALA. Nijedan lead ne smije zaći u taj most.
+        var kerf = new KerfOffsetService();
+        ISegment[] dumbbell =
+        [
+            L(10, 25, 20, 25), L(20, 25, 20, 29.5), L(20, 29.5, 40, 29.5), L(40, 29.5, 40, 25),
+            L(40, 25, 50, 25), L(50, 25, 50, 35), L(50, 35, 40, 35), L(40, 35, 40, 30.5),
+            L(40, 30.5, 20, 30.5), L(20, 30.5, 20, 35), L(20, 35, 10, 35), L(10, 35, 10, 25),
+        ];
+        var contours = Contours(("0", SquareLines(0, 0, 60)), ("0", dumbbell));
+        var hole = contours.Single(c => c.Kind == ContourKind.Hole);
+
+        var program = Generator().Generate(contours, Tech);
+
+        // Prstenovi slug-a (isti servis kao generator) — even-odd definira otpad rupe.
+        var rings = kerf.Offset(hole, Tech.KerfWidth, Tech.OffsetTessellationTolerance);
+        rings.Count.ShouldBeGreaterThanOrEqualTo(2, "bučica se mora raspasti na ≥2 prstena");
+
+        foreach (var p in LeadPoints(program, hole.Id))
+        {
+            EvenOddInside(rings, p).ShouldBeTrue(
+                $"lead točka ({p.X:0.###},{p.Y:0.###}) izvan slug-a — u mostu materijala vrata");
+        }
+    }
+
+    private static bool EvenOddInside(IReadOnlyList<IReadOnlyList<Point2>> rings, Point2 point)
+    {
+        var inside = false;
+        foreach (var ring in rings)
+        {
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                var a = ring[i];
+                var b = ring[j];
+                if (a.Y > point.Y != b.Y > point.Y
+                    && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
+                {
+                    inside = !inside;
+                }
+            }
+        }
+
+        return inside;
+    }
+
+    [Fact]
     public void Determinizam_LeadFit_DvaPokretanja()
     {
         var contours = Contours(("0", SquareLines(0, 0, 60)), ("0", [FullCircle(30, 30, 3.0)]));

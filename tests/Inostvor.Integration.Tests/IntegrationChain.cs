@@ -23,6 +23,7 @@ internal sealed record ChainResult(
     IReadOnlyList<Contour> Contours,
     ValidationReport Report,
     IReadOnlyList<ManufacturingFinding> Review,
+    IReadOnlyList<ManufacturingFinding> LeadFindings,
     ToolpathProgram Program,
     string GCode);
 
@@ -95,10 +96,12 @@ internal static class IntegrationChain
             new CutOrderStrategyProvider([new DefaultCutOrderStrategy(), new NearestNeighborCutOrderStrategy()]));
         var program = generator.Generate(contours, technology);
 
+        var leadFindings = new LeadDiagnostics().Analyze(program, technology, contours);
+
         var plugin = new Mach3PostPlugin();
         var gcode = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Uc300EthPlasma)
             .Generate(program).GCode;
 
-        return new ChainResult(import, contours, report, review, program, gcode);
+        return new ChainResult(import, contours, report, review, leadFindings, program, gcode);
     }
 }

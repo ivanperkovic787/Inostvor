@@ -57,9 +57,13 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
                 continue; // pipeline uvijek klasificira; obrana u dubinu
             }
 
-            foreach (var ring in _kerf.Offset(contour, KerfFor(contour, technology), technology.OffsetTessellationTolerance))
+            // Svi prstenovi ODJEDNOM: kad se offset raspadne (KERF_SPLITS), lead
+            // svakog prstena mora se validirati protiv SVIH prstenova konture, jer
+            // "izvan jednog" može biti "u materijalu drugog".
+            var rings = _kerf.Offset(contour, KerfFor(contour, technology), technology.OffsetTessellationTolerance);
+            foreach (var ring in rings)
             {
-                var sequence = BuildSequence(contour, ring, technology);
+                var sequence = BuildSequence(contour, ring, rings, technology);
                 if (sequence is not null)
                 {
                     sequences.Add(sequence);
@@ -81,7 +85,11 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         return new ToolpathProgram(ordered, rapids, technology, ComputeStatistics(ordered, rapids, technology));
     }
 
-    private CutSequence? BuildSequence(Contour contour, IReadOnlyList<Point2> ring, TechnologySettings technology)
+    private CutSequence? BuildSequence(
+        Contour contour,
+        IReadOnlyList<Point2> ring,
+        IReadOnlyList<IReadOnlyList<Point2>> allRings,
+        TechnologySettings technology)
     {
         var isClosed = contour.Kind != ContourKind.Open;
 
@@ -105,7 +113,7 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         {
             var context = BuildLeadContext(contour, ring, path, technology);
 
-            var leadIn = _leads.BuildLeadIn(technology.LeadInStyle, context with { Length = technology.LeadInLength }, ring);
+            var leadIn = _leads.BuildLeadIn(technology.LeadInStyle, context with { Length = technology.LeadInLength }, allRings);
             moves.AddRange(leadIn);
             if (leadIn.Count > 0)
             {
@@ -115,7 +123,7 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
             moves.AddRange(cutMoves);
             moves = _overcut.Apply(moves, technology.OvercutLength, technology.FeedRate).ToList();
 
-            var leadOut = _leads.BuildLeadOut(technology.LeadOutStyle, context with { Length = technology.LeadOutLength }, ring);
+            var leadOut = _leads.BuildLeadOut(technology.LeadOutStyle, context with { Length = technology.LeadOutLength }, allRings);
             moves.AddRange(leadOut);
         }
         else

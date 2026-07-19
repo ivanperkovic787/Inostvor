@@ -33,16 +33,18 @@ internal sealed class LeadGeneratorService
         }
     }
 
-    public IReadOnlyList<CutMove> BuildLeadIn(LeadStyle style, LeadContext context, IReadOnlyList<Point2> ring)
-        => Build(style, context, ring, static (s, c) => s.BuildLeadIn(c));
+    public IReadOnlyList<CutMove> BuildLeadIn(
+        LeadStyle style, LeadContext context, IReadOnlyList<IReadOnlyList<Point2>> rings)
+        => Build(style, context, rings, static (s, c) => s.BuildLeadIn(c));
 
-    public IReadOnlyList<CutMove> BuildLeadOut(LeadStyle style, LeadContext context, IReadOnlyList<Point2> ring)
-        => Build(style, context, ring, static (s, c) => s.BuildLeadOut(c));
+    public IReadOnlyList<CutMove> BuildLeadOut(
+        LeadStyle style, LeadContext context, IReadOnlyList<IReadOnlyList<Point2>> rings)
+        => Build(style, context, rings, static (s, c) => s.BuildLeadOut(c));
 
     private IReadOnlyList<CutMove> Build(
         LeadStyle style,
         LeadContext context,
-        IReadOnlyList<Point2> ring,
+        IReadOnlyList<IReadOnlyList<Point2>> rings,
         Func<ILeadStrategy, LeadContext, IReadOnlyList<CutMove>> build)
     {
         if (style == LeadStyle.None || !_strategies.TryGetValue(style, out var strategy))
@@ -54,7 +56,7 @@ internal sealed class LeadGeneratorService
         while (length >= MinLeadLength)
         {
             var moves = build(strategy, context with { Length = length });
-            if (LeadContainment.CutsOnlyScrap(moves, context.Contour.Kind, ring))
+            if (LeadContainment.CutsOnlyScrap(moves, context.Contour.Kind, rings))
             {
                 return moves;
             }

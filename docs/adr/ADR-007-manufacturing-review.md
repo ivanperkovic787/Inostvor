@@ -40,6 +40,9 @@ trenutku nije poznat, pa ova klasa problema tamo ne može živjeti.
 
 - `KERF_SPLITS_CONTOUR` — offset konture raspada se na N ≥ 2 otoka.
 - `KERF_REMOVES_CONTOUR` — offset konture potpuno nestaje.
+- `LEAD_OMITTED` — lead izostavljen jer je otpad preuzak (pierce NA REZU, moguća
+  oštećenja ruba). Izvedeno iz gotove putanje (`ILeadDiagnostics`), ne iz kontura.
+- `LEAD_SHORTENED` — lead skraćen ispod tražene duljine (otpad uži od leada).
 
 Detekcije koje NISU u RC1 opsegu (V2, zahtijevaju usporedbu oblika, ne samo broja
 prstenova): vanjski utor uži od kerfa koji se offsetom "zatvori", lokalna

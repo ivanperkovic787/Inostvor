@@ -77,7 +77,10 @@ RC1 daje dijagnostiku i prijedloge; V2 daje interaktivnu primjenu kao
 
 ## Sitnije (otkriveno tijekom RC1 Faze 4)
 
-- **Izvještaj o skraćenim/izostavljenim leadovima** — kad `LeadContainment`
-  smanji ili izostavi lead, operater to sad ne vidi eksplicitno.
-- **Kolizija leadova sa SUSJEDNIM konturama** — RC1 garancija je per-kontura;
-  `AabbTree` postoji baš za provjeru protiv okoline.
+- ~~Izvještaj o skraćenim/izostavljenim leadovima~~ — RIJEŠENO u RC1
+  (`ILeadDiagnostics`, kodovi `LEAD_OMITTED`/`LEAD_SHORTENED`).
+- **Kolizija leadova sa SUSJEDNIM konturama** — RC1 garancija je po konturi
+  (even-odd preko svih prstenova te konture); `AabbTree` postoji za provjeru
+  leada protiv OKOLNIH kontura (susjedne rupe/dijelovi).
+- **Bolje mjesto pierca kad lead ne stane** — umjesto pierce-na-rezu, probati
+  najširu točku slug-a; sad je fallback pierce na početku putanje.

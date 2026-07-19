@@ -24,6 +24,7 @@ public sealed class MainViewModelTests
     private readonly IAutoSaveService _autoSave = Substitute.For<IAutoSaveService>();
     private readonly IFileHashService _fileHash = Substitute.For<IFileHashService>();
     private readonly IManufacturingReviewer _reviewer = Substitute.For<IManufacturingReviewer>();
+    private readonly ILeadDiagnostics _leadDiagnostics = Substitute.For<ILeadDiagnostics>();
 
     private ProjectViewModel _project = null!;
 
@@ -38,12 +39,14 @@ public sealed class MainViewModelTests
             .Returns(ToolpathProgram.Empty);
         _reviewer.Review(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
             .Returns([]);
+        _leadDiagnostics.Analyze(Arg.Any<ToolpathProgram>(), Arg.Any<TechnologySettings>(), Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>())
+            .Returns([]);
         _fileHash.HashFile(Arg.Any<string>()).Returns("deadbeef");
         // Undo servis u testu STVARNO izvršava komande (kao pravi UndoRedoService).
         _undo.When(x => x.Execute(Arg.Any<IUndoableCommand>()))
             .Do(ci => ci.Arg<IUndoableCommand>().Execute());
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
-        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _catalog, _fileSave, _project, NullLogger<MainViewModel>.Instance);
+        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, NullLogger<MainViewModel>.Instance);
     }
 
     /// <summary>Stvarne konture (M3 builder+classifier): vanjski kvadrat 100 + rupa 20 na (40,40).</summary>

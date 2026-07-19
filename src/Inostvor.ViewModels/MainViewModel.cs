@@ -28,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IGeometryPipeline _pipeline;
     private readonly IToolpathGenerator _toolpathGenerator;
     private readonly IManufacturingReviewer _reviewer;
+    private readonly ILeadDiagnostics _leadDiagnostics;
     private readonly IPostProcessorCatalog _postCatalog;
     private readonly IFileSaveService _fileSave;
     private readonly ProjectViewModel _project;
@@ -350,9 +351,11 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (!pipeline.Report.HasErrors)
             {
-                LastToolpath = cutContours.Count > 0
+                var toolpath = cutContours.Count > 0
                     ? await Task.Run(() => _toolpathGenerator.Generate(cutContours, technology)).ConfigureAwait(true)
                     : null;
+                LastToolpath = toolpath;
+                MergeLeadDiagnostics(pipeline, cutContours, toolpath, preserveSelection: true);
             }
         }
         catch (Exception ex)
@@ -372,6 +375,34 @@ public sealed partial class MainViewModel : ObservableObject
         public void Execute() => owner.ApplyCutExclusion(contourId, exclude);
 
         public void Undo() => owner.ApplyCutExclusion(contourId, !exclude);
+    }
+
+    /// <summary>
+    /// Dopunjuje nalaze dijagnostikom leadova (ADR-007) IZVEDENOM iz gotove putanje —
+    /// izostavljeni/skraćeni leadovi (otpad preuzak → pierce na rezu). Računa se tek
+    /// kad putanja postoji, pa se nadovezuje na topološke nalaze i osvježava panel.
+    /// </summary>
+    private void MergeLeadDiagnostics(
+        GeometryPipelineResult pipeline, IReadOnlyList<Contour> cutContours, ToolpathProgram? toolpath, bool preserveSelection)
+    {
+        if (toolpath is null)
+        {
+            return;
+        }
+
+        var leadFindings = _leadDiagnostics.Analyze(toolpath, ActiveTechnology, cutContours);
+        if (leadFindings.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var finding in leadFindings)
+        {
+            _logger.LogWarning("[{Code}] {Message}", finding.Code, finding.Message);
+        }
+
+        _lastReview = [.. _lastReview, .. leadFindings];
+        RebuildIssuesAndScene(pipeline, preserveSelection);
     }
 
     partial void OnLastPipelineChanged(GeometryPipelineResult? value)
@@ -424,6 +455,7 @@ public sealed partial class MainViewModel : ObservableObject
         IGeometryPipeline pipeline,
         IToolpathGenerator toolpathGenerator,
         IManufacturingReviewer reviewer,
+        ILeadDiagnostics leadDiagnostics,
         IPostProcessorCatalog postCatalog,
         IFileSaveService fileSave,
         ProjectViewModel project,
@@ -435,6 +467,7 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(toolpathGenerator);
         ArgumentNullException.ThrowIfNull(reviewer);
+        ArgumentNullException.ThrowIfNull(leadDiagnostics);
         ArgumentNullException.ThrowIfNull(postCatalog);
         ArgumentNullException.ThrowIfNull(fileSave);
         ArgumentNullException.ThrowIfNull(project);
@@ -446,6 +479,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline;
         _toolpathGenerator = toolpathGenerator;
         _reviewer = reviewer;
+        _leadDiagnostics = leadDiagnostics;
         _postCatalog = postCatalog;
         _fileSave = fileSave;
         _project = project;
@@ -590,6 +624,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var toolpath = await Task.Run(() => _toolpathGenerator.Generate(cutContours, ActiveTechnology)).ConfigureAwait(true);
         LastToolpath = toolpath;
+        MergeLeadDiagnostics(pipeline, cutContours, toolpath, preserveSelection: false);
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(

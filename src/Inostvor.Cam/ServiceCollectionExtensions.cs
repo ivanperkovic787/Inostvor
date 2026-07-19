@@ -33,8 +33,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICutOrderStrategyProvider, CutOrderStrategyProvider>();
         services.AddSingleton<IToolpathGenerator, ToolpathGenerator>();
 
-        // Manufacturing Review (ADR-007): dijagnostika topoloških promjena kerfa.
+        // Manufacturing Review (ADR-007): dijagnostika topoloških promjena kerfa
+        // (nad konturama) i leadova (nad gotovom putanjom).
         services.AddSingleton<IManufacturingReviewer, KerfTopologyReviewer>();
+        services.AddSingleton<ILeadDiagnostics, LeadDiagnostics>();
 
         return services;
     }

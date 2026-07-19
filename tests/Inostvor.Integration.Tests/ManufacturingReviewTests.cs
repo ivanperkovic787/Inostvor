@@ -68,6 +68,18 @@ public sealed class ManufacturingReviewTests
         var r = IntegrationChain.RunFull(IntegrationChain.ByVendor("fi55.dxf"));
 
         r.Review.ShouldBeEmpty();
+        r.LeadFindings.ShouldBeEmpty(); // ⌀55 rupa ima mjesta za lead
+    }
+
+    [Fact]
+    public void Lubanja_UskiProrez_LeadIzostavljen_Prijavljen()
+    {
+        // Stvarni dio: uski prorez (#9) je pretanak za lead — plamen probija na rezu.
+        // Dijagnostika to mora učiniti vidljivim (LEAD_OMITTED), a ne šutjeti.
+        var r = IntegrationChain.RunFull(IntegrationChain.ByVendor("LUBANJA_VW_200x190.dxf"),
+            TechnologySettings.Default with { KerfWidth = 1.5, LeadInStyle = LeadStyle.Arc, LeadInLength = 4.0 });
+
+        r.LeadFindings.ShouldContain(f => f.Code == "LEAD_OMITTED");
     }
 
     [Fact]

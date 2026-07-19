@@ -5,12 +5,13 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Cam.Leads;
 
 /// <summary>
-/// Provjera da lead reže ISKLJUČIVO otpad — i to RAČUNAJUĆI KERF SAMOG LEADA.
-/// Kriterij je zato OFFSET PRSTEN (centerline zona), a ne originalna kontura:
-/// lead centerline unutar prstena rupe → njegov kerf izgara samo slug; centerline
-/// između prstena i ruba rupe → kerf grize zdravi zid (regresija: lead 0.1 mm od
-/// ruba rupe pali 0.65 mm u dio). Za vanjsku konturu vrijedi zrcalno: centerline
-/// mora ostati IZVAN offset prstena. Točke NA prstenu su dopuštene (attach/pierce).
+/// Provjera da lead reže ISKLJUČIVO otpad — kerf-svjesno i preko SVIH prstenova
+/// konture (even-odd pravilo). Jedan prsten nije dovoljan: kad se kerf offset
+/// RASPADNE na više prstenova (uski kanal, ADR-007 KERF_SPLITS), "izvan jednog
+/// prstena" može geometrijski značiti "u materijalu drugog prstena" — lead bi
+/// tada zarezao zdravi dio (regresija: LUBANJA kontura #9). Otpad rupe = slug
+/// (even-odd unutar njezinih prstenova); otpad vanjske = sve izvan even-odd
+/// područja dijela. Kerf-svjesno: kriterij je offset prsten, ne originalna kontura.
 /// </summary>
 internal static class LeadContainment
 {
@@ -19,26 +20,26 @@ internal static class LeadContainment
     /// <summary>Tolerancija za točke na samoj granici prstena (attach, pierce). [mm]</summary>
     private const double BoundaryEpsilon = 0.02;
 
-    public static bool CutsOnlyScrap(IReadOnlyList<CutMove> moves, ContourKind kind, IReadOnlyList<Point2> ring)
+    public static bool CutsOnlyScrap(
+        IReadOnlyList<CutMove> moves, ContourKind kind, IReadOnlyList<IReadOnlyList<Point2>> rings)
     {
         ArgumentNullException.ThrowIfNull(moves);
-        ArgumentNullException.ThrowIfNull(ring);
+        ArgumentNullException.ThrowIfNull(rings);
 
-        if (moves.Count == 0 || kind == ContourKind.Open || ring.Count < 3)
+        if (moves.Count == 0 || kind == ContourKind.Open || rings.Count == 0)
         {
             return true; // otvorene konture nemaju leadove (V1)
         }
 
-        var scrapIsInside = kind == ContourKind.Hole; // otpad rupe = slug unutar prstena
+        var scrapIsInside = kind == ContourKind.Hole; // otpad rupe = slug unutar prstenova
 
         foreach (var move in moves)
         {
             for (var k = 0; k <= SamplesPerMove; k++)
             {
                 var point = move.Geometry.PointAt((double)k / SamplesPerMove);
-                var allowed = IsInside(ring, point) == scrapIsInside
-                    || DistanceToBoundary(ring, point) <= BoundaryEpsilon;
-                if (!allowed)
+                var onBoundary = DistanceToBoundary(rings, point) <= BoundaryEpsilon;
+                if (!onBoundary && EvenOddInside(rings, point) != scrapIsInside)
                 {
                     return false;
                 }
@@ -48,33 +49,39 @@ internal static class LeadContainment
         return true;
     }
 
-    /// <summary>Ray casting (paran/neparan broj presjeka horizontalne zrake).</summary>
-    private static bool IsInside(IReadOnlyList<Point2> polygon, Point2 point)
+    /// <summary>Even-odd test preko SVIH prstenova (neparan broj presjeka horizontalne zrake = unutra).</summary>
+    private static bool EvenOddInside(IReadOnlyList<IReadOnlyList<Point2>> rings, Point2 point)
     {
         var inside = false;
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        foreach (var ring in rings)
         {
-            var a = polygon[i];
-            var b = polygon[j];
-            if (a.Y > point.Y != b.Y > point.Y
-                && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
             {
-                inside = !inside;
+                var a = ring[i];
+                var b = ring[j];
+                if (a.Y > point.Y != b.Y > point.Y
+                    && point.X < ((b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y)) + a.X)
+                {
+                    inside = !inside;
+                }
             }
         }
 
         return inside;
     }
 
-    private static double DistanceToBoundary(IReadOnlyList<Point2> polygon, Point2 point)
+    private static double DistanceToBoundary(IReadOnlyList<IReadOnlyList<Point2>> rings, Point2 point)
     {
         var best = double.MaxValue;
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        foreach (var ring in rings)
         {
-            var d = DistanceToSegment(polygon[j], polygon[i], point);
-            if (d < best)
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
             {
-                best = d;
+                var d = DistanceToSegment(ring[j], ring[i], point);
+                if (d < best)
+                {
+                    best = d;
+                }
             }
         }
 
