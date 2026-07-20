@@ -81,7 +81,16 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _autoSaveTimer;
     private bool _recoveryChecked;
 
-    /// <summary>Nakon pada prošle sesije ponudi oporavak zadnjeg autosavea.</summary>
+    /// <summary>
+    /// Nakon pada prošle sesije ponudi oporavak zadnjeg autosavea.
+    ///
+    /// CIJELO tijelo je u try/catch: ovo je async void event handler, pa BILO KOJA
+    /// neuhvaćena iznimka odavde tvrdo ruši proces prije nego se aplikacija stigne
+    /// prikazati. Ne samo OpenProjectAsync — i sama ContentDialog konstrukcija /
+    /// ShowAsync može baciti (XamlRoot još null pri prvoj aktivaciji, COM greška),
+    /// a to je i rušilo start na starom autosaveu iz prijašnjeg formata. Oporavak
+    /// je zgodna dodatna funkcija; ako zakaže, aplikacija se MORA pokrenuti prazna.
+    /// </summary>
     private async void OnFirstActivation(object sender, WindowActivatedEventArgs e)
     {
         if (_recoveryChecked)
@@ -97,35 +106,31 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var dialog = new ContentDialog
+        try
         {
-            XamlRoot = Content.XamlRoot,
-            Title = "Oporavak rada",
-            Content = "Prethodna sesija nije uredno završena. Želiš li otvoriti automatski spremljeni projekt?",
-            PrimaryButtonText = "Oporavi",
-            CloseButtonText = "Odbaci",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Oporavak rada",
+                Content = "Prethodna sesija nije uredno završena. Želiš li otvoriti automatski spremljeni projekt?",
+                PrimaryButtonText = "Oporavi",
+                CloseButtonText = "Odbaci",
+                DefaultButton = ContentDialogButton.Primary,
+            };
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            // Oporavak NIKAD ne smije srušiti aplikaciju: ovo je async void event
-            // handler, pa bi neuhvaćena iznimka iz OpenProjectAsync (npr. import
-            // oporavljenog DXF-a baci) tvrdo srušila proces prije nego se prozor i
-            // prikaže. Na neuspjeh: odbaci pokvareni autosave i kreni s praznim
-            // projektom (isti princip kao autosave — rad korisnika je svetinja).
-            try
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             {
                 await ViewModel.OpenProjectAsync(ViewModel.Project.AutoSavePath);
             }
-            catch (Exception ex)
+            else
             {
-                ViewModel.ReportRecoveryFailure(ex);
                 ViewModel.Project.ClearAutoSave();
             }
         }
-        else
+        catch (Exception ex)
         {
+            // Pokvaren autosave (npr. stariji format) ili greška dijaloga — odbaci i nastavi.
+            ViewModel.ReportRecoveryFailure(ex);
             ViewModel.Project.ClearAutoSave();
         }
     }
