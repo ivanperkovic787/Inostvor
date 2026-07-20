@@ -37,7 +37,7 @@ public sealed record TechnologySettings
     public double KerfWidth { get; init; } = 1.5;
 
     /// <summary>Posmak rezanja. [mm/min]</summary>
-    public double FeedRate { get; init; } = 2500.0;
+    public double FeedRate { get; init; } = 750.0;
 
     /// <summary>Brzina brzih pomaka (za procjenu vremena). [mm/min]</summary>
     public double RapidRate { get; init; } = 8000.0;
