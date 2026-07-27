@@ -493,9 +493,25 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Korisnička komanda: nijedna greška (npr. WinUI file picker padne pod elevacijom) ne smije srušiti aplikaciju; logira se i prijavljuje u status.")]
     private async Task OpenDxfAsync()
     {
-        var path = await _filePicker.PickOpenFileAsync([".dxf"]).ConfigureAwait(true);
+        string? path;
+        try
+        {
+            path = await _filePicker.PickOpenFileAsync([".dxf"]).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // WinUI FileOpenPicker NE radi u elevated (Administrator) procesu —
+            // shell broker padne prije prikaza dijaloga. Ne rušimo aplikaciju.
+            _logger.LogError(ex, "Otvaranje dijaloga za odabir datoteke nije uspjelo (pokrenuto kao administrator?).");
+            StatusText = "Odabir datoteke nije moguć — ne pokreći aplikaciju kao administrator.";
+            return;
+        }
+
         if (path is null)
         {
             return; // korisnik odustao — nije događaj vrijedan loga
