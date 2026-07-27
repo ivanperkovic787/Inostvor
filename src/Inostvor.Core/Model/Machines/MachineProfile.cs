@@ -32,8 +32,12 @@ public sealed record MachineProfile : IIdentifiable
 
     public double TableHeight { get; init; } = 3000;
 
-    /// <summary>Sigurna visina Z za brze pomake. [mm]</summary>
-    public double SafeZ { get; init; } = 30.0;
+    /// <summary>
+    /// Sigurna visina Z za brze pomake — emitira se kao `G00 Z{SafeZ}`. Podesiva po
+    /// stroju; default je namjerno NIZAK (30 mm je bilo previsoko za stvarne stolove).
+    /// [mm]
+    /// </summary>
+    public double SafeZ { get; init; } = 10.0;
 
     /// <summary>Visina probijanja. [mm]</summary>
     public double PierceHeight { get; init; } = 3.8;

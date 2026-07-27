@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Machines;
 using Inostvor.Post.Plugins;
 using Inostvor.Sdk.Post;
 using Shouldly;
@@ -7,6 +8,67 @@ namespace Inostvor.Post.Tests;
 
 public sealed class PostArchitectureTests
 {
+    private static int Count(string text, string needle) => text.Split(needle).Length - 1;
+
+    [Fact]
+    public void FeedReset_NakonProbeMacro_SvakaSekvencaPonovoEmitiraF()
+    {
+        // REGRESIJA (stvarni UCCNC): nakon G31 probinga (M31) kontroler zadrzava
+        // probni feed. Zato SVAKA sekvenca mora ponovno emitirati rezni F nakon
+        // ProbeMacroa. Program ima 2 sekvence -> tocno 2x F3000 (jednom po sekvenci).
+        var plugin = new Mach3PostPlugin();
+        var profile = BuiltInMachineProfiles.Mach3Plasma with { ProbeMacro = "M31" };
+
+        var gcode = plugin.Create(plugin.DefaultDialect, profile).Generate(GoldenTestProgram.Build()).GCode;
+
+        Count(gcode, "M31").ShouldBe(2);      // dva pierca
+        Count(gcode, "F3000").ShouldBe(2);    // feed reset -> F po svakoj sekvenci
+
+        // Nakon svakog M31, prvi redak s F mora biti F3000 (prije prvog G01/G02/G03).
+        var lines = gcode.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i] != "M31") { continue; }
+            var firstFeed = lines.Skip(i).First(l => l.Contains('F', StringComparison.Ordinal));
+            firstFeed.ShouldContain("F3000");
+        }
+    }
+
+    [Fact]
+    public void BezProbeMacro_FeedOstajeModalno_JednomZaCijeliProgram()
+    {
+        // Bez ProbeMacroa feed se NE resetira — modalno, jednom za cijeli program
+        // (ovo cuva golden ponasanje Mach3/EC300 profila).
+        var plugin = new Mach3PostPlugin();
+
+        var gcode = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Plasma)
+            .Generate(GoldenTestProgram.Build()).GCode;
+
+        Count(gcode, "F3000").ShouldBe(1);
+    }
+
+    [Fact]
+    public void SafeZ_IzProfila_NeHardkodiran()
+    {
+        var plugin = new Mach3PostPlugin();
+
+        var low = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Plasma with { SafeZ = 8.0 })
+            .Generate(GoldenTestProgram.Build()).GCode;
+        var high = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Plasma with { SafeZ = 45.0 })
+            .Generate(GoldenTestProgram.Build()).GCode;
+
+        low.ShouldContain("G00 Z8");
+        low.ShouldNotContain("Z45");
+        high.ShouldContain("G00 Z45");
+    }
+
+    [Fact]
+    public void DefaultSafeZ_Razuman_10mm()
+    {
+        // Default spusten 30 -> 10 (30 previsoko za stvarne stolove). Podesivo po stroju.
+        new MachineProfile { Name = "t", PostProcessorId = "t" }.SafeZ.ShouldBe(10.0);
+    }
+
     [Fact]
     public void Katalog_RezolucijaPoIdu()
     {

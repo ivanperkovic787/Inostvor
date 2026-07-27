@@ -117,6 +117,13 @@ internal class GCodePostBase : IPostProcessor
         if (Profile.ProbeMacro.Length > 0)
         {
             b.Line(Profile.ProbeMacro);
+
+            // ProbeMacro (npr. M31 → G31 probing) MIJENJA aktivni feed u kontroleru:
+            // UCCNC nakon izlaska iz G31 zadržava probni feed. Zato feed stanje
+            // proglašavamo "prljavim" — prvi rezni potez ove sekvence mora PONOVNO
+            // emitirati F (jedan eksplicitni F prije prvog G01/G02/G03, ne nakon
+            // svakog G00). Bez ProbeMacroa modalni feed ostaje netaknut (golden).
+            _lastFeed = null;
         }
 
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.PierceHeight))}"));
