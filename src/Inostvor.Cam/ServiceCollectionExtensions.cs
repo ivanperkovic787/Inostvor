@@ -1,10 +1,8 @@
 using Inostvor.Cam.Fitting;
 using Inostvor.Cam.Generation;
-using Inostvor.Cam.Leads;
 using Inostvor.Cam.Offset;
 using Inostvor.Cam.Review;
 using Inostvor.Core.Abstractions;
-using Inostvor.Sdk.Cam;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Inostvor.Cam;
@@ -22,11 +20,10 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IKerfOffsetService, KerfOffsetService>();
         services.AddSingleton<IArcFitter, ArcFitter>();
-
-        services.AddSingleton<ILeadStrategy, LineLeadStrategy>();
-        services.AddSingleton<ILeadStrategy, ArcLeadStrategy>();
-        services.AddSingleton<LeadGeneratorService>();
         services.AddSingleton<IOvercutService, OvercutService>();
+
+        // Postavljanje leada je interna pretraga kandidata (LeadPlacer u generatoru),
+        // ne DI servis. ILeadStrategy ostaje Sdk plugin kontrakt (primjeri: Arc/Line).
 
         services.AddSingleton<ICutOrderStrategy, DefaultCutOrderStrategy>();
         services.AddSingleton<ICutOrderStrategy, NearestNeighborCutOrderStrategy>();

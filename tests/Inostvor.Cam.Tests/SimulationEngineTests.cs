@@ -22,7 +22,6 @@ public sealed class SimulationEngineTests
         var tech = TechnologySettings.Default with { FeedRate = 6000, RapidRate = 6000, PierceTime = 0.5 };
         var generator = new ToolpathGenerator(
             new KerfOffsetService(), new ArcFitter(),
-            new LeadGeneratorService([new LineLeadStrategy(), new ArcLeadStrategy()]),
             new OvercutService(),
             new CutOrderStrategyProvider([new DefaultCutOrderStrategy()]));
         return generator.Generate(contours, tech);

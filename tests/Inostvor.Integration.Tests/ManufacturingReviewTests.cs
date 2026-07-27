@@ -83,6 +83,69 @@ public sealed class ManufacturingReviewTests
     }
 
     [Fact]
+    public void Stanica100x100_IzostavljanjeSamoNaPretankima_ProstraneDobivajuPunLead()
+    {
+        // REGRESIJA (100x100_20xHF, terenski test): kvadratne i okrugle rupe s dovoljno
+        // otpada dobivale su LEAD_OMITTED zbog heuristike fiksnog razmaka (AttachSkip).
+        // Garancija na stvarnom produkcijskom dijelu:
+        //  (1) LEAD_OMITTED SAMO na stvarno pretankim konturama (prorezi 70×3 mm),
+        //  (2) prostrane rupe (20×20 kvadrat + dvije ⌀20) dobivaju lead PUNE duljine,
+        //  (3) nijedna lead-točka ne izlazi iz okvira svoje rupe (ne reže dio).
+        var tech = TechnologySettings.Default with
+        {
+            KerfWidth = 1.5,
+            LeadInStyle = LeadStyle.Arc,
+            LeadInLength = 4.0,
+            LeadOutStyle = LeadStyle.Line,
+            LeadOutLength = 2.0,
+        };
+        var r = IntegrationChain.RunFull(IntegrationChain.ByVendor("100x100_20xHF.dxf"), tech);
+        var byId = r.Contours.ToDictionary(c => c.Id);
+
+        // (1) Nad-izostavljanje (izvorni bug): svaki LEAD_OMITTED mora biti na konturi
+        //     čija je MANJA dimenzija okvira pretanka za lead. Prostrana kontura NIKAD
+        //     tiho izostavljena.
+        r.LeadFindings.ShouldContain(f => f.Code == "LEAD_OMITTED");
+        foreach (var f in r.LeadFindings.Where(f => f.Code == "LEAD_OMITTED"))
+        {
+            var b = byId[f.ContourId].Bounds;
+            Math.Min(b.Width, b.Height).ShouldBeLessThan(4.0, FormattableString.Invariant(
+                $"kontura #{f.ContourId} ({b.Width:0.#}×{b.Height:0.#} mm) izostavljena iako ima mjesta"));
+        }
+
+        // (2) Soba ⇒ pun lead: sve rupe s okvirom ~20×20 (kruti kvadrat + dvije ⌀20)
+        //     moraju dobiti lead pune duljine (lučni put ≥ tražena 4 mm).
+        var roomy = r.Contours.Where(c => c.Kind == Inostvor.Core.Model.Geometry.ContourKind.Hole
+            && Math.Abs(c.Bounds.Width - 20.0) < 0.5 && Math.Abs(c.Bounds.Height - 20.0) < 0.5).ToList();
+        roomy.Count.ShouldBe(3, "20×20 kvadrat + dvije ⌀20 rupe");
+        foreach (var c in roomy)
+        {
+            var leadIn = r.Program.Sequences.Where(s => s.SourceContourId == c.Id)
+                .SelectMany(s => s.Moves).Where(m => m.Kind == MoveKind.LeadIn).Sum(m => m.Length);
+            leadIn.ShouldBeGreaterThanOrEqualTo(tech.LeadInLength, FormattableString.Invariant(
+                $"prostrana rupa #{c.Id} ({c.Bounds.Width:0.#}×{c.Bounds.Height:0.#} mm) mora dobiti pun lead"));
+        }
+
+        // (3) Sigurnost: nijedna lead-točka izvan okvira svoje rupe (ne zarezuje dio).
+        foreach (var hole in r.Contours.Where(c => c.Kind == Inostvor.Core.Model.Geometry.ContourKind.Hole))
+        {
+            var b = hole.Bounds;
+            var leadPoints = r.Program.Sequences
+                .Where(s => s.SourceContourId == hole.Id)
+                .SelectMany(s => s.Moves)
+                .Where(m => m.Kind is MoveKind.LeadIn or MoveKind.LeadOut)
+                .SelectMany(m => Enumerable.Range(0, 17).Select(k => m.Geometry.PointAt(k / 16.0)));
+
+            foreach (var p in leadPoints)
+            {
+                (p.X >= b.MinX - 0.05 && p.X <= b.MaxX + 0.05 && p.Y >= b.MinY - 0.05 && p.Y <= b.MaxY + 0.05)
+                    .ShouldBeTrue(FormattableString.Invariant(
+                        $"lead-točka ({p.X:0.##},{p.Y:0.##}) izvan okvira rupe #{hole.Id}"));
+            }
+        }
+    }
+
+    [Fact]
     public void MaleRupe_LeadoviNikadIzvanRupe()
     {
         // REGRESIJA (test1.dxf, stvarni DXF): lead 4 mm na rupi ⌀6 rezao je IZVAN

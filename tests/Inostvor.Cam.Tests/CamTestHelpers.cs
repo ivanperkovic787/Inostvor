@@ -21,8 +21,39 @@ internal static class CamTestHelpers
         L(x, y + size, x, y),
     ];
 
+    public static ISegment[] RectLines(double x, double y, double w, double h) =>
+    [
+        L(x, y, x + w, y),
+        L(x + w, y, x + w, y + h),
+        L(x + w, y + h, x, y + h),
+        L(x, y + h, x, y),
+    ];
+
     public static ArcSeg FullCircle(double cx, double cy, double r, bool ccw = true)
         => new(new Point2(cx, cy), r, 0.0, ccw ? Math.Tau : -Math.Tau);
+
+    /// <summary>
+    /// Kvadrat stranice <paramref name="size"/> centriran u (cx,cy), zarotiran za
+    /// <paramref name="angleDeg"/>. Uglovi se računaju jednom pa dijele između susjednih
+    /// segmenata (identične krajnje točke → builder ih spaja bez tolerancijskih rupa).
+    /// Za regresiju rotacijske neovisnosti postavljanja leada.
+    /// </summary>
+    public static ISegment[] RotatedSquareLines(double cx, double cy, double size, double angleDeg)
+    {
+        var h = size / 2.0;
+        var a = angleDeg * Math.PI / 180.0;
+        var cos = Math.Cos(a);
+        var sin = Math.Sin(a);
+
+        Point2 Corner(double dx, double dy)
+            => new(cx + (dx * cos) - (dy * sin), cy + (dx * sin) + (dy * cos));
+
+        var p0 = Corner(-h, -h);
+        var p1 = Corner(h, -h);
+        var p2 = Corner(h, h);
+        var p3 = Corner(-h, h);
+        return [new LineSeg(p0, p1), new LineSeg(p1, p2), new LineSeg(p2, p3), new LineSeg(p3, p0)];
+    }
 
     /// <summary>Konture kroz STVARNI M3 pipeline (builder + classifier) — CAM testira nad istim modelom.</summary>
     public static IReadOnlyList<Contour> Contours(params (string Layer, ISegment[] Segments)[] entities)

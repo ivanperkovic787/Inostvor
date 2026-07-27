@@ -62,7 +62,6 @@ public sealed class CutOrderStrategyTests
 
         var generator = new Cam.Generation.ToolpathGenerator(
             new Cam.Offset.KerfOffsetService(), new Cam.Fitting.ArcFitter(),
-            new Cam.Leads.LeadGeneratorService([new Cam.Leads.LineLeadStrategy(), new Cam.Leads.ArcLeadStrategy()]),
             new OvercutService(),
             new CutOrderStrategyProvider([new DefaultCutOrderStrategy(), new NearestNeighborCutOrderStrategy()]));
 

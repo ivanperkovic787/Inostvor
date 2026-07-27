@@ -23,7 +23,6 @@ public sealed class LeadContainmentTests
     private static ToolpathGenerator Generator() => new(
         new KerfOffsetService(),
         new ArcFitter(),
-        new LeadGeneratorService([new LineLeadStrategy(), new ArcLeadStrategy()]),
         new OvercutService(),
         new CutOrderStrategyProvider([new DefaultCutOrderStrategy()]));
 

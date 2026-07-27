@@ -4,7 +4,6 @@ using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
-using Inostvor.Sdk.Cam;
 
 namespace Inostvor.Cam.Generation;
 
@@ -21,34 +20,39 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
 {
     private readonly IKerfOffsetService _kerf;
     private readonly IArcFitter _arcFitter;
-    private readonly LeadGeneratorService _leads;
     private readonly IOvercutService _overcut;
     private readonly ICutOrderStrategyProvider _cutOrderProvider;
+    private readonly List<LeadPlacementReport> _leadReports = [];
 
     public ToolpathGenerator(
         IKerfOffsetService kerf,
         IArcFitter arcFitter,
-        LeadGeneratorService leads,
         IOvercutService overcut,
         ICutOrderStrategyProvider cutOrderProvider)
     {
         ArgumentNullException.ThrowIfNull(kerf);
         ArgumentNullException.ThrowIfNull(arcFitter);
-        ArgumentNullException.ThrowIfNull(leads);
         ArgumentNullException.ThrowIfNull(overcut);
         ArgumentNullException.ThrowIfNull(cutOrderProvider);
         _kerf = kerf;
         _arcFitter = arcFitter;
-        _leads = leads;
         _overcut = overcut;
         _cutOrderProvider = cutOrderProvider;
     }
+
+    /// <summary>
+    /// DEBUG izvještaji postavljanja leada za ZADNJI Generate — po konturi: koliko
+    /// kandidata isprobano, razlozi odbijanja, je li lead prihvaćen (alat za razvoj
+    /// i regresijske testove). Interno; ne ulazi u neutralni IR.
+    /// </summary>
+    internal IReadOnlyList<LeadPlacementReport> LeadReports => _leadReports;
 
     public ToolpathProgram Generate(IReadOnlyList<Contour> contours, TechnologySettings technology)
     {
         ArgumentNullException.ThrowIfNull(contours);
         ArgumentNullException.ThrowIfNull(technology);
 
+        _leadReports.Clear();
         var sequences = new List<CutSequence>();
         foreach (var contour in contours)
         {
@@ -93,74 +97,43 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
     {
         var isClosed = contour.Kind != ContourKind.Open;
 
-        // Putanja: arc fitting (opcionalan) ili sirove linije.
-        IReadOnlyList<ISegment> path = technology.EnableArcFitting
-            ? _arcFitter.Fit(ring, isClosed, technology.ArcFittingTolerance)
-            : ToLines(ring, isClosed);
+        // Otvorena kontura: središnjica, bez leadova (V1). Nema pretrage.
+        if (!isClosed)
+        {
+            var openPath = technology.EnableArcFitting
+                ? _arcFitter.Fit(ring, false, technology.ArcFittingTolerance)
+                : ToLines(ring, false);
+            if (openPath.Count == 0)
+            {
+                return null;
+            }
 
+            var openMoves = openPath.Select(s => new CutMove(s, MoveKind.Cut, technology.FeedRate)).ToList();
+            return new CutSequence(contour.Id, openPath[0].StartPoint, openMoves);
+        }
+
+        // Zatvorena: LeadPlacer traži NAJBOLJU valjanu poziciju/oblik leada (pretraga
+        // kandidata + geometrijska evaluacija). Vraća re-usidreni prsten reza tako da
+        // pierce/lead sjedne na nađenu poziciju; lead se izostavlja SAMO ako nijedan
+        // kandidat nije valjan.
+        var placement = LeadPlacer.Place(contour, ring, allRings, technology);
+        _leadReports.Add(placement.Report);
+
+        IReadOnlyList<ISegment> path = technology.EnableArcFitting
+            ? _arcFitter.Fit(placement.AnchoredRing, true, technology.ArcFittingTolerance)
+            : ToLines(placement.AnchoredRing, true);
         if (path.Count == 0)
         {
             return null;
         }
 
-        var cutMoves = path.Select(s => new CutMove(s, MoveKind.Cut, technology.FeedRate)).ToList();
+        var moves = new List<CutMove>(placement.LeadIn);
+        moves.AddRange(path.Select(s => new CutMove(s, MoveKind.Cut, technology.FeedRate)));
+        moves = _overcut.Apply(moves, technology.OvercutLength, technology.FeedRate).ToList();
+        moves.AddRange(placement.LeadOut);
 
-        var moves = new List<CutMove>();
-        var attach = path[0].StartPoint;
-        var piercePoint = attach;
-
-        if (isClosed)
-        {
-            var context = BuildLeadContext(contour, ring, path, technology);
-
-            var leadIn = _leads.BuildLeadIn(technology.LeadInStyle, context with { Length = technology.LeadInLength }, allRings);
-            moves.AddRange(leadIn);
-            if (leadIn.Count > 0)
-            {
-                piercePoint = leadIn[0].Geometry.StartPoint;
-            }
-
-            moves.AddRange(cutMoves);
-            moves = _overcut.Apply(moves, technology.OvercutLength, technology.FeedRate).ToList();
-
-            var leadOut = _leads.BuildLeadOut(technology.LeadOutStyle, context with { Length = technology.LeadOutLength }, allRings);
-            moves.AddRange(leadOut);
-        }
-        else
-        {
-            moves.AddRange(cutMoves); // otvorena: središnjica, bez leadova (V1)
-        }
-
+        var piercePoint = placement.LeadIn.Count > 0 ? placement.LeadIn[0].Geometry.StartPoint : path[0].StartPoint;
         return new CutSequence(contour.Id, piercePoint, moves);
-    }
-
-    private static LeadContext BuildLeadContext(
-        Contour contour, IReadOnlyList<Point2> ring, IReadOnlyList<ISegment> path, TechnologySettings technology)
-    {
-        var attach = path[0].StartPoint;
-        var tangent = Tangent(path[0]);
-
-        // Strana materijala iz STVARNE orijentacije offset prstena (shoelace), ne
-        // iz pretpostavljene konvencije (Outer=CCW/Hole=CW): interior prstena je
-        // lijevo od tangente za CCW obilazak, desno za CW. Materijal koji OSTAJE:
-        // rupa → izvan njezina prstena; vanjska kontura → unutar prstena.
-        var interiorNormal = MathUtil.IsCcw(ring) ? tangent.Perpendicular() : -tangent.Perpendicular();
-        var inwardNormal = contour.Kind == ContourKind.Hole ? -interiorNormal : interiorNormal;
-
-        return new LeadContext(attach, tangent, inwardNormal, contour, technology.LeadInLength, technology.FeedRate);
-    }
-
-    private static Vector2 Tangent(ISegment segment) => segment switch
-    {
-        LineSeg line => line.Direction,
-        ArcSeg arc => TangentOfArcAtStart(arc),
-        _ => Vector2.UnitX,
-    };
-
-    private static Vector2 TangentOfArcAtStart(ArcSeg arc)
-    {
-        var radial = (arc.StartPoint - arc.Center).Normalized();
-        return arc.IsCcw ? radial.Perpendicular() : -radial.Perpendicular();
     }
 
     private static double KerfFor(Contour contour, TechnologySettings technology)

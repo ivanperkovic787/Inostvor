@@ -91,7 +91,6 @@ internal static class IntegrationChain
         var generator = new ToolpathGenerator(
             new KerfOffsetService(),
             new ArcFitter(),
-            new LeadGeneratorService([new LineLeadStrategy(), new ArcLeadStrategy()]),
             new OvercutService(),
             new CutOrderStrategyProvider([new DefaultCutOrderStrategy(), new NearestNeighborCutOrderStrategy()]));
         var program = generator.Generate(contours, technology);
