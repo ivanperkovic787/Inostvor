@@ -84,16 +84,36 @@ public sealed class PostArchitectureTests
     public void JedanDijalekt_ViseStrojeva()
     {
         // Mach3 Plasma i Mach3 Router: ISTI plugin, različiti profili → različit G-kod.
+        // Razlika je STROJNA (SafeZ) — visine su sada cut-chart (tehnologija), a program
+        // ovdje nosi istu (default) tehnologiju, pa se stroj razlikuje po SafeZ-u.
         var plugin = new Mach3PostPlugin();
         var program = GoldenTestProgram.Build();
 
         var plasma = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Plasma).Generate(program).GCode;
         var router = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Router).Generate(program).GCode;
 
-        plasma.ShouldContain("G00 Z3.8");   // pierce visina plazme
-        router.ShouldContain("G00 Z5");     // pierce visina routera
-        router.ShouldContain("Z-3");        // dubina prolaza
+        plasma.ShouldContain("G00 Z10");    // SafeZ plazme (strojno)
+        router.ShouldContain("G00 Z20");    // SafeZ routera (strojno)
         plasma.ShouldNotBe(router);
+    }
+
+    [Fact]
+    public void PierceCutVisina_IzTehnologije_NeIzStroja()
+    {
+        // ADR-009: pierce/cut visine su cut-chart (ovise o materijalu/debljini),
+        // pa žive u tehnologiji. Isti stroj + druga tehnologija → drugi Z u pierce sekvenci.
+        var plugin = new Mach3PostPlugin();
+        var baseProgram = GoldenTestProgram.Build();
+        var program = baseProgram with
+        {
+            Technology = baseProgram.Technology with { PierceHeight = 6.0, CutHeight = 2.0 },
+        };
+
+        var gcode = plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Mach3Plasma).Generate(program).GCode;
+
+        gcode.ShouldContain("G00 Z6");     // pierce visina iz tehnologije
+        gcode.ShouldContain("G00 Z2");     // cut visina iz tehnologije
+        gcode.ShouldNotContain("Z3.8");    // stara (default) pierce visina se ne koristi
     }
 
     [Fact]

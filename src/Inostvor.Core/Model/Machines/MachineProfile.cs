@@ -39,11 +39,8 @@ public sealed record MachineProfile : IIdentifiable
     /// </summary>
     public double SafeZ { get; init; } = 10.0;
 
-    /// <summary>Visina probijanja. [mm]</summary>
-    public double PierceHeight { get; init; } = 3.8;
-
-    /// <summary>Visina rezanja. [mm]</summary>
-    public double CutHeight { get; init; } = 1.5;
+    // Visine probijanja/rezanja su cut-chart parametri (ovise o materijalu/debljini):
+    // žive u TechnologySettings.PierceHeight/CutHeight, ne na stroju (ADR-009).
 
     /// <summary>
     /// M-makro za touch-off/probe prije probijanja (npr. "M101"); prazno = bez probe

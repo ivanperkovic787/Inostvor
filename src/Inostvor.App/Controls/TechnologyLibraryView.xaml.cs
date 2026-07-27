@@ -1,0 +1,30 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Inostvor.ViewModels;
+
+namespace Inostvor.App.Controls;
+
+/// <summary>
+/// Editor biblioteke tehnologija (materijal, debljina, proces, kerf, feed, pierce
+/// delay/visine, THC, leadovi, overcut). Sva logika je u <see cref="TechnologyLibraryViewModel"/>
+/// / <c>TechnologyEditorViewModel</c>; ovaj UserControl je samo vezanje.
+/// </summary>
+public sealed partial class TechnologyLibraryView : UserControl
+{
+    public TechnologyLibraryView()
+    {
+        ViewModel = App.Services.GetRequiredService<TechnologyLibraryViewModel>();
+        InitializeComponent();
+        ViewModel.Refresh();
+    }
+
+    public TechnologyLibraryViewModel ViewModel { get; }
+
+    /// <summary>x:Bind bool → Visibility (instancno; x:Bind ne radi implicitnu konverziju).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Generirani x:Bind kod je zove instancno (this.BoolToVisibility); static bi dao CS0176.")]
+    public Visibility BoolToVisibility(bool value)
+        => value ? Visibility.Visible : Visibility.Collapsed;
+}

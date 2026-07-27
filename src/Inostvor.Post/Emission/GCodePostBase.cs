@@ -126,10 +126,10 @@ internal class GCodePostBase : IPostProcessor
             _lastFeed = null;
         }
 
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.PierceHeight))}"));
+        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.PierceHeight))}"));
         b.Line(Dialect.TorchOnCode);
         b.Line(FormattableString.Invariant($"G04 P{b.Number(program.Technology.PierceTime)}"));
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.CutHeight))}"));
+        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.CutHeight))}"));
         _lastMotionCode = Dialect.RapidCode;
     }
 

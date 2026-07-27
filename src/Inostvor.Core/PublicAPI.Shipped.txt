@@ -182,8 +182,6 @@ Inostvor.Core.Model.Library.TechnologyEntry.Settings.init -> void
 Inostvor.Core.Model.Library.TechnologyEntry.ThicknessMm.get -> double
 Inostvor.Core.Model.Library.TechnologyEntry.ThicknessMm.init -> void
 Inostvor.Core.Model.Machines.MachineProfile
-Inostvor.Core.Model.Machines.MachineProfile.CutHeight.get -> double
-Inostvor.Core.Model.Machines.MachineProfile.CutHeight.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
 Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.Extra.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -196,8 +194,6 @@ Inostvor.Core.Model.Machines.MachineProfile.Manufacturer.get -> string!
 Inostvor.Core.Model.Machines.MachineProfile.Manufacturer.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.Name.get -> string!
 Inostvor.Core.Model.Machines.MachineProfile.Name.init -> void
-Inostvor.Core.Model.Machines.MachineProfile.PierceHeight.get -> double
-Inostvor.Core.Model.Machines.MachineProfile.PierceHeight.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.PostProcessorId.get -> string!
 Inostvor.Core.Model.Machines.MachineProfile.PostProcessorId.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.ProbeMacro.get -> string!

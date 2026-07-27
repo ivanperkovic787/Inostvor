@@ -28,10 +28,8 @@ public sealed class SqliteRepositoryTests : IDisposable
             TableWidth = 900,
             TableHeight = 1200,
             SafeZ = 38.0,
-            PierceHeight = 3.8,
-            CutHeight = 1.5,
             ProbeMacro = "M101",
-            DefaultTechnology = TechnologySettings.Default with { KerfWidth = 1.4 },
+            DefaultTechnology = TechnologySettings.Default with { KerfWidth = 1.4, PierceHeight = 3.8, CutHeight = 1.5 },
         };
 
         repo.Save(profile);
@@ -66,14 +64,21 @@ public sealed class SqliteRepositoryTests : IDisposable
     public void Technology_CrudRoundTrip()
     {
         var repo = new TechnologyRepository(_db);
+        var machineId = Guid.NewGuid();
         var entry = new TechnologyEntry
         {
             Name = "Steel 2 mm",
             Material = "S235",
             ThicknessMm = 2.0,
-            Gas = "Air",
+            Gas = "O2",
             Amperage = 45,
-            Settings = TechnologySettings.Default with { KerfWidth = 1.3, FeedRate = 3200, PierceTime = 0.4 },
+            Settings = TechnologySettings.Default with
+            {
+                KerfWidth = 1.3, FeedRate = 3200, PierceTime = 0.4,
+                PierceHeight = 3.2, CutHeight = 1.2, ThcEnabled = false,
+            },
+            DefaultMachineProfileId = machineId,
+            DefaultPostProcessorId = "inostvor.post.mach3",
         };
 
         repo.Save(entry);
@@ -82,7 +87,14 @@ public sealed class SqliteRepositoryTests : IDisposable
         loaded.Id.ShouldBe(entry.Id);
         loaded.Name.ShouldBe("Steel 2 mm");
         loaded.Amperage.ShouldBe(45);
+        loaded.Gas.ShouldBe("O2");
         loaded.Settings.FeedRate.ShouldBe(3200);
+        // Nova cut-chart polja preživljavaju JSON round-trip (bez migracije sheme).
+        loaded.Settings.PierceHeight.ShouldBe(3.2);
+        loaded.Settings.CutHeight.ShouldBe(1.2);
+        loaded.Settings.ThcEnabled.ShouldBeFalse();
+        loaded.DefaultMachineProfileId.ShouldBe(machineId);
+        loaded.DefaultPostProcessorId.ShouldBe("inostvor.post.mach3");
 
         repo.Delete(entry.Id);
         repo.GetAll().ShouldBeEmpty();

@@ -137,6 +137,31 @@ public sealed partial class MainWindow : Window
 
     private readonly DispatcherTimer _simulationTicker;
 
+    /// <summary>
+    /// Otvara biblioteku tehnologija u dijalogu. Cijelo tijelo je u try/catch: ContentDialog
+    /// baca ako je već otvoren neki drugi dialog ili XamlRoot nije spreman — a otvaranje
+    /// editora nikad ne smije srušiti glavni prozor.
+    /// </summary>
+    private async void OnOpenTechnologyLibrary(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Biblioteka tehnologija",
+                Content = new Controls.TechnologyLibraryView(),
+                CloseButtonText = "Zatvori",
+            };
+
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
     private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
     {
         ViewModel.Simulation.SpeedMultiplier = SpeedBox.SelectedIndex switch

@@ -5,7 +5,11 @@ using Inostvor.Core.Model.Library;
 
 namespace Inostvor.ViewModels;
 
-/// <summary>Biblioteka tehnologija (Steel 2 mm, …) — primjenjiva na više projekata.</summary>
+/// <summary>
+/// Biblioteka tehnologija (npr. "Steel 2 mm") — primjenjiva na više projekata.
+/// Lista + editabilni omotač (<see cref="TechnologyEditorViewModel"/>): odabir stavke
+/// učita je u editor, Save gradi record i persistira, New/Delete upravljaju skupom.
+/// </summary>
 public sealed partial class TechnologyLibraryViewModel : ObservableObject
 {
     private readonly ITechnologyRepository _repository;
@@ -21,35 +25,52 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
     private IReadOnlyList<TechnologyEntry> _entries = [];
 
     [ObservableProperty]
-    private TechnologyEntry? _selected;
+    private TechnologyEntry? _selectedEntry;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEditor))]
+    private TechnologyEditorViewModel? _editor;
+
+    /// <summary>Je li editor otvoren (za vidljivost forme u UI-u).</summary>
+    public bool HasEditor => Editor is not null;
 
     public void Refresh() => Entries = _repository.GetAll();
 
+    partial void OnSelectedEntryChanged(TechnologyEntry? value)
+        => Editor = value is null ? null : new TechnologyEditorViewModel(value);
+
     [RelayCommand]
-    private void New() => Selected = new TechnologyEntry { Name = "Nova tehnologija" };
+    private void New()
+    {
+        SelectedEntry = null;
+        Editor = new TechnologyEditorViewModel(new TechnologyEntry { Name = "Nova tehnologija" });
+    }
 
     [RelayCommand]
     private void Save()
     {
-        if (Selected is null)
+        if (Editor is null)
         {
             return;
         }
 
-        _repository.Save(Selected);
+        var entry = Editor.ToEntry();
+        _repository.Save(entry);
         Refresh();
+        SelectedEntry = Entries.FirstOrDefault(e => e.Id == entry.Id);
     }
 
     [RelayCommand]
     private void Delete()
     {
-        if (Selected is null)
+        if (Editor is null)
         {
             return;
         }
 
-        _repository.Delete(Selected.Id);
-        Selected = null;
+        _repository.Delete(Editor.Id);
+        Editor = null;
+        SelectedEntry = null;
         Refresh();
     }
 }

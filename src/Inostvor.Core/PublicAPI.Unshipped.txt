@@ -1,1 +1,11 @@
 #nullable enable
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultMachineProfileId.get -> System.Guid?
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultMachineProfileId.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultPostProcessorId.get -> string?
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultPostProcessorId.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.CutHeight.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.CutHeight.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.PierceHeight.get -> double
+Inostvor.Core.Model.Toolpath.TechnologySettings.PierceHeight.init -> void
+Inostvor.Core.Model.Toolpath.TechnologySettings.ThcEnabled.get -> bool
+Inostvor.Core.Model.Toolpath.TechnologySettings.ThcEnabled.init -> void

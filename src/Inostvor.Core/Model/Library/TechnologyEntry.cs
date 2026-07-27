@@ -24,8 +24,14 @@ public sealed record TechnologyEntry : IIdentifiable
 
     public double Amperage { get; init; }
 
-    /// <summary>Parametri rezanja (kerf, feed, pierce delay, visine…).</summary>
+    /// <summary>Parametri rezanja (kerf, feed, pierce delay, visine, THC…).</summary>
     public TechnologySettings Settings { get; init; } = TechnologySettings.Default;
+
+    /// <summary>Preferirani profil stroja za ovu tehnologiju (null = nije zadan). Stabilan Id (ADR-006).</summary>
+    public Guid? DefaultMachineProfileId { get; init; }
+
+    /// <summary>Preferirani postprocesor za ovu tehnologiju (null = izvedi iz stroja).</summary>
+    public string? DefaultPostProcessorId { get; init; }
 
     public IReadOnlyDictionary<string, string> Extra { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);

@@ -24,14 +24,14 @@ public static class BuiltInMachineProfiles
         PostProcessorId = "inostvor.post.mach3",
         Process = CutProcess.Router,
         SafeZ = 20.0,
-        PierceHeight = 5.0,
-        CutHeight = -3.0, // dubina prolaza
         DefaultTechnology = TechnologySettings.Default with
         {
             Process = CutProcess.Router,
             KerfWidth = 6.0,     // promjer glodala
             PierceTime = 2.0,    // spin-up vretena
             FeedRate = 1200.0,
+            PierceHeight = 5.0,  // visine su sada cut-chart, ne strojne
+            CutHeight = -3.0,    // dubina prolaza
         },
     };
 

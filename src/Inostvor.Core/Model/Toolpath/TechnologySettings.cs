@@ -42,8 +42,24 @@ public sealed record TechnologySettings
     /// <summary>Brzina brzih pomaka (za procjenu vremena). [mm/min]</summary>
     public double RapidRate { get; init; } = 8000.0;
 
-    /// <summary>Vrijeme probijanja po piercu. [s]</summary>
+    /// <summary>Vrijeme probijanja po piercu (pierce delay/dwell, G04). [s]</summary>
     public double PierceTime { get; init; } = 0.6;
+
+    /// <summary>
+    /// Visina probijanja — Z na koji se glava digne prije paljenja luka. Dio cut-charta
+    /// (ovisi o materijalu/debljini), NE o stroju (ADR-009). [mm]
+    /// </summary>
+    public double PierceHeight { get; init; } = 3.8;
+
+    /// <summary>Visina rezanja — Z na koji se glava spusti za rez. Dio cut-charta. [mm]</summary>
+    public double CutHeight { get; init; } = 1.5;
+
+    /// <summary>
+    /// Koristi li se THC (torch height control) za OVAJ rez. Ovisi o materijalu/debljini
+    /// (npr. isključi na tankom limu). Postprocesor emitira THC kontrolu samo ako stroj
+    /// ima hardver (MachineProfile.HasThc) I je ovdje uključen.
+    /// </summary>
+    public bool ThcEnabled { get; init; } = true;
 
     public LeadStyle LeadInStyle { get; init; } = LeadStyle.Arc;
 
