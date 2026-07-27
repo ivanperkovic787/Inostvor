@@ -1,4 +1,77 @@
 #nullable enable
+Inostvor.Core.Model.Project.CuttingMode
+Inostvor.Core.Model.Project.CuttingMode.Individual = 0 -> Inostvor.Core.Model.Project.CuttingMode
+Inostvor.Core.Model.Project.CuttingMode.Nesting = 1 -> Inostvor.Core.Model.Project.CuttingMode
+Inostvor.Core.Model.Project.Part
+Inostvor.Core.Model.Project.Part.Color.get -> string!
+Inostvor.Core.Model.Project.Part.Color.init -> void
+Inostvor.Core.Model.Project.Part.Id.get -> System.Guid
+Inostvor.Core.Model.Project.Part.Id.init -> void
+Inostvor.Core.Model.Project.Part.Material.get -> string!
+Inostvor.Core.Model.Project.Part.Material.init -> void
+Inostvor.Core.Model.Project.Part.Name.get -> string!
+Inostvor.Core.Model.Project.Part.Name.init -> void
+Inostvor.Core.Model.Project.Part.Quantity.get -> int
+Inostvor.Core.Model.Project.Part.Quantity.init -> void
+Inostvor.Core.Model.Project.Part.Source.get -> Inostvor.Core.Model.Project.PartSource!
+Inostvor.Core.Model.Project.Part.Source.init -> void
+Inostvor.Core.Model.Project.Part.Technology.get -> Inostvor.Core.Model.Toolpath.TechnologySettings!
+Inostvor.Core.Model.Project.Part.Technology.init -> void
+Inostvor.Core.Model.Project.Part.TechnologyId.get -> System.Guid
+Inostvor.Core.Model.Project.Part.TechnologyId.init -> void
+Inostvor.Core.Model.Project.Part.ThicknessMm.get -> double
+Inostvor.Core.Model.Project.Part.ThicknessMm.init -> void
+Inostvor.Core.Model.Project.PartSource
+Inostvor.Core.Model.Project.PartSource.DxfSourceId.get -> System.Guid
+Inostvor.Core.Model.Project.PartSource.DxfSourceId.init -> void
+Inostvor.Core.Model.Project.PartSource.Kind.get -> Inostvor.Core.Model.Project.PartSourceKind
+Inostvor.Core.Model.Project.PartSource.Kind.init -> void
+Inostvor.Core.Model.Project.PartSource.ShapeParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>!
+Inostvor.Core.Model.Project.PartSource.ShapeParameters.init -> void
+Inostvor.Core.Model.Project.PartSource.ShapeTemplateId.get -> string!
+Inostvor.Core.Model.Project.PartSource.ShapeTemplateId.init -> void
+Inostvor.Core.Model.Project.PartSourceKind
+Inostvor.Core.Model.Project.PartSourceKind.Dxf = 0 -> Inostvor.Core.Model.Project.PartSourceKind
+Inostvor.Core.Model.Project.PartSourceKind.Shape = 1 -> Inostvor.Core.Model.Project.PartSourceKind
+Inostvor.Core.Model.Project.ProjectDocument.Mode.get -> Inostvor.Core.Model.Project.CuttingMode
+Inostvor.Core.Model.Project.ProjectDocument.Mode.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Part!>!
+Inostvor.Core.Model.Project.ProjectDocument.Parts.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.Sheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>!
+Inostvor.Core.Model.Project.ProjectDocument.Sheets.init -> void
+Inostvor.Core.Model.Project.SheetStock
+Inostvor.Core.Model.Project.SheetStock.Height.get -> double
+Inostvor.Core.Model.Project.SheetStock.Height.init -> void
+Inostvor.Core.Model.Project.SheetStock.Id.get -> System.Guid
+Inostvor.Core.Model.Project.SheetStock.Id.init -> void
+Inostvor.Core.Model.Project.SheetStock.Material.get -> string!
+Inostvor.Core.Model.Project.SheetStock.Material.init -> void
+Inostvor.Core.Model.Project.SheetStock.Quantity.get -> int
+Inostvor.Core.Model.Project.SheetStock.Quantity.init -> void
+Inostvor.Core.Model.Project.SheetStock.ThicknessMm.get -> double
+Inostvor.Core.Model.Project.SheetStock.ThicknessMm.init -> void
+Inostvor.Core.Model.Project.SheetStock.Width.get -> double
+Inostvor.Core.Model.Project.SheetStock.Width.init -> void
+static Inostvor.Core.Model.Project.PartSource.FromDxf(System.Guid dxfSourceId) -> Inostvor.Core.Model.Project.PartSource!
+static Inostvor.Core.Model.Project.PartSource.FromShape(string! shapeTemplateId, System.Collections.Generic.IReadOnlyDictionary<string!, double>! parameters) -> Inostvor.Core.Model.Project.PartSource!
+Inostvor.Core.Abstractions.IShapeTemplate
+Inostvor.Core.Abstractions.IShapeTemplate.DisplayName.get -> string!
+Inostvor.Core.Abstractions.IShapeTemplate.Generate(System.Collections.Generic.IReadOnlyDictionary<string!, double>! values) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>!
+Inostvor.Core.Abstractions.IShapeTemplate.Id.get -> string!
+Inostvor.Core.Abstractions.IShapeTemplate.Parameters.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ShapeParameter!>!
+Inostvor.Core.Abstractions.IShapeTemplate.Validate(System.Collections.Generic.IReadOnlyDictionary<string!, double>! values) -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Core.Abstractions.IShapeTemplateCatalog
+Inostvor.Core.Abstractions.IShapeTemplateCatalog.Find(string! id) -> Inostvor.Core.Abstractions.IShapeTemplate?
+Inostvor.Core.Abstractions.IShapeTemplateCatalog.Templates.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.IShapeTemplate!>!
+Inostvor.Core.Abstractions.ShapeParameter
+Inostvor.Core.Abstractions.ShapeParameter.Default.get -> double
+Inostvor.Core.Abstractions.ShapeParameter.IsInteger.get -> bool
+Inostvor.Core.Abstractions.ShapeParameter.Key.get -> string!
+Inostvor.Core.Abstractions.ShapeParameter.Label.get -> string!
+Inostvor.Core.Abstractions.ShapeParameter.Max.get -> double
+Inostvor.Core.Abstractions.ShapeParameter.Min.get -> double
+Inostvor.Core.Abstractions.ShapeParameter.ShapeParameter(string! key, string! label, string! unit, double defaultValue, double min, double max, bool isInteger = false) -> void
+Inostvor.Core.Abstractions.ShapeParameter.Unit.get -> string!
 Inostvor.Core.Model.Library.TechnologyEntry.DefaultMachineProfileId.get -> System.Guid?
 Inostvor.Core.Model.Library.TechnologyEntry.DefaultMachineProfileId.init -> void
 Inostvor.Core.Model.Library.TechnologyEntry.DefaultPostProcessorId.get -> string?

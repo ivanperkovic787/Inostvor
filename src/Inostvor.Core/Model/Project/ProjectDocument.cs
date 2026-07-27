@@ -50,6 +50,18 @@ public sealed record ProjectDocument
 
     public IReadOnlyList<ProjectDxfSource> DxfSources { get; init; } = [];
 
+    /// <summary>
+    /// Dijelovi posla (V2): svaki dio nosi geometriju (DXF ili oblik) + materijal/debljina/
+    /// tehnologija + količinu. Prazno = klasični "jedan crtež" tok (unatrag kompatibilno).
+    /// </summary>
+    public IReadOnlyList<Part> Parts { get; init; } = [];
+
+    /// <summary>Raspoloživi limovi (zaliha) za nesting.</summary>
+    public IReadOnlyList<SheetStock> Sheets { get; init; } = [];
+
+    /// <summary>Način obrade: pojedinačno rezanje ili nesting.</summary>
+    public CuttingMode Mode { get; init; } = CuttingMode.Individual;
+
     /// <summary>Aktivna tehnologija projekta (ugrađena kopija — projekt je samodostatan).</summary>
     public TechnologySettings Technology { get; init; } = TechnologySettings.Default;
 

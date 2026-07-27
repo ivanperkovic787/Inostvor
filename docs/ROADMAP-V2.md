@@ -37,6 +37,18 @@ Početni oblici: krug, kružni prsten, pravokutnik sa zaobljenim kutovima
 rupama). Svaki oblik = `IShapeTemplate` s parametrima + validacijom (npr.
 unutarnji promjer prstena < vanjski).
 
+**Referenca — Burny 25 (53 standardnih oblika, ugrađeni katalog starog kontrolera).**
+Zadržati kao inspiraciju za skup oblika, ALI s ključnom razlikom u dizajnu: Burny u
+svaki oblik gura i lead-in/out, kerf, smjer reza i scrap (razmak). Inostvor to čisto
+razdvaja — **template daje SAMO dimenzije/geometriju**, a lead, kerf, smjer i razmak
+dolaze iz tehnologije + pipelinea. Zato naši parametri oblika ostaju minimalni.
+- Kandidatski oblici (biramo, NE svih 53): pravokutnik (sa/bez zaobljenja), krug,
+  prsten, **prirubnica** (Burny Shape 8: vanjski ⌀ + opcionalna centralna rupa +
+  N vijaka na bolt-krugu, broj 0–99 → generalizacija "pločice s rupama"), obround,
+  trokut/gusset, C-prsten (split ring). "Broj rupa" = cijeli parametar (`IsInteger`).
+- NE kloniramo Burnyjevu desnu stranu (repeat/chain/rip/plate-side = brzi nesting na
+  stroju) — to kod nas radi zaseban nesting engine, ne oblik.
+
 ## Tema: Editori (uređivanje podataka, ne geometrije)
 
 - **Editor Technology Libraryja** — PRVA V2 stavka (dogovoreno): kerf, feed, pierce,

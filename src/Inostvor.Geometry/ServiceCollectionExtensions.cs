@@ -1,6 +1,7 @@
 using Inostvor.Core.Abstractions;
 using Inostvor.Geometry.Contours;
 using Inostvor.Geometry.Rules;
+using Inostvor.Geometry.Shapes;
 using Inostvor.Geometry.Validation;
 using Inostvor.Sdk.Validation;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IValidationRule, DuplicateGeometryRule>();
         services.AddSingleton<IValidationRule>(_ => new ZeroLengthSegmentRule());
         services.AddSingleton<IToolpathValidator, ToolpathValidator>();
+
+        // Parametarski oblici (rezanje bez CAD-a) — otvoren skup, isti obrazac kao
+        // pravila/leadovi/postprocesori. Generiraju ImportedEntity → isti cjevovod.
+        services.AddSingleton<IShapeTemplate, TestCutTemplate>();
+        services.AddSingleton<IShapeTemplate, RingTemplate>();
+        services.AddSingleton<IShapeTemplate, PlateWith4HolesTemplate>();
+        services.AddSingleton<IShapeTemplateCatalog, ShapeTemplateCatalog>();
 
         return services;
     }
