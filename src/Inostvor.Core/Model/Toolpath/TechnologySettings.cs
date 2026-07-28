@@ -57,7 +57,7 @@ public sealed record TechnologySettings
     /// <summary>
     /// Koristi li se THC (torch height control) za OVAJ rez. Ovisi o materijalu/debljini
     /// (npr. isključi na tankom limu). Postprocesor emitira THC kontrolu samo ako stroj
-    /// ima hardver (MachineProfile.HasThc) I je ovdje uključen.
+    /// ima hardver (MachineProfile.Has(MachineCapability.Thc)) I je ovdje uključen.
     /// </summary>
     public bool ThcEnabled { get; init; } = true;
 

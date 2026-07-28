@@ -16,8 +16,14 @@ public sealed record MachineProfile : IIdentifiable
 
     public string Manufacturer { get; init; } = "";
 
-    /// <summary>Ima li stroj THC (torch height control).</summary>
-    public bool HasThc { get; init; }
+    /// <summary>
+    /// Sposobnosti stroja (THC, plutajuća glava, marker, bušenje, rotacija…). Kod provjerava
+    /// kroz <see cref="Has"/> — nikad ne grana po TIPU stroja (ADR-010). Otvoren skup.
+    /// </summary>
+    public IReadOnlyList<MachineCapability> Capabilities { get; init; } = [];
+
+    /// <summary>Ima li stroj zadanu sposobnost.</summary>
+    public bool Has(MachineCapability capability) => Capabilities.Contains(capability);
 
     /// <summary>Id postprocesora čijim dijalektom stroj govori (npr. "inostvor.post.mach3").</summary>
     public required string PostProcessorId { get; init; }

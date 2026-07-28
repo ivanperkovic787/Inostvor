@@ -58,7 +58,7 @@ public static class BuiltInMachineProfiles
         Name = "UC300ETH / UCCNC Plasma (floating head)",
         PostProcessorId = "inostvor.post.mach3", // čisti Mach3 dijalekt — nije poseban post!
         Process = CutProcess.Plasma,
-        HasThc = false,
+        Capabilities = [MachineCapability.FloatingHead], // plutajuća glava, bez THC-a
         ProbeMacro = "M31",
     };
 

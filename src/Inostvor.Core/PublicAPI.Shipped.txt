@@ -186,8 +186,6 @@ Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.get -> Inostvor.Co
 Inostvor.Core.Model.Machines.MachineProfile.DefaultTechnology.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.Extra.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Inostvor.Core.Model.Machines.MachineProfile.Extra.init -> void
-Inostvor.Core.Model.Machines.MachineProfile.HasThc.get -> bool
-Inostvor.Core.Model.Machines.MachineProfile.HasThc.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.Id.get -> System.Guid
 Inostvor.Core.Model.Machines.MachineProfile.Id.init -> void
 Inostvor.Core.Model.Machines.MachineProfile.Manufacturer.get -> string!

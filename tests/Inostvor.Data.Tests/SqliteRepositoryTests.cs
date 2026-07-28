@@ -22,7 +22,7 @@ public sealed class SqliteRepositoryTests : IDisposable
         {
             Name = "EC300 Plasma",
             Manufacturer = "DIY",
-            HasThc = true,
+            Capabilities = [MachineCapability.Thc],
             PostProcessorId = "inostvor.post.ec300",
             Process = CutProcess.Plasma,
             TableWidth = 900,
@@ -36,7 +36,7 @@ public sealed class SqliteRepositoryTests : IDisposable
         var loaded = repo.GetAll().ShouldHaveSingleItem();
 
         loaded.Id.ShouldBe(profile.Id); // stabilan identitet preživio round-trip
-        loaded.HasThc.ShouldBeTrue();
+        loaded.Has(MachineCapability.Thc).ShouldBeTrue();
         loaded.ProbeMacro.ShouldBe("M101");
         loaded.DefaultTechnology.KerfWidth.ShouldBe(1.4);
     }
@@ -118,7 +118,7 @@ public sealed class SqliteRepositoryTests : IDisposable
     {
         var machines = new MachineProfileRepository(_db);
         var technologies = new TechnologyRepository(_db);
-        machines.Save(new MachineProfile { Name = "Stroj 1", PostProcessorId = "inostvor.post.mach3", HasThc = true });
+        machines.Save(new MachineProfile { Name = "Stroj 1", PostProcessorId = "inostvor.post.mach3", Capabilities = [MachineCapability.Thc] });
         technologies.Save(new TechnologyEntry { Name = "Steel 3 mm", ThicknessMm = 3, Amperage = 60 });
 
         var json = new SettingsPortService(machines, technologies).ExportToJson();
@@ -129,7 +129,7 @@ public sealed class SqliteRepositoryTests : IDisposable
         var summary = new SettingsPortService(freshMachines, freshTechnologies).ImportFromJson(json);
 
         summary.ShouldContain("1 profila");
-        freshMachines.GetAll().ShouldHaveSingleItem().HasThc.ShouldBeTrue();
+        freshMachines.GetAll().ShouldHaveSingleItem().Has(MachineCapability.Thc).ShouldBeTrue();
         freshTechnologies.GetAll().ShouldHaveSingleItem().Amperage.ShouldBe(60);
     }
 }

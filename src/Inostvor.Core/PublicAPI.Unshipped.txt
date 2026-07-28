@@ -1,4 +1,40 @@
 #nullable enable
+Inostvor.Core.Abstractions.IPartProcessor
+Inostvor.Core.Abstractions.IPartProcessor.Process(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartResult!
+Inostvor.Core.Services.PartProcessor
+Inostvor.Core.Services.PartProcessor.PartProcessor(Inostvor.Core.Abstractions.IPartGeometryResolver! resolver, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.IToolpathGenerator! generator, System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.IManufacturingReviewer!>! reviewers, Inostvor.Core.Abstractions.ILeadDiagnostics! leadDiagnostics) -> void
+Inostvor.Core.Services.PartProcessor.Process(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartResult!
+Inostvor.Core.Abstractions.IPartGeometryResolver
+Inostvor.Core.Abstractions.IPartGeometryResolver.Resolve(Inostvor.Core.Model.Project.PartSource! source, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>!
+Inostvor.Core.Abstractions.PartResult
+Inostvor.Core.Abstractions.PartResult.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Abstractions.PartResult.Contours.init -> void
+Inostvor.Core.Abstractions.PartResult.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.PartResult.PartId.init -> void
+Inostvor.Core.Abstractions.PartResult.Review.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>!
+Inostvor.Core.Abstractions.PartResult.Review.init -> void
+Inostvor.Core.Abstractions.PartResult.Toolpaths.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.PartToolpath!>!
+Inostvor.Core.Abstractions.PartResult.Toolpaths.init -> void
+Inostvor.Core.Abstractions.PartResult.Validation.get -> Inostvor.Core.Model.Validation.ValidationReport!
+Inostvor.Core.Abstractions.PartResult.Validation.init -> void
+Inostvor.Core.Abstractions.PartToolpath
+Inostvor.Core.Abstractions.PartToolpath.Process.get -> Inostvor.Core.Model.Toolpath.CutProcess
+Inostvor.Core.Abstractions.PartToolpath.Process.init -> void
+Inostvor.Core.Abstractions.PartToolpath.Program.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Abstractions.PartToolpath.Program.init -> void
+Inostvor.Core.Services.PartGeometryResolver
+Inostvor.Core.Services.PartGeometryResolver.PartGeometryResolver(Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IShapeTemplateCatalog! catalog) -> void
+Inostvor.Core.Services.PartGeometryResolver.Resolve(Inostvor.Core.Model.Project.PartSource! source, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>!
+Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.Drill = 4 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.FloatingHead = 1 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.Marker = 3 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.Ohmic = 2 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.Rotary = 5 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineCapability.Thc = 0 -> Inostvor.Core.Model.Machines.MachineCapability
+Inostvor.Core.Model.Machines.MachineProfile.Capabilities.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineCapability>!
+Inostvor.Core.Model.Machines.MachineProfile.Capabilities.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.Has(Inostvor.Core.Model.Machines.MachineCapability capability) -> bool
 Inostvor.Core.Model.Project.CuttingMode
 Inostvor.Core.Model.Project.CuttingMode.Individual = 0 -> Inostvor.Core.Model.Project.CuttingMode
 Inostvor.Core.Model.Project.CuttingMode.Nesting = 1 -> Inostvor.Core.Model.Project.CuttingMode

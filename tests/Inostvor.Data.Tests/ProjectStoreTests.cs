@@ -33,7 +33,7 @@ public sealed class ProjectStoreTests : IDisposable
             Name = "EC300 Plasma (900x1200)",
             PostProcessorId = "inostvor.post.ec300",
             Manufacturer = "DIY",
-            HasThc = false,
+            Capabilities = [MachineCapability.FloatingHead],
             TableWidth = 900,
             TableHeight = 1200,
         },
