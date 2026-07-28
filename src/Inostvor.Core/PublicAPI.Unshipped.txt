@@ -1,4 +1,111 @@
 #nullable enable
+Inostvor.Core.Abstractions.INestingService
+Inostvor.Core.Abstractions.INestingService.Nest(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Model.Project.NestingLayout!
+Inostvor.Core.Services.NestingService
+Inostvor.Core.Services.NestingService.Nest(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Model.Project.NestingLayout!
+Inostvor.Core.Services.NestingService.NestingService(Inostvor.Core.Abstractions.IPartGeometryResolver! resolver, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.INestingStrategyProvider! strategies) -> void
+Inostvor.Core.Services.NestingStrategyProvider
+Inostvor.Core.Services.NestingStrategyProvider.Find(string! id) -> Inostvor.Core.Abstractions.INestingStrategy?
+Inostvor.Core.Services.NestingStrategyProvider.NestingStrategyProvider(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.INestingStrategy!>! strategies) -> void
+Inostvor.Core.Services.NestingStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.INestingStrategy!>!
+Inostvor.Core.Services.ShelfNestingStrategy
+Inostvor.Core.Services.ShelfNestingStrategy.Id.get -> string!
+Inostvor.Core.Services.ShelfNestingStrategy.Nest(Inostvor.Core.Abstractions.NestingInput! input) -> Inostvor.Core.Model.Project.NestingLayout!
+Inostvor.Core.Services.ShelfNestingStrategy.ShelfNestingStrategy() -> void
+Inostvor.Core.Abstractions.INestingStrategy
+Inostvor.Core.Abstractions.INestingStrategy.Id.get -> string!
+Inostvor.Core.Abstractions.INestingStrategy.Nest(Inostvor.Core.Abstractions.NestingInput! input) -> Inostvor.Core.Model.Project.NestingLayout!
+Inostvor.Core.Abstractions.INestingStrategyProvider
+Inostvor.Core.Abstractions.INestingStrategyProvider.Find(string! id) -> Inostvor.Core.Abstractions.INestingStrategy?
+Inostvor.Core.Abstractions.INestingStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.INestingStrategy!>!
+Inostvor.Core.Abstractions.NestingInput
+Inostvor.Core.Abstractions.NestingInput.LockedPlacements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.NestingInput.LockedPlacements.init -> void
+Inostvor.Core.Abstractions.NestingInput.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NestingPart!>!
+Inostvor.Core.Abstractions.NestingInput.Parts.init -> void
+Inostvor.Core.Abstractions.NestingInput.Profile.get -> Inostvor.Core.Model.Project.NestingProfile!
+Inostvor.Core.Abstractions.NestingInput.Profile.init -> void
+Inostvor.Core.Abstractions.NestingInput.Sheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>!
+Inostvor.Core.Abstractions.NestingInput.Sheets.init -> void
+Inostvor.Core.Abstractions.NestingPart
+Inostvor.Core.Abstractions.NestingPart.Footprint.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Abstractions.NestingPart.Footprint.init -> void
+Inostvor.Core.Abstractions.NestingPart.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.NestingPart.PartId.init -> void
+Inostvor.Core.Abstractions.NestingPart.Quantity.get -> int
+Inostvor.Core.Abstractions.NestingPart.Quantity.init -> void
+Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Model.Project.MirrorMode.Horizontal = 1 -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Model.Project.MirrorMode.None = 0 -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Model.Project.MirrorMode.Vertical = 2 -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Model.Project.NestedSheet
+Inostvor.Core.Model.Project.NestedSheet.Height.get -> double
+Inostvor.Core.Model.Project.NestedSheet.Height.init -> void
+Inostvor.Core.Model.Project.NestedSheet.Id.get -> System.Guid
+Inostvor.Core.Model.Project.NestedSheet.Id.init -> void
+Inostvor.Core.Model.Project.NestedSheet.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Model.Project.NestedSheet.Placements.init -> void
+Inostvor.Core.Model.Project.NestedSheet.SheetStockId.get -> System.Guid
+Inostvor.Core.Model.Project.NestedSheet.SheetStockId.init -> void
+Inostvor.Core.Model.Project.NestedSheet.Utilization.get -> double
+Inostvor.Core.Model.Project.NestedSheet.Utilization.init -> void
+Inostvor.Core.Model.Project.NestedSheet.Width.get -> double
+Inostvor.Core.Model.Project.NestedSheet.Width.init -> void
+Inostvor.Core.Model.Project.NestingLayout
+Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.get -> System.Guid
+Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.init -> void
+Inostvor.Core.Model.Project.NestingLayout.Sheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.NestedSheet!>!
+Inostvor.Core.Model.Project.NestingLayout.Sheets.init -> void
+Inostvor.Core.Model.Project.NestingLayout.Unplaced.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.UnplacedPart!>!
+Inostvor.Core.Model.Project.NestingLayout.Unplaced.init -> void
+Inostvor.Core.Model.Project.NestingProfile
+Inostvor.Core.Model.Project.NestingProfile.AllowedRotations.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.Core.Model.Project.NestingProfile.AllowedRotations.init -> void
+Inostvor.Core.Model.Project.NestingProfile.Id.get -> System.Guid
+Inostvor.Core.Model.Project.NestingProfile.Id.init -> void
+Inostvor.Core.Model.Project.NestingProfile.MarginFromEdge.get -> double
+Inostvor.Core.Model.Project.NestingProfile.MarginFromEdge.init -> void
+Inostvor.Core.Model.Project.NestingProfile.Name.get -> string!
+Inostvor.Core.Model.Project.NestingProfile.Name.init -> void
+Inostvor.Core.Model.Project.NestingProfile.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Inostvor.Core.Model.Project.NestingProfile.Settings.init -> void
+Inostvor.Core.Model.Project.NestingProfile.SpacingBetweenParts.get -> double
+Inostvor.Core.Model.Project.NestingProfile.SpacingBetweenParts.init -> void
+Inostvor.Core.Model.Project.NestingProfile.StrategyId.get -> string!
+Inostvor.Core.Model.Project.NestingProfile.StrategyId.init -> void
+Inostvor.Core.Model.Project.Placement
+Inostvor.Core.Model.Project.Placement.BoundingBox.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Model.Project.Placement.BoundingBox.init -> void
+Inostvor.Core.Model.Project.Placement.Id.get -> System.Guid
+Inostvor.Core.Model.Project.Placement.Id.init -> void
+Inostvor.Core.Model.Project.Placement.LockedByUser.get -> bool
+Inostvor.Core.Model.Project.Placement.LockedByUser.init -> void
+Inostvor.Core.Model.Project.Placement.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Model.Project.Placement.Mirror.init -> void
+Inostvor.Core.Model.Project.Placement.PartId.get -> System.Guid
+Inostvor.Core.Model.Project.Placement.PartId.init -> void
+Inostvor.Core.Model.Project.Placement.Position.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Project.Placement.Position.init -> void
+Inostvor.Core.Model.Project.Placement.RotationDegrees.get -> double
+Inostvor.Core.Model.Project.Placement.RotationDegrees.init -> void
+Inostvor.Core.Model.Project.Placement.SheetId.get -> System.Guid
+Inostvor.Core.Model.Project.Placement.SheetId.init -> void
+Inostvor.Core.Model.Project.Placement.Status.get -> Inostvor.Core.Model.Project.PlacementStatus
+Inostvor.Core.Model.Project.Placement.Status.init -> void
+Inostvor.Core.Model.Project.PlacementStatus
+Inostvor.Core.Model.Project.PlacementStatus.Collision = 2 -> Inostvor.Core.Model.Project.PlacementStatus
+Inostvor.Core.Model.Project.PlacementStatus.Placed = 0 -> Inostvor.Core.Model.Project.PlacementStatus
+Inostvor.Core.Model.Project.PlacementStatus.Unplaced = 1 -> Inostvor.Core.Model.Project.PlacementStatus
+Inostvor.Core.Model.Project.ProjectDocument.NestingLayout.get -> Inostvor.Core.Model.Project.NestingLayout?
+Inostvor.Core.Model.Project.ProjectDocument.NestingLayout.init -> void
+Inostvor.Core.Model.Project.ProjectDocument.NestingProfile.get -> Inostvor.Core.Model.Project.NestingProfile!
+Inostvor.Core.Model.Project.ProjectDocument.NestingProfile.init -> void
+Inostvor.Core.Model.Project.UnplacedPart
+Inostvor.Core.Model.Project.UnplacedPart.PartId.get -> System.Guid
+Inostvor.Core.Model.Project.UnplacedPart.PartId.init -> void
+Inostvor.Core.Model.Project.UnplacedPart.Quantity.get -> int
+Inostvor.Core.Model.Project.UnplacedPart.Quantity.init -> void
+static Inostvor.Core.Model.Project.NestingProfile.Default.get -> Inostvor.Core.Model.Project.NestingProfile!
 Inostvor.Core.Abstractions.IManufacturingReportBuilder
 Inostvor.Core.Abstractions.IManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
 Inostvor.Core.Abstractions.IReportContributor
@@ -19,6 +126,8 @@ Inostvor.Core.Abstractions.ReadinessStatus.ReadyWithWarnings = 1 -> Inostvor.Cor
 Inostvor.Core.Abstractions.ReportContext
 Inostvor.Core.Abstractions.ReportContext.Job.get -> Inostvor.Core.Abstractions.JobResult?
 Inostvor.Core.Abstractions.ReportContext.Job.init -> void
+Inostvor.Core.Abstractions.ReportContext.Nesting.get -> Inostvor.Core.Model.Project.NestingLayout?
+Inostvor.Core.Abstractions.ReportContext.Nesting.init -> void
 Inostvor.Core.Abstractions.ReportContext.Project.get -> Inostvor.Core.Model.Project.ProjectDocument?
 Inostvor.Core.Abstractions.ReportContext.Project.init -> void
 Inostvor.Core.Abstractions.ReportContext.Scope.get -> Inostvor.Core.Abstractions.ReportScope
@@ -55,6 +164,9 @@ Inostvor.Core.Services.JobWarningsContributor.JobWarningsContributor() -> void
 Inostvor.Core.Services.ManufacturingReportBuilder
 Inostvor.Core.Services.ManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
 Inostvor.Core.Services.ManufacturingReportBuilder.ManufacturingReportBuilder(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.IReportContributor!>! contributors) -> void
+Inostvor.Core.Services.SheetUtilizationContributor
+Inostvor.Core.Services.SheetUtilizationContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+Inostvor.Core.Services.SheetUtilizationContributor.SheetUtilizationContributor() -> void
 Inostvor.Core.Abstractions.IJobProcessor
 Inostvor.Core.Abstractions.IJobProcessor.Process(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Abstractions.JobResult!
 Inostvor.Core.Abstractions.JobPartResult

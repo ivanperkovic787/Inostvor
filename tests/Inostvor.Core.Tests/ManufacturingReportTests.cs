@@ -85,4 +85,37 @@ public sealed class ManufacturingReportTests
         report.Sections.ShouldBeEmpty();
         report.Status.ShouldBe(ReadinessStatus.Ready);
     }
+
+    [Fact]
+    public void Nesting_Iskoristenost_OtpadIUnplaced_USekcijiIUpozorenju()
+    {
+        var layout = new NestingLayout
+        {
+            Sheets = [new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 100.0, Height = 100.0, Utilization = 0.42 }],
+            Unplaced = [new UnplacedPart { PartId = Guid.NewGuid(), Quantity = 2 }],
+        };
+        var builder = new ManufacturingReportBuilder([new SheetUtilizationContributor()]);
+
+        var report = builder.Build(new ReportContext { Scope = ReportScope.Job, Nesting = layout });
+
+        var section = report.Sections.Single(s => s.Title == "Nesting");
+        section.Lines.Single(l => l.Label == "Limova").Value.ShouldBe("1");
+        section.Lines.Single(l => l.Label == "Iskorištenost").Value.ShouldBe("42");
+        section.Lines.Single(l => l.Label == "Otpad").Value.ShouldBe("58");
+        section.Lines.Single(l => l.Label == "Neraspoređeno").Value.ShouldBe("2");
+
+        report.Warnings.ShouldContain(f => f.Code == "NESTING_UNPLACED");
+        report.Status.ShouldBe(ReadinessStatus.ReadyWithWarnings);
+    }
+
+    [Fact]
+    public void Nesting_BezRasporeda_NemaSekcije()
+    {
+        var builder = new ManufacturingReportBuilder([new SheetUtilizationContributor()]);
+
+        var report = builder.Build(new ReportContext { Scope = ReportScope.Job });
+
+        report.Sections.ShouldBeEmpty();
+        report.Status.ShouldBe(ReadinessStatus.Ready);
+    }
 }

@@ -17,8 +17,39 @@ internal static class ProjectJson
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter(), new SegmentJsonConverter() },
+        Converters = { new JsonStringEnumConverter(), new SegmentJsonConverter(), new AabbJsonConverter() },
     };
+}
+
+/// <summary>
+/// Aabb je record struct s eksplicitnim (ne-pozicijskim) konstruktorom — STJ ga po defaultu ne
+/// deserijalizira ispravno (završi na default). Eksplicitan konverter za nesting rasporede
+/// (Placement.BoundingBox) i sve buduće AABB-ove u projektu.
+/// </summary>
+internal sealed class AabbJsonConverter : JsonConverter<Aabb>
+{
+    public override Aabb Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var root = document.RootElement;
+        return new Aabb(
+            root.GetProperty("minX").GetDouble(),
+            root.GetProperty("minY").GetDouble(),
+            root.GetProperty("maxX").GetDouble(),
+            root.GetProperty("maxY").GetDouble());
+    }
+
+    public override void Write(Utf8JsonWriter writer, Aabb value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        writer.WriteStartObject();
+        writer.WriteNumber("minX", value.MinX);
+        writer.WriteNumber("minY", value.MinY);
+        writer.WriteNumber("maxX", value.MaxX);
+        writer.WriteNumber("maxY", value.MaxY);
+        writer.WriteEndObject();
+    }
 }
 
 /// <summary>Polimorfna serijalizacija segmenata (linija/luk) za cache putanje.</summary>

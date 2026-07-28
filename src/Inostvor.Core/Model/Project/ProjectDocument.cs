@@ -62,6 +62,15 @@ public sealed record ProjectDocument
     /// <summary>Način obrade: pojedinačno rezanje ili nesting.</summary>
     public CuttingMode Mode { get; init; } = CuttingMode.Individual;
 
+    /// <summary>Aktivni nesting profil (strategija + pravila) — ugrađena kopija (ADR-011).</summary>
+    public NestingProfile NestingProfile { get; init; } = NestingProfile.Default;
+
+    /// <summary>
+    /// Persistirani nesting raspored (ADR-011): korisnička ODLUKA, reproducira se identično
+    /// nakon reotvaranja. Null dok posao nije nestan.
+    /// </summary>
+    public NestingLayout? NestingLayout { get; init; }
+
     /// <summary>Aktivna tehnologija projekta (ugrađena kopija — projekt je samodostatan).</summary>
     public TechnologySettings Technology { get; init; } = TechnologySettings.Default;
 

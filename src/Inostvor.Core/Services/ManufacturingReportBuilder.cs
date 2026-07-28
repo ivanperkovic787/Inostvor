@@ -165,3 +165,61 @@ public sealed class JobWarningsContributor : IReportContributor
             : contribution;
     }
 }
+
+/// <summary>
+/// Jezgreni doprinositelj: iskorištenost lima iz nesting rasporeda (broj limova, iskorištenost,
+/// otpad, neraspoređeni komadi). Buduće metrike (ostatci, common/bridge/chain, vrijeme po limu)
+/// = novi contributori, bez promjene modela (ADR-011).
+/// </summary>
+public sealed class SheetUtilizationContributor : IReportContributor
+{
+    public ReportContribution Contribute(ReportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var layout = context.Nesting;
+        if (layout is null)
+        {
+            return new ReportContribution();
+        }
+
+        var totalArea = 0.0;
+        var placedArea = 0.0;
+        foreach (var sheet in layout.Sheets)
+        {
+            var area = sheet.Width * sheet.Height;
+            totalArea += area;
+            placedArea += sheet.Utilization * area;
+        }
+
+        var utilization = totalArea > 0.0 ? placedArea / totalArea : 0.0;
+        var unplaced = layout.Unplaced.Sum(u => u.Quantity);
+
+        var lines = new List<ReportLine>
+        {
+            new("Limova", layout.Sheets.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Iskorištenost", Pct(utilization), "%"),
+            new("Otpad", Pct(1.0 - utilization), "%"),
+            new("Neraspoređeno", unplaced.ToString(CultureInfo.InvariantCulture), "kom"),
+        };
+
+        var contribution = new ReportContribution { Sections = [new ReportSection { Title = "Nesting", Lines = lines }] };
+
+        return unplaced > 0
+            ? contribution with
+            {
+                Warnings =
+                [
+                    new ManufacturingFinding(
+                        ValidationSeverity.Warning,
+                        "NESTING_UNPLACED",
+                        FormattableString.Invariant($"{unplaced} komada nije stalo ni na jedan lim."),
+                        -1,
+                        null,
+                        []),
+                ],
+            }
+            : contribution;
+    }
+
+    private static string Pct(double ratio) => (ratio * 100.0).ToString("0", CultureInfo.InvariantCulture);
+}

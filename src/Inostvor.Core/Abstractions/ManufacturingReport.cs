@@ -56,6 +56,9 @@ public sealed record ReportContext
     public ProjectDocument? Project { get; init; }
 
     public JobResult? Job { get; init; }
+
+    /// <summary>Nesting raspored (za iskorištenost lima u izvještaju). Null ako posao nije nestan.</summary>
+    public NestingLayout? Nesting { get; init; }
 }
 
 /// <summary>Doprinos jednog contributor-a: sekcije + upozorenja koja builder agregira.</summary>

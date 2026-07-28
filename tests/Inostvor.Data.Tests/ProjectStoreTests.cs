@@ -5,6 +5,7 @@ using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Data.Project;
+using Inostvor.Kernel.Primitives;
 using Shouldly;
 using Xunit;
 
@@ -62,6 +63,63 @@ public sealed class ProjectStoreTests : IDisposable
 
         var extracted = doc.DxfSources.ShouldHaveSingleItem();
         File.ReadAllText(extracted.SourcePath).ShouldBe("ORIGINALNI DXF SADRZAJ 123");
+    }
+
+    [Fact]
+    public async Task RoundTrip_NestingLayout_PersistiranKaoOdluka()
+    {
+        // ADR-011: nesting raspored je korisnička ODLUKA — reproducira se identično, uklj.
+        // LockedByUser i Aabb (kroz AabbJsonConverter u ProjectJson.Options).
+        var dxf = WriteFakeDxf("c.dxf");
+        var partId = Guid.NewGuid();
+        var sheetId = Guid.NewGuid();
+        var placement = new Placement
+        {
+            PartId = partId,
+            SheetId = sheetId,
+            Position = new Point2(120, 60),
+            RotationDegrees = 90,
+            Mirror = MirrorMode.Horizontal,
+            BoundingBox = new Aabb(120, 60, 220, 110),
+            LockedByUser = true,
+        };
+        var doc = Document(dxf) with
+        {
+            NestingProfile = NestingProfile.Default with { MarginFromEdge = 12 },
+            NestingLayout = new NestingLayout
+            {
+                NestingProfileId = Guid.NewGuid(),
+                Sheets =
+                [
+                    new NestedSheet
+                    {
+                        Id = sheetId, SheetStockId = Guid.NewGuid(),
+                        Width = 2000, Height = 1000, Utilization = 0.42, Placements = [placement],
+                    },
+                ],
+            },
+        };
+        var path = Path.Combine(_dir, "nest.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.NestingProfile.MarginFromEdge.ShouldBe(12);
+        loaded.NestingProfile.StrategyId.ShouldBe("inostvor.nesting.shelf");
+        loaded.NestingLayout.ShouldNotBeNull();
+
+        var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        sheet.Utilization.ShouldBe(0.42);
+
+        var p = sheet.Placements.ShouldHaveSingleItem();
+        p.PartId.ShouldBe(partId);
+        p.LockedByUser.ShouldBeTrue();
+        p.RotationDegrees.ShouldBe(90);
+        p.Mirror.ShouldBe(MirrorMode.Horizontal);
+        p.Position.X.ShouldBe(120);
+        p.BoundingBox.MinY.ShouldBe(60);
+        p.BoundingBox.Width.ShouldBe(100); // 220 - 120, Aabb round-trip
     }
 
     [Fact]
