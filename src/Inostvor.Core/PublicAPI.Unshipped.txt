@@ -1,4 +1,47 @@
 #nullable enable
+Inostvor.Core.Services.SheetProgramComposer
+Inostvor.Core.Services.SheetProgramComposer.Compose(Inostvor.Core.Model.Project.NestingLayout! layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.PartResult!>! parts) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.SheetProgram!>!
+Inostvor.Core.Services.SheetProgramComposer.SheetProgramComposer(Inostvor.Core.Abstractions.IToolpathTransformService! transform) -> void
+Inostvor.Core.Abstractions.ISheetOperation
+Inostvor.Core.Abstractions.ISheetOperation.Toolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Abstractions.ISheetProgramComposer
+Inostvor.Core.Abstractions.ISheetProgramComposer.Compose(Inostvor.Core.Model.Project.NestingLayout! layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.PartResult!>! parts) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.SheetProgram!>!
+Inostvor.Core.Abstractions.IToolpathTransformService
+Inostvor.Core.Abstractions.IToolpathTransformService.Transform(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, Inostvor.Core.Model.Project.Placement! placement) -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Abstractions.PlacementOperation
+Inostvor.Core.Abstractions.PlacementOperation.PlacementId.get -> System.Guid
+Inostvor.Core.Abstractions.PlacementOperation.PlacementId.init -> void
+Inostvor.Core.Abstractions.PlacementOperation.Toolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
+Inostvor.Core.Abstractions.PlacementOperation.Toolpath.init -> void
+Inostvor.Core.Abstractions.SheetProgram
+Inostvor.Core.Abstractions.SheetProgram.Operations.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetOperation!>!
+Inostvor.Core.Abstractions.SheetProgram.Operations.init -> void
+Inostvor.Core.Abstractions.SheetProgram.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetProgram.Placements.init -> void
+Inostvor.Core.Abstractions.SheetProgram.SheetId.get -> System.Guid
+Inostvor.Core.Abstractions.SheetProgram.SheetId.init -> void
+Inostvor.Core.Abstractions.SheetProgram.Statistics.get -> Inostvor.Core.Abstractions.SheetStatistics!
+Inostvor.Core.Abstractions.SheetProgram.Statistics.init -> void
+Inostvor.Core.Abstractions.SheetStatistics
+Inostvor.Core.Abstractions.SheetStatistics.CutLength.get -> double
+Inostvor.Core.Abstractions.SheetStatistics.CutLength.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.CutTimeSeconds.get -> double
+Inostvor.Core.Abstractions.SheetStatistics.CutTimeSeconds.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.OperationCount.get -> int
+Inostvor.Core.Abstractions.SheetStatistics.OperationCount.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.PierceCount.get -> int
+Inostvor.Core.Abstractions.SheetStatistics.PierceCount.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.PierceTimeSeconds.get -> double
+Inostvor.Core.Abstractions.SheetStatistics.PierceTimeSeconds.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.RapidLength.get -> double
+Inostvor.Core.Abstractions.SheetStatistics.RapidLength.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.RapidTimeSeconds.get -> double
+Inostvor.Core.Abstractions.SheetStatistics.RapidTimeSeconds.init -> void
+Inostvor.Core.Abstractions.SheetStatistics.SheetStatistics(double CutLength, double RapidLength, double CutTimeSeconds, double RapidTimeSeconds, double PierceTimeSeconds, int PierceCount, int OperationCount) -> void
+Inostvor.Core.Abstractions.SheetStatistics.TotalTimeSeconds.get -> double
+Inostvor.Core.Services.ToolpathTransformService
+Inostvor.Core.Services.ToolpathTransformService.ToolpathTransformService() -> void
+Inostvor.Core.Services.ToolpathTransformService.Transform(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, Inostvor.Core.Model.Project.Placement! placement) -> Inostvor.Core.Model.Toolpath.ToolpathProgram!
 Inostvor.Core.Abstractions.INestingService
 Inostvor.Core.Abstractions.INestingService.Nest(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Model.Project.NestingLayout!
 Inostvor.Core.Services.NestingService

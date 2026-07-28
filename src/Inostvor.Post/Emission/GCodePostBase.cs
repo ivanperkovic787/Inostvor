@@ -1,4 +1,5 @@
 using System.Globalization;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
@@ -12,6 +13,10 @@ namespace Inostvor.Post.Emission;
 /// (EmitPierceSequence, EmitCutEnd…) koji konkretni postprocesor smije
 /// nadjačati. Program se emitira TOČNO onim redoslijedom kojim je došao —
 /// postprocesor nikad ne mijenja redoslijed, leadove, kerf ni geometriju.
+///
+/// ISTI emitter emitira JEDAN dio (<see cref="ToolpathProgram"/>) ILI cijeli lim
+/// (<see cref="SheetProgram"/>, ADR-012) preko zajedničke <c>EmitBody</c> — bez
+/// dupliciranja. Za lim se svaka operacija emitira svojom tehnologijom.
 ///
 /// NAPOMENA O DETERMINIZMU: ugrađeni dijalekti namjerno NE koriste {DATE}
 /// placeholder — isti program mora dati bajt-identičan izlaz (golden testovi).
@@ -42,17 +47,51 @@ internal class GCodePostBase : IPostProcessor
         _lastMotionCode = null;
         _lastFeed = null;
 
-        EmitProgramStart(builder, program);
+        var count = program.Sequences.Count;
+        EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
+        EmitBody(builder, program.Sequences, program.Technology, 0, count);
+        EmitProgramEnd(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
 
-        for (var i = 0; i < program.Sequences.Count; i++)
+        return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
+    }
+
+    public PostResult Generate(SheetProgram sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        var builder = new GCodeBuilder(Dialect);
+        var warnings = new List<string>();
+        _lastMotionCode = null;
+        _lastFeed = null;
+
+        var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
+        EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
+
+        var index = 0;
+        foreach (var operation in sheet.Operations)
         {
-            var sequence = program.Sequences[i];
+            var program = operation.Toolpath;
+            EmitBody(builder, program.Sequences, program.Technology, index, total);
+            index += program.Sequences.Count;
+        }
+
+        EmitProgramEnd(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
+
+        return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
+    }
+
+    /// <summary>Jezgra emisije: niz sekvenci uz zadanu tehnologiju (visine/dwell). Dijeli ju dio i lim.</summary>
+    private void EmitBody(GCodeBuilder builder, IReadOnlyList<CutSequence> sequences, TechnologySettings technology, int startIndex, int total)
+    {
+        for (var i = 0; i < sequences.Count; i++)
+        {
+            var sequence = sequences[i];
             builder.BlankLine();
             builder.Comment(FormattableString.Invariant(
-                $"Sekvenca {i + 1}/{program.Sequences.Count} - kontura #{sequence.SourceContourId}"));
+                $"Sekvenca {startIndex + i + 1}/{total} - kontura #{sequence.SourceContourId}"));
 
             EmitRapidToPierce(builder, sequence);
-            EmitPierceSequence(builder, program, sequence);
+            EmitPierceSequence(builder, technology, sequence);
 
             foreach (var move in sequence.Moves)
             {
@@ -61,18 +100,14 @@ internal class GCodePostBase : IPostProcessor
 
             EmitCutEnd(builder);
         }
-
-        EmitProgramEnd(builder, program);
-
-        return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
     }
 
     /// <summary>Zaglavlje (deklarativno, sa supstitucijom) + modovi (G21/G20, G90).</summary>
-    protected virtual void EmitProgramStart(GCodeBuilder b, ToolpathProgram program)
+    protected virtual void EmitProgramStart(GCodeBuilder b, int sequenceCount, double cutLength, double totalTimeSeconds)
     {
         foreach (var line in Dialect.HeaderLines)
         {
-            EmitTemplateLine(b, Substitute(line, program));
+            EmitTemplateLine(b, Substitute(line, sequenceCount, cutLength, totalTimeSeconds));
         }
 
         var units = Dialect.Units == UnitsMode.Millimeters ? "G21" : "G20";
@@ -81,8 +116,7 @@ internal class GCodePostBase : IPostProcessor
 
     /// <summary>
     /// Redak zaglavlja/podnožja koji je KOMENTAR mora poštovati EmitComments — inače
-    /// bi kontroler koji ne podnosi komentare dobio neispravan G-kod. Redak se
-    /// prepoznaje kao komentar ako počinje oznakom komentara iz dijalekta.
+    /// bi kontroler koji ne podnosi komentare dobio neispravan G-kod.
     /// </summary>
     private void EmitTemplateLine(GCodeBuilder b, string line)
     {
@@ -97,7 +131,7 @@ internal class GCodePostBase : IPostProcessor
 
         if (!Dialect.EmitComments)
         {
-            return; // komentari isključeni — redak se preskače
+            return;
         }
 
         b.Line(line);
@@ -112,7 +146,7 @@ internal class GCodePostBase : IPostProcessor
     }
 
     /// <summary>Kontrolerska sekvenca probijanja — hook za nadjačavanje (EC300, laser M-kodovi…).</summary>
-    protected virtual void EmitPierceSequence(GCodeBuilder b, ToolpathProgram program, CutSequence sequence)
+    protected virtual void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
     {
         if (Profile.ProbeMacro.Length > 0)
         {
@@ -121,15 +155,14 @@ internal class GCodePostBase : IPostProcessor
             // ProbeMacro (npr. M31 → G31 probing) MIJENJA aktivni feed u kontroleru:
             // UCCNC nakon izlaska iz G31 zadržava probni feed. Zato feed stanje
             // proglašavamo "prljavim" — prvi rezni potez ove sekvence mora PONOVNO
-            // emitirati F (jedan eksplicitni F prije prvog G01/G02/G03, ne nakon
-            // svakog G00). Bez ProbeMacroa modalni feed ostaje netaknut (golden).
+            // emitirati F. Bez ProbeMacroa modalni feed ostaje netaknut (golden).
             _lastFeed = null;
         }
 
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.PierceHeight))}"));
+        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.PierceHeight))}"));
         b.Line(Dialect.TorchOnCode);
-        b.Line(FormattableString.Invariant($"G04 P{b.Number(program.Technology.PierceTime)}"));
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.CutHeight))}"));
+        b.Line(FormattableString.Invariant($"G04 P{b.Number(technology.PierceTime)}"));
+        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.CutHeight))}"));
         _lastMotionCode = Dialect.RapidCode;
     }
 
@@ -139,13 +172,13 @@ internal class GCodePostBase : IPostProcessor
         b.Line(Dialect.TorchOffCode);
     }
 
-    protected virtual void EmitProgramEnd(GCodeBuilder b, ToolpathProgram program)
+    protected virtual void EmitProgramEnd(GCodeBuilder b, int sequenceCount, double cutLength, double totalTimeSeconds)
     {
         b.BlankLine();
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.SafeZ))}"));
         foreach (var line in Dialect.FooterLines)
         {
-            EmitTemplateLine(b, Substitute(line, program));
+            EmitTemplateLine(b, Substitute(line, sequenceCount, cutLength, totalTimeSeconds));
         }
     }
 
@@ -173,7 +206,6 @@ internal class GCodePostBase : IPostProcessor
 
             case ArcSeg arc:
             {
-                // Lukovi UVIJEK nose motion kod (univerzalno sigurno) + I/J relativno na start.
                 var code = arc.IsCcw ? Dialect.ArcCcwCode : Dialect.ArcCwCode;
                 var words = new List<string>
                 {
@@ -205,13 +237,13 @@ internal class GCodePostBase : IPostProcessor
     protected double U(double millimeters)
         => Dialect.Units == UnitsMode.Inches ? millimeters / 25.4 : millimeters;
 
-    private string Substitute(string template, ToolpathProgram program)
+    private string Substitute(string template, int sequenceCount, double cutLength, double totalTimeSeconds)
         => template
             .Replace("{POST}", Dialect.Name, StringComparison.Ordinal)
             .Replace("{MACHINE}", Profile.Name, StringComparison.Ordinal)
             .Replace("{UNITS}", Dialect.Units == UnitsMode.Millimeters ? "mm" : "inch", StringComparison.Ordinal)
-            .Replace("{SEQUENCES}", program.Sequences.Count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{CUTLENGTH}", program.Statistics.CutLength.ToString("0.#", CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{TOTALTIME}", program.Statistics.TotalTimeSeconds.ToString("0.#", CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{SEQUENCES}", sequenceCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{CUTLENGTH}", cutLength.ToString("0.#", CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{TOTALTIME}", totalTimeSeconds.ToString("0.#", CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{DATE}", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal);
 }

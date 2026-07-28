@@ -35,18 +35,18 @@ internal sealed class Ec300PostPlugin : IPostProcessorPlugin
 
     private sealed class Ec300Post(GCodeDialect dialect, MachineProfile profile) : GCodePostBase(dialect, profile)
     {
-        protected override void EmitPierceSequence(GCodeBuilder b, ToolpathProgram program, CutSequence sequence)
+        protected override void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
         {
             if (Profile.ProbeMacro.Length > 0)
             {
                 b.Line(Profile.ProbeMacro);
             }
 
-            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.PierceHeight))}"));
+            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.PierceHeight))}"));
             b.Line(Dialect.TorchOnCode);
             b.Line("G04 P0.3");
-            b.Line(FormattableString.Invariant($"G04 P{b.Number(program.Technology.PierceTime)}"));
-            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(program.Technology.CutHeight))}"));
+            b.Line(FormattableString.Invariant($"G04 P{b.Number(technology.PierceTime)}"));
+            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.CutHeight))}"));
         }
     }
 }

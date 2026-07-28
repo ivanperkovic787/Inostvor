@@ -1,1 +1,2 @@
 #nullable enable
+Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Abstractions.SheetProgram! sheet) -> Inostvor.Sdk.Post.PostResult!

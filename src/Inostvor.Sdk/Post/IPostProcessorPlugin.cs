@@ -1,3 +1,4 @@
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Toolpath;
 
@@ -15,7 +16,11 @@ public sealed record PostResult(string GCode, string FileExtension, IReadOnlyLis
 /// </summary>
 public interface IPostProcessor
 {
+    /// <summary>Emitira jedan dio.</summary>
     PostResult Generate(ToolpathProgram program);
+
+    /// <summary>Emitira cijeli lim (ADR-012) — isti emitter, sve operacije redom.</summary>
+    PostResult Generate(SheetProgram sheet);
 }
 
 /// <summary>
