@@ -1,0 +1,167 @@
+using System.Globalization;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Review;
+using Inostvor.Core.Model.Validation;
+
+namespace Inostvor.Core.Services;
+
+/// <summary>
+/// Sastavlja Manufacturing Report (ADR-010) iz svih doprinositelja za zadani opseg. Status
+/// spremnosti se izvodi iz najteže severity agregiranih upozorenja (Error → NotReady).
+/// Doprinositelji su otvoren skup (DI); nova metrika = novi contributor, bez refaktora.
+/// </summary>
+public sealed class ManufacturingReportBuilder : IManufacturingReportBuilder
+{
+    private readonly IEnumerable<IReportContributor> _contributors;
+
+    public ManufacturingReportBuilder(IEnumerable<IReportContributor> contributors)
+    {
+        ArgumentNullException.ThrowIfNull(contributors);
+        _contributors = contributors;
+    }
+
+    public ManufacturingReport Build(ReportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var sections = new List<ReportSection>();
+        var warnings = new List<ManufacturingFinding>();
+
+        foreach (var contributor in _contributors)
+        {
+            var contribution = contributor.Contribute(context);
+            sections.AddRange(contribution.Sections);
+            warnings.AddRange(contribution.Warnings);
+        }
+
+        return new ManufacturingReport
+        {
+            Scope = context.Scope,
+            Sections = sections,
+            Warnings = warnings,
+            Status = ResolveStatus(warnings),
+        };
+    }
+
+    private static ReadinessStatus ResolveStatus(List<ManufacturingFinding> warnings)
+    {
+        if (warnings.Any(w => w.Severity == ValidationSeverity.Error))
+        {
+            return ReadinessStatus.NotReady;
+        }
+
+        return warnings.Count > 0 ? ReadinessStatus.ReadyWithWarnings : ReadinessStatus.Ready;
+    }
+}
+
+/// <summary>
+/// Jezgreni doprinositelj (opseg Job): sažetak posla — broj dijelova/komada, materijali te
+/// toolpath-metrika (pierces, duljine, procjena vremena), sve množeno količinom dijela.
+/// </summary>
+public sealed class JobSummaryContributor : IReportContributor
+{
+    public ReportContribution Contribute(ReportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Scope != ReportScope.Job || context.Job is null)
+        {
+            return new ReportContribution();
+        }
+
+        var parts = context.Job.Parts;
+        var totalPieces = parts.Sum(p => Math.Max(1, p.Part.Quantity));
+        var materials = parts.Select(p => Describe(p.Part)).Distinct(StringComparer.Ordinal).ToList();
+
+        var pierces = 0;
+        double cut = 0.0, rapid = 0.0, seconds = 0.0;
+        foreach (var jp in parts)
+        {
+            var qty = Math.Max(1, jp.Part.Quantity);
+            foreach (var toolpath in jp.Result.Toolpaths)
+            {
+                var s = toolpath.Program.Statistics;
+                pierces += s.PierceCount * qty;
+                cut += s.CutLength * qty;
+                rapid += s.RapidLength * qty;
+                seconds += s.TotalTimeSeconds * qty;
+            }
+        }
+
+        var lines = new List<ReportLine>
+        {
+            new("Dijelovi (definicija)", Int(parts.Count)),
+            new("Komadi ukupno", Int(totalPieces)),
+            new("Materijali", materials.Count > 0 ? string.Join(", ", materials) : "—"),
+            new("Pierces", Int(pierces)),
+            new("Duljina reza", Mm(cut), "mm"),
+            new("Brzi hod", Mm(rapid), "mm"),
+            new("Procj. vrijeme", Time(seconds)),
+        };
+
+        return new ReportContribution { Sections = [new ReportSection { Title = "Sažetak posla", Lines = lines }] };
+    }
+
+    private static string Describe(Part part)
+        => string.IsNullOrWhiteSpace(part.Material)
+            ? FormattableString.Invariant($"{part.ThicknessMm:0.#} mm")
+            : FormattableString.Invariant($"{part.Material} {part.ThicknessMm:0.#} mm");
+
+    private static string Int(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Mm(double value) => value.ToString("0", CultureInfo.InvariantCulture);
+
+    private static string Time(double totalSeconds)
+    {
+        var total = (int)Math.Round(totalSeconds);
+        return FormattableString.Invariant($"{total / 60} min {total % 60} s");
+    }
+}
+
+/// <summary>
+/// Jezgreni doprinositelj (opseg Job): agregira proizvodna upozorenja (Review) svih dijelova i
+/// sažima ih po kodu. Ako neki dio ima validacijske GREŠKE, dodaje Error-nalaz → status NotReady.
+/// </summary>
+public sealed class JobWarningsContributor : IReportContributor
+{
+    public ReportContribution Contribute(ReportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Scope != ReportScope.Job || context.Job is null)
+        {
+            return new ReportContribution();
+        }
+
+        var warnings = new List<ManufacturingFinding>();
+        var validationErrors = 0;
+
+        foreach (var jp in context.Job.Parts)
+        {
+            warnings.AddRange(jp.Result.Review);
+            validationErrors += jp.Result.Validation.ErrorCount;
+        }
+
+        if (validationErrors > 0)
+        {
+            warnings.Add(new ManufacturingFinding(
+                ValidationSeverity.Error,
+                "VALIDATION_ERRORS",
+                FormattableString.Invariant($"{validationErrors} geometrijskih grešaka blokira rezanje."),
+                -1,
+                null,
+                []));
+        }
+
+        var contribution = new ReportContribution { Warnings = warnings };
+
+        var lines = warnings
+            .GroupBy(w => w.Code, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new ReportLine(g.Key, g.Count().ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+
+        return lines.Count > 0
+            ? contribution with { Sections = [new ReportSection { Title = "Upozorenja", Lines = lines }] }
+            : contribution;
+    }
+}

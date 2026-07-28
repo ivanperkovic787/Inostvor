@@ -63,3 +63,30 @@ public interface IPartProcessor
 {
     PartResult Process(Part part, IReadOnlyList<ProjectDxfSource> dxfSources);
 }
+
+/// <summary>Definicija dijela uparena s njegovim izvedenim rezultatom (za posao i izvještaje).</summary>
+public sealed record JobPartResult
+{
+    public required Part Part { get; init; }
+
+    public required PartResult Result { get; init; }
+}
+
+/// <summary>
+/// Rezultat obrade posla (ADR-010): po jedan <see cref="JobPartResult"/> po DEFINICIJI dijela
+/// (količina ostaje na dijelu — toolpath je isti za sve komade). Agregacija (statistika,
+/// izvještaj) je posao zasebnog ReportBuildera, ne ovoga.
+/// </summary>
+public sealed record JobResult
+{
+    public IReadOnlyList<JobPartResult> Parts { get; init; } = [];
+}
+
+/// <summary>
+/// Obrađuje cijeli posao (ADR-010): poziva <see cref="IPartProcessor"/> za svaki dio projekta,
+/// prosljeđujući DXF izvore projekta. Nesting kasnije koristi isti servis po dijelu.
+/// </summary>
+public interface IJobProcessor
+{
+    JobResult Process(ProjectDocument project);
+}

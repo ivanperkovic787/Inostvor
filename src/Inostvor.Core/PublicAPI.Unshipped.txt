@@ -1,4 +1,73 @@
 #nullable enable
+Inostvor.Core.Abstractions.IManufacturingReportBuilder
+Inostvor.Core.Abstractions.IManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
+Inostvor.Core.Abstractions.IReportContributor
+Inostvor.Core.Abstractions.IReportContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+Inostvor.Core.Abstractions.ManufacturingReport
+Inostvor.Core.Abstractions.ManufacturingReport.Scope.get -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ManufacturingReport.Scope.init -> void
+Inostvor.Core.Abstractions.ManufacturingReport.Sections.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ReportSection!>!
+Inostvor.Core.Abstractions.ManufacturingReport.Sections.init -> void
+Inostvor.Core.Abstractions.ManufacturingReport.Status.get -> Inostvor.Core.Abstractions.ReadinessStatus
+Inostvor.Core.Abstractions.ManufacturingReport.Status.init -> void
+Inostvor.Core.Abstractions.ManufacturingReport.Warnings.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>!
+Inostvor.Core.Abstractions.ManufacturingReport.Warnings.init -> void
+Inostvor.Core.Abstractions.ReadinessStatus
+Inostvor.Core.Abstractions.ReadinessStatus.NotReady = 2 -> Inostvor.Core.Abstractions.ReadinessStatus
+Inostvor.Core.Abstractions.ReadinessStatus.Ready = 0 -> Inostvor.Core.Abstractions.ReadinessStatus
+Inostvor.Core.Abstractions.ReadinessStatus.ReadyWithWarnings = 1 -> Inostvor.Core.Abstractions.ReadinessStatus
+Inostvor.Core.Abstractions.ReportContext
+Inostvor.Core.Abstractions.ReportContext.Job.get -> Inostvor.Core.Abstractions.JobResult?
+Inostvor.Core.Abstractions.ReportContext.Job.init -> void
+Inostvor.Core.Abstractions.ReportContext.Project.get -> Inostvor.Core.Model.Project.ProjectDocument?
+Inostvor.Core.Abstractions.ReportContext.Project.init -> void
+Inostvor.Core.Abstractions.ReportContext.Scope.get -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportContext.Scope.init -> void
+Inostvor.Core.Abstractions.ReportContribution
+Inostvor.Core.Abstractions.ReportContribution.Sections.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ReportSection!>!
+Inostvor.Core.Abstractions.ReportContribution.Sections.init -> void
+Inostvor.Core.Abstractions.ReportContribution.Warnings.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>!
+Inostvor.Core.Abstractions.ReportContribution.Warnings.init -> void
+Inostvor.Core.Abstractions.ReportLine
+Inostvor.Core.Abstractions.ReportLine.Label.get -> string!
+Inostvor.Core.Abstractions.ReportLine.Label.init -> void
+Inostvor.Core.Abstractions.ReportLine.ReportLine(string! Label, string! Value, string! Unit = "") -> void
+Inostvor.Core.Abstractions.ReportLine.Unit.get -> string!
+Inostvor.Core.Abstractions.ReportLine.Unit.init -> void
+Inostvor.Core.Abstractions.ReportLine.Value.get -> string!
+Inostvor.Core.Abstractions.ReportLine.Value.init -> void
+Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportScope.Factory = 3 -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportScope.Job = 1 -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportScope.Part = 0 -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportScope.Sheet = 2 -> Inostvor.Core.Abstractions.ReportScope
+Inostvor.Core.Abstractions.ReportSection
+Inostvor.Core.Abstractions.ReportSection.Lines.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ReportLine!>!
+Inostvor.Core.Abstractions.ReportSection.Lines.init -> void
+Inostvor.Core.Abstractions.ReportSection.Title.get -> string!
+Inostvor.Core.Abstractions.ReportSection.Title.init -> void
+Inostvor.Core.Services.JobSummaryContributor
+Inostvor.Core.Services.JobSummaryContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+Inostvor.Core.Services.JobSummaryContributor.JobSummaryContributor() -> void
+Inostvor.Core.Services.JobWarningsContributor
+Inostvor.Core.Services.JobWarningsContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+Inostvor.Core.Services.JobWarningsContributor.JobWarningsContributor() -> void
+Inostvor.Core.Services.ManufacturingReportBuilder
+Inostvor.Core.Services.ManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
+Inostvor.Core.Services.ManufacturingReportBuilder.ManufacturingReportBuilder(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.IReportContributor!>! contributors) -> void
+Inostvor.Core.Abstractions.IJobProcessor
+Inostvor.Core.Abstractions.IJobProcessor.Process(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Abstractions.JobResult!
+Inostvor.Core.Abstractions.JobPartResult
+Inostvor.Core.Abstractions.JobPartResult.Part.get -> Inostvor.Core.Model.Project.Part!
+Inostvor.Core.Abstractions.JobPartResult.Part.init -> void
+Inostvor.Core.Abstractions.JobPartResult.Result.get -> Inostvor.Core.Abstractions.PartResult!
+Inostvor.Core.Abstractions.JobPartResult.Result.init -> void
+Inostvor.Core.Abstractions.JobResult
+Inostvor.Core.Abstractions.JobResult.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.JobPartResult!>!
+Inostvor.Core.Abstractions.JobResult.Parts.init -> void
+Inostvor.Core.Services.JobProcessor
+Inostvor.Core.Services.JobProcessor.JobProcessor(Inostvor.Core.Abstractions.IPartProcessor! partProcessor) -> void
+Inostvor.Core.Services.JobProcessor.Process(Inostvor.Core.Model.Project.ProjectDocument! project) -> Inostvor.Core.Abstractions.JobResult!
 Inostvor.Core.Abstractions.IPartProcessor
 Inostvor.Core.Abstractions.IPartProcessor.Process(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartResult!
 Inostvor.Core.Services.PartProcessor
