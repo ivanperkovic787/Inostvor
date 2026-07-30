@@ -32,6 +32,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IPostProcessorCatalog _postCatalog;
     private readonly IFileSaveService _fileSave;
     private readonly ProjectViewModel _project;
+    private readonly JobViewModel _job;
+    private readonly ProjectSession _session;
     private readonly ILogger<MainViewModel> _logger;
 
     /// <summary>Nalazi Manufacturing Reviewa (ADR-007) za aktualnu geometriju + tehnologiju.</summary>
@@ -85,8 +87,11 @@ public sealed partial class MainViewModel : ObservableObject
         _project.SetExtension(CutExclusionsExtensionKey,
             System.Text.Json.JsonSerializer.SerializeToElement(_excludedContourIds.Order().ToArray()));
 
-        return _project.BuildDocument(
+        var baseDocument = _project.BuildDocument(
             ActiveTechnology, ActiveMachine, Simulation.CurrentTime, Simulation.SpeedMultiplier);
+
+        // Dokument uključuje i dijelove/limove Explorera (JobViewModel) — jedini put persistencije.
+        return _job.ToDocument(baseDocument);
     }
 
     /// <summary>Cache putanje za spremanje (ADR-006) — null ako putanje nema.</summary>
@@ -113,12 +118,39 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        await _project.SaveAsync(CurrentDocument(), path, CurrentCache()).ConfigureAwait(true);
+        // ProjectSession je jedini izvor istine za persistenciju (ADR-013 rev.2): sastavljeni
+        // dokument uđe u sesiju, sprema se sesijin dokument, pa se sesija označi „čistom".
+        _session.Update(CurrentDocument());
+        await _project.SaveAsync(_session.Document, path, CurrentCache()).ConfigureAwait(true);
+        _session.MarkClean();
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Projekt spremljen: {Path}", path);
         }
         StatusText = FormattableString.Invariant($"Projekt spremljen: {Path.GetFileName(path)}");
+    }
+
+    [RelayCommand]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Korisnička komanda: neispravan .ino ne smije srušiti aplikaciju; logira se i prijavljuje u status.")]
+    private async Task OpenProjectFileAsync()
+    {
+        var path = await _filePicker.PickOpenFileAsync([".ino"]).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            await OpenProjectAsync(path).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Otvaranje projekta nije uspjelo: {Path}", path);
+            StatusText = "Otvaranje projekta nije uspjelo.";
+        }
     }
 
     /// <summary>Otvara .ino projekt i regenerira derivirane podatke iz spremljenih DXF izvora.</summary>
@@ -130,6 +162,10 @@ public sealed partial class MainViewModel : ObservableObject
         _project.ApplyLoaded(loaded, path == _project.AutoSavePath ? null : path);
         ActiveMachine = loaded.Document.Machine;
         ActiveTechnology = loaded.Document.Technology;
+
+        // Učitani dokument postaje istina sesije; Explorer (dijelovi/limovi) se hidrira iz njega.
+        _session.Update(loaded.Document);
+        _job.LoadDocument(loaded.Document);
 
         // REZATI/NE REZATI: učitaj odluke PRIJE regeneracije (utječu na putanju).
         _excludedContourIds.Clear();
@@ -172,6 +208,7 @@ public sealed partial class MainViewModel : ObservableObject
                 loaded.Document.Name, loaded.FormatVersion, loaded.Document.DxfSources.Count);
         }
         StatusText = FormattableString.Invariant($"Projekt otvoren: {loaded.Document.Name}");
+        _session.MarkClean();
     }
 
     /// <summary>
@@ -188,7 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Autosave; poziva se periodički iz UI-ja dok postoji uvezena geometrija.</summary>
     public async Task AutoSaveAsync()
     {
-        if (_project.DxfSources.Count == 0)
+        if (_project.DxfSources.Count == 0 && _job.Parts.Count == 0)
         {
             return;
         }
@@ -459,6 +496,8 @@ public sealed partial class MainViewModel : ObservableObject
         IPostProcessorCatalog postCatalog,
         IFileSaveService fileSave,
         ProjectViewModel project,
+        JobViewModel job,
+        ProjectSession session,
         ILogger<MainViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(undoService);
@@ -471,6 +510,8 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(postCatalog);
         ArgumentNullException.ThrowIfNull(fileSave);
         ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(logger);
 
         _undoService = undoService;
@@ -483,6 +524,8 @@ public sealed partial class MainViewModel : ObservableObject
         _postCatalog = postCatalog;
         _fileSave = fileSave;
         _project = project;
+        _job = job;
+        _session = session;
         _logger = logger;
 
         _undoService.StateChanged += (_, _) =>
@@ -490,6 +533,9 @@ public sealed partial class MainViewModel : ObservableObject
             UndoCommand.NotifyCanExecuteChanged();
             RedoCommand.NotifyCanExecuteChanged();
         };
+
+        // Dodavanje/brisanje dijela u Exploreru → projekt je „prljav" (ADR-013 rev.2 §2).
+        _job.Parts.CollectionChanged += (_, _) => _session.MarkDirty();
     }
 
     [RelayCommand]

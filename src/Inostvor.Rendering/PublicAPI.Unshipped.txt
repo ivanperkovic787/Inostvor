@@ -1,1 +1,9 @@
 #nullable enable
+Inostvor.Rendering.Skia.ICanvasRenderer
+Inostvor.Rendering.Skia.ICanvasRenderer.CanRender(object! payload) -> bool
+Inostvor.Rendering.Skia.ICanvasRenderer.Render(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, object! payload) -> void
+Inostvor.Rendering.Skia.ICanvasRendererRegistry
+Inostvor.Rendering.Skia.ICanvasRendererRegistry.Find(object! payload) -> Inostvor.Rendering.Skia.ICanvasRenderer?
+Inostvor.Rendering.Skia.CanvasRendererRegistry
+Inostvor.Rendering.Skia.CanvasRendererRegistry.CanvasRendererRegistry(System.Collections.Generic.IEnumerable<Inostvor.Rendering.Skia.ICanvasRenderer!>! renderers) -> void
+Inostvor.Rendering.Skia.CanvasRendererRegistry.Find(object! payload) -> Inostvor.Rendering.Skia.ICanvasRenderer?

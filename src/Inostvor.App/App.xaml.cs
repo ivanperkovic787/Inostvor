@@ -71,6 +71,22 @@ public partial class App : Application
         builder.Services.AddInostvorCam();        // M5/M6: kerf, arc fit, leadovi, redoslijed
         builder.Services.AddInostvorPost();       // M7 (ADR-004): postprocesori kao pluginovi
 
+        // ADR-010/011/012: orkestratori posla (Core.Services) — kompozicijski korijen ih
+        // spaja iz modulskih sučelja, isto kao IGeometryPipeline gore. Part → Job → Nesting →
+        // SheetProgram → izvještaj; svi UI-neovisni, JobViewModel je jedina ulazna točka UI-a.
+        builder.Services.AddSingleton<IPartGeometryResolver, PartGeometryResolver>();
+        builder.Services.AddSingleton<IPartProcessor, PartProcessor>();
+        builder.Services.AddSingleton<IJobProcessor, JobProcessor>();
+        builder.Services.AddSingleton<INestingStrategy, ShelfNestingStrategy>();
+        builder.Services.AddSingleton<INestingStrategyProvider, NestingStrategyProvider>();
+        builder.Services.AddSingleton<INestingService, NestingService>();
+        builder.Services.AddSingleton<IToolpathTransformService, ToolpathTransformService>();
+        builder.Services.AddSingleton<ISheetProgramComposer, SheetProgramComposer>();
+        builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
+        builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
+        builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();
+        builder.Services.AddSingleton<IManufacturingReportBuilder, ManufacturingReportBuilder>();
+
         // M8 (ADR-005): projekt = .ino (jedina istina rada); SQLite = aplikacijska razina.
         var appData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Inostvor");
@@ -82,10 +98,21 @@ public partial class App : Application
         builder.Services.AddSingleton<IFileSaveService>(
             new FileSaveService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
         builder.Services.AddSingleton<IFileHashService, FileHashService>();
+        builder.Services.AddSingleton<IMessageService>(
+            new MessageService(() => ((App)Current)._window?.Content?.XamlRoot));
 
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
         builder.Services.AddSingleton<TechnologyLibraryViewModel>();
+        builder.Services.AddSingleton<JobViewModel>();
+
+        // ADR-013 rev.2: ProjectSession = jedini izvor istine za persistenciju (Save/Open teku
+        // kroz njega). Kratkoživući per-projekt semantika (dispose/rekreacija) je buduća dorada.
+        builder.Services.AddSingleton(_ => new ProjectSession(
+            new Inostvor.Core.Model.Project.ProjectDocument { Name = "Bez naziva" }));
+
+        // ADR-013: Project Explorer sloj (interni provideri + ProjectExplorerViewModel).
+        builder.Services.AddInostvorExplorer();
 
         builder.Services.AddSingleton<ConsoleViewModel>();
         builder.Services.AddSingleton<MainViewModel>();

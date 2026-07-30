@@ -1,0 +1,101 @@
+<UserControl
+    x:Class="Inostvor.App.Controls.WorkspaceView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Inostvor.App.Controls"
+    xmlns:vm="using:Inostvor.ViewModels"
+    xmlns:ws="using:Inostvor.ViewModels.Workspace">
+
+  <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolVis" />
+
+    <!-- PROPERTIES tab (selection-driven) -->
+    <DataTemplate x:Key="PropertiesTemplate">
+      <local:PropertiesView />
+    </DataTemplate>
+
+    <!-- VALIDATION tab (globalni alat) -->
+    <DataTemplate x:Key="ValidationTemplate" x:DataType="ws:ValidationPanelViewModel">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ListView
+            Grid.Row="0"
+            ItemsSource="{x:Bind Main.Issues, Mode=OneWay}"
+            SelectedItem="{x:Bind Main.SelectedIssue, Mode=TwoWay}"
+            SelectionMode="Single">
+          <ListView.ItemContainerStyle>
+            <Style TargetType="ListViewItem">
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="Padding" Value="12,4,12,4" />
+            </Style>
+          </ListView.ItemContainerStyle>
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:IssueDisplay">
+              <StackPanel>
+                <TextBlock FontSize="12" FontWeight="SemiBold" Text="{x:Bind Header}" />
+                <TextBlock FontSize="11" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="{x:Bind Message}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+
+        <ScrollViewer Grid.Row="1" MaxHeight="260" Padding="12,8,12,12"
+                      Visibility="{x:Bind Main.HasSelectedIssue, Mode=OneWay, Converter={StaticResource BoolVis}}">
+          <StackPanel Spacing="8">
+            <TextBlock FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Text="{x:Bind Main.SelectedIssue.Header, Mode=OneWay}" />
+            <TextBlock FontSize="12" TextWrapping="Wrap"
+                       Text="{x:Bind Main.SelectedIssue.Message, Mode=OneWay}" />
+            <Button Margin="0,4,0,0"
+                    Command="{x:Bind Main.ToggleCutExclusionCommand}"
+                    Content="{x:Bind Main.ToggleCutExclusionLabel, Mode=OneWay}"
+                    Visibility="{x:Bind Main.CanToggleCutExclusion, Mode=OneWay, Converter={StaticResource BoolVis}}"
+                    ToolTipService.ToolTip="Sudbina konture na stolu: REZATI / NE REZATI. Odluka je undoable i sprema se u projekt." />
+            <ItemsControl ItemsSource="{x:Bind Main.SelectedIssue.Suggestions, Mode=OneWay}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SuggestionDisplay">
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="{x:Bind Title}" />
+                    <TextBlock FontSize="11" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="{x:Bind Description}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </DataTemplate>
+
+    <local:WorkspacePanelContentSelector
+        x:Key="ContentSelector"
+        PropertiesTemplate="{StaticResource PropertiesTemplate}"
+        ValidationTemplate="{StaticResource ValidationTemplate}" />
+  </UserControl.Resources>
+
+  <Pivot
+      ItemsSource="{x:Bind ViewModel.Panels}"
+      SelectedItem="{x:Bind ViewModel.SelectedPanel, Mode=TwoWay}">
+    <Pivot.HeaderTemplate>
+      <DataTemplate x:DataType="ws:WorkspacePanel">
+        <TextBlock Text="{x:Bind Title}" />
+      </DataTemplate>
+    </Pivot.HeaderTemplate>
+    <Pivot.ItemTemplate>
+      <DataTemplate x:DataType="ws:WorkspacePanel">
+        <ContentControl
+            Content="{x:Bind Content}"
+            ContentTemplateSelector="{StaticResource ContentSelector}"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </DataTemplate>
+    </Pivot.ItemTemplate>
+  </Pivot>
+</UserControl>

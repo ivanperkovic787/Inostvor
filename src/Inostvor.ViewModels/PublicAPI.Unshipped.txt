@@ -6,3 +6,95 @@ Inostvor.ViewModels.TechnologyEditorViewModel.ProcessOptions.get -> System.Colle
 Inostvor.ViewModels.TechnologyEditorViewModel.TechnologyEditorViewModel(Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
 Inostvor.ViewModels.TechnologyEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.TechnologyEntry!
 Inostvor.ViewModels.TechnologyLibraryViewModel.HasEditor.get -> bool
+Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartStatus.Pending = 0 -> Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartStatus.Ready = 1 -> Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartStatus.Warning = 2 -> Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartStatus.Error = 3 -> Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartItemViewModel
+Inostvor.ViewModels.PartItemViewModel.PartItemViewModel(Inostvor.Core.Model.Project.Part! part, System.Action<Inostvor.ViewModels.PartItemViewModel!>? onEdit = null) -> void
+Inostvor.ViewModels.PartItemViewModel.Id.get -> System.Guid
+Inostvor.ViewModels.PartItemViewModel.Part.get -> Inostvor.Core.Model.Project.Part!
+Inostvor.ViewModels.PartItemViewModel.Name.get -> string!
+Inostvor.ViewModels.PartItemViewModel.Kind.get -> Inostvor.Core.Model.Project.PartSourceKind
+Inostvor.ViewModels.PartItemViewModel.TypeLabel.get -> string!
+Inostvor.ViewModels.PartItemViewModel.HasResult.get -> bool
+Inostvor.ViewModels.PartItemViewModel.QuantityValue.get -> double
+Inostvor.ViewModels.PartItemViewModel.QuantityValue.set -> void
+Inostvor.ViewModels.PartItemViewModel.Status.get -> Inostvor.ViewModels.PartStatus
+Inostvor.ViewModels.PartItemViewModel.StatusLabel.get -> string!
+Inostvor.ViewModels.PartItemViewModel.PierceCount.get -> int
+Inostvor.ViewModels.PartItemViewModel.CutLengthMm.get -> double
+Inostvor.ViewModels.PartItemViewModel.EstimatedTime.get -> string!
+Inostvor.ViewModels.PartItemViewModel.FindingCount.get -> int
+Inostvor.ViewModels.PartItemViewModel.Findings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.JobViewModel
+Inostvor.ViewModels.JobViewModel.JobViewModel(Inostvor.Core.Abstractions.IJobProcessor! jobProcessor, Inostvor.Core.Abstractions.IShapeTemplateCatalog! shapeCatalog, Inostvor.Core.Abstractions.ITechnologyRepository! technologies, Inostvor.Core.Abstractions.IManufacturingReportBuilder! reportBuilder, Inostvor.Core.Abstractions.IFileHashService! fileHash) -> void
+Inostvor.ViewModels.JobViewModel.Parts.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.PartItemViewModel!>!
+Inostvor.ViewModels.JobViewModel.Sheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.Core.Model.Project.SheetStock!>!
+Inostvor.ViewModels.JobViewModel.ShapeTemplates.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.IShapeTemplate!>!
+Inostvor.ViewModels.JobViewModel.Technologies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
+Inostvor.ViewModels.JobViewModel.AddDxfPart(string! filePath) -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.JobViewModel.AddShapePart(string! templateId) -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.JobViewModel.RemovePart(Inostvor.ViewModels.PartItemViewModel! item) -> void
+Inostvor.ViewModels.JobViewModel.ApplyTechnology(Inostvor.ViewModels.PartItemViewModel! item, Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
+Inostvor.ViewModels.JobViewModel.ToDocument(Inostvor.Core.Model.Project.ProjectDocument! baseDocument) -> Inostvor.Core.Model.Project.ProjectDocument!
+Inostvor.ViewModels.JobViewModel.LoadDocument(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
+Inostvor.ViewModels.JobViewModel.Reprocess() -> void
+Inostvor.ViewModels.ProjectSession
+Inostvor.ViewModels.ProjectSession.ProjectSession(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
+Inostvor.ViewModels.ProjectSession.Document.get -> Inostvor.Core.Model.Project.ProjectDocument!
+Inostvor.ViewModels.ProjectSession.IsDisposed.get -> bool
+Inostvor.ViewModels.ProjectSession.IsDirty.get -> bool
+Inostvor.ViewModels.ProjectSession.MarkDirty() -> void
+Inostvor.ViewModels.ProjectSession.MarkClean() -> void
+Inostvor.ViewModels.ProjectSession.DocumentChanged -> System.EventHandler?
+Inostvor.ViewModels.ProjectSession.Update(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
+Inostvor.ViewModels.ProjectSession.Mutate(System.Func<Inostvor.Core.Model.Project.ProjectDocument!, Inostvor.Core.Model.Project.ProjectDocument!>! mutation) -> void
+Inostvor.ViewModels.ProjectSession.Dispose() -> void
+*REMOVED*Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.IToolpathGenerator! toolpathGenerator, Inostvor.Core.Abstractions.IManufacturingReviewer! reviewer, Inostvor.Core.Abstractions.ILeadDiagnostics! leadDiagnostics, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger) -> void
+Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.IToolpathGenerator! toolpathGenerator, Inostvor.Core.Abstractions.IManufacturingReviewer! reviewer, Inostvor.Core.Abstractions.ILeadDiagnostics! leadDiagnostics, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ProjectSession! session, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger) -> void
+Inostvor.ViewModels.ISelectionService
+Inostvor.ViewModels.ISelectionService.Current.get -> object?
+Inostvor.ViewModels.ISelectionService.SelectedItems.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Inostvor.ViewModels.ISelectionService.Changed -> System.EventHandler?
+Inostvor.ViewModels.ISelectionService.SelectItem(object? payload) -> void
+Inostvor.ViewModels.ISelectionService.SetSelection(System.Collections.Generic.IReadOnlyList<object!>! payloads) -> void
+Inostvor.ViewModels.ISelectionService.Clear() -> void
+Inostvor.ViewModels.SelectionService
+Inostvor.ViewModels.SelectionService.SelectionService() -> void
+Inostvor.ViewModels.SelectionService.Current.get -> object?
+Inostvor.ViewModels.SelectionService.SelectedItems.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Inostvor.ViewModels.SelectionService.Changed -> System.EventHandler?
+Inostvor.ViewModels.SelectionService.SelectItem(object? payload) -> void
+Inostvor.ViewModels.SelectionService.SetSelection(System.Collections.Generic.IReadOnlyList<object!>! payloads) -> void
+Inostvor.ViewModels.SelectionService.Clear() -> void
+Inostvor.ViewModels.Workspace.WorkspacePanel
+Inostvor.ViewModels.Workspace.WorkspacePanel.Title.get -> string!
+Inostvor.ViewModels.Workspace.WorkspacePanel.Content.get -> object!
+Inostvor.ViewModels.Workspace.WorkspaceViewModel
+Inostvor.ViewModels.Workspace.WorkspaceViewModel.Panels.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.Workspace.WorkspacePanel!>!
+Inostvor.ViewModels.Workspace.PropertiesPanelViewModel
+Inostvor.ViewModels.Workspace.PropertiesPanelViewModel.Content.get -> object?
+Inostvor.ViewModels.Workspace.ValidationPanelViewModel
+Inostvor.ViewModels.Workspace.ValidationPanelViewModel.Main.get -> Inostvor.ViewModels.MainViewModel!
+Inostvor.ViewModels.Explorer.ExplorerCommand
+Inostvor.ViewModels.Explorer.ExplorerCommand.ExplorerCommand(string! title, string! glyph, System.Action! execute) -> void
+Inostvor.ViewModels.Explorer.ExplorerCommand.ExplorerCommand(string! title, string! glyph, System.Func<System.Threading.Tasks.Task!>! executeAsync) -> void
+Inostvor.ViewModels.Explorer.ExplorerCommand.Title.get -> string!
+Inostvor.ViewModels.Explorer.ExplorerCommand.Glyph.get -> string!
+Inostvor.ViewModels.Explorer.ExplorerCommand.Command.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.Explorer.IExplorerNode
+Inostvor.ViewModels.Explorer.IExplorerNode.Title.get -> string!
+Inostvor.ViewModels.Explorer.IExplorerNode.Glyph.get -> string!
+Inostvor.ViewModels.Explorer.IExplorerNode.Children.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.Explorer.IExplorerNode!>!
+Inostvor.ViewModels.Explorer.IExplorerNode.IsExpanded.get -> bool
+Inostvor.ViewModels.Explorer.IExplorerNode.IsExpanded.set -> void
+Inostvor.ViewModels.Explorer.IExplorerNode.Properties.get -> object?
+Inostvor.ViewModels.Explorer.IExplorerNode.Payload.get -> object?
+Inostvor.ViewModels.Explorer.IExplorerNode.Commands.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Explorer.ExplorerCommand!>!
+Inostvor.ViewModels.ProjectExplorerViewModel
+Inostvor.ViewModels.ProjectExplorerViewModel.RootNodes.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.Explorer.IExplorerNode!>!
+Inostvor.ViewModels.ProjectExplorerViewModel.SelectedProperties.get -> object?
+Inostvor.ViewModels.ServiceCollectionExtensions
+static Inostvor.ViewModels.ServiceCollectionExtensions.AddInostvorExplorer(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

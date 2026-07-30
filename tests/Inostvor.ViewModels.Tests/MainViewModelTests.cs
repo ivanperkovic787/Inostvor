@@ -3,6 +3,7 @@ using NSubstitute;
 using NSubstitute.Core;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Import;
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
 using Inostvor.Sdk.Post;
@@ -46,7 +47,22 @@ public sealed class MainViewModelTests
         _undo.When(x => x.Execute(Arg.Any<IUndoableCommand>()))
             .Do(ci => ci.Arg<IUndoableCommand>().Execute());
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
-        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, NullLogger<MainViewModel>.Instance);
+        var job = CreateJob();
+        var session = new ProjectSession(new ProjectDocument { Name = "Test" });
+        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, job, session, NullLogger<MainViewModel>.Instance);
+    }
+
+    private JobViewModel CreateJob()
+    {
+        var jobProcessor = Substitute.For<IJobProcessor>();
+        jobProcessor.Process(Arg.Any<ProjectDocument>()).Returns(new JobResult());
+        var catalog = Substitute.For<IShapeTemplateCatalog>();
+        catalog.Templates.Returns([]);
+        var techRepo = Substitute.For<ITechnologyRepository>();
+        techRepo.GetAll().Returns([]);
+        var report = Substitute.For<IManufacturingReportBuilder>();
+        report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
+        return new JobViewModel(jobProcessor, catalog, techRepo, report, _fileHash);
     }
 
     /// <summary>Stvarne konture (M3 builder+classifier): vanjski kvadrat 100 + rupa 20 na (40,40).</summary>

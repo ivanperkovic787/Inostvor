@@ -1,0 +1,174 @@
+<UserControl
+    x:Class="Inostvor.App.Controls.PropertiesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Inostvor.App.Controls"
+    xmlns:vm="using:Inostvor.ViewModels"
+    xmlns:proj="using:Inostvor.Core.Model.Project"
+    xmlns:lib="using:Inostvor.Core.Model.Library"
+    xmlns:mach="using:Inostvor.Core.Model.Machines"
+    xmlns:abst="using:Inostvor.Core.Abstractions">
+
+  <UserControl.Resources>
+
+    <!-- DIO -->
+    <DataTemplate x:Key="PartTemplate" x:DataType="vm:PartItemViewModel">
+      <StackPanel Spacing="8" Padding="12">
+        <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind TypeLabel}" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
+                   SpinButtonPlacementMode="Inline" />
+
+        <TextBlock Text="Materijal" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <TextBox Text="{x:Bind Material, Mode=TwoWay}" />
+
+        <TextBlock Text="Debljina (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <NumberBox Value="{x:Bind ThicknessMm, Mode=TwoWay}" Minimum="0" SmallChange="0.5"
+                   SpinButtonPlacementMode="Inline" />
+
+        <TextBlock Text="Tehnologija" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <TextBlock Text="{x:Bind TechnologyName, Mode=OneWay}" />
+
+        <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <TextBlock Text="{x:Bind StatusLabel, Mode=OneWay}" FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Pierces:" />
+          <TextBlock FontSize="12" Text="{Binding PierceCount}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Duljina reza:" />
+          <TextBlock FontSize="12" Text="{Binding CutLengthMm}" />
+          <TextBlock FontSize="12" Text="mm" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Procij. vrijeme:" />
+          <TextBlock FontSize="12" Text="{x:Bind EstimatedTime, Mode=OneWay}" />
+        </StackPanel>
+
+        <TextBlock Text="Manufacturing Findings" Margin="0,4,0,0"
+                   Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ItemsControl ItemsSource="{x:Bind Findings, Mode=OneWay}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Text="{x:Bind}" FontSize="11" TextWrapping="Wrap" Margin="0,1" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- LIM -->
+    <DataTemplate x:Key="SheetTemplate" x:DataType="proj:SheetStock">
+      <StackPanel Spacing="6" Padding="12">
+        <TextBlock Text="Lim" FontWeight="SemiBold" FontSize="14" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Materijal:" />
+          <TextBlock FontSize="12" Text="{x:Bind Material}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Dimenzije:" />
+          <TextBlock FontSize="12" Text="{Binding Width}" />
+          <TextBlock FontSize="12" Text="×" />
+          <TextBlock FontSize="12" Text="{Binding Height}" />
+          <TextBlock FontSize="12" Text="mm" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Debljina:" />
+          <TextBlock FontSize="12" Text="{Binding ThicknessMm}" />
+          <TextBlock FontSize="12" Text="mm" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- TEHNOLOGIJA -->
+    <DataTemplate x:Key="TechnologyTemplate" x:DataType="lib:TechnologyEntry">
+      <StackPanel Spacing="6" Padding="12">
+        <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Materijal:" />
+          <TextBlock FontSize="12" Text="{x:Bind Material}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Debljina:" />
+          <TextBlock FontSize="12" Text="{Binding ThicknessMm}" />
+          <TextBlock FontSize="12" Text="mm" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Plin:" />
+          <TextBlock FontSize="12" Text="{x:Bind Gas}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Amperaža:" />
+          <TextBlock FontSize="12" Text="{Binding Amperage}" />
+          <TextBlock FontSize="12" Text="A" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- PROFIL STROJA -->
+    <DataTemplate x:Key="MachineTemplate" x:DataType="mach:MachineProfile">
+      <StackPanel Spacing="6" Padding="12">
+        <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Proizvođač:" />
+          <TextBlock FontSize="12" Text="{x:Bind Manufacturer}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Postprocesor:" />
+          <TextBlock FontSize="12" Text="{x:Bind PostProcessorId}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- MANUFACTURING REPORT -->
+    <DataTemplate x:Key="ReportTemplate" x:DataType="abst:ManufacturingReport">
+      <StackPanel Spacing="6" Padding="12">
+        <TextBlock Text="Manufacturing Report" FontWeight="SemiBold" FontSize="14" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock FontSize="12" Text="Status:" />
+          <TextBlock FontSize="12" Text="{Binding Status}" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{x:Bind Sections}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="abst:ReportSection">
+              <StackPanel Margin="0,6,0,0">
+                <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="12" />
+                <ItemsControl ItemsSource="{x:Bind Lines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="abst:ReportLine">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock FontSize="11" Text="{x:Bind Label}" />
+                        <TextBlock FontSize="11" Text="{x:Bind Value}" />
+                        <TextBlock FontSize="11" Text="{x:Bind Unit}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </DataTemplate>
+
+    <local:PropertiesTemplateSelector
+        x:Key="Selector"
+        PartTemplate="{StaticResource PartTemplate}"
+        SheetTemplate="{StaticResource SheetTemplate}"
+        TechnologyTemplate="{StaticResource TechnologyTemplate}"
+        MachineTemplate="{StaticResource MachineTemplate}"
+        ReportTemplate="{StaticResource ReportTemplate}" />
+  </UserControl.Resources>
+
+  <ScrollViewer HorizontalContentAlignment="Stretch">
+    <ContentControl
+        x:Name="Host"
+        ContentTemplateSelector="{StaticResource Selector}"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch" />
+  </ScrollViewer>
+</UserControl>
