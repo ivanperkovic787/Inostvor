@@ -75,7 +75,13 @@ public partial class App : Application
         // spaja iz modulskih sučelja, isto kao IGeometryPipeline gore. Part → Job → Nesting →
         // SheetProgram → izvještaj; svi UI-neovisni, JobViewModel je jedina ulazna točka UI-a.
         builder.Services.AddSingleton<IPartGeometryResolver, PartGeometryResolver>();
-        builder.Services.AddSingleton<IPartProcessor, PartProcessor>();
+        // ADR-014: inkrementalni reprocess — CachingPartProcessor omotava pravi PartProcessor
+        // i vraća spremljeni PartResult kad se CAM-ulazi (fingerprint) nisu promijenili.
+        builder.Services.AddSingleton<PartProcessor>();
+        builder.Services.AddSingleton<IPartFingerprintService, PartFingerprintService>();
+        builder.Services.AddSingleton<IPartProcessor>(sp => new CachingPartProcessor(
+            sp.GetRequiredService<PartProcessor>(),
+            sp.GetRequiredService<IPartFingerprintService>()));
         builder.Services.AddSingleton<IJobProcessor, JobProcessor>();
         builder.Services.AddSingleton<INestingStrategy, ShelfNestingStrategy>();
         builder.Services.AddSingleton<INestingStrategyProvider, NestingStrategyProvider>();

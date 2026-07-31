@@ -1,0 +1,93 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
+
+namespace Inostvor.Core.Services;
+
+/// <summary>
+/// Deterministički otisak CAM-ulaza dijela (ADR-014). Kanonski tekst → SHA-256. Tehnologija ide
+/// kroz <see cref="CacheKey.CanonicalTechnology"/> (jedno mjesto istine s ADR-006 cacheom); DXF
+/// nosi Sha256 sadržaja (promjena datoteke invalidira otisak); oblik nosi sortirane parametre.
+/// </summary>
+public sealed class PartFingerprintService : IPartFingerprintService
+{
+    public PartProcessingFingerprint Compute(Part part, IReadOnlyList<ProjectDxfSource> dxfSources)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(dxfSources);
+
+        var builder = new StringBuilder();
+        builder.Append("kind=").Append(part.Source.Kind).Append('\n');
+
+        if (part.Source.Kind == PartSourceKind.Dxf)
+        {
+            string sha = "";
+            foreach (var source in dxfSources)
+            {
+                if (source.Id == part.Source.DxfSourceId)
+                {
+                    sha = source.Sha256;
+                    break;
+                }
+            }
+
+            builder.Append("dxf=").Append(part.Source.DxfSourceId).Append(':').Append(sha).Append('\n');
+        }
+        else
+        {
+            builder.Append("shape=").Append(part.Source.ShapeTemplateId).Append('\n');
+            foreach (var pair in part.Source.ShapeParameters.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                builder.Append(pair.Key).Append('=')
+                    .Append(pair.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+            }
+        }
+
+        builder.Append("thickness=").Append(part.ThicknessMm.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+        builder.Append(CacheKey.CanonicalTechnology(part.Technology));
+
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))
+            .ToLowerInvariant();
+        return new PartProcessingFingerprint(hash);
+    }
+}
+
+/// <summary>
+/// Inkrementalni reprocess (ADR-014): dekorator <see cref="IPartProcessor"/> s cacheom INDEKSIRANIM
+/// PO FINGERPRINTU (ne po PartId-u). Isti otisak ⇒ vrati spremljeni <see cref="PartResult"/> (bez
+/// Geometry/CAM/Review), uz re-bind na traženi <see cref="Part.Id"/> (derivirani podaci su lokalni
+/// i identični za identične ulaze). Promjena količine/materijala/naziva ne mijenja otisak → cache
+/// pogodak; promjena geometrije/tehnologije/debljine mijenja SAMO otisak tog dijela → reprocess.
+/// </summary>
+public sealed class CachingPartProcessor : IPartProcessor
+{
+    private readonly IPartProcessor _inner;
+    private readonly IPartFingerprintService _fingerprints;
+    private readonly Dictionary<PartProcessingFingerprint, PartResult> _cache = new();
+
+    public CachingPartProcessor(IPartProcessor inner, IPartFingerprintService fingerprints)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        ArgumentNullException.ThrowIfNull(fingerprints);
+        _inner = inner;
+        _fingerprints = fingerprints;
+    }
+
+    public PartResult Process(Part part, IReadOnlyList<ProjectDxfSource> dxfSources)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(dxfSources);
+
+        var fingerprint = _fingerprints.Compute(part, dxfSources);
+        if (_cache.TryGetValue(fingerprint, out var cached))
+        {
+            return cached.PartId == part.Id ? cached : cached with { PartId = part.Id };
+        }
+
+        var result = _inner.Process(part, dxfSources);
+        _cache[fingerprint] = result;
+        return result;
+    }
+}

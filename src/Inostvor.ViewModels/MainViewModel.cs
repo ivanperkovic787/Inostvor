@@ -34,6 +34,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ProjectViewModel _project;
     private readonly JobViewModel _job;
     private readonly ProjectSession _session;
+    private readonly ISelectionService _selection;
+    private readonly IPartProcessor _partProcessor;
     private readonly ILogger<MainViewModel> _logger;
 
     /// <summary>Nalazi Manufacturing Reviewa (ADR-007) za aktualnu geometriju + tehnologiju.</summary>
@@ -181,18 +183,27 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        // Geometrija se uvijek regenerira (potrebna je za prikaz i selekciju);
-        // PUTANJA se uzima iz cachea ako je hash valjan, inače se regenerira (ADR-006).
-        var useCache = loaded.Cache is not null;
-        foreach (var source in loaded.Document.DxfSources)
+        // ADR-015: Explorer projekt (ima dijelove) → canvas vodi SELEKCIJA, bez „fly-by"
+        // crtanja svih DXF-ova. Legacy jedno-crtežni projekt (samo DXF izvori) → regeneriraj
+        // i prikaži kao dosad.
+        if (loaded.Document.Parts.Count == 0)
         {
-            _ = await ProcessDxfAsync(source.SourcePath, skipToolpath: useCache).ConfigureAwait(true);
-        }
+            var useCache = loaded.Cache is not null;
+            foreach (var source in loaded.Document.DxfSources)
+            {
+                _ = await ProcessDxfAsync(source.SourcePath, skipToolpath: useCache).ConfigureAwait(true);
+            }
 
-        if (loaded.Cache is not null)
+            if (loaded.Cache is not null)
+            {
+                LastToolpath = loaded.Cache.Program;
+                _logger.LogInformation("Putanja učitana iz cachea (hash valjan) — bez ponovnog izračuna.");
+            }
+        }
+        else
         {
-            LastToolpath = loaded.Cache.Program;
-            _logger.LogInformation("Putanja učitana iz cachea (hash valjan) — bez ponovnog izračuna.");
+            Viewport.SetScene(RenderScene.Empty);
+            LastToolpath = null;
         }
 
         if (loaded.Document.SimulationTimeSeconds is { } time)
@@ -498,6 +509,8 @@ public sealed partial class MainViewModel : ObservableObject
         ProjectViewModel project,
         JobViewModel job,
         ProjectSession session,
+        ISelectionService selection,
+        IPartProcessor partProcessor,
         ILogger<MainViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(undoService);
@@ -512,6 +525,8 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(partProcessor);
         ArgumentNullException.ThrowIfNull(logger);
 
         _undoService = undoService;
@@ -526,6 +541,8 @@ public sealed partial class MainViewModel : ObservableObject
         _project = project;
         _job = job;
         _session = session;
+        _selection = selection;
+        _partProcessor = partProcessor;
         _logger = logger;
 
         _undoService.StateChanged += (_, _) =>
@@ -536,6 +553,35 @@ public sealed partial class MainViewModel : ObservableObject
 
         // Dodavanje/brisanje dijela u Exploreru → projekt je „prljav" (ADR-013 rev.2 §2).
         _job.Parts.CollectionChanged += (_, _) => _session.MarkDirty();
+
+        // ADR-015: odabir dijela u Exploreru → canvas prikaže baš taj dio (selekcija → scena).
+        _selection.Changed += (_, _) => ShowSelectedPart();
+    }
+
+    /// <summary>
+    /// ADR-015: gradi scenu canvasa iz ODABRANOG dijela. Geometrija/toolpath dolaze iz njegova
+    /// (cacheiranog, ADR-014) <see cref="PartResult"/> — bez ponovnog računanja. Prazna/sekcijska
+    /// selekcija čisti canvas. Reuse postojećeg <see cref="RenderScene"/>/SceneRenderera.
+    /// </summary>
+    private void ShowSelectedPart()
+    {
+        if (_selection.Current is not Part part)
+        {
+            Viewport.SetScene(RenderScene.Empty);
+            LastToolpath = null;
+            return;
+        }
+
+        var result = _partProcessor.Process(part, _session.Document.DxfSources);
+
+        var issues = new List<ValidationIssue>(result.Validation.Issues);
+        foreach (var finding in result.Review)
+        {
+            issues.Add(finding.ToValidationIssue());
+        }
+
+        Viewport.SetScene(new RenderScene(result.Contours, issues));
+        LastToolpath = result.Toolpaths.Count > 0 ? result.Toolpaths[0].Program : null;
     }
 
     [RelayCommand]

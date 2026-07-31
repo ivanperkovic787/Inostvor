@@ -6,6 +6,7 @@ using Inostvor.Core.Model.Import;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
+using Inostvor.Rendering.Scene;
 using Inostvor.Sdk.Post;
 using Shouldly;
 using Xunit;
@@ -26,6 +27,8 @@ public sealed class MainViewModelTests
     private readonly IFileHashService _fileHash = Substitute.For<IFileHashService>();
     private readonly IManufacturingReviewer _reviewer = Substitute.For<IManufacturingReviewer>();
     private readonly ILeadDiagnostics _leadDiagnostics = Substitute.For<ILeadDiagnostics>();
+    private readonly SelectionService _selection = new();
+    private readonly IPartProcessor _partProcessor = Substitute.For<IPartProcessor>();
 
     private ProjectViewModel _project = null!;
 
@@ -49,7 +52,39 @@ public sealed class MainViewModelTests
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
         var job = CreateJob();
         var session = new ProjectSession(new ProjectDocument { Name = "Test" });
-        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, job, session, NullLogger<MainViewModel>.Instance);
+        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, job, session, _selection, _partProcessor, NullLogger<MainViewModel>.Instance);
+    }
+
+    [Fact]
+    public void OdabirDijela_PrikazePartNaCanvasu_IzRezultata()
+    {
+        var vm = Create();
+        var program = new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0));
+        var part = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = part.Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = program }],
+            });
+
+        _selection.SelectItem(part);
+
+        vm.LastToolpath.ShouldBe(program);
+    }
+
+    [Fact]
+    public void PraznaSelekcija_CistiCanvas()
+    {
+        var vm = Create();
+
+        _selection.SelectItem(null);
+
+        vm.LastToolpath.ShouldBeNull();
+        vm.Viewport.Scene.ShouldBe(RenderScene.Empty);
     }
 
     private JobViewModel CreateJob()

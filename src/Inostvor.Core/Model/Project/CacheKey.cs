@@ -42,12 +42,21 @@ public static class CacheKey
             builder.Append(source.FileName).Append('|').Append(source.Sha256).Append('\n');
         }
 
-        builder.Append(Canonical(technology));
+        builder.Append(CanonicalTechnology(technology));
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 
-    private static string Canonical(TechnologySettings t) => string.Create(CultureInfo.InvariantCulture,
+    /// <summary>
+    /// Kanonska tekstualna reprezentacija CAM-relevantnih polja tehnologije (deterministička).
+    /// JEDNO mjesto istine — koriste je i ADR-006 cache putanje i ADR-014 fingerprint dijela.
+    /// Namjerno NE uključuje visine/THC (to su postprocesorski/cut-chart parametri, ne utječu na
+    /// neutralni toolpath — ADR-009).
+    /// </summary>
+    public static string CanonicalTechnology(TechnologySettings t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return string.Create(CultureInfo.InvariantCulture,
         $"""
          process={t.Process}
          kerf={t.KerfWidth:R}
@@ -61,4 +70,5 @@ public static class CacheKey
          offsetTol={t.OffsetTessellationTolerance:R}
          cutOrder={t.CutOrderStrategyId}
          """);
+    }
 }

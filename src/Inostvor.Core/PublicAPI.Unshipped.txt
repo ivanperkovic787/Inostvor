@@ -2,6 +2,20 @@
 Inostvor.Core.Abstractions.IMessageService
 Inostvor.Core.Abstractions.IMessageService.ConfirmAsync(string! title, string! message) -> System.Threading.Tasks.Task<bool>!
 Inostvor.Core.Abstractions.IMessageService.ShowAsync(string! title, string! message) -> System.Threading.Tasks.Task!
+Inostvor.Core.Abstractions.PartProcessingFingerprint
+Inostvor.Core.Abstractions.PartProcessingFingerprint.PartProcessingFingerprint() -> void
+Inostvor.Core.Abstractions.PartProcessingFingerprint.PartProcessingFingerprint(string! Value) -> void
+Inostvor.Core.Abstractions.PartProcessingFingerprint.Value.get -> string!
+Inostvor.Core.Abstractions.PartProcessingFingerprint.Value.init -> void
+Inostvor.Core.Abstractions.IPartFingerprintService
+Inostvor.Core.Abstractions.IPartFingerprintService.Compute(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartProcessingFingerprint
+Inostvor.Core.Services.PartFingerprintService
+Inostvor.Core.Services.PartFingerprintService.PartFingerprintService() -> void
+Inostvor.Core.Services.PartFingerprintService.Compute(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartProcessingFingerprint
+Inostvor.Core.Services.CachingPartProcessor
+Inostvor.Core.Services.CachingPartProcessor.CachingPartProcessor(Inostvor.Core.Abstractions.IPartProcessor! inner, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints) -> void
+Inostvor.Core.Services.CachingPartProcessor.Process(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartResult!
+static Inostvor.Core.Model.Project.CacheKey.CanonicalTechnology(Inostvor.Core.Model.Toolpath.TechnologySettings! t) -> string!
 Inostvor.Core.Services.SheetProgramComposer
 Inostvor.Core.Services.SheetProgramComposer.Compose(Inostvor.Core.Model.Project.NestingLayout! layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.PartResult!>! parts) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.SheetProgram!>!
 Inostvor.Core.Services.SheetProgramComposer.SheetProgramComposer(Inostvor.Core.Abstractions.IToolpathTransformService! transform) -> void
