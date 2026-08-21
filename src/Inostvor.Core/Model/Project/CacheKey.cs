@@ -16,7 +16,7 @@ public static class CacheKey
     /// izlaz (kerf, arc fitting, leadovi, redoslijed, IR). Time se svi postojeći
     /// cachevi automatski odbacuju; NIJE potrebna migracija projekata.
     /// </summary>
-    public const int PipelineVersion = 2; // v2: ArcFitter sagitta provjera (luk između rijetkih točaka)
+    public const int PipelineVersion = 4; // v4: lead „V" (zrcalni lead-out + proboj na sredini brida)
 
     /// <summary>SHA-256 datoteke (hex, mala slova).</summary>
     public static string HashFile(string path)

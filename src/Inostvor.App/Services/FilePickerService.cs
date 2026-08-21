@@ -36,4 +36,23 @@ public sealed class FilePickerService : IFilePickerService
         var file = await picker.PickSingleFileAsync();
         return file?.Path;
     }
+
+    public async Task<IReadOnlyList<string>> PickOpenFilesAsync(IReadOnlyList<string> extensions)
+    {
+        ArgumentNullException.ThrowIfNull(extensions);
+
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+        };
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandleProvider());
+
+        foreach (var extension in extensions)
+        {
+            picker.FileTypeFilter.Add(extension);
+        }
+
+        var files = await picker.PickMultipleFilesAsync();
+        return files is null ? [] : files.Select(f => f.Path).ToList();
+    }
 }

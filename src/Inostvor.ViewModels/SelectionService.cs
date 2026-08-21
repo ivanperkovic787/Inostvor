@@ -24,6 +24,13 @@ public interface ISelectionService
     /// <summary>Postavlja višestruku selekciju (načelo #10).</summary>
     void SetSelection(IReadOnlyList<object> payloads);
 
+    /// <summary>
+    /// ADR-037 O2: postavlja Active/Current (na čemu se trenutno radi) BEZ mijenjanja
+    /// <see cref="SelectedItems"/>. Right-click na Part → Current=taj Part, Selection nepromijenjen.
+    /// „Selection={A,B}, Current=C" je valjano stanje: Properties uređuje A+B, Single Part/CAD rade na C.
+    /// </summary>
+    void SetActive(object? payload);
+
     /// <summary>Čisti selekciju.</summary>
     void Clear();
 }
@@ -33,7 +40,11 @@ public sealed class SelectionService : ISelectionService
 {
     private readonly List<object> _items = [];
 
-    public object? Current => _items.Count > 0 ? _items[0] : null;
+    // ADR-037: Active/Current je EKSPLICITAN (ne više _items[0]) — može biti izvan SelectedItems.
+    // SelectItem/SetSelection ga postavljaju na primarni (očuvano ponašanje); SetActive ga mijenja samostalno.
+    private object? _active;
+
+    public object? Current => _active;
 
     public IReadOnlyList<object> SelectedItems => _items;
 
@@ -47,6 +58,7 @@ public sealed class SelectionService : ISelectionService
             _items.Add(payload);
         }
 
+        _active = payload;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -62,6 +74,18 @@ public sealed class SelectionService : ISelectionService
             }
         }
 
+        _active = _items.Count > 0 ? _items[0] : null;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetActive(object? payload)
+    {
+        if (Equals(_active, payload))
+        {
+            return;
+        }
+
+        _active = payload; // ADR-037 O2: mijenja SAMO Current; SelectedItems ostaju
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

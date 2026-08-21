@@ -41,7 +41,8 @@ public sealed class PartGeometryResolver : IPartGeometryResolver
             ?? throw new InvalidOperationException(
                 FormattableString.Invariant($"Oblik nije u katalogu: '{source.ShapeTemplateId}'."));
 
-        return template.Generate(source.ShapeParameters);
+        // A2: PartSource još nosi Dictionary (mijenja se u A3); zamotaj u ShapeParameterSet.
+        return template.Generate(new ShapeParameterSet(source.ShapeParameters));
     }
 
     private IReadOnlyList<ImportedEntity> ResolveDxf(PartSource source, IReadOnlyList<ProjectDxfSource> dxfSources)

@@ -32,13 +32,26 @@ public sealed record IssueDisplay(ValidationIssue Issue, IReadOnlyList<Suggestio
 {
     public IssueDisplay(ValidationIssue issue) : this(issue, []) { }
 
-    public string Header => Issue.ContourId >= 0
-        ? FormattableString.Invariant($"{SeverityLabel} · {Issue.Code} · kontura #{Issue.ContourId}")
-        : FormattableString.Invariant($"{SeverityLabel} · {Issue.Code}");
+    /// <summary>Je li kontura ovog nalaza ISKLJUČENA iz reza (ADR-024) — za jasnu oznaku u popisu.</summary>
+    public bool IsExcludedFromCut { get; init; }
+
+    public string Header
+    {
+        get
+        {
+            var label = Issue.ContourId >= 0
+                ? FormattableString.Invariant($"{SeverityLabel} · {Issue.Code} · kontura #{Issue.ContourId}")
+                : FormattableString.Invariant($"{SeverityLabel} · {Issue.Code}");
+            return IsExcludedFromCut ? label + "  ·  NE REZATI" : label;
+        }
+    }
 
     public string Message => Issue.Message;
 
     public bool HasSuggestions => Suggestions.Count > 0;
+
+    /// <summary>Prigušenje retka u popisu kad je kontura isključena (radnja izvršena).</summary>
+    public double RowOpacity => IsExcludedFromCut ? 0.55 : 1.0;
 
     private string SeverityLabel => Issue.Severity switch
     {

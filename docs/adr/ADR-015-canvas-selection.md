@@ -24,7 +24,8 @@ Na `ISelectionService.Changed`:
   (cache pogodak, ADR-014) → `Viewport.SetScene(new RenderScene(result.Contours,
   result.Validation.Issues))` + `LastToolpath = result.Toolpaths` prvi `Program` (overlay +
   simulacija) → redraw.
-- inače (prazna/sekcijska selekcija) → `Viewport.SetScene(RenderScene.Empty)` + `LastToolpath = null`.
+- inače (sekcija/tehnologija/lim ili prazno) → canvas se NE dira (čuva zadnji prikaz, npr. legacy
+  „Otvori DXF" crtež — da ne nestane klikom po stablu). Samo odabir DIJELA mijenja canvas.
 
 ## 2. Uklanjanje fly-by
 

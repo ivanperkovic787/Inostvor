@@ -12,6 +12,7 @@ using Inostvor.Geometry.Rules;
 using Inostvor.Geometry.Shapes;
 using Inostvor.Geometry.Validation;
 using Inostvor.Import.NetDxf;
+using Inostvor.Kernel.Primitives;
 using Shouldly;
 using Xunit;
 
@@ -39,7 +40,6 @@ public sealed class PartProcessorIntegrationTests
                 new JoinedGapsRule(),
                 new SelfIntersectionRule(),
                 new DuplicateGeometryRule(),
-                new ZeroLengthSegmentRule(),
             ]));
 
         var generator = new ToolpathGenerator(
@@ -79,6 +79,66 @@ public sealed class PartProcessorIntegrationTests
         var toolpath = result.Toolpaths.ShouldHaveSingleItem();
         toolpath.Program.Sequences.ShouldNotBeEmpty();
         toolpath.Program.Sequences.Any(s => s.Moves.Any(m => m.Kind == MoveKind.LeadIn)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ExcludedContour_OstajeUGeometriji_AliSeNeReze()
+    {
+        // ADR-024 „NE REZATI": kontura ostaje u geometriji/prikazu, ali se za nju NE generira putanja.
+        var part = new Part
+        {
+            Name = "Prsten",
+            Source = PartSource.FromShape(
+                "inostvor.shape.ring",
+                new Dictionary<string, double> { ["outer"] = 80.0, ["inner"] = 40.0 }),
+            Technology = TechnologySettings.Default with { KerfWidth = 1.5, LeadInStyle = LeadStyle.Arc, LeadInLength = 4.0 },
+        };
+        var processor = BuildProcessor();
+
+        var full = processor.Process(part, []);
+        var holeId = full.Contours.First(c => c.Kind == ContourKind.Hole).Id;
+
+        var excluded = processor.Process(part with { ExcludedContourIds = [new ContourId(holeId)] }, []);
+
+        excluded.Contours.Count(c => c.Kind == ContourKind.Hole).ShouldBe(1);          // geometrija ostaje
+        full.Toolpaths[0].Program.Sequences.ShouldContain(s => s.SourceContourId == holeId);
+        excluded.Toolpaths[0].Program.Sequences.ShouldNotContain(s => s.SourceContourId == holeId); // nema reza
+    }
+
+    [Fact]
+    public void OriginOffset_PomicheGeometriju()
+    {
+        // ADR-021: OriginOffset pomiče geometriju za −offset (referentna točka postaje (0,0)).
+        var basePart = new Part
+        {
+            Name = "R",
+            Source = PartSource.FromShape("inostvor.shape.ring", new Dictionary<string, double> { ["outer"] = 80.0, ["inner"] = 0.0 }),
+        };
+        var shifted = basePart with { OriginOffset = new Point2(40.0, 40.0) }; // centar kruga na (0,0)
+
+        var processor = BuildProcessor();
+        var (baseX, baseY) = MinCorner(processor.Process(basePart, []).Contours);
+        var (shiftX, shiftY) = MinCorner(processor.Process(shifted, []).Contours);
+
+        shiftX.ShouldBe(baseX - 40.0, 1e-6);
+        shiftY.ShouldBe(baseY - 40.0, 1e-6);
+    }
+
+    private static (double MinX, double MinY) MinCorner(IReadOnlyList<Contour> contours)
+    {
+        var minX = double.PositiveInfinity;
+        var minY = double.PositiveInfinity;
+        foreach (var contour in contours)
+        {
+            for (var i = 0; i < contour.Polyline.Count; i++)
+            {
+                var b = contour.Polyline[i].Bounds;
+                minX = Math.Min(minX, b.MinX);
+                minY = Math.Min(minY, b.MinY);
+            }
+        }
+
+        return (minX, minY);
     }
 
     [Fact]

@@ -35,6 +35,11 @@ public static class BuiltInMachineProfiles
         },
     };
 
+    /// <summary>
+    /// EC300 (DigitalDream) profil — POVUČEN iz zadane biblioteke strojeva (loše iskustvo), pa NIJE
+    /// u <see cref="All"/>. Ostaje definiran za golden testove EC300 postprocesora i za slučaj da ga
+    /// netko ručno doda; post-plugin (inostvor.post.ec300) i dalje postoji.
+    /// </summary>
     public static MachineProfile Ec300Plasma { get; } = new()
     {
         Name = "EC300 Plasma (900x1200)",
@@ -63,5 +68,5 @@ public static class BuiltInMachineProfiles
     };
 
     public static IReadOnlyList<MachineProfile> All { get; } =
-        [Mach3Plasma, Mach3Router, Ec300Plasma, Uc300EthPlasma];
+        [Mach3Plasma, Mach3Router, Uc300EthPlasma];
 }

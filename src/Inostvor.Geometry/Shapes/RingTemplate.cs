@@ -11,13 +11,15 @@ internal sealed class RingTemplate : ShapeTemplateBase
 
     public override string DisplayName => "Prsten / podloška";
 
-    public override IReadOnlyList<ShapeParameter> Parameters { get; } =
+    public override ShapeCategory Category => ShapeCategory.Mechanical;
+
+    public override IReadOnlyList<ShapeParameterDefinition> Parameters { get; } =
     [
-        new("outer", "Vanjski promjer", "mm", 80.0, 1.0, 5000.0),
-        new("inner", "Unutarnji promjer", "mm", 40.0, 0.0, 5000.0),
+        new() { Key = "outer", DisplayName = "Vanjski promjer", Unit = "mm", Default = 80.0, Min = 1.0, Max = 5000.0, Group = "Geometrija" },
+        new() { Key = "inner", DisplayName = "Unutarnji promjer", Unit = "mm", Default = 40.0, Min = 0.0, Max = 5000.0, Group = "Geometrija" },
     ];
 
-    public override IReadOnlyList<string> Validate(IReadOnlyDictionary<string, double> values)
+    public override IReadOnlyList<string> Validate(ShapeParameterSet values)
     {
         var inner = Val(values, "inner");
         return Positive(inner) && inner >= Val(values, "outer")
@@ -25,7 +27,7 @@ internal sealed class RingTemplate : ShapeTemplateBase
             : [];
     }
 
-    public override IReadOnlyList<ImportedEntity> Generate(IReadOnlyDictionary<string, double> values)
+    public override IReadOnlyList<ImportedEntity> Generate(ShapeParameterSet values)
     {
         var outer = Val(values, "outer");
         var inner = Val(values, "inner");

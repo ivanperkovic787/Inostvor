@@ -39,11 +39,13 @@ public sealed class PartGeometryResolverTests
 
         public string DisplayName => id;
 
-        public IReadOnlyList<ShapeParameter> Parameters => [];
+        public ShapeCategory Category => ShapeCategory.Standard;
 
-        public IReadOnlyList<string> Validate(IReadOnlyDictionary<string, double> values) => [];
+        public IReadOnlyList<ShapeParameterDefinition> Parameters => [];
 
-        public IReadOnlyList<ImportedEntity> Generate(IReadOnlyDictionary<string, double> values) => entities;
+        public IReadOnlyList<string> Validate(ShapeParameterSet values) => [];
+
+        public IReadOnlyList<ImportedEntity> Generate(ShapeParameterSet values) => entities;
     }
 
     private sealed class FakeCatalog(params IShapeTemplate[] templates) : IShapeTemplateCatalog

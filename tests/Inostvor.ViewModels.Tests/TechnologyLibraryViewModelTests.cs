@@ -29,6 +29,10 @@ public sealed class TechnologyLibraryViewModelTests
         public void Delete(Guid id) => _items.RemoveAll(e => e.Id == id);
 
         public void Seed(TechnologyEntry entry) => _items.Add(entry);
+
+#pragma warning disable CS0067 // test-fake: event dio sučelja, ne okida se
+        public event EventHandler? Changed;
+#pragma warning restore CS0067
     }
 
     [Fact]

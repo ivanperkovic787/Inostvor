@@ -1,2 +1,5 @@
 #nullable enable
 Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Abstractions.SheetProgram! sheet) -> Inostvor.Sdk.Post.PostResult!
+Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, Inostvor.Core.Model.Project.PausePolicy! pausePolicy) -> Inostvor.Sdk.Post.PostResult!
+Inostvor.Sdk.Post.GCodeDialect.PauseCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.PauseCode.init -> void

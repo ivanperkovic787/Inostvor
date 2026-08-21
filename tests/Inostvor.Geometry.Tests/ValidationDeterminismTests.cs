@@ -25,7 +25,6 @@ public sealed class ValidationDeterminismTests
         new JoinedGapsRule(),
         new SelfIntersectionRule(),
         new DuplicateGeometryRule(),
-        new ZeroLengthSegmentRule(),
     ];
 
     private static Core.Model.Import.ImportedEntity[] RichInput() =>

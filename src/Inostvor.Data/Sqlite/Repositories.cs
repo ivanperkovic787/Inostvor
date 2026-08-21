@@ -24,6 +24,8 @@ internal sealed class MachineProfileRepository : IMachineProfileRepository
             .Select(json => JsonSerializer.Deserialize<MachineProfile>(json, ProjectJson.Options)!)
             .ToList();
 
+    public event EventHandler? Changed;
+
     public void Save(MachineProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -36,11 +38,15 @@ internal sealed class MachineProfileRepository : IMachineProfileRepository
                 profile.Name,
                 Json = JsonSerializer.Serialize(profile, ProjectJson.Options),
             });
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Brisanje po STABILNOM Id-u (ADR-006) — preimenovanje ne razbija referencu.</summary>
     public void Delete(Guid id)
-        => _db.Connection.Execute("DELETE FROM machine_profiles WHERE id = @id", new { id = id.ToString("D") });
+    {
+        _db.Connection.Execute("DELETE FROM machine_profiles WHERE id = @id", new { id = id.ToString("D") });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 }
 
 /// <summary>Biblioteka tehnologija.</summary>
@@ -60,6 +66,8 @@ internal sealed class TechnologyRepository : ITechnologyRepository
             .Select(json => JsonSerializer.Deserialize<TechnologyEntry>(json, ProjectJson.Options)!)
             .ToList();
 
+    public event EventHandler? Changed;
+
     public void Save(TechnologyEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -72,10 +80,14 @@ internal sealed class TechnologyRepository : ITechnologyRepository
                 entry.Name,
                 Json = JsonSerializer.Serialize(entry, ProjectJson.Options),
             });
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Delete(Guid id)
-        => _db.Connection.Execute("DELETE FROM technologies WHERE id = @id", new { id = id.ToString("D") });
+    {
+        _db.Connection.Execute("DELETE FROM technologies WHERE id = @id", new { id = id.ToString("D") });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 }
 
 /// <summary>Key-value postavke.</summary>

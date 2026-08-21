@@ -100,6 +100,91 @@ public sealed class AabbTreeTests
     }
 
     [Fact]
+    public void Build_PraznoPolje_PraznoStablo()
+    {
+        var tree = new AabbTree<int>();
+        tree.Insert(new Aabb(0, 0, 1, 1), 99); // postojeći sadržaj se mora zamijeniti
+
+        tree.Build([]);
+
+        tree.Count.ShouldBe(0);
+        var results = new List<int>();
+        tree.Query(new Aabb(-10, -10, 10, 10), results);
+        results.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Build_ZamjenjujePostojeciSadrzaj_ISpremaCount()
+    {
+        var tree = new AabbTree<string>();
+        tree.Insert(new Aabb(0, 0, 1, 1), "staro");
+
+        tree.Build([(new Aabb(0, 0, 1, 1), "a"), (new Aabb(5, 5, 6, 6), "b")]);
+
+        tree.Count.ShouldBe(2);
+        var results = new List<string>();
+        tree.Query(new Aabb(4, 4, 7, 7), results);
+        results.ShouldBe(["b"]);
+    }
+
+    [Fact]
+    public void Build_RandomiziranaUsporedba_SBruteForceReferencom()
+    {
+        var rng = new Random(1234);
+        var boxes = new List<(Aabb Box, int Id)>();
+        for (var i = 0; i < 300; i++)
+        {
+            var x = rng.NextDouble() * 100.0;
+            var y = rng.NextDouble() * 100.0;
+            var box = new Aabb(x, y, x + (rng.NextDouble() * 10.0), y + (rng.NextDouble() * 10.0));
+            boxes.Add((box, i));
+        }
+
+        var tree = new AabbTree<int>();
+        tree.Build(boxes);
+
+        for (var q = 0; q < 30; q++)
+        {
+            var x = rng.NextDouble() * 100.0;
+            var y = rng.NextDouble() * 100.0;
+            var area = new Aabb(x, y, x + (rng.NextDouble() * 20.0), y + (rng.NextDouble() * 20.0));
+
+            var expected = boxes.Where(b => b.Box.Intersects(area)).Select(b => b.Id).OrderBy(i => i).ToList();
+
+            var actual = new List<int>();
+            tree.Query(area, actual);
+            actual.Sort();
+
+            actual.ShouldBe(expected);
+        }
+    }
+
+    [Fact]
+    public void Build_PatoloskiLanacSegmenata_KorektanUpit()
+    {
+        // Regresija za grunf: dugi lanac prostorno-sekvencijalnih sitnih kutija (obris) koji
+        // inkrementalni Insert izrodi u O(n²). Build mora dati balansirano stablo i točan upit.
+        var items = new List<(Aabb Box, int Id)>();
+        for (var i = 0; i < 5000; i++)
+        {
+            var x = i * 0.1;
+            items.Add((new Aabb(x, 0, x + 0.1, 0.01), i));
+        }
+
+        var tree = new AabbTree<int>();
+        tree.Build(items);
+        tree.Count.ShouldBe(5000);
+
+        // Prozor [10, 20) po x → id-jevi 100..199 (kutija i pokriva [i·0.1, i·0.1+0.1]).
+        var results = new List<int>();
+        tree.Query(new Aabb(10.05, -1, 19.85, 1), results);
+        results.ShouldContain(120);
+        results.ShouldContain(180);
+        results.ShouldNotContain(50);
+        results.ShouldNotContain(400);
+    }
+
+    [Fact]
     public void DegeneriraneKutije_VodoravneLinije_RadeIspravno()
     {
         // Kutije nulte visine (vodoravni segmenti) — perimetar-heuristika ih mora podnijeti.

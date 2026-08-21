@@ -7,7 +7,7 @@ using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels.Explorer;
 
-/// <summary>Naslovljeni kontejner (Projekt, Dijelovi, Limovi, Tehnologije, Profili strojeva).</summary>
+/// <summary>Naslovljeni kontejner (Projekt, Pozicije, Limovi, Tehnologije, Profili strojeva).</summary>
 internal sealed class SectionNode : ExplorerNode
 {
     public SectionNode(string title, string glyph, IReadOnlyList<ExplorerCommand>? commands = null)
@@ -47,13 +47,18 @@ internal sealed class PartNode : ExplorerNode
 
     public override string Title => _part.Name;
 
-    public override string Glyph => _part.Status switch
+    public override string Glyph => _part.Stage switch
     {
-        PartStatus.Error => "",
-        PartStatus.Warning => "",
-        PartStatus.Ready => "",
-        _ => "",
+        PartStage.Error => "",
+        PartStage.ToolpathReady => _part.Status == PartStatus.Warning ? "" : "",
+        _ => "", // Draft/GeometryReady/AwaitingToolpath — nema putanje = još nije spremno za rez
     };
+
+    /// <summary>Vizualni badge statusa (ADR-022) — izveden iz istog VM-a kao Properties i galerija.</summary>
+    public override PartBadge? Badge => _part.Badge;
+
+    /// <summary>Samo dijelovi imaju kvačicu za višestruki odabir (ne tehnologije/limovi/sekcije).</summary>
+    public override bool IsCheckable => true;
 
     public override object? Properties => _part;
 
@@ -66,6 +71,7 @@ internal sealed class PartNode : ExplorerNode
         // Status/naziv se mijenjaju kroz izvedene property-je → osvježi prikaz u stablu.
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(Badge));
     }
 }
 

@@ -32,6 +32,11 @@ internal static class LeadPlacer
         var kerf = technology.KerfWidth;
         var isCcw = MathUtil.IsCcw(ring);
 
+        // Garda 2: prostorni indeks nad SVIM bridovima prstenova gradi se JEDNOM po konturi;
+        // svi kandidati (lead-in i lead-out) dijele isti indeks. Semantika identična brute-force
+        // evaluatoru (dokazano parity testom) — indeks samo ubrzava pronalazak segmenata.
+        IRingGeometry geometry = new IndexedRingGeometry(allRings);
+
         var tested = 0;
         var rejWaste = 0;
         var rejCross = 0;
@@ -41,6 +46,12 @@ internal static class LeadPlacer
         LeadCandidate? best = null;
         var bestScore = double.NegativeInfinity;
 
+        // Proboj na SREDINU brida (ne na vrh) kod poligona/utora — tada je lead uvijek TANGENTAN
+        // (dolazni = odlazni smjer) i par tvori „V". Iznimka: glatki start (krug — vrh nepostoji) i
+        // KERF-SPLITANE konture (npr. dumbbell s tankim vratom, allRings>1) gdje bi pomak proboda
+        // mogao odvesti lead u most materijala — te ostaju konzervativne (start pierce).
+        var preferReanchor = allRings.Count == 1 && !StartIsSmooth(ring);
+
         if (technology.LeadInStyle != LeadStyle.None)
         {
             foreach (var (pose, anchorEdge) in Poses(ring, kind, isCcw))
@@ -48,7 +59,7 @@ internal static class LeadPlacer
                 foreach (var candidate in LeadInCandidates(pose, anchorEdge, technology.LeadInStyle, technology.LeadInLength, feed))
                 {
                     tested++;
-                    var eval = LeadEvaluator.Evaluate(candidate, kind, allRings, kerf, technology.LeadInLength);
+                    var eval = LeadEvaluator.Evaluate(candidate, kind, geometry, kerf, technology.LeadInLength);
                     switch (eval.Reason)
                     {
                         case LeadRejection.OutsideWaste: rejWaste++; break;
@@ -56,7 +67,8 @@ internal static class LeadPlacer
                         case LeadRejection.Clearance: rejClear++; break;
                         case LeadRejection.Degenerate: rejDegen++; break;
                         case LeadRejection.Accepted:
-                            var score = eval.Score + (anchorEdge < 0 ? NoReanchorBonus : 0.0);
+                            var isReanchor = anchorEdge >= 0;
+                            var score = eval.Score + (preferReanchor == isReanchor ? NoReanchorBonus : 0.0);
                             if (score > bestScore)
                             {
                                 bestScore = score;
@@ -79,7 +91,15 @@ internal static class LeadPlacer
 
         var chosen = best;
         var anchoredRing = chosen.AnchorEdge < 0 ? ring : ReanchorAtEdgeMidpoint(ring, chosen.AnchorEdge);
-        var leadOut = BestLeadOut(chosen.Pose, kind, allRings, technology, feed);
+        // Lead-out attach = kraj reza (= početak prstena). Za LUK: tangenta = smjer KOJIM rez DOLAZI
+        // (zadnji segment) — na sredini brida isti brid kao lead-in, u KUTU dolazni brid (edge0) → oba
+        // luka idu u otpad i tvore „V"; predznak biramo tako da lead-out bude ŠTO DALJE od lead-ina.
+        // Za LINIJU zadržavamo lead-inovu pozu (ponašanje nepromijenjeno).
+        var leadOutPose = technology.LeadOutStyle == LeadStyle.Arc
+            ? PoseAt(anchoredRing[0], anchoredRing[0] - anchoredRing[^1], kind, isCcw)
+            : chosen.Pose;
+        var leadInMid = chosen.Moves[0].Geometry.PointAt(0.5);
+        var leadOut = BestLeadOut(leadOutPose, leadInMid, kind, geometry, technology, feed);
         var pierce = chosen.Moves[0].Geometry.StartPoint;
 
         var report = new LeadPlacementReport(
@@ -127,6 +147,29 @@ internal static class LeadPlacer
         return new LeadPose(attach, tangent, inwardNormal);
     }
 
+    /// <summary>
+    /// Je li kontura GLATKA u startnoj točki (ring[0]) — susjedni segmenti gotovo kolinearni
+    /// (npr. tesalirani krug)? Tada nema „vrha" pa je start pierce već tangentan. Oštar vrh
+    /// (poligon, spoj ravno↔luk kod utora) → nije glatko, bolje proboj na sredinu ravnog brida.
+    /// </summary>
+    private static bool StartIsSmooth(IReadOnlyList<Point2> ring)
+    {
+        var n = ring.Count;
+        if (n < 3)
+        {
+            return true;
+        }
+
+        var vin = ring[0] - ring[n - 1];
+        var vout = ring[1] - ring[0];
+        if (vin.Length < Tolerance.Geometric || vout.Length < Tolerance.Geometric)
+        {
+            return true;
+        }
+
+        return vin.Normalized().Dot(vout.Normalized()) > 0.99; // < ~8° skretanja = glatko
+    }
+
     // ---- Kandidati oblika/duljine ----
 
     private static IEnumerable<LeadCandidate> LeadInCandidates(
@@ -136,6 +179,8 @@ internal static class LeadPlacer
         {
             if (style == LeadStyle.Arc)
             {
+                // Lead-in: OBA zamaha su kandidati (jedan na uglu izlazi kroz susjedni brid, drugi ne);
+                // evaluator bira valjani. Smjer reza čuva se izborom NAJBOLJEG (Ivan potvrdio lead-in OK).
                 yield return new LeadCandidate(style, length, +1, pose, anchorEdge, [LeadShapes.ArcIn(pose, length, +1, feed)]);
                 yield return new LeadCandidate(style, length, -1, pose, anchorEdge, [LeadShapes.ArcIn(pose, length, -1, feed)]);
             }
@@ -146,29 +191,47 @@ internal static class LeadPlacer
         }
     }
 
+    /// <summary>
+    /// Lead-out mora s lead-inom tvoriti „V" — biramo predznak zamaha luka čiji je luk ŠTO DALJE od
+    /// lead-ina (<paramref name="leadInMid"/>), među VALJANIMA (u otpadu). Na sredini brida to je
+    /// suprotna strana istog brida; u kutu je to dolazni brid u otpad. Prije se predznak birao samo
+    /// po scoreu pa je lead-out znao pasti na ISTU stranu kao lead-in („isti smjer"). Linijski lead
+    /// nema izbor strane (predznak 0).
+    /// </summary>
     private static IReadOnlyList<CutMove> BestLeadOut(
-        LeadPose pose, ContourKind kind, IReadOnlyList<IReadOnlyList<Point2>> allRings, TechnologySettings technology, double feed)
+        LeadPose pose, Point2 leadInMid, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed)
     {
         if (technology.LeadOutStyle == LeadStyle.None)
         {
             return [];
         }
 
+        var signs = technology.LeadOutStyle == LeadStyle.Arc ? new[] { +1, -1 } : new[] { 0 };
+
         IReadOnlyList<CutMove> best = [];
-        var bestScore = double.NegativeInfinity;
+        var bestDist = double.NegativeInfinity;   // primarno: dalje od lead-ina (V, ne preklapanje)
+        var bestScore = double.NegativeInfinity;  // sekundarno: kvaliteta (duljina/razmak)
 
-        foreach (var length in Lengths(technology.LeadOutLength))
+        foreach (var sign in signs)
         {
-            var variants = technology.LeadOutStyle == LeadStyle.Arc
-                ? new[] { LeadShapes.ArcOut(pose, length, +1, feed), LeadShapes.ArcOut(pose, length, -1, feed) }
-                : new[] { LeadShapes.LineOut(pose, length, feed) };
-
-            foreach (var move in variants)
+            foreach (var length in Lengths(technology.LeadOutLength))
             {
-                var candidate = new LeadCandidate(technology.LeadOutStyle, length, 0, pose, -1, [move]);
-                var eval = LeadEvaluator.Evaluate(candidate, kind, allRings, technology.KerfWidth, technology.LeadOutLength);
-                if (eval.Accepted && eval.Score > bestScore)
+                var move = technology.LeadOutStyle == LeadStyle.Arc
+                    ? LeadShapes.ArcOut(pose, length, sign, feed)
+                    : LeadShapes.LineOut(pose, length, feed);
+
+                var candidate = new LeadCandidate(technology.LeadOutStyle, length, sign, pose, -1, [move]);
+                var eval = LeadEvaluator.Evaluate(candidate, kind, geometry, technology.KerfWidth, technology.LeadOutLength);
+                if (!eval.Accepted)
                 {
+                    continue;
+                }
+
+                var dist = move.Geometry.PointAt(0.5).DistanceTo(leadInMid);
+                if (dist > bestDist + Tolerance.Geometric
+                    || (dist > bestDist - Tolerance.Geometric && eval.Score > bestScore))
+                {
+                    bestDist = dist;
                     bestScore = eval.Score;
                     best = [move];
                 }

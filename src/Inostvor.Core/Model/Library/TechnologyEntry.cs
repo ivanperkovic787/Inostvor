@@ -27,6 +27,15 @@ public sealed record TechnologyEntry : IIdentifiable
     /// <summary>Parametri rezanja (kerf, feed, pierce delay, visine, THC…).</summary>
     public TechnologySettings Settings { get; init; } = TechnologySettings.Default;
 
+    /// <summary>ADR-031: status recepta (Tested/Recommended/Experimental) — utječe na default u lookupu.</summary>
+    public ProfileStatus Status { get; init; } = ProfileStatus.Experimental;
+
+    /// <summary>ADR-031: monotona verzija; raste svakim uređivanjem. Snapshot bilježi primijenjenu verziju.</summary>
+    public int Version { get; init; } = 1;
+
+    /// <summary>ADR-031: izvor/napomena recepta (proizvođač, tablica, komentar). Bez logike, samo trag.</summary>
+    public string Source { get; init; } = "";
+
     /// <summary>Preferirani profil stroja za ovu tehnologiju (null = nije zadan). Stabilan Id (ADR-006).</summary>
     public Guid? DefaultMachineProfileId { get; init; }
 

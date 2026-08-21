@@ -34,6 +34,12 @@ public static class ServiceCollectionExtensions
         // selection-driven; Validation/Review dolaze kao dodatni provideri pri MainWindow integraciji.
         services.AddSingleton<IWorkspacePanelProvider, PropertiesPanelProvider>();
         services.AddSingleton<IWorkspacePanelProvider, ValidationPanelProvider>();
+
+        // ADR-032: „Single Part" tab — akcijski proizvodni tok (sibling Propertiesu/Validationu).
+        // Tvornica spaja stabilne workflow servise; panel bira odabranu poziciju. Bez domenske logike u UI.
+        services.AddSingleton<SinglePartViewModelFactory>();
+        services.AddSingleton<IWorkspacePanelProvider, SinglePartPanelProvider>();
+
         services.AddSingleton(sp => new WorkspaceViewModel(sp.GetServices<IWorkspacePanelProvider>()));
 
         return services;

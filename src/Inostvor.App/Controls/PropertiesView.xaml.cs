@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
+using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
@@ -16,15 +17,25 @@ namespace Inostvor.App.Controls;
 /// </summary>
 public sealed partial class PropertiesView : UserControl
 {
+    private readonly JobViewModel _job;
+    private readonly ISelectionService _selection;
+
     public PropertiesView()
     {
         ViewModel = App.Services.GetRequiredService<ProjectExplorerViewModel>();
+        Main = App.Services.GetRequiredService<MainViewModel>();
+        _job = App.Services.GetRequiredService<JobViewModel>();
+        _selection = App.Services.GetRequiredService<ISelectionService>();
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelChanged;
+        _selection.Changed += (_, _) => UpdateContent(); // ADR-036: > 1 Part → Properties nad selekcijom
         UpdateContent();
     }
 
     public ProjectExplorerViewModel ViewModel { get; }
+
+    /// <summary>ADR-027: operaterska pauza (globalna politika posla) — trajni podnožak Properties panela.</summary>
+    public MainViewModel Main { get; }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -40,7 +51,26 @@ public sealed partial class PropertiesView : UserControl
         // inače ContentControl u istom prolazu vidi samo zadnju vrijednost i recikilira isti
         // NumberBox s necommitanom tipkanom vrijednošću (koja bi „procurila" u novi dio).
         Host.Content = null;
-        var value = ViewModel.SelectedProperties;
+        var value = ResolveContent();
         DispatcherQueue.TryEnqueue(() => Host.Content = value);
+    }
+
+    /// <summary>
+    /// ADR-036: > 1 odabrani Part → <see cref="SelectionPropertiesViewModel"/> (agregat + Mixed + batch);
+    /// inače Properties primarnog čvora (jedan Part/Sheet/…), kao dosad.
+    /// </summary>
+    private object? ResolveContent()
+    {
+        var parts = _selection.SelectedItems.OfType<Part>().ToList();
+        if (parts.Count > 1)
+        {
+            var items = _job.Parts.Where(item => parts.Exists(p => p.Id == item.Part.Id)).ToList();
+            if (items.Count > 1)
+            {
+                return new SelectionPropertiesViewModel(_job, items);
+            }
+        }
+
+        return ViewModel.SelectedProperties;
     }
 }

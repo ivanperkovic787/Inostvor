@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -37,6 +38,18 @@ public sealed class ExplorerCommand
     public string Glyph { get; }
 
     public IRelayCommand Command { get; }
+
+    /// <summary>
+    /// Podkomande (padajući izbornik). Prazno = obična komanda-gumb; neprazno = komanda otvara
+    /// izbornik svojih <see cref="Items"/> (rekurzivno — kategorija pa oblici). ADR-017 A5.
+    /// </summary>
+    public IReadOnlyList<ExplorerCommand> Items { get; init; } = [];
+
+    /// <summary>Ima li podkomande (renderira se kao padajući gumb).</summary>
+    public bool HasItems => Items.Count > 0;
+
+    /// <summary>Nema podkomandi (obična komanda-gumb).</summary>
+    public bool IsLeaf => Items.Count == 0;
 }
 
 /// <summary>
@@ -45,7 +58,7 @@ public sealed class ExplorerCommand
 /// selektiran po tipu). Konkretni čvorovi su interni; vanjski svijet (XAML) vidi samo ovo
 /// sučelje — novi tip čvora ne širi javnu površinu.
 /// </summary>
-public interface IExplorerNode
+public interface IExplorerNode : INotifyPropertyChanged
 {
     string Title { get; }
 
@@ -55,6 +68,15 @@ public interface IExplorerNode
     ObservableCollection<IExplorerNode> Children { get; }
 
     bool IsExpanded { get; set; }
+
+    /// <summary>Je li čvor označen (kvačica/miš) — višestruka selekcija stabla (sinkr. sa SelectionService).</summary>
+    bool IsSelected { get; set; }
+
+    /// <summary>Je li ovo AKTIVNI čvor (primarni/Current — crtež prikazan na canvasu). Za isticanje.</summary>
+    bool IsActive { get; set; }
+
+    /// <summary>Ima li čvor kvačicu za višestruki odabir — SAMO dijelovi (ne sekcije/tehnologije/limovi).</summary>
+    bool IsCheckable { get; }
 
     /// <summary>VM koji desni Properties panel prikazuje kad je čvor odabran; null = nema.</summary>
     object? Properties { get; }
@@ -68,6 +90,9 @@ public interface IExplorerNode
 
     /// <summary>Kontekstne akcije (toolbar + desni klik).</summary>
     IReadOnlyList<ExplorerCommand> Commands { get; }
+
+    /// <summary>Vizualni badge statusa (ADR-022) — samo za dijelove; null za sekcije/limove i sl.</summary>
+    PartBadge? Badge { get; }
 }
 
 /// <summary>
@@ -80,6 +105,12 @@ internal abstract partial class ExplorerNode : ObservableObject, IExplorerNode
     [ObservableProperty]
     private bool _isExpanded;
 
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [ObservableProperty]
+    private bool _isActive;
+
     public abstract string Title { get; }
 
     public abstract string Glyph { get; }
@@ -91,4 +122,8 @@ internal abstract partial class ExplorerNode : ObservableObject, IExplorerNode
     public virtual object? Payload => null;
 
     public virtual IReadOnlyList<ExplorerCommand> Commands => [];
+
+    public virtual PartBadge? Badge => null;
+
+    public virtual bool IsCheckable => false;
 }

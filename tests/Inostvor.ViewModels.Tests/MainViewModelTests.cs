@@ -6,7 +6,6 @@ using Inostvor.Core.Model.Import;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
-using Inostvor.Rendering.Scene;
 using Inostvor.Sdk.Post;
 using Shouldly;
 using Xunit;
@@ -18,41 +17,81 @@ public sealed class MainViewModelTests
     private readonly IUndoService _undo = Substitute.For<IUndoService>();
     private readonly IDxfImporter _importer = Substitute.For<IDxfImporter>();
     private readonly IFilePickerService _picker = Substitute.For<IFilePickerService>();
-    private readonly IGeometryPipeline _pipeline = Substitute.For<IGeometryPipeline>();
-    private readonly IToolpathGenerator _toolpath = Substitute.For<IToolpathGenerator>();
     private readonly IPostProcessorCatalog _catalog = Substitute.For<IPostProcessorCatalog>();
     private readonly IFileSaveService _fileSave = Substitute.For<IFileSaveService>();
     private readonly IProjectStore _store = Substitute.For<IProjectStore>();
     private readonly IAutoSaveService _autoSave = Substitute.For<IAutoSaveService>();
     private readonly IFileHashService _fileHash = Substitute.For<IFileHashService>();
-    private readonly IManufacturingReviewer _reviewer = Substitute.For<IManufacturingReviewer>();
-    private readonly ILeadDiagnostics _leadDiagnostics = Substitute.For<ILeadDiagnostics>();
     private readonly SelectionService _selection = new();
     private readonly IPartProcessor _partProcessor = Substitute.For<IPartProcessor>();
+    private readonly IMessageService _messages = Substitute.For<IMessageService>();
+    private readonly IMarkerDxfExporter _markerExporter = Substitute.For<IMarkerDxfExporter>();
 
     private ProjectViewModel _project = null!;
+    private JobViewModel _job = null!;
 
-    private MainViewModel Create()
+    private MainViewModel Create(IBaseToolpathCache? baseCache = null)
     {
-        // Svjež pipeline objekt po pozivu (kao u stvarnosti) — ista instanca ne bi
-        // okinula OnLastPipelineChanged pri sljedećem otvaranju (CommunityToolkit
-        // uspoređuje reference), pa se UI ne bi osvježio.
-        _pipeline.Process(Arg.Any<IReadOnlyList<ImportedEntity>>(), Arg.Any<Core.Model.Geometry.ContourBuildSettings>())
-            .Returns(_ => new GeometryPipelineResult([], [], new ValidationReport([])));
-        _toolpath.Generate(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
-            .Returns(ToolpathProgram.Empty);
-        _reviewer.Review(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
-            .Returns([]);
-        _leadDiagnostics.Analyze(Arg.Any<ToolpathProgram>(), Arg.Any<TechnologySettings>(), Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>())
-            .Returns([]);
-        _fileHash.HashFile(Arg.Any<string>()).Returns("deadbeef");
+        // Realno: različit sadržaj → različit hash. Putanja kao hash (iste putanje = isti sadržaj),
+        // da dedup po Sha256 ne spoji različite datoteke.
+        _fileHash.HashFile(Arg.Any<string>()).Returns(ci => ci.Arg<string>());
         // Undo servis u testu STVARNO izvršava komande (kao pravi UndoRedoService).
         _undo.When(x => x.Execute(Arg.Any<IUndoableCommand>()))
             .Do(ci => ci.Arg<IUndoableCommand>().Execute());
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
-        var job = CreateJob();
+        _job = CreateJob();
         var session = new ProjectSession(new ProjectDocument { Name = "Test" });
-        return new MainViewModel(_undo, _importer, _picker, _pipeline, _toolpath, _reviewer, _leadDiagnostics, _catalog, _fileSave, _project, job, session, _selection, _partProcessor, NullLogger<MainViewModel>.Instance);
+        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache);
+    }
+
+    /// <summary>ADR-035 6b-1: spy koji bilježi redoslijed Seed poziva radi invarijante „Seed prije Reprocess".</summary>
+    private sealed class SeedSpyCache(List<string> log) : IBaseToolpathCache
+    {
+        public bool TryGet(PartProcessingFingerprint key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ToolpathProgram? program)
+        {
+            program = null;
+            return false;
+        }
+
+        public void Store(PartProcessingFingerprint key, ToolpathProgram program) { }
+
+        public BaseToolpathCacheSnapshot Snapshot() => new(CacheKey.PipelineVersion, []);
+
+        public void Seed(BaseToolpathCacheSnapshot snapshot) => log.Add("seed");
+    }
+
+    [Fact]
+    public async Task OpenProject_SeedBaseCache_PrijeReprocesa()
+    {
+        // ADR-035 6b-1 INVARIJANTA (ne optimizacija): Seed(BaseToolpaths) MORA se dogoditi PRIJE Reprocess()
+        // (koji LoadDocument okida), inače reprocess regenerira putanje (grunf×N) umjesto cache-hita.
+        var order = new List<string>();
+        var snapshot = new BaseToolpathCacheSnapshot(CacheKey.PipelineVersion,
+            [new BaseToolpathEntry("fp", new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0)))]);
+        _store.LoadAsync(Arg.Any<string>())
+            .Returns(new LoadedProject(new ProjectDocument { Name = "P" }, 1, null) { BaseToolpaths = snapshot });
+        var vm = Create(new SeedSpyCache(order));
+        _job.Reprocessed += (_, _) => order.Add("reprocess");
+
+        await vm.OpenProjectAsync("C:\\proj.ino");
+
+        order.ShouldContain("seed");
+        order.ShouldContain("reprocess");
+        order.IndexOf("seed").ShouldBeLessThan(order.IndexOf("reprocess")); // seed PRIJE prvog reprocesa
+    }
+
+    [Fact]
+    public async Task SaveProject_ProslijediBaseSnapshot_Storeu()
+    {
+        // ADR-035 6b-1: Save prosljeđuje base-cache snapshot kroz 5-arg IProjectStore.SaveAsync.
+        var vm = Create(new SeedSpyCache([]));
+        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns("C:\\out.ino");
+
+        await vm.SaveProjectCommand.ExecuteAsync(null);
+
+        await _store.Received().SaveAsync(
+            Arg.Any<ProjectDocument>(), Arg.Any<string>(), Arg.Any<ToolpathCache?>(),
+            Arg.Any<PartToolpathCache?>(), Arg.Is<BaseToolpathCacheSnapshot?>(s => s != null));
     }
 
     [Fact]
@@ -77,15 +116,304 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public void PraznaSelekcija_CistiCanvas()
+    public void NePartSelekcija_NeDiraCanvas()
     {
         var vm = Create();
+        var program = new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0));
+        var part = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = part.Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = program }],
+            });
+        _selection.SelectItem(part);
 
+        // Odabir sekcije/prazno → canvas ostaje kakav je bio (ne čisti se).
         _selection.SelectItem(null);
 
-        vm.LastToolpath.ShouldBeNull();
-        vm.Viewport.Scene.ShouldBe(RenderScene.Empty);
+        vm.LastToolpath.ShouldBe(program);
     }
+
+    [Fact]
+    public void Reobrada_OsvjeziPrikazOdabranogDijela()
+    {
+        // ADR-017: promjena dimenzije ne mijenja selekciju, ali reobrada mora osvježiti canvas.
+        var program = new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0));
+        var part = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = part.Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = program }],
+                HasToolpath = true,
+            });
+        var vm = Create();
+        _selection.SelectItem(part);
+        _partProcessor.ClearReceivedCalls();
+
+        _job.Reprocess(); // simulira promjenu dimenzije/tehnologije
+
+        _partProcessor.Received().Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>());
+    }
+
+    [Fact]
+    public void BrisanjePrikazanogDijela_OcistiCanvas()
+    {
+        // ADR-016: kad se prikazani dio obriše iz „Dijelovi", canvas se čisti (nema „duha").
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0)) }],
+                HasToolpath = true,
+            });
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _selection.SelectItem(item.Part);
+        vm.LastToolpath.ShouldNotBeNull(); // dio je prikazan (s putanjom)
+
+        _job.RemovePart(item);
+
+        vm.LastToolpath.ShouldBeNull(); // canvas očišćen
+    }
+
+    [Fact]
+    public void NoviProjekt_ResetiraDijeloveCanvasIBazu()
+    {
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = new ToolpathProgram([], [], TechnologySettings.Default, new ToolpathStatistics(0, 0, 0, 0, 0, 0)) }],
+                HasToolpath = true,
+            });
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _selection.SelectItem(item.Part);
+
+        vm.NewProjectCommand.Execute(null);
+
+        _job.Parts.ShouldBeEmpty();
+        _job.DxfSources.ShouldBeEmpty();
+        vm.LastToolpath.ShouldBeNull();
+        _project.FilePath.ShouldBeNull();
+        _project.Name.ShouldBe("Bez naziva");
+    }
+
+    [Fact]
+    public void OdabirDijela_ValidationPratiOdabraniDio()
+    {
+        // ADR-024: Validation kartica dolazi iz ODABRANOG dijela (Issues = Validation + Review),
+        // ne iz legacy LastPipelinea — invarianta „isti PartId svugdje".
+        var vm = Create();
+        var part = new Part { Name = "B", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = part.Id,
+                Validation = new ValidationReport(
+                    [new ValidationIssue(ValidationSeverity.Warning, "PART_B_ISSUE", "poruka dijela B", 1)]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+
+        _selection.SelectItem(part);
+
+        var issue = vm.Issues.ShouldHaveSingleItem();
+        issue.Issue.Code.ShouldBe("PART_B_ISSUE");
+    }
+
+    [Fact]
+    public void ToggleContourCut_IskljuciKonturuNaOdabranomDijelu()
+    {
+        // ADR-024 Faza 2: „Isključi iz reza" nad ODABRANIM dijelom → Part.ExcludedContourIds.
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport(
+                    [new ValidationIssue(ValidationSeverity.Warning, "LEAD_OMITTED", "poruka", 5)]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _selection.SelectItem(item.Part);
+        vm.SelectedIssue = vm.Issues.First(i => i.Issue.ContourId == 5);
+        vm.CanToggleContourCut.ShouldBeTrue();
+
+        vm.ToggleContourCutCommand.Execute(null);
+
+        item.Part.ExcludedContourIds.Select(c => c.Value).ShouldContain(5);
+        vm.ContourCutLabel.ShouldBe("Vrati u rez");
+        vm.SelectedIssue.ShouldNotBeNull().IsExcludedFromCut.ShouldBeTrue(); // popis odmah označi „NE REZATI"
+    }
+
+    [Fact]
+    public void ExcludeAllOpenContours_IskljuciSveOtvorene_NeDiraDruge()
+    {
+        // UX: jedan gumb isključi SVE otvorene konture; ostali tipovi nalaza (npr. KERF) ostaju u rezu.
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport(
+                [
+                    new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "o1", 3),
+                    new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "o2", 5),
+                    new ValidationIssue(ValidationSeverity.Warning, "KERF_SPLITS_CONTOUR", "k", 9),
+                ]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _selection.SelectItem(item.Part);
+        vm.CanExcludeAllOpenContours.ShouldBeTrue();
+        vm.ExcludeAllOpenContoursLabel.ShouldContain("(2)");
+
+        vm.ExcludeAllOpenContoursCommand.Execute(null);
+
+        var excluded = item.Part.ExcludedContourIds.Select(c => c.Value).ToList();
+        excluded.ShouldContain(3);
+        excluded.ShouldContain(5);
+        excluded.ShouldNotContain(9); // KERF nije otvorena kontura → ostaje u rezu
+        vm.CanExcludeAllOpenContours.ShouldBeFalse(); // nema više neisključenih otvorenih
+    }
+
+    [Fact]
+    public void ReturnAllOpenContours_VratiSveIskljuceneOtvorene_UjedanPotez()
+    {
+        // Inverz bulk-isključivanja: „Vrati sve otvorene u rez" vraća sve isključene otvorene odjednom.
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport(
+                [
+                    new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "o1", 3),
+                    new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "o2", 5),
+                ]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _selection.SelectItem(item.Part);
+        vm.ExcludeAllOpenContoursCommand.Execute(null); // isključi 3 i 5
+        item.Part.ExcludedContourIds.Select(c => c.Value).ShouldBe([3, 5], ignoreOrder: true);
+        vm.CanReturnAllOpenContours.ShouldBeTrue();
+        vm.ReturnAllOpenContoursLabel.ShouldContain("(2)");
+
+        vm.ReturnAllOpenContoursCommand.Execute(null); // vrati sve
+
+        item.Part.ExcludedContourIds.ShouldBeEmpty();
+        vm.CanReturnAllOpenContours.ShouldBeFalse();
+    }
+
+    /// <summary>Postavi post-katalog lanac (plugin → post) i file-save; vrati mock posta za provjere.</summary>
+    private IPostProcessor StubExport()
+    {
+        var post = Substitute.For<IPostProcessor>();
+        post.Generate(Arg.Any<Core.Model.Toolpath.ToolpathProgram>(), Arg.Any<PausePolicy>())
+            .Returns(new PostResult("G-CODE", ".tap", []));
+        var plugin = Substitute.For<IPostProcessorPlugin>();
+        plugin.DefaultDialect.Returns(new GCodeDialect { Name = "test" });
+        plugin.Create(Arg.Any<GCodeDialect>(), Arg.Any<Core.Model.Machines.MachineProfile>()).Returns(post);
+        _catalog.Find(Arg.Any<string>()).Returns(plugin);
+        _fileSave.SaveTextAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(Task.FromResult<string?>("C:\\out.tap"));
+        return post;
+    }
+
+    private static Core.Model.Toolpath.ToolpathProgram ProgramOfSeconds(double totalSeconds) =>
+        new(
+            [new Core.Model.Toolpath.CutSequence(0, new Kernel.Primitives.Point2(0, 0), [])],
+            [new Core.Model.Toolpath.RapidMove(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(0, 0))],
+            TechnologySettings.Default,
+            new Core.Model.Toolpath.ToolpathStatistics(0, 0, totalSeconds, 0, 0, 1));
+
+    [Fact]
+    public async Task ExportGCode_DugRezBezPauze_PonudiPauzu_KapNaSigurnomNizu()
+    {
+        // ~11.7 min: prijedlog = round(clamp(11.7/2, 1, 5)) = 5 (kapiran na sigurnom nizu).
+        var vm = Create();
+        var post = StubExport();
+        vm.LastToolpath = ProgramOfSeconds(700);
+        _messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true)); // operater prihvati
+
+        await vm.ExportGCodeCommand.ExecuteAsync(null);
+
+        await _messages.Received(1).ConfirmAsync(Arg.Is<string>(t => t.Contains("Dug rez")), Arg.Any<string>());
+        vm.PauseEnabled.ShouldBeTrue();
+        vm.PauseIntervalMinutes.ShouldBe(5);
+        post.Received().Generate(Arg.Any<Core.Model.Toolpath.ToolpathProgram>(), Arg.Is<PausePolicy>(p => p.Enabled && p.IntervalMinutes == 5));
+    }
+
+    [Fact]
+    public async Task ExportGCode_SrednjiRez_PredlaziPolaPosla()
+    {
+        // 6 min → prijedlog = round(clamp(3, 1, 5)) = 3 min (pauza na sredini).
+        var vm = Create();
+        StubExport();
+        vm.LastToolpath = ProgramOfSeconds(360);
+        _messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
+
+        await vm.ExportGCodeCommand.ExecuteAsync(null);
+
+        vm.PauseIntervalMinutes.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task ExportGCode_KratakRez_BezUpozorenja()
+    {
+        var vm = Create();
+        var post = StubExport();
+        vm.LastToolpath = ProgramOfSeconds(60); // 1 min < 5 min siguran niz → bez pitanja
+
+        await vm.ExportGCodeCommand.ExecuteAsync(null);
+
+        await _messages.DidNotReceive().ConfirmAsync(Arg.Any<string>(), Arg.Any<string>());
+        post.Received().Generate(Arg.Any<Core.Model.Toolpath.ToolpathProgram>(), Arg.Is<PausePolicy>(p => !p.Enabled));
+    }
+
+    private static ImportResult OkImport() => ImportResult.Ok(
+        entities:
+        [
+            new ImportedEntity(
+                [new Kernel.Primitives.LineSeg(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(10, 0))],
+                "0", "LINE", "A1"),
+        ],
+        warnings: [], sourceUnits: "Millimeters", unitScaleToMm: 1.0, layers: ["0"]);
+
+    private void StubPartProcessor() =>
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+                HasToolpath = false,
+            });
 
     private JobViewModel CreateJob()
     {
@@ -97,30 +425,13 @@ public sealed class MainViewModelTests
         techRepo.GetAll().Returns([]);
         var report = Substitute.For<IManufacturingReportBuilder>();
         report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
-        return new JobViewModel(jobProcessor, catalog, techRepo, report, _fileHash);
-    }
-
-    /// <summary>Stvarne konture (M3 builder+classifier): vanjski kvadrat 100 + rupa 20 na (40,40).</summary>
-    private static IReadOnlyList<Core.Model.Geometry.Contour> RealContours()
-    {
-        static Kernel.Primitives.LineSeg L(double x1, double y1, double x2, double y2)
-            => new(new Kernel.Primitives.Point2(x1, y1), new Kernel.Primitives.Point2(x2, y2));
-        static Kernel.Primitives.ISegment[] Square(double x, double y, double s) =>
-            [L(x, y, x + s, y), L(x + s, y, x + s, y + s), L(x + s, y + s, x, y + s), L(x, y + s, x, y)];
-
-        var entities = new[]
-        {
-            new ImportedEntity(Square(0, 0, 100), "0", "TEST", null),
-            new ImportedEntity(Square(40, 40, 20), "0", "TEST", null),
-        };
-        var built = new Geometry.Contours.ContourBuilder().Build(entities, Core.Model.Geometry.ContourBuildSettings.Default);
-        return new Geometry.Contours.ContourClassifier().Classify(built.Contours);
+        return new JobViewModel(jobProcessor, catalog, techRepo, report, _fileHash, new Inostvor.Core.Services.PartStageResolver());
     }
 
     [Fact]
     public async Task OpenDxf_KorisnikOdustao_ImporterSeNePoziva()
     {
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>(null));
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));
         var vm = Create();
 
         await vm.OpenDxfCommand.ExecuteAsync(null);
@@ -133,7 +444,7 @@ public sealed class MainViewModelTests
     [Fact]
     public async Task OpenDxf_ImportNeuspjesan_LastImportOstajeNull()
     {
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\bad.dxf"));
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\test\\bad.dxf"]));
         _importer.Name.Returns("test");
         _importer.Import("C:\\test\\bad.dxf").Returns(ImportResult.Fail("pokvarena datoteka"));
         var vm = Create();
@@ -141,8 +452,6 @@ public sealed class MainViewModelTests
         await vm.OpenDxfCommand.ExecuteAsync(null);
 
         vm.LastImport.ShouldBeNull();
-        vm.LastPipeline.ShouldBeNull();
-        _pipeline.DidNotReceive().Process(Arg.Any<IReadOnlyList<ImportedEntity>>(), Arg.Any<Core.Model.Geometry.ContourBuildSettings>());
         vm.StatusText.ShouldContain("neuspješan");
 
         // REGRESIJA: neuspješan import NE SMIJE ostaviti fantomski izvor u projektu
@@ -166,38 +475,44 @@ public sealed class MainViewModelTests
             unitScaleToMm: 1.0,
             layers: ["0"]);
 
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\dobar.dxf"));
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\test\\dobar.dxf"]));
         _importer.Import("C:\\test\\dobar.dxf").Returns(ok);
+        // ADR-016: dodani dio je bez tehnologije → PartProcessor daje rezultat BEZ putanje.
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = Guid.NewGuid(),
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+                HasToolpath = false,
+            });
         var vm = Create();
 
         await vm.OpenDxfCommand.ExecuteAsync(null);
 
         vm.LastImport.ShouldBeSameAs(ok);
-        vm.LastPipeline.ShouldNotBeNull();
-        vm.LastToolpath.ShouldNotBeNull();
-        _pipeline.Received(1).Process(ok.Entities, Arg.Any<Core.Model.Geometry.ContourBuildSettings>());
+        // ADR-016/024: nakon dodavanja dio se ODABERE i prikaže kroz Part-tok (IPartProcessor) —
+        // putanje NEMA dok se ne dodijeli tehnologija; legacy _pipeline se VIŠE NE zove pri importu.
+        vm.LastToolpath.ShouldBeNull();
+        _partProcessor.Received().Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>());
         vm.StatusText.ShouldContain("dobar.dxf");
-        vm.StatusText.ShouldContain("kontura");
 
-        // Uspješan import dodaje izvor u projekt, s hashom kroz IFileHashService seam.
-        _project.DxfSources.ShouldHaveSingleItem();
-        _project.DxfSources[0].FileName.ShouldBe("dobar.dxf");
-        _project.DxfSources[0].Sha256.ShouldBe("deadbeef");
-        _project.IsDirty.ShouldBeTrue();
+        // Ujedinjeno (odluka vlasnika): „Otvori DXF" ga ZAPAMTI kao dio u „Dijelovi"
+        // (ne u legacy _project.DxfSources), s hashom kroz IFileHashService seam.
+        _project.DxfSources.ShouldBeEmpty();
+        _job.Parts.ShouldHaveSingleItem();
+        _job.Parts[0].Name.ShouldBe("dobar");
+        _job.DxfSources.ShouldHaveSingleItem();
+        _job.DxfSources[0].FileName.ShouldBe("dobar.dxf");
+        _job.DxfSources[0].Sha256.ShouldBe("C:\\test\\dobar.dxf");
     }
 
     [Fact]
-    public async Task ManufacturingReview_NalaziSeSpajajuUIssues_SPrijedlozima()
+    public async Task OtvoriDxf_Duplikat_JaviPopupObavijest()
     {
-        // ADR-007: review nalaz ulazi u ISTI panel kao validacija, s prijedlozima.
-        var vm = Create();
-        var finding = new Core.Model.Review.ManufacturingFinding(
-            ValidationSeverity.Warning, "KERF_SPLITS_CONTOUR", "Kerf razdvaja konturu #5 na 2 reza.",
-            5, new Kernel.Primitives.Point2(30, 30),
-            [new Core.Model.Review.GeometryRepairSuggestion(Core.Model.Review.RepairKind.BridgeIslands, "Spoji otoke jednim rezom.")]);
-        _reviewer.Review(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
-            .Returns([finding]);
-
+        // Toolbar tok mora dati ISTI pop-up kao Explorer „Dodaj DXF" kad dedup preskoči duplikat.
         var ok = ImportResult.Ok(
             entities:
             [
@@ -205,11 +520,172 @@ public sealed class MainViewModelTests
                     [new Kernel.Primitives.LineSeg(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(10, 0))],
                     "0", "LINE", "A1"),
             ],
-            warnings: [], sourceUnits: "Millimeters", unitScaleToMm: 1.0, layers: ["0"]);
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\dobar.dxf"));
-        _importer.Import("C:\\test\\dobar.dxf").Returns(ok);
+            warnings: [],
+            sourceUnits: "Millimeters",
+            unitScaleToMm: 1.0,
+            layers: ["0"]);
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\A.dxf"]));
+        _importer.Import("C:\\p\\A.dxf").Returns(ok);
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+                HasToolpath = false,
+            });
+        var vm = Create();
+
+        await vm.OpenDxfCommand.ExecuteAsync(null); // prvi uvoz
+        await vm.OpenDxfCommand.ExecuteAsync(null); // isti DXF — duplikat
+
+        _job.Parts.Count.ShouldBe(1);
+        await _messages.Received(1).ShowAsync("Uvoz DXF-a", Arg.Is<string>(m => m.Contains("Preskočeno")));
+    }
+
+    [Fact]
+    public async Task OpenDxf_ViseDatoteka_BulkUnos_SviIspravni_Ulaze()
+    {
+        // Višestruki odabir: svih N ISPRAVNIH DXF-ova uđe (bulk), svaki validiran importom (#74).
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\A.dxf", "C:\\p\\B.dxf", "C:\\p\\C.dxf"]));
+        _importer.Import(Arg.Any<string>()).Returns(OkImport());
+        StubPartProcessor();
+        var vm = Create();
 
         await vm.OpenDxfCommand.ExecuteAsync(null);
+
+        _job.Parts.Count.ShouldBe(3);
+        _job.Parts.Select(p => p.Name).ShouldBe(["A", "B", "C"]);
+        vm.StatusText.ShouldContain("3");
+    }
+
+    // ===== #74: bulk uvoz je otporan na neispravan DXF (isti import-ugovor kao pojedinačni tok) =====
+
+    [Fact]
+    public async Task OpenDxf_Bulk_JedanNeispravan_OstaliUlaze_BezIznimke()
+    {
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\A.dxf", "C:\\p\\B.dxf", "C:\\p\\C.dxf"]));
+        _importer.Name.Returns("test");
+        _importer.Import("C:\\p\\A.dxf").Returns(OkImport());
+        _importer.Import("C:\\p\\B.dxf").Returns(ImportResult.Fail("nepodržan format"));
+        _importer.Import("C:\\p\\C.dxf").Returns(OkImport());
+        StubPartProcessor();
+        var vm = Create();
+
+        await Should.NotThrowAsync(() => vm.OpenDxfCommand.ExecuteAsync(null));
+
+        _job.Parts.Select(p => p.Name).ShouldBe(["A", "C"]); // neispravan B preskočen, redoslijed očuvan
+        await _messages.Received(1).ShowAsync("Uvoz DXF-a", Arg.Is<string>(m => m.Contains("neispravnih")));
+    }
+
+    [Fact]
+    public async Task OpenDxf_Bulk_ViseIspravnihJedanNeispravan_DeterministicanRedoslijed()
+    {
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\A.dxf", "C:\\p\\B.dxf", "C:\\p\\C.dxf", "C:\\p\\D.dxf"]));
+        _importer.Name.Returns("test");
+        _importer.Import("C:\\p\\B.dxf").Returns(ImportResult.Fail("loše"));
+        _importer.Import(Arg.Is<string>(p => p != "C:\\p\\B.dxf")).Returns(OkImport());
+        StubPartProcessor();
+        var vm = Create();
+
+        await Should.NotThrowAsync(() => vm.OpenDxfCommand.ExecuteAsync(null));
+
+        _job.Parts.Select(p => p.Name).ShouldBe(["A", "C", "D"]);
+    }
+
+    [Fact]
+    public async Task OpenDxf_Bulk_SviNeispravni_PosaoPrazan_KorisnikObavijesten()
+    {
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\A.dxf", "C:\\p\\B.dxf"]));
+        _importer.Name.Returns("test");
+        _importer.Import(Arg.Any<string>()).Returns(ImportResult.Fail("nepodržan format"));
+        var vm = Create();
+
+        await Should.NotThrowAsync(() => vm.OpenDxfCommand.ExecuteAsync(null));
+
+        _job.Parts.ShouldBeEmpty();
+        await _messages.Received(1).ShowAsync("Uvoz DXF-a", Arg.Is<string>(m => m.Contains("neispravnih")));
+    }
+
+    [Fact]
+    public async Task OpenDxf_ValidanImport_OtvoreneKonture_NijeImportFailure_DioUlazi()
+    {
+        // Uspješan import je import USPJEH i kad geometrija ima OTVORENE konture — to je validacijski
+        // nalaz, NE import failure. Dio mora ući; nalaz je vidljiv, ali datoteka se NE preskače.
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\open.dxf"]));
+        _importer.Import("C:\\p\\open.dxf").Returns(OkImport());
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport(
+                    [new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "Otvorena kontura #1.", 1)]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+        var vm = Create();
+
+        await vm.OpenDxfCommand.ExecuteAsync(null);
+
+        _job.Parts.ShouldHaveSingleItem(); // ušao unatoč otvorenoj konturi
+        vm.Issues.ShouldContain(i => i.Issue.Code == "OPEN_CONTOUR");
+    }
+
+    [Fact]
+    public async Task OpenDxf_NeispravanDxf_IstiUgovorPojedinacnoIBulk()
+    {
+        // #74 §5: OBA puta koriste ISTI import-validacijski ugovor (ProcessDxfAsync). Neispravan
+        // DXF se u OBA slučaja NE dodaje kao dio — pojedinačno javi neuspjeh, u bulku ga preskoči.
+        _importer.Name.Returns("test");
+        _importer.Import("C:\\p\\bad.dxf").Returns(ImportResult.Fail("nepodržan format"));
+        _importer.Import("C:\\p\\ok.dxf").Returns(OkImport());
+        StubPartProcessor();
+        var vm = Create();
+
+        // Pojedinačno (1 datoteka): neispravan → NE dodaje se, status javlja neuspjeh.
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\bad.dxf"]));
+        await Should.NotThrowAsync(() => vm.OpenDxfCommand.ExecuteAsync(null));
+        _job.Parts.ShouldBeEmpty();
+        vm.StatusText.ShouldContain("neuspješan");
+
+        // Bulk (isti neispravan uz jedan ispravan): neispravan preskočen, ispravan uđe — ISTA semantika.
+        _picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["C:\\p\\bad.dxf", "C:\\p\\ok.dxf"]));
+        await Should.NotThrowAsync(() => vm.OpenDxfCommand.ExecuteAsync(null));
+        _job.Parts.Select(p => p.Name).ShouldBe(["ok"]);
+    }
+
+    [Fact]
+    public void ManufacturingReview_NalaziSeSpajajuUIssues_SPrijedlozima()
+    {
+        // ADR-007/024: review nalaz iz PartResulta ulazi u ISTI panel kao validacija, s prijedlozima.
+        var finding = new Core.Model.Review.ManufacturingFinding(
+            ValidationSeverity.Warning, "KERF_SPLITS_CONTOUR", "Kerf razdvaja konturu #5 na 2 reza.",
+            5, new Kernel.Primitives.Point2(30, 30),
+            [new Core.Model.Review.GeometryRepairSuggestion(Core.Model.Review.RepairKind.BridgeIslands, "Spoji otoke jednim rezom.")]);
+        var part = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [finding],
+                Toolpaths = [],
+            });
+        var vm = Create();
+
+        _selection.SelectItem(part);
 
         var issue = vm.Issues.ShouldHaveSingleItem();
         issue.Issue.Code.ShouldBe("KERF_SPLITS_CONTOUR");
@@ -219,27 +695,24 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task OtvorenaKontura_NalazNosiPrijedlogIskljucivanjaIzReza()
+    public void OtvorenaKontura_NalazNosiPrijedlogIskljucivanjaIzReza()
     {
-        // Pomoćne linije (savijanje, oznake) uvoze se kao otvorene konture i u V1
-        // se REŽU po središnjici — nalaz mora ponuditi izlaz (RC1: prikaz, V2: Apply).
+        // Pomoćne linije (savijanje, oznake) uvoze se kao otvorene konture i u V1 se REŽU po
+        // središnjici — nalaz mora ponuditi izlaz. Validacija dolazi iz PartResulta (ADR-024).
+        var part = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = part.Id,
+                Validation = new ValidationReport(
+                    [new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "Otvorena kontura #3.", 3)]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
         var vm = Create();
-        _pipeline.Process(Arg.Any<IReadOnlyList<ImportedEntity>>(), Arg.Any<Core.Model.Geometry.ContourBuildSettings>())
-            .Returns(new GeometryPipelineResult([], [], new ValidationReport(
-                [new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "Otvorena kontura #3.", 3)])));
 
-        var ok = ImportResult.Ok(
-            entities:
-            [
-                new ImportedEntity(
-                    [new Kernel.Primitives.LineSeg(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(10, 0))],
-                    "0", "LINE", "A1"),
-            ],
-            warnings: [], sourceUnits: "Millimeters", unitScaleToMm: 1.0, layers: ["0"]);
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\dobar.dxf"));
-        _importer.Import("C:\\test\\dobar.dxf").Returns(ok);
-
-        await vm.OpenDxfCommand.ExecuteAsync(null);
+        _selection.SelectItem(part);
 
         var issue = vm.Issues.ShouldHaveSingleItem();
         issue.Issue.Code.ShouldBe("OPEN_CONTOUR");
@@ -249,104 +722,42 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
-    public async Task NoviDxf_BrisiOdabraniNalazStarogDokumenta()
+    public void NoviDio_BrisiOdabraniNalazStarogDijela()
     {
-        // REGRESIJA (UI): nakon otvaranja NOVOG DXF-a, Properties panel je i dalje
-        // prikazivao nalaz STAROG dokumenta. Odabir se mora očistiti, a
-        // HasSelectedIssue (vidljivost panela) mora pasti na false.
+        // REGRESIJA (UI): nakon prikaza NOVOG dijela BEZ nalaza, Properties panel je i dalje
+        // pokazivao nalaz STAROG dijela. Odabir se mora očistiti, HasSelectedIssue → false.
+        var partA = new Part { Name = "A", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        var partB = new Part { Name = "B", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
+        _partProcessor.Process(partA, Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = partA.Id,
+                Validation = new ValidationReport(
+                    [new ValidationIssue(ValidationSeverity.Warning, "KERF_SPLITS_CONTOUR", "poruka", 1)]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
+        _partProcessor.Process(partB, Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(new PartResult
+            {
+                PartId = partB.Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [],
+            });
         var vm = Create();
-        var finding = new Core.Model.Review.ManufacturingFinding(
-            ValidationSeverity.Warning, "KERF_SPLITS_CONTOUR", "poruka", 1, null,
-            [new Core.Model.Review.GeometryRepairSuggestion(Core.Model.Review.RepairKind.BridgeIslands, "opis")]);
-        _reviewer.Review(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
-            .Returns([finding]);
 
-        var ok = ImportResult.Ok(
-            entities:
-            [
-                new ImportedEntity(
-                    [new Kernel.Primitives.LineSeg(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(10, 0))],
-                    "0", "LINE", "A1"),
-            ],
-            warnings: [], sourceUnits: "Millimeters", unitScaleToMm: 1.0, layers: ["0"]);
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\prvi.dxf"));
-        _importer.Import(Arg.Any<string>()).Returns(ok);
-
-        await vm.OpenDxfCommand.ExecuteAsync(null);
+        _selection.SelectItem(partA);
         vm.SelectedIssue = vm.Issues[0];
         vm.HasSelectedIssue.ShouldBeTrue();
 
-        // Drugi dokument BEZ nalaza — panel se mora očistiti.
-        _reviewer.Review(Arg.Any<IReadOnlyList<Core.Model.Geometry.Contour>>(), Arg.Any<TechnologySettings>())
-            .Returns([]);
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\drugi.dxf"));
-        await vm.OpenDxfCommand.ExecuteAsync(null);
+        _selection.SelectItem(partB); // novi dio bez nalaza
 
         vm.SelectedIssue.ShouldBeNull();
         vm.HasSelectedIssue.ShouldBeFalse();
         vm.Issues.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task NeReziKonturu_PutanjaBezNje_UndoVraca_SpremaSeUProjekt()
-    {
-        // REZATI/NE REZATI (RC1): pomoćne linije ostaju u DXF-u, operater odlučuje
-        // sudbinu na stolu. Odluka je undoable (pravilo #5) i putuje s projektom.
-        var vm = Create();
-        var contours = RealContours();
-        var holeId = contours.Single(c => c.Kind == Core.Model.Geometry.ContourKind.Hole).Id;
-        _pipeline.Process(Arg.Any<IReadOnlyList<ImportedEntity>>(), Arg.Any<Core.Model.Geometry.ContourBuildSettings>())
-            .Returns(new GeometryPipelineResult(contours, [], new ValidationReport(
-                [new ValidationIssue(ValidationSeverity.Warning, "OPEN_CONTOUR", "test", holeId)])));
-
-        var ok = ImportResult.Ok(
-            entities:
-            [
-                new ImportedEntity(
-                    [new Kernel.Primitives.LineSeg(new Kernel.Primitives.Point2(0, 0), new Kernel.Primitives.Point2(10, 0))],
-                    "0", "LINE", "A1"),
-            ],
-            warnings: [], sourceUnits: "Millimeters", unitScaleToMm: 1.0, layers: ["0"]);
-        _picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<string?>("C:\\test\\dobar.dxf"));
-        _importer.Import("C:\\test\\dobar.dxf").Returns(ok);
-        await vm.OpenDxfCommand.ExecuteAsync(null);
-
-        // 1) Isključi: putanja se regenerira BEZ isključene konture.
-        vm.SelectedIssue = vm.Issues.Single(i => i.Issue.ContourId == holeId);
-        vm.CanToggleCutExclusion.ShouldBeTrue();
-        vm.ToggleCutExclusionCommand.Execute(null);
-        await vm.CutExclusionRegeneration;
-
-        _toolpath.Received().Generate(
-            Arg.Is<IReadOnlyList<Core.Model.Geometry.Contour>>(list => list.Count == 1 && list.All(c => c.Id != holeId)),
-            Arg.Any<TechnologySettings>());
-        vm.ToggleCutExclusionLabel.ShouldContain("Vrati");
-        vm.Project.IsDirty.ShouldBeTrue();
-
-        // 2) Spremanje: odluka ide u Extensions kanal projekta (ADR-005).
-        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult<string?>("C:\\test\\p.ino"));
-        Core.Model.Project.ProjectDocument? saved = null;
-        _store.SaveAsync(
-                Arg.Do<Core.Model.Project.ProjectDocument>(d => saved = d),
-                Arg.Any<string>(),
-                Arg.Any<Core.Model.Project.ToolpathCache?>())
-            .Returns(Task.CompletedTask);
-        await vm.SaveProjectCommand.ExecuteAsync(null);
-
-        saved.ShouldNotBeNull();
-        saved.Extensions.ContainsKey("inostvor.cutExclusions").ShouldBeTrue();
-        saved.Extensions["inostvor.cutExclusions"].EnumerateArray().Select(e => e.GetInt32()).ShouldBe([holeId]);
-
-        // 3) Undo (kroz komandu koju je undo servis dobio): kontura se vraća u rez.
-        var command = (IUndoableCommand)_undo.ReceivedCalls()
-            .First(c => c.GetMethodInfo().Name == nameof(IUndoService.Execute)).GetArguments()[0]!;
-        command.Undo();
-        await vm.CutExclusionRegeneration;
-
-        _toolpath.Received().Generate(
-            Arg.Is<IReadOnlyList<Core.Model.Geometry.Contour>>(list => list.Count == 2),
-            Arg.Any<TechnologySettings>());
-        vm.ToggleCutExclusionLabel.ShouldContain("Ne reži");
     }
 
     [Fact]

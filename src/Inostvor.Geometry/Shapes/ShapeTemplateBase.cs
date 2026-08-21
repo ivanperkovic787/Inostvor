@@ -16,19 +16,21 @@ internal abstract class ShapeTemplateBase : IShapeTemplate
 
     public abstract string DisplayName { get; }
 
-    public abstract IReadOnlyList<ShapeParameter> Parameters { get; }
+    public abstract ShapeCategory Category { get; }
 
-    public virtual IReadOnlyList<string> Validate(IReadOnlyDictionary<string, double> values) => [];
+    public abstract IReadOnlyList<ShapeParameterDefinition> Parameters { get; }
 
-    public abstract IReadOnlyList<ImportedEntity> Generate(IReadOnlyDictionary<string, double> values);
+    public virtual IReadOnlyList<string> Validate(ShapeParameterSet values) => [];
 
-    /// <summary>Vrijednost parametra uz fallback na default, clamp na raspon i zaokruživanje za cijele brojeve.</summary>
-    protected double Val(IReadOnlyDictionary<string, double> values, string key)
+    public abstract IReadOnlyList<ImportedEntity> Generate(ShapeParameterSet values);
+
+    /// <summary>Vrijednost parametra uz fallback na default, clamp na [Min, Max] i zaokruživanje za Count.</summary>
+    protected double Val(ShapeParameterSet values, string key)
     {
         var p = Parameters.First(q => string.Equals(q.Key, key, StringComparison.Ordinal));
-        var raw = values.TryGetValue(key, out var x) ? x : p.Default;
-        var clamped = Math.Clamp(raw, p.Min, p.Max);
-        return p.IsInteger ? Math.Round(clamped) : clamped;
+        var raw = values.Get(key, p.Default);
+        var clamped = Math.Clamp(raw, p.Min ?? double.NegativeInfinity, p.Max ?? double.PositiveInfinity);
+        return p.Type == ParameterType.Count ? Math.Round(clamped) : clamped;
     }
 
     /// <summary>Puni krug kao jedan entitet (ArcSeg sweep 2π), sloj "0".</summary>
@@ -61,17 +63,38 @@ internal abstract class ShapeTemplateBase : IShapeTemplate
         }
 
         const double q = Math.PI / 2.0;
-        var segments = new List<ISegment>(8)
+
+        // Kad r dosegne pola stranice (npr. slot: r = širina/2), ravni brid te stranice iščezne
+        // (duljina 0). Preskačemo takve degenerirane bridove — susjedni lukovi se tada spajaju
+        // izravno (krajevi im se točno poklapaju), pa kontura ostaje zatvorena („stadion").
+        var horizontalFlat = w - (2.0 * r); // duljina vodoravnih (donji/gornji) bridova
+        var verticalFlat = h - (2.0 * r);   // duljina okomitih (lijevi/desni) bridova
+
+        var segments = new List<ISegment>(8);
+        if (Positive(horizontalFlat))
         {
-            new LineSeg(new Point2(x + r, y), new Point2(x + w - r, y)),                       // donji brid
-            new ArcSeg(new Point2(x + w - r, y + r), r, -q, q),                                 // DR kut
-            new LineSeg(new Point2(x + w, y + r), new Point2(x + w, y + h - r)),                // desni brid
-            new ArcSeg(new Point2(x + w - r, y + h - r), r, 0.0, q),                            // GR kut
-            new LineSeg(new Point2(x + w - r, y + h), new Point2(x + r, y + h)),                // gornji brid
-            new ArcSeg(new Point2(x + r, y + h - r), r, q, q),                                  // GL kut
-            new LineSeg(new Point2(x, y + h - r), new Point2(x, y + r)),                        // lijevi brid
-            new ArcSeg(new Point2(x + r, y + r), r, Math.PI, q),                                // DL kut
-        };
+            segments.Add(new LineSeg(new Point2(x + r, y), new Point2(x + w - r, y)));         // donji brid
+        }
+
+        segments.Add(new ArcSeg(new Point2(x + w - r, y + r), r, -q, q));                       // DR kut
+        if (Positive(verticalFlat))
+        {
+            segments.Add(new LineSeg(new Point2(x + w, y + r), new Point2(x + w, y + h - r)));  // desni brid
+        }
+
+        segments.Add(new ArcSeg(new Point2(x + w - r, y + h - r), r, 0.0, q));                  // GR kut
+        if (Positive(horizontalFlat))
+        {
+            segments.Add(new LineSeg(new Point2(x + w - r, y + h), new Point2(x + r, y + h)));  // gornji brid
+        }
+
+        segments.Add(new ArcSeg(new Point2(x + r, y + h - r), r, q, q));                        // GL kut
+        if (Positive(verticalFlat))
+        {
+            segments.Add(new LineSeg(new Point2(x, y + h - r), new Point2(x, y + r)));          // lijevi brid
+        }
+
+        segments.Add(new ArcSeg(new Point2(x + r, y + r), r, Math.PI, q));                      // DL kut
 
         return new ImportedEntity(segments, "0", "SHAPE/RRECT", null);
     }

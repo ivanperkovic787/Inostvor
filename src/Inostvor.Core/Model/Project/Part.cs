@@ -1,4 +1,8 @@
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Library;
+using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Core.Model.Project;
 
@@ -54,15 +58,46 @@ public sealed record Part
     /// <summary>Debljina lima dijela. [mm]</summary>
     public double ThicknessMm { get; init; }
 
+    /// <summary>
+    /// ADR-033: stroj ovog dijela — UGRAĐENA kopija <see cref="MachineProfile"/> (snapshot, kao tehnologija).
+    /// JEDINI proizvodni autoritet stroja na razini dijela; JOB smije imati Partove s različitim strojevima
+    /// (Manufacturing Group = Machine+Material+Thickness). <c>null</c> = neklasificiran (prazna biblioteka strojeva).
+    /// NIKAD se ne čita <see cref="ProjectDocument.Machine"/> u proizvodnji — samo migracijski izvor/seed.
+    /// </summary>
+    public MachineProfile? Machine { get; init; }
+
     /// <summary>Id tehnologije iz biblioteke iz koje su parametri kopirani (Empty = ručno).</summary>
     public Guid TechnologyId { get; init; }
 
-    /// <summary>Ugrađena kopija parametara rezanja (kerf, feed, visine, leadovi…) za ovaj dio.</summary>
-    public TechnologySettings Technology { get; init; } = TechnologySettings.Default;
+    /// <summary>
+    /// Ugrađena kopija parametara rezanja (kerf, feed, visine, leadovi…) za ovaj dio, ILI
+    /// <c>null</c> dok tehnologija nije dodijeljena (ADR-016). Tehnologija je PROIZVODNA odluka,
+    /// ne svojstvo geometrije: bez nje se računa samo geometrija/validacija (nema putanje reza).
+    /// </summary>
+    public TechnologySettings? Technology { get; init; }
+
+    /// <summary>
+    /// ADR-031: proveniencija primijenjene tehnologije (iz kojeg profila/verzije/statusa je snapshot nastao),
+    /// ILI <c>null</c> ako je ručno/nedodijeljeno. Sam snapshot parametara je <see cref="Technology"/>; ovo je
+    /// trag podrijetla za čitljivost i SOFT „biblioteka je novija" signal. Biblioteka živa, posao zamrznut.
+    /// </summary>
+    public TechnologyProvenance? TechnologyProvenance { get; init; }
 
     /// <summary>Potreban broj komada.</summary>
     public int Quantity { get; init; } = 1;
 
     /// <summary>Boja za prikaz/ispunu na limu (hex "#RRGGBB" ili prazno = automatska).</summary>
     public string Color { get; init; } = "";
+
+    /// <summary>
+    /// Referentna nul-točka (ADR-021): točka u IZVORNOJ geometriji koja se mapira na (0,0). Geometrija
+    /// se pri obradi pomiče za −<see cref="OriginOffset"/>. Default (0,0) = izvorni koordinatni sustav.
+    /// </summary>
+    public Point2 OriginOffset { get; init; }
+
+    /// <summary>
+    /// Konture ISKLJUČENE iz reza (ADR-024 „NE REZATI"): geometrija/kontura/validacija/review OSTAJU,
+    /// samo se NE generira putanja za njih (processor odlučuje rezati/ne-rezati). Default prazno.
+    /// </summary>
+    public IReadOnlyList<ContourId> ExcludedContourIds { get; init; } = [];
 }

@@ -26,16 +26,19 @@ public sealed class ValidationRulesTests
     [Fact]
     public void OpenContour_PrijavljujeRazmakILokaciju()
     {
+        // ADR-026: gap 1.5 mm > CloseGapTolerance (1.0) → ostaje otvoren, pa pravilo prijavljuje razmak
+        // i lokaciju. (Sitni gapovi ≤ 1.0 mm sada healing zatvara prije pravila, pa je stara „hint"
+        // grana za razmak ≤ 10×tol praktički mrtva — namjerno, po ADR-026.)
         var ctx = Context(Entity("0",
-            L(0, 0, 100, 0), L(100, 0.5, 100, 50), L(100, 50, 0, 50), L(0, 50, 0, 0)));
+            L(0, 0, 100, 0), L(100, 1.5, 100, 50), L(100, 50, 0, 50), L(0, 50, 0, 0)));
 
         var issues = new OpenContourRule().Evaluate(ctx).ToList();
 
         var issue = issues.ShouldHaveSingleItem();
         issue.Severity.ShouldBe(ValidationSeverity.Warning);
         issue.Code.ShouldBe("OPEN_CONTOUR");
-        issue.Message.ShouldContain("0.5 mm");
-        issue.Message.ShouldContain("tolerancije spajanja"); // razmak ≤ 10× tol → uputa korisniku
+        issue.Message.ShouldContain("1.5 mm");
+        issue.Message.ShouldNotContain("tolerancije spajanja"); // 1.5 > 10×tol → bez hinta
         issue.ContourId.ShouldBe(0);
         issue.Location.ShouldNotBeNull();
     }
@@ -154,24 +157,6 @@ public sealed class ValidationRulesTests
     }
 
     [Fact]
-    public void ZeroLength_SegmentIspodPraga_Warning()
-    {
-        var ctx = Context(Entity("0", L(0, 0, 0.005, 0), L(0.005, 0, 10, 0)));
-
-        var issue = new ZeroLengthSegmentRule().Evaluate(ctx).Single();
-
-        issue.Code.ShouldBe("ZERO_LENGTH_SEGMENT");
-        issue.Message.ShouldContain("0.005");
-    }
-
-    [Fact]
-    public void ZeroLength_NormalnaGeometrija_BezNalaza()
-    {
-        var ctx = Context(Entity("0", SquareLines(0, 0, 10)));
-        new ZeroLengthSegmentRule().Evaluate(ctx).ShouldBeEmpty();
-    }
-
-    [Fact]
     public void Validator_AgregiraSvaPravila()
     {
         var validator = new ToolpathValidator(
@@ -180,7 +165,6 @@ public sealed class ValidationRulesTests
             new JoinedGapsRule(),
             new SelfIntersectionRule(),
             new DuplicateGeometryRule(),
-            new ZeroLengthSegmentRule(),
         ]);
 
         // Ulaz koji okida više pravila: otvorena kontura + spojeni razmak + rupa.

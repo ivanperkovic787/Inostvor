@@ -66,6 +66,49 @@ public sealed class ProjectSession : IDisposable
     /// <summary>Poništava „prljavost" — poziva se nakon spremanja ili učitavanja.</summary>
     public void MarkClean() => IsDirty = false;
 
+    // ADR-035 6b-2 — Layer 2: sesija drži per-part Single Part toolpath cache (SheetProgram + SinglePartFingerprint,
+    // preko PartToolpathEntry). SinglePartViewModel ga NE posjeduje — samo traži valjan entry (restore) i predaje
+    // novi (nakon „Kreiraj putanju"). Puni se iz LoadedProject.PartToolpaths na Open, snapshota na Save.
+    private readonly Dictionary<Guid, PartToolpathEntry> _partToolpaths = [];
+
+    /// <summary>Puni Layer-2 cache iz učitanog snapshota (ProjectStore ga je već PipelineVersion-gate-ao).</summary>
+    public void SeedPartToolpaths(PartToolpathCache? cache)
+    {
+        _partToolpaths.Clear();
+        if (cache is null)
+        {
+            return;
+        }
+
+        foreach (var entry in cache.Entries)
+        {
+            _partToolpaths[entry.PartId] = entry;
+        }
+    }
+
+    /// <summary>Vraća valjan Layer-2 entry za dio SAMO ako se fingerprint podudara; inače <c>null</c> (ponovni izračun).</summary>
+    public PartToolpathEntry? FindValidToolpath(Guid partId, string validityFingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(validityFingerprint);
+        return _partToolpaths.TryGetValue(partId, out var entry)
+            && string.Equals(entry.ValidityFingerprint, validityFingerprint, StringComparison.Ordinal)
+            ? entry
+            : null;
+    }
+
+    /// <summary>Predaje/zamjenjuje Layer-2 entry za dio (nakon „Kreiraj putanju"). Označava sesiju „prljavom".</summary>
+    public void StoreToolpath(PartToolpathEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _partToolpaths[entry.PartId] = entry;
+        IsDirty = true;
+    }
+
+    /// <summary>Snapshot Layer-2 cachea za spremanje (<c>null</c> ako prazan). Stamp aktualni PipelineVersion.</summary>
+    public PartToolpathCache? SnapshotPartToolpaths()
+        => _partToolpaths.Count == 0 ? null : new PartToolpathCache(CacheKey.PipelineVersion, [.. _partToolpaths.Values]);
+
     public void Dispose()
     {
         if (_disposed)

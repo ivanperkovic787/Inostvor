@@ -15,16 +15,18 @@ internal sealed class TestCutTemplate : ShapeTemplateBase
 
     public override string DisplayName => "Test cut (kalibracija)";
 
-    public override IReadOnlyList<ShapeParameter> Parameters { get; } =
+    public override ShapeCategory Category => ShapeCategory.Utilities;
+
+    public override IReadOnlyList<ShapeParameterDefinition> Parameters { get; } =
     [
-        new("circle", "Promjer kruga", "mm", 20.0, 2.0, 500.0),
-        new("square", "Stranica kvadrata", "mm", 20.0, 2.0, 500.0),
-        new("slotLen", "Duljina proreza", "mm", 40.0, 2.0, 1000.0),
-        new("slotWid", "Širina proreza", "mm", 4.0, 0.5, 200.0),
-        new("gap", "Razmak", "mm", 15.0, 2.0, 500.0),
+        new() { Key = "circle", DisplayName = "Promjer kruga", Unit = "mm", Default = 20.0, Min = 2.0, Max = 500.0 },
+        new() { Key = "square", DisplayName = "Stranica kvadrata", Unit = "mm", Default = 20.0, Min = 2.0, Max = 500.0 },
+        new() { Key = "slotLen", DisplayName = "Duljina proreza", Unit = "mm", Default = 40.0, Min = 2.0, Max = 1000.0 },
+        new() { Key = "slotWid", DisplayName = "Širina proreza", Unit = "mm", Default = 4.0, Min = 0.5, Max = 200.0 },
+        new() { Key = "gap", DisplayName = "Razmak", Unit = "mm", Default = 15.0, Min = 2.0, Max = 500.0 },
     ];
 
-    public override IReadOnlyList<ImportedEntity> Generate(IReadOnlyDictionary<string, double> values)
+    public override IReadOnlyList<ImportedEntity> Generate(ShapeParameterSet values)
     {
         var d = Val(values, "circle");
         var sq = Val(values, "square");

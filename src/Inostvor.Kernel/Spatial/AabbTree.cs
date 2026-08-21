@@ -80,6 +80,80 @@ public sealed class AabbTree<T> : ISpatialIndex<T>
         }
     }
 
+    /// <summary>
+    /// Skupno gradi BALANSIRANO stablo iz svih stavki odjednom (top-down median split po osi s
+    /// najvećim rasponom centroida). O(n log² n) i otporno na patološki ulazni redoslijed — dugi
+    /// lanac prostorno-sekvencijalnih segmenata (npr. tesselirani DXF obris) rušio bi inkrementalni
+    /// <see cref="Insert"/> na O(n²). Determinizam: izjednačeni centroidi razrješavaju se ulaznim
+    /// indeksom, pa isti ulaz uvijek daje identično stablo. Zamjenjuje postojeći sadržaj.
+    /// </summary>
+    public void Build(IReadOnlyList<(Aabb Box, T Item)> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        Clear();
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var entries = new Entry[items.Count];
+        for (var i = 0; i < items.Count; i++)
+        {
+            entries[i] = new Entry(items[i].Box, items[i].Item, items[i].Box.Center, i);
+        }
+
+        _root = BuildRange(entries, 0, entries.Length, parent: null);
+        Count = items.Count;
+    }
+
+    private static Node BuildRange(Entry[] entries, int lo, int hi, Node? parent)
+    {
+        if (hi - lo == 1)
+        {
+            var leaf = entries[lo];
+            return new Node { Box = leaf.Box, Item = leaf.Item, Parent = parent };
+        }
+
+        // Raspon centroida → os s većim rasponom (bolji split).
+        var minX = double.PositiveInfinity;
+        var minY = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        var maxY = double.NegativeInfinity;
+        for (var i = lo; i < hi; i++)
+        {
+            var c = entries[i].Centroid;
+            minX = Math.Min(minX, c.X);
+            maxX = Math.Max(maxX, c.X);
+            minY = Math.Min(minY, c.Y);
+            maxY = Math.Max(maxY, c.Y);
+        }
+
+        var splitOnX = maxX - minX >= maxY - minY;
+        Array.Sort(entries, lo, hi - lo, splitOnX ? XComparer : YComparer);
+
+        var node = new Node { Parent = parent };
+        var mid = lo + ((hi - lo) / 2);
+        node.Left = BuildRange(entries, lo, mid, node);
+        node.Right = BuildRange(entries, mid, hi, node);
+        node.Box = Aabb.Union(node.Left.Box, node.Right.Box);
+        return node;
+    }
+
+    private readonly record struct Entry(Aabb Box, T? Item, Point2 Centroid, int Index);
+
+    private static readonly IComparer<Entry> XComparer = Comparer<Entry>.Create((a, b) =>
+    {
+        var c = a.Centroid.X.CompareTo(b.Centroid.X);
+        return c != 0 ? c : a.Index.CompareTo(b.Index);
+    });
+
+    private static readonly IComparer<Entry> YComparer = Comparer<Entry>.Create((a, b) =>
+    {
+        var c = a.Centroid.Y.CompareTo(b.Centroid.Y);
+        return c != 0 ? c : a.Index.CompareTo(b.Index);
+    });
+
     public void Query(Aabb area, ICollection<T> results)
     {
         ArgumentNullException.ThrowIfNull(results);

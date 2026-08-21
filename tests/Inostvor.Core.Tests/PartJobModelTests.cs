@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel.Primitives;
 using Shouldly;
 using Xunit;
 
@@ -43,6 +44,8 @@ public sealed class PartJobModelTests
                     Quantity = 2,
                     Technology = TechnologySettings.Default with { KerfWidth = 1.6 },
                     Color = "#3366CC",
+                    OriginOffset = new Point2(12.5, -7.0),
+                    ExcludedContourIds = [new Core.Model.Geometry.ContourId(3), new Core.Model.Geometry.ContourId(7)],
                 },
             ],
             Sheets = [new SheetStock { Material = "S235", ThicknessMm = 8.0, Width = 2000.0, Height = 1000.0, Quantity = 3 }],
@@ -58,7 +61,9 @@ public sealed class PartJobModelTests
         part.Source.ShapeParameters["width"].ShouldBe(130.0);
         part.ThicknessMm.ShouldBe(8.0);
         part.Quantity.ShouldBe(2);
-        part.Technology.KerfWidth.ShouldBe(1.6);
+        part.Technology.ShouldNotBeNull().KerfWidth.ShouldBe(1.6);
+        part.OriginOffset.ShouldBe(new Point2(12.5, -7.0)); // ADR-021: nul-točka prežive round-trip
+        part.ExcludedContourIds.Select(c => c.Value).ShouldBe([3, 7]); // ADR-024: „NE REZATI" prežive round-trip
         back.Sheets.ShouldHaveSingleItem().Width.ShouldBe(2000.0);
     }
 

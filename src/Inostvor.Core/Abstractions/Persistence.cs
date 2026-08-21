@@ -10,8 +10,17 @@ public interface IProjectStore
     /// <summary>Trenutna verzija formata koju pisač proizvodi.</summary>
     int CurrentFormatVersion { get; }
 
-    /// <summary>Sprema projekt; <paramref name="cache"/> je OPCIONALAN (null = bez cachea).</summary>
-    Task SaveAsync(ProjectDocument document, string path, ToolpathCache? cache = null);
+    /// <summary>
+    /// Sprema projekt uz OPCIONALNE izvedene cacheve (nijedan nije izvor istine): legacy projekt-razina
+    /// <paramref name="cache"/>, ADR-035 Layer 2 per-part <paramref name="partToolpaths"/> i Layer 1 base
+    /// <paramref name="baseToolpaths"/>. Svi <c>null</c> = spremi samo projekt (unatrag kompatibilno).
+    /// </summary>
+    Task SaveAsync(
+        ProjectDocument document,
+        string path,
+        ToolpathCache? cache = null,
+        PartToolpathCache? partToolpaths = null,
+        BaseToolpathCacheSnapshot? baseToolpaths = null);
 
     /// <summary>
     /// Učitava projekt; stariji formati se migriraju kroz lanac migracija.
@@ -30,6 +39,9 @@ public interface IMachineProfileRepository
 
     /// <summary>Brisanje po stabilnom Id-u (ADR-006).</summary>
     void Delete(Guid id);
+
+    /// <summary>Javlja se nakon Save/Delete (ADR-025) — stablo osvježi „Profili strojeva".</summary>
+    event EventHandler? Changed;
 }
 
 /// <summary>Biblioteka tehnologija (SQLite, aplikacijska razina).</summary>
@@ -40,6 +52,9 @@ public interface ITechnologyRepository
     void Save(TechnologyEntry entry);
 
     void Delete(Guid id);
+
+    /// <summary>Javlja se nakon Save/Delete (ADR-025) — stablo osvježi „Tehnologije".</summary>
+    event EventHandler? Changed;
 }
 
 /// <summary>Key-value postavke aplikacije (SQLite).</summary>

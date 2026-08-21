@@ -1,7 +1,9 @@
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
 using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
 using Shouldly;
 using Xunit;
 
@@ -22,6 +24,7 @@ public sealed class PartFingerprintServiceTests
         Source = PartSource.FromShape("inostvor.shape.ring",
             new Dictionary<string, double> { ["outer"] = 100, ["inner"] = 50 }),
         ThicknessMm = thickness,
+        Technology = TechnologySettings.Default,
     };
 
     [Fact]
@@ -46,7 +49,44 @@ public sealed class PartFingerprintServiceTests
     public void Tehnologija_MijenjaOtisak()
     {
         var a = ShapePart();
-        var b = a with { Technology = a.Technology with { KerfWidth = a.Technology.KerfWidth + 1.0 } };
+        var b = a with { Technology = a.Technology! with { KerfWidth = a.Technology!.KerfWidth + 1.0 } };
+
+        _service.Compute(a, NoSources).ShouldNotBe(_service.Compute(b, NoSources));
+    }
+
+    [Fact]
+    public void BezTehnologije_MijenjaOtisakUOdnosuNaSTehnologijom()
+    {
+        // ADR-016: geometrija-only otisak (null) ≠ otisak s tehnologijom, ali geometrija ista.
+        var raw = ShapePart() with { Technology = null };
+
+        _service.Compute(raw, NoSources).ShouldNotBe(_service.Compute(ShapePart(), NoSources));
+    }
+
+    [Fact]
+    public void DvaBezTehnologije_IstaGeometrija_IstiOtisak()
+    {
+        var a = ShapePart() with { Technology = null };
+        var b = ShapePart() with { Technology = null };
+
+        _service.Compute(a, NoSources).ShouldBe(_service.Compute(b, NoSources));
+    }
+
+    [Fact]
+    public void OriginOffset_MijenjaOtisak()
+    {
+        var a = ShapePart();
+        var b = a with { OriginOffset = new Point2(10.0, 20.0) };
+
+        _service.Compute(a, NoSources).ShouldNotBe(_service.Compute(b, NoSources));
+    }
+
+    [Fact]
+    public void ExcludedContourIds_MijenjaOtisak()
+    {
+        // ADR-024: „NE REZATI" mijenja putanju → mora mijenjati otisak (reprocess).
+        var a = ShapePart();
+        var b = a with { ExcludedContourIds = [new Core.Model.Geometry.ContourId(2)] };
 
         _service.Compute(a, NoSources).ShouldNotBe(_service.Compute(b, NoSources));
     }
@@ -107,6 +147,7 @@ public sealed class CachingPartProcessorTests
         Name = "P",
         Source = PartSource.FromShape("inostvor.shape.ring", new Dictionary<string, double> { ["outer"] = 100 }),
         ThicknessMm = 3.0,
+        Technology = TechnologySettings.Default,
     };
 
     private static CachingPartProcessor Build(out SpyPartProcessor spy)
@@ -146,7 +187,7 @@ public sealed class CachingPartProcessorTests
         var part = Shape();
 
         caching.Process(part, NoSources);
-        caching.Process(part with { Technology = part.Technology with { KerfWidth = 2.5 } }, NoSources);
+        caching.Process(part with { Technology = part.Technology! with { KerfWidth = 2.5 } }, NoSources);
 
         spy.Calls.ShouldBe(2);
     }

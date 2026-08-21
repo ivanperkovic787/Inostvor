@@ -1,0 +1,134 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Inostvor.Core.Model.Project;
+
+namespace Inostvor.ViewModels.Workspace;
+
+/// <summary>
+/// Tab „Single Part" (ADR-032) — AKCIJSKI proizvodni tok, sibling Propertiesu i Validationu, NE
+/// Properties template. Properties opisuje ŠTO pozicija jest (svojstva, uređivanje); Single Part
+/// odgovara „mogu li je SADA pretvoriti u G-kod i što još treba" (prijedlog → primjena → putanja →
+/// Ready → export). Selection-driven: za odabranu poziciju gradi <see cref="SinglePartViewModel"/>
+/// preko tvornice; Part ostaje izvor istine, panel je samo UI nad postojećom orkestracijom.
+/// </summary>
+public sealed partial class SinglePartPanelViewModel : ObservableObject
+{
+    private readonly ISelectionService _selection;
+    private readonly JobViewModel _job;
+    private readonly ProjectSession _session;
+    private readonly SinglePartViewModelFactory _factory;
+    private readonly IOperatorPauseState _pauseState;
+
+    internal SinglePartPanelViewModel(
+        ISelectionService selection,
+        JobViewModel job,
+        ProjectSession session,
+        SinglePartViewModelFactory factory,
+        IOperatorPauseState pauseState)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(pauseState);
+
+        _selection = selection;
+        _job = job;
+        _session = session;
+        _factory = factory;
+        _pauseState = pauseState;
+
+        // Ponovna gradnja na: promjenu odabira i reobradu posla (izmjene svojstava/exclusiona/tehnologije).
+        // NE na DocumentChanged: Save (serijalizacija) mijenja dokument bez reprocesa, a rebuild bi izgubio
+        // efemerni „putanja napravljena" → Ready bi pao na Save. Stroj čita Part (ADR-034), pa Document ne treba.
+        _selection.Changed += OnContextChanged;
+        _job.Reprocessed += OnContextChanged;
+
+        Rebuild();
+    }
+
+    /// <summary>Single Part tok za trenutno odabranu poziciju (null = ništa nije odabrano).</summary>
+    [ObservableProperty]
+    private SinglePartViewModel? _current;
+
+    /// <summary>Ima li odabranu poziciju (panel prikazuje tok umjesto praznog stanja).</summary>
+    public bool HasPart => Current is not null;
+
+    /// <summary>Nema odabrane pozicije — prazno stanje (placeholder), bez inverznog konvertera u XAML-u.</summary>
+    public bool NoPart => Current is null;
+
+    /// <summary>
+    /// ADR-027: DIJELJENA Job-razina pauza (M0) — isti izvor kao Properties podnožak (<see cref="MainViewModel"/>).
+    /// Toggle ovdje i u Properties mijenjaju istu vrijednost; izvoz je čita lijeno kroz postojeći PausePolicy.
+    /// </summary>
+    public IOperatorPauseState PauseState => _pauseState;
+
+    partial void OnCurrentChanged(SinglePartViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasPart));
+        OnPropertyChanged(nameof(NoPart));
+    }
+
+    private void OnContextChanged(object? sender, EventArgs e) => Rebuild();
+
+    private void Rebuild()
+    {
+        // Živi Part iz posla po Id-u (odabir nosi snapshot; izvor istine je PartItemViewModel.Part).
+        var selected = _selection.Current as Part;
+        var item = selected is null ? null : _job.Parts.FirstOrDefault(p => p.Part.Id == selected.Id);
+        if (item is null)
+        {
+            Current = null;
+            return;
+        }
+
+        var document = _session.Document;
+        Current = _factory.Create(
+            // ADR-033 korak 5: stroj dolazi iz Parta (item.Part.Machine), NE iz document.Machine.
+            item.Part, _job.DxfSources, () => _job.Technologies, document.Name,
+            // ADR-027: pauza kroz postojeći PausePolicy mehanizam, iz DIJELJENOG izvora (isti kao Properties).
+            // Izvoz je čita LIJENO u trenutku klika — toggle bilo gdje i dalje vrijedi.
+            pausePolicy: () => new PausePolicy { Enabled = _pauseState.PauseEnabled, IntervalMinutes = _pauseState.PauseIntervalMinutes },
+            // ADR-032: primjena tehnologije u Single Partu persistira na stvarni Part kroz Job (Reprocess → rebuild),
+            // pa preživi Save/reload. Bez ovoga Save čita Part bez tehnologije i Ready pada.
+            persistApply: entry => _job.ApplyTechnology(item, entry),
+            // ADR-035 6b-2: Layer-2 restore/emit kroz SESSION (VM ne posjeduje cache) — Ready/putanja prežive Save/Load.
+            findValidToolpath: (partId, fp) => _session.FindValidToolpath(partId, fp),
+            storeToolpath: entry => _session.StoreToolpath(entry));
+    }
+}
+
+/// <summary>Provider „Single Part" taba (Order 30 — iza Propertiesa i Validationa).</summary>
+internal sealed class SinglePartPanelProvider : IWorkspacePanelProvider
+{
+    private readonly ISelectionService _selection;
+    private readonly JobViewModel _job;
+    private readonly ProjectSession _session;
+    private readonly SinglePartViewModelFactory _factory;
+    private readonly IOperatorPauseState _pauseState;
+
+    public SinglePartPanelProvider(
+        ISelectionService selection,
+        JobViewModel job,
+        ProjectSession session,
+        SinglePartViewModelFactory factory,
+        IOperatorPauseState pauseState)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(pauseState);
+
+        _selection = selection;
+        _job = job;
+        _session = session;
+        _factory = factory;
+        _pauseState = pauseState;
+    }
+
+    public int Order => 30;
+
+    public string Title => "Single Part";
+
+    public object CreatePanel() => new SinglePartPanelViewModel(_selection, _job, _session, _factory, _pauseState);
+}

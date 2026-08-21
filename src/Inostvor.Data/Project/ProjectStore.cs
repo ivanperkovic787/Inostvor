@@ -29,7 +29,17 @@ internal sealed class ProjectStore : IProjectStore
 
     public int CurrentFormatVersion => 1;
 
-    public async Task SaveAsync(ProjectDocument document, string path, ToolpathCache? cache = null)
+    /// <summary>
+    /// ADR-035 Inc 1: sprema uz OPCIONALNE izvedene cacheve — Layer 2 per-part (<c>cache/part-toolpaths.json</c>)
+    /// i Layer 1 base (<c>cache/base-toolpaths.json</c>), oba odvojena od legacy projekt-razina cachea. Sve su
+    /// izvedeni podaci (nisu izvor istine); brisanje ne mijenja projektne odluke.
+    /// </summary>
+    public async Task SaveAsync(
+        ProjectDocument document,
+        string path,
+        ToolpathCache? cache = null,
+        PartToolpathCache? partToolpaths = null,
+        BaseToolpathCacheSnapshot? baseToolpaths = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -75,6 +85,22 @@ internal sealed class ProjectStore : IProjectStore
                 var cacheEntry = zip.CreateEntry("cache/toolpath.json");
                 await using var cacheWriter = new StreamWriter(cacheEntry.Open());
                 await cacheWriter.WriteAsync(JsonSerializer.Serialize(cache, ProjectJson.Options));
+            }
+
+            // ADR-035 Inc 1: per-part toolpath cache (Layer 2) — odvojena datoteka, isti opt-in princip.
+            if (partToolpaths is not null)
+            {
+                var partEntry = zip.CreateEntry("cache/part-toolpaths.json");
+                await using var partWriter = new StreamWriter(partEntry.Open());
+                await partWriter.WriteAsync(JsonSerializer.Serialize(partToolpaths, ProjectJson.Options));
+            }
+
+            // ADR-035 Inc 1: base-toolpath cache (Layer 1) — odvojena datoteka; ključ PartProcessingFingerprint.
+            if (baseToolpaths is not null)
+            {
+                var baseEntry = zip.CreateEntry("cache/base-toolpaths.json");
+                await using var baseWriter = new StreamWriter(baseEntry.Open());
+                await baseWriter.WriteAsync(JsonSerializer.Serialize(baseToolpaths, ProjectJson.Options));
             }
         }
 
@@ -150,7 +176,60 @@ internal sealed class ProjectStore : IProjectStore
 
         var finalDocument = document with { DxfSources = extracted };
 
-        return new LoadedProject(finalDocument, version, ReadValidCache(zip, finalDocument));
+        return new LoadedProject(finalDocument, version, ReadValidCache(zip, finalDocument))
+        {
+            PartToolpaths = ReadValidPartToolpaths(zip),
+            BaseToolpaths = ReadValidBaseToolpaths(zip),
+        };
+    }
+
+    /// <summary>
+    /// ADR-035 Inc 1 (Layer 1): čita base-toolpath cache. Odbacuje CIJELI snapshot ako <c>PipelineVersion</c>
+    /// ne odgovara aktualnom (ADR-006; PartProcessingFingerprint ne nosi verziju cjevovoda), neispravan JSON = null.
+    /// </summary>
+    private static BaseToolpathCacheSnapshot? ReadValidBaseToolpaths(ZipArchive zip)
+    {
+        var entry = zip.GetEntry("cache/base-toolpaths.json");
+        if (entry is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var reader = new StreamReader(entry.Open());
+            var snapshot = JsonSerializer.Deserialize<BaseToolpathCacheSnapshot>(reader.ReadToEnd(), ProjectJson.Options);
+            return snapshot is null || snapshot.PipelineVersion != CacheKey.PipelineVersion ? null : snapshot;
+        }
+        catch (JsonException)
+        {
+            return null; // oštećen cache = nema cachea
+        }
+    }
+
+    /// <summary>
+    /// ADR-035 Inc 1: čita per-part cache. Odbacuje CIJELI cache ako <c>PipelineVersion</c> ne odgovara
+    /// aktualnom (ADR-006 „nikad možda-valjan"), neispravan JSON = null. Per-part fingerprint valjanost
+    /// NE provjerava ovdje — to je odluka iznad persistence sloja (<see cref="PartToolpathCache.FindValid"/>).
+    /// </summary>
+    private static PartToolpathCache? ReadValidPartToolpaths(ZipArchive zip)
+    {
+        var entry = zip.GetEntry("cache/part-toolpaths.json");
+        if (entry is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var reader = new StreamReader(entry.Open());
+            var cache = JsonSerializer.Deserialize<PartToolpathCache>(reader.ReadToEnd(), ProjectJson.Options);
+            return cache is null || cache.PipelineVersion != CacheKey.PipelineVersion ? null : cache;
+        }
+        catch (JsonException)
+        {
+            return null; // oštećen cache = nema cachea
+        }
     }
 
     /// <summary>

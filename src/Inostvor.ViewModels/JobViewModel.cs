@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Library;
+using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels;
@@ -23,36 +24,47 @@ public sealed partial class JobViewModel : ObservableObject
     private readonly IJobProcessor _jobProcessor;
     private readonly IShapeTemplateCatalog _shapeCatalog;
     private readonly ITechnologyRepository _technologies;
+    private readonly IMachineProfileRepository? _machines;
     private readonly IManufacturingReportBuilder _reportBuilder;
     private readonly IFileHashService _fileHash;
+    private readonly IPartStageResolver _stageResolver;
 
     private readonly List<ProjectDxfSource> _dxfSources = [];
     private bool _reprocessing;
+    private bool _suspendReprocess; // ADR-033 korak 4: batch klasifikacija — jedan Reprocess na kraju
 
     public JobViewModel(
         IJobProcessor jobProcessor,
         IShapeTemplateCatalog shapeCatalog,
         ITechnologyRepository technologies,
         IManufacturingReportBuilder reportBuilder,
-        IFileHashService fileHash)
+        IFileHashService fileHash,
+        IPartStageResolver stageResolver,
+        IMachineProfileRepository? machines = null)
     {
         ArgumentNullException.ThrowIfNull(jobProcessor);
         ArgumentNullException.ThrowIfNull(shapeCatalog);
         ArgumentNullException.ThrowIfNull(technologies);
         ArgumentNullException.ThrowIfNull(reportBuilder);
         ArgumentNullException.ThrowIfNull(fileHash);
+        ArgumentNullException.ThrowIfNull(stageResolver);
         _jobProcessor = jobProcessor;
         _shapeCatalog = shapeCatalog;
         _technologies = technologies;
         _reportBuilder = reportBuilder;
         _fileHash = fileHash;
+        _stageResolver = stageResolver;
+        _machines = machines;
     }
 
-    /// <summary>Dijelovi posla — čvor "Dijelovi" u Project Exploreru.</summary>
+    /// <summary>Pozicije posla — čvor "Pozicije" u Project Exploreru.</summary>
     public ObservableCollection<PartItemViewModel> Parts { get; } = [];
 
     /// <summary>Raspoloživi limovi — čvor "Limovi". Add-sheet UI dolazi s nesting inkrementom.</summary>
     public ObservableCollection<SheetStock> Sheets { get; } = [];
+
+    /// <summary>Živi DXF izvori posla (za razrješavanje geometrije odabranog dijela na canvasu).</summary>
+    public IReadOnlyList<ProjectDxfSource> DxfSources => _dxfSources;
 
     [ObservableProperty]
     private string _projectName = "Bez naziva";
@@ -73,16 +85,158 @@ public sealed partial class JobViewModel : ObservableObject
     /// <summary>Dodaje dio iz DXF datoteke: registrira izvor (s hashom) i stvara dio koji ga referencira.</summary>
     public PartItemViewModel AddDxfPart(string filePath)
     {
+        var item = AddDxfPartCore(filePath);
+        Reprocess();
+        return item;
+    }
+
+    /// <summary>
+    /// BULK dodavanje više DXF-ova odjednom (višestruki odabir): svi se dodaju pa se posao
+    /// reobradi JEDNOM na kraju (brzo — bez N reprocesa). Vraća dodane/postojeće dijelove
+    /// (dedup po sadržaju/Sha256 vrijedi i ovdje).
+    /// </summary>
+    public IReadOnlyList<PartItemViewModel> AddDxfParts(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        var items = new List<PartItemViewModel>(filePaths.Count);
+        foreach (var path in filePaths)
+        {
+            items.Add(AddDxfPartCore(path));
+        }
+
+        Reprocess();
+        return items;
+    }
+
+    /// <summary>
+    /// ADR-033 korak 4: primijeni klasifikaciju uvoza (Stroj / Materijal / Debljina / Količina) na SVE navedene
+    /// dijelove — JEDAN Reprocess na kraju. To je batch default; per-part korekcija ostaje u Properties.
+    /// </summary>
+    public void ClassifyImportedParts(IReadOnlyList<PartItemViewModel> items, ImportClassification classification)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(classification);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        _suspendReprocess = true;
+        try
+        {
+            foreach (var item in items)
+            {
+                item.Machine = classification.Machine;
+                item.Material = classification.Material;
+                item.ThicknessMm = classification.ThicknessMm;
+                item.Quantity = classification.Quantity;
+            }
+        }
+        finally
+        {
+            _suspendReprocess = false;
+        }
+
+        Reprocess();
+    }
+
+    /// <summary>
+    /// ADR-036 (Inkrement 1) — TRANSAKCIJSKA batch izmjena klasifikacije nad selekcijom: primijeni na SVE
+    /// <paramref name="targets"/> pa JEDAN <see cref="Reprocess"/> (jedan refresh/dirty). Vrijednost se postavlja
+    /// SVIM targetima bez obzira na prethodnu. Tehnologija se NIKAD ne dira (ADR-034); kompatibilnost (G2) se
+    /// preračuna po dijelu kroz reprocess. Undo-friendly (jedna promjena = jedna transakcija).
+    /// </summary>
+    private void BatchApply(IReadOnlyList<PartItemViewModel> targets, Action<PartItemViewModel> apply)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(apply);
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        _suspendReprocess = true;
+        try
+        {
+            foreach (var target in targets)
+            {
+                apply(target);
+            }
+        }
+        finally
+        {
+            _suspendReprocess = false;
+        }
+
+        Reprocess(); // JEDNA transakcija za cijeli batch (ADR-036 D)
+    }
+
+    /// <summary>ADR-036: batch Material nad selekcijom (klasifikacija; ADR-034 kompatibilnost se preračuna po dijelu).</summary>
+    public void BatchSetMaterial(IReadOnlyList<PartItemViewModel> targets, string material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        BatchApply(targets, t => t.Material = material);
+    }
+
+    /// <summary>ADR-036: batch Thickness nad selekcijom (klasifikacija; ADR-034 kompatibilnost se preračuna po dijelu).</summary>
+    public void BatchSetThickness(IReadOnlyList<PartItemViewModel> targets, double thicknessMm)
+        => BatchApply(targets, t => t.ThicknessMm = thicknessMm);
+
+    /// <summary>ADR-036: batch Machine nad selekcijom (klasifikacija; ADR-034 — samo G-code postaje dirty, ne toolpath).</summary>
+    public void BatchSetMachine(IReadOnlyList<PartItemViewModel> targets, MachineProfile? machine)
+        => BatchApply(targets, t => t.Machine = machine);
+
+    /// <summary>ADR-036: batch Quantity nad selekcijom. Quantity NIJE u Technology lookup ključu (ADR-034) — ne dira tehnologiju.</summary>
+    public void BatchSetQuantity(IReadOnlyList<PartItemViewModel> targets, int quantity)
+        => BatchApply(targets, t => t.Quantity = quantity);
+
+    private PartItemViewModel AddDxfPartCore(string filePath)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        var source = ProjectDxfSource.Create(
-            Path.GetFileName(filePath), filePath, _fileHash.HashFile(filePath));
+
+        var sha = _fileHash.HashFile(filePath);
+
+        // Dedup po SADRŽAJU (Sha256), ne po putanji: isti DXF se ne dodaje dvaput — bilo koja
+        // kopija/lokacija, i NAKON reotvaranja projekta (izvor je tad raspakiran na drugu
+        // putanju, ali hash je isti). Kopije/količine idu preko svojstva Quantity.
+        var existing = FindExistingDxfSource(filePath, sha);
+        if (existing is not null)
+        {
+            var existingPart = Parts.FirstOrDefault(p => p.Part.Source.DxfSourceId == existing.Id);
+            if (existingPart is not null)
+            {
+                return existingPart;
+            }
+        }
+
+        var source = ProjectDxfSource.Create(Path.GetFileName(filePath), filePath, sha);
         _dxfSources.Add(source);
 
-        return AddPart(new Part
+        return AddPartCore(new Part
         {
             Name = Path.GetFileNameWithoutExtension(filePath),
             Source = PartSource.FromDxf(source.Id),
         });
+    }
+
+    /// <summary>
+    /// Traži postojeći izvor primarno po Sha256 sadržaju (prava identiteta DXF-a; preživi
+    /// reotvaranje projekta gdje se putanja mijenja). Fallback na putanju ako hash nije dostupan.
+    /// </summary>
+    private ProjectDxfSource? FindExistingDxfSource(string filePath, string sha)
+    {
+        if (!string.IsNullOrEmpty(sha))
+        {
+            var byHash = _dxfSources.FirstOrDefault(
+                s => string.Equals(s.Sha256, sha, StringComparison.OrdinalIgnoreCase));
+            if (byHash is not null)
+            {
+                return byHash;
+            }
+        }
+
+        return _dxfSources.FirstOrDefault(
+            s => string.Equals(s.SourcePath, filePath, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Dodaje dio iz kataloga oblika s DEFAULT parametrima templatea.</summary>
@@ -114,6 +268,37 @@ public sealed partial class JobViewModel : ObservableObject
 
         PruneDxfSources();
         if (ReferenceEquals(SelectedPart, item))
+        {
+            SelectedPart = Parts.Count > 0 ? Parts[0] : null;
+        }
+
+        Reprocess();
+    }
+
+    /// <summary>
+    /// Briše VIŠE dijelova odjednom (višestruka selekcija) — nepovezani DXF izvori se čiste, a
+    /// posao se reobradi JEDNOM na kraju (brzo). Nepostojeći/duplirani unosi se ignoriraju.
+    /// </summary>
+    public void RemoveParts(IReadOnlyList<PartItemViewModel> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var removedAny = false;
+        foreach (var item in items)
+        {
+            if (item is not null && Parts.Remove(item))
+            {
+                removedAny = true;
+            }
+        }
+
+        if (!removedAny)
+        {
+            return;
+        }
+
+        PruneDxfSources();
+        if (SelectedPart is null || !Parts.Contains(SelectedPart))
         {
             SelectedPart = Parts.Count > 0 ? Parts[0] : null;
         }
@@ -159,6 +344,7 @@ public sealed partial class JobViewModel : ObservableObject
     public void LoadDocument(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        document = Inostvor.Core.Services.PartMachineMigration.Apply(document); // ADR-033: stari projekt → Part.Machine iz Document.Machine
         ProjectName = document.Name;
 
         _dxfSources.Clear();
@@ -184,11 +370,14 @@ public sealed partial class JobViewModel : ObservableObject
     /// Pokreće backend obradu posla i UPISUJE rezultate po dijelu (živi status) + gradi izvještaj.
     /// Jedino mjesto gdje UI dodiruje CAM — sve ostalo čita gotove rezultate.
     /// </summary>
+    /// <summary>Javlja se nakon svake reobrade (npr. da canvas osvježi prikaz odabranog dijela).</summary>
+    public event EventHandler? Reprocessed;
+
     public void Reprocess()
     {
-        if (_reprocessing)
+        if (_reprocessing || _suspendReprocess)
         {
-            return; // ApplyTechnology mijenja više svojstava — spriječi rekurzivnu reobradu
+            return; // rekurzivna reobrada (ApplyTechnology) ili batch klasifikacija (ClassifyImportedParts)
         }
 
         _reprocessing = true;
@@ -214,20 +403,37 @@ public sealed partial class JobViewModel : ObservableObject
         {
             _reprocessing = false;
         }
+
+        Reprocessed?.Invoke(this, EventArgs.Empty);
     }
 
     private PartItemViewModel AddPart(Part part)
     {
+        var item = AddPartCore(part);
+        Reprocess();
+        return item;
+    }
+
+    private PartItemViewModel AddPartCore(Part part)
+    {
         var item = NewItem(part);
         Parts.Add(item);
         SelectedPart = item;
-        Reprocess();
         return item;
     }
 
     private PartItemViewModel NewItem(Part part)
     {
-        var item = new PartItemViewModel(part, _ => Reprocess())
+        // Za oblik: dohvati template iz kataloga (uredive dimenzije + validacija u Properties, ADR-017).
+        var shapeTemplate = part.Source.Kind == PartSourceKind.Shape
+            ? _shapeCatalog.Find(part.Source.ShapeTemplateId)
+            : null;
+
+        var item = new PartItemViewModel(
+            part, _stageResolver, _ => Reprocess(), shapeTemplate,
+            technologiesProvider: () => _technologies.GetAll(), // živi popis (ADR-025)
+            applyTechnology: ApplyTechnology,                    // primjena na taj dio → reobrada
+            machinesProvider: () => _machines?.GetAll() ?? [])   // ADR-033: biblioteka strojeva za birač
         {
             TechnologyName = ResolveTechnologyName(part.TechnologyId),
         };

@@ -158,6 +158,64 @@ public sealed class LeadPlacementTests
         generator.LeadReports.Single(r => r.ContourId == holeId).Accepted.ShouldBeTrue($"rotacija {angleDeg}°");
     }
 
+    /// <summary>
+    /// BUG (uočeno na vanjskim konturama): lead-out je padao na ISTU stranu attacha kao lead-in
+    /// („isti smjer"). ISPRAVNO: lead-out ZRCALI lead-in — leži na SUPROTNOJ strani attacha (uz
+    /// tangentu reza: lead-in iza, lead-out ispred), vizualno „V"/dvostruki lučić. Test: produkt
+    /// položaja (uz tangentu) < 0. Prije popravka bio je > 0 (ista strana).
+    /// </summary>
+    [Fact]
+    public void LeadOut_IzlaziSuprotnoOdLeadIna_USmjeruReza()
+    {
+        var tech = TechnologySettings.Default with
+        {
+            KerfWidth = 1.5,
+            LeadInStyle = LeadStyle.Arc,
+            LeadInLength = 4.0,
+            LeadOutStyle = LeadStyle.Arc,
+            LeadOutLength = 4.0,
+            OvercutLength = 0.0,
+        };
+        var contours = Contours(("0", SquareLines(0, 0, 100)));
+        var sequence = Generator().Generate(contours, tech).Sequences.Single();
+
+        var leadIn = sequence.Moves.Where(m => m.Kind == MoveKind.LeadIn).ToList();
+        var leadOut = sequence.Moves.Where(m => m.Kind == MoveKind.LeadOut).ToList();
+        leadIn.ShouldNotBeEmpty("vanjska kontura mora dobiti lead-in");
+        leadOut.ShouldNotBeEmpty("vanjska kontura mora dobiti lead-out");
+
+        // Lead-in i lead-out tvore „V" — lukovi su RAZMAKNUTI, ne preklapaju se. Prije popravka je
+        // lead-out padao na istu stranu kao lead-in pa su se lukovi gotovo poklapali (razmak ≈ 0).
+        var gap = leadIn[0].Geometry.PointAt(0.5).DistanceTo(leadOut[0].Geometry.PointAt(0.5));
+        gap.ShouldBeGreaterThan(tech.LeadOutLength * 0.4, "lead-in i lead-out moraju tvoriti V-oblik (razmaknuti lukovi)");
+    }
+
+    /// <summary>Isto pravilo za RUPU (Ivanov stvarni slučaj) — uklj. KUTNI proboj (lead-out ide dolaznim bridom u otpad).</summary>
+    [Fact]
+    public void LeadOut_NaRupi_IzlaziSuprotnoOdLeadIna()
+    {
+        var tech = TechnologySettings.Default with
+        {
+            KerfWidth = 1.5,
+            LeadInStyle = LeadStyle.Arc,
+            LeadInLength = 4.0,
+            LeadOutStyle = LeadStyle.Arc,
+            LeadOutLength = 4.0,
+            OvercutLength = 0.0,
+        };
+        var contours = Contours(("0", SquareLines(0, 0, 200)), ("0", SquareLines(70, 70, 60)));
+        var holeId = contours.Single(c => c.Kind == ContourKind.Hole).Id;
+        var sequence = Generator().Generate(contours, tech).Sequences.Single(s => s.SourceContourId == holeId);
+
+        var leadIn = sequence.Moves.Where(m => m.Kind == MoveKind.LeadIn).ToList();
+        var leadOut = sequence.Moves.Where(m => m.Kind == MoveKind.LeadOut).ToList();
+        leadIn.ShouldNotBeEmpty("rupa mora dobiti lead-in");
+        leadOut.ShouldNotBeEmpty("rupa mora dobiti lead-out");
+
+        var gap = leadIn[0].Geometry.PointAt(0.5).DistanceTo(leadOut[0].Geometry.PointAt(0.5));
+        gap.ShouldBeGreaterThan(tech.LeadOutLength * 0.4, "lead-in i lead-out (rupa) moraju tvoriti V-oblik (razmaknuti lukovi)");
+    }
+
     [Fact]
     public void Izvjestaj_ToDebugString_SadrziKljucnePodatke()
     {

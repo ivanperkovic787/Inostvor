@@ -46,7 +46,24 @@ public sealed class PartFingerprintService : IPartFingerprintService
         }
 
         builder.Append("thickness=").Append(part.ThicknessMm.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
-        builder.Append(CacheKey.CanonicalTechnology(part.Technology));
+        builder.Append("origin=")
+            .Append(part.OriginOffset.X.ToString("R", CultureInfo.InvariantCulture)).Append(',')
+            .Append(part.OriginOffset.Y.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+
+        // ADR-024: „NE REZATI" mijenja putanju → mora u otisak (sortirano, deterministički).
+        builder.Append("excluded=");
+        foreach (var id in part.ExcludedContourIds.Select(c => c.Value).OrderBy(v => v))
+        {
+            builder.Append(id).Append(',');
+        }
+
+        builder.Append('\n');
+
+        // ADR-016: bez tehnologije = geometrija-only otisak. Dodjela tehnologije mijenja otisak
+        // → reprocess proizvede putanju; to je jedini mehanizam invalidacije CAM rezultata.
+        builder.Append(part.Technology is null
+            ? "tech=none\n"
+            : CacheKey.CanonicalTechnology(part.Technology));
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))
             .ToLowerInvariant();

@@ -68,6 +68,20 @@ public sealed class ContourClassifierTests
     }
 
     [Fact]
+    public void HealedVanjska_UnutarnjaKonturaPostajeRupa()
+    {
+        // ADR-026: vanjski kvadrat s rupicom 0.647 mm se HEALa u zatvoreni Outer; unutarnji kvadrat
+        // (potpuno unutra) tada je RUPA, a ne otok. (Grunf: vanjski obris zatvoren → detalji su rupe.)
+        var contours = BuildAndClassify(
+            Entity("0", L(0, 0, 100, 0), L(100, 0, 100, 100), L(100, 100, 0, 100), L(0, 100, 0, 0.647)),
+            Entity("0", SquareLines(40, 40, 20)));
+
+        contours.Count.ShouldBe(2);
+        contours[0].Kind.ShouldBe(ContourKind.Outer);
+        contours[1].Kind.ShouldBe(ContourKind.Hole);
+    }
+
+    [Fact]
     public void SignedArea_PuniKrug_EgzaktnoPiR2()
     {
         var ccw = new Polyline2([FullCircle(0, 0, 5)]);

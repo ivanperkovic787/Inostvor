@@ -24,8 +24,24 @@ public sealed class SceneRenderer : IDisposable
     private static readonly SKColor HighlightColor = new(0xFF, 0xD7, 0x00);   // žuta — selekcija
     private static readonly SKColor ErrorMarkerColor = new(0xF4, 0x47, 0x47);
 
+    private static readonly SKColor FillColor = new(0x4E, 0xC9, 0xB0, 0x24);  // teal, poluprozirno — „proizvod"
+
+    private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = FillColor };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
+
+    // ADR-024: NE REZATI kontura — iscrtkano sivo (jasan signal „neće se rezati"), i deblje kad je odabrana.
+    private readonly SKPaint _excludedStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, Color = new(0x9A, 0x9A, 0x9A),
+        PathEffect = SKPathEffect.CreateDash([5f, 4f], 0f),
+    };
+
+    private readonly SKPaint _excludedHighlightStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = new(0xC8, 0xC8, 0xC8),
+        PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
+    };
     private readonly SKPaint _markerStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = ErrorMarkerColor };
 
     private static readonly SKColor RapidColor = new(0x6A, 0x6A, 0x6A);
@@ -44,9 +60,47 @@ public sealed class SceneRenderer : IDisposable
     private readonly SKPaint _torchFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _torchRing = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.0f };
 
+    // ADR-023 Faza B: preview markeri (pierce/start + smjer reza + lead ulaz) — projekcija ToolpathProgram-a.
+    private static readonly SKColor PierceColor = new(0xFF, 0xA5, 0x00);   // narančasta — probijanje
+    private static readonly SKColor ArrowColor = new(0xF0, 0xF0, 0xF0);    // svijetla — smjer reza
+    private readonly SKPaint _pierceStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = PierceColor };
+    private readonly SKPaint _pierceFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = PierceColor };
+    private readonly SKPaint _arrowPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ArrowColor };
+    private readonly SKPaint _leadArrowPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = LeadColor };
+
+    // ADR-020: viewport referenca — footprint (AABB) + origin (0,0) križ + dimenzije.
+    private static readonly SKColor FootprintColor = new(0x70, 0x70, 0x70);
+    private static readonly SKColor OriginXColor = new(0xE0, 0x66, 0x66);   // X+ crvenkasto (CAD konvencija)
+    private static readonly SKColor OriginYColor = new(0x66, 0xE0, 0x66);   // Y+ zelenkasto
+    private static readonly SKColor DimTextColor = new(0xB0, 0xB0, 0xB0);
+
+    private readonly SKPaint _footprintStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, Color = FootprintColor,
+        PathEffect = SKPathEffect.CreateDash([4f, 3f], 0f),
+    };
+
+    private readonly SKPaint _originXStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = OriginXColor };
+    private readonly SKPaint _originYStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = OriginYColor };
+    private readonly SKPaint _originDot = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = OriginXColor };
+    private readonly SKPaint _dimTextPaint = new() { IsAntialias = true, Color = DimTextColor };
+    private readonly SKFont _dimFont = new() { Size = 13f };
+
     private DisplayTessellation _display = new();
     private RenderScene? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
+
+    // ADR-023: vidljivost slojeva (Display Options). Default = svi implementirani slojevi.
+    private ViewportLayers _layers =
+        ViewportLayers.Fill | ViewportLayers.Geometry | ViewportLayers.Toolpath | ViewportLayers.Leads
+        | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection;
+
+    /// <summary>Vidljivi slojevi viewporta (ADR-023) — Display Options prebacuje ove bitove.</summary>
+    public ViewportLayers Layers
+    {
+        get => _layers;
+        set => _layers = value;
+    }
 
     /// <summary>Statistika zadnjeg framea (dijagnostika/benchmark).</summary>
     public int LastVisibleCount { get; private set; }
@@ -75,49 +129,62 @@ public sealed class SceneRenderer : IDisposable
 
         canvas.Clear(BackgroundColor);
 
+        // ADR-023: redoslijed crtanja je FIKSAN ovdje; vidljivost gejta `_layers` (Flags zastavica).
+        var showSelection = _layers.HasFlag(ViewportLayers.Selection) && highlightedContourId >= 0;
+
+        // ADR-016: „proizvod" — zatvorene konture ispunjene poluprozirno (rupe izrezane, even-odd),
+        // ISPOD obrisa i putanje.
+        if (_layers.HasFlag(ViewportLayers.Fill))
+        {
+            DrawFill(canvas, camera, scene);
+        }
+
         // Culling: samo segmenti u vidljivom svijetu (+mala margina za debljinu linije).
         _visibleBuffer.Clear();
         scene.QueryVisible(camera.VisibleWorldBounds().Inflate(2.0 / camera.Scale), _visibleBuffer);
         LastVisibleCount = _visibleBuffer.Count;
 
         var drawn = 0;
-        foreach (var item in _visibleBuffer)
-        {
-            if (DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
-            {
-                continue; // LOD: ispod praga piksela
-            }
-
-            var highlighted = item.Contour.Id == highlightedContourId;
-            var paint = highlighted ? _highlightStroke : _stroke;
-            if (!highlighted)
-            {
-                // NE REZATI konture: prigušeno sivo — vidljive su (operater zna da postoje),
-                // ali jasno razlučive od svega što će plamen stvarno rezati.
-                _stroke.Color = scene.IsExcluded(item.Contour.Id)
-                    ? UnclassifiedColor
-                    : ColorFor(item.Contour.Kind);
-            }
-
-            DrawSegment(canvas, camera, item, paint);
-            drawn++;
-        }
-
-        // Drugi prolaz: istaknuta kontura preko svega (čitljivost pri gustoj sceni).
-        if (highlightedContourId >= 0)
+        if (_layers.HasFlag(ViewportLayers.Geometry))
         {
             foreach (var item in _visibleBuffer)
             {
-                if (item.Contour.Id == highlightedContourId && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                if (DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
                 {
-                    DrawSegment(canvas, camera, item, _highlightStroke);
+                    continue; // LOD: ispod praga piksela
                 }
+
+                var highlighted = showSelection && item.Contour.Id == highlightedContourId;
+                var excluded = scene.IsExcluded(item.Contour.Id);
+                SKPaint paint;
+                if (excluded)
+                {
+                    paint = highlighted ? _excludedHighlightStroke : _excludedStroke; // NE REZATI — iscrtkano
+                }
+                else if (highlighted)
+                {
+                    paint = _highlightStroke;
+                }
+                else
+                {
+                    _stroke.Color = ColorFor(item.Contour.Kind);
+                    paint = _stroke;
+                }
+
+                DrawSegment(canvas, camera, item, paint);
+                drawn++;
             }
         }
 
-        if (toolpath is not null)
+        if (_layers.HasFlag(ViewportLayers.Toolpath) && toolpath is not null)
         {
-            DrawToolpath(canvas, camera, toolpath);
+            DrawToolpath(canvas, camera, toolpath, _layers.HasFlag(ViewportLayers.Leads));
+        }
+
+        // ADR-023 Faza B: preview markeri (pierce/start + smjer) — samo kad putanja postoji.
+        if (_layers.HasFlag(ViewportLayers.Markers) && toolpath is not null)
+        {
+            DrawMarkers(canvas, camera, toolpath);
         }
 
         if (simulation is not null)
@@ -133,11 +200,137 @@ public sealed class SceneRenderer : IDisposable
             canvas.DrawLine((float)p.X, (float)p.Y - 14f, (float)p.X, (float)p.Y + 14f, _markerStroke);
         }
 
+        // Selection overlay (UI-owned): istaknuta kontura preko svega (čitljivost pri gustoj sceni).
+        if (showSelection)
+        {
+            var overlay = scene.IsExcluded(highlightedContourId) ? _excludedHighlightStroke : _highlightStroke;
+            foreach (var item in _visibleBuffer)
+            {
+                if (item.Contour.Id == highlightedContourId && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                {
+                    DrawSegment(canvas, camera, item, overlay);
+                }
+            }
+        }
+
         LastDrawnCount = drawn;
     }
 
-    /// <summary>Overlay putanje iz NEUTRALNOG IR-a: rapids crtkano, leadovi zeleno, rez crveno.</summary>
-    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath)
+    /// <summary>
+    /// ADR-020: viewport referenca (Geometry mode) — footprint (AABB) oko dijela, origin (0,0) križ i
+    /// dimenzije „Š × V mm". Crta se PREKO scene; glavni canvas je uključuje, sličice (thumbnaili) ne.
+    /// </summary>
+    public void DrawReference(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(scene);
+
+        if (!_layers.HasFlag(ViewportLayers.Reference) || scene.SegmentCount == 0)
+        {
+            return; // sloj isključen ili prazna scena — nema što referencirati
+        }
+
+        var bounds = scene.Bounds;
+
+        // Footprint (AABB): svjetski kutovi u zaslon (zaslon Y je obrnut, MaxY je gore).
+        var topLeft = camera.WorldToScreen(new Point2(bounds.MinX, bounds.MaxY));
+        var bottomRight = camera.WorldToScreen(new Point2(bounds.MaxX, bounds.MinY));
+        canvas.DrawRect(
+            SKRect.Create(
+                (float)topLeft.X, (float)topLeft.Y,
+                (float)(bottomRight.X - topLeft.X), (float)(bottomRight.Y - topLeft.Y)),
+            _footprintStroke);
+
+        // Dimenzije iznad gornjeg brida.
+        var label = FormattableString.Invariant($"{bounds.Width:0.#} × {bounds.Height:0.#} mm");
+        canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 6f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+
+        // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
+        var origin = camera.WorldToScreen(new Point2(0.0, 0.0));
+        const float axis = 26f;
+        canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X + axis, (float)origin.Y, _originXStroke);
+        canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X, (float)origin.Y - axis, _originYStroke);
+        canvas.DrawCircle((float)origin.X, (float)origin.Y, 2.5f, _originDot);
+        canvas.DrawText("0,0", (float)origin.X + 6f, (float)origin.Y + 14f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+    }
+
+    /// <summary>
+    /// Ispuna zatvorenih kontura (Outer/Hole) jednim SKPath-om s EvenOdd pravilom — rupe unutar
+    /// vanjske se poništavaju (ostaju prazne). Otvorene konture se ne ispunjavaju. Gradi se u
+    /// zaslonskom prostoru po frameu (scena jednog dijela je mala).
+    /// </summary>
+    private void DrawFill(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    {
+        using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
+        var any = false;
+        foreach (var contour in scene.Contours)
+        {
+            if (contour.Kind is not (ContourKind.Outer or ContourKind.Hole))
+            {
+                continue;
+            }
+
+            if (AppendClosedContour(path, camera, contour))
+            {
+                any = true;
+            }
+        }
+
+        if (any)
+        {
+            canvas.DrawPath(path, _fill);
+        }
+    }
+
+    private static bool AppendClosedContour(SKPath path, Camera2D camera, Contour contour)
+    {
+        var started = false;
+        Point2 previousWorld = default;
+        for (var i = 0; i < contour.Polyline.Count; i++)
+        {
+            foreach (var world in SegmentPoints(contour.Polyline[i], camera.Scale))
+            {
+                if (started && world.Equals(previousWorld))
+                {
+                    continue; // kraj segmenta == početak sljedećeg — bez dupliciranja točke
+                }
+
+                var s = camera.WorldToScreen(world);
+                if (!started)
+                {
+                    path.MoveTo((float)s.X, (float)s.Y);
+                    started = true;
+                }
+                else
+                {
+                    path.LineTo((float)s.X, (float)s.Y);
+                }
+
+                previousWorld = world;
+            }
+        }
+
+        if (started)
+        {
+            path.Close();
+        }
+
+        return started;
+    }
+
+    private static IReadOnlyList<Point2> SegmentPoints(ISegment segment, double scale) => segment switch
+    {
+        LineSeg line => [line.StartPoint, line.EndPoint],
+        ArcSeg arc => Kernel.Tessellation.TessellateArc(arc, DisplayTessellation.WorldChordTolerance(scale)),
+        _ => [],
+    };
+
+    /// <summary>
+    /// Overlay putanje iz NEUTRALNOG IR-a: rapids crtkano, rez crveno, leadovi zeleno. Leadovi su
+    /// zaseban sloj (ADR-023) — <paramref name="drawLeads"/> ih gejta neovisno o rezu.
+    /// </summary>
+    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads)
     {
         foreach (var rapidMove in toolpath.Rapids)
         {
@@ -150,12 +343,81 @@ public sealed class SceneRenderer : IDisposable
         {
             foreach (var move in sequence.Moves)
             {
-                _toolpathStroke.Color = move.Kind == MoveKind.Cut || move.Kind == MoveKind.Overcut
-                    ? CutPathColor
-                    : LeadColor;
+                var isCut = move.Kind is MoveKind.Cut or MoveKind.Overcut;
+                if (!isCut && !drawLeads)
+                {
+                    continue; // Leads sloj isključen — ne crtaj lead/ostale ne-rezne modove
+                }
+
+                _toolpathStroke.Color = isCut ? CutPathColor : LeadColor;
                 DrawGeometry(canvas, camera, move.Geometry, _toolpathStroke);
             }
         }
+    }
+
+    /// <summary>
+    /// Preview markeri (ADR-023 Faza B) IZ ToolpathProgram-a (MoveKind, nikad G-kod): pierce/start svake
+    /// sekvence + strelica smjera na dovoljno dugim reznim/lead modovima. Bez CAM logike.
+    /// </summary>
+    private void DrawMarkers(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath)
+    {
+        foreach (var sequence in toolpath.Sequences)
+        {
+            // Pierce / start reza: prsten + točka na mjestu probijanja.
+            var pierce = camera.WorldToScreen(sequence.PiercePoint);
+            canvas.DrawCircle((float)pierce.X, (float)pierce.Y, 5f, _pierceStroke);
+            canvas.DrawCircle((float)pierce.X, (float)pierce.Y, 1.8f, _pierceFill);
+
+            foreach (var move in sequence.Moves)
+            {
+                var isCut = move.Kind is MoveKind.Cut or MoveKind.Overcut;
+                if (!isCut && move.Kind != MoveKind.LeadIn)
+                {
+                    continue; // strelice samo na rezu i ulaznom leadu
+                }
+
+                if (move.Geometry.Length * camera.Scale < 22.0)
+                {
+                    continue; // prekratko na ekranu — bez strelice (čitljivost)
+                }
+
+                DrawDirectionArrow(canvas, camera, move.Geometry, isCut ? _arrowPaint : _leadArrowPaint);
+            }
+        }
+    }
+
+    /// <summary>Mala strelica smjera na sredini segmenta (smjer iz PointAt uzoraka).</summary>
+    private static void DrawDirectionArrow(SKCanvas canvas, Camera2D camera, ISegment segment, SKPaint paint)
+    {
+        var mid = camera.WorldToScreen(segment.PointAt(0.5));
+        var before = camera.WorldToScreen(segment.PointAt(0.42));
+        var after = camera.WorldToScreen(segment.PointAt(0.58));
+
+        var dx = after.X - before.X;
+        var dy = after.Y - before.Y;
+        var len = Math.Sqrt((dx * dx) + (dy * dy));
+        if (len < 1e-6)
+        {
+            return;
+        }
+
+        dx /= len;
+        dy /= len;
+        const float size = 8f;
+        var perpX = -dy;
+        var perpY = dx;
+
+        var tipX = (float)(mid.X + (dx * size * 0.5));
+        var tipY = (float)(mid.Y + (dy * size * 0.5));
+        var baseX = mid.X - (dx * size * 0.5);
+        var baseY = mid.Y - (dy * size * 0.5);
+
+        using var path = new SKPath();
+        path.MoveTo(tipX, tipY);
+        path.LineTo((float)(baseX + (perpX * size * 0.45)), (float)(baseY + (perpY * size * 0.45)));
+        path.LineTo((float)(baseX - (perpX * size * 0.45)), (float)(baseY - (perpY * size * 0.45)));
+        path.Close();
+        canvas.DrawPath(path, paint);
     }
 
     private void DrawTorch(SKCanvas canvas, Camera2D camera, SimulationState state)
@@ -237,12 +499,25 @@ public sealed class SceneRenderer : IDisposable
 
     public void Dispose()
     {
+        _fill.Dispose();
         _stroke.Dispose();
         _highlightStroke.Dispose();
+        _excludedStroke.Dispose();
+        _excludedHighlightStroke.Dispose();
         _markerStroke.Dispose();
         _rapidStroke.Dispose();
         _toolpathStroke.Dispose();
         _torchFill.Dispose();
         _torchRing.Dispose();
+        _pierceStroke.Dispose();
+        _pierceFill.Dispose();
+        _arrowPaint.Dispose();
+        _leadArrowPaint.Dispose();
+        _footprintStroke.Dispose();
+        _originXStroke.Dispose();
+        _originYStroke.Dispose();
+        _originDot.Dispose();
+        _dimTextPaint.Dispose();
+        _dimFont.Dispose();
     }
 }

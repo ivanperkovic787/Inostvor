@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Inostvor.Core.Model.Toolpath;
 using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
@@ -27,4 +28,30 @@ public sealed partial class TechnologyLibraryView : UserControl
         Justification = "Generirani x:Bind kod je zove instancno (this.BoolToVisibility); static bi dao CS0176.")]
     public Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
+
+    // Enum ComboBoxevi: SelectedItem je OneWay (VM → UI); natrag pišemo SAMO na korisničku promjenu.
+    // TwoWay na value-type enum zna upisati null pri swapu Editor-a → NullReferenceException (WinUI x:Bind).
+    private void OnProcessSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel.Editor is { } editor && sender is ComboBox { SelectedItem: CutProcess process })
+        {
+            editor.Process = process;
+        }
+    }
+
+    private void OnLeadInSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel.Editor is { } editor && sender is ComboBox { SelectedItem: LeadStyle style })
+        {
+            editor.LeadInStyle = style;
+        }
+    }
+
+    private void OnLeadOutSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel.Editor is { } editor && sender is ComboBox { SelectedItem: LeadStyle style })
+        {
+            editor.LeadOutStyle = style;
+        }
+    }
 }

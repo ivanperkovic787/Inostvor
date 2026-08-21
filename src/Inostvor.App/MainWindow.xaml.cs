@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private bool _isPanning;
     private Windows.Foundation.Point _lastPointerPosition;
     private double _dpiScale = 1.0; // Skia crta u fizičkim pikselima, pointer eventi su u DIP-ovima
+    private bool _consoleExpanded; // F2 razvuče Output konzolu (AutoCAD stil)
 
     public MainWindow()
     {
@@ -154,6 +155,10 @@ public sealed partial class MainWindow : Window
                 CloseButtonText = "Zatvori",
             };
 
+            // Default ContentDialog MaxWidth/Height je malen i reže široku formu — proširi ga.
+            dialog.Resources["ContentDialogMaxWidth"] = 1200.0;
+            dialog.Resources["ContentDialogMaxHeight"] = 820.0;
+
             await dialog.ShowAsync();
         }
         catch (Exception ex)
@@ -186,6 +191,24 @@ public sealed partial class MainWindow : Window
 
     public ConsoleViewModel Console { get; }
 
+    /// <summary>
+    /// F2 razvuče/skupi Output konzolu (kompaktno ~3 retka ↔ cijela, AutoCAD stil). Rješavamo kroz
+    /// KeyDown (ne KeyboardAccelerator) da WinUI NE prikazuje lebdeći „F2" KeyTip preko canvasa.
+    /// </summary>
+    private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.F2)
+        {
+            return;
+        }
+
+        _consoleExpanded = !_consoleExpanded;
+        ConsoleRow.Height = _consoleExpanded
+            ? new GridLength(3, GridUnitType.Star)
+            : new GridLength(90, GridUnitType.Pixel);
+        e.Handled = true;
+    }
+
     private void OnPaintSurface(object sender, SkiaPaintEventArgs e)
     {
         _dpiScale = Canvas.DpiScale;
@@ -196,6 +219,9 @@ public sealed partial class MainWindow : Window
             e.Canvas, viewport.Camera, viewport.Scene,
             viewport.HighlightedContourId, viewport.IssueMarker,
             ViewModel.LastToolpath, ViewModel.Simulation.CurrentState);
+
+        // ADR-020: viewport referenca (footprint + origin + dimenzije) — samo na glavnom canvasu.
+        _renderer.DrawReference(e.Canvas, viewport.Camera, viewport.Scene);
     }
 
     private void OnCanvasWheel(object sender, PointerRoutedEventArgs e)

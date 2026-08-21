@@ -163,6 +163,13 @@ internal sealed class NetDxfImporter : IDxfImporter
     {
         var layer = ResolveEffectiveLayer(entity, inheritedLayer);
 
+        if (InostvorMarkerLayers.IsMarkerLayer(layer))
+        {
+            // ADR-029: vlastite (zaključane) oznake grešaka iz gap-report DXF-a preskačemo pri
+            // ponovnom uvozu popravljenog crteža — uvozi se SAMO geometrija, bez ručnog brisanja u CAD-u.
+            return;
+        }
+
         if (entity.Layer is not null && (entity.Layer.IsFrozen || !entity.Layer.IsVisible))
         {
             warnings.Add(
@@ -513,16 +520,19 @@ internal sealed class NetDxfImporter : IDxfImporter
             return len;
         }
 
-        var precision = 64;
+        // Preciznost primjerena plazmi (kerf ~1.5 mm): konvergencija duljine 1e-3 i cap 256 točaka po
+        // splineu. Ranije 1e-5/1024 je davalo do ~1000+ segmenata po splineu (stotine tisuća ukupno na
+        // detaljnim crtežima) — nepotrebno fino za rez, a ubija geometrijski cjevovod.
+        var precision = 32;
         var points = Sample(precision);
         var length = PolyLength(points);
 
-        while (precision < 1024)
+        while (precision < 256)
         {
             precision *= 2;
             var refined = Sample(precision);
             var refinedLength = PolyLength(refined);
-            var converged = Math.Abs(refinedLength - length) <= Math.Max(refinedLength, 1.0) * 1e-5;
+            var converged = Math.Abs(refinedLength - length) <= Math.Max(refinedLength, 1.0) * 1e-3;
             points = refined;
             length = refinedLength;
             if (converged)

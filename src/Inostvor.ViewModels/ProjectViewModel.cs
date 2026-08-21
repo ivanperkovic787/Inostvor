@@ -87,6 +87,17 @@ public sealed partial class ProjectViewModel : ObservableObject
             Extensions = Extensions,
         };
 
+    /// <summary>Resetira na prazan, neimenovan projekt (novi Id, bez putanje/izvora/ekstenzija).</summary>
+    public void NewProject()
+    {
+        Id = Guid.NewGuid();
+        Name = "Bez naziva";
+        FilePath = null;
+        DxfSources.Clear();
+        Extensions = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal);
+        IsDirty = false;
+    }
+
     public void ApplyLoaded(LoadedProject loaded, string? path)
     {
         ArgumentNullException.ThrowIfNull(loaded);
@@ -108,11 +119,11 @@ public sealed partial class ProjectViewModel : ObservableObject
         IsDirty = true;
     }
 
-    public Task SaveAsync(ProjectDocument document, string path, ToolpathCache? cache)
-        => SaveInternalAsync(document, path, cache, isAutoSave: false);
+    public Task SaveAsync(ProjectDocument document, string path, ToolpathCache? cache, PartToolpathCache? partToolpaths = null, BaseToolpathCacheSnapshot? baseToolpaths = null)
+        => SaveInternalAsync(document, path, cache, partToolpaths, baseToolpaths, isAutoSave: false);
 
-    public Task AutoSaveAsync(ProjectDocument document, ToolpathCache? cache)
-        => SaveInternalAsync(document, _autoSave.AutoSavePath, cache, isAutoSave: true);
+    public Task AutoSaveAsync(ProjectDocument document, ToolpathCache? cache, PartToolpathCache? partToolpaths = null, BaseToolpathCacheSnapshot? baseToolpaths = null)
+        => SaveInternalAsync(document, _autoSave.AutoSavePath, cache, partToolpaths, baseToolpaths, isAutoSave: true);
 
     public Task<LoadedProject> LoadAsync(string path) => _store.LoadAsync(path);
 
@@ -120,9 +131,9 @@ public sealed partial class ProjectViewModel : ObservableObject
 
     public void ClearAutoSave() => _autoSave.ClearAutoSave();
 
-    private async Task SaveInternalAsync(ProjectDocument document, string path, ToolpathCache? cache, bool isAutoSave)
+    private async Task SaveInternalAsync(ProjectDocument document, string path, ToolpathCache? cache, PartToolpathCache? partToolpaths, BaseToolpathCacheSnapshot? baseToolpaths, bool isAutoSave)
     {
-        await _store.SaveAsync(document, path, cache).ConfigureAwait(true);
+        await _store.SaveAsync(document, path, cache, partToolpaths, baseToolpaths).ConfigureAwait(true); // ADR-035: Layer 1 + Layer 2 izvedeni cachevi
         if (isAutoSave)
         {
             return;

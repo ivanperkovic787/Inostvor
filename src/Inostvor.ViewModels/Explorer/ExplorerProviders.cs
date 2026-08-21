@@ -1,4 +1,5 @@
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels.Explorer;
 
@@ -15,7 +16,7 @@ internal interface IExplorerNodeProvider
 }
 
 /// <summary>
-/// Sekcije „Dijelovi" i „Limovi" iz vlastitog modula (<see cref="JobViewModel"/>). Komande čvorova
+/// Sekcije „Pozicije" i „Limovi" iz vlastitog modula (<see cref="JobViewModel"/>). Komande čvorova
 /// (ADR-013 rev.2 §11.5) idu kroz SERVISNI SEAM: „Dodaj DXF" preko <see cref="IFilePickerService"/>,
 /// „Obriši" uz potvrdu preko <see cref="IMessageService"/>; sve mutira posao (facade), ne servise.
 /// </summary>
@@ -26,15 +27,23 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
     private readonly JobViewModel _job;
     private readonly IFilePickerService _picker;
     private readonly IMessageService _messages;
+    private readonly ISelectionService _selection;
+    private readonly IShapeCatalogPicker _shapeCatalog;
 
-    public JobExplorerProvider(JobViewModel job, IFilePickerService picker, IMessageService messages)
+    public JobExplorerProvider(
+        JobViewModel job, IFilePickerService picker, IMessageService messages,
+        ISelectionService selection, IShapeCatalogPicker shapeCatalog)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(picker);
         ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(shapeCatalog);
         _job = job;
         _picker = picker;
         _messages = messages;
+        _selection = selection;
+        _shapeCatalog = shapeCatalog;
     }
 
     public int Order => 10;
@@ -45,16 +54,9 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
         {
             new("Dodaj DXF", "", AddDxfAsync),
         };
-        foreach (var template in _job.ShapeTemplates)
-        {
-            var id = template.Id;
-            partCommands.Add(new ExplorerCommand(
-                FormattableString.Invariant($"Dodaj: {template.DisplayName}"),
-                "",
-                () => _job.AddShapePart(id)));
-        }
+        partCommands.Add(new ExplorerCommand("Dodaj oblik", "", AddShapeFromCatalogAsync));
 
-        var parts = new SectionNode("Dijelovi", "", partCommands);
+        var parts = new SectionNode("Pozicije", "", partCommands) { IsExpanded = true };
         SyncParts(parts);
         _job.Parts.CollectionChanged += (_, _) => SyncParts(parts);
 
@@ -89,24 +91,79 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
         return new ExplorerCommand("Obriši", "", confirm);
     }
 
+    private void AddShape(string templateId)
+    {
+        var item = _job.AddShapePart(templateId);
+        _selection.SelectItem(item.Part); // prikaži novi dio na canvasu (ADR-015)
+    }
+
+    private async Task AddShapeFromCatalogAsync()
+    {
+        // ADR-017 Faza B: vizualni katalog (piktogrami po kategorijama) vraća Id odabranog oblika.
+        var id = await _shapeCatalog.PickShapeAsync().ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            AddShape(id);
+        }
+    }
+
     private async Task AddDxfAsync()
     {
-        var path = await _picker.PickOpenFileAsync(DxfExtensions).ConfigureAwait(true);
-        if (!string.IsNullOrWhiteSpace(path))
+        // Višestruki odabir: svih N DXF-ova uđe odjednom (bulk, jedan reprocess); prikaži zadnji.
+        var paths = await _picker.PickOpenFilesAsync(DxfExtensions).ConfigureAwait(true);
+        if (paths.Count == 0)
         {
-            _job.AddDxfPart(path);
+            return;
+        }
+
+        var before = _job.Parts.Count;
+        var items = _job.AddDxfParts(paths);
+        if (items.Count > 0)
+        {
+            _selection.SelectItem(items[^1].Part); // prikaži novi dio na canvasu (ADR-015)
+        }
+
+        // Dedup po sadržaju (Sha256): neki odabrani DXF-ovi su možda već u poslu — javi korisniku
+        // da nije „nestalo" (za razliku od toolbar toka koji piše u status-traku).
+        var skipped = paths.Count - (_job.Parts.Count - before);
+        if (skipped > 0)
+        {
+            await _messages.ShowAsync(
+                "Uvoz DXF-a",
+                FormattableString.Invariant(
+                    $"Preskočeno duplikata: {skipped} (isti DXF je već u projektu). Za više komada koristi Količinu."))
+                .ConfigureAwait(true);
         }
     }
 
     private async Task ConfirmDeleteAsync(PartItemViewModel part)
     {
-        var ok = await _messages.ConfirmAsync(
-            "Brisanje dijela",
-            FormattableString.Invariant($"Obrisati dio \"{part.Name}\"?")).ConfigureAwait(true);
-        if (ok)
+        // Ako je kliknuti dio dio VIŠESTRUKE selekcije (stablo/galerija), briši cijelu selekciju;
+        // inače samo taj dio. Jedna potvrda za cijeli skup.
+        var targets = ResolveDeleteTargets(part);
+        var (title, message) = targets.Count > 1
+            ? ("Brisanje dijelova", FormattableString.Invariant($"Obrisati {targets.Count} dijelova?"))
+            : ("Brisanje dijela", FormattableString.Invariant($"Obrisati dio \"{part.Name}\"?"));
+
+        if (await _messages.ConfirmAsync(title, message).ConfigureAwait(true))
         {
-            _job.RemovePart(part);
+            _job.RemoveParts(targets);
         }
+    }
+
+    /// <summary>
+    /// Skup dijelova za brisanje: cijela selekcija ako je kliknuti dio njezin član i ima ih više;
+    /// inače samo kliknuti dio. Redoslijed prati <see cref="JobViewModel.Parts"/> (deterministički).
+    /// </summary>
+    private List<PartItemViewModel> ResolveDeleteTargets(PartItemViewModel clicked)
+    {
+        var selected = _selection.SelectedItems.OfType<Part>().ToHashSet();
+        if (selected.Count > 1 && selected.Contains(clicked.Part))
+        {
+            return _job.Parts.Where(p => selected.Contains(p.Part)).ToList();
+        }
+
+        return [clicked];
     }
 }
 
@@ -115,6 +172,8 @@ internal sealed class LibraryExplorerProvider : IExplorerNodeProvider
 {
     private readonly ITechnologyRepository _technologies;
     private readonly IMachineProfileRepository _machines;
+    private SectionNode? _technologiesSection;
+    private SectionNode? _machinesSection;
 
     public LibraryExplorerProvider(ITechnologyRepository technologies, IMachineProfileRepository machines)
     {
@@ -122,6 +181,10 @@ internal sealed class LibraryExplorerProvider : IExplorerNodeProvider
         ArgumentNullException.ThrowIfNull(machines);
         _technologies = technologies;
         _machines = machines;
+
+        // ADR-025: izmjene biblioteke (Save/Delete iz dijaloga) → osvježi sekcije stabla uživo.
+        _technologies.Changed += (_, _) => RebuildTechnologies();
+        _machines.Changed += (_, _) => RebuildMachines();
     }
 
     public int Order => 20;
@@ -129,18 +192,42 @@ internal sealed class LibraryExplorerProvider : IExplorerNodeProvider
     public IReadOnlyList<IExplorerNode> CreateNodes()
     {
         var technologies = new SectionNode("Tehnologije", "");
-        foreach (var entry in _technologies.GetAll())
-        {
-            technologies.Children.Add(new TechnologyNode(entry));
-        }
+        _technologiesSection = technologies;
+        RebuildTechnologies();
 
         var machines = new SectionNode("Profili strojeva", "");
-        foreach (var profile in _machines.GetAll())
-        {
-            machines.Children.Add(new MachineProfileNode(profile));
-        }
+        _machinesSection = machines;
+        RebuildMachines();
 
         return [technologies, machines];
+    }
+
+    private void RebuildTechnologies()
+    {
+        if (_technologiesSection is null)
+        {
+            return;
+        }
+
+        _technologiesSection.Children.Clear();
+        foreach (var entry in _technologies.GetAll())
+        {
+            _technologiesSection.Children.Add(new TechnologyNode(entry));
+        }
+    }
+
+    private void RebuildMachines()
+    {
+        if (_machinesSection is null)
+        {
+            return;
+        }
+
+        _machinesSection.Children.Clear();
+        foreach (var profile in _machines.GetAll())
+        {
+            _machinesSection.Children.Add(new MachineProfileNode(profile));
+        }
     }
 }
 

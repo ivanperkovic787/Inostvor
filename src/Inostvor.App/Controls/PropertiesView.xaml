@@ -10,31 +10,111 @@
     xmlns:abst="using:Inostvor.Core.Abstractions">
 
   <UserControl.Resources>
+    <local:BoolToVisibilityConverter x:Key="BoolToVis" />
 
     <!-- DIO -->
     <DataTemplate x:Key="PartTemplate" x:DataType="vm:PartItemViewModel">
       <StackPanel Spacing="8" Padding="12">
-        <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Width="4" CornerRadius="2" Background="#7FFFD4" />
+          <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="14"
+                     TextWrapping="Wrap" Foreground="#4EC9B0" />
+        </StackPanel>
         <TextBlock Text="{x:Bind TypeLabel}" FontSize="11"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <!-- Dimenzije parametarskog oblika (ADR-017) — uređivanje → živa regeneracija -->
+        <StackPanel Spacing="8" Visibility="{x:Bind HasShapeParameters, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="Dimenzije" Style="{ThemeResource CaptionTextBlockStyle}" />
+          <ItemsControl ItemsSource="{x:Bind ShapeParameters}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ShapeParameterItemViewModel">
+                <StackPanel Margin="0,0,0,4">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="{x:Bind DisplayName}" FontSize="12" />
+                    <TextBlock Text="{x:Bind Unit}" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                  <NumberBox Value="{x:Bind Value, Mode=TwoWay}"
+                             Minimum="{x:Bind Minimum}" Maximum="{x:Bind Maximum}"
+                             SmallChange="1" SpinButtonPlacementMode="Inline" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{x:Bind ShapeErrors, Mode=OneWay}"
+                        Visibility="{x:Bind HasShapeErrors, Converter={StaticResource BoolToVis}, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{x:Bind}" FontSize="11" TextWrapping="Wrap" Margin="0,1"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </StackPanel>
 
         <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
         <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
                    SpinButtonPlacementMode="Inline" />
 
         <TextBlock Text="Materijal" Style="{ThemeResource CaptionTextBlockStyle}" />
-        <TextBox Text="{x:Bind Material, Mode=TwoWay}" />
+        <!-- ADR-033 §6.1: materijal se BIRA iz poznatog skupa (materijali biblioteke tehnologija). NE-editable
+             + SelectedItem (string value-equality) da se vrijednost prikaže na load/recycle (editable Text to ne radi). -->
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Odaberi materijal…"
+                  ItemsSource="{x:Bind AvailableMaterials, Mode=OneWay}"
+                  SelectedItem="{x:Bind Material, Mode=TwoWay}" />
 
         <TextBlock Text="Debljina (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
         <NumberBox Value="{x:Bind ThicknessMm, Mode=TwoWay}" Minimum="0" SmallChange="0.5"
                    SpinButtonPlacementMode="Inline" />
 
+        <!-- ADR-033: stroj je klasifikacija Parta (Machine + Material + Thickness). Bira se ovdje;
+             tek s odgovarajućim strojem lookup nudi kompatibilne tehnologije. -->
+        <TextBlock Text="Stroj" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Odaberi stroj…"
+                  DisplayMemberPath="Name" SelectedValuePath="Id"
+                  ItemsSource="{x:Bind AvailableMachines, Mode=OneWay}"
+                  SelectedValue="{x:Bind MachineId, Mode=TwoWay}" />
+
         <TextBlock Text="Tehnologija" Style="{ThemeResource CaptionTextBlockStyle}" />
-        <TextBlock Text="{x:Bind TechnologyName, Mode=OneWay}" />
+        <!-- ADR-025: dodijeli tehnologiju dijelu → putanja + markeri + faza „Spremno za rez" -->
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Odaberi tehnologiju…"
+                  DisplayMemberPath="Name" SelectedValuePath="Id"
+                  ItemsSource="{x:Bind AvailableTechnologies, Mode=OneWay}"
+                  SelectedValue="{x:Bind SelectedTechnologyId, Mode=TwoWay}" />
+        <!-- ADR-016: ukloni tehnologiju → natrag na sirovu geometriju bez cut-patha -->
+        <Button Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                Content="Ukloni tehnologiju"
+                Click="{x:Bind ClearTechnology}"
+                Visibility="{x:Bind HasTechnology, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                ToolTipService.ToolTip="ADR-016: makni tehnologiju s dijela → sirova geometrija bez putanje (cut-path). Za povratak na stanje prije dodjele." />
 
         <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-        <TextBlock Text="{x:Bind StatusLabel, Mode=OneWay}" FontWeight="SemiBold" />
+        <!-- Footprint (ADR-022): gabarit dijela — isti broj koji nesting kasnije koristi -->
+        <TextBlock Text="Footprint" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <TextBlock Text="{x:Bind FootprintLabel, Mode=OneWay}" FontSize="12" />
+
+        <!-- Nul-točka (ADR-021): pomak ishodišta (0,0) na zgodno mjesto za početak rezanja -->
+        <TextBlock Text="Nul-točka" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <TextBlock Text="{x:Bind OriginLabel, Mode=OneWay}" FontSize="12"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button Content="Kut" FontSize="12" Command="{x:Bind SetOriginToCornerCommand}"
+                  ToolTipService.ToolTip="0,0 u donji-lijevi kut okvira" />
+          <Button Content="Centar" FontSize="12" Command="{x:Bind SetOriginToCenterCommand}"
+                  ToolTipService.ToolTip="0,0 u središte okvira" />
+          <Button Content="Reset" FontSize="12" Command="{x:Bind ResetOriginCommand}"
+                  ToolTipService.ToolTip="Vrati na izvornu (0,0)" />
+        </StackPanel>
+
+        <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <TextBlock Text="Faza" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <TextBlock Text="{x:Bind StageLabel, Mode=OneWay}" FontWeight="SemiBold" />
+        <TextBlock Text="{x:Bind StatusLabel, Mode=OneWay}" FontSize="12"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <StackPanel Orientation="Horizontal" Spacing="4">
           <TextBlock FontSize="12" Text="Pierces:" />
           <TextBlock FontSize="12" Text="{Binding PierceCount}" />
@@ -155,20 +235,77 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- ADR-036: Properties nad SELEKCIJOM (> 1 Part) — batch svojstva; Mixed = „— različito —". -->
+    <DataTemplate x:Key="SelectionTemplate" x:DataType="vm:SelectionPropertiesViewModel">
+      <StackPanel Spacing="6" Padding="12,10">
+        <TextBlock Text="{x:Bind Header, Mode=OneWay}" FontWeight="SemiBold" FontSize="13" />
+        <TextBlock Text="Promjena se primjenjuje na sve odabrane." FontSize="11"
+                   Foreground="#B0B0B0" TextWrapping="Wrap" Margin="0,0,0,4" />
+
+        <TextBlock Text="Materijal" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  ItemsSource="{x:Bind AvailableMaterials}"
+                  SelectedItem="{x:Bind Material, Mode=TwoWay}" />
+
+        <TextBlock Text="Debljina (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <NumberBox Value="{x:Bind ThicknessValue, Mode=TwoWay}" Minimum="0" SmallChange="0.5"
+                   PlaceholderText="— različito —" SpinButtonPlacementMode="Inline" />
+
+        <TextBlock Text="Stroj" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  DisplayMemberPath="Name" SelectedValuePath="Id"
+                  ItemsSource="{x:Bind AvailableMachines}"
+                  SelectedValue="{x:Bind MachineId, Mode=TwoWay}" />
+
+        <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
+                   PlaceholderText="— različito —" SpinButtonPlacementMode="Inline" />
+      </StackPanel>
+    </DataTemplate>
+
     <local:PropertiesTemplateSelector
         x:Key="Selector"
         PartTemplate="{StaticResource PartTemplate}"
+        SelectionTemplate="{StaticResource SelectionTemplate}"
         SheetTemplate="{StaticResource SheetTemplate}"
         TechnologyTemplate="{StaticResource TechnologyTemplate}"
         MachineTemplate="{StaticResource MachineTemplate}"
         ReportTemplate="{StaticResource ReportTemplate}" />
   </UserControl.Resources>
 
-  <ScrollViewer HorizontalContentAlignment="Stretch">
-    <ContentControl
-        x:Name="Host"
-        ContentTemplateSelector="{StaticResource Selector}"
-        HorizontalAlignment="Stretch"
-        HorizontalContentAlignment="Stretch" />
-  </ScrollViewer>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ScrollViewer Grid.Row="0" HorizontalContentAlignment="Stretch">
+      <ContentControl
+          x:Name="Host"
+          ContentTemplateSelector="{StaticResource Selector}"
+          HorizontalAlignment="Stretch"
+          HorizontalContentAlignment="Stretch" />
+    </ScrollViewer>
+
+    <!-- ADR-027 (pauza) + ADR-029 (izvoz DXF-a s oznakama grešaka) — trajni podnožak. -->
+    <StackPanel Grid.Row="1" Padding="12,8" Spacing="6"
+                BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+      <!-- ADR-029: izvezi DXF s vjernom geometrijom + oznakama grešaka za popravak u CAD-u. -->
+      <Button HorizontalAlignment="Stretch"
+              Content="Izvezi DXF s oznakama grešaka"
+              Command="{x:Bind Main.ExportGapReportCommand}"
+              Visibility="{x:Bind Main.CanExportGapReport, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+              ToolTipService.ToolTip="ADR-029: DXF s geometrijom + oznakama (kružić = gap, kvadrat = samopresjek) na zaključanim layerima — otvori u CAD-u, popravi geometriju, pa obriši layere s oznakama." />
+      <CheckBox Content="Automatska pauza (M0 između rezova)"
+                IsChecked="{x:Bind Main.PauseEnabled, Mode=TwoWay}"
+                ToolTipService.ToolTip="ADR-027: G-kod povremeno stane (M0) na sigurnoj točki radi provjere zraka / potrošnog dijela. Nastavak: Cycle Start." />
+      <StackPanel Orientation="Horizontal" Spacing="6"
+                  Visibility="{x:Bind Main.PauseEnabled, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+        <TextBlock VerticalAlignment="Center" FontSize="12" Text="svakih" />
+        <NumberBox Value="{x:Bind Main.PauseIntervalMinutes, Mode=TwoWay}"
+                   Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" Width="96" />
+        <TextBlock VerticalAlignment="Center" FontSize="12" Text="min rada" />
+      </StackPanel>
+    </StackPanel>
+  </Grid>
 </UserControl>

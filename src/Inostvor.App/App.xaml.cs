@@ -79,10 +79,15 @@ public partial class App : Application
         // i vraća spremljeni PartResult kad se CAM-ulazi (fingerprint) nisu promijenili.
         builder.Services.AddSingleton<PartProcessor>();
         builder.Services.AddSingleton<IPartFingerprintService, PartFingerprintService>();
+        // ADR-035 Inc 1 (6b-1): Layer-1 base-toolpath cache (singleton) — PartProcessor ga preskače kad je
+        // fingerprint poznat; MainViewModel ga seeda pri Open (prije reprocesa) i snapshota pri Save → nema grunfa×N.
+        builder.Services.AddSingleton<IBaseToolpathCache, InMemoryBaseToolpathCache>();
         builder.Services.AddSingleton<IPartProcessor>(sp => new CachingPartProcessor(
             sp.GetRequiredService<PartProcessor>(),
             sp.GetRequiredService<IPartFingerprintService>()));
         builder.Services.AddSingleton<IJobProcessor, JobProcessor>();
+        // ADR-016: faza dijela je IZVEDENA (Part + PartResult), ne pohranjena.
+        builder.Services.AddSingleton<IPartStageResolver, PartStageResolver>();
         builder.Services.AddSingleton<INestingStrategy, ShelfNestingStrategy>();
         builder.Services.AddSingleton<INestingStrategyProvider, NestingStrategyProvider>();
         builder.Services.AddSingleton<INestingService, NestingService>();
@@ -107,6 +112,19 @@ public partial class App : Application
         builder.Services.AddSingleton<IMessageService>(
             new MessageService(() => ((App)Current)._window?.Content?.XamlRoot));
 
+        // ADR-017 Faza B: vizualni katalog oblika (piktogrami). ViewModel gradi preview scene iz
+        // Generate(Default); picker ih renderira u sličice i prikaže dijalog.
+        builder.Services.AddTransient<ShapeCatalogViewModel>();
+        builder.Services.AddSingleton<IShapeCatalogPicker>(sp => new ShapeCatalogPicker(
+            () => sp.GetRequiredService<ShapeCatalogViewModel>(),
+            () => ((App)Current)._window?.Content?.XamlRoot));
+
+        // ADR-033 korak 4: dijalog klasifikacije uvoza (Stroj/Materijal/Debljina/Količina).
+        builder.Services.AddSingleton<IImportClassificationDialog>(sp => new ImportClassificationDialog(
+            sp.GetRequiredService<IMachineProfileRepository>(),
+            sp.GetRequiredService<ITechnologyRepository>(),
+            () => ((App)Current)._window?.Content?.XamlRoot));
+
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
         builder.Services.AddSingleton<TechnologyLibraryViewModel>();
@@ -122,6 +140,8 @@ public partial class App : Application
 
         builder.Services.AddSingleton<ConsoleViewModel>();
         builder.Services.AddSingleton<MainViewModel>();
+        // ADR-027: JEDNA operaterska pauza (M0) — isti izvor za Properties podnožak i Single Part panel.
+        builder.Services.AddSingleton<IOperatorPauseState>(sp => sp.GetRequiredService<MainViewModel>());
 
         _host = builder.Build();
         _host.Start();
@@ -155,6 +175,13 @@ public partial class App : Application
                 logger.LogInformation("Biblioteka strojeva inicijalizirana ({Count} ugrađenih profila).",
                     BuiltInMachineProfiles.All.Count);
             }
+        }
+
+        // Jednokratno čišćenje: EC300 kontroler je povučen (loše iskustvo) — ukloni ga i iz
+        // postojeće biblioteke, ne samo iz seed-liste za nove instalacije.
+        foreach (var stale in machines.GetAll().Where(m => m.PostProcessorId == "inostvor.post.ec300").ToList())
+        {
+            machines.Delete(stale.Id);
         }
 
         // Auto Save: sentinel označava aktivnu sesiju; uredan izlaz ga briše.

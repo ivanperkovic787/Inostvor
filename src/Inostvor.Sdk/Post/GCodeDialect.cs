@@ -59,6 +59,9 @@ public sealed record GCodeDialect
 
     public string TorchOffCode { get; init; } = "M05";
 
+    /// <summary>ADR-027: naredba operaterske pauze (program stop; nastavak Cycle Start). Default M0.</summary>
+    public string PauseCode { get; init; } = "M0";
+
     public string RapidCode { get; init; } = "G00";
 
     public string LinearCode { get; init; } = "G01";

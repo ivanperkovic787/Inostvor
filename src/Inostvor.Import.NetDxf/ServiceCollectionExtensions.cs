@@ -17,6 +17,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IImportPlugin, NetDxfImportPlugin>();
         services.AddSingleton<IDxfImporter>(sp => sp.GetRequiredService<IImportPlugin>().CreateImporter());
+        services.AddSingleton<IMarkerDxfExporter, NetDxfMarkerExporter>(); // ADR-029: izvoz DXF-a s oznakama grešaka
 
         return services;
     }

@@ -1,7 +1,9 @@
 using System.Globalization;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Machines;
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Core.Services;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Sdk.Post;
 
@@ -38,9 +40,16 @@ internal class GCodePostBase : IPostProcessor
     private string? _lastMotionCode;
     private double? _lastFeed;
 
-    public PostResult Generate(ToolpathProgram program)
+    public PostResult Generate(ToolpathProgram program) => Generate(program, PausePolicy.Disabled);
+
+    public PostResult Generate(ToolpathProgram program, PausePolicy pausePolicy)
     {
         ArgumentNullException.ThrowIfNull(program);
+        ArgumentNullException.ThrowIfNull(pausePolicy);
+
+        // ADR-027: pauza je machine-agnostic odluka (PausePlanner) — post samo emitira M0 na tim
+        // sigurnim točkama. Isključena politika → prazan skup → izlaz identičan verziji bez pauze.
+        var pauseAfter = PausePlanner.PlanPauses(program, pausePolicy).ToHashSet();
 
         var builder = new GCodeBuilder(Dialect);
         var warnings = new List<string>();
@@ -49,7 +58,7 @@ internal class GCodePostBase : IPostProcessor
 
         var count = program.Sequences.Count;
         EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
-        EmitBody(builder, program.Sequences, program.Technology, 0, count);
+        EmitBody(builder, program.Sequences, program.Technology, 0, count, pauseAfter);
         EmitProgramEnd(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
 
         return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
@@ -67,11 +76,13 @@ internal class GCodePostBase : IPostProcessor
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
 
+        // Lim (nesting) zasad bez operaterske pauze (ADR-027 pokriva pojedinačni dio; lim dolazi kasnije).
+        var noPause = new HashSet<int>();
         var index = 0;
         foreach (var operation in sheet.Operations)
         {
             var program = operation.Toolpath;
-            EmitBody(builder, program.Sequences, program.Technology, index, total);
+            EmitBody(builder, program.Sequences, program.Technology, index, total, noPause);
             index += program.Sequences.Count;
         }
 
@@ -81,7 +92,9 @@ internal class GCodePostBase : IPostProcessor
     }
 
     /// <summary>Jezgra emisije: niz sekvenci uz zadanu tehnologiju (visine/dwell). Dijeli ju dio i lim.</summary>
-    private void EmitBody(GCodeBuilder builder, IReadOnlyList<CutSequence> sequences, TechnologySettings technology, int startIndex, int total)
+    private void EmitBody(
+        GCodeBuilder builder, IReadOnlyList<CutSequence> sequences, TechnologySettings technology,
+        int startIndex, int total, HashSet<int> pauseAfterGlobalIndex)
     {
         for (var i = 0; i < sequences.Count; i++)
         {
@@ -99,7 +112,29 @@ internal class GCodePostBase : IPostProcessor
             }
 
             EmitCutEnd(builder);
+
+            // ADR-027: operaterska pauza SAMO na sigurnoj točki (baklja ugašena nakon EmitCutEnd) i
+            // nikad nakon zadnje sekvence programa (nema smisla na kraju).
+            var globalIndex = startIndex + i;
+            if (pauseAfterGlobalIndex.Contains(globalIndex) && globalIndex < total - 1)
+            {
+                EmitOperatorPause(builder, globalIndex, total);
+            }
         }
+    }
+
+    /// <summary>
+    /// ADR-027: operaterska pauza na sigurnoj točki — glava se digne na sigurnu visinu, pa program
+    /// stop (M0). Nastavak preko Cycle Start. Hook (virtual) za dijalekt-specifične varijante.
+    /// </summary>
+    protected virtual void EmitOperatorPause(GCodeBuilder b, int afterSequenceIndex, int total)
+    {
+        b.BlankLine();
+        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.SafeZ))}"));
+        b.Comment(FormattableString.Invariant(
+            $"PAUZA nakon sekvence {afterSequenceIndex + 1}/{total} - provjera zraka / potrosnog dijela; nastavak: Cycle Start"));
+        b.Line(Dialect.PauseCode);
+        _lastMotionCode = Dialect.RapidCode;
     }
 
     /// <summary>Zaglavlje (deklarativno, sa supstitucijom) + modovi (G21/G20, G90).</summary>

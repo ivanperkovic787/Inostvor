@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels.Explorer;
 
 namespace Inostvor.ViewModels;
@@ -16,6 +17,7 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
 {
     private readonly IReadOnlyList<IExplorerNodeProvider> _providers;
     private readonly ISelectionService _selection;
+    private bool _syncingSelection;
 
     internal ProjectExplorerViewModel(IEnumerable<IExplorerNodeProvider> providers, ISelectionService selection)
     {
@@ -24,6 +26,118 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
         _providers = providers.OrderBy(p => p.Order).ToList();
         _selection = selection;
         BuildTree();
+
+        // JEDAN smjer istine: SelectionService → zastavice čvorova (IsSelected/IsActive). Svaka
+        // promjena (stablo, galerija, canvas) prolazi kroz SelectionService pa se cijelo stablo
+        // preračuna. Kvačica NE piše izravno u čvor (OneWay + Click event → ToggleNodeSelection).
+        _selection.Changed += (_, _) => RefreshFromSelection();
+        RefreshFromSelection();
+    }
+
+    /// <summary>
+    /// Klik na kvačicu čvora: doda/makne njegov dio (ili sve dijelove sekcije) iz
+    /// <see cref="ISelectionService"/>. Izvedene zastavice se osvježe kroz <see cref="RefreshFromSelection"/>.
+    /// </summary>
+    public void ToggleNodeSelection(IExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        var targets = new List<Part>();
+        CollectPartPayloads(node, targets);
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var selected = _selection.SelectedItems.OfType<Part>().ToList();
+        var allSelected = targets.All(t => selected.Any(s => s.Id == t.Id));
+        if (allSelected)
+        {
+            selected.RemoveAll(s => targets.Any(t => t.Id == s.Id)); // odznači
+        }
+        else
+        {
+            foreach (var t in targets.Where(t => selected.All(s => s.Id != t.Id)))
+            {
+                selected.Add(t); // označi (bez dupliciranja)
+            }
+        }
+
+        _selection.SetSelection([.. selected]);
+    }
+
+    private static void CollectPartPayloads(IExplorerNode node, List<Part> acc)
+    {
+        if (node.Payload is Part p)
+        {
+            acc.Add(p);
+        }
+
+        foreach (var child in node.Children)
+        {
+            CollectPartPayloads(child, acc);
+        }
+    }
+
+    // ADR-036: sidro za SHIFT-raspon — zadnji „primarni" odabir (jedno-klik ili CTRL-klik).
+    private Part? _anchor;
+
+    /// <summary>CTRL-klik: toggle čvora u/iz selekcije (kao kvačica) + pomak sidra na njega.</summary>
+    public void ToggleSelect(IExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ToggleNodeSelection(node);
+        if (node.Payload is Part part)
+        {
+            _anchor = part;
+        }
+    }
+
+    /// <summary>
+    /// ADR-037 O2: desni klik na Part → učini ga Current (Active) BEZ mijenjanja Selection. Ne-Part čvor se ignorira.
+    /// Pomiče i sidro (daljnji SHIFT širi od ovog Parta). Kontekstni ruter (Uredi/Single Part/Nesting) radi nad Current.
+    /// </summary>
+    public void SetActivePart(IExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Payload is Part part)
+        {
+            _selection.SetActive(part);
+            _anchor = part;
+        }
+    }
+
+    /// <summary>
+    /// SHIFT-klik: odabir RASPONA Partova od sidra do klik-čvora u redoslijedu stabla (sidro ostaje).
+    /// Bez valjanog sidra/cilja → svede se na jedno-select.
+    /// </summary>
+    public void SelectRange(IExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Payload is not Part target)
+        {
+            return;
+        }
+
+        var order = new List<Part>();
+        foreach (var root in RootNodes)
+        {
+            CollectPartPayloads(root, order);
+        }
+
+        var anchor = _anchor ?? _selection.Current as Part ?? target;
+        var anchorIndex = order.FindIndex(p => p.Id == anchor.Id);
+        var targetIndex = order.FindIndex(p => p.Id == target.Id);
+        if (anchorIndex < 0 || targetIndex < 0)
+        {
+            _selection.SelectItem(target);
+            _anchor = target;
+            return;
+        }
+
+        var lo = Math.Min(anchorIndex, targetIndex);
+        var hi = Math.Max(anchorIndex, targetIndex);
+        _selection.SetSelection([.. order.GetRange(lo, hi - lo + 1)]); // sidro ostaje za daljnje širenje
     }
 
     /// <summary>Korijen stabla (jedan „Projekt" čvor sa sekcijama).</summary>
@@ -38,7 +152,80 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
     partial void OnSelectedNodeChanged(IExplorerNode? value)
     {
         OnPropertyChanged(nameof(SelectedProperties));
-        _selection.SelectItem(value?.Payload); // neutralna selekcija → Canvas renderira (ADR-013 rev.2)
+        if (!_syncingSelection)
+        {
+            _selection.SelectItem(value?.Payload); // klik na red = jedno-select (Canvas renderira)
+            _anchor = value?.Payload as Part;       // ADR-036: jedno-select postavlja sidro za SHIFT-raspon
+        }
+    }
+
+    /// <summary>
+    /// IZVEDI zastavice svih čvorova iz trenutnog <see cref="ISelectionService"/> stanja: IsSelected =
+    /// član selekcije, IsActive = primarni (Current). Sekcija je označena akko su sva djeca-dijelovi
+    /// označena. Postavi i primarni čvor (Properties/komande). Jedini pisač zastavica — bez petlji.
+    /// </summary>
+    private void RefreshFromSelection()
+    {
+        RefreshNode(RootNodes, _selection.SelectedItems, _selection.Current);
+
+        var current = _selection.Current;
+        var node = current is null ? null : FindByPayload(RootNodes, current);
+        if (node is not null)
+        {
+            _syncingSelection = true;
+            SelectedNode = node;
+            _syncingSelection = false;
+            OnPropertyChanged(nameof(SelectedProperties));
+        }
+    }
+
+    private static void RefreshNode(IEnumerable<IExplorerNode> nodes, IReadOnlyList<object> selected, object? current)
+    {
+        foreach (var node in nodes)
+        {
+            RefreshNode(node.Children, selected, current); // djeca prvo (za stanje sekcije)
+
+            if (node.Payload is Part p)
+            {
+                node.IsSelected = selected.OfType<Part>().Any(s => s.Id == p.Id);
+                node.IsActive = current is Part c && c.Id == p.Id;
+            }
+            else
+            {
+                var kids = node.Children.Where(k => k.Payload is Part).ToList();
+                node.IsSelected = kids.Count > 0 && kids.All(k => k.IsSelected);
+                node.IsActive = false;
+            }
+        }
+    }
+
+    private static IExplorerNode? FindByPayload(IEnumerable<IExplorerNode> nodes, object payload)
+    {
+        foreach (var node in nodes)
+        {
+            if (PayloadMatches(node.Payload, payload))
+            {
+                return node;
+            }
+
+            var child = FindByPayload(node.Children, payload);
+            if (child is not null)
+            {
+                return child;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool PayloadMatches(object? a, object? b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        return a is Part pa && b is Part pb && pa.Id == pb.Id;
     }
 
     private void BuildTree()

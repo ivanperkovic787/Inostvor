@@ -33,11 +33,13 @@ internal sealed class ContourClassifier : IContourClassifier
                 continue;
             }
 
+            var polygon = TessellateToPolygon(contour.Polyline);
             closedInfos.Add(new ClosedInfo(
                 contour,
                 SignedArea(contour.Polyline),
-                TessellateToPolygon(contour.Polyline),
-                contour.Polyline[0].PointAt(0.5)));
+                polygon,
+                contour.Polyline[0].PointAt(0.5),
+                Aabb.FromPoints(polygon)));
         }
 
         // Ugnježđivanje: od najveće prema najmanjoj (roditelj je uvijek obrađen prije djeteta).
@@ -59,6 +61,11 @@ internal sealed class ContourClassifier : IContourClassifier
                 if (Math.Abs(candidate.Area) < Math.Abs(current.Area))
                 {
                     continue; // roditelj mora biti veći
+                }
+
+                if (!candidate.Bounds.Contains(current.RepresentativePoint))
+                {
+                    continue; // AABB brzo odbacivanje: točka izvan gabarita → sigurno izvan poligona (O(1))
                 }
 
                 if (MathUtil.PointInPolygon(candidate.Polygon, current.RepresentativePoint)
@@ -145,5 +152,5 @@ internal sealed class ContourClassifier : IContourClassifier
     }
 
 
-    private sealed record ClosedInfo(Contour Contour, double Area, List<Point2> Polygon, Point2 RepresentativePoint);
+    private sealed record ClosedInfo(Contour Contour, double Area, List<Point2> Polygon, Point2 RepresentativePoint, Aabb Bounds);
 }

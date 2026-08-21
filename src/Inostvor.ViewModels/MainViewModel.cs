@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Inostvor.Core.Abstractions;
-using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Import;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Machines;
@@ -20,15 +19,11 @@ namespace Inostvor.ViewModels;
 /// Rezultat importa drži se u <see cref="LastImport"/> — Canvas (M4) i
 /// Project Explorer (M3) vezat će se na njega.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject, IOperatorPauseState
 {
     private readonly IUndoService _undoService;
     private readonly IDxfImporter _importer;
     private readonly IFilePickerService _filePicker;
-    private readonly IGeometryPipeline _pipeline;
-    private readonly IToolpathGenerator _toolpathGenerator;
-    private readonly IManufacturingReviewer _reviewer;
-    private readonly ILeadDiagnostics _leadDiagnostics;
     private readonly IPostProcessorCatalog _postCatalog;
     private readonly IFileSaveService _fileSave;
     private readonly ProjectViewModel _project;
@@ -36,19 +31,17 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ProjectSession _session;
     private readonly ISelectionService _selection;
     private readonly IPartProcessor _partProcessor;
+    private readonly IMessageService _messages;
+    private readonly IImportClassificationDialog? _importDialog; // ADR-033 korak 4
+    private readonly IBaseToolpathCache? _baseToolpaths;         // ADR-035 Inc 1 (6b-1): Layer-1 cache
+    private readonly IMarkerDxfExporter _markerExporter;
     private readonly ILogger<MainViewModel> _logger;
-
-    /// <summary>Nalazi Manufacturing Reviewa (ADR-007) za aktualnu geometriju + tehnologiju.</summary>
-    private IReadOnlyList<ManufacturingFinding> _lastReview = [];
 
     [ObservableProperty]
     private string _statusText = "Spremno";
 
     [ObservableProperty]
     private ImportResult? _lastImport;
-
-    [ObservableProperty]
-    private GeometryPipelineResult? _lastPipeline;
 
     [ObservableProperty]
     private ToolpathProgram? _lastToolpath;
@@ -62,6 +55,55 @@ public sealed partial class MainViewModel : ObservableObject
     public ViewportViewModel Viewport { get; } = new();
 
     public SimulationViewModel Simulation { get; } = new();
+
+    // Status-HUD (ADR-022): CAD-stil traka u kutu canvasa — aktivni dio + mjerilo. Ne Properties.
+    [ObservableProperty]
+    private string _hudName = string.Empty;
+
+    [ObservableProperty]
+    private string _hudFootprint = string.Empty;
+
+    [ObservableProperty]
+    private string _hudStage = string.Empty;
+
+    /// <summary>Oznaka mjerne trake (okrugla mm/m vrijednost) — CAD scale bar umjesto „px/mm".</summary>
+    [ObservableProperty]
+    private string _hudScale = string.Empty;
+
+    /// <summary>Duljina mjerne trake u PIKSELIMA koja odgovara <see cref="HudScale"/> vrijednosti.</summary>
+    [ObservableProperty]
+    private double _hudScaleBarPixels;
+
+    /// <summary>Ima li HUD što prikazati (aktivni dio odabran).</summary>
+    public bool HasHud => !string.IsNullOrEmpty(HudName);
+
+    partial void OnHudNameChanged(string value) => OnPropertyChanged(nameof(HasHud));
+
+    /// <summary>Ciljna duljina mjerne trake u pikselima (CAD/GIS konvencija ~90 px).</summary>
+    private const double ScaleBarTargetPixels = 90.0;
+
+    private void UpdateHudScale()
+    {
+        var scale = Viewport.Camera.Scale; // piksela po mm
+        if (scale <= 0)
+        {
+            HudScale = string.Empty;
+            HudScaleBarPixels = 0;
+            return;
+        }
+
+        // 1–2–5 × 10ⁿ najbliža „lijepa" vrijednost za ciljnu duljinu (uvijek prirodan broj mm).
+        var rawMm = ScaleBarTargetPixels / scale;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rawMm)));
+        var normalized = rawMm / magnitude; // 1..10
+        var niceNormalized = normalized < 1.5 ? 1.0 : normalized < 3.5 ? 2.0 : normalized < 7.5 ? 5.0 : 10.0;
+        var mm = niceNormalized * magnitude;
+
+        HudScaleBarPixels = mm * scale;
+        HudScale = mm >= 1000.0
+            ? FormattableString.Invariant($"{mm / 1000.0:0.###} m")
+            : FormattableString.Invariant($"{mm:0.###} mm");
+    }
 
     partial void OnLastToolpathChanged(ToolpathProgram? value)
     {
@@ -82,15 +124,35 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private TechnologySettings _activeTechnology = TechnologySettings.Default;
 
+    /// <summary>ADR-027: uključena automatska operaterska pauza (Job/Project razina).</summary>
+    [ObservableProperty]
+    private bool _pauseEnabled;
+
+    /// <summary>ADR-027: interval automatske pauze u minutama RADA (rapid + pierce + cut).</summary>
+    [ObservableProperty]
+    private double _pauseIntervalMinutes = 5.0;
+
+    /// <summary>Trenutna politika pauze sastavljena iz UI stanja (ADR-027).</summary>
+    private PausePolicy CurrentPausePolicy => new()
+    {
+        Enabled = PauseEnabled,
+        IntervalMinutes = PauseIntervalMinutes,
+    };
+
+    /// <summary>
+    /// ADR-027: pretpostavljeni najdulji SIGURAN niz rezanja između pauza (koliko kompresor/tank
+    /// izdrži). Iznad toga nudimo pauzu prije G-koda, a prijedlog intervala je clamp(ukupno/2, 1, ovo). [min]
+    /// </summary>
+    private const double RecommendedMaxStretchMinutes = 5.0;
+
     private ProjectDocument CurrentDocument()
     {
-        // REZATI/NE REZATI putuje s projektom kroz Extensions kanal (ADR-005) —
-        // bez promjene formata; Contour.Id je deterministički (isti DXF → isti Id).
-        _project.SetExtension(CutExclusionsExtensionKey,
-            System.Text.Json.JsonSerializer.SerializeToElement(_excludedContourIds.Order().ToArray()));
-
+        // ADR-024: REZATI/NE REZATI je per-part (Part.ExcludedContourIds) i putuje kroz dijelove
+        // (_job.ToDocument). Legacy projektni „inostvor.cutExclusions" ekstenzija se više NE piše.
+        // ADR-027: politika pauze je Job/Project razina — sprema se na dokument.
         var baseDocument = _project.BuildDocument(
-            ActiveTechnology, ActiveMachine, Simulation.CurrentTime, Simulation.SpeedMultiplier);
+            ActiveTechnology, ActiveMachine, Simulation.CurrentTime, Simulation.SpeedMultiplier)
+            with { Pause = CurrentPausePolicy };
 
         // Dokument uključuje i dijelove/limove Explorera (JobViewModel) — jedini put persistencije.
         return _job.ToDocument(baseDocument);
@@ -111,6 +173,28 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void NewProject()
+    {
+        // Prazan projekt: resetiraj bazu (Id/naziv/putanja/izvori), Explorer (dijelovi/limovi),
+        // REZATI odluke, selekciju i canvas. Sesija postaje čista (nema nespremljenih promjena).
+        var document = new ProjectDocument { Name = "Bez naziva" };
+        _project.NewProject();
+        _session.Update(document);
+        _job.LoadDocument(document);
+        _selection.SelectItem(null);
+        LastImport = null;
+        LastToolpath = null;
+        Issues = [];
+        SelectedIssue = null;
+        HudName = string.Empty;
+        PauseEnabled = false; // ADR-027: novi projekt kreće bez automatske pauze
+        PauseIntervalMinutes = 5.0;
+        Viewport.SetScene(RenderScene.Empty);
+        _session.MarkClean();
+        StatusText = "Novi projekt.";
+    }
+
+    [RelayCommand]
     private async Task SaveProjectAsync()
     {
         var path = _project.FilePath
@@ -123,7 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
         // ProjectSession je jedini izvor istine za persistenciju (ADR-013 rev.2): sastavljeni
         // dokument uđe u sesiju, sprema se sesijin dokument, pa se sesija označi „čistom".
         _session.Update(CurrentDocument());
-        await _project.SaveAsync(_session.Document, path, CurrentCache()).ConfigureAwait(true);
+        await _project.SaveAsync(_session.Document, path, CurrentCache(), _session.SnapshotPartToolpaths(), _baseToolpaths?.Snapshot()).ConfigureAwait(true);
         _session.MarkClean();
         if (_logger.IsEnabled(LogLevel.Information))
         {
@@ -161,43 +245,42 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         var loaded = await _project.LoadAsync(path).ConfigureAwait(true);
+
+        // ADR-035 Inc 1 (6b-1) — INVARIJANTA (ne optimizacija): seed Layer-1 base-toolpath cachea MORA se
+        // dogoditi PRIJE _job.LoadDocument (koji okida Reprocess). Bez toga bi reprocess regenerirao putanje
+        // svih dijelova (grunf×N) umjesto cache-hita. Redoslijed: Seed → LoadDocument → Reprocess → HIT → Generate 0×.
+        if (loaded.BaseToolpaths is not null)
+        {
+            _baseToolpaths?.Seed(loaded.BaseToolpaths);
+        }
+
+        // ADR-035 6b-2: seed Layer-2 (Single Part) cache u session prije nego panel konstruira VM (restore Ready).
+        _session.SeedPartToolpaths(loaded.PartToolpaths);
+
         _project.ApplyLoaded(loaded, path == _project.AutoSavePath ? null : path);
         ActiveMachine = loaded.Document.Machine;
         ActiveTechnology = loaded.Document.Technology;
+        PauseEnabled = loaded.Document.Pause.Enabled; // ADR-027
+        PauseIntervalMinutes = loaded.Document.Pause.IntervalMinutes;
 
         // Učitani dokument postaje istina sesije; Explorer (dijelovi/limovi) se hidrira iz njega.
         _session.Update(loaded.Document);
         _job.LoadDocument(loaded.Document);
 
-        // REZATI/NE REZATI: učitaj odluke PRIJE regeneracije (utječu na putanju).
-        _excludedContourIds.Clear();
-        if (_project.TryGetExtension(CutExclusionsExtensionKey, out var storedExclusions)
-            && storedExclusions.ValueKind == System.Text.Json.JsonValueKind.Array)
+        // ADR-024 migracija: stari „DxfSources-only" projekt (bez dijelova) normalizira se u Parts —
+        // svaki DXF izvor postaje dio (Technology=null, ADR-016), pa canvas/Issues/Properties idu kroz
+        // jedini Part-tok (ShowSelectedPart/IPartProcessor). Nema više legacy render puta ni cachea.
+        if (loaded.Document.Parts.Count == 0 && loaded.Document.DxfSources.Count > 0)
         {
-            foreach (var element in storedExclusions.EnumerateArray())
-            {
-                if (element.TryGetInt32(out var contourId))
-                {
-                    _excludedContourIds.Add(contourId);
-                }
-            }
-        }
-
-        // ADR-015: Explorer projekt (ima dijelove) → canvas vodi SELEKCIJA, bez „fly-by"
-        // crtanja svih DXF-ova. Legacy jedno-crtežni projekt (samo DXF izvori) → regeneriraj
-        // i prikaži kao dosad.
-        if (loaded.Document.Parts.Count == 0)
-        {
-            var useCache = loaded.Cache is not null;
+            PartItemViewModel? migrated = null;
             foreach (var source in loaded.Document.DxfSources)
             {
-                _ = await ProcessDxfAsync(source.SourcePath, skipToolpath: useCache).ConfigureAwait(true);
+                migrated = _job.AddDxfPart(source.SourcePath);
             }
 
-            if (loaded.Cache is not null)
+            if (migrated is not null)
             {
-                LastToolpath = loaded.Cache.Program;
-                _logger.LogInformation("Putanja učitana iz cachea (hash valjan) — bez ponovnog izračuna.");
+                _selection.SelectItem(migrated.Part); // → ShowSelectedPart nacrta zadnji migrirani dio
             }
         }
         else
@@ -212,13 +295,15 @@ public sealed partial class MainViewModel : ObservableObject
             Simulation.CurrentTime = time;
         }
 
+        // Prikaži ime DATOTEKE (npr. "ino1.ino"), ne naziv projekta (koji je često "Bez naziva").
+        var fileName = Path.GetFileName(path);
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(
-                "Projekt otvoren: {Name} (format v{Version}, {Sources} DXF izvora).",
-                loaded.Document.Name, loaded.FormatVersion, loaded.Document.DxfSources.Count);
+                "Projekt otvoren: {File} (format v{Version}, {Sources} DXF izvora).",
+                fileName, loaded.FormatVersion, loaded.Document.DxfSources.Count);
         }
-        StatusText = FormattableString.Invariant($"Projekt otvoren: {loaded.Document.Name}");
+        StatusText = FormattableString.Invariant($"Projekt otvoren: {fileName}");
         _session.MarkClean();
     }
 
@@ -241,7 +326,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        await _project.AutoSaveAsync(CurrentDocument(), CurrentCache()).ConfigureAwait(true);
+        await _project.AutoSaveAsync(CurrentDocument(), CurrentCache(), _session.SnapshotPartToolpaths(), _baseToolpaths?.Snapshot()).ConfigureAwait(true);
     }
 
     private bool CanExportGCode() => LastToolpath is not null && LastToolpath.Sequences.Count > 0;
@@ -256,8 +341,27 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        // ADR-027: dug rez bez uključene pauze → upozori i ponudi automatsku pauzu PRIJE generiranja.
+        // Prijedlog intervala ovisi o ukupnom vremenu: pola posla, ali ne dulje od sigurnog niza
+        // (npr. 6 min → ~3 min; 16 min → 5 min). Program sam bira sigurnu točku između rezova.
+        if (!PauseEnabled && LastToolpath!.Statistics.TotalTimeSeconds > RecommendedMaxStretchMinutes * 60.0)
+        {
+            var totalMinutes = LastToolpath.Statistics.TotalTimeSeconds / 60.0;
+            var suggested = Math.Round(Math.Clamp(totalMinutes / 2.0, 1.0, RecommendedMaxStretchMinutes));
+            var enable = await _messages.ConfirmAsync(
+                "Dug rez bez pauze",
+                FormattableString.Invariant(
+                    $"Procijenjeno vrijeme rada je ~{totalMinutes:0} min bez pauze — zrak i potrošni dio troše se cijelo vrijeme. Uključiti automatsku pauzu svakih ~{suggested:0} min rada? (program bira sigurnu točku između rezova)"))
+                .ConfigureAwait(true);
+            if (enable)
+            {
+                PauseIntervalMinutes = suggested;
+                PauseEnabled = true;
+            }
+        }
+
         var post = plugin.Create(plugin.DefaultDialect, ActiveMachine);
-        var result = post.Generate(LastToolpath!);
+        var result = post.Generate(LastToolpath!, CurrentPausePolicy); // ADR-027: pauza na sigurnim točkama
 
         foreach (var warning in result.Warnings)
         {
@@ -277,6 +381,50 @@ public sealed partial class MainViewModel : ObservableObject
                 path, plugin.DisplayName, ActiveMachine.Name, result.GCode.Count(c => c == '\n'));
         }
         StatusText = FormattableString.Invariant($"G-kod spremljen: {Path.GetFileName(path)}");
+    }
+
+    /// <summary>Ima li odabrani dio ijednu grešku S LOKACIJOM (ADR-029) — inače nema što označiti u DXF-u.</summary>
+    public bool CanExportGapReport => _selection.Current is Part && Issues.Any(d => d.Issue.Location is not null);
+
+    /// <summary>
+    /// ADR-029: izvezi DXF s vjernom geometrijom + oznakama grešaka (kružić = gap, kvadrat = samopresjek)
+    /// za popravak u CAD-u. Marker-layeri zaključani; geometrija editabilna.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportGapReport))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Izvoz datoteke (IO/netDxf) NE smije srušiti UI — greška se prikaže korisniku.")]
+    private async Task ExportGapReportAsync()
+    {
+        if (_selection.Current is not Part selected)
+        {
+            return;
+        }
+
+        var item = _job.Parts.FirstOrDefault(p => p.Part.Id == selected.Id);
+        var part = item?.Part ?? selected;
+
+        // Cache pogodak (ADR-014): isti izvor/fingerprint kao ShowSelectedPart → bez ponovnog računanja.
+        var result = _partProcessor.Process(part, _job.DxfSources);
+
+        var path = await _fileSave.PickSavePathAsync(part.Name + "_greske", ".dxf").ConfigureAwait(true);
+        if (path is null)
+        {
+            return; // korisnik odustao
+        }
+
+        try
+        {
+            _markerExporter.Export(path, result.Contours, result.Validation.Issues);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Izvoz DXF-a s oznakama grešaka nije uspio: {Path}", path);
+            await _messages.ShowAsync("Izvoz nije uspio", ex.Message).ConfigureAwait(true);
+            return;
+        }
+
+        StatusText = FormattableString.Invariant($"DXF s oznakama grešaka spremljen: {Path.GetFileName(path)}");
     }
 
     /// <summary>
@@ -303,207 +451,168 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasSelectedIssue;
 
+    /// <summary>
+    /// Prigušuje auto-zoom na nalaz dok se <see cref="SelectedIssue"/> postavlja PROGRAMATSKI
+    /// (očuvanje odabira nakon reobrade). ZoomToIssue tada bi poništio Extents koji je SetScene već
+    /// napravio i vratio pogled na stari detalj (bug: promjena tehnologije „skoči" na zumirani nalaz).
+    /// </summary>
+    private bool _suppressIssueZoom;
+
     partial void OnSelectedIssueChanged(IssueDisplay? value)
     {
         HasSelectedIssue = value is not null;
-        RefreshCutExclusionUi();
-        if (value is not null)
+        RefreshContourCutUi();
+        if (value is not null && !_suppressIssueZoom)
         {
-            Viewport.ZoomToIssue(value.Issue);
+            Viewport.ZoomToIssue(value.Issue); // samo na KORISNIKOV klik na nalaz
         }
     }
 
-    // ===== REZATI / NE REZATI po konturi (RC1 minimalni opseg; V2: puni per-contour override) =====
+    // ===== ADR-024 Faza 2: „Isključi iz reza" na ODABRANOM DIJELU (per-part ExcludedContourIds) =====
 
-    private const string CutExclusionsExtensionKey = "inostvor.cutExclusions";
-
-    /// <summary>Konture isključene iz reza — vidljive (prigušene), ali plamen ih preskače.</summary>
-    private readonly HashSet<int> _excludedContourIds = [];
-
+    /// <summary>Labela gumba: „Isključi iz reza" / „Vrati u rez" ovisno o stanju konture na dijelu.</summary>
     [ObservableProperty]
-    private bool _canToggleCutExclusion;
+    private string _contourCutLabel = "Isključi iz reza";
 
-    [ObservableProperty]
-    private string _toggleCutExclusionLabel = "";
+    private PartItemViewModel? SelectedPartItem =>
+        _selection.Current is Part p ? _job.Parts.FirstOrDefault(x => x.Part.Id == p.Id) : null;
 
-    private IReadOnlyList<Contour> CutContours(GeometryPipelineResult pipeline)
-        => _excludedContourIds.Count == 0
-            ? pipeline.Contours
-            : pipeline.Contours.Where(c => !_excludedContourIds.Contains(c.Id)).ToList();
+    /// <summary>Ima li smisla REZATI/NE REZATI za odabrani nalaz (kontura) na odabranom dijelu.</summary>
+    public bool CanToggleContourCut => SelectedPartItem is not null && (SelectedIssue?.Issue.ContourId ?? -1) >= 0;
 
-    private void RefreshCutExclusionUi()
+    /// <summary>ADR-024: prebaci sudbinu konture (REZATI ↔ NE REZATI) na ODABRANOM dijelu → reobrada.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleContourCut))]
+    private void ToggleContourCut()
     {
+        var item = SelectedPartItem;
         var contourId = SelectedIssue?.Issue.ContourId ?? -1;
-        CanToggleCutExclusion = contourId >= 0 && LastPipeline is not null;
-        ToggleCutExclusionLabel = contourId >= 0 && _excludedContourIds.Contains(contourId)
-            ? FormattableString.Invariant($"Vrati konturu #{contourId} u rez")
-            : FormattableString.Invariant($"Ne reži konturu #{contourId}");
-    }
-
-    /// <summary>Sudbina konture na stolu: REZATI ↔ NE REZATI. Undoable (pravilo #5).</summary>
-    [RelayCommand]
-    private void ToggleCutExclusion()
-    {
-        var contourId = SelectedIssue?.Issue.ContourId ?? -1;
-        if (contourId < 0 || LastPipeline is null)
+        if (item is null || contourId < 0)
         {
             return;
         }
 
-        _undoService.Execute(new CutExclusionCommand(this, contourId, exclude: !_excludedContourIds.Contains(contourId)));
-    }
-
-    private void ApplyCutExclusion(int contourId, bool exclude)
-    {
-        if (exclude)
+        if (item.IsContourExcluded(contourId))
         {
-            _excludedContourIds.Add(contourId);
+            item.IncludeContour(contourId);
         }
         else
         {
-            _excludedContourIds.Remove(contourId);
+            item.ExcludeContour(contourId); // → Edit → reobrada → ShowSelectedPart (prigušena kontura, putanja bez nje)
         }
 
-        _project.IsDirty = true;
-        StatusText = exclude
-            ? FormattableString.Invariant($"Kontura #{contourId} isključena iz reza ({_excludedContourIds.Count} isključenih).")
-            : FormattableString.Invariant($"Kontura #{contourId} vraćena u rez ({_excludedContourIds.Count} isključenih).");
-        CutExclusionRegeneration = RegenerateAfterExclusionChangeAsync();
+        RefreshContourCutUi();
     }
 
-    /// <summary>Zadnja regeneracija nakon REZATI/NE REZATI — testovi je awaitaju (determinizam bez čekanja).</summary>
-    internal Task CutExclusionRegeneration { get; private set; } = Task.CompletedTask;
+    private void RefreshContourCutUi()
+    {
+        OnPropertyChanged(nameof(CanToggleContourCut));
+        ToggleContourCutCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanExcludeAllOpenContours));
+        OnPropertyChanged(nameof(ExcludeAllOpenContoursLabel));
+        ExcludeAllOpenContoursCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanReturnAllOpenContours));
+        OnPropertyChanged(nameof(ReturnAllOpenContoursLabel));
+        ReturnAllOpenContoursCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanExportGapReport)); // ADR-029: gumb za izvoz DXF-a s oznakama grešaka
+        ExportGapReportCommand.NotifyCanExecuteChanged();
+        var item = SelectedPartItem;
+        var contourId = SelectedIssue?.Issue.ContourId ?? -1;
+        ContourCutLabel = item is not null && contourId >= 0 && item.IsContourExcluded(contourId)
+            ? "Vrati u rez"
+            : "Isključi iz reza";
+    }
+
+    partial void OnIssuesChanged(IReadOnlyList<IssueDisplay> value)
+    {
+        OnPropertyChanged(nameof(CanExportGapReport)); // dostupnost izvoza prati nalaze odabranog dijela
+        ExportGapReportCommand.NotifyCanExecuteChanged();
+    }
+
+    // ===== Bulk: isključi SVE otvorene konture iz reza (UX kad ima puno OPEN_CONTOUR upozorenja) =====
+
+    /// <summary>Id-jevi otvorenih kontura (OPEN_CONTOUR) odabranog dijela koje JOŠ nisu isključene.</summary>
+    private List<int> OpenContourIdsToExclude()
+    {
+        var item = SelectedPartItem;
+        if (item is null)
+        {
+            return [];
+        }
+
+        return Issues
+            .Where(i => i.Issue.Code == "OPEN_CONTOUR" && i.Issue.ContourId >= 0 && !item.IsContourExcluded(i.Issue.ContourId))
+            .Select(i => i.Issue.ContourId)
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>Ima li odabrani dio otvorenih kontura koje se mogu skupno isključiti iz reza.</summary>
+    public bool CanExcludeAllOpenContours => OpenContourIdsToExclude().Count > 0;
+
+    /// <summary>Labela gumba s brojem otvorenih kontura koje će se isključiti.</summary>
+    public string ExcludeAllOpenContoursLabel =>
+        FormattableString.Invariant($"Isključi sve otvorene iz reza ({OpenContourIdsToExclude().Count})");
 
     /// <summary>
-    /// Regeneracija deriviranog stanja nakon REZATI/NE REZATI: review + putanja se
-    /// računaju nad preostalim konturama; geometrija (pipeline) se NE mijenja.
-    /// Fire-and-forget iz undoable komande — iznimka NIKAD ne smije srušiti proces.
+    /// UX: skupno isključi SVE otvorene konture odabranog dijela iz reza (batch → JEDNA reobrada,
+    /// ne N njih). Za pomoćne linije (savijanje/oznake) i nezatvorena slova koja operater ne reže.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Design", "CA1031:Do not catch general exception types",
-        Justification = "Fire-and-forget iz IUndoableCommand.Execute/Undo — neuhvaćena iznimka bi tvrdo srušila aplikaciju; greška se logira i prijavljuje u status.")]
-    private async Task RegenerateAfterExclusionChangeAsync()
+    [RelayCommand(CanExecute = nameof(CanExcludeAllOpenContours))]
+    private void ExcludeAllOpenContours()
     {
-        var pipeline = LastPipeline;
-        if (pipeline is null)
+        var item = SelectedPartItem;
+        var ids = OpenContourIdsToExclude();
+        if (item is null || ids.Count == 0)
         {
             return;
         }
 
-        try
-        {
-            var technology = ActiveTechnology;
-            var cutContours = CutContours(pipeline);
-            _lastReview = await Task.Run(() => _reviewer.Review(cutContours, technology)).ConfigureAwait(true);
-            RebuildIssuesAndScene(pipeline, preserveSelection: true);
-
-            if (!pipeline.Report.HasErrors)
-            {
-                var toolpath = cutContours.Count > 0
-                    ? await Task.Run(() => _toolpathGenerator.Generate(cutContours, technology)).ConfigureAwait(true)
-                    : null;
-                LastToolpath = toolpath;
-                MergeLeadDiagnostics(pipeline, cutContours, toolpath, preserveSelection: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Regeneracija nakon REZATI/NE REZATI nije uspjela.");
-            StatusText = "Greška pri regeneraciji putanje — detalji u konzoli.";
-        }
+        item.ExcludeContours(ids); // → Edit → JEDNA reobrada → ShowSelectedPart
+        RefreshContourCutUi();
     }
 
-    /// <summary>REZATI/NE REZATI kao IUndoableCommand — Ctrl+Z vraća odluku (pravilo #5).</summary>
-    private sealed class CutExclusionCommand(MainViewModel owner, int contourId, bool exclude) : IUndoableCommand
+    /// <summary>Id-jevi otvorenih kontura (OPEN_CONTOUR) odabranog dijela koje SU trenutno isključene.</summary>
+    private List<int> OpenContourIdsToInclude()
     {
-        public string Description => exclude
-            ? FormattableString.Invariant($"Ne reži konturu #{contourId}")
-            : FormattableString.Invariant($"Vrati konturu #{contourId} u rez");
+        var item = SelectedPartItem;
+        if (item is null)
+        {
+            return [];
+        }
 
-        public void Execute() => owner.ApplyCutExclusion(contourId, exclude);
-
-        public void Undo() => owner.ApplyCutExclusion(contourId, !exclude);
+        return Issues
+            .Where(i => i.Issue.Code == "OPEN_CONTOUR" && i.Issue.ContourId >= 0 && item.IsContourExcluded(i.Issue.ContourId))
+            .Select(i => i.Issue.ContourId)
+            .Distinct()
+            .ToList();
     }
 
-    /// <summary>
-    /// Dopunjuje nalaze dijagnostikom leadova (ADR-007) IZVEDENOM iz gotove putanje —
-    /// izostavljeni/skraćeni leadovi (otpad preuzak → pierce na rezu). Računa se tek
-    /// kad putanja postoji, pa se nadovezuje na topološke nalaze i osvježava panel.
-    /// </summary>
-    private void MergeLeadDiagnostics(
-        GeometryPipelineResult pipeline, IReadOnlyList<Contour> cutContours, ToolpathProgram? toolpath, bool preserveSelection)
+    /// <summary>Ima li odabrani dio isključenih otvorenih kontura koje se mogu skupno vratiti u rez.</summary>
+    public bool CanReturnAllOpenContours => OpenContourIdsToInclude().Count > 0;
+
+    /// <summary>Labela gumba s brojem otvorenih kontura koje će se vratiti u rez.</summary>
+    public string ReturnAllOpenContoursLabel =>
+        FormattableString.Invariant($"Vrati sve otvorene u rez ({OpenContourIdsToInclude().Count})");
+
+    /// <summary>UX: skupno VRATI sve isključene otvorene konture odabranog dijela u rez (batch → jedna reobrada).</summary>
+    [RelayCommand(CanExecute = nameof(CanReturnAllOpenContours))]
+    private void ReturnAllOpenContours()
     {
-        if (toolpath is null)
+        var item = SelectedPartItem;
+        var ids = OpenContourIdsToInclude();
+        if (item is null || ids.Count == 0)
         {
             return;
         }
 
-        var leadFindings = _leadDiagnostics.Analyze(toolpath, ActiveTechnology, cutContours);
-        if (leadFindings.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var finding in leadFindings)
-        {
-            _logger.LogWarning("[{Code}] {Message}", finding.Code, finding.Message);
-        }
-
-        _lastReview = [.. _lastReview, .. leadFindings];
-        RebuildIssuesAndScene(pipeline, preserveSelection);
-    }
-
-    partial void OnLastPipelineChanged(GeometryPipelineResult? value)
-    {
-        if (value is null)
-        {
-            _lastReview = [];
-            Issues = [];
-            SelectedIssue = null;
-            Viewport.SetScene(RenderScene.Empty);
-            RefreshCutExclusionUi();
-            return;
-        }
-
-        RebuildIssuesAndScene(value, preserveSelection: false);
-    }
-
-    /// <summary>
-    /// Validacijski nalazi + Manufacturing Review (ADR-007) u ISTOM panelu: klik radi
-    /// postojeći ZoomToIssue, review nalazi dodatno nose prijedloge. Kod REZATI/NE
-    /// REZATI promjene odabir se ČUVA (operater ostaje na nalazu koji je odlučivao).
-    /// </summary>
-    private void RebuildIssuesAndScene(GeometryPipelineResult pipeline, bool preserveSelection)
-    {
-        var selectedCode = preserveSelection ? SelectedIssue?.Issue.Code : null;
-        var selectedContourId = SelectedIssue?.Issue.ContourId ?? -1;
-
-        var reviewIssues = _lastReview.Select(f => f.ToValidationIssue()).ToList();
-        Issues =
-        [
-            .. pipeline.Report.Issues.Select(i => new IssueDisplay(i, SuggestionsFor(i))),
-            .. _lastReview.Select(f => new IssueDisplay(
-                f.ToValidationIssue(),
-                f.Suggestions.Select(SuggestionDisplay.From).ToList())),
-        ];
-        SelectedIssue = selectedCode is null
-            ? null
-            : Issues.FirstOrDefault(i => i.Issue.Code == selectedCode && i.Issue.ContourId == selectedContourId);
-
-        // Scena dobiva SVE nalaze (markeri) + NE REZATI konture (prigušeni prikaz).
-        Viewport.SetScene(new RenderScene(
-            pipeline.Contours, [.. pipeline.Report.Issues, .. reviewIssues], [.. _excludedContourIds]));
-        RefreshCutExclusionUi();
+        item.IncludeContours(ids); // → Edit → JEDNA reobrada → ShowSelectedPart
+        RefreshContourCutUi();
     }
 
     public MainViewModel(
         IUndoService undoService,
         IDxfImporter importer,
         IFilePickerService filePicker,
-        IGeometryPipeline pipeline,
-        IToolpathGenerator toolpathGenerator,
-        IManufacturingReviewer reviewer,
-        ILeadDiagnostics leadDiagnostics,
         IPostProcessorCatalog postCatalog,
         IFileSaveService fileSave,
         ProjectViewModel project,
@@ -511,15 +620,15 @@ public sealed partial class MainViewModel : ObservableObject
         ProjectSession session,
         ISelectionService selection,
         IPartProcessor partProcessor,
-        ILogger<MainViewModel> logger)
+        IMessageService messages,
+        IMarkerDxfExporter markerExporter,
+        ILogger<MainViewModel> logger,
+        IImportClassificationDialog? importDialog = null,
+        IBaseToolpathCache? baseToolpaths = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
         ArgumentNullException.ThrowIfNull(filePicker);
-        ArgumentNullException.ThrowIfNull(pipeline);
-        ArgumentNullException.ThrowIfNull(toolpathGenerator);
-        ArgumentNullException.ThrowIfNull(reviewer);
-        ArgumentNullException.ThrowIfNull(leadDiagnostics);
         ArgumentNullException.ThrowIfNull(postCatalog);
         ArgumentNullException.ThrowIfNull(fileSave);
         ArgumentNullException.ThrowIfNull(project);
@@ -527,15 +636,13 @@ public sealed partial class MainViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(partProcessor);
+        ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(markerExporter);
         ArgumentNullException.ThrowIfNull(logger);
 
         _undoService = undoService;
         _importer = importer;
         _filePicker = filePicker;
-        _pipeline = pipeline;
-        _toolpathGenerator = toolpathGenerator;
-        _reviewer = reviewer;
-        _leadDiagnostics = leadDiagnostics;
         _postCatalog = postCatalog;
         _fileSave = fileSave;
         _project = project;
@@ -543,7 +650,11 @@ public sealed partial class MainViewModel : ObservableObject
         _session = session;
         _selection = selection;
         _partProcessor = partProcessor;
+        _messages = messages;
+        _markerExporter = markerExporter;
         _logger = logger;
+        _importDialog = importDialog;
+        _baseToolpaths = baseToolpaths; // ADR-035 Inc 1 (6b-1): Layer-1 cache za snapshot (Save) + seed (Open)
 
         _undoService.StateChanged += (_, _) =>
         {
@@ -552,10 +663,33 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         // Dodavanje/brisanje dijela u Exploreru → projekt je „prljav" (ADR-013 rev.2 §2).
-        _job.Parts.CollectionChanged += (_, _) => _session.MarkDirty();
+        _job.Parts.CollectionChanged += (_, _) =>
+        {
+            _session.MarkDirty();
+
+            // ADR-016: ako je PRIKAZANI dio maknut (obrisan), očisti selekciju i canvas — inače
+            // ostaje „duh" (a reobrada bi ga ponovno prikazala). Klik na sekciju ga po ADR-015 ne dira.
+            if (_selection.Current is Part shown && _job.Parts.All(p => p.Part.Id != shown.Id))
+            {
+                _selection.SelectItem(null);
+                Viewport.SetScene(RenderScene.Empty);
+                LastToolpath = null;
+                Issues = []; // ADR-024: nema dijela → nema nalaza (invarianta istog PartId-a)
+                SelectedIssue = null;
+                HudName = string.Empty; // obrisani prikazani dio → HUD prazan
+            }
+        };
+
+        // Status-HUD mjerilo prati zoom/pan (ADR-022).
+        Viewport.RedrawRequested += (_, _) => UpdateHudScale();
 
         // ADR-015: odabir dijela u Exploreru → canvas prikaže baš taj dio (selekcija → scena).
         _selection.Changed += (_, _) => ShowSelectedPart();
+        _selection.Changed += (_, _) => RefreshContourCutUi(); // ADR-024: REZATI/NE REZATI gumb prati dio
+
+        // ADR-017: promjena dimenzije/tehnologije reobradi posao, ali NE mijenja selekciju —
+        // pa canvas osvježimo i na svaku reobradu (za trenutačno odabrani dio).
+        _job.Reprocessed += (_, _) => ShowSelectedPart();
     }
 
     /// <summary>
@@ -563,25 +697,81 @@ public sealed partial class MainViewModel : ObservableObject
     /// (cacheiranog, ADR-014) <see cref="PartResult"/> — bez ponovnog računanja. Prazna/sekcijska
     /// selekcija čisti canvas. Reuse postojećeg <see cref="RenderScene"/>/SceneRenderera.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Prikaz odabranog dijela (npr. DXF izvor nedostaje) ne smije srušiti aplikaciju; logira se i canvas se očisti.")]
     private void ShowSelectedPart()
     {
-        if (_selection.Current is not Part part)
+        // Samo odabir DIJELA mijenja canvas. Odabir sekcije/tehnologije/lima (ili prazno) NE dira
+        // prikaz — čuva zadnji (npr. legacy „Otvori DXF") crtež da ne nestane klikom po stablu.
+        if (_selection.Current is not Part selected)
         {
-            Viewport.SetScene(RenderScene.Empty);
-            LastToolpath = null;
             return;
         }
 
-        var result = _partProcessor.Process(part, _session.Document.DxfSources);
+        // Razriješi ŽIVU verziju dijela (dimenzije/tehnologija su se možda promijenile od selekcije;
+        // Part je nepromjenjiv record pa selekcija drži stari). Ako nije u poslu, koristi odabrani.
+        var item = _job.Parts.FirstOrDefault(p => p.Part.Id == selected.Id);
+        var part = item?.Part ?? selected;
 
-        var issues = new List<ValidationIssue>(result.Validation.Issues);
-        foreach (var finding in result.Review)
+        // Status-HUD (ADR-022): aktivni dio — naziv · footprint · faza (mjerilo puni UpdateHudScale).
+        HudName = item?.Name ?? part.Name;
+        HudFootprint = item?.FootprintLabel ?? string.Empty;
+        HudStage = item?.StageLabel ?? string.Empty;
+
+        try
         {
-            issues.Add(finding.ToValidationIssue());
-        }
+            // Žive DXF izvore uzimamo iz JobViewModela (Explorer tok), NE iz persistencijske
+            // sesije — session se sinkronizira tek pri Save/Open. Isti izvori (Sha256) daju isti
+            // fingerprint pa je ovo cache pogodak (ADR-014), bez ponovnog računanja.
+            var result = _partProcessor.Process(part, _job.DxfSources);
 
-        Viewport.SetScene(new RenderScene(result.Contours, issues));
-        LastToolpath = result.Toolpaths.Count > 0 ? result.Toolpaths[0].Program : null;
+            var issues = new List<ValidationIssue>(result.Validation.Issues);
+            foreach (var finding in result.Review)
+            {
+                issues.Add(finding.ToValidationIssue());
+            }
+
+            // ADR-024: isključene konture prikazane PRIGUŠENO (NE REZATI) — geometrija ostaje.
+            var excluded = part.ExcludedContourIds.Select(c => c.Value).ToList();
+            Viewport.SetScene(new RenderScene(result.Contours, issues, excluded));
+            LastToolpath = result.Toolpaths.Count > 0 ? result.Toolpaths[0].Program : null;
+
+            // ADR-024: Validation kartica prati ODABRANI dio (Issues = Validation + Review TOG dijela).
+            // Jedan izvor istine — legacy LastPipeline više ne piše scenu ni nalaze (CurrentPartContext).
+            var selectedCode = SelectedIssue?.Issue.Code;
+            var selectedContourId = SelectedIssue?.Issue.ContourId ?? -1;
+            var excludedSet = excluded.ToHashSet();
+            Issues =
+            [
+                .. result.Validation.Issues.Select(i => new IssueDisplay(i, SuggestionsFor(i))
+                {
+                    IsExcludedFromCut = i.ContourId >= 0 && excludedSet.Contains(i.ContourId),
+                }),
+                .. result.Review.Select(f =>
+                {
+                    var vi = f.ToValidationIssue();
+                    return new IssueDisplay(vi, f.Suggestions.Select(SuggestionDisplay.From).ToList())
+                    {
+                        IsExcludedFromCut = vi.ContourId >= 0 && excludedSet.Contains(vi.ContourId),
+                    };
+                }),
+            ];
+
+            // Očuvanje odabira nakon reobrade je PROGRAMATSKO — NE smije auto-zumirati na nalaz
+            // (SetScene je već napravio Extents). Zoom na nalaz ostaje samo za korisnikov klik.
+            _suppressIssueZoom = true;
+            SelectedIssue = selectedCode is null
+                ? null
+                : Issues.FirstOrDefault(i => i.Issue.Code == selectedCode && i.Issue.ContourId == selectedContourId);
+            _suppressIssueZoom = false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Prikaz odabranog dijela nije uspio: {Part}", part.Name);
+            Viewport.SetScene(RenderScene.Empty);
+            LastToolpath = null;
+        }
     }
 
     [RelayCommand]
@@ -590,10 +780,11 @@ public sealed partial class MainViewModel : ObservableObject
         Justification = "Korisnička komanda: nijedna greška (npr. WinUI file picker padne pod elevacijom) ne smije srušiti aplikaciju; logira se i prijavljuje u status.")]
     private async Task OpenDxfAsync()
     {
-        string? path;
+        IReadOnlyList<string> paths;
         try
         {
-            path = await _filePicker.PickOpenFileAsync([".dxf"]).ConfigureAwait(true);
+            // Višestruki odabir: označi 1..N DXF-ova odjednom — svi se unesu (bez ponavljanja gumba).
+            paths = await _filePicker.PickOpenFilesAsync([".dxf"]).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -604,30 +795,144 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (path is null)
+        if (paths.Count == 0)
         {
             return; // korisnik odustao — nije događaj vrijedan loga
         }
 
-        StatusText = FormattableString.Invariant($"Učitavanje: {Path.GetFileName(path)}…");
-
-        // Novi dokument = nove konture s novim Id-jevima — stare odluke ne vrijede.
-        _excludedContourIds.Clear();
-
-        // Izvor se u projekt dodaje TEK NAKON uspješnog importa — neuspjeh je ranije
-        // ostavljao fantomski DXF izvor u projektu (i markirao projekt dirty), koji bi
-        // se potom i spremio u .ino datoteku.
-        if (await ProcessDxfAsync(path).ConfigureAwait(true))
+        // ADR-033 korak 4: klasifikacija uvoza (Stroj/Materijal/Debljina/Količina) — JEDAN batch default za sve
+        // DXF-ove ovog uvoza; per-part korekcija ostaje u Properties. Odustanak od dijaloga → preskoči uvoz.
+        ImportClassification? classification = null;
+        if (_importDialog is not null)
         {
-            _project.AddDxf(path);
+            classification = await _importDialog.AskAsync().ConfigureAwait(true);
+            if (classification is null)
+            {
+                return;
+            }
+        }
+
+        if (paths.Count == 1)
+        {
+            // Jedan crtež: legacy validacija/REZATI (Validation kartica), pa zapamti kao dio i
+            // ODABERI ga — canvas ga crta kroz ShowSelectedPart (SIROVA geometrija bez putanje,
+            // ADR-016). Status-sažetak ostaje iz ProcessDxfAsync; kod duplikata javi.
+            var path = paths[0];
+            StatusText = FormattableString.Invariant($"Učitavanje: {Path.GetFileName(path)}…");
+            if (await ProcessDxfAsync(path).ConfigureAwait(true))
+            {
+                var before = _job.Parts.Count;
+                var item = _job.AddDxfPart(path);
+                _selection.SelectItem(item.Part);
+                if (_job.Parts.Count == before)
+                {
+                    StatusText = FormattableString.Invariant($"Dio je već dodan: {item.Name}");
+                    await NotifyDuplicatesSkippedAsync(1).ConfigureAwait(true);
+                }
+                else if (classification is not null)
+                {
+                    _job.ClassifyImportedParts([item], classification); // ADR-033: klasificiraj novi dio
+                }
+            }
+
+            return;
+        }
+
+        // VIŠE datoteka: svaki DXF se PRVO validira importom kroz ISTI ugovor kao pojedinačni tok
+        // (ProcessDxfAsync). U bulk ulaze SAMO ispravni; neispravan se preskače uz obavijest — jedan
+        // loš DXF NE smije srušiti ni prekinuti uvoz ostalih (ranije: resolver bi bacio → crash).
+        var validPaths = new List<string>();
+        foreach (var path in paths)
+        {
+            if (await ProcessDxfAsync(path).ConfigureAwait(true))
+            {
+                validPaths.Add(path);
+            }
+        }
+
+        var importFailed = paths.Count - validPaths.Count;
+
+        // Ispravni postaju SIROVI dijelovi (ADR-016); jedan reprocess na kraju; prikaže se zadnji.
+        var countBeforeBulk = _job.Parts.Count;
+        var items = _job.AddDxfParts(validPaths);
+        if (items.Count > 0)
+        {
+            _selection.SelectItem(items[^1].Part);
+            if (classification is not null)
+            {
+                _job.ClassifyImportedParts(items, classification); // ADR-033: batch klasifikacija → jedan reprocess
+            }
+        }
+
+        // Dedup po sadržaju: neki ISPRAVNI DXF-ovi mogu već biti u poslu — javi stvarno dodano.
+        var added = _job.Parts.Count - countBeforeBulk;
+        var duplicates = validPaths.Count - added;
+
+        var status = FormattableString.Invariant($"Dodano dijelova: {added}");
+        if (duplicates > 0)
+        {
+            status += FormattableString.Invariant($" · duplikata preskočeno: {duplicates}");
+        }
+
+        if (importFailed > 0)
+        {
+            status += FormattableString.Invariant($" · neispravnih preskočeno: {importFailed}");
+        }
+
+        StatusText = status;
+
+        if (importFailed > 0)
+        {
+            await NotifyImportFailuresAsync(importFailed).ConfigureAwait(true);
+        }
+        else
+        {
+            await NotifyDuplicatesSkippedAsync(duplicates).ConfigureAwait(true);
         }
     }
 
     /// <summary>
-    /// Uvoz + geometrijski cjevovod (+ putanja, osim ako je preuzeta iz cachea).
-    /// Vraća false ako je import neuspješan (cjevovod se tada ne pokreće).
+    /// Obavijest (pop-up) kad bulk uvoz preskoči DXF-ove koji se NE MOGU uvesti (npr. nepodržan
+    /// format/verzija, oštećena datoteka). Ostali ispravni dijelovi su normalno uneseni.
     /// </summary>
-    private async Task<bool> ProcessDxfAsync(string path, bool skipToolpath = false)
+    private async Task NotifyImportFailuresAsync(int failed)
+    {
+        if (failed <= 0)
+        {
+            return;
+        }
+
+        await _messages.ShowAsync(
+            "Uvoz DXF-a",
+            FormattableString.Invariant(
+                $"Preskočeno neispravnih: {failed} (nije moguće uvesti — detalji u konzoli). Ostali dijelovi su uneseni."))
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Ista obavijest (pop-up) kao Explorer „Dodaj DXF" kad dedup po sadržaju (Sha256) preskoči
+    /// već uvezene DXF-ove — da toolbar i Explorer tok budu jednaki.
+    /// </summary>
+    private async Task NotifyDuplicatesSkippedAsync(int skipped)
+    {
+        if (skipped <= 0)
+        {
+            return;
+        }
+
+        await _messages.ShowAsync(
+            "Uvoz DXF-a",
+            FormattableString.Invariant(
+                $"Preskočeno duplikata: {skipped} (isti DXF je već u projektu). Za više komada koristi Količinu."))
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// ADR-024: SAMO uvoz DXF-a (validacija ulaza). Geometrija, validacija, scena i putanja idu
+    /// ISKLJUČIVO kroz Part-tok (ShowSelectedPart → IPartProcessor). Vraća false ako import ne uspije,
+    /// pa pozivatelj NE dodaje dio (ne stvara se fantomski izvor u projektu).
+    /// </summary>
+    private async Task<bool> ProcessDxfAsync(string path)
     {
         // Import je CPU/IO posao — ne blokira UI thread.
         var result = await Task.Run(() => _importer.Import(path)).ConfigureAwait(true);
@@ -662,87 +967,7 @@ public sealed partial class MainViewModel : ObservableObject
             _logger.LogWarning("… i još {More} upozorenja (puni popis u log datoteci).", result.Warnings.Count - 20);
         }
 
-        // M3: detekcija kontura + klasifikacija + validacija.
-        var pipeline = await Task.Run(() => _pipeline.Process(result.Entities, ContourBuildSettings.Default)).ConfigureAwait(true);
-
-        // Manufacturing Review (ADR-007): topološke promjene kerfa — samo za konture
-        // koje se STVARNO režu (REZATI/NE REZATI filtar). Računa se PRIJE dodjele
-        // LastPipeline jer OnLastPipelineChanged spaja nalaze u Issues/scenu.
-        var technology = ActiveTechnology;
-        var cutContours = CutContours(pipeline);
-        _lastReview = await Task.Run(() => _reviewer.Review(cutContours, technology)).ConfigureAwait(true);
-        foreach (var finding in _lastReview)
-        {
-            _logger.LogWarning("[{Code}] {Message}", finding.Code, finding.Message);
-        }
-
-        LastPipeline = pipeline;
-
-        var outer = pipeline.Contours.Count(c => c.Kind == ContourKind.Outer);
-        var holes = pipeline.Contours.Count(c => c.Kind == ContourKind.Hole);
-        var open = pipeline.Contours.Count(c => c.Kind == ContourKind.Open);
-        if (_logger.IsEnabled(LogLevel.Information))
-        {
-            _logger.LogInformation(
-                "Konture: {Total} ({Outer} vanjskih, {Holes} rupa, {Open} otvorenih); automatskih spojeva: {Joins}. Validacija: {Errors} grešaka, {Warnings} upozorenja, {Infos} informacija.",
-                pipeline.Contours.Count, outer, holes, open, pipeline.Joins.Count,
-                pipeline.Report.ErrorCount, pipeline.Report.WarningCount, pipeline.Report.InfoCount);
-        }
-
-        foreach (var issue in pipeline.Report.Issues.Take(30))
-        {
-            var level = issue.Severity switch
-            {
-                ValidationSeverity.Error => LogLevel.Error,
-                ValidationSeverity.Warning => LogLevel.Warning,
-                _ => LogLevel.Information,
-            };
-            if (_logger.IsEnabled(level))
-            {
-                _logger.Log(level, "[{Code}] {Message}", issue.Code, issue.Message);
-            }
-        }
-
-        if (pipeline.Report.Issues.Count > 30)
-        {
-            if (_logger.IsEnabled(LogLevel.Information))
-            {
-                _logger.LogInformation("… i još {More} nalaza validacije.", pipeline.Report.Issues.Count - 30);
-            }
-        }
-
-        var errorSuffix = pipeline.Report.HasErrors
-            ? FormattableString.Invariant($", {pipeline.Report.ErrorCount} GREŠAKA")
-            : string.Empty;
-        StatusText = FormattableString.Invariant(
-            $"Učitano: {Path.GetFileName(path)} — {pipeline.Contours.Count} kontura ({outer} vanjskih, {holes} rupa, {open} otvorenih){errorSuffix}");
-
-        if (skipToolpath)
-        {
-            return true; // putanja dolazi iz valjanog cachea
-        }
-
-        // M5: putanja se generira samo kad validacija nema grešaka.
-        if (pipeline.Report.HasErrors)
-        {
-            LastToolpath = null;
-            _logger.LogWarning("Putanja NIJE generirana — validacija ima {Errors} grešaka.", pipeline.Report.ErrorCount);
-            return true; // import je USPIO — izvor pripada projektu, samo putanje nema
-        }
-
-        var toolpath = await Task.Run(() => _toolpathGenerator.Generate(cutContours, ActiveTechnology)).ConfigureAwait(true);
-        LastToolpath = toolpath;
-        MergeLeadDiagnostics(pipeline, cutContours, toolpath, preserveSelection: false);
-        if (_logger.IsEnabled(LogLevel.Information))
-        {
-            _logger.LogInformation(
-                "Putanja: {Sequences} sekvenci (pierce), rez {CutLength:0.#} mm ({CutTime:0.#} s), brzi hodovi {RapidLength:0.#} mm ({RapidTime:0.#} s), probijanja {PierceTime:0.#} s — ukupno {Total:0.#} s.",
-                toolpath.Sequences.Count,
-                toolpath.Statistics.CutLength, toolpath.Statistics.CutTimeSeconds,
-                toolpath.Statistics.RapidLength, toolpath.Statistics.RapidTimeSeconds,
-                toolpath.Statistics.PierceTimeSeconds, toolpath.Statistics.TotalTimeSeconds);
-        }
-
+        StatusText = FormattableString.Invariant($"Učitano: {Path.GetFileName(path)}");
         return true;
     }
 

@@ -8,6 +8,9 @@
 
   <UserControl.Resources>
     <local:BoolToVisibilityConverter x:Key="BoolVis" />
+    <local:GateGlyphConverter x:Key="GateGlyph" />
+    <local:GateBrushConverter x:Key="GateBrush" />
+    <local:ReadyTextConverter x:Key="ReadyText" />
 
     <!-- PROPERTIES tab (selection-driven) -->
     <DataTemplate x:Key="PropertiesTemplate">
@@ -18,9 +21,30 @@
     <DataTemplate x:Key="ValidationTemplate" x:DataType="ws:ValidationPanelViewModel">
       <Grid>
         <Grid.RowDefinitions>
-          <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <!-- Bulk: isključi / vrati SVE otvorene konture odjednom (svaki gumb vidljiv kad ima što učiniti). -->
+        <StackPanel Grid.Row="0" Margin="12,8,12,4" Spacing="4">
+          <Button HorizontalAlignment="Stretch"
+                  Command="{x:Bind Main.ExcludeAllOpenContoursCommand}"
+                  Content="{x:Bind Main.ExcludeAllOpenContoursLabel, Mode=OneWay}"
+                  Visibility="{x:Bind Main.CanExcludeAllOpenContours, Mode=OneWay, Converter={StaticResource BoolVis}}"
+                  ToolTipService.ToolTip="Isključi SVE otvorene konture iz reza odjednom (pomoćne linije, nezatvorena slova). Pojedinačni izlaz ostaje na svakom nalazu." />
+          <Button HorizontalAlignment="Stretch"
+                  Command="{x:Bind Main.ReturnAllOpenContoursCommand}"
+                  Content="{x:Bind Main.ReturnAllOpenContoursLabel, Mode=OneWay}"
+                  Visibility="{x:Bind Main.CanReturnAllOpenContours, Mode=OneWay, Converter={StaticResource BoolVis}}"
+                  ToolTipService.ToolTip="Vrati SVE isključene otvorene konture natrag u rez odjednom." />
+        </StackPanel>
+
+        <!-- Lista + detalj izolirani u JEDAN * blok (layout-siguran odnos, bez petlje s vanjskim Auto redovima). -->
+        <Grid Grid.Row="1">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
 
         <ListView
             Grid.Row="0"
@@ -35,7 +59,7 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="vm:IssueDisplay">
-              <StackPanel>
+              <StackPanel Opacity="{x:Bind RowOpacity}">
                 <TextBlock FontSize="12" FontWeight="SemiBold" Text="{x:Bind Header}" />
                 <TextBlock FontSize="11" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -53,10 +77,10 @@
             <TextBlock FontSize="12" TextWrapping="Wrap"
                        Text="{x:Bind Main.SelectedIssue.Message, Mode=OneWay}" />
             <Button Margin="0,4,0,0"
-                    Command="{x:Bind Main.ToggleCutExclusionCommand}"
-                    Content="{x:Bind Main.ToggleCutExclusionLabel, Mode=OneWay}"
-                    Visibility="{x:Bind Main.CanToggleCutExclusion, Mode=OneWay, Converter={StaticResource BoolVis}}"
-                    ToolTipService.ToolTip="Sudbina konture na stolu: REZATI / NE REZATI. Odluka je undoable i sprema se u projekt." />
+                    Command="{x:Bind Main.ToggleContourCutCommand}"
+                    Content="{x:Bind Main.ContourCutLabel, Mode=OneWay}"
+                    Visibility="{x:Bind Main.CanToggleContourCut, Mode=OneWay, Converter={StaticResource BoolVis}}"
+                    ToolTipService.ToolTip="Sudbina konture na stolu (ADR-024): REZATI / NE REZATI za odabrani dio. Sprema se u projekt." />
             <ItemsControl ItemsSource="{x:Bind Main.SelectedIssue.Suggestions, Mode=OneWay}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SuggestionDisplay">
@@ -71,13 +95,196 @@
             </ItemsControl>
           </StackPanel>
         </ScrollViewer>
+        </Grid>
+      </Grid>
+    </DataTemplate>
+
+    <!-- SINGLE PART tab (ADR-032) — AKCIJSKI proizvodni tok (sibling Propertiesu/Validationu, NE template).
+         Properties = „što pozicija jest"; Single Part = „mogu li je sad pretvoriti u G-kod i što još treba".
+         Klasični {Binding} (null-safe) na SinglePartPanelViewModel; tok je Current (SinglePartViewModel). -->
+    <DataTemplate x:Key="SinglePartTemplate">
+      <Grid>
+        <!-- Prazno stanje -->
+        <TextBlock Margin="16" TextWrapping="Wrap" FontSize="13"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Text="Odaberi poziciju u stablu za pripremu G-koda."
+                   Visibility="{Binding NoPart, Converter={StaticResource BoolVis}}" />
+
+        <ScrollViewer HorizontalContentAlignment="Stretch"
+                      Visibility="{Binding HasPart, Converter={StaticResource BoolVis}}">
+          <StackPanel Spacing="10" Padding="16">
+
+            <!-- HEADER: pozicija + klasifikacija (materijal · debljina · stroj) -->
+            <TextBlock Text="SINGLE PART" Style="{ThemeResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="{Binding Current.PartName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock FontSize="12" Text="{Binding Current.Material}" />
+              <TextBlock FontSize="12" Text="·" />
+              <TextBlock FontSize="12" Text="{Binding Current.ThicknessMm}" />
+              <TextBlock FontSize="12" Text="mm ·" />
+              <TextBlock FontSize="12" Text="{Binding Current.MachineName}" />
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <!-- GEOMETRIJA (G1) -->
+            <TextBlock Text="GEOMETRIJA" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock FontWeight="Bold"
+                         Text="{Binding Current.GeometryOk, Converter={StaticResource GateGlyph}}"
+                         Foreground="{Binding Current.GeometryOk, Converter={StaticResource GateBrush}}" />
+              <TextBlock FontSize="13" Text="Geometrija" />
+            </StackPanel>
+
+            <!-- TEHNOLOGIJA (G2): profil (recept iz biblioteke) vs primijenjeni snapshot (ADR-031) -->
+            <TextBlock Text="TEHNOLOGIJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+            <StackPanel Spacing="2" Visibility="{Binding Current.HasSuggestion, Converter={StaticResource BoolVis}}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock FontSize="12" Text="Profil:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Current.SuggestedProfileName}" />
+                <TextBlock FontSize="11" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="{Binding Current.SuggestedProfileMeta}" />
+              </StackPanel>
+              <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                         Text="{Binding Current.SuggestedProfileSummary}" />
+            </StackPanel>
+            <!-- Prva primjena: jedan klik primijeni PRIJEDLOG (sretni put) -->
+            <Button HorizontalAlignment="Stretch" Content="Primijeni profil"
+                    Visibility="{Binding Current.NoTechnology, Converter={StaticResource BoolVis}}"
+                    Command="{Binding Current.ApplyProfileCommand}"
+                    ToolTipService.ToolTip="ADR-032: snapshot predloženog profila u poziciju (kopija, ne živa referenca). Putanju treba izraditi." />
+
+            <!-- Već primijenjeno: SVJESNA zamjena — flyout liste kandidata, bez auto-promjene (ADR-031/033) -->
+            <Button HorizontalAlignment="Stretch" Content="Promijeni profil"
+                    Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}"
+                    ToolTipService.ToolTip="Svjesna zamjena profila: odaberi drugi recept → novi snapshot (kopija) → putanja i G-kod postaju dirty dok se ne izradi nova putanja.">
+              <Button.Flyout>
+                <Flyout>
+                  <ListView ItemsSource="{Binding Current.AvailableProfiles}"
+                            SelectedItem="{Binding Current.ChosenProfile, Mode=TwoWay}"
+                            SelectionMode="Single" MinWidth="240" MaxHeight="280">
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Padding="2,4" Spacing="1">
+                          <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Name}" />
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Status}" />
+                            <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="·" />
+                            <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="v" />
+                            <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Version}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <StackPanel Orientation="Horizontal" Spacing="6"
+                        Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}">
+              <TextBlock FontSize="12" Text="Primijenjeno:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Current.AppliedTechnologySummary}" />
+            </StackPanel>
+
+            <!-- RADNI OKVIR (G4) -->
+            <TextBlock Text="RADNI OKVIR" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+            <TextBlock FontSize="13" Text="{Binding Current.LayoutSummary}" />
+
+            <!-- PLACEMENT -->
+            <TextBlock Text="PLACEMENT" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="↶ 90°" Command="{Binding Current.RotateLeftCommand}" />
+              <Button Content="↷ 90°" Command="{Binding Current.RotateRightCommand}" />
+              <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Current.RotationDegrees}" />
+              <TextBlock VerticalAlignment="Center" FontSize="12" Text="°" />
+            </StackPanel>
+
+            <!-- PUTANJA -->
+            <TextBlock Text="PUTANJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+            <Button HorizontalAlignment="Stretch" Content="Kreiraj putanju"
+                    Command="{Binding Current.CreateToolpathCommand}"
+                    ToolTipService.ToolTip="ADR-032: postojeći Single Part pipeline (procesor → layout → sheet-program)." />
+
+            <!-- ============ GLAVNI ELEMENT: SPREMNO / NIJE SPREMNO (odluka C) ============ -->
+            <Border Margin="0,8,0,0" Padding="14" CornerRadius="8"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+              <StackPanel Spacing="8">
+                <TextBlock FontSize="16" FontWeight="SemiBold"
+                           Text="{Binding Current.ReadyForGCode, Converter={StaticResource ReadyText}}"
+                           Foreground="{Binding Current.ReadyForGCode, Converter={StaticResource GateBrush}}" />
+
+                <!-- Sažetak proizvodnje: procijenjeno vrijeme + piercevi (tamo gdje se donosi odluka o izvozu) -->
+                <StackPanel Spacing="1" Visibility="{Binding Current.HasToolpath, Converter={StaticResource BoolVis}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock FontSize="13" Text="Procijenjeno vrijeme:"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Current.EstimatedTime}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock FontSize="12" Text="{Binding Current.PierceCount}" />
+                    <TextBlock FontSize="12" Text="pierceova"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- Auto-izostavljene konture — NIKAD tiho (odluka E) -->
+                <TextBlock FontSize="12" TextWrapping="Wrap"
+                           Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                           Text="{Binding Current.AutoExcludedMessage}" />
+
+                <!-- Detaljni gateovi G1–G6 — vizualno PODREĐENI naslovu -->
+                <ItemsControl ItemsSource="{Binding Current.Gates}" Margin="0,2,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                        <TextBlock FontSize="12" MinWidth="12"
+                                   Text="{Binding Passed, Converter={StaticResource GateGlyph}}"
+                                   Foreground="{Binding Passed, Converter={StaticResource GateBrush}}" />
+                        <TextBlock FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{Binding Message}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- PAUZE (ADR-027) — POSTOJEĆA automatska pauza IZMEĐU rezova (M0), ista kao u Properties.
+                 Nije „pauza na kraju" — PausePlanner umeće M0 na sigurnim točkama između kontura. -->
+            <StackPanel Spacing="2" Margin="0,4,0,0">
+              <TextBlock Text="PAUZE" Style="{ThemeResource CaptionTextBlockStyle}" />
+              <CheckBox Content="Automatska pauza između rezova (M0)"
+                        IsChecked="{Binding PauseState.PauseEnabled, Mode=TwoWay}"
+                        ToolTipService.ToolTip="ADR-027: ISTA politika kao u Properties (Job-razina). PausePlanner umeće M0 na sigurnim točkama između rezova; emitira postprocesor, ne UI." />
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0"
+                          Visibility="{Binding PauseState.PauseEnabled, Converter={StaticResource BoolVis}}">
+                <TextBlock VerticalAlignment="Center" FontSize="12" Text="svakih" />
+                <NumberBox Value="{Binding PauseState.PauseIntervalMinutes, Mode=TwoWay}"
+                           Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" Width="96" />
+                <TextBlock VerticalAlignment="Center" FontSize="12" Text="min rada" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- EXPORT — posljednja i najjača akcija; moguća ISKLJUČIVO iz Ready (komanda se sama onemogući) -->
+            <Button HorizontalAlignment="Stretch" Margin="0,4,0,0" Content="Izvezi G-kod"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Command="{Binding Current.ExportCommand}"
+                    ToolTipService.ToolTip="ADR-032: G-kod nastaje ISKLJUČIVO iz stanja Spremno za G-kod. Auto-naziv JOB-POZICIJA-TEHNOLOGIJA-datum." />
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
     </DataTemplate>
 
     <local:WorkspacePanelContentSelector
         x:Key="ContentSelector"
         PropertiesTemplate="{StaticResource PropertiesTemplate}"
-        ValidationTemplate="{StaticResource ValidationTemplate}" />
+        ValidationTemplate="{StaticResource ValidationTemplate}"
+        SinglePartTemplate="{StaticResource SinglePartTemplate}" />
   </UserControl.Resources>
 
   <Pivot

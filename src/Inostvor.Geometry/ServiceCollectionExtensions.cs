@@ -27,11 +27,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IValidationRule, JoinedGapsRule>();
         services.AddSingleton<IValidationRule, SelfIntersectionRule>();
         services.AddSingleton<IValidationRule, DuplicateGeometryRule>();
-        services.AddSingleton<IValidationRule>(_ => new ZeroLengthSegmentRule());
+        services.AddSingleton<IValidationRule, HoleContainmentRule>(); // ADR-018: rupa unutar vanjske
+        services.AddSingleton<IValidationRule, OriginReferenceRule>(); // ADR-020: origin izvan gabarita
         services.AddSingleton<IToolpathValidator, ToolpathValidator>();
 
         // Parametarski oblici (rezanje bez CAD-a) — otvoren skup, isti obrazac kao
         // pravila/leadovi/postprocesori. Generiraju ImportedEntity → isti cjevovod.
+        services.AddSingleton<IShapeTemplate, CircleTemplate>();
+        services.AddSingleton<IShapeTemplate, RectangleTemplate>();
+        services.AddSingleton<IShapeTemplate, SlotTemplate>();
+        services.AddSingleton<IShapeTemplate, HexagonTemplate>();
         services.AddSingleton<IShapeTemplate, TestCutTemplate>();
         services.AddSingleton<IShapeTemplate, RingTemplate>();
         services.AddSingleton<IShapeTemplate, PlateWith4HolesTemplate>();

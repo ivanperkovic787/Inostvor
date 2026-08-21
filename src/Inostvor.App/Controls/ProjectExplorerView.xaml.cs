@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Inostvor.ViewModels;
 using Inostvor.ViewModels.Explorer;
@@ -22,9 +23,70 @@ public sealed partial class ProjectExplorerView : UserControl
 
     private void OnItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItem is IExplorerNode node)
+        if (args.InvokedItem is not IExplorerNode node)
+        {
+            return;
+        }
+
+        // ADR-036: SHIFT = raspon od sidra; CTRL = toggle; bez modifiera = jedno-select (+ novo sidro).
+        // Kvačice i dalje rade zasebno (OnNodeCheckClick).
+        if (IsKeyDown(Windows.System.VirtualKey.Shift))
+        {
+            ViewModel.SelectRange(node);
+        }
+        else if (IsKeyDown(Windows.System.VirtualKey.Control))
+        {
+            ViewModel.ToggleSelect(node);
+        }
+        else
         {
             ViewModel.SelectedNode = node;
+        }
+    }
+
+    private static bool IsKeyDown(Windows.System.VirtualKey key)
+        => Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private void OnNodeCheckClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        // Kvačica NE piše izravno u čvor (OneWay); mijenja selekciju u SelectionService, a stablo se
+        // preračuna. Tako je aktivni/označeni skup uvijek dosljedan (stablo, galerija, canvas).
+        if (sender is FrameworkElement element && element.DataContext is IExplorerNode node)
+        {
+            ViewModel.ToggleNodeSelection(node);
+        }
+    }
+
+    /// <summary>
+    /// Puni padajući izbornik komande koja ima podkomande (npr. „Dodaj oblik" → kategorije → oblici).
+    /// MenuFlyout u WinUI nema ItemsSource, pa se gradi u code-behindu iz <see cref="ExplorerCommand.Items"/>.
+    /// </summary>
+    private void OnCommandMenuLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (sender is DropDownButton button && button.Flyout is null && button.DataContext is ExplorerCommand command)
+        {
+            var flyout = new MenuFlyout();
+            PopulateMenu(flyout.Items, command.Items);
+            button.Flyout = flyout;
+        }
+    }
+
+    private static void PopulateMenu(IList<MenuFlyoutItemBase> target, IReadOnlyList<ExplorerCommand> items)
+    {
+        foreach (var command in items)
+        {
+            if (command.HasItems)
+            {
+                var sub = new MenuFlyoutSubItem { Text = command.Title };
+                PopulateMenu(sub.Items, command.Items);
+                target.Add(sub);
+            }
+            else
+            {
+                target.Add(new MenuFlyoutItem { Text = command.Title, Command = command.Command });
+            }
         }
     }
 }

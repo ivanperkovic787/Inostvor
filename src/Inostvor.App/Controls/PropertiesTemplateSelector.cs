@@ -17,6 +17,9 @@ public sealed partial class PropertiesTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? PartTemplate { get; set; }
 
+    /// <summary>ADR-036: Properties nad selekcijom (> 1 Part) — agregat s Mixed vrijednostima.</summary>
+    public DataTemplate? SelectionTemplate { get; set; }
+
     public DataTemplate? SheetTemplate { get; set; }
 
     public DataTemplate? TechnologyTemplate { get; set; }
@@ -29,6 +32,7 @@ public sealed partial class PropertiesTemplateSelector : DataTemplateSelector
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
+        SelectionPropertiesViewModel => SelectionTemplate, // ADR-036: > 1 Part → agregat (prije PartItemViewModel)
         PartItemViewModel => PartTemplate,
         SheetStock => SheetTemplate,
         TechnologyEntry => TechnologyTemplate,

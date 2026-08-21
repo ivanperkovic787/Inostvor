@@ -66,6 +66,52 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTrip_PausePolicy_Ocuvana()
+    {
+        // ADR-027: politika operaterske pauze putuje s projektom (Job/Project razina).
+        var dxf = WriteFakeDxf("pauza.dxf");
+        var path = Path.Combine(_dir, "pauza.ino");
+        var store = new ProjectStore([]);
+        var doc = Document(dxf) with { Pause = new PausePolicy { Enabled = true, IntervalMinutes = 7.5 } };
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.Pause.Enabled.ShouldBeTrue();
+        loaded.Pause.IntervalMinutes.ShouldBe(7.5);
+    }
+
+    [Fact]
+    public async Task RoundTrip_DioBezTehnologije_OstajeNull_STehnologijomSacuvana()
+    {
+        // ADR-016: dio može biti bez tehnologije (null) — round-trip ga čuva takvim;
+        // dio s tehnologijom (stari projekti) i dalje se učitava s parametrima.
+        var dxf = WriteFakeDxf("parts.dxf");
+        var doc = Document(dxf) with
+        {
+            Parts =
+            [
+                new Part { Name = "Sirovi", Source = PartSource.FromShape("x", new Dictionary<string, double>()) },
+                new Part
+                {
+                    Name = "S tehnologijom",
+                    Source = PartSource.FromShape("y", new Dictionary<string, double>()),
+                    Technology = TechnologySettings.Default with { KerfWidth = 2.2 },
+                },
+            ],
+        };
+        var path = Path.Combine(_dir, "parts.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.Parts.Single(p => p.Name == "Sirovi").Technology.ShouldBeNull();
+        loaded.Parts.Single(p => p.Name == "S tehnologijom").Technology
+            .ShouldNotBeNull().KerfWidth.ShouldBe(2.2);
+    }
+
+    [Fact]
     public async Task RoundTrip_NestingLayout_PersistiranKaoOdluka()
     {
         // ADR-011: nesting raspored je korisnička ODLUKA — reproducira se identično, uklj.

@@ -1,0 +1,11 @@
+namespace Inostvor.Core.Abstractions;
+
+/// <summary>
+/// UI seam (ADR-013 §11.5 / ADR-017 Faza B): prikazuje vizualni katalog oblika (piktogrami po
+/// kategorijama) i vraća stabilni Id odabranog oblika, ili null ako korisnik odustane. Testabilno —
+/// ViewModel/provider ovisi o sučelju, ne o WinUI dijalogu.
+/// </summary>
+public interface IShapeCatalogPicker
+{
+    Task<string?> PickShapeAsync();
+}

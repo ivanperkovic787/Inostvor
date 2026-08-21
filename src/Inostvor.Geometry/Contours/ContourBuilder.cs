@@ -24,6 +24,9 @@ namespace Inostvor.Geometry.Contours;
 /// </summary>
 internal sealed class ContourBuilder : IContourBuilder
 {
+    /// <summary>ADR-026 sliver zaštita: healing samo ako je dijagonala gabarita lanca ≥ ovoliko × gap.</summary>
+    private const double HealSliverFactor = 3.0;
+
     public ContourBuildResult Build(IReadOnlyList<ImportedEntity> entities, ContourBuildSettings settings)
     {
         ArgumentNullException.ThrowIfNull(entities);
@@ -65,6 +68,7 @@ internal sealed class ContourBuilder : IContourBuilder
         ref int nextId)
     {
         var tolerance = Math.Max(settings.JoinTolerance, Tolerance.Geometric);
+        var closeTolerance = Math.Max(settings.CloseGapTolerance, tolerance); // ADR-026 (za završno zatvaranje)
 
         var index = new EndpointIndex(tolerance);
         for (var i = 0; i < segments.Count; i++)
@@ -117,14 +121,51 @@ internal sealed class ContourBuilder : IContourBuilder
                 chainStart = previous.StartPoint;
             }
 
-            // Zatvaranje: krajevi unutar tolerancije. Jednosegmentni lanac smije se
+            // Zatvaranje: krajevi unutar tolerancije spajanja. Jednosegmentni lanac smije se
             // zatvoriti samo za luk (puni/skoro puni krug) — linija se ne zatvara na sebe.
             var closingGap = chainStart.DistanceTo(chainEnd);
+            var closeLocation = chainStart.MidPointTo(chainEnd); // sredina razmaka PRIJE eventualnog premošćivanja
             var canClose = closingGap <= tolerance && (chain.Count > 1 || chain.First!.Value is ArcSeg);
-            var closedByTolerance = canClose && closingGap > Tolerance.Geometric;
 
-            var polyline = new Polyline2([.. chain], joinTolerance: tolerance);
-            var kind = canClose ? ContourKind.Unclassified : ContourKind.Open;
+            // ADR-026: skoro-zatvoren lanac (gap iznad JoinTolerance, ali unutar CloseGapTolerance) zatvara
+            // se PREMOŠĆIVANJEM — dodaje se JEDAN sintetički LineSeg(kraj → početak); ostali segmenti se NE
+            // diraju (nije geometrijski editor). Lančanje ostaje na JoinTolerance (ne spaja susjedne konture),
+            // a sliver zaštita (dijagonala gabarita ≥ 3× gap) sprječava degeneriranu majušnu petlju.
+            var healed = false;
+            if (!canClose
+                && chain.Count > 1
+                && closingGap > tolerance
+                && closingGap <= closeTolerance
+                && ChainBoundsDiagonal(chain) >= HealSliverFactor * closingGap)
+            {
+                chain.AddLast(new LineSeg(chainEnd, chainStart));
+                chainEnd = chainStart; // lanac je sada stvarno zatvoren (gap 0)
+                healed = true;
+            }
+
+            var isClosed = canClose || healed;
+            var closedByTolerance = isClosed && closingGap > Tolerance.Geometric;
+
+            // Normalizacija ulaza: odbaci sub-tolerancijske segmente (artefakti crteža, npr. 0.0007 mm).
+            // ČISTO uklanjanje — susjedni segmenti se NE spajaju, krajevi se NE mijenjaju, nema healinga;
+            // preostalu majušnu rupu (< praga) upija joinTolerance u Polyline2. Healing-most (ADR-026) je
+            // uvijek ≥ JoinTolerance pa se nikad ne odbacuje.
+            var cleaned = new List<ISegment>(chain.Count);
+            foreach (var s in chain)
+            {
+                if (s.Length >= settings.MinimumSegmentLength)
+                {
+                    cleaned.Add(s);
+                }
+            }
+
+            if (cleaned.Count == 0)
+            {
+                continue; // lanac je bio čisti artefakt (svi segmenti ispod praga) → nema konture
+            }
+
+            var polyline = new Polyline2(cleaned, joinTolerance: tolerance);
+            var kind = isClosed ? ContourKind.Unclassified : ContourKind.Open;
             contours.Add(new Contour(nextId, polyline, layer, kind, closedByTolerance));
 
             foreach (var (location, gap) in pendingJoins)
@@ -134,10 +175,22 @@ internal sealed class ContourBuilder : IContourBuilder
 
             if (closedByTolerance)
             {
-                joins.Add(new ContourJoin(nextId, chainStart.MidPointTo(chainEnd), closingGap, IsClosingJoin: true));
+                joins.Add(new ContourJoin(nextId, closeLocation, closingGap, IsClosingJoin: true));
             }
 
             nextId++;
         }
+    }
+
+    /// <summary>Dijagonala gabarita (AABB) lanca — mjera veličine za ADR-026 sliver zaštitu.</summary>
+    private static double ChainBoundsDiagonal(LinkedList<ISegment> chain)
+    {
+        var bounds = chain.First!.Value.Bounds;
+        foreach (var segment in chain)
+        {
+            bounds = bounds.Union(segment.Bounds);
+        }
+
+        return Math.Sqrt((bounds.Width * bounds.Width) + (bounds.Height * bounds.Height));
     }
 }

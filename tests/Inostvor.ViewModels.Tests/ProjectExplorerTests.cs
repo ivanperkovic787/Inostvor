@@ -31,14 +31,14 @@ public sealed class ProjectExplorerTests
         var root = explorer.RootNodes[0];
         root.Title.ShouldStartWith("Projekt");
         root.Children.Select(c => c.Title)
-            .ShouldBe(["Dijelovi", "Limovi", "Tehnologije", "Profili strojeva", "Manufacturing Report"]);
+            .ShouldBe(["Pozicije", "Limovi", "Tehnologije", "Profili strojeva", "Manufacturing Report"]);
     }
 
     [Fact]
     public void DodavanjeDijela_ZivoOsvjeziCvorDijela()
     {
         var explorer = BuildExplorer(out var job);
-        var dijelovi = Section(explorer, "Dijelovi");
+        var dijelovi = Section(explorer, "Pozicije");
 
         dijelovi.Children.Count.ShouldBe(0);
         job.AddShapePart(RingId);
@@ -53,7 +53,7 @@ public sealed class ProjectExplorerTests
         var explorer = BuildExplorer(out var job);
         var item = job.AddShapePart(RingId);
 
-        var node = Section(explorer, "Dijelovi").Children[0];
+        var node = Section(explorer, "Pozicije").Children[0];
         node.Properties.ShouldBeSameAs(item);
     }
 
@@ -62,7 +62,7 @@ public sealed class ProjectExplorerTests
     {
         var explorer = BuildExplorer(out var job); // messages.ConfirmAsync → true (default)
         job.AddShapePart(RingId);
-        var dijelovi = Section(explorer, "Dijelovi");
+        var dijelovi = Section(explorer, "Pozicije");
         var obrisi = dijelovi.Children[0].Commands.Single(c => c.Title == "Obriši");
 
         await ((IAsyncRelayCommand)obrisi.Command).ExecuteAsync(null);
@@ -76,13 +76,14 @@ public sealed class ProjectExplorerTests
     {
         var job = BuildJob(null);
         var picker = Substitute.For<IFilePickerService>();
-        picker.PickOpenFileAsync(Arg.Any<IReadOnlyList<string>>())
-            .Returns(Task.FromResult<string?>(@"C:\p\Nosac.dxf"));
+        picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>([@"C:\p\Nosac.dxf"]));
         var messages = Substitute.For<IMessageService>();
+        var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
-            [new JobExplorerProvider(job, picker, messages)], new SelectionService());
+            [new JobExplorerProvider(job, picker, messages, selection, Substitute.For<IShapeCatalogPicker>())], selection);
         var dodaj = explorer.RootNodes[0].Children
-            .Single(c => c.Title == "Dijelovi").Commands.Single(c => c.Title == "Dodaj DXF");
+            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == "Dodaj DXF");
 
         await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null);
 
@@ -91,12 +92,265 @@ public sealed class ProjectExplorerTests
     }
 
     [Fact]
+    public async Task KomandaDodajDxf_Duplikat_JaviObavijest()
+    {
+        var job = BuildJob(null);
+        var picker = Substitute.For<IFilePickerService>();
+        picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>([@"C:\p\Nosac.dxf"]));
+        var messages = Substitute.For<IMessageService>();
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, picker, messages, selection, Substitute.For<IShapeCatalogPicker>())], selection);
+        var dodaj = explorer.RootNodes[0].Children
+            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == "Dodaj DXF");
+
+        await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null); // prvi uvoz
+        await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null); // isti DXF — duplikat
+
+        job.Parts.Count.ShouldBe(1); // nije dodan drugi
+        await messages.Received(1).ShowAsync("Uvoz DXF-a", Arg.Is<string>(m => m.Contains("Preskočeno")));
+    }
+
+    [Fact]
+    public void SelekcijaIzGalerije_OznaciKvacicuUStablu()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        var item = job.AddShapePart(RingId);
+        var node = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije").Children[0];
+
+        node.IsSelected.ShouldBeFalse();
+        selection.SelectItem(item.Part); // kao klik u galeriji (isti SelectionService)
+
+        node.IsSelected.ShouldBeTrue(); // kvačica u stablu se pojavi
+    }
+
+    [Fact]
+    public void AktivnaOznaka_PratiCurrent_NeOstajeNaStarom()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        var a = job.AddShapePart(RingId);
+        var b = job.AddShapePart(RingId);
+        var dijelovi = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        selection.SelectItem(a.Part); // aktivan a
+        selection.SelectItem(b.Part); // aktivan b — oznaka mora prijeći na b
+
+        dijelovi.Children[0].IsSelected.ShouldBeFalse(); // a više nije označen
+        dijelovi.Children[0].IsActive.ShouldBeFalse();
+        dijelovi.Children[1].IsSelected.ShouldBeTrue();
+        dijelovi.Children[1].IsActive.ShouldBeTrue();
+    }
+
+    [Fact] // ADR-037 O2: desni klik (SetActivePart) → Current, Selection NEPROMIJENJEN
+    public void SetActivePart_PostaviCurrent_NeDiraSelection()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        var pozicije = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        selection.SetSelection([pozicije.Children[0].Payload!, pozicije.Children[1].Payload!]); // označeni A,B
+        explorer.SetActivePart(pozicije.Children[2]);                                            // desni klik na C
+
+        selection.SelectedItems.Count.ShouldBe(2);       // Selection {A,B} nepromijenjen
+        pozicije.Children[0].IsSelected.ShouldBeTrue();  // A i dalje označen
+        pozicije.Children[1].IsSelected.ShouldBeTrue();  // B i dalje označen
+        pozicije.Children[2].IsSelected.ShouldBeFalse(); // C nije u Selection
+        pozicije.Children[2].IsActive.ShouldBeTrue();    // ali JEST Active/Current
+    }
+
+    [Fact] // ADR-036: SHIFT-klik odabire RASPON od sidra do cilja (redoslijed stabla)
+    public void SelectRange_OdSidraDoCilja_OznaciRaspon()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        var pozicije = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        explorer.SelectedNode = pozicije.Children[0]; // sidro = prvi
+        explorer.SelectRange(pozicije.Children[2]);   // SHIFT → raspon 0..2
+
+        pozicije.Children[0].IsSelected.ShouldBeTrue();
+        pozicije.Children[1].IsSelected.ShouldBeTrue();
+        pozicije.Children[2].IsSelected.ShouldBeTrue();
+        pozicije.Children[3].IsSelected.ShouldBeFalse();
+    }
+
+    [Fact] // ADR-036: CTRL-klik toggle pojedinačno (dodaj pa makni)
+    public void ToggleSelect_DodajPaMakni()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        var pozicije = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        explorer.SelectedNode = pozicije.Children[0];  // {0}
+        explorer.ToggleSelect(pozicije.Children[1]);   // CTRL → {0,1}
+        pozicije.Children[0].IsSelected.ShouldBeTrue();
+        pozicije.Children[1].IsSelected.ShouldBeTrue();
+
+        explorer.ToggleSelect(pozicije.Children[1]);   // CTRL ponovno → makni 1
+        pozicije.Children[0].IsSelected.ShouldBeTrue();
+        pozicije.Children[1].IsSelected.ShouldBeFalse();
+    }
+
+    [Fact] // ADR-036: CTRL pomakne sidro, SHIFT širi raspon od NOVOG sidra (zamjenjuje)
+    public void CtrlPaShift_SidroSePomaklo()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        var pozicije = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        explorer.SelectedNode = pozicije.Children[0]; // sidro = 0
+        explorer.ToggleSelect(pozicije.Children[1]);  // {0,1}, sidro = 1
+        explorer.SelectRange(pozicije.Children[3]);   // SHIFT od sidra(1)..3 → {1,2,3}
+
+        pozicije.Children[0].IsSelected.ShouldBeFalse(); // izvan novog raspona
+        pozicije.Children[1].IsSelected.ShouldBeTrue();
+        pozicije.Children[2].IsSelected.ShouldBeTrue();
+        pozicije.Children[3].IsSelected.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void KvacicaSamoNaDijelovima_NeNaTehnologijama()
+    {
+        // BUG: kvačica se prikazivala na svim čvorovima; označavanje tehnologije nije mijenjalo selekciju
+        // pa je „Obriši" brisao otvoreni dio. Kvačica smije SAMO na dijelovima.
+        var explorer = BuildExplorer(out var job, technologies: [new TechnologyEntry { Name = "Čelik 3 mm" }]);
+        job.AddShapePart(RingId);
+
+        var dio = Section(explorer, "Pozicije").Children[0];
+        var tehnologija = Section(explorer, "Tehnologije").Children[0];
+
+        dio.IsCheckable.ShouldBeTrue();
+        tehnologija.IsCheckable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void KvacicaClick_ToggleSelekciju()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        var a = job.AddShapePart(RingId);
+        var dijelovi = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        explorer.ToggleNodeSelection(dijelovi.Children[0]); // označi
+        selection.SelectedItems.OfType<Part>().Any(p => p.Id == a.Part.Id).ShouldBeTrue();
+        dijelovi.Children[0].IsSelected.ShouldBeTrue();
+
+        explorer.ToggleNodeSelection(dijelovi.Children[0]); // odznači
+        dijelovi.Children[0].IsSelected.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ViseselektiranoIzGalerije_OznaciSveKvacice()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        var a = job.AddShapePart(RingId);
+        var b = job.AddShapePart(RingId);
+        job.AddShapePart(RingId);
+        var dijelovi = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+
+        selection.SetSelection([a.Part, b.Part]); // Ctrl-klik u galeriji
+
+        dijelovi.Children[0].IsSelected.ShouldBeTrue();
+        dijelovi.Children[1].IsSelected.ShouldBeTrue();
+        dijelovi.Children[2].IsSelected.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task KomandaObrisi_ViseSelektiranih_BriseCijeliSkup_UzJednuPotvrdu()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var messages = Substitute.For<IMessageService>();
+        messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), messages, selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+
+        var a = job.AddShapePart(RingId);
+        var b = job.AddShapePart(RingId);
+        var c = job.AddShapePart(RingId);
+        selection.SetSelection([a.Part, b.Part]); // višestruka selekcija (a + b)
+
+        var dijelovi = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+        var obrisiA = dijelovi.Children[0].Commands.Single(x => x.Title == "Obriši");
+        await ((IAsyncRelayCommand)obrisiA.Command).ExecuteAsync(null);
+
+        job.Parts.Count.ShouldBe(1);
+        job.Parts[0].ShouldBeSameAs(c);
+        await messages.Received(1).ConfirmAsync("Brisanje dijelova", Arg.Is<string>(m => m.Contains('2')));
+    }
+
+    [Fact]
+    public async Task KomandaObrisi_JedanSelektiran_BriseSamoNjega()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var messages = Substitute.For<IMessageService>();
+        messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), messages, selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+
+        job.AddShapePart(RingId);
+        var b = job.AddShapePart(RingId);
+        selection.SetSelection([b.Part]);
+
+        var dijelovi = explorer.RootNodes[0].Children.Single(n => n.Title == "Pozicije");
+        var obrisiB = dijelovi.Children[1].Commands.Single(x => x.Title == "Obriši");
+        await ((IAsyncRelayCommand)obrisiB.Command).ExecuteAsync(null);
+
+        job.Parts.Count.ShouldBe(1);
+        await messages.Received(1).ConfirmAsync("Brisanje dijela", Arg.Is<string>(m => m.Contains("Obrisati dio")));
+    }
+
+    [Fact]
     public void PartNode_Payload_JeDomenskiPart()
     {
         var explorer = BuildExplorer(out var job);
         var item = job.AddShapePart(RingId);
 
-        var node = Section(explorer, "Dijelovi").Children[0];
+        var node = Section(explorer, "Pozicije").Children[0];
 
         node.Payload.ShouldBeSameAs(item.Part);
     }
@@ -107,10 +361,10 @@ public sealed class ProjectExplorerTests
         var job = BuildJob(null);
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
-            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>()),
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>()),
              new ReportExplorerProvider(job)], selection);
         var item = job.AddShapePart(RingId);
-        var node = explorer.RootNodes[0].Children.Single(c => c.Title == "Dijelovi").Children[0];
+        var node = explorer.RootNodes[0].Children.Single(c => c.Title == "Pozicije").Children[0];
 
         explorer.SelectedNode = node;
 
@@ -122,7 +376,7 @@ public sealed class ProjectExplorerTests
     {
         var explorer = BuildExplorer(out var job);
         var item = job.AddShapePart(RingId);
-        var node = Section(explorer, "Dijelovi").Children[0];
+        var node = Section(explorer, "Pozicije").Children[0];
 
         explorer.SelectedNode = node;
 
@@ -160,15 +414,16 @@ public sealed class ProjectExplorerTests
         var picker = Substitute.For<IFilePickerService>();
         var messages = Substitute.For<IMessageService>();
         messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
+        var selection = new SelectionService();
 
         IExplorerNodeProvider[] providers =
         [
-            new JobExplorerProvider(job, picker, messages),
+            new JobExplorerProvider(job, picker, messages, selection, Substitute.For<IShapeCatalogPicker>()),
             new LibraryExplorerProvider(techRepo, machineRepo),
             new ReportExplorerProvider(job),
         ];
 
-        return new ProjectExplorerViewModel(providers, new SelectionService());
+        return new ProjectExplorerViewModel(providers, selection);
     }
 
     private static JobViewModel BuildJob(IReadOnlyList<TechnologyEntry>? technologies)
@@ -208,9 +463,9 @@ public sealed class ProjectExplorerTests
         report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
 
         var hash = Substitute.For<IFileHashService>();
-        hash.HashFile(Arg.Any<string>()).Returns("hash");
+        hash.HashFile(Arg.Any<string>()).Returns(ci => ci.Arg<string>()); // realno: hash po sadržaju (≈putanji)
 
-        return new JobViewModel(jobProcessor, catalog, techRepo, report, hash);
+        return new JobViewModel(jobProcessor, catalog, techRepo, report, hash, new Inostvor.Core.Services.PartStageResolver());
     }
 
     private static MachineProfile Machine(string name) => new()

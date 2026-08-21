@@ -37,6 +37,13 @@ public sealed record PartResult
 
     /// <summary>Toolpathovi po procesu/operaciji (kolekcija od početka; RC1 = jedan rez).</summary>
     public IReadOnlyList<PartToolpath> Toolpaths { get; init; } = [];
+
+    /// <summary>
+    /// EKSPLICITNO stanje: je li generirana putanja reza (ADR-016). Faza dijela odlučuje se po
+    /// ovom polju, a NE po <c>Toolpaths.Count</c> — tako CAM izlaz može imati buduće oblike
+    /// (više programa, prazan program) bez promjene <see cref="IPartStageResolver"/>-a.
+    /// </summary>
+    public bool HasToolpath { get; init; }
 }
 
 /// <summary>

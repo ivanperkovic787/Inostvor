@@ -7,3 +7,16 @@ Inostvor.Rendering.Skia.ICanvasRendererRegistry.Find(object! payload) -> Inostvo
 Inostvor.Rendering.Skia.CanvasRendererRegistry
 Inostvor.Rendering.Skia.CanvasRendererRegistry.CanvasRendererRegistry(System.Collections.Generic.IEnumerable<Inostvor.Rendering.Skia.ICanvasRenderer!>! renderers) -> void
 Inostvor.Rendering.Skia.CanvasRendererRegistry.Find(object! payload) -> Inostvor.Rendering.Skia.ICanvasRenderer?
+Inostvor.Rendering.Skia.SceneRenderer.DrawReference(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Rendering.Scene.RenderScene! scene) -> void
+Inostvor.Rendering.Skia.SceneRenderer.Layers.get -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.Skia.SceneRenderer.Layers.set -> void
+Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.None = 0 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Fill = 1 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Geometry = 2 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Toolpath = 4 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Leads = 8 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Markers = 16 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Reference = 32 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Selection = 64 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Diagnostics = 128 -> Inostvor.Rendering.ViewportLayers

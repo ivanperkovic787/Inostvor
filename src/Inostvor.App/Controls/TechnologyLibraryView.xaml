@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:lib="using:Inostvor.Core.Model.Library"
-    Width="760" Height="560">
+    Width="920" Height="600">
 
   <Grid ColumnSpacing="14">
     <Grid.ColumnDefinitions>
@@ -45,9 +45,13 @@
     </Grid>
 
     <!-- ===== Forma editora ===== -->
-    <ScrollViewer
-        Grid.Column="1"
-        Visibility="{x:Bind BoolToVisibility(ViewModel.HasEditor), Mode=OneWay}">
+    <Grid Grid.Column="1"
+          Visibility="{x:Bind BoolToVisibility(ViewModel.HasEditor), Mode=OneWay}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <ScrollViewer Grid.Row="0">
       <StackPanel Spacing="10" Padding="2,2,12,2">
 
         <TextBlock Text="Naziv" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -79,7 +83,8 @@
             <ComboBox
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Editor.ProcessOptions, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.Editor.Process, Mode=TwoWay}" />
+                SelectedItem="{x:Bind ViewModel.Editor.Process, Mode=OneWay}"
+                SelectionChanged="OnProcessSelectionChanged" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
             <TextBlock Text="Plin" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -154,7 +159,8 @@
             <ComboBox
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Editor.LeadStyleOptions, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.Editor.LeadInStyle, Mode=TwoWay}" />
+                SelectedItem="{x:Bind ViewModel.Editor.LeadInStyle, Mode=OneWay}"
+                SelectionChanged="OnLeadInSelectionChanged" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
             <TextBlock Text="Ulaz duž. (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -165,7 +171,8 @@
             <ComboBox
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Editor.LeadStyleOptions, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.Editor.LeadOutStyle, Mode=TwoWay}" />
+                SelectedItem="{x:Bind ViewModel.Editor.LeadOutStyle, Mode=OneWay}"
+                SelectionChanged="OnLeadOutSelectionChanged" />
           </StackPanel>
           <StackPanel Grid.Column="3" Spacing="4">
             <TextBlock Text="Izlaz duž. (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -178,13 +185,17 @@
           <NumberBox Value="{x:Bind ViewModel.Editor.OvercutLength, Mode=TwoWay}" SmallChange="0.1" />
         </StackPanel>
 
-        <Button
-            Content="Spremi"
-            Style="{ThemeResource AccentButtonStyle}"
-            Command="{x:Bind ViewModel.SaveCommand}"
-            HorizontalAlignment="Left"
-            Margin="0,8,0,0" />
       </StackPanel>
-    </ScrollViewer>
+      </ScrollViewer>
+
+      <!-- Fiksni footer: Spremi je uvijek vidljiv (ne scrolla se s poljima) -->
+      <Button
+          Grid.Row="1"
+          Content="Spremi"
+          Style="{ThemeResource AccentButtonStyle}"
+          Command="{x:Bind ViewModel.SaveCommand}"
+          HorizontalAlignment="Left"
+          Margin="0,10,0,0" />
+    </Grid>
   </Grid>
 </UserControl>

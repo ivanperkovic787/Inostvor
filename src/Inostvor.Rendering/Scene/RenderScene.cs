@@ -28,17 +28,23 @@ public sealed class RenderScene
         _excludedContourIds = excludedContourIds is { Count: > 0 } ? [.. excludedContourIds] : [];
 
         var segments = new List<SceneSegment>();
+        var indexItems = new List<(Aabb Box, SceneSegment Item)>();
         var bounds = default(Aabb?);
         foreach (var contour in contours)
         {
             for (var i = 0; i < contour.Polyline.Count; i++)
             {
                 var segment = new SceneSegment(contour, i, contour.Polyline[i]);
+                var box = segment.Segment.Bounds;
                 segments.Add(segment);
-                _spatialIndex.Insert(segment.Segment.Bounds, segment);
-                bounds = bounds is null ? segment.Segment.Bounds : bounds.Value.Union(segment.Segment.Bounds);
+                indexItems.Add((box, segment));
+                bounds = bounds is null ? box : bounds.Value.Union(box);
             }
         }
+
+        // ADR-M1: skupna balansirana izgradnja (O(n log² n)); inkrementalni Insert degradira na
+        // O(n²) za velike scene s dugim lancima segmenata (tesselirani DXF obris → 15 min + crash).
+        _spatialIndex.Build(indexItems);
 
         Segments = segments;
         Bounds = bounds ?? new Aabb(0, 0, 1, 1);

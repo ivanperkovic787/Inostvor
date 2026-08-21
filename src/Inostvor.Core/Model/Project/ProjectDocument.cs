@@ -62,6 +62,12 @@ public sealed record ProjectDocument
     /// <summary>Način obrade: pojedinačno rezanje ili nesting.</summary>
     public CuttingMode Mode { get; init; } = CuttingMode.Individual;
 
+    /// <summary>
+    /// ADR-027: politika periodične operaterske pauze (M0 na sigurnim točkama, svakih X min rada).
+    /// Job/Project razina — operater bira prema kompresoru/potrošnom dijelu. Default: isključeno.
+    /// </summary>
+    public PausePolicy Pause { get; init; } = PausePolicy.Disabled;
+
     /// <summary>Aktivni nesting profil (strategija + pravila) — ugrađena kopija (ADR-011).</summary>
     public NestingProfile NestingProfile { get; init; } = NestingProfile.Default;
 
@@ -95,5 +101,18 @@ public sealed record ProjectDocument
 }
 
 /// <summary>Rezultat učitavanja: dokument, verzija formata i (ako je valjan) cache.</summary>
-/// <param name="Cache">Valjan cache ili null — pozivatelj regenerira ako je null.</param>
-public sealed record LoadedProject(ProjectDocument Document, int FormatVersion, ToolpathCache? Cache);
+/// <param name="Cache">Valjan (legacy, projekt-razina) cache ili null — pozivatelj regenerira ako je null.</param>
+public sealed record LoadedProject(ProjectDocument Document, int FormatVersion, ToolpathCache? Cache)
+{
+    /// <summary>
+    /// ADR-035: per-part toolpath cache (<c>null</c> ako ga nema ili je <c>PipelineVersion</c> nevaljan).
+    /// Per-part valjanost (fingerprint) provjerava pozivatelj kroz <see cref="PartToolpathCache.FindValid"/>.
+    /// </summary>
+    public PartToolpathCache? PartToolpaths { get; init; }
+
+    /// <summary>
+    /// ADR-035 Inc 1 (Layer 1): base-toolpath cache (<c>null</c> ako ga nema ili je <c>PipelineVersion</c>
+    /// nevaljan). Pozivatelj seeda njime <see cref="Inostvor.Core.Abstractions.IBaseToolpathCache"/> pri učitavanju.
+    /// </summary>
+    public Inostvor.Core.Abstractions.BaseToolpathCacheSnapshot? BaseToolpaths { get; init; }
+}

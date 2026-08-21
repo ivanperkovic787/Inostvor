@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels;
 using Inostvor.ViewModels.Explorer;
 using Inostvor.ViewModels.Workspace;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
@@ -32,11 +35,23 @@ public sealed class WorkspaceViewModelTests
 
         public bool IsExpanded { get; set; }
 
+        public bool IsSelected { get; set; }
+
+        public bool IsActive { get; set; }
+
         public object? Properties { get; } = properties;
 
         public object? Payload => null;
 
         public IReadOnlyList<ExplorerCommand> Commands => [];
+
+        public PartBadge? Badge => null;
+
+        public bool IsCheckable => false;
+
+#pragma warning disable CS0067 // test-fake: event dio sučelja, ne okida se
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+#pragma warning restore CS0067
     }
 
     private sealed class FakeNodeProvider(IExplorerNode node) : IExplorerNodeProvider
@@ -65,11 +80,27 @@ public sealed class WorkspaceViewModelTests
     {
         var props = new object();
         var node = new FakeNode(props);
-        var explorer = new ProjectExplorerViewModel([new FakeNodeProvider(node)], new SelectionService());
-        var panel = (PropertiesPanelViewModel)new PropertiesPanelProvider(explorer).CreatePanel();
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel([new FakeNodeProvider(node)], selection);
+        var panel = (PropertiesPanelViewModel)new PropertiesPanelProvider(explorer, MinimalJob(), selection).CreatePanel();
 
         explorer.SelectedNode = node;
 
-        panel.Content.ShouldBeSameAs(props);
+        panel.Content.ShouldBeSameAs(props); // nema selektiranih Partova → primarni čvor (ADR-036 fallback)
+    }
+
+    /// <summary>Minimalni JobViewModel (fake ovisnosti) — ADR-036: PropertiesPanel ga treba za agregat > 1 Parta.</summary>
+    private static JobViewModel MinimalJob()
+    {
+        var jobProcessor = Substitute.For<IJobProcessor>();
+        jobProcessor.Process(Arg.Any<ProjectDocument>()).Returns(new JobResult());
+        var catalog = Substitute.For<IShapeTemplateCatalog>();
+        catalog.Templates.Returns([]);
+        var techRepo = Substitute.For<ITechnologyRepository>();
+        techRepo.GetAll().Returns([]);
+        var report = Substitute.For<IManufacturingReportBuilder>();
+        report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
+        var hash = Substitute.For<IFileHashService>();
+        return new JobViewModel(jobProcessor, catalog, techRepo, report, hash, new Inostvor.Core.Services.PartStageResolver());
     }
 }

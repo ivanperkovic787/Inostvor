@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels.Workspace;
 
@@ -61,43 +62,80 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 internal sealed class PropertiesPanelProvider : IWorkspacePanelProvider
 {
     private readonly ProjectExplorerViewModel _explorer;
+    private readonly JobViewModel _job;
+    private readonly ISelectionService _selection;
 
-    public PropertiesPanelProvider(ProjectExplorerViewModel explorer)
+    public PropertiesPanelProvider(ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection)
     {
         ArgumentNullException.ThrowIfNull(explorer);
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(selection);
         _explorer = explorer;
+        _job = job;
+        _selection = selection;
     }
 
     public int Order => 10;
 
     public string Title => "Properties";
 
-    public object CreatePanel() => new PropertiesPanelViewModel(_explorer);
+    public object CreatePanel() => new PropertiesPanelViewModel(_explorer, _job, _selection);
 }
 
 /// <summary>
-/// VM „Properties" taba: izlaže <see cref="Content"/> = Properties trenutno odabranog čvora
-/// (DataTemplateSelector po tipu). Prati Explorerovu selekciju; ništa ne preračunava.
+/// VM „Properties" taba (ADR-036): <see cref="Content"/> = Properties NAD SELEKCIJOM. > 1 odabrani Part →
+/// <see cref="SelectionPropertiesViewModel"/> (agregat + Mixed + batch); inače Properties primarnog čvora
+/// (jedan Part/Sheet/…), kao dosad. Selection-driven; DataTemplateSelector bira template po tipu Contenta.
 /// </summary>
 public sealed partial class PropertiesPanelViewModel : ObservableObject
 {
     private readonly ProjectExplorerViewModel _explorer;
+    private readonly JobViewModel _job;
+    private readonly ISelectionService _selection;
 
-    internal PropertiesPanelViewModel(ProjectExplorerViewModel explorer)
+    internal PropertiesPanelViewModel(ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection)
     {
         ArgumentNullException.ThrowIfNull(explorer);
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(selection);
         _explorer = explorer;
+        _job = job;
+        _selection = selection;
         _explorer.PropertyChanged += OnExplorerChanged;
+        _selection.Changed += (_, _) => Recompute();
+        Recompute();
     }
 
-    /// <summary>Properties VM odabranog čvora (ili null) — prikazan kroz DataTemplateSelector.</summary>
-    public object? Content => _explorer.SelectedProperties;
+    /// <summary>Properties VM za trenutni odabir (jedan čvor ILI selekcija Partova) — kroz DataTemplateSelector.</summary>
+    public object? Content { get; private set; }
+
+    private void Recompute()
+    {
+        Content = Resolve();
+        OnPropertyChanged(nameof(Content));
+    }
+
+    /// <summary>ADR-036: > 1 odabrani Part → agregatni SelectionProperties; inače Properties primarnog čvora.</summary>
+    private object? Resolve()
+    {
+        var parts = _selection.SelectedItems.OfType<Part>().ToList();
+        if (parts.Count > 1)
+        {
+            var items = _job.Parts.Where(item => parts.Exists(p => p.Id == item.Part.Id)).ToList();
+            if (items.Count > 1)
+            {
+                return new SelectionPropertiesViewModel(_job, items);
+            }
+        }
+
+        return _explorer.SelectedProperties;
+    }
 
     private void OnExplorerChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ProjectExplorerViewModel.SelectedProperties) or null)
         {
-            OnPropertyChanged(nameof(Content));
+            Recompute();
         }
     }
 }

@@ -1,5 +1,6 @@
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Machines;
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Sdk.Post;
@@ -21,6 +22,12 @@ public interface IPostProcessor
 
     /// <summary>Emitira cijeli lim (ADR-012) — isti emitter, sve operacije redom.</summary>
     PostResult Generate(SheetProgram sheet);
+
+    /// <summary>
+    /// ADR-027: emitira dio uz operatersku pauzu (M0) na sigurnim točkama prema <see cref="PausePolicy"/>.
+    /// Default (za pluginove koji ne podržavaju pauzu) delegira na verziju bez pauze — nula prekida.
+    /// </summary>
+    PostResult Generate(ToolpathProgram program, PausePolicy pausePolicy) => Generate(program);
 }
 
 /// <summary>

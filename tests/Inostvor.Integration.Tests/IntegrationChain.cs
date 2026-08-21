@@ -81,7 +81,6 @@ internal static class IntegrationChain
             new JoinedGapsRule(),
             new SelfIntersectionRule(),
             new DuplicateGeometryRule(),
-            new ZeroLengthSegmentRule(),
         ]);
         var report = validator.Validate(new ValidationContext(contours, built.Joins, ContourBuildSettings.Default));
 

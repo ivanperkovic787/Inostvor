@@ -33,7 +33,6 @@ public sealed class NestingServiceIntegrationTests
                 new JoinedGapsRule(),
                 new SelfIntersectionRule(),
                 new DuplicateGeometryRule(),
-                new ZeroLengthSegmentRule(),
             ]));
 
         return new NestingService(resolver, pipeline, new NestingStrategyProvider([new ShelfNestingStrategy()]));

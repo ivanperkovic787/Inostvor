@@ -1,0 +1,29 @@
+<UserControl
+    x:Class="Inostvor.App.Controls.ImportClassificationView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Inostvor.App.Controls">
+
+  <StackPanel Spacing="10" Width="320" Padding="2">
+    <!-- Stroj = kontroler → postprocesor (ADR-034); ne filtrira tehnologiju. -->
+    <TextBlock Text="Stroj (kontroler)" Style="{ThemeResource CaptionTextBlockStyle}" />
+    <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Odaberi stroj…"
+              DisplayMemberPath="Name" SelectedValuePath="Id"
+              ItemsSource="{x:Bind ViewModel.AvailableMachines}"
+              SelectedValue="{x:Bind ViewModel.SelectedMachineId, Mode=TwoWay}" />
+
+    <!-- Materijal iz poznatog skupa (§6.1) — bira se, ne pogađa. -->
+    <TextBlock Text="Materijal" Style="{ThemeResource CaptionTextBlockStyle}" />
+    <ComboBox HorizontalAlignment="Stretch" IsEditable="True" PlaceholderText="Odaberi materijal…"
+              ItemsSource="{x:Bind ViewModel.AvailableMaterials}"
+              Text="{x:Bind ViewModel.Material, Mode=TwoWay}" />
+
+    <TextBlock Text="Debljina (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+    <NumberBox Value="{x:Bind ViewModel.ThicknessMm, Mode=TwoWay}" Minimum="0" SmallChange="0.5"
+               SpinButtonPlacementMode="Inline" />
+
+    <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
+    <NumberBox Value="{x:Bind ViewModel.QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
+               SpinButtonPlacementMode="Inline" />
+  </StackPanel>
+</UserControl>

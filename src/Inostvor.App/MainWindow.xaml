@@ -5,12 +5,15 @@
     xmlns:vm="using:Inostvor.ViewModels"
     xmlns:controls="using:Inostvor.App.Controls">
 
-  <Grid>
+  <Grid KeyDown="OnRootKeyDown">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="190" MinHeight="90" />
+      <!-- 3: splitter Output konzole -->
+      <RowDefinition Height="Auto" />
+      <!-- 4: Output Console — normalno kompaktna (~3 retka); F2 razvuče na cijelu (AutoCAD stil). -->
+      <RowDefinition x:Name="ConsoleRow" Height="90" MinHeight="64" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
@@ -19,6 +22,13 @@
         Grid.Row="0" Orientation="Horizontal" Spacing="4"
         Padding="8,6,8,6"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <Button Command="{x:Bind ViewModel.NewProjectCommand}" ToolTipService.ToolTip="Novi prazan projekt">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon Glyph="&#xE8A5;" FontSize="14" />
+          <TextBlock Text="Novi projekt" />
+        </StackPanel>
+      </Button>
+      <AppBarSeparator />
       <Button Command="{x:Bind ViewModel.OpenDxfCommand}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE8E5;" FontSize="14" />
@@ -95,6 +105,26 @@
                   ToolTipService.ToolTip="Zoom Selected" />
         </StackPanel>
 
+        <!-- Status-HUD (ADR-022): CAD-stil traka aktivnog dijela u donjem lijevom kutu -->
+        <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
+                Background="#CC252526" CornerRadius="4" Padding="9,6"
+                Visibility="{x:Bind BoolToVisibility(ViewModel.HasHud), Mode=OneWay}">
+          <StackPanel Spacing="1">
+            <TextBlock Text="{x:Bind ViewModel.HudName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12" Foreground="#E6E6E6" />
+            <TextBlock Text="{x:Bind ViewModel.HudFootprint, Mode=OneWay}" FontSize="11" Foreground="#B0B0B0" />
+            <TextBlock Text="{x:Bind ViewModel.HudStage, Mode=OneWay}" FontSize="11" Foreground="#B0B0B0" />
+            <!-- Mjerna traka (scale bar) s kapicama: ├────┤  =  HudScale mm na ekranu -->
+            <StackPanel Spacing="1" Margin="0,4,0,0" HorizontalAlignment="Left">
+              <Border Height="8" Width="{x:Bind ViewModel.HudScaleBarPixels, Mode=OneWay}"
+                      BorderBrush="#C8C8C8" BorderThickness="1.5,0,1.5,1.5"
+                      HorizontalAlignment="Left" />
+              <TextBlock Text="{x:Bind ViewModel.HudScale, Mode=OneWay}" FontSize="10"
+                         Foreground="#C8C8C8" HorizontalAlignment="Center"
+                         Width="{x:Bind ViewModel.HudScaleBarPixels, Mode=OneWay}" TextAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <!-- Transport simulacije -->
         <Grid
             HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
@@ -141,10 +171,13 @@
       <controls:WorkspaceView Grid.Column="4" />
     </Grid>
 
-    <controls:PanelSplitter Grid.Row="2" Height="6" Orientation="Horizontal" />
+    <!-- ======== Galerija dijelova (ADR-019) ======== -->
+    <controls:PartGalleryView Grid.Row="2" MaxHeight="132" />
+
+    <controls:PanelSplitter Grid.Row="3" Height="6" Orientation="Horizontal" />
 
     <!-- ======== Output Console ======== -->
-    <Grid Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}">
+    <Grid Grid.Row="4" Background="{ThemeResource LayerFillColorDefaultBrush}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
@@ -190,7 +223,7 @@
     </Grid>
 
     <!-- ======== Status traka ======== -->
-    <Grid Grid.Row="4" Background="{ThemeResource AccentFillColorDefaultBrush}">
+    <Grid Grid.Row="5" Background="{ThemeResource AccentFillColorDefaultBrush}">
       <TextBlock
           Margin="12,3,12,3" FontSize="12"
           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"

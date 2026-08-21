@@ -1,1 +1,2 @@
 #nullable enable
+Inostvor.Kernel.Spatial.AabbTree<T>.Build(System.Collections.Generic.IReadOnlyList<(Inostvor.Kernel.Primitives.Aabb Box, T Item)>! items) -> void
