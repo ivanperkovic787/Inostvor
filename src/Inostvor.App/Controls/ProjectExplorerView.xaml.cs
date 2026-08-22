@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels;
 using Inostvor.ViewModels.Explorer;
 
@@ -48,6 +50,24 @@ public sealed partial class ProjectExplorerView : UserControl
         => Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(key)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// <summary>
+    /// ADR-037 kontekstni ruter (2·C-1): desni-klik na PART → učini ga aktivnim (Current, NE dira
+    /// SelectedItems — O2) pa otvori izbornik modula. Uredi/Nesting su „uskoro" (disabled); Single
+    /// Part vodi na postojeći Single Part tab za trenutni dio. Ne-Part čvorovi nemaju ruter.
+    /// </summary>
+    private void OnNodeRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not IExplorerNode node
+            || node.Payload is not Part)
+        {
+            return;
+        }
+
+        ViewModel.SetActivePart(node); // O2: samo Current, Selection nepromijenjen
+        PartModuleContextMenu.ShowFor(element, e.GetPosition(element));
+        e.Handled = true;
+    }
 
     private void OnNodeCheckClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {

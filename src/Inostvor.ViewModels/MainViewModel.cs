@@ -19,7 +19,7 @@ namespace Inostvor.ViewModels;
 /// Rezultat importa drži se u <see cref="LastImport"/> — Canvas (M4) i
 /// Project Explorer (M3) vezat će se na njega.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject, IOperatorPauseState
+public sealed partial class MainViewModel : ObservableObject, IOperatorPauseState, ICanvasHost
 {
     private readonly IUndoService _undoService;
     private readonly IDxfImporter _importer;

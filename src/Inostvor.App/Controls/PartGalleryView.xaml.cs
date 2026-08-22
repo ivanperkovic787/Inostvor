@@ -154,6 +154,28 @@ public sealed partial class PartGalleryView : UserControl
         _selection.SelectItem(clicked.Part); // običan klik: jedan dio
     }
 
+    /// <summary>
+    /// ADR-037 kontekstni ruter (2·C-1): desni-klik na pločicu → dio postaje aktivan (Current, O2 —
+    /// NE dira SelectedItems) pa se otvori izbornik modula (Single Part / Uredi·Nesting disabled).
+    /// </summary>
+    private void OnTileRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not PartGalleryTile tile)
+        {
+            return;
+        }
+
+        var clicked = _job.Parts.FirstOrDefault(p => p.Part.Id == tile.PartId);
+        if (clicked is null)
+        {
+            return;
+        }
+
+        _selection.SetActive(clicked.Part); // samo Current, Selection nepromijenjen
+        PartModuleContextMenu.ShowFor(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
     /// <summary>Ctrl-klik: dodaj/makni dio iz višestruke selekcije.</summary>
     private void ToggleInSelection(Part part)
     {

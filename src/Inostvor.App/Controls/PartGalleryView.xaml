@@ -17,7 +17,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="local:PartGalleryTile">
-            <StackPanel Width="92" Margin="3" Tapped="OnTileTapped"
+            <StackPanel Width="92" Margin="3" Tapped="OnTileTapped" RightTapped="OnTileRightTapped"
                         ToolTipService.ToolTip="{x:Bind StageTooltip}">
               <Border Width="84" Height="84" CornerRadius="4" BorderThickness="3"
                       HorizontalAlignment="Center"

@@ -356,3 +356,13 @@ Inostvor.ViewModels.IOperatorPauseState.PauseEnabled.get -> bool
 Inostvor.ViewModels.IOperatorPauseState.PauseEnabled.set -> void
 Inostvor.ViewModels.IOperatorPauseState.PauseIntervalMinutes.get -> double
 Inostvor.ViewModels.IOperatorPauseState.PauseIntervalMinutes.set -> void
+Inostvor.ViewModels.ICanvasHost
+Inostvor.ViewModels.ICanvasHost.Viewport.get -> Inostvor.ViewModels.ViewportViewModel!
+Inostvor.ViewModels.ICanvasHost.Simulation.get -> Inostvor.ViewModels.SimulationViewModel!
+Inostvor.ViewModels.ICanvasHost.LastToolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
+Inostvor.ViewModels.ICanvasHost.HasHud.get -> bool
+Inostvor.ViewModels.ICanvasHost.HudName.get -> string!
+Inostvor.ViewModels.ICanvasHost.HudFootprint.get -> string!
+Inostvor.ViewModels.ICanvasHost.HudStage.get -> string!
+Inostvor.ViewModels.ICanvasHost.HudScale.get -> string!
+Inostvor.ViewModels.ICanvasHost.HudScaleBarPixels.get -> double

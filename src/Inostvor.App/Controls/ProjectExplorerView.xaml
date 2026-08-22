@@ -70,6 +70,7 @@
               ItemsSource="{x:Bind Children}"
               IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
             <Border CornerRadius="3" Padding="4,1"
+                    RightTapped="OnNodeRightTapped"
                     Background="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToHighlight}}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <CheckBox MinWidth="0" Padding="0" VerticalAlignment="Center"

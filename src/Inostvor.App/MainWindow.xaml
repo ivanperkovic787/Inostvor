@@ -85,85 +85,8 @@
 
       <controls:PanelSplitter Grid.Column="1" Width="6" Orientation="Vertical" />
 
-      <!-- Canvas: SkiaSharp viewport (M4) -->
-      <Grid Grid.Column="2" Background="#FF1E1E1E">
-        <controls:SkiaCanvas
-            x:Name="Canvas"
-            PaintSurface="OnPaintSurface"
-            PointerWheelChanged="OnCanvasWheel"
-            PointerPressed="OnCanvasPointerPressed"
-            PointerMoved="OnCanvasPointerMoved"
-            PointerReleased="OnCanvasPointerReleased" />
-        <StackPanel
-            Orientation="Horizontal" Spacing="4"
-            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
-          <Button Content="Extents" FontSize="12" Padding="8,2"
-                  Command="{x:Bind ViewModel.Viewport.ZoomExtentsCommand}"
-                  ToolTipService.ToolTip="Zoom Extents" />
-          <Button Content="Selected" FontSize="12" Padding="8,2"
-                  Command="{x:Bind ViewModel.Viewport.ZoomSelectedCommand}"
-                  ToolTipService.ToolTip="Zoom Selected" />
-        </StackPanel>
-
-        <!-- Status-HUD (ADR-022): CAD-stil traka aktivnog dijela u donjem lijevom kutu -->
-        <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
-                Background="#CC252526" CornerRadius="4" Padding="9,6"
-                Visibility="{x:Bind BoolToVisibility(ViewModel.HasHud), Mode=OneWay}">
-          <StackPanel Spacing="1">
-            <TextBlock Text="{x:Bind ViewModel.HudName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12" Foreground="#E6E6E6" />
-            <TextBlock Text="{x:Bind ViewModel.HudFootprint, Mode=OneWay}" FontSize="11" Foreground="#B0B0B0" />
-            <TextBlock Text="{x:Bind ViewModel.HudStage, Mode=OneWay}" FontSize="11" Foreground="#B0B0B0" />
-            <!-- Mjerna traka (scale bar) s kapicama: ├────┤  =  HudScale mm na ekranu -->
-            <StackPanel Spacing="1" Margin="0,4,0,0" HorizontalAlignment="Left">
-              <Border Height="8" Width="{x:Bind ViewModel.HudScaleBarPixels, Mode=OneWay}"
-                      BorderBrush="#C8C8C8" BorderThickness="1.5,0,1.5,1.5"
-                      HorizontalAlignment="Left" />
-              <TextBlock Text="{x:Bind ViewModel.HudScale, Mode=OneWay}" FontSize="10"
-                         Foreground="#C8C8C8" HorizontalAlignment="Center"
-                         Width="{x:Bind ViewModel.HudScaleBarPixels, Mode=OneWay}" TextAlignment="Center" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <!-- Transport simulacije -->
-        <Grid
-            HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
-            Padding="10,6,10,6"
-            Background="#CC252526"
-            Visibility="{x:Bind BoolToVisibility(ViewModel.Simulation.HasProgram), Mode=OneWay}">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <Button Grid.Column="0" Padding="10,2" Margin="0,0,4,0"
-                  Command="{x:Bind ViewModel.Simulation.TogglePlayCommand}">
-            <FontIcon Glyph="&#xE768;" FontSize="13" />
-          </Button>
-          <Button Grid.Column="1" Padding="10,2" Margin="0,0,8,0"
-                  Command="{x:Bind ViewModel.Simulation.StopCommand}">
-            <FontIcon Glyph="&#xE71A;" FontSize="13" />
-          </Button>
-          <Slider Grid.Column="2" x:Name="SimSlider" Margin="0,0,8,0"
-                  Minimum="0"
-                  Maximum="{x:Bind ViewModel.Simulation.TotalDuration, Mode=OneWay}"
-                  Value="{x:Bind ViewModel.Simulation.CurrentTime, Mode=TwoWay}"
-                  StepFrequency="0.1" />
-          <ComboBox Grid.Column="3" x:Name="SpeedBox" Margin="0,0,8,0"
-                    SelectedIndex="1" SelectionChanged="OnSpeedChanged" FontSize="12">
-            <ComboBoxItem Content="0.5×" />
-            <ComboBoxItem Content="1×" />
-            <ComboBoxItem Content="2×" />
-            <ComboBoxItem Content="5×" />
-            <ComboBoxItem Content="10×" />
-          </ComboBox>
-          <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="12"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                     Text="{x:Bind ViewModel.Simulation.StatusText, Mode=OneWay}" />
-        </Grid>
-      </Grid>
+      <!-- Canvas: reusable seam (ADR-035 Inc 2·B). Job hosta CanvasView s Context=MainViewModel. -->
+      <controls:CanvasView Grid.Column="2" Context="{x:Bind ViewModel}" ShowReference="True" />
 
       <controls:PanelSplitter Grid.Column="3" Width="6" Orientation="Vertical" />
 
