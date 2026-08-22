@@ -111,11 +111,12 @@
             <TextBlock Text="Natrag" />
           </StackPanel>
         </Button>
-        <TextBlock Text="Single Part" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+        <TextBlock Text="Single Part" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+        <TextBlock Text="{x:Bind SinglePartHost.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
       </StackPanel>
-      <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
-                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                 Text="Single Part workspace — uskoro" />
+      <!-- ADR-035 2·C-3: reusable CanvasView s Single Part hostom (dio na limu). Bez ADR-020 reference (sheet je kontekst). -->
+      <controls:CanvasView Grid.Row="1" x:Name="SinglePartCanvas"
+                           Context="{x:Bind SinglePartHost}" ShowReference="False" />
     </Grid>
 
     <!-- ======== Galerija dijelova (ADR-019) ======== -->

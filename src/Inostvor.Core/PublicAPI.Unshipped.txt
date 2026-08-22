@@ -573,3 +573,8 @@ Inostvor.Core.Model.Project.PartToolpathCache.Entries.get -> System.Collections.
 Inostvor.Core.Model.Project.PartToolpathCache.Entries.init -> void
 Inostvor.Core.Model.Project.PartToolpathCache.FindValid(System.Guid partId, string! currentValidityFingerprint) -> Inostvor.Core.Model.Project.PartToolpathEntry?
 Inostvor.Core.Model.Project.PartToolpathCache.PartToolpathCache(int PipelineVersion, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.PartToolpathEntry!>! Entries) -> void
+Inostvor.Core.Services.PlacementTransform
+Inostvor.Core.Services.PlacementTransform.PlacementTransform(Inostvor.Core.Model.Project.Placement! placement) -> void
+Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Kernel.Primitives.Point2 p) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Kernel.Primitives.ISegment! segment) -> Inostvor.Kernel.Primitives.ISegment!
+Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Core.Model.Geometry.Contour! contour) -> Inostvor.Core.Model.Geometry.Contour!

@@ -142,6 +142,8 @@ public partial class App : Application
         builder.Services.AddSingleton<MainViewModel>();
         // ADR-027: JEDNA operaterska pauza (M0) — isti izvor za Properties podnožak i Single Part panel.
         builder.Services.AddSingleton<IOperatorPauseState>(sp => sp.GetRequiredService<MainViewModel>());
+        // ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu, reusable CanvasView).
+        builder.Services.AddSingleton<SinglePartHost>();
 
         _host = builder.Build();
         _host.Start();

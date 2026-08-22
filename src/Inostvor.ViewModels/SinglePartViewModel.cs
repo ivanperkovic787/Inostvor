@@ -2,8 +2,10 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Sdk.Post;
@@ -138,6 +140,41 @@ public sealed partial class SinglePartViewModel : ObservableObject
     [ObservableProperty] private string _layoutSummary = "";
 
     [ObservableProperty] private bool _hasToolpath;
+
+    // ADR-035 2·C-3: read-only prezentacijski pristup za Single Part canvas (SinglePartHost).
+    // Host SAMO prezentira ovo — ne reimplementira layout/toolpath/rotaciju.
+    /// <summary>Nesting layout (jedan lim + placement dijela) ili <c>null</c> ako još nije spreman.</summary>
+    public NestingLayout? Layout => _layout;
+
+    /// <summary>Konture dijela na ISHODIŠTU (host ih placementom smješta na lim). Prazno ako nema rezultata.</summary>
+    public IReadOnlyList<Contour> PartContours => _result?.Contours ?? [];
+
+    /// <summary>
+    /// PLACED toolpath (koordinate lima) za prikaz, ili <c>null</c> ako dio NEMA putanju (host ne izmišlja).
+    /// Prvo Single Part vlastiti <c>_sheetProgram</c> (kreiran/restauriran); ako njega nema, a dio već ima
+    /// (base) putanju iz Joba (<c>_result.HasToolpath</c>), komponira se placed toolpath iz POSTOJEĆEG
+    /// <c>_result</c> (cache-hit Process + jeftin placement) — samo za prikaz, bez novog CAM izračuna.
+    /// </summary>
+    public ToolpathProgram? PlacedToolpath
+    {
+        get
+        {
+            if (_sheetProgram is { Operations.Count: > 0 })
+            {
+                return _sheetProgram.Operations[0].Toolpath;
+            }
+
+            if (_layout is not null && _result is { HasToolpath: true })
+            {
+                var programs = _composer.Compose(_layout, [_result]);
+                return programs.Count > 0 && programs[0].Operations.Count > 0
+                    ? programs[0].Operations[0].Toolpath
+                    : null;
+            }
+
+            return null;
+        }
+    }
     [ObservableProperty] private int _pierceCount;
     [ObservableProperty] private string _estimatedTime = "";
 

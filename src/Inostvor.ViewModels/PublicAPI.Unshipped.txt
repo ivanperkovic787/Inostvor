@@ -342,6 +342,9 @@ Inostvor.ViewModels.SinglePartViewModel.ApplyProfileCommand.get -> CommunityTool
 Inostvor.ViewModels.SinglePartViewModel.CreateToolpathCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModel.RotateLeftCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModel.RotateRightCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.SinglePartViewModel.Layout.get -> Inostvor.Core.Model.Project.NestingLayout?
+Inostvor.ViewModels.SinglePartViewModel.PartContours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.ViewModels.SinglePartViewModel.PlacedToolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
 Inostvor.ViewModels.SinglePartViewModelFactory
 Inostvor.ViewModels.SinglePartViewModelFactory.SinglePartViewModelFactory(Inostvor.Core.Abstractions.IPartProcessor! processor, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints, Inostvor.Core.Abstractions.ISheetProgramComposer! composer, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave) -> void
 Inostvor.ViewModels.SinglePartViewModelFactory.Create(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null) -> Inostvor.ViewModels.SinglePartViewModel!
@@ -375,3 +378,5 @@ Inostvor.ViewModels.MainViewModel.IsJobMode.get -> bool
 Inostvor.ViewModels.MainViewModel.IsSinglePartMode.get -> bool
 Inostvor.ViewModels.MainViewModel.EnterSinglePartCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.MainViewModel.BackToJobCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.ScaleBar
+static Inostvor.ViewModels.ScaleBar.Compute(double pixelsPerMm) -> (string! Label, double Pixels)

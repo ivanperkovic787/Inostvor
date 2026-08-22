@@ -14,11 +14,22 @@ public sealed partial class MainWindow : Window
     {
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
         Console = App.Services.GetRequiredService<ConsoleViewModel>();
+        SinglePartHost = App.Services.GetRequiredService<SinglePartHost>();
 
         InitializeComponent();
 
         Title = "Inostvor";
         SystemBackdrop = new MicaBackdrop();
+
+        // ADR-035 2·C-3: pri ulasku u Single Part mode canvas tek postaje vidljiv (0×0 → stvarna veličina).
+        // RequestFit uklopi scenu na PRVOM crtanju sa stvarnom veličinom (deterministički, u OnPaintSurface).
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsSinglePartMode)
+            {
+                SinglePartCanvas.RequestFit();
+            }
+        };
 
         // Auto Save svakih 60 s (samo ako ima uvezene geometrije; tiho na pogrešku).
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -143,6 +154,9 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel { get; }
 
     public ConsoleViewModel Console { get; }
+
+    /// <summary>ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu).</summary>
+    public SinglePartHost SinglePartHost { get; }
 
     /// <summary>
     /// F2 razvuče/skupi Output konzolu (kompaktno ~3 retka ↔ cijela, AutoCAD stil). Rješavamo kroz

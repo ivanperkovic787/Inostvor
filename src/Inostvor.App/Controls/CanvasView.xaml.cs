@@ -25,6 +25,7 @@ public sealed partial class CanvasView : UserControl
     private bool _isPanning;
     private Windows.Foundation.Point _lastPointerPosition;
     private double _dpiScale = 1.0; // Skia crta u fizičkim pikselima, pointer eventi su u DIP-ovima
+    private bool _fitPending;        // uklopi scenu na sljedećem crtanju (kad canvas ima STVARNU veličinu)
 
     public CanvasView()
     {
@@ -66,6 +67,17 @@ public sealed partial class CanvasView : UserControl
     public static readonly DependencyProperty ShowReferenceProperty = DependencyProperty.Register(
         nameof(ShowReference), typeof(bool), typeof(CanvasView),
         new PropertyMetadata(true, (d, _) => ((CanvasView)d).Canvas.Invalidate()));
+
+    /// <summary>
+    /// Zatraži uklapanje scene (Zoom Extents) na SLJEDEĆEM crtanju. Koristi Single Part kad postaje
+    /// vidljiv iz skrivenog stanja (scena je postavljena dok je canvas bio 0×0, pa fit treba pri prvoj
+    /// stvarnoj veličini). Job to ne treba (canvas je uvijek vidljiv).
+    /// </summary>
+    public void RequestFit()
+    {
+        _fitPending = true;
+        Canvas.Invalidate();
+    }
 
     private static void OnContextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -134,6 +146,15 @@ public sealed partial class CanvasView : UserControl
 
         var viewport = host.Viewport;
         viewport.Camera.SetViewportSize(e.Width, e.Height);
+
+        // ADR-035 2·C-3: fit se traži dok je canvas skriven (0×0). Uklapamo TEK sad — veličina je
+        // zajamčeno stvarna (SetViewportSize gore). Direktno na kameri (bez RequestRedraw → bez re-entry).
+        if (_fitPending)
+        {
+            _fitPending = false;
+            viewport.Camera.ZoomExtents(viewport.Scene.Bounds);
+        }
+
         _renderer.Draw(
             e.Canvas, viewport.Camera, viewport.Scene,
             viewport.HighlightedContourId, viewport.IssueMarker,

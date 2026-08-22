@@ -101,30 +101,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand]
     private void BackToJob() => WorkspaceMode = WorkspaceMode.Job;
 
-    /// <summary>Ciljna duljina mjerne trake u pikselima (CAD/GIS konvencija ~90 px).</summary>
-    private const double ScaleBarTargetPixels = 90.0;
-
     private void UpdateHudScale()
     {
-        var scale = Viewport.Camera.Scale; // piksela po mm
-        if (scale <= 0)
-        {
-            HudScale = string.Empty;
-            HudScaleBarPixels = 0;
-            return;
-        }
-
-        // 1–2–5 × 10ⁿ najbliža „lijepa" vrijednost za ciljnu duljinu (uvijek prirodan broj mm).
-        var rawMm = ScaleBarTargetPixels / scale;
-        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rawMm)));
-        var normalized = rawMm / magnitude; // 1..10
-        var niceNormalized = normalized < 1.5 ? 1.0 : normalized < 3.5 ? 2.0 : normalized < 7.5 ? 5.0 : 10.0;
-        var mm = niceNormalized * magnitude;
-
-        HudScaleBarPixels = mm * scale;
-        HudScale = mm >= 1000.0
-            ? FormattableString.Invariant($"{mm / 1000.0:0.###} m")
-            : FormattableString.Invariant($"{mm:0.###} mm");
+        // Jedan izvor istine za mjernu traku — dijeli ga i Single Part HUD (ADR-035 2·C-3).
+        (HudScale, HudScaleBarPixels) = ScaleBar.Compute(Viewport.Camera.Scale);
     }
 
     partial void OnLastToolpathChanged(ToolpathProgram? value)
