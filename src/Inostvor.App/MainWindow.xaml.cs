@@ -130,6 +130,16 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// x:Bind funkcija: bool → Visibility (WinUI x:Bind nema implicitnu konverziju). NIJE static —
+    /// x:Bind generira instancni poziv (this.BoolToVisibility). Koristi se za mode layout swap (2·C-2).
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno (this.BoolToVisibility).")]
+    public Visibility BoolToVisibility(bool value)
+        => value ? Visibility.Visible : Visibility.Collapsed;
+
     public MainViewModel ViewModel { get; }
 
     public ConsoleViewModel Console { get; }

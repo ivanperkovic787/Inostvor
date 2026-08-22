@@ -366,3 +366,12 @@ Inostvor.ViewModels.ICanvasHost.HudFootprint.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudStage.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScale.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScaleBarPixels.get -> double
+Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.WorkspaceMode.Job = 0 -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.WorkspaceMode.SinglePart = 1 -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.MainViewModel.WorkspaceMode.get -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.MainViewModel.WorkspaceMode.set -> void
+Inostvor.ViewModels.MainViewModel.IsJobMode.get -> bool
+Inostvor.ViewModels.MainViewModel.IsSinglePartMode.get -> bool
+Inostvor.ViewModels.MainViewModel.EnterSinglePartCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.MainViewModel.BackToJobCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

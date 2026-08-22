@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Inostvor.ViewModels.Workspace;
+using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
 
@@ -28,13 +28,8 @@ internal static class PartModuleContextMenu
         flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
     }
 
+    // ADR-035 Inc 2·C-2: „Single Part" ulazi u SinglePart MODE (layout swap). Pozicija (Current) je
+    // već postavljena desnim klikom; mode ne dira Job state. (Do 2·C-2 je ovo biralo Single Part tab.)
     private static void EnterSinglePart()
-    {
-        var workspace = App.Services.GetRequiredService<WorkspaceViewModel>();
-        var panel = workspace.Panels.FirstOrDefault(p => p.Title == "Single Part");
-        if (panel is not null)
-        {
-            workspace.SelectedPanel = panel;
-        }
-    }
+        => App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
 }

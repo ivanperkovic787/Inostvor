@@ -79,6 +79,28 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
     partial void OnHudNameChanged(string value) => OnPropertyChanged(nameof(HasHud));
 
+    // ADR-035 Inc 2·C-2: radni način glavnog prozora. Prijelaz je SAMO promjena moda — Job state
+    // (selekcija/ActivePart, tehnologija, toolpath, nesting, session) ostaje netaknut; ništa se ne
+    // reloada ni pregrađuje. SinglePart tijelo je u 2·C-2 placeholder; stvarni workspace = 2·C-3.
+    [ObservableProperty]
+    private WorkspaceMode _workspaceMode = WorkspaceMode.Job;
+
+    public bool IsJobMode => WorkspaceMode == WorkspaceMode.Job;
+
+    public bool IsSinglePartMode => WorkspaceMode == WorkspaceMode.SinglePart;
+
+    partial void OnWorkspaceModeChanged(WorkspaceMode value)
+    {
+        OnPropertyChanged(nameof(IsJobMode));
+        OnPropertyChanged(nameof(IsSinglePartMode));
+    }
+
+    [RelayCommand]
+    private void EnterSinglePart() => WorkspaceMode = WorkspaceMode.SinglePart;
+
+    [RelayCommand]
+    private void BackToJob() => WorkspaceMode = WorkspaceMode.Job;
+
     /// <summary>Ciljna duljina mjerne trake u pikselima (CAD/GIS konvencija ~90 px).</summary>
     private const double ScaleBarTargetPixels = 90.0;
 
