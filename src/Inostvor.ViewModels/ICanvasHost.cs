@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Rendering.Scene;
 
 namespace Inostvor.ViewModels;
 
@@ -32,4 +33,11 @@ public interface ICanvasHost : INotifyPropertyChanged
     string HudScale { get; }
 
     double HudScaleBarPixels { get; }
+
+    /// <summary>
+    /// ADR-035 (2·C-3b1b): opcionalni OVERRIDE viewport reference (footprint + nul-točka). <c>null</c> =
+    /// postojeće ponašanje (granice scene + svjetska (0,0)); zadan = crtaj njegov Bounds/Origin. Single Part
+    /// ga postavlja na placement dijela (bbox + nul-točka na limu); Job vraća <c>null</c> (nepromijenjeno).
+    /// </summary>
+    ReferenceFrame? Reference { get; }
 }

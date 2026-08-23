@@ -169,6 +169,54 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTrip_PartRotationDegrees_Ocuvana()
+    {
+        // ADR-035 (P2): orijentacija pripreme Single Part dijela putuje s projektom (Save→Load).
+        var dxf = WriteFakeDxf("rot.dxf");
+        var doc = Document(dxf) with
+        {
+            Parts =
+            [
+                new Part { Name = "Zarotiran", Source = PartSource.FromShape("x", new Dictionary<string, double>()), RotationDegrees = 90 },
+                new Part { Name = "Default", Source = PartSource.FromShape("y", new Dictionary<string, double>()) },
+            ],
+        };
+        var path = Path.Combine(_dir, "rot.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.Parts.Single(p => p.Name == "Zarotiran").RotationDegrees.ShouldBe(90);
+        loaded.Parts.Single(p => p.Name == "Default").RotationDegrees.ShouldBe(0); // bez polja → 0 (kompatibilnost)
+    }
+
+    [Fact]
+    public async Task StariProjekt_BezRotationDegrees_Ucita0()
+    {
+        // Kompatibilnost unatrag: „v1" project.json bez RotationDegrees na dijelu → default 0 (bez migracije).
+        var path = Path.Combine(_dir, "bez_rot.ino");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            await using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            {
+                await w.WriteAsync("""{ "formatVersion": 1 }""");
+            }
+
+            await using (var w = new StreamWriter(zip.CreateEntry("project.json").Open()))
+            {
+                await w.WriteAsync("""
+                    { "Name": "Stari", "Parts": [ { "Name": "P", "Source": { "Kind": "Shape", "ShapeTemplateId": "x", "ShapeParameters": {} } } ] }
+                    """);
+            }
+        }
+
+        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+
+        loaded.Parts.ShouldHaveSingleItem().RotationDegrees.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task NepoznateExtensions_OcuvaneURoundTripu()
     {
         // Sekcija budućeg modula (nesting) — ova verzija je NE razumije, ali je NE SMIJE izgubiti.

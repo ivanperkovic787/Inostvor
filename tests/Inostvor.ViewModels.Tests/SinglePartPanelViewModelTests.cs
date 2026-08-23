@@ -53,6 +53,22 @@ public sealed class SinglePartPanelViewModelTests
         panel.HasPart.ShouldBeFalse();
     }
 
+    [Fact] // ADR-035 (2·C-3b1e): highlight sidra živi na panelu i PREŽIVI reprocess iste pozicije; reset ga čisti.
+    public void PickOriginAnchor_HighlightPreziviReprocess_ResetCisti()
+    {
+        var panel = Build(out var job, out var selection);
+        var item = job.AddShapePart(RingId);
+        selection.SelectItem(item.Part);
+
+        panel.SelectedOriginAnchor.ShouldBeNull();
+
+        panel.PickOriginAnchorCommand.Execute("TopRight"); // pomiče nul-točku → reprocess → panel.Rebuild
+        panel.SelectedOriginAnchor.ShouldBe(OriginAnchor.TopRight); // preživio reprocess
+
+        panel.ResetOriginCommand.Execute(null);
+        panel.SelectedOriginAnchor.ShouldBeNull(); // reset čisti highlight
+    }
+
     [Fact]
     public void Factory_SastaviTok_ZaZadaniPart()
     {

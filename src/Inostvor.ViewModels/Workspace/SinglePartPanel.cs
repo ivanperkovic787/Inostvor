@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
 
 namespace Inostvor.ViewModels.Workspace;
 
@@ -50,6 +52,40 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
     [ObservableProperty]
     private SinglePartViewModel? _current;
 
+    // ADR-035 (2·C-3b1e): odabrano sidro nul-točke za VIZUALNI highlight na 3×3 mreži. Živi na PANELU
+    // (ne na Currentu) jer origin-klik reprocesira → Current se rekreira, a highlight mora preživjeti.
+    private Guid _lastPartId;
+
+    [ObservableProperty]
+    private OriginAnchor? _selectedOriginAnchor;
+
+    /// <summary>Klik na jedno od 9 sidara: zapamti za highlight (preživi reprocess) + izvrši na Currentu.</summary>
+    [RelayCommand]
+    private void PickOriginAnchor(string anchor)
+    {
+        if (Enum.TryParse<OriginAnchor>(anchor, out var a))
+        {
+            SelectedOriginAnchor = a;
+            Current?.SetOriginAnchorCommand.Execute(anchor);
+        }
+    }
+
+    /// <summary>Ručni pomak koordinata: nul-točka više nije na sidru → makni highlight.</summary>
+    [RelayCommand]
+    private void ApplyOriginCoordinates()
+    {
+        SelectedOriginAnchor = null;
+        Current?.ApplyOriginCoordinatesCommand.Execute(null);
+    }
+
+    /// <summary>Reset nul-točke: natrag na izvornu → makni highlight.</summary>
+    [RelayCommand]
+    private void ResetOrigin()
+    {
+        SelectedOriginAnchor = null;
+        Current?.ResetOriginCommand.Execute(null);
+    }
+
     /// <summary>Ima li odabranu poziciju (panel prikazuje tok umjesto praznog stanja).</summary>
     public bool HasPart => Current is not null;
 
@@ -78,7 +114,16 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
         if (item is null)
         {
             Current = null;
+            SelectedOriginAnchor = null;
+            _lastPartId = Guid.Empty;
             return;
+        }
+
+        // Highlight sidra vrijedi samo unutar iste pozicije; nova pozicija → očisti (reprocess iste = zadrži).
+        if (_lastPartId != item.Part.Id)
+        {
+            SelectedOriginAnchor = null;
+            _lastPartId = item.Part.Id;
         }
 
         var document = _session.Document;
@@ -93,7 +138,12 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             persistApply: entry => _job.ApplyTechnology(item, entry),
             // ADR-035 6b-2: Layer-2 restore/emit kroz SESSION (VM ne posjeduje cache) — Ready/putanja prežive Save/Load.
             findValidToolpath: (partId, fp) => _session.FindValidToolpath(partId, fp),
-            storeToolpath: entry => _session.StoreToolpath(entry));
+            storeToolpath: entry => _session.StoreToolpath(entry),
+            // ADR-035 (P2): orijentacija pripreme → živi Part BEZ reobrade (item.SetRotation) + prljavost sesije
+            // (MarkDirty ne mijenja dokument ni ne javlja DocumentChanged, pa nema rebuild/selection churna).
+            persistRotation: degrees => { item.SetRotation(degrees); _session.MarkDirty(); },
+            // ADR-035 (2·C-3b1d): nul-točka → živi Part UZ reobradu (item.SetOrigin → onEdit → Reprocess → rebuild).
+            persistOrigin: offset => item.SetOrigin(offset));
     }
 }
 

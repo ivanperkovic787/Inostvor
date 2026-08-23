@@ -239,12 +239,204 @@ public sealed class SinglePartViewModelTests
         var vm = Ready(FakeProcessor(), out _, out _);
         vm.ReadyForGCode.ShouldBeTrue();
 
-        vm.RotateRightCommand.Execute(null);
+        vm.RotateLeftCommand.Execute(null); // ↶ CCW = +90
         vm.RotationDegrees.ShouldBe(90);
         vm.ReadyForGCode.ShouldBeFalse(); // placement invariant: rotacija → dirty
 
         vm.CreateToolpathCommand.Execute(null);
         vm.ReadyForGCode.ShouldBeTrue(); // ponovni izračun → zeleno
+    }
+
+    [Fact] // ADR-035 (P2): rotacija se seeda iz Parta — dio spremljen pod 90° otvara se pod 90°, ne 0°.
+    public void Init_SeedaRotacijuIzParta()
+    {
+        var part = NewPart() with { RotationDegrees = 90 };
+
+        var vm = new SinglePartViewModel(
+            part, [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job");
+
+        vm.RotationDegrees.ShouldBe(90);
+    }
+
+    [Fact] // ADR-035 (P2) CIJELI LANAC: rotate → persist na Part → reopen → rotacija 90° I putanja i dalje valjana.
+    public void Rotate_Persist_Reopen_RotacijaOcuvana_PutanjaValjana()
+    {
+        var part = TechnologyApplication.Apply(NewPart(), Profile(), DateTime.UtcNow); // dio s tehnologijom
+        double? persistedRotation = null;
+        PartToolpathEntry? emitted = null;
+
+        // 1) Rotiraj na 90 (persist zapiše 90), pa kreiraj putanju → entry ključan na rotaciji 90.
+        var vm = new SinglePartViewModel(
+            part, [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            storeToolpath: e => emitted = e, persistRotation: d => persistedRotation = d);
+
+        vm.RotateLeftCommand.Execute(null); // ↶ CCW = +90
+        persistedRotation.ShouldBe(90);
+        vm.CreateToolpathCommand.Execute(null);
+        emitted.ShouldNotBeNull();
+
+        // 2) „Save/Load": Part sad nosi rotaciju 90 (persist ju je zapisao). Simuliramo reopen istog dijela.
+        var reloadedPart = part with { RotationDegrees = persistedRotation!.Value };
+        var reopened = new SinglePartViewModel(
+            reloadedPart, [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            findValidToolpath: (id, fp) => emitted!.PartId == id && emitted.ValidityFingerprint == fp ? emitted : null);
+
+        reopened.RotationDegrees.ShouldBe(90);   // orijentacija očuvana pri ponovnom ulasku
+        reopened.ReadyForGCode.ShouldBeTrue();   // putanja i dalje valjana (isti fingerprint na 90°)
+    }
+
+    [Fact] // ADR-035 (P2): Rotate zapisuje novu (relativnu, normaliziranu) vrijednost u živi Part preko callbacka.
+    public void Rotate_PersistiraRelativnuRotaciju_PrekoCallbacka()
+    {
+        double? persisted = null;
+        var vm = new SinglePartViewModel(
+            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistRotation: d => persisted = d);
+
+        vm.RotateLeftCommand.Execute(null); // ↶ CCW = +90
+        persisted.ShouldBe(90);
+
+        vm.RotateLeftCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(180); // relativno: 90 + 90
+        persisted.ShouldBe(180);
+    }
+
+    [Fact] // ADR-035 (2·C-3b1d): 9-pozicijski picker računa i persistira novi OriginOffset (kroz živi Part).
+    public void SetOriginAnchor_PersistiraNoviOffset()
+    {
+        Point2? persisted = null;
+        var vm = new SinglePartViewModel(
+            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistOrigin: o => persisted = o);
+
+        vm.HasGeometry.ShouldBeTrue();
+        vm.SetOriginAnchorCommand.Execute("TopRight"); // Square (0,0)-(10,10), θ=0 → (10,10)
+
+        persisted.ShouldNotBeNull();
+        persisted!.Value.X.ShouldBe(10, 1e-9);
+        persisted.Value.Y.ShouldBe(10, 1e-9);
+    }
+
+    [Fact] // Poseban slučaj: ručni pomak (X,Y) od trenutne nul-točke (θ=0 → izravno).
+    public void ApplyOriginCoordinates_PomakOdTrenutne()
+    {
+        Point2? persisted = null;
+        var vm = new SinglePartViewModel(
+            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistOrigin: o => persisted = o);
+
+        vm.OriginXText = "3";
+        vm.OriginYText = "4";
+        vm.ApplyOriginCoordinatesCommand.Execute(null);
+
+        persisted!.Value.X.ShouldBe(3, 1e-9);
+        persisted.Value.Y.ShouldBe(4, 1e-9);
+    }
+
+    [Fact] // Prima negativne (obični TextBox + parse) — regresija: prije se ponašalo kao 0.
+    public void ApplyOriginCoordinates_PrimaNegativne()
+    {
+        Point2? persisted = null;
+        var vm = new SinglePartViewModel(
+            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistOrigin: o => persisted = o);
+
+        vm.OriginXText = "-5";
+        vm.OriginYText = "-7.5";
+        vm.ApplyOriginCoordinatesCommand.Execute(null);
+
+        persisted!.Value.X.ShouldBe(-5, 1e-9);
+        persisted.Value.Y.ShouldBe(-7.5, 1e-9);
+    }
+
+    [Fact] // Zaštita: nevaljan/parcijalan tekst (npr. samo „-") NE smije doći do geometrije (crash).
+    public void ApplyOriginCoordinates_NevaljanTekst_NePersistira()
+    {
+        Point2? persisted = null;
+        var vm = new SinglePartViewModel(
+            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistOrigin: o => persisted = o);
+
+        vm.OriginXText = "-"; // parcijalni unos
+        vm.ApplyOriginCoordinatesCommand.Execute(null);
+
+        persisted.ShouldBeNull(); // ignorirano bez persista/crasha
+    }
+
+    [Fact] // Reset vraća na izvornu (0,0) part-nul-točku.
+    public void ResetOrigin_VracaNaIzvornu()
+    {
+        Point2? persisted = null;
+        var part = NewPart() with { OriginOffset = new Point2(5, 5) };
+        var vm = new SinglePartViewModel(
+            part, [], FakeProcessor(), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
+            persistOrigin: o => persisted = o);
+
+        vm.ResetOriginCommand.Execute(null);
+
+        persisted.ShouldNotBeNull();
+        persisted!.Value.ShouldBe(Point2.Origin);
+    }
+
+    [Fact] // Reset rotacije → 0°.
+    public void ResetRotation_Na0()
+    {
+        var vm = Ready(FakeProcessor(), out _, out _);
+        vm.RotateLeftCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(90);
+
+        vm.ResetRotationCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(0);
+        vm.RotationText.ShouldBe("0");
+    }
+
+    [Fact] // Proizvoljni apsolutni kut (ne samo ±90), normaliziran na [0, 360).
+    public void ApplyRotationAngle_ProizvoljniKut_Normaliziran()
+    {
+        var vm = Build(FakeProcessor(), out _, out _);
+
+        vm.RotationText = "45";
+        vm.ApplyRotationAngleCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(45);
+
+        vm.RotationText = "450"; // → 90
+        vm.ApplyRotationAngleCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(90);
+
+        vm.RotationText = "-90"; // → 270
+        vm.ApplyRotationAngleCommand.Execute(null);
+        vm.RotationDegrees.ShouldBe(270);
+    }
+
+    [Fact] // ADR-035 (2·C-3b1e): margina je uređiva i mijenja radni okvir; placement invariant → putanja ostaje.
+    public void MarginMm_MijenjaOkvir_NePrljaPutanju()
+    {
+        var vm = Ready(FakeProcessor(), out _, out _);
+        vm.ReadyForGCode.ShouldBeTrue();
+        var w0 = vm.Layout!.Sheets[0].Width; // Square 10×10, margina 10 → 30
+
+        vm.MarginMm = 30; // 10 → 30
+
+        vm.Layout!.Sheets[0].Width.ShouldBe(w0 + 40.0, 1e-6); // +2×(30−10)
+        vm.ReadyForGCode.ShouldBeTrue(); // margina ne prlja putanju (kao dimenzija lima)
     }
 
     [Fact]

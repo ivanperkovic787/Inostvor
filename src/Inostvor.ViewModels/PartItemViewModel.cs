@@ -193,6 +193,21 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(OriginLabel));
     }
 
+    /// <summary>
+    /// ADR-035 (2·C-3b1d): postavi APSOLUTNI <see cref="Project.Part.OriginOffset"/> (nul-točku) — koristi Single Part
+    /// origin picker (računa novi offset preko <see cref="OriginAnchorService"/>). Mijenja geometriju → reobrada.
+    /// </summary>
+    internal void SetOrigin(Point2 offset)
+    {
+        if (_part.OriginOffset == offset)
+        {
+            return;
+        }
+
+        Edit(_part with { OriginOffset = offset });
+        OnPropertyChanged(nameof(OriginLabel));
+    }
+
     /// <summary>Je li kontura isključena iz reza (ADR-024 „NE REZATI").</summary>
     public bool IsContourExcluded(int contourId)
         => _part.ExcludedContourIds.Any(c => c.Value == contourId);
@@ -508,6 +523,23 @@ public sealed partial class PartItemViewModel : ObservableObject
 
         _part = updated;
         _onEdit?.Invoke(this);
+    }
+
+    /// <summary>
+    /// ADR-035 (P2): zapiši Single Part orijentaciju pripreme u živi <see cref="Part"/> BEZ reobrade posla.
+    /// Rotacija je placement-invariant za Job pipeline (PartResult ne ovisi o njoj; rotacija se primjenjuje tek
+    /// u Single Part layoutu), pa NE zove <c>_onEdit</c> — izbjegava reprocess/rebuild/selection churn na svaki
+    /// klik. Save prirodno pokupi ažurirani Part (<see cref="JobViewModel.ToDocument"/> čita <see cref="Part"/>).
+    /// „Prljavost" projekta poziva pozivatelj (ProjectSession.MarkDirty), koji ima referencu na sesiju.
+    /// </summary>
+    internal void SetRotation(double degrees)
+    {
+        if (_part.RotationDegrees == degrees)
+        {
+            return;
+        }
+
+        _part = _part with { RotationDegrees = degrees };
     }
 
     public bool HasResult => _result is not null;

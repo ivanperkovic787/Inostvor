@@ -123,6 +123,25 @@ Job Workspace
    └── Nesting Workspace        (više partova, više placementa, zajednički toolpath)
 ```
 
+### Odluka 6 (Inc 2·C-3b1a) — `Part.RotationDegrees` = orijentacija pripreme (persistirana, P2)
+
+Rotacija 90° u Single Partu je **postojeća** manipulacija (Odluka 3), ne nova CAM sloboda — §5 „slobodna rotacija" znači proizvoljni kut/pozicija, što OVO nije. Do sada je bila samo efemerno UI-stanje pa je nestajala pri izlasku/reloadu, a `SinglePartFingerprint.ToolpathValidity` je već ključan na rotaciji → nakon reloada rotacija 0° nije odgovarala putanji napravljenoj pod 90°. Zato se persistira.
+
+- **Mjesto:** novo polje `Part.RotationDegrees` (double, default 0), semantički **orijentacija pripreme za Single Part rez**. NIJE isto što i `Placement.RotationDegrees` (rotacija na limu pri nestingu; apsolutna, vlasnik = nester).
+- **Rotacija se primjenjuje TOČNO JEDNOM:** Single Part layout čita `Part.RotationDegrees`; nester čita `Placement.RotationDegrees` (može biti *seedan* iz Parta, ali ga onda posjeduje). Bez kompozicije/dvostruke rotacije.
+- **P2 (lagana persistencija):** `Rotate()` piše novu (normaliziranu `[0,360)`) vrijednost u živi `Part` BEZ reobrade posla (rotacija je placement-invariant za Job pipeline) + `ProjectSession.MarkDirty()`. Nema `Reprocess`/`DocumentChanged`/VM-rebuild/selection-churn. `Refresh()` seeda `RotationDegrees` iz Parta.
+- **Fingerprint:** `PartFingerprintService` NE uključuje rotaciju (svježina preko `_freshRotation`, toolpath-validnost preko placementa). Nema promjene fingerprint lanca.
+- **Persistencija:** kroz postojeći JSON (`ProjectDocument`→`Part`); default 0 = kompatibilnost sa starim `.ino` (bez migracije/format-bumpa).
+
+### Odluka 7 (Inc 2·C-3b1d) — Nul-točka (ADR-021) uređiva u Single Partu: 9 pozicija + koordinate
+
+Nul-točka (`Part.OriginOffset`) uređuje se i u Single Partu, preko **9 standardnih pozicija** (kutovi, sredine bridova, centar) na **rotiranom** okviru — kako se dio vidi na zaslonu — plus ručnih koordinata i reseta.
+
+- **Geometrija (Core, test-first):** `OriginAnchorService.FromAnchor/FromDelta`. Nul-točka je pivot rotacije, `OriginOffset` se primjenjuje PRIJE rotacije, pa se odabrano sidro rotiranog okvira vraća u source frame: `OriginOffset_new = OriginOffset_current + R(−θ)·A`. Pri θ=0 to je klasični „kut = min, središte = centar".
+- **Za razliku od rotacije (P2):** `OriginOffset` JEST u part-fingerprintu (mijenja geometriju), pa persist ide UZ reobradu (`item.SetOrigin → onEdit → Reprocess → panel rebuild`); putanja/Ready padaju dok se ne izradi ponovno — isto kao u Properties.
+- **Reset:** `OriginOffset = (0,0)` (izvorna part-nul-točka). Ručne koordinate: pomak `(X,Y)` u prikazanom (rotiranom) frameu od trenutne nul-točke (`FromDelta`).
+- **Vizualno:** dio ostaje na istom mjestu na limu (layout uvijek u kut `margina,margina`); marker „0,0" se pomakne na novu nul-točku.
+
 ---
 
 ## 7. Implementacijski gateovi (test-first)

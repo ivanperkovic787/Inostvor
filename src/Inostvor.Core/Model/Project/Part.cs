@@ -100,4 +100,14 @@ public sealed record Part
     /// samo se NE generira putanja za njih (processor odlučuje rezati/ne-rezati). Default prazno.
     /// </summary>
     public IReadOnlyList<ContourId> ExcludedContourIds { get; init; } = [];
+
+    /// <summary>
+    /// ADR-035: ORIJENTACIJA PRIPREME za Single Part rez [°], normalizirano na [0, 360). Operaterska
+    /// proizvodna odluka „u kojoj orijentaciji režem ovaj dio kad je sâm na limu" — layout-odluka koja
+    /// PRLJA putanju (placement invariant), NE svojstvo geometrije i NIJE isto što i <see cref="Placement.RotationDegrees"/>
+    /// (rotacija na limu pri nestingu; apsolutna, vlasnik = nester). Rotacija se primjenjuje TOČNO JEDNOM:
+    /// Single Part layout čita ovo polje; nester čita placement (može biti seedan odavde, ali ga onda posjeduje).
+    /// Default 0 = izvorna orijentacija (postojeći projekti bez polja → 0).
+    /// </summary>
+    public double RotationDegrees { get; init; }
 }

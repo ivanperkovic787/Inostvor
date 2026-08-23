@@ -77,6 +77,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// <summary>Ima li HUD što prikazati (aktivni dio odabran).</summary>
     public bool HasHud => !string.IsNullOrEmpty(HudName);
 
+    /// <summary>ADR-035 (2·C-3b1b): Job koristi DEFAULT referencu (granice scene + (0,0)) — bez overridea.</summary>
+    public Rendering.Scene.ReferenceFrame? Reference => null;
+
     partial void OnHudNameChanged(string value) => OnPropertyChanged(nameof(HasHud));
 
     // ADR-035 Inc 2·C-2: radni način glavnog prozora. Prijelaz je SAMO promjena moda — Job state

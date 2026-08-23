@@ -58,9 +58,32 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
     /// <summary>Omjer fizičkih piksela i DIP-ova (DPI-svjesno mapiranje pointera).</summary>
     public double DpiScale { get; private set; } = 1.0;
 
-    /// <summary>Zatraži ponovno crtanje.</summary>
+    private bool _renderPending;
+
+    /// <summary>
+    /// Zatraži ponovno crtanje. COALESCED + DEFERRED preko DispatcherQueue: kad se stanje mijenja kroz
+    /// sinkroni lanac (npr. rotacija/nul-točka → RebuildLayout → host.Rebuild → SetScene), više Invalidate
+    /// poziva se stapa u JEDAN paint na SLJEDEĆEM UI tiku — koji čita FINALNO stanje. Bez toga sinkroni
+    /// paint uhvati međustanje i prikaz „kasni jedan klik" (ADR-035 2·C-3b1d bugfix).
+    /// </summary>
     public void Invalidate()
     {
+        if (_disposed || _renderPending)
+        {
+            return;
+        }
+
+        _renderPending = true;
+        if (!DispatcherQueue.TryEnqueue(Render))
+        {
+            _renderPending = false;
+            Render(); // nema dispatchera (npr. test/headless) → sinkroni fallback
+        }
+    }
+
+    private void Render()
+    {
+        _renderPending = false;
         if (_disposed || ActualWidth <= 0 || ActualHeight <= 0)
         {
             return;

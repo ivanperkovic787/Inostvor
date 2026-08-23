@@ -45,12 +45,17 @@ public sealed class SinglePartTests
     }
 
     [Fact]
-    public void Layout_Rotacija90_ZamijeniDimenzije()
+    public void Layout_KoristiZadaneRotiraneGranice_RotacijaUPlacementu()
     {
-        var layout = SinglePartLayoutFactory.Create(Part, Bounds, rotationDegrees: 90, marginMm: 10, sheet: null);
+        // 2·C-3b1e: rotacija je odgovornost pozivatelja (transformira geometriju); factory sizira iz ZADANIH
+        // (već rotiranih, tijesnih) granica i samo PAMTI kut u placementu. (0,0,100,50) rotiran 90° = (-50,0,0,100).
+        var rotated = new Aabb(-50, 0, 0, 100);
+        var layout = SinglePartLayoutFactory.Create(Part, rotated, rotationDegrees: 90, marginMm: 10, sheet: null);
+
         var sheet = layout.Sheets[0];
-        sheet.Width.ShouldBe(70.0, 1e-6);   // 50 (rotirana širina) + 20
-        sheet.Height.ShouldBe(120.0, 1e-6); // 100 (rotirana visina) + 20
+        sheet.Width.ShouldBe(70.0, 1e-6);   // 50 + 20
+        sheet.Height.ShouldBe(120.0, 1e-6); // 100 + 20
+        layout.Sheets[0].Placements[0].RotationDegrees.ShouldBe(90); // kut se čuva za PlacementTransform nizvodno
     }
 
     // ---- ReadyForGCode gate-ovi ----

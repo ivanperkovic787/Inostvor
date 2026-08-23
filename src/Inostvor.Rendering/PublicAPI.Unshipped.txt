@@ -7,7 +7,13 @@ Inostvor.Rendering.Skia.ICanvasRendererRegistry.Find(object! payload) -> Inostvo
 Inostvor.Rendering.Skia.CanvasRendererRegistry
 Inostvor.Rendering.Skia.CanvasRendererRegistry.CanvasRendererRegistry(System.Collections.Generic.IEnumerable<Inostvor.Rendering.Skia.ICanvasRenderer!>! renderers) -> void
 Inostvor.Rendering.Skia.CanvasRendererRegistry.Find(object! payload) -> Inostvor.Rendering.Skia.ICanvasRenderer?
-Inostvor.Rendering.Skia.SceneRenderer.DrawReference(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Rendering.Scene.RenderScene! scene) -> void
+Inostvor.Rendering.Skia.SceneRenderer.DrawReference(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Rendering.Scene.RenderScene! scene, Inostvor.Rendering.Scene.ReferenceFrame? reference = null) -> void
+Inostvor.Rendering.Scene.ReferenceFrame
+Inostvor.Rendering.Scene.ReferenceFrame.ReferenceFrame(Inostvor.Kernel.Primitives.Aabb Bounds, Inostvor.Kernel.Primitives.Point2 Origin) -> void
+Inostvor.Rendering.Scene.ReferenceFrame.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Rendering.Scene.ReferenceFrame.Bounds.init -> void
+Inostvor.Rendering.Scene.ReferenceFrame.Origin.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.ReferenceFrame.Origin.init -> void
 Inostvor.Rendering.Skia.SceneRenderer.Layers.get -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.Skia.SceneRenderer.Layers.set -> void
 Inostvor.Rendering.ViewportLayers

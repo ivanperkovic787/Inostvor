@@ -24,6 +24,20 @@ public sealed partial class GateBrushConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
+/// <summary>
+/// ADR-035 (2·C-3b1e): 3×3 origin picker — ODABRANO sidro puno „◉", ostala prazna „○".
+/// value = <c>OriginAnchor?</c> (SelectedOriginAnchor), parameter = ime sidra (npr. „BottomLeft").
+/// Uspoređuje po imenu (bez ovisnosti o enum tipu u App sloju).
+/// </summary>
+public sealed partial class OriginAnchorGlyphConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language)
+        => string.Equals(value?.ToString(), parameter as string, StringComparison.Ordinal) ? "◉" : "○";
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language)
+        => throw new NotSupportedException();
+}
+
 /// <summary>ADR-032 odluka C: eksplicitno agregirano stanje umjesto šest badgeova.</summary>
 public sealed partial class ReadyTextConverter : IValueConverter
 {

@@ -30,7 +30,6 @@ public sealed partial class SinglePartViewModel : ObservableObject
     private readonly IPostProcessorCatalog _postCatalog;
     private readonly IFileSaveService _fileSave;
     private readonly string _jobName;
-    private readonly double _marginMm;
     private readonly Func<PausePolicy> _pausePolicy;
     // ADR-032: primjena tehnologije mora persistirati na STVARNI Part (kroz Job), inače Save čita Part bez tehnologije.
     private readonly Action<TechnologyEntry>? _persistApply;
@@ -38,6 +37,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
     // ADR-035 6b-2 — Layer 2: VM NE posjeduje cache. Traži valjan entry (restore) i predaje novi (emit) sessionu.
     private readonly Func<Guid, string, PartToolpathEntry?>? _findValidToolpath;
     private readonly Action<PartToolpathEntry>? _storeToolpath;
+
+    // ADR-035 (P2): zapiši orijentaciju pripreme u živi Part BEZ reobrade (lagana persistencija; Save je pokupi).
+    private readonly Action<double>? _persistRotation;
+
+    // ADR-035 (2·C-3b1d): zapiši NUL-TOČKU (OriginOffset) u živi Part → REOBRADA (mijenja geometriju).
+    private readonly Action<Point2>? _persistOrigin;
 
     private Part _part;
     private PartResult? _result;
@@ -65,7 +70,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Func<PausePolicy>? pausePolicy = null,
         Action<TechnologyEntry>? persistApply = null,
         Func<Guid, string, PartToolpathEntry?>? findValidToolpath = null,
-        Action<PartToolpathEntry>? storeToolpath = null)
+        Action<PartToolpathEntry>? storeToolpath = null,
+        Action<double>? persistRotation = null,
+        Action<Point2>? persistOrigin = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -91,6 +98,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _persistApply = persistApply;
         _findValidToolpath = findValidToolpath;
         _storeToolpath = storeToolpath;
+        _persistRotation = persistRotation;
+        _persistOrigin = persistOrigin;
 
         Refresh();
     }
@@ -137,7 +146,32 @@ public sealed partial class SinglePartViewModel : ObservableObject
     }
 
     [ObservableProperty] private double _rotationDegrees;
+    [ObservableProperty] private string _rotationText = "0"; // ULAZ za apsolutni kut (proizvoljna vrijednost)
     [ObservableProperty] private string _layoutSummary = "";
+
+    // ADR-035 (2·C-3b1e): margina = razmak od bounding boxa dijela do ruba (virtualnog) radnog okvira. Default 10 mm.
+    // Placement-invariant (kao lim): mijenja Position/okvir, NE prlja putanju (fingerprint koristi kanonski placement).
+    [ObservableProperty] private double _marginMm = 10.0;
+
+    partial void OnMarginMmChanged(double value)
+    {
+        if (!double.IsFinite(value) || value < 0.0)
+        {
+            return; // NumberBox može dati NaN/negativno na rubu — factory baca na negativno; ignoriraj
+        }
+
+        RebuildLayout();
+        RecomputeReadiness(); // samo G4/okvir; svježina netaknuta (placement invariant, kao SetSheet)
+    }
+
+    // ADR-035 (2·C-3b1d): nul-točka (ADR-021) uređiva u Single Partu. Label = trenutni OriginOffset;
+    // OriginXText/YText su TEKST ULAZ za ručni pomak (prima „-5", „5.5"/„5,5", prazno=0) — parsira se u komandi.
+    [ObservableProperty] private string _originLabel = "";
+    [ObservableProperty] private string _originXText = "0";
+    [ObservableProperty] private string _originYText = "0";
+
+    /// <summary>Ima li dio izračunatu geometriju — uvjet za pomak nul-točke (ADR-021).</summary>
+    public bool HasGeometry => _result is { Contours.Count: > 0 };
 
     [ObservableProperty] private bool _hasToolpath;
 
@@ -335,20 +369,109 @@ public sealed partial class SinglePartViewModel : ObservableObject
         EstimatedTime = FormatSeconds(_sheetProgram.Statistics.TotalTimeSeconds);
     }
 
+    // Strelice: ↶ = ulijevo/CCW (+90 na zaslonu, Y+ gore), ↷ = udesno/CW (−90). Predznaci moraju pratiti glif.
     [RelayCommand]
-    private void RotateLeft() => Rotate(-90);
+    private void RotateLeft() => Rotate(90);
 
     [RelayCommand]
-    private void RotateRight() => Rotate(90);
+    private void RotateRight() => Rotate(-90);
 
-    private void Rotate(double delta)
+    /// <summary>Reset rotacije na 0° (kao reset nul-točke, ali za orijentaciju).</summary>
+    [RelayCommand]
+    private void ResetRotation() => SetRotationTo(0);
+
+    /// <summary>Postavi APSOLUTNI kut iz teksta (proizvoljna vrijednost, ne samo ±90). Prazno/nevaljano se ignorira.</summary>
+    [RelayCommand]
+    private void ApplyRotationAngle()
     {
-        RotationDegrees = ((RotationDegrees + delta) % 360 + 360) % 360;
+        if (TryParseCoord(RotationText, out var deg))
+        {
+            SetRotationTo(deg);
+        }
+    }
+
+    private void Rotate(double delta) => SetRotationTo(RotationDegrees + delta);
+
+    private void SetRotationTo(double degrees)
+    {
+        RotationDegrees = ((degrees % 360) + 360) % 360; // normalizacija na [0, 360)
+        RotationText = RotationDegrees.ToString("0.#", CultureInfo.InvariantCulture);
+        _persistRotation?.Invoke(RotationDegrees); // ADR-035 (P2): zapiši u živi Part odmah (bez reobrade), preživi Save/Load
         RebuildLayout();
         // Placement invariant: rotacija prlja putanju → svježina pada, Ready pada dok se ne napravi ponovno.
         RecomputeReadiness();
         RaiseCommandStates();
     }
+
+    // ---- Nul-točka (ADR-021 / ADR-035 2·C-3b1d) ----
+    // Origin mijenja GEOMETRIJU (fingerprint) → persist ide kroz živi Part uz REOBRADU (za razliku od rotacije).
+    // Nakon reobrade panel gradi NOVI SinglePartViewModel; putanja/Ready padaju dok se ne izradi ponovno.
+
+    /// <summary>Postavi nul-točku na jedno od 9 sidara ROTIRANOG okvira (kako se vidi na zaslonu).</summary>
+    [RelayCommand(CanExecute = nameof(HasGeometry))]
+    private void SetOriginAnchor(string anchor)
+    {
+        if (!Enum.TryParse<OriginAnchor>(anchor, out var a))
+        {
+            return;
+        }
+
+        // Sidra na TIJESNOM rotiranom okviru (isti koji se crta) — inače nul-točka ide na generozni kut izvan bboxa.
+        var next = OriginAnchorService.FromAnchor(_part.OriginOffset, RotatedContourBounds(RotationDegrees), RotationDegrees, a);
+        PersistOriginIfFinite(next);
+    }
+
+    /// <summary>Poseban slučaj: pomakni nul-točku za (X, Y) u prikazanom frameu, od trenutne nul-točke.</summary>
+    [RelayCommand(CanExecute = nameof(HasGeometry))]
+    private void ApplyOriginCoordinates()
+    {
+        // Nevaljan/parcijalan unos (npr. samo „-") → ignoriraj (nikad NaN u geometriju → nema crasha).
+        if (!TryParseCoord(OriginXText, out var dx) || !TryParseCoord(OriginYText, out var dy))
+        {
+            return;
+        }
+
+        var next = OriginAnchorService.FromDelta(_part.OriginOffset, RotationDegrees, dx, dy);
+        PersistOriginIfFinite(next);
+    }
+
+    // Prima „-5", „5.5" i „5,5" (hr zarez), prazno = 0. Odbija smeće/parcijalno.
+    private static bool TryParseCoord(string? text, out double value)
+    {
+        value = 0.0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true; // prazno polje = 0 pomak
+        }
+
+        return double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value);
+    }
+
+    private void PersistOriginIfFinite(Point2 offset)
+    {
+        if (double.IsFinite(offset.X) && double.IsFinite(offset.Y))
+        {
+            _persistOrigin?.Invoke(offset);
+        }
+    }
+
+    /// <summary>Reset: vrati nul-točku na IZVORNU (0,0) part-nul-točku.</summary>
+    [RelayCommand]
+    private void ResetOrigin()
+    {
+        if (_part.OriginOffset == Point2.Origin)
+        {
+            return;
+        }
+
+        _persistOrigin?.Invoke(Point2.Origin);
+    }
+
+    private static string FormatOrigin(Point2 origin)
+        => origin == Point2.Origin
+            ? "0, 0 (izvorno)"
+            : FormattableString.Invariant($"{origin.X:0.#}, {origin.Y:0.#}");
 
     /// <summary>Export G-koda — moguć ISKLJUČIVO iz stanja ReadyForGCode. Auto-naziv; naziv ne mijenja dirty.</summary>
     [RelayCommand(CanExecute = nameof(ReadyForGCode))]
@@ -383,6 +506,10 @@ public sealed partial class SinglePartViewModel : ObservableObject
     private void Refresh()
     {
         _result = _processor.Process(_part, _dxfSources); // bez tehnologije = geometrija/validacija (ADR-016)
+        RotationDegrees = _part.RotationDegrees; // ADR-035 (P2): seed orijentaciju pripreme iz Parta (prije RebuildLayout)
+        RotationText = RotationDegrees.ToString("0.#", CultureInfo.InvariantCulture);
+        OriginLabel = FormatOrigin(_part.OriginOffset); // ADR-035 (2·C-3b1d): trenutna nul-točka
+        OnPropertyChanged(nameof(HasGeometry));
         Material = _part.Material;
         ThicknessMm = _part.ThicknessMm;
         HasTechnology = _part.Technology is not null;
@@ -422,13 +549,21 @@ public sealed partial class SinglePartViewModel : ObservableObject
 
     private void RebuildLayout()
     {
-        var bounds = ContourBounds(_result);
-        _layout = SinglePartLayoutFactory.Create(_part.Id, bounds, RotationDegrees, _marginMm, _sheet);
+        // TIJESNI AABB rotirane geometrije (ne AABB-rotiranog-AABB-a): ispravan okvir za bilo koji kut (2·C-3b1e).
+        var rotatedBounds = RotatedContourBounds(RotationDegrees);
+        _layout = SinglePartLayoutFactory.Create(_part.Id, rotatedBounds, RotationDegrees, MarginMm, _sheet);
         var sheet = _layout.Sheets[0];
         LayoutSummary = _sheet is null
             ? string.Create(CultureInfo.InvariantCulture, $"Virtualni radni okvir {sheet.Width:0.#} × {sheet.Height:0.#} mm")
             : string.Create(CultureInfo.InvariantCulture, $"Lim {sheet.Width:0.#} × {sheet.Height:0.#} mm");
     }
+
+    /// <summary>
+    /// Jedan „coarse" signal (ADR-035 2·C-3b1): emitira se na kraju <see cref="RecomputeReadiness"/> —
+    /// jedina metoda koju zovu SVI mutatori (Create/Rotate/ApplyProfile/SetSheet/Refresh). SinglePartHost
+    /// ga sluša → Rebuild() → nova scena bez ponovnog ulaska u Single Part. Ne nosi payload (host čita stanje).
+    /// </summary>
+    public event EventHandler? Changed;
 
     private void RecomputeReadiness()
     {
@@ -461,6 +596,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
             ? string.Create(CultureInfo.InvariantCulture, $"{AutoExcludedCount} kontura auto-izostavljeno (samopresjek)")
             : "";
         SuggestedFileName = GCodeNaming.Suggest(_jobName, _part.Name, AppliedTechnologyName, DateTime.UtcNow);
+
+        Changed?.Invoke(this, EventArgs.Empty); // ADR-035 2·C-3b1: presloži Single Part scenu (host sluša)
     }
 
     private void RaiseCommandStates()
@@ -468,6 +605,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
         ApplyProfileCommand.NotifyCanExecuteChanged();
         CreateToolpathCommand.NotifyCanExecuteChanged();
         ExportCommand.NotifyCanExecuteChanged();
+        SetOriginAnchorCommand.NotifyCanExecuteChanged();
+        ApplyOriginCoordinatesCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnReadyForGCodeChanged(bool value) => ExportCommand.NotifyCanExecuteChanged();
@@ -506,6 +645,35 @@ public sealed partial class SinglePartViewModel : ObservableObject
         }
 
         return n;
+    }
+
+    // TIJESNI AABB stvarno ROTIRANE geometrije (oko ishodišta), za bilo koji kut — ne AABB-rotiranog-AABB-a.
+    // Isti PlacementTransform kao nizvodno (rotacija oko (0,0)); arc bulge je uključen (ArcSeg.Bounds).
+    private Aabb RotatedContourBounds(double degrees)
+    {
+        if (_result is not { Contours.Count: > 0 } result)
+        {
+            return ContourBounds(_result);
+        }
+
+        var rotationOnly = new Placement
+        {
+            PartId = _part.Id,
+            SheetId = Guid.Empty,
+            Position = new Point2(0, 0),
+            RotationDegrees = degrees,
+            Mirror = MirrorMode.None,
+        };
+        var transform = new PlacementTransform(rotationOnly);
+
+        Aabb? bounds = null;
+        foreach (var contour in result.Contours)
+        {
+            var rotated = transform.Apply(contour).Bounds;
+            bounds = bounds is null ? rotated : bounds.Value.Union(rotated);
+        }
+
+        return bounds ?? ContourBounds(_result);
     }
 
     private static Aabb ContourBounds(PartResult? result)

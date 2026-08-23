@@ -92,6 +92,17 @@ public sealed class PartFingerprintServiceTests
     }
 
     [Fact]
+    public void RotationDegrees_NeMijenjaOtisak()
+    {
+        // ADR-035: rotacija je placement-invariant za Job pipeline (primjenjuje se tek u Single Part layoutu).
+        // Svježina se prati zasebno (_freshRotation), a toolpath-validnost preko placementa — NE u part-otisku.
+        var a = ShapePart();
+        var b = a with { RotationDegrees = 90 };
+
+        _service.Compute(a, NoSources).ShouldBe(_service.Compute(b, NoSources));
+    }
+
+    [Fact]
     public void ParametarOblika_MijenjaOtisak()
     {
         var a = ShapePart();

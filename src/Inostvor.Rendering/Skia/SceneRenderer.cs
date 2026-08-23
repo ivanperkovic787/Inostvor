@@ -220,7 +220,7 @@ public sealed class SceneRenderer : IDisposable
     /// ADR-020: viewport referenca (Geometry mode) — footprint (AABB) oko dijela, origin (0,0) križ i
     /// dimenzije „Š × V mm". Crta se PREKO scene; glavni canvas je uključuje, sličice (thumbnaili) ne.
     /// </summary>
-    public void DrawReference(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    public void DrawReference(SKCanvas canvas, Camera2D camera, RenderScene scene, ReferenceFrame? reference = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(camera);
@@ -231,7 +231,10 @@ public sealed class SceneRenderer : IDisposable
             return; // sloj isključen ili prazna scena — nema što referencirati
         }
 
-        var bounds = scene.Bounds;
+        // ADR-035 (2·C-3b1b): override ILI default — bez posebnog Job/Single-Part slučaja u rendereru.
+        // Zadan → njegov Bounds/Origin (Single Part: bbox dijela + nul-točka na limu); null → scena + (0,0).
+        var bounds = reference?.Bounds ?? scene.Bounds;
+        var originPoint = reference?.Origin ?? new Point2(0.0, 0.0);
 
         // Footprint (AABB): svjetski kutovi u zaslon (zaslon Y je obrnut, MaxY je gore).
         var topLeft = camera.WorldToScreen(new Point2(bounds.MinX, bounds.MaxY));
@@ -247,7 +250,8 @@ public sealed class SceneRenderer : IDisposable
         canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 6f, SKTextAlign.Left, _dimFont, _dimTextPaint);
 
         // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
-        var origin = camera.WorldToScreen(new Point2(0.0, 0.0));
+        // U Single Partu „0,0" = nul-točka dijela na svojoj placed poziciji (reference.Origin), inače svjetska nula.
+        var origin = camera.WorldToScreen(originPoint);
         const float axis = 26f;
         canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X + axis, (float)origin.Y, _originXStroke);
         canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X, (float)origin.Y - axis, _originYStroke);

@@ -1,6 +1,7 @@
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Project;
+using Inostvor.Kernel.Primitives;
 using Inostvor.Sdk.Post;
 
 namespace Inostvor.ViewModels;
@@ -49,6 +50,8 @@ public sealed class SinglePartViewModelFactory
         Func<PausePolicy>? pausePolicy = null,
         Action<TechnologyEntry>? persistApply = null,
         Func<Guid, string, PartToolpathEntry?>? findValidToolpath = null,
-        Action<PartToolpathEntry>? storeToolpath = null)
-        => new(part, dxfSources, _processor, _fingerprints, _composer, profiles, _postCatalog, _fileSave, jobName, marginMm, pausePolicy, persistApply, findValidToolpath, storeToolpath);
+        Action<PartToolpathEntry>? storeToolpath = null,
+        Action<double>? persistRotation = null,
+        Action<Point2>? persistOrigin = null)
+        => new(part, dxfSources, _processor, _fingerprints, _composer, profiles, _postCatalog, _fileSave, jobName, marginMm, pausePolicy, persistApply, findValidToolpath, storeToolpath, persistRotation, persistOrigin);
 }

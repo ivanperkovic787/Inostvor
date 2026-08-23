@@ -161,9 +161,10 @@ public sealed partial class CanvasView : UserControl
             host.LastToolpath, host.Simulation.CurrentState);
 
         // ADR-020: viewport referenca (footprint + origin + dimenzije) — samo kad je uključena.
+        // ADR-035 (2·C-3b1b): host.Reference je opcionalni override (Single Part: bbox dijela + nul-točka); null = default.
         if (ShowReference)
         {
-            _renderer.DrawReference(e.Canvas, viewport.Camera, viewport.Scene);
+            _renderer.DrawReference(e.Canvas, viewport.Camera, viewport.Scene, host.Reference);
         }
     }
 

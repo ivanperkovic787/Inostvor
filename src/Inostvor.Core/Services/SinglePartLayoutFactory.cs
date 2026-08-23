@@ -11,18 +11,21 @@ namespace Inostvor.Core.Services;
 /// Odluka A: <see cref="SheetStock"/> nije obavezan. Bez njega se koristi VIRTUALNI radni okvir = rotirani
 /// bbox + 2×margina (<see cref="NestedSheet.SheetStockId"/> = <see cref="Guid.Empty"/>) — to NIJE zaliha i ne
 /// sprema se kao <see cref="SheetStock"/>.
+///
+/// <para>ADR-035 (2·C-3b1e): <paramref name="rotatedBounds"/> je TIJESNI AABB VEĆ rotirane geometrije (oko
+/// ishodišta). Rotacija je odgovornost pozivatelja (transformira konture) — factory NE rotira AABB kutove
+/// (to je pretjerano za kutove ≠ ±90 kod nepravokutnih dijelova). <paramref name="rotationDegrees"/> se samo
+/// pamti u placementu (za PlacementTransform nizvodno).</para>
 /// </summary>
 public static class SinglePartLayoutFactory
 {
     public static NestingLayout Create(
-        Guid partId, Aabb partBounds, double rotationDegrees, double marginMm, SheetStock? sheet)
+        Guid partId, Aabb rotatedBounds, double rotationDegrees, double marginMm, SheetStock? sheet)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(marginMm);
 
-        // Rotacija bbox-a oko ishodišta (ista konvencija kao ToolpathTransformService: R(θ)·p).
-        var rotated = RotateBounds(partBounds, rotationDegrees);
-        var w = rotated.Width;
-        var h = rotated.Height;
+        var w = rotatedBounds.Width;
+        var h = rotatedBounds.Height;
 
         Guid stockId;
         double sheetW, sheetH;
@@ -40,7 +43,7 @@ public static class SinglePartLayoutFactory
         }
 
         // Placement: dio u kut lima na (margina, margina). Translacija poništava rotirani min.
-        var position = new Point2(marginMm - rotated.MinX, marginMm - rotated.MinY);
+        var position = new Point2(marginMm - rotatedBounds.MinX, marginMm - rotatedBounds.MinY);
         var placedBox = new Aabb(marginMm, marginMm, marginMm + w, marginMm + h);
         var fits = placedBox.MaxX <= sheetW + Tolerance.Geometric && placedBox.MaxY <= sheetH + Tolerance.Geometric;
 
@@ -80,14 +83,5 @@ public static class SinglePartLayoutFactory
         return layout.Sheets.Count == 1
             && layout.Sheets[0].Placements.Count == 1
             && layout.Sheets[0].Placements[0].Status == PlacementStatus.Placed;
-    }
-
-    private static Aabb RotateBounds(Aabb b, double degrees)
-    {
-        var theta = degrees * Math.PI / 180.0;
-        var cos = Math.Cos(theta);
-        var sin = Math.Sin(theta);
-        Point2 R(double x, double y) => new((x * cos) - (y * sin), (x * sin) + (y * cos));
-        return Aabb.FromPoints([R(b.MinX, b.MinY), R(b.MaxX, b.MinY), R(b.MaxX, b.MaxY), R(b.MinX, b.MaxY)]);
     }
 }

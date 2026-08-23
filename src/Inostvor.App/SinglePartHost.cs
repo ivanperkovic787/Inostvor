@@ -21,6 +21,7 @@ namespace Inostvor.App;
 public sealed class SinglePartHost : ICanvasHost
 {
     private readonly SinglePartPanelViewModel? _panel;
+    private SinglePartViewModel? _subscribed; // trenutačni Current na koji smo pretplaćeni (za odjavu)
 
     public SinglePartHost(WorkspaceViewModel workspace)
     {
@@ -29,19 +30,43 @@ public sealed class SinglePartHost : ICanvasHost
         _panel = workspace.Panels.FirstOrDefault(p => p.Title == "Single Part")?.Content as SinglePartPanelViewModel;
         if (_panel is not null)
         {
-            // Panel je selection-driven: kad se Current (SinglePartViewModel) promijeni, presложi scenu.
+            // Panel je selection-driven: kad se Current (SinglePartViewModel) promijeni, presloži scenu
+            // I pretplati se na NOVI Current (da promjene unutar iste pozicije osvježe canvas — 2·C-3b1).
             _panel.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(SinglePartPanelViewModel.Current))
                 {
-                    Rebuild();
+                    ResubscribeAndRebuild();
                 }
             };
         }
 
         Viewport.RedrawRequested += (_, _) => UpdateHudScale();
+        ResubscribeAndRebuild();
+    }
+
+    /// <summary>Panel VM za Single Part kontrole (ADR-035 2·C-3b1) — DataContext desnog panela u Single Part modu.</summary>
+    public SinglePartPanelViewModel? Panel => _panel;
+
+    // Prati Current: odjavi stari, pretplati novi na coarse Changed → Rebuild. Tako se canvas osvježi i
+    // kad se promijeni odabir (novi Current) i kad se mijenja stanje iste pozicije (Create/rotate/tehnologija).
+    private void ResubscribeAndRebuild()
+    {
+        if (_subscribed is not null)
+        {
+            _subscribed.Changed -= OnCurrentChanged;
+        }
+
+        _subscribed = _panel?.Current;
+        if (_subscribed is not null)
+        {
+            _subscribed.Changed += OnCurrentChanged;
+        }
+
         Rebuild();
     }
+
+    private void OnCurrentChanged(object? sender, EventArgs e) => Rebuild();
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -73,33 +98,49 @@ public sealed class SinglePartHost : ICanvasHost
 
     public bool HasHud => !string.IsNullOrEmpty(HudName);
 
+    // ADR-035 (2·C-3b1b): override reference — bbox DIJELA (ne lim) + nul-točka dijela na njegovoj placed poziciji.
+    private ReferenceFrame? _reference;
+    public ReferenceFrame? Reference { get => _reference; private set => Set(ref _reference, value); }
+
     public void Rebuild()
     {
         var vm = _panel?.Current;
         if (vm?.Layout is not { Sheets.Count: > 0 } layout || layout.Sheets[0].Placements.Count == 0)
         {
-            Viewport.SetScene(RenderScene.Empty);
             LastToolpath = null;
+            Reference = null;
             HudName = string.Empty;
             HudFootprint = string.Empty;
             HudStage = string.Empty;
+            Viewport.SetScene(RenderScene.Empty); // zadnje
             return;
         }
 
         var sheet = layout.Sheets[0];
-        var transform = new PlacementTransform(sheet.Placements[0]);
+        var placement = sheet.Placements[0];
+        var transform = new PlacementTransform(placement);
 
         var contours = new List<Contour>(vm.PartContours.Count + 1) { SheetOutline(sheet) };
+        Aabb? partAabb = null; // TIJESNI AABB stvarno rotiranih+placed kontura (ispravan za bilo koji kut, ne samo ±90)
         foreach (var contour in vm.PartContours)
         {
-            contours.Add(transform.Apply(contour)); // dio na STVARNOM placementu
+            var placed = transform.Apply(contour); // dio na STVARNOM placementu
+            contours.Add(placed);
+            partAabb = partAabb is null ? placed.Bounds : partAabb.Value.Union(placed.Bounds);
         }
 
-        Viewport.SetScene(new RenderScene(contours, []));
+        // VAŽNO (2·C-3b1d): postavi SVE stanje koje paint čita (Reference/HUD/LastToolpath) PRIJE SetScene.
+        // SetScene → RequestRedraw može SINKRONO okinuti OnPaintSurface; da paint čita svjež Reference (nul-točka
+        // + bbox), inače se prikaz reference vuče jedan klik unatrag.
+        // Bbox = tijesni AABB rotirane geometrije (2·C-3b1e); placement.BoundingBox je AABB-rotiranog-AABB-a
+        // (pretjeran za kutove ≠ ±90). Fallback na placement.BoundingBox ako nema kontura.
+        Reference = new ReferenceFrame(partAabb ?? placement.BoundingBox, placement.Position);
         LastToolpath = vm.PlacedToolpath; // null → nema putanje; host NE izmišlja/ne pokreće CAM
         HudName = vm.PartName;
-        HudFootprint = FormattableString.Invariant($"{sheet.Width:0.#} × {sheet.Height:0.#} mm");
+        var box = partAabb ?? placement.BoundingBox; // dimenzije DIJELA (tijesno), ne lima
+        HudFootprint = FormattableString.Invariant($"{box.Width:0.#} × {box.Height:0.#} mm");
         HudStage = vm.PlacedToolpath is null ? "Nema putanje" : "Putanja spremna";
+        Viewport.SetScene(new RenderScene(contours, [])); // ZADNJE → paint čita gornje stanje
     }
 
     private void UpdateHudScale()

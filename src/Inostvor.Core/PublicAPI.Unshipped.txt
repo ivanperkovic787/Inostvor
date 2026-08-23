@@ -335,6 +335,21 @@ Inostvor.Core.Model.Project.Part.OriginOffset.get -> Inostvor.Kernel.Primitives.
 Inostvor.Core.Model.Project.Part.OriginOffset.init -> void
 Inostvor.Core.Model.Project.Part.ExcludedContourIds.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourId>!
 Inostvor.Core.Model.Project.Part.ExcludedContourIds.init -> void
+Inostvor.Core.Model.Project.Part.RotationDegrees.get -> double
+Inostvor.Core.Model.Project.Part.RotationDegrees.init -> void
+Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.TopLeft = 0 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.TopCenter = 1 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.TopRight = 2 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.MiddleLeft = 3 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.Center = 4 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.MiddleRight = 5 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.BottomLeft = 6 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.BottomCenter = 7 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchor.BottomRight = 8 -> Inostvor.Core.Services.OriginAnchor
+Inostvor.Core.Services.OriginAnchorService
+static Inostvor.Core.Services.OriginAnchorService.FromAnchor(Inostvor.Kernel.Primitives.Point2 currentOrigin, Inostvor.Kernel.Primitives.Aabb rotatedBounds, double rotationDegrees, Inostvor.Core.Services.OriginAnchor anchor) -> Inostvor.Kernel.Primitives.Point2
+static Inostvor.Core.Services.OriginAnchorService.FromDelta(Inostvor.Kernel.Primitives.Point2 currentOrigin, double rotationDegrees, double dx, double dy) -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Core.Model.Geometry.ContourId
 Inostvor.Core.Model.Geometry.ContourId.ContourId() -> void
 Inostvor.Core.Model.Geometry.ContourId.ContourId(int Value) -> void
@@ -518,7 +533,7 @@ static Inostvor.Core.Services.SinglePartFingerprint.GCode(string! sheetProgramFi
 static Inostvor.Core.Services.SinglePartFingerprint.SheetProgram(string! partToolpathFingerprint, Inostvor.Core.Model.Project.Placement! placement) -> string!
 static Inostvor.Core.Services.SinglePartFingerprint.ToolpathValidity(string! sheetProgramFingerprint, string! material, int pipelineVersion) -> string!
 Inostvor.Core.Services.SinglePartLayoutFactory
-static Inostvor.Core.Services.SinglePartLayoutFactory.Create(System.Guid partId, Inostvor.Kernel.Primitives.Aabb partBounds, double rotationDegrees, double marginMm, Inostvor.Core.Model.Project.SheetStock? sheet) -> Inostvor.Core.Model.Project.NestingLayout!
+static Inostvor.Core.Services.SinglePartLayoutFactory.Create(System.Guid partId, Inostvor.Kernel.Primitives.Aabb rotatedBounds, double rotationDegrees, double marginMm, Inostvor.Core.Model.Project.SheetStock? sheet) -> Inostvor.Core.Model.Project.NestingLayout!
 static Inostvor.Core.Services.SinglePartLayoutFactory.FitsOnSheet(Inostvor.Core.Model.Project.NestingLayout! layout) -> bool
 Inostvor.Core.Services.TechnologyApplication
 static Inostvor.Core.Services.TechnologyApplication.Apply(Inostvor.Core.Model.Project.Part! part, Inostvor.Core.Model.Library.TechnologyEntry! profile, System.DateTime appliedAtUtc) -> Inostvor.Core.Model.Project.Part!

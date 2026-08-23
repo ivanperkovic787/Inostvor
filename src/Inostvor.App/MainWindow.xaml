@@ -114,9 +114,27 @@
         <TextBlock Text="Single Part" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
         <TextBlock Text="{x:Bind SinglePartHost.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
       </StackPanel>
-      <!-- ADR-035 2·C-3: reusable CanvasView s Single Part hostom (dio na limu). Bez ADR-020 reference (sheet je kontekst). -->
-      <controls:CanvasView Grid.Row="1" x:Name="SinglePartCanvas"
-                           Context="{x:Bind SinglePartHost}" ShowReference="False" />
+      <!-- ADR-035 2·C-3b1: canvas (dio na limu) + desni panel s postojećim Single Part kontrolama (reuse). -->
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="300" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="320" MinWidth="260" />
+        </Grid.ColumnDefinitions>
+
+        <!-- reusable CanvasView s Single Part hostom. ShowReference=True: host.Reference daje bbox DIJELA
+             + nul-točku dijela (ADR-035 2·C-3b1b), ne cijeli lim. -->
+        <controls:CanvasView Grid.Column="0" x:Name="SinglePartCanvas"
+                             Context="{x:Bind SinglePartHost}" ShowReference="True" />
+
+        <controls:PanelSplitter Grid.Column="1" Width="6" Orientation="Vertical" />
+
+        <!-- Iste kontrole kao Job Workspace „Single Part" tab (isti SinglePartPanelViewModel instance).
+             Vlastita temirana pozadina — inače panel „sjedi" na tamnom canvas overlayu i izgleda zatamljeno. -->
+        <controls:SinglePartPanelView Grid.Column="2"
+                                      Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                      DataContext="{x:Bind SinglePartHost.Panel}" />
+      </Grid>
     </Grid>
 
     <!-- ======== Galerija dijelova (ADR-019) ======== -->
