@@ -108,6 +108,7 @@ public sealed class SinglePartHost : ICanvasHost
         if (vm?.Layout is not { Sheets.Count: > 0 } layout || layout.Sheets[0].Placements.Count == 0)
         {
             LastToolpath = null;
+            Simulation.SetProgram(null); // 2·C-3b2: nema putanje → transport skriven
             Reference = null;
             HudName = string.Empty;
             HudFootprint = string.Empty;
@@ -135,11 +136,17 @@ public sealed class SinglePartHost : ICanvasHost
         // Bbox = tijesni AABB rotirane geometrije (2·C-3b1e); placement.BoundingBox je AABB-rotiranog-AABB-a
         // (pretjeran za kutove ≠ ±90). Fallback na placement.BoundingBox ako nema kontura.
         Reference = new ReferenceFrame(partAabb ?? placement.BoundingBox, placement.Position);
-        LastToolpath = vm.PlacedToolpath; // null → nema putanje; host NE izmišlja/ne pokreće CAM
+
+        // 2·C-3b2 INVARIJANTA: PlacedToolpath je getter (može komponirati) → pozovi JEDNOM; JEDNA instanca,
+        // TRI reference (LastToolpath = crtani, Simulation = transport, HudStage = status). Nikad base/prethodni.
+        var placedProgram = vm.PlacedToolpath; // null → nema putanje; host NE izmišlja/ne pokreće CAM
+        LastToolpath = placedProgram;
+        Simulation.SetProgram(placedProgram); // isti program koji je nacrtan → transport (Play/Stop/slider/brzina)
+
         HudName = vm.PartName;
         var box = partAabb ?? placement.BoundingBox; // dimenzije DIJELA (tijesno), ne lima
         HudFootprint = FormattableString.Invariant($"{box.Width:0.#} × {box.Height:0.#} mm");
-        HudStage = vm.PlacedToolpath is null ? "Nema putanje" : "Putanja spremna";
+        HudStage = placedProgram is null ? "Nema putanje" : "Putanja spremna";
         Viewport.SetScene(new RenderScene(contours, [])); // ZADNJE → paint čita gornje stanje
     }
 

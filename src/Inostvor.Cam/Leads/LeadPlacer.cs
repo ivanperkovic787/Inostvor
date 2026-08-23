@@ -67,6 +67,18 @@ internal static class LeadPlacer
                         case LeadRejection.Clearance: rejClear++; break;
                         case LeadRejection.Degenerate: rejDegen++; break;
                         case LeadRejection.Accepted:
+                            // G1 kontinuitet (fix reverse-smjer bug): lead-in mora izaći U SMJERU reza (pose.Tangent).
+                            // Anti-tangentni kandidat (dot < 0) je valjan (u otpadu), ali uzrokuje 180° preokret na
+                            // spoju lead-in→rez (baklja u simulaciji ide unatrag). Odbaci ga — ALI SAMO za JEDNOPRSTENASTE
+                            // konture (krug/kvadrat), gdje su oba kandidata u istom otpadu pa je tangentni uvijek dostupan.
+                            // Kod KERF-SPLITANIH (allRings > 1, npr. dumbbell) sadržavanje u slugu dominira i jedini
+                            // dobro-sadržani lead može biti anti-tangentan — tamo NE filtriramo (rule #5: ne gubi valjani lead).
+                            if (allRings.Count == 1
+                                && LeadInExitDir(candidate.Moves[^1].Geometry).Dot(pose.Tangent) < 0.0)
+                            {
+                                break;
+                            }
+
                             var isReanchor = anchorEdge >= 0;
                             var score = eval.Score + (preferReanchor == isReanchor ? NoReanchorBonus : 0.0);
                             if (score > bestScore)
@@ -146,6 +158,10 @@ internal static class LeadPlacer
         var inwardNormal = kind == ContourKind.Hole ? -interiorNormal : interiorNormal;
         return new LeadPose(attach, tangent, inwardNormal);
     }
+
+    /// <summary>Izlazni smjer lead-ina (tangenta na KRAJU, u točki prianjanja na rez) — za G1 provjeru.</summary>
+    private static Vector2 LeadInExitDir(ISegment geometry)
+        => (geometry.PointAt(1.0) - geometry.PointAt(0.999)).Normalized();
 
     /// <summary>
     /// Je li kontura GLATKA u startnoj točki (ring[0]) — susjedni segmenti gotovo kolinearni

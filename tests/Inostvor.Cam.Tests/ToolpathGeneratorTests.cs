@@ -87,6 +87,47 @@ public sealed class ToolpathGeneratorTests
             .ShouldAllBe(m => m.Geometry is ArcSeg); // kompresija natrag u G2/G3 geometriju
     }
 
+    [Fact] // DIJAGNOSTIKA (bug: simulacija reverse smjer): putanja mora biti KONTINUIRANA po poziciji I smjeru.
+    public void Krug_Putanja_KontinuiranaPoPozicijiISmjeru()
+    {
+        var contours = Contours(("0", [FullCircle(50, 50, 10)]));
+        var program = Generator().Generate(contours, TechnologySettings.Default with { KerfWidth = 2.0 });
+        var moves = program.Sequences.Single().Moves;
+
+        static Vector2 DirStart(ISegment g) => (g.PointAt(0.001) - g.PointAt(0.0)).Normalized();
+        static Vector2 DirEnd(ISegment g) => (g.PointAt(1.0) - g.PointAt(0.999)).Normalized();
+
+        var breaks = new List<string>();
+        for (var i = 1; i < moves.Count; i++)
+        {
+            var prev = moves[i - 1].Geometry;
+            var cur = moves[i].Geometry;
+
+            var posGap = prev.EndPoint.DistanceTo(cur.StartPoint);
+            if (posGap > 1e-4)
+            {
+                breaks.Add(FormattableString.Invariant(
+                    $"POZICIJA {i - 1}:{moves[i - 1].Kind}(end={prev.EndPoint}) -> {i}:{moves[i].Kind}(start={cur.StartPoint}) gap={posGap:0.###}"));
+            }
+
+            var dot = (DirEnd(prev).X * DirStart(cur).X) + (DirEnd(prev).Y * DirStart(cur).Y);
+            if (dot < -0.5) // smjer se preokrenuo na spoju
+            {
+                breaks.Add(FormattableString.Invariant(
+                    $"SMJER {i - 1}:{moves[i - 1].Kind} -> {i}:{moves[i].Kind} dot={dot:0.###} (reversal)"));
+            }
+        }
+
+        breaks.ShouldBeEmpty("Prekidi:\n" + string.Join("\n", breaks) + "\nPotezi: " + string.Join(", ", moves.Select((m, k) => $"{k}:{m.Kind}")));
+
+        // Eksplicitno (fix G1 lead-in): LeadIn → prvi Cut mora biti pozicijski spojen I tangentno kontinuiran
+        // (dot > 0) — baklja ulazi tangentno i NASTAVLJA rez u istom smjeru (bez 180° preokreta).
+        var leadIn = moves.First(m => m.Kind == MoveKind.LeadIn);
+        var firstCut = moves.First(m => m.Kind == MoveKind.Cut);
+        leadIn.Geometry.EndPoint.AlmostEquals(firstCut.Geometry.StartPoint, 1e-6).ShouldBeTrue();
+        DirEnd(leadIn.Geometry).Dot(DirStart(firstCut.Geometry)).ShouldBeGreaterThan(0.0);
+    }
+
     [Fact]
     public void OtvorenaKontura_SredisnjicaBezLeadova()
     {
