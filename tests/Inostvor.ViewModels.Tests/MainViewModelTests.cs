@@ -26,6 +26,7 @@ public sealed class MainViewModelTests
     private readonly IPartProcessor _partProcessor = Substitute.For<IPartProcessor>();
     private readonly IMessageService _messages = Substitute.For<IMessageService>();
     private readonly IMarkerDxfExporter _markerExporter = Substitute.For<IMarkerDxfExporter>();
+    private readonly ISinglePartPicker _singlePartPicker = Substitute.For<ISinglePartPicker>();
 
     private ProjectViewModel _project = null!;
     private JobViewModel _job = null!;
@@ -41,7 +42,7 @@ public sealed class MainViewModelTests
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
         _job = CreateJob();
         var session = new ProjectSession(new ProjectDocument { Name = "Test" });
-        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache);
+        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache, singlePartPicker: _singlePartPicker);
     }
 
     /// <summary>ADR-035 6b-1: spy koji bilježi redoslijed Seed poziva radi invarijante „Seed prije Reprocess".</summary>
@@ -795,5 +796,98 @@ public sealed class MainViewModelTests
         var vm = Create();
 
         await Should.ThrowAsync<IOException>(() => vm.OpenProjectAsync("C:\\test\\autosave.ino"));
+    }
+
+    // ===== ADR-037 §5: glavni ulaz u Single Part mode (pravilo po broju označenih pozicija) =====
+
+    [Fact]
+    public async Task EnterSinglePartMode_TocnoJednaOznacena_OdmahOtvara_BezPickera()
+    {
+        // Najčešći slučaj i mora biti brz: jedna označena pozicija → direktan ulaz, BEZ pickera/potvrde.
+        StubPartProcessor();
+        var vm = Create();
+        var a = _job.AddDxfPart(@"C:\p\A.dxf");
+        _job.AddDxfPart(@"C:\p\B.dxf");
+        _selection.SetSelection([a.Part]);
+
+        await vm.EnterSinglePartModeCommand.ExecuteAsync(null);
+
+        vm.IsSinglePartMode.ShouldBeTrue();
+        _selection.Current.ShouldBe(a.Part);
+        await _singlePartPicker.DidNotReceive().PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task EnterSinglePartMode_NistaOznaceno_Picker_NadSvimOtvorenimPozicijama()
+    {
+        // 0 označeno → picker VEĆ OTVORENIH pozicija (ne uvozi DXF); odabir otvara mode.
+        StubPartProcessor();
+        var vm = Create();
+        var a = _job.AddDxfPart(@"C:\p\A.dxf");
+        var b = _job.AddDxfPart(@"C:\p\B.dxf");
+        _selection.Clear();
+        _singlePartPicker.PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>())
+            .Returns(Task.FromResult<Part?>(b.Part));
+
+        await vm.EnterSinglePartModeCommand.ExecuteAsync(null);
+
+        await _singlePartPicker.Received(1).PickAsync(
+            Arg.Is<IReadOnlyList<Part>>(l => l.Count == 2 && l.Contains(a.Part) && l.Contains(b.Part)),
+            Arg.Any<string>());
+        vm.IsSinglePartMode.ShouldBeTrue();
+        _selection.Current.ShouldBe(b.Part);
+    }
+
+    [Fact]
+    public async Task EnterSinglePartMode_ViseOznaceno_Picker_PorukaOdaberiJednu_BezAutoPrve()
+    {
+        // >1 označeno → picker uz jasnu poruku; NIKAD auto-prva — korisnik EKSPLICITNO bira jednu.
+        StubPartProcessor();
+        var vm = Create();
+        var a = _job.AddDxfPart(@"C:\p\A.dxf");
+        var b = _job.AddDxfPart(@"C:\p\B.dxf");
+        var c = _job.AddDxfPart(@"C:\p\C.dxf");
+        _selection.SetSelection([a.Part, b.Part]);
+        _singlePartPicker.PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>())
+            .Returns(Task.FromResult<Part?>(c.Part)); // eksplicitan izbor C, ne auto-prva (A)
+
+        await vm.EnterSinglePartModeCommand.ExecuteAsync(null);
+
+        await _singlePartPicker.Received(1).PickAsync(
+            Arg.Any<IReadOnlyList<Part>>(),
+            Arg.Is<string>(s => s.Contains("jednu")));
+        _selection.Current.ShouldBe(c.Part);
+        vm.IsSinglePartMode.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task EnterSinglePartMode_PickerOdustao_OstajeUJobu()
+    {
+        // Odustani u pickeru → mode se NE mijenja (ostaje Job).
+        StubPartProcessor();
+        var vm = Create();
+        _job.AddDxfPart(@"C:\p\A.dxf");
+        _job.AddDxfPart(@"C:\p\B.dxf");
+        _selection.Clear();
+        _singlePartPicker.PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>())
+            .Returns(Task.FromResult<Part?>(null));
+
+        await vm.EnterSinglePartModeCommand.ExecuteAsync(null);
+
+        vm.IsJobMode.ShouldBeTrue();
+        vm.IsSinglePartMode.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task EnterSinglePartMode_NemaPozicija_NeOtvara_NitiPozivaPicker()
+    {
+        // Prazan projekt: nema što otvoriti → mode ostaje Job, picker se ne poziva.
+        var vm = Create();
+        _selection.Clear();
+
+        await vm.EnterSinglePartModeCommand.ExecuteAsync(null);
+
+        vm.IsJobMode.ShouldBeTrue();
+        await _singlePartPicker.DidNotReceive().PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>());
     }
 }

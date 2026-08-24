@@ -4,6 +4,8 @@ Inostvor.Core.Abstractions.IMachineProfileRepository.Changed -> System.EventHand
 Inostvor.Core.Abstractions.IMessageService
 Inostvor.Core.Abstractions.IMessageService.ConfirmAsync(string! title, string! message) -> System.Threading.Tasks.Task<bool>!
 Inostvor.Core.Abstractions.IMessageService.ShowAsync(string! title, string! message) -> System.Threading.Tasks.Task!
+Inostvor.Core.Abstractions.ISinglePartPicker
+Inostvor.Core.Abstractions.ISinglePartPicker.PickAsync(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Part!>! openPositions, string! prompt) -> System.Threading.Tasks.Task<Inostvor.Core.Model.Project.Part?>!
 Inostvor.Core.Abstractions.PartProcessingFingerprint
 Inostvor.Core.Abstractions.PartProcessingFingerprint.PartProcessingFingerprint() -> void
 Inostvor.Core.Abstractions.PartProcessingFingerprint.PartProcessingFingerprint(string! Value) -> void

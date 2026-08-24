@@ -81,3 +81,57 @@ Ne projektira CAD editor ni Nesting Workspace — samo **navigacijski ruter + se
 - ADR-036 daje Selection/Active temelj (context menu ga koristi: right-click → Current).
 - ADR-035 Inc 2 (Single Part Workspace) je prvi modul u koji ovaj ruter vodi; ulazi nad `Current`.
 - Properties/Validation ostaju Job-razina nad Selection — neovisni o ruteru.
+
+---
+
+## 5. Inkrement: Single Part mode entry (mini-plan; tek nakon GO)
+
+**Kontekst/problem:** Nakon uvoza DXF-a nije otkrivljivo što s pozicijom — Single Part se pojavljuje SAMO kroz desni klik. Korisnik mora unaprijed znati za desni klik. Treba **eksplicitan, glavni ulaz**, uz zadržan desni klik kao brzi shortcut. Ovo je ulazna arhitektura i za budući Nesting mode, pa se pravilo postavlja sada (ne krpa kasnije).
+
+### 5.1 Pravilo ulaza — glavna stavka „Single Part mode"
+Glavni izbornik dobiva stavku **`Single Part mode`**. Na klik, ovisno o broju označenih pozicija (mjeri se `SelectedItems`/`Current`, ADR-036 — izvor selekcije NIJE bitan):
+
+| Označeno | Ponašanje |
+|---|---|
+| **točno 1** | odmah otvori Single Part s tom pozicijom (bez pickera) |
+| **0** | otvori **picker** trenutno otvorenih pozicija |
+| **> 1** | otvori **picker**, uz jasnu poruku „odaberi jednu poziciju" |
+
+Selekcija iz **stabla** i iz **trake** računa se **potpuno jednako** — bitan je Selection/Active-part mehanizam (ADR-036), ne odakle je selekcija došla.
+
+### 5.2 Picker — bira između OTVORENIH pozicija (ne traži DXF/datoteku)
+Picker prikazuje već otvorene pozicije u projektu; ne otvara file-dialog niti uvozi novu geometriju.
+```
+┌─────────────────────────────────────┐
+│           Odaberi poziciju          │
+│                                     │
+│   ○ Pozicija 1   nosač_A.dxf        │
+│   ● Pozicija 2   ploča_B.dxf        │
+│   ○ Pozicija 3   lim_C.dxf          │
+│                                     │
+│               [ Otvori ] [ Odustani ]│
+└─────────────────────────────────────┘
+```
+Pri „> 1 označeno" picker može pred-označiti prvu iz Selectiona, ali traži potvrdu jedne (Otvori je omogućen tek kad je izabrana točno jedna).
+
+### 5.3 Desni klik ostaje — kao brzi shortcut, ne jedini put
+`desni klik na poziciju → Single Part` = odmah ta pozicija (postojeći ADR-037 O1/O2). Dakle dva prirodna puta:
+- **glavni:** `Single Part mode` → auto (1 selekcija) / picker (0 ili >1)
+- **brzi:** desni klik na poziciju → odmah ta pozicija
+
+### 5.4 Bez trajnog „Single Part" gumba na svakoj poziciji
+Da UI ostane čist, NE stavljati veliki trajni gumb po poziciji. Dopušten je **suptilan hint** (npr. u praznom/selektiranom stanju: „Desni klik za opcije" ili „Single Part mode u glavnom izborniku"). Točan tekst/mjesto hinta odlučuje se TEK nakon što glavni ulaz proradi.
+
+### 5.5 Koraci (test-first) — IMPLEMENTIRANO
+1. ~~Ukloniti stari Job „Single Part" tab~~ — **GOTOVO** (2·C-3b3 nastavak; jedna ulazna točka).
+2. ~~Glavni ulaz `Single Part mode`~~ — **GOTOVO**: `MainViewModel.EnterSinglePartModeCommand` + toolbar gumb „Single Part mode".
+3. ~~**1 selekcija → direktan ulaz**~~ — **GOTOVO**: `SelectedItems.OfType<Part>().Count == 1` → `SetActive` + mode, bez pickera (test `TocnoJednaOznacena_OdmahOtvara_BezPickera`).
+4. ~~**0 ili >1 → picker**~~ — **GOTOVO**: `ISinglePartPicker.PickAsync(open, prompt)`; kod >1 prompt „…odaberi jednu", bez auto-prve (testovi `NistaOznaceno_*`, `ViseOznaceno_*_BezAutoPrve`, `PickerOdustao_OstajeUJobu`, `NemaPozicija_*`).
+5. ~~Desni klik ostaje shortcut~~ — **nepromijenjen** (`PartModuleContextMenu` → `EnterSinglePartCommand` nad Current).
+6. ~~Stablo i traka isti mehanizam~~ — komanda čita `ISelectionService` (ADR-036); izvor selekcije nebitan.
+7. ~~Bez nove logike pozicija~~ — picker prima `_job.Parts` (postojeće otvorene), ne stvara/uvozi.
+
+**Seam:** `ISinglePartPicker` (Core.Abstractions) — WinUI `SinglePartPicker` (App/Services, ContentDialog); „Otvori" onemogućen do eksplicitnog izbora. VM ulazna logika testirana bez UI-ja (`MainViewModelTests`).
+
+### 5.6 Granice inkrementa
+Ne mijenja Single Part modul sam (canvas/panel — ADR-035 Inc 2). Ne dira uvoz/klasifikaciju (ADR-033). Ne uvodi Nesting; samo postavlja ulazni obrazac koji će Nesting kasnije reuseati. Odluka o tekstu/mjestu hinta (5.4) odgođena do nakon glavnog ulaza.

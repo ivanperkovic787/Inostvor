@@ -111,6 +111,9 @@ public partial class App : Application
         builder.Services.AddSingleton<IFileHashService, FileHashService>();
         builder.Services.AddSingleton<IMessageService>(
             new MessageService(() => ((App)Current)._window?.Content?.XamlRoot));
+        // ADR-037 §5: birač pozicije za ulaz u Single Part mode (kad selekcija nije jednoznačna).
+        builder.Services.AddSingleton<ISinglePartPicker>(
+            new SinglePartPicker(() => ((App)Current)._window?.Content?.XamlRoot));
 
         // ADR-017 Faza B: vizualni katalog oblika (piktogrami). ViewModel gradi preview scene iz
         // Generate(Default); picker ih renderira u sličice i prikaže dijalog.

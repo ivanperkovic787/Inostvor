@@ -146,39 +146,3 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             persistOrigin: offset => item.SetOrigin(offset));
     }
 }
-
-/// <summary>Provider „Single Part" taba (Order 30 — iza Propertiesa i Validationa).</summary>
-internal sealed class SinglePartPanelProvider : IWorkspacePanelProvider
-{
-    private readonly ISelectionService _selection;
-    private readonly JobViewModel _job;
-    private readonly ProjectSession _session;
-    private readonly SinglePartViewModelFactory _factory;
-    private readonly IOperatorPauseState _pauseState;
-
-    public SinglePartPanelProvider(
-        ISelectionService selection,
-        JobViewModel job,
-        ProjectSession session,
-        SinglePartViewModelFactory factory,
-        IOperatorPauseState pauseState)
-    {
-        ArgumentNullException.ThrowIfNull(selection);
-        ArgumentNullException.ThrowIfNull(job);
-        ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(factory);
-        ArgumentNullException.ThrowIfNull(pauseState);
-
-        _selection = selection;
-        _job = job;
-        _session = session;
-        _factory = factory;
-        _pauseState = pauseState;
-    }
-
-    public int Order => 30;
-
-    public string Title => "Single Part";
-
-    public object CreatePanel() => new SinglePartPanelViewModel(_selection, _job, _session, _factory, _pauseState);
-}

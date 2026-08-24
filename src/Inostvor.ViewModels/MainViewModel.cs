@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private readonly IMessageService _messages;
     private readonly IImportClassificationDialog? _importDialog; // ADR-033 korak 4
     private readonly IBaseToolpathCache? _baseToolpaths;         // ADR-035 Inc 1 (6b-1): Layer-1 cache
+    private readonly ISinglePartPicker? _singlePartPicker;       // ADR-037 §5: birač pozicije (0 ili >1 označeno)
     private readonly IMarkerDxfExporter _markerExporter;
     private readonly ILogger<MainViewModel> _logger;
 
@@ -100,6 +101,43 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
     [RelayCommand]
     private void EnterSinglePart() => WorkspaceMode = WorkspaceMode.SinglePart;
+
+    // ADR-037 §5: GLAVNI ulaz u Single Part mode (izbornik/toolbar). Pravilo po broju OZNAČENIH pozicija
+    // (Selection; izvor — stablo ili traka — nebitan, ADR-036):
+    //  • točno 1 → ODMAH otvori tu poziciju (bez pickera i potvrde — najčešći slučaj, mora biti brz),
+    //  • 0 ili >1 → picker VEĆ OTVORENIH pozicija; kod >1 poruka „odaberi jednu" i NIKAD auto-prva.
+    // Desni klik na poziciju ostaje zaseban brzi shortcut (EnterSinglePart nad Current).
+    [RelayCommand]
+    private async Task EnterSinglePartModeAsync()
+    {
+        var selected = _selection.SelectedItems.OfType<Part>().ToList();
+
+        Part? target;
+        if (selected.Count == 1)
+        {
+            target = selected[0]; // jednoznačno → direktno, bez pickera
+        }
+        else
+        {
+            var open = _job.Parts.Select(p => p.Part).ToList();
+            if (open.Count == 0 || _singlePartPicker is null)
+            {
+                return; // nema otvorenih pozicija (ili pickera) → ostani u Jobu
+            }
+
+            var prompt = selected.Count > 1
+                ? "Odabrano je više pozicija — odaberi jednu za Single Part mode."
+                : "Odaberi poziciju za Single Part mode.";
+            target = await _singlePartPicker.PickAsync(open, prompt);
+            if (target is null)
+            {
+                return; // Odustani → ostani u Jobu
+            }
+        }
+
+        _selection.SetActive(target); // ADR-037 O2: Current=target; SelectedItems nepromijenjeni
+        WorkspaceMode = WorkspaceMode.SinglePart;
+    }
 
     [RelayCommand]
     private void BackToJob() => WorkspaceMode = WorkspaceMode.Job;
@@ -629,7 +667,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         IMarkerDxfExporter markerExporter,
         ILogger<MainViewModel> logger,
         IImportClassificationDialog? importDialog = null,
-        IBaseToolpathCache? baseToolpaths = null)
+        IBaseToolpathCache? baseToolpaths = null,
+        ISinglePartPicker? singlePartPicker = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -660,6 +699,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _logger = logger;
         _importDialog = importDialog;
         _baseToolpaths = baseToolpaths; // ADR-035 Inc 1 (6b-1): Layer-1 cache za snapshot (Save) + seed (Open)
+        _singlePartPicker = singlePartPicker; // ADR-037 §5: birač pozicije kad selekcija nije jednoznačna
 
         _undoService.StateChanged += (_, _) =>
         {

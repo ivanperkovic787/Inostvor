@@ -14,15 +14,12 @@ public sealed partial class WorkspacePanelContentSelector : DataTemplateSelector
 
     public DataTemplate? ValidationTemplate { get; set; }
 
-    public DataTemplate? SinglePartTemplate { get; set; }
-
     public DataTemplate? EmptyTemplate { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
         PropertiesPanelViewModel => PropertiesTemplate,
         ValidationPanelViewModel => ValidationTemplate,
-        SinglePartPanelViewModel => SinglePartTemplate,
         _ => EmptyTemplate,
     };
 

@@ -35,10 +35,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IWorkspacePanelProvider, PropertiesPanelProvider>();
         services.AddSingleton<IWorkspacePanelProvider, ValidationPanelProvider>();
 
-        // ADR-032: „Single Part" tab — akcijski proizvodni tok (sibling Propertiesu/Validationu).
+        // ADR-035 (2·C-3b3): Single Part je ZASEBAN workspace mode (ne tab u Jobu). VM je DI singleton koji
+        // SinglePartHost injektira; više NEMA IWorkspacePanelProvider (uklonjen redundantni Job „Single Part" tab).
         // Tvornica spaja stabilne workflow servise; panel bira odabranu poziciju. Bez domenske logike u UI.
         services.AddSingleton<SinglePartViewModelFactory>();
-        services.AddSingleton<IWorkspacePanelProvider, SinglePartPanelProvider>();
+        services.AddSingleton(sp => new SinglePartPanelViewModel(
+            sp.GetRequiredService<ISelectionService>(),
+            sp.GetRequiredService<JobViewModel>(),
+            sp.GetRequiredService<ProjectSession>(),
+            sp.GetRequiredService<SinglePartViewModelFactory>(),
+            sp.GetRequiredService<IOperatorPauseState>()));
 
         services.AddSingleton(sp => new WorkspaceViewModel(sp.GetServices<IWorkspacePanelProvider>()));
 

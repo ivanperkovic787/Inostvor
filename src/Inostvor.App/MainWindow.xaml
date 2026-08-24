@@ -63,6 +63,15 @@
         </StackPanel>
       </Button>
       <AppBarSeparator />
+      <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. -->
+      <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}"
+              ToolTipService.ToolTip="Otvori Single Part mode. Ako je označena točno jedna pozicija — otvara odmah nju; inače ponudi izbor otvorenih pozicija. (Brzi put: desni klik na poziciju → Single Part.)">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon Glyph="&#xE7C4;" FontSize="14" />
+          <TextBlock Text="Single Part mode" />
+        </StackPanel>
+      </Button>
+      <AppBarSeparator />
       <Button Command="{x:Bind ViewModel.UndoCommand}" ToolTipService.ToolTip="Poništi (Ctrl+Z)">
         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
       </Button>
@@ -96,7 +105,7 @@
       <controls:WorkspaceView Grid.Column="4" />
     </Grid>
 
-    <!-- ======== Single Part radni prostor (ADR-035 Inc 2·C-2) — mode swap, placeholder (canvas dolazi u 2·C-3) ======== -->
+    <!-- ======== Single Part radni prostor (ADR-035) — header + canvas (dio na limu) + desni panel ======== -->
     <Grid Grid.Row="1" Grid.RowSpan="4" Background="#FF1E1E1E"
           Visibility="{x:Bind BoolToVisibility(ViewModel.IsSinglePartMode), Mode=OneWay}">
       <Grid.RowDefinitions>
@@ -129,11 +138,15 @@
 
         <controls:PanelSplitter Grid.Column="1" Width="6" Orientation="Vertical" />
 
-        <!-- Iste kontrole kao Job Workspace „Single Part" tab (isti SinglePartPanelViewModel instance).
-             Vlastita temirana pozadina — inače panel „sjedi" na tamnom canvas overlayu i izgleda zatamljeno. -->
-        <controls:SinglePartPanelView Grid.Column="2"
-                                      Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                      DataContext="{x:Bind SinglePartHost.Panel}" />
+        <!-- Single Part kontrole (SinglePartPanelViewModel, DI singleton) — desni panel Single Part moda.
+             Vlastita površina (LayerFill) + lijeva razdjelna linija da se jasno odvoji od tamnog canvasa
+             (inače „lebdi" na #1E1E1E i cijeli ekran izgleda bezlično). -->
+        <Border Grid.Column="2"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0">
+          <controls:SinglePartPanelView DataContext="{x:Bind SinglePartHost.Panel}" />
+        </Border>
       </Grid>
     </Grid>
 

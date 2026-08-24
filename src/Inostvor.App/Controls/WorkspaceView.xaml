@@ -99,18 +99,12 @@
       </Grid>
     </DataTemplate>
 
-    <!-- SINGLE PART tab (ADR-032) — AKCIJSKI proizvodni tok (sibling Propertiesu/Validationu, NE template).
-         Properties = „što pozicija jest"; Single Part = „mogu li je sad pretvoriti u G-kod i što još treba".
-         Klasični {Binding} (null-safe) na SinglePartPanelViewModel; tok je Current (SinglePartViewModel). -->
-    <DataTemplate x:Key="SinglePartTemplate">
-      <local:SinglePartPanelView />
-    </DataTemplate>
-
+    <!-- Single Part više NIJE tab u Jobu (ADR-035 2·C-3b3) — zaseban je workspace mode (desni klik Part →
+         Single Part). SinglePartPanelView koristi samo taj mode. -->
     <local:WorkspacePanelContentSelector
         x:Key="ContentSelector"
         PropertiesTemplate="{StaticResource PropertiesTemplate}"
-        ValidationTemplate="{StaticResource ValidationTemplate}"
-        SinglePartTemplate="{StaticResource SinglePartTemplate}" />
+        ValidationTemplate="{StaticResource ValidationTemplate}" />
   </UserControl.Resources>
 
   <Pivot

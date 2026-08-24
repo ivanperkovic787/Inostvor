@@ -287,7 +287,8 @@
           HorizontalContentAlignment="Stretch" />
     </ScrollViewer>
 
-    <!-- ADR-027 (pauza) + ADR-029 (izvoz DXF-a s oznakama grešaka) — trajni podnožak. -->
+    <!-- ADR-029 (izvoz DXF-a s oznakama grešaka) — trajni podnožak. Automatska pauza (M0) je uklonjena
+         odavde — živi samo u Single Part modu (isti dijeljeni PauseState), gdje se G-kod i izvozi. -->
     <StackPanel Grid.Row="1" Padding="12,8" Spacing="6"
                 BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
       <!-- ADR-029: izvezi DXF s vjernom geometrijom + oznakama grešaka za popravak u CAD-u. -->
@@ -296,16 +297,6 @@
               Command="{x:Bind Main.ExportGapReportCommand}"
               Visibility="{x:Bind Main.CanExportGapReport, Mode=OneWay, Converter={StaticResource BoolToVis}}"
               ToolTipService.ToolTip="ADR-029: DXF s geometrijom + oznakama (kružić = gap, kvadrat = samopresjek) na zaključanim layerima — otvori u CAD-u, popravi geometriju, pa obriši layere s oznakama." />
-      <CheckBox Content="Automatska pauza (M0 između rezova)"
-                IsChecked="{x:Bind Main.PauseEnabled, Mode=TwoWay}"
-                ToolTipService.ToolTip="ADR-027: G-kod povremeno stane (M0) na sigurnoj točki radi provjere zraka / potrošnog dijela. Nastavak: Cycle Start." />
-      <StackPanel Orientation="Horizontal" Spacing="6"
-                  Visibility="{x:Bind Main.PauseEnabled, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-        <TextBlock VerticalAlignment="Center" FontSize="12" Text="svakih" />
-        <NumberBox Value="{x:Bind Main.PauseIntervalMinutes, Mode=TwoWay}"
-                   Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" Width="96" />
-        <TextBlock VerticalAlignment="Center" FontSize="12" Text="min rada" />
-      </StackPanel>
     </StackPanel>
   </Grid>
 </UserControl>

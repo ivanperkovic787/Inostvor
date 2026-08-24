@@ -39,16 +39,8 @@
 
         <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-        <!-- GEOMETRIJA (G1) -->
-        <TextBlock Text="GEOMETRIJA" Style="{ThemeResource CaptionTextBlockStyle}" />
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock FontWeight="Bold"
-                     Text="{Binding Current.GeometryOk, Converter={StaticResource GateGlyph}}"
-                     Foreground="{Binding Current.GeometryOk, Converter={StaticResource GateBrush}}" />
-          <TextBlock FontSize="13" Text="Geometrija" />
-        </StackPanel>
-
-        <!-- TEHNOLOGIJA (G2): profil (recept iz biblioteke) vs primijenjeni snapshot (ADR-031) -->
+        <!-- TEHNOLOGIJA (G2): profil (recept iz biblioteke) vs primijenjeni snapshot. Geometrija/validaciju
+             pokazuje Ready kartica (G1) — bez zasebne GEOMETRIJA sekcije (cleanup 2·C-3b3, bez duplikata). -->
         <TextBlock Text="TEHNOLOGIJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
         <StackPanel Spacing="2" Visibility="{Binding Current.HasSuggestion, Converter={StaticResource BoolVis}}">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -65,7 +57,7 @@
         <Button HorizontalAlignment="Stretch" Content="Primijeni profil"
                 Visibility="{Binding Current.NoTechnology, Converter={StaticResource BoolVis}}"
                 Command="{Binding Current.ApplyProfileCommand}"
-                ToolTipService.ToolTip="ADR-032: snapshot predloženog profila u poziciju (kopija, ne živa referenca). Putanju treba izraditi." />
+                ToolTipService.ToolTip="Primijeni predloženi profil na poziciju (kopija parametara, ne živa referenca). Putanju zatim treba izraditi." />
 
         <!-- Već primijenjeno: SVJESNA zamjena — flyout liste kandidata, bez auto-promjene (ADR-031/033) -->
         <Button HorizontalAlignment="Stretch" Content="Promijeni profil"
@@ -113,28 +105,31 @@
 
         <!-- PLACEMENT (rotacija) — brzo ±90, proizvoljni apsolutni kut, reset na 0° -->
         <TextBlock Text="PLACEMENT" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="↶ 90°" Command="{Binding Current.RotateLeftCommand}" ToolTipService.ToolTip="Rotiraj ulijevo (CCW) za 90°" />
-          <Button Content="↷ 90°" Command="{Binding Current.RotateRightCommand}" ToolTipService.ToolTip="Rotiraj udesno (CW) za 90°" />
-          <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Current.RotationDegrees}" />
-          <TextBlock VerticalAlignment="Center" FontSize="12" Text="°" />
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="↶ 90°" Command="{Binding Current.RotateLeftCommand}" ToolTipService.ToolTip="Rotiraj ulijevo (CCW) za 90°" />
+            <Button Content="↷ 90°" Command="{Binding Current.RotateRightCommand}" ToolTipService.ToolTip="Rotiraj udesno (CW) za 90°" />
+            <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Current.RotationDegrees}" />
+            <TextBlock VerticalAlignment="Center" FontSize="12" Text="°" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock VerticalAlignment="Center" FontSize="12" Text="Kut" />
+            <TextBox Width="80" KeyDown="OnAngleKeyDown"
+                     Text="{Binding Current.RotationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock VerticalAlignment="Center" FontSize="12" Text="°" />
+            <Button Content="Postavi" Command="{Binding Current.ApplyRotationAngleCommand}"
+                    ToolTipService.ToolTip="Postavi apsolutni kut (proizvoljna vrijednost)." />
+          </StackPanel>
+          <Button HorizontalAlignment="Left" Content="Reset rotacije"
+                  Command="{Binding Current.ResetRotationCommand}"
+                  ToolTipService.ToolTip="Vrati rotaciju na 0°." />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock VerticalAlignment="Center" FontSize="12" Text="Kut" />
-          <TextBox Width="80" KeyDown="OnAngleKeyDown"
-                   Text="{Binding Current.RotationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-          <TextBlock VerticalAlignment="Center" FontSize="12" Text="°" />
-          <Button Content="Postavi" Command="{Binding Current.ApplyRotationAngleCommand}"
-                  ToolTipService.ToolTip="Postavi apsolutni kut (proizvoljna vrijednost)." />
-        </StackPanel>
-        <Button HorizontalAlignment="Left" Content="Reset rotacije"
-                Command="{Binding Current.ResetRotationCommand}"
-                ToolTipService.ToolTip="Vrati rotaciju na 0°." />
 
         <!-- NUL-TOČKA (ADR-021 / 2·C-3b1d) — 9 standardnih pozicija na ROTIRANOM okviru (kako se vidi na zaslonu)
              + ručne koordinate (pomak od trenutne nul-točke) + reset na izvornu. Mijenja geometriju → reobrada
              → putanja/Ready padaju dok se ne izradi ponovno (isto kao Properties). -->
         <TextBlock Text="NUL-TOČKA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+        <StackPanel Spacing="6">
         <Grid HorizontalAlignment="Left">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -215,12 +210,13 @@
         <Button HorizontalAlignment="Left" Content="Reset (izvorna nul-točka)"
                 Command="{Binding ResetOriginCommand}"
                 ToolTipService.ToolTip="Vrati nul-točku na izvornu (0,0) part-nul-točku." />
+        </StackPanel>
 
         <!-- PUTANJA -->
         <TextBlock Text="PUTANJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
         <Button HorizontalAlignment="Stretch" Content="Kreiraj putanju"
                 Command="{Binding Current.CreateToolpathCommand}"
-                ToolTipService.ToolTip="ADR-032: postojeći Single Part pipeline (procesor → layout → sheet-program)." />
+                ToolTipService.ToolTip="Izradi putanju reza za ovu poziciju." />
 
         <!-- ============ GLAVNI ELEMENT: SPREMNO / NIJE SPREMNO (odluka C) ============ -->
         <Border Margin="0,8,0,0" Padding="14" CornerRadius="8"
@@ -268,12 +264,20 @@
           </StackPanel>
         </Border>
 
-        <!-- PAUZE (ADR-027) — POSTOJEĆA automatska pauza IZMEĐU rezova (M0), ista kao u Properties. -->
-        <StackPanel Spacing="2" Margin="0,4,0,0">
+        <!-- PAUZE (ADR-027) — automatska pauza IZMEĐU rezova (M0). Jedini prikaz pauze (uklonjena iz Properties). -->
+        <Border Height="1" Margin="0,8,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <StackPanel Spacing="4" Margin="0,4,0,0">
           <TextBlock Text="PAUZE" Style="{ThemeResource CaptionTextBlockStyle}" />
           <CheckBox Content="Automatska pauza između rezova (M0)"
                     IsChecked="{Binding PauseState.PauseEnabled, Mode=TwoWay}"
-                    ToolTipService.ToolTip="ADR-027: ISTA politika kao u Properties (Job-razina). PausePlanner umeće M0 na sigurnim točkama između rezova; emitira postprocesor, ne UI." />
+                    ToolTipService.ToolTip="Postavka razine posla: pauza (M0) se umeće na sigurnim točkama između rezova. Nastavak: Cycle Start.">
+            <!-- Bijeli okvir da je kvadratić uočljiv na tamnoj podlozi (default stroke je pretaman). -->
+            <CheckBox.Resources>
+              <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="White" />
+              <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="White" />
+              <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPressed" Color="White" />
+            </CheckBox.Resources>
+          </CheckBox>
           <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0"
                       Visibility="{Binding PauseState.PauseEnabled, Converter={StaticResource BoolVis}}">
             <TextBlock VerticalAlignment="Center" FontSize="12" Text="svakih" />
@@ -287,7 +291,7 @@
         <Button HorizontalAlignment="Stretch" Margin="0,4,0,0" Content="Izvezi G-kod"
                 Style="{ThemeResource AccentButtonStyle}"
                 Command="{Binding Current.ExportCommand}"
-                ToolTipService.ToolTip="ADR-032: G-kod nastaje ISKLJUČIVO iz stanja Spremno za G-kod. Auto-naziv JOB-POZICIJA-TEHNOLOGIJA-datum." />
+                ToolTipService.ToolTip="G-kod nastaje isključivo iz stanja Spremno za G-kod. Automatski naziv: posao-pozicija-tehnologija-datum." />
       </StackPanel>
     </ScrollViewer>
   </Grid>

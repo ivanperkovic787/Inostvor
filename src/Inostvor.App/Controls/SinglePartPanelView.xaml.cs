@@ -6,8 +6,8 @@ using Windows.System;
 namespace Inostvor.App.Controls;
 
 /// <summary>
-/// Reusable Single Part panel (ADR-032 tok) — DataContext = SinglePartPanelViewModel. Dijele ga Job
-/// Workspace tab i Single Part workspace (ADR-035 2·C-3b1): jedan view, dva mjesta, bez duplikata.
+/// Single Part panel (ADR-032 tok) — DataContext = SinglePartPanelViewModel. Desni panel Single Part
+/// workspace moda (ADR-035); Job „Single Part" tab je uklonjen — jedna ulazna točka, bez duplikata.
 /// </summary>
 public sealed partial class SinglePartPanelView : UserControl
 {

@@ -20,33 +20,32 @@ namespace Inostvor.App;
 /// </summary>
 public sealed class SinglePartHost : ICanvasHost
 {
-    private readonly SinglePartPanelViewModel? _panel;
+    private readonly SinglePartPanelViewModel _panel;
     private SinglePartViewModel? _subscribed; // trenutačni Current na koji smo pretplaćeni (za odjavu)
 
-    public SinglePartHost(WorkspaceViewModel workspace)
+    // ADR-035 (2·C-3b3): panel VM injektiran DIREKTNO (DI singleton), ne više iz Job Workspace panela.
+    // Single Part je zaseban workspace mode; Job „Single Part" tab je uklonjen (nema dvije ulazne točke).
+    public SinglePartHost(SinglePartPanelViewModel panel)
     {
-        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(panel);
+        _panel = panel;
 
-        _panel = workspace.Panels.FirstOrDefault(p => p.Title == "Single Part")?.Content as SinglePartPanelViewModel;
-        if (_panel is not null)
+        // Panel je selection-driven: kad se Current (SinglePartViewModel) promijeni, presloži scenu I
+        // pretplati se na NOVI Current (da promjene unutar iste pozicije osvježe canvas — 2·C-3b1).
+        _panel.PropertyChanged += (_, e) =>
         {
-            // Panel je selection-driven: kad se Current (SinglePartViewModel) promijeni, presloži scenu
-            // I pretplati se na NOVI Current (da promjene unutar iste pozicije osvježe canvas — 2·C-3b1).
-            _panel.PropertyChanged += (_, e) =>
+            if (e.PropertyName == nameof(SinglePartPanelViewModel.Current))
             {
-                if (e.PropertyName == nameof(SinglePartPanelViewModel.Current))
-                {
-                    ResubscribeAndRebuild();
-                }
-            };
-        }
+                ResubscribeAndRebuild();
+            }
+        };
 
         Viewport.RedrawRequested += (_, _) => UpdateHudScale();
         ResubscribeAndRebuild();
     }
 
-    /// <summary>Panel VM za Single Part kontrole (ADR-035 2·C-3b1) — DataContext desnog panela u Single Part modu.</summary>
-    public SinglePartPanelViewModel? Panel => _panel;
+    /// <summary>Panel VM za Single Part kontrole — DataContext desnog panela u Single Part modu.</summary>
+    public SinglePartPanelViewModel Panel => _panel;
 
     // Prati Current: odjavi stari, pretplati novi na coarse Changed → Rebuild. Tako se canvas osvježi i
     // kad se promijeni odabir (novi Current) i kad se mijenja stanje iste pozicije (Create/rotate/tehnologija).
@@ -57,7 +56,7 @@ public sealed class SinglePartHost : ICanvasHost
             _subscribed.Changed -= OnCurrentChanged;
         }
 
-        _subscribed = _panel?.Current;
+        _subscribed = _panel.Current;
         if (_subscribed is not null)
         {
             _subscribed.Changed += OnCurrentChanged;
@@ -104,7 +103,7 @@ public sealed class SinglePartHost : ICanvasHost
 
     public void Rebuild()
     {
-        var vm = _panel?.Current;
+        var vm = _panel.Current;
         if (vm?.Layout is not { Sheets.Count: > 0 } layout || layout.Sheets[0].Placements.Count == 0)
         {
             LastToolpath = null;
