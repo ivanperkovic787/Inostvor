@@ -1,0 +1,3 @@
+# Normaliziraj kraj retka: Git auto-detektira tekst i drži ga CRLF na checkoutu (Windows radni tok).
+# Rješava EOL churn i miješane dijelove; binarni fajlovi se auto-detektiraju i ostaju netaknuti.
+* text=auto eol=crlf
