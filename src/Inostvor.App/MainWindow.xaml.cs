@@ -141,6 +141,30 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>ADR-040 A-5: biblioteka Path Rules (feed modifikatori). Isti dijalog-obrazac kao tehnologije.</summary>
+    private async void OnOpenPathRuleLibrary(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Biblioteka Path Rules",
+                Content = new Controls.PathRuleSetLibraryView(),
+                CloseButtonText = "Zatvori",
+            };
+
+            dialog.Resources["ContentDialogMaxWidth"] = 1100.0;
+            dialog.Resources["ContentDialogMaxHeight"] = 840.0;
+
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
     /// <summary>
     /// x:Bind funkcija: bool → Visibility (WinUI x:Bind nema implicitnu konverziju). NIJE static —
     /// x:Bind generira instancni poziv (this.BoolToVisibility). Koristi se za mode layout swap (2·C-2).

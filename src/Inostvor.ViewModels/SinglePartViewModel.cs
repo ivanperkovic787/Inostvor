@@ -34,6 +34,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
     // ADR-032: primjena tehnologije mora persistirati na STVARNI Part (kroz Job), inače Save čita Part bez tehnologije.
     private readonly Action<TechnologyEntry>? _persistApply;
 
+    // ADR-016: uklanjanje tehnologije (sirova geometrija, bez putanje) — simetrično _persistApply-u, kroz Job → reobrada.
+    private readonly Action? _persistRemove;
+
     // ADR-035 6b-2 — Layer 2: VM NE posjeduje cache. Traži valjan entry (restore) i predaje novi (emit) sessionu.
     private readonly Func<Guid, string, PartToolpathEntry?>? _findValidToolpath;
     private readonly Action<PartToolpathEntry>? _storeToolpath;
@@ -72,7 +75,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Func<Guid, string, PartToolpathEntry?>? findValidToolpath = null,
         Action<PartToolpathEntry>? storeToolpath = null,
         Action<double>? persistRotation = null,
-        Action<Point2>? persistOrigin = null)
+        Action<Point2>? persistOrigin = null,
+        Action? persistRemove = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -100,6 +104,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _storeToolpath = storeToolpath;
         _persistRotation = persistRotation;
         _persistOrigin = persistOrigin;
+        _persistRemove = persistRemove;
 
         Refresh();
     }
@@ -210,6 +215,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         }
     }
     [ObservableProperty] private int _pierceCount;
+    [ObservableProperty] private string _cutLengthLabel = "";
     [ObservableProperty] private string _estimatedTime = "";
 
     [ObservableProperty] private IReadOnlyList<ReadinessGate> _gates = [];
@@ -241,6 +247,29 @@ public sealed partial class SinglePartViewModel : ObservableObject
     }
 
     private bool CanApplyProfile() => HasSuggestion;
+
+    /// <summary>
+    /// ADR-016: UKLONI tehnologiju → sirova geometrija BEZ putanje (kao „Ukloni tehnologiju" u Properties).
+    /// Persistira kroz Job (reobrada → panel rebuild); lokalno stanje se odmah osvježi do rebuilda.
+    /// </summary>
+    [RelayCommand]
+    private void RemoveTechnology()
+    {
+        if (!HasTechnology)
+        {
+            return;
+        }
+
+        _part = _part with { TechnologyId = Guid.Empty, Technology = null, TechnologyProvenance = null };
+        HasTechnology = false;
+        AppliedTechnologyName = "—";
+        AppliedTechnologySummary = "—";
+        _toolpathCreated = false; // putanja više ne vrijedi
+        RecomputeReadiness();
+        RaiseCommandStates();
+
+        _persistRemove?.Invoke();
+    }
 
     /// <summary>Primijeni KONKRETAN profil (prijedlog ili svjesno odabran „Promijeni profil"). Snapshot → putanja stale.</summary>
     private void ApplyEntry(TechnologyEntry entry)
@@ -284,6 +313,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
 
         HasToolpath = _result.HasToolpath;
         PierceCount = _sheetProgram?.Statistics.PierceCount ?? 0;
+        CutLengthLabel = _sheetProgram is not null ? FormattableString.Invariant($"{_sheetProgram.Statistics.CutLength:0.#} mm") : "";
         EstimatedTime = _sheetProgram is not null ? FormatSeconds(_sheetProgram.Statistics.TotalTimeSeconds) : "";
 
         RecomputeReadiness();
@@ -366,6 +396,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _toolpathCreated = true;
         HasToolpath = true;
         PierceCount = _sheetProgram.Statistics.PierceCount;
+        CutLengthLabel = FormattableString.Invariant($"{_sheetProgram.Statistics.CutLength:0.#} mm");
         EstimatedTime = FormatSeconds(_sheetProgram.Statistics.TotalTimeSeconds);
     }
 

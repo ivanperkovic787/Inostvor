@@ -62,6 +62,12 @@
           <TextBlock Text="Tehnologije" />
         </StackPanel>
       </Button>
+      <Button Click="OnOpenPathRuleLibrary" ToolTipService.ToolTip="Biblioteka Path Rules (feed modifikatori: mali krugovi, oštri kutovi)">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+          <TextBlock Text="Path Rules" />
+        </StackPanel>
+      </Button>
       <AppBarSeparator />
       <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. -->
       <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}"

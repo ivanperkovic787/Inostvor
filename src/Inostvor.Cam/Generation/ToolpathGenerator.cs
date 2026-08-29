@@ -1,4 +1,5 @@
 using Inostvor.Cam.Leads;
+using Inostvor.Cam.Rules;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
@@ -22,6 +23,9 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
     private readonly IArcFitter _arcFitter;
     private readonly IOvercutService _overcut;
     private readonly ICutOrderStrategyProvider _cutOrderProvider;
+    // ADR-043: lead-pravila su odvojena (ILeadPolicy). LeadPlacer je interna pretraga (ne DI servis),
+    // pa policy živi kao field generatora — swappable i testabilan, bez uvođenja u DI graf.
+    private readonly ILeadPolicy _leadPolicy = new DefaultLeadPolicy();
     private readonly List<LeadPlacementReport> _leadReports = [];
 
     public ToolpathGenerator(
@@ -77,16 +81,26 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
 
         var ordered = _cutOrderProvider.Resolve(technology.CutOrderStrategyId).Order(sequences, contours);
 
-        // Brzi pomaci: ishodište stroja → pierce 1 → … (eksplicitno, za simulaciju).
-        var rapids = new List<RapidMove>(ordered.Count);
+        // ADR-040 A-2/A-3: Path Rules (feed override) — TOČNO JEDNOM, ovdje (nakon cutOrder, PRIJE statistike).
+        // Izvor ruleseta je TEHNOLOGIJA (snapshot), razriješen internim PathRuleFactory-jem — generator ne traži
+        // po biblioteci/UI-ju. Prazan ruleset → no-op, identičan izlaz. Ne-prazan → feed override po Cut potezu;
+        // geometrija/leadovi netaknuti (A-1). Statistika se potom računa iz POST-rules sekvenci.
+        var ruled = technology.PathRules.Rules.Count == 0
+            ? ordered
+            : PathRuleProcessor.Apply(
+                new ToolpathProgram(ordered, [], technology, new ToolpathStatistics(0, 0, 0, 0, 0, 0)),
+                PathRuleFactory.Resolve(technology.PathRules)).Sequences;
+
+        // Brzi pomaci: ishodište stroja → pierce 1 → … (geometrija nepromijenjena pravilima).
+        var rapids = new List<RapidMove>(ruled.Count);
         var position = new Point2(0, 0);
-        foreach (var sequence in ordered)
+        foreach (var sequence in ruled)
         {
             rapids.Add(new RapidMove(position, sequence.PiercePoint));
             position = sequence.EndPoint;
         }
 
-        return new ToolpathProgram(ordered, rapids, technology, ComputeStatistics(ordered, rapids, technology));
+        return new ToolpathProgram(ruled, rapids, technology, ComputeStatistics(ruled, rapids, technology));
     }
 
     private CutSequence? BuildSequence(
@@ -116,7 +130,7 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         // kandidata + geometrijska evaluacija). Vraća re-usidreni prsten reza tako da
         // pierce/lead sjedne na nađenu poziciju; lead se izostavlja SAMO ako nijedan
         // kandidat nije valjan.
-        var placement = LeadPlacer.Place(contour, ring, allRings, technology);
+        var placement = LeadPlacer.Place(contour, ring, allRings, technology, _leadPolicy);
         _leadReports.Add(placement.Report);
 
         IReadOnlyList<ISegment> path = technology.EnableArcFitting

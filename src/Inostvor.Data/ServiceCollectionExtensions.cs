@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
             "Data Source=" + Path.Combine(appDataDirectory, "inostvor.db")));
         services.AddSingleton<IMachineProfileRepository, MachineProfileRepository>();
         services.AddSingleton<ITechnologyRepository, TechnologyRepository>();
+        services.AddSingleton<IPathRuleSetRepository, PathRuleSetRepository>();
         services.AddSingleton<ISettingsRepository, SettingsRepository>();
         services.AddSingleton<ISettingsPortService, SettingsPortService>();
         services.AddSingleton<IProjectStore, ProjectStore>();

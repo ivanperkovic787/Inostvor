@@ -57,6 +57,19 @@ public interface ITechnologyRepository
     event EventHandler? Changed;
 }
 
+/// <summary>ADR-040 A-4: biblioteka Path Rules skupova (SQLite, JSON blob — isti obrazac kao tehnologije).</summary>
+public interface IPathRuleSetRepository
+{
+    IReadOnlyList<PathRuleSetEntry> GetAll();
+
+    void Save(PathRuleSetEntry entry);
+
+    void Delete(Guid id);
+
+    /// <summary>Javlja se nakon Save/Delete — stablo/biblioteka se osvježe.</summary>
+    event EventHandler? Changed;
+}
+
 /// <summary>Key-value postavke aplikacije (SQLite).</summary>
 public interface ISettingsRepository
 {

@@ -21,11 +21,15 @@
                Text="Odaberi poziciju u stablu za pripremu G-koda."
                Visibility="{Binding NoPart, Converter={StaticResource BoolVis}}" />
 
-    <ScrollViewer HorizontalContentAlignment="Stretch"
-                  Visibility="{Binding HasPart, Converter={StaticResource BoolVis}}">
-      <StackPanel Spacing="10" Padding="16">
+    <!-- HasPart: FIKSNI header + skrolabilni ostatak (sticky header — orijentacija pri skrolu). -->
+    <Grid Visibility="{Binding HasPart, Converter={StaticResource BoolVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
 
-        <!-- HEADER: pozicija + klasifikacija (materijal · debljina · stroj) -->
+      <!-- STICKY HEADER: pozicija + klasifikacija (ostaje vidljiv dok se ostatak skrola). -->
+      <StackPanel Grid.Row="0" Spacing="6" Padding="16,16,16,10">
         <TextBlock Text="SINGLE PART" Style="{ThemeResource CaptionTextBlockStyle}"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <TextBlock Text="{Binding Current.PartName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -36,8 +40,11 @@
           <TextBlock FontSize="12" Text="mm ·" />
           <TextBlock FontSize="12" Text="{Binding Current.MachineName}" />
         </StackPanel>
+        <Border Height="1" Margin="0,4,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+      </StackPanel>
 
-        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+      <ScrollViewer Grid.Row="1" HorizontalContentAlignment="Stretch">
+        <StackPanel Spacing="10" Padding="16,10,16,16">
 
         <!-- TEHNOLOGIJA (G2): profil (recept iz biblioteke) vs primijenjeni snapshot. Geometrija/validaciju
              pokazuje Ready kartica (G1) — bez zasebne GEOMETRIJA sekcije (cleanup 2·C-3b3, bez duplikata). -->
@@ -91,6 +98,12 @@
           <TextBlock FontSize="12" Text="Primijenjeno:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Current.AppliedTechnologySummary}" />
         </StackPanel>
+
+        <!-- ADR-016: ukloni tehnologiju → sirova geometrija bez putanje (kao u Properties panelu). -->
+        <Button HorizontalAlignment="Stretch" Content="Ukloni tehnologiju"
+                Command="{Binding Current.RemoveTechnologyCommand}"
+                Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}"
+                ToolTipService.ToolTip="Makni tehnologiju s pozicije → sirova geometrija bez putanje (cut-patha). Putanja i Ready padaju dok se ne dodijeli nova." />
 
         <!-- RADNI OKVIR (G4) -->
         <TextBlock Text="RADNI OKVIR" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
@@ -212,11 +225,21 @@
                 ToolTipService.ToolTip="Vrati nul-točku na izvornu (0,0) part-nul-točku." />
         </StackPanel>
 
-        <!-- PUTANJA -->
-        <TextBlock Text="PUTANJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
-        <Button HorizontalAlignment="Stretch" Content="Kreiraj putanju"
-                Command="{Binding Current.CreateToolpathCommand}"
-                ToolTipService.ToolTip="Izradi putanju reza za ovu poziciju." />
+        <!-- PUTANJA — prikaže se tek kad je tehnologija dodijeljena (inače je primarna akcija „Primijeni profil"). -->
+        <StackPanel Spacing="6" Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}">
+          <TextBlock Text="PUTANJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
+          <!-- NIJE spremno → „Kreiraj putanju" je PRIMARNA (accent) sljedeća akcija. -->
+          <Button HorizontalAlignment="Stretch" Content="Kreiraj putanju"
+                  Style="{ThemeResource AccentButtonStyle}"
+                  Command="{Binding Current.CreateToolpathCommand}"
+                  Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}, ConverterParameter=Invert}"
+                  ToolTipService.ToolTip="Izradi putanju reza za ovu poziciju." />
+          <!-- Spremno → putanja postoji; ponovno stvaranje je SEKUNDARNA akcija (npr. nakon promjene). -->
+          <Button HorizontalAlignment="Stretch" Content="Ponovno stvori putanju"
+                  Command="{Binding Current.CreateToolpathCommand}"
+                  Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}}"
+                  ToolTipService.ToolTip="Ponovno izradi putanju za ovu poziciju (nakon promjene tehnologije/geometrije)." />
+        </StackPanel>
 
         <!-- ============ GLAVNI ELEMENT: SPREMNO / NIJE SPREMNO (odluka C) ============ -->
         <Border Margin="0,8,0,0" Padding="14" CornerRadius="8"
@@ -235,9 +258,14 @@
                 <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Current.EstimatedTime}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock FontSize="12" Text="{Binding Current.PierceCount}" />
-                <TextBlock FontSize="12" Text="pierceova"
+                <TextBlock FontSize="12" Text="Broj probijanja:"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Current.PierceCount}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock FontSize="12" Text="Duljina reza:"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Current.CutLengthLabel}" />
               </StackPanel>
             </StackPanel>
 
@@ -287,12 +315,14 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- EXPORT — posljednja i najjača akcija; moguća ISKLJUČIVO iz Ready (komanda se sama onemogući) -->
+        <!-- EXPORT — posljednja i najjača akcija; VIDLJIVA samo iz Ready (prije toga ništa ne izgleda kao gotov G-kod). -->
         <Button HorizontalAlignment="Stretch" Margin="0,4,0,0" Content="Izvezi G-kod"
                 Style="{ThemeResource AccentButtonStyle}"
                 Command="{Binding Current.ExportCommand}"
+                Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}}"
                 ToolTipService.ToolTip="G-kod nastaje isključivo iz stanja Spremno za G-kod. Automatski naziv: posao-pozicija-tehnologija-datum." />
-      </StackPanel>
-    </ScrollViewer>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
   </Grid>
 </UserControl>

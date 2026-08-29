@@ -90,6 +90,47 @@ internal sealed class TechnologyRepository : ITechnologyRepository
     }
 }
 
+/// <summary>ADR-040 A-4: biblioteka Path Rules skupova — JSON redci (isti obrazac kao tehnologije).</summary>
+internal sealed class PathRuleSetRepository : IPathRuleSetRepository
+{
+    private readonly SqliteDatabase _db;
+
+    public PathRuleSetRepository(SqliteDatabase db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        _db = db;
+    }
+
+    public IReadOnlyList<PathRuleSetEntry> GetAll()
+        => _db.Connection
+            .Query<string>("SELECT json FROM path_rule_sets ORDER BY name")
+            .Select(json => JsonSerializer.Deserialize<PathRuleSetEntry>(json, ProjectJson.Options)!)
+            .ToList();
+
+    public event EventHandler? Changed;
+
+    public void Save(PathRuleSetEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _db.Connection.Execute(
+            "INSERT INTO path_rule_sets (id, name, json) VALUES (@Id, @Name, @Json) " +
+            "ON CONFLICT(id) DO UPDATE SET name = @Name, json = @Json",
+            new
+            {
+                Id = entry.Id.ToString("D"),
+                entry.Name,
+                Json = JsonSerializer.Serialize(entry, ProjectJson.Options),
+            });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Delete(Guid id)
+    {
+        _db.Connection.Execute("DELETE FROM path_rule_sets WHERE id = @id", new { id = id.ToString("D") });
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+
 /// <summary>Key-value postavke.</summary>
 internal sealed class SettingsRepository : ISettingsRepository
 {

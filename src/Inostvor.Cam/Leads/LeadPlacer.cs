@@ -18,14 +18,14 @@ internal static class LeadPlacer
     private const int MaxEdgePoses = 12;
     private const double MinLeadLength = 0.5;
 
-    /// <summary>Bonus scorea kad se rez NE mora re-usidriti (izbjegava nepotrebnu perturbaciju npr. kruga).</summary>
-    private const double NoReanchorBonus = 0.25;
-
+    // ADR-043: lead-PRAVILA (prihvat/scoring/lead-out izbor) su u ILeadPolicy; ovdje ostaje MEHANIZAM
+    // (kandidati, geometrijska evaluacija, prostorni indeks). Policy se prosljeđuje iz generatora.
     public static LeadPlacement Place(
         Contour contour,
         IReadOnlyList<Point2> ring,
         IReadOnlyList<IReadOnlyList<Point2>> allRings,
-        TechnologySettings technology)
+        TechnologySettings technology,
+        ILeadPolicy policy)
     {
         var kind = contour.Kind;
         var feed = technology.FeedRate;
@@ -46,11 +46,9 @@ internal static class LeadPlacer
         LeadCandidate? best = null;
         var bestScore = double.NegativeInfinity;
 
-        // Proboj na SREDINU brida (ne na vrh) kod poligona/utora — tada je lead uvijek TANGENTAN
-        // (dolazni = odlazni smjer) i par tvori „V". Iznimka: glatki start (krug — vrh nepostoji) i
-        // KERF-SPLITANE konture (npr. dumbbell s tankim vratom, allRings>1) gdje bi pomak proboda
-        // mogao odvesti lead u most materijala — te ostaju konzervativne (start pierce).
-        var preferReanchor = allRings.Count == 1 && !StartIsSmooth(ring);
+        // Proboj na SREDINU brida vs originalni start — ODLUKA je policy (DefaultLeadPolicy.PreferReanchor);
+        // ovdje samo izmjerimo je li start glatak (mehanizam). Iznimke (krug, kerf-split) su u policy.
+        var preferReanchor = policy.PreferReanchor(allRings.Count, StartIsSmooth(ring));
 
         if (technology.LeadInStyle != LeadStyle.None)
         {
@@ -67,20 +65,21 @@ internal static class LeadPlacer
                         case LeadRejection.Clearance: rejClear++; break;
                         case LeadRejection.Degenerate: rejDegen++; break;
                         case LeadRejection.Accepted:
-                            // G1 kontinuitet (fix reverse-smjer bug): lead-in mora izaći U SMJERU reza (pose.Tangent).
-                            // Anti-tangentni kandidat (dot < 0) je valjan (u otpadu), ali uzrokuje 180° preokret na
-                            // spoju lead-in→rez (baklja u simulaciji ide unatrag). Odbaci ga — ALI SAMO za JEDNOPRSTENASTE
-                            // konture (krug/kvadrat), gdje su oba kandidata u istom otpadu pa je tangentni uvijek dostupan.
-                            // Kod KERF-SPLITANIH (allRings > 1, npr. dumbbell) sadržavanje u slugu dominira i jedini
-                            // dobro-sadržani lead može biti anti-tangentan — tamo NE filtriramo (rule #5: ne gubi valjani lead).
-                            if (allRings.Count == 1
-                                && LeadInExitDir(candidate.Moves[^1].Geometry).Dot(pose.Tangent) < 0.0)
+                            // ADR-043: sve odluke povrh geometrije su POLICY (DefaultLeadPolicy):
+                            //  · AcceptLeadIn — anti-tangentni G1 filter (jednoprstenaste konture),
+                            //  · ScoreLeadIn — geometrijski score + reanchor bonus.
+                            var decision = new LeadInDecision(
+                                allRings.Count,
+                                pose.Tangent,
+                                LeadInExitDir(candidate.Moves[^1].Geometry),
+                                anchorEdge >= 0,
+                                eval.Score);
+                            if (!policy.AcceptLeadIn(decision))
                             {
                                 break;
                             }
 
-                            var isReanchor = anchorEdge >= 0;
-                            var score = eval.Score + (preferReanchor == isReanchor ? NoReanchorBonus : 0.0);
+                            var score = policy.ScoreLeadIn(decision, preferReanchor);
                             if (score > bestScore)
                             {
                                 bestScore = score;
@@ -111,7 +110,7 @@ internal static class LeadPlacer
             ? PoseAt(anchoredRing[0], anchoredRing[0] - anchoredRing[^1], kind, isCcw)
             : chosen.Pose;
         var leadInMid = chosen.Moves[0].Geometry.PointAt(0.5);
-        var leadOut = BestLeadOut(leadOutPose, leadInMid, kind, geometry, technology, feed);
+        var leadOut = BestLeadOut(leadOutPose, leadInMid, kind, geometry, technology, feed, policy);
         var pierce = chosen.Moves[0].Geometry.StartPoint;
 
         var report = new LeadPlacementReport(
@@ -215,7 +214,7 @@ internal static class LeadPlacer
     /// nema izbor strane (predznak 0).
     /// </summary>
     private static IReadOnlyList<CutMove> BestLeadOut(
-        LeadPose pose, Point2 leadInMid, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed)
+        LeadPose pose, Point2 leadInMid, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed, ILeadPolicy policy)
     {
         if (technology.LeadOutStyle == LeadStyle.None)
         {
@@ -244,8 +243,7 @@ internal static class LeadPlacer
                 }
 
                 var dist = move.Geometry.PointAt(0.5).DistanceTo(leadInMid);
-                if (dist > bestDist + Tolerance.Geometric
-                    || (dist > bestDist - Tolerance.Geometric && eval.Score > bestScore))
+                if (policy.LeadOutIsBetter(dist, eval.Score, bestDist, bestScore)) // ADR-043: „V" izbor je policy
                 {
                     bestDist = dist;
                     bestScore = eval.Score;

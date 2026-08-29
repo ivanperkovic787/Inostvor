@@ -85,5 +85,11 @@ public sealed record TechnologySettings
     /// <summary>Id strategije redoslijeda rezanja (vidi ICutOrderStrategy).</summary>
     public string CutOrderStrategyId { get; init; } = "bottom-to-top";
 
+    /// <summary>
+    /// ADR-040 A-3: path-pravila (feed modifikatori) kao snapshot. Prazan (zadano) = bez pravila i ne mijenja
+    /// fingerprint (backward-compat). Ne-prazan ulazi u <c>CanonicalTechnology</c> deterministički.
+    /// </summary>
+    public PathRuleSet PathRules { get; init; } = PathRuleSet.Empty;
+
     public static TechnologySettings Default { get; } = new();
 }

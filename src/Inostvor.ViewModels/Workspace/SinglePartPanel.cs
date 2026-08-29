@@ -143,6 +143,8 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             // (MarkDirty ne mijenja dokument ni ne javlja DocumentChanged, pa nema rebuild/selection churna).
             persistRotation: degrees => { item.SetRotation(degrees); _session.MarkDirty(); },
             // ADR-035 (2·C-3b1d): nul-točka → živi Part UZ reobradu (item.SetOrigin → onEdit → Reprocess → rebuild).
-            persistOrigin: offset => item.SetOrigin(offset));
+            persistOrigin: offset => item.SetOrigin(offset),
+            // ADR-016: ukloni tehnologiju → sirova geometrija bez putanje; kroz Job (reobrada → rebuild), preživi Save.
+            persistRemove: () => item.ClearTechnology());
     }
 }

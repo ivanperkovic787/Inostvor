@@ -131,6 +131,7 @@ public partial class App : Application
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
         builder.Services.AddSingleton<TechnologyLibraryViewModel>();
+        builder.Services.AddSingleton<PathRuleSetLibraryViewModel>();
         builder.Services.AddSingleton<JobViewModel>();
 
         // ADR-013 rev.2: ProjectSession = jedini izvor istine za persistenciju (Save/Open teku

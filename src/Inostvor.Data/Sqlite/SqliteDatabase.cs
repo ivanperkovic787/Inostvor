@@ -33,6 +33,10 @@ internal sealed class SqliteDatabase : IDisposable
                 id   TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 json TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS path_rule_sets (
+                id   TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                json TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL);
