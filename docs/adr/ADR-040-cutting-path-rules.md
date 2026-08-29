@@ -153,4 +153,25 @@ Prije novih CAM pravila dokazan je CIJELI operaterski lanac `Technology → Path
 - **#8 G-kod** — modificirani `F`, ali NIKAKAV preview metapodatak (naziv ruleseta/tip ne cure).
 - **#9 nesting** (`SheetProgramComposerTests.Compose_CuvaPathRuleTag`) — tag preživi kompoziciju + transform.
 
-Sljedeće: **A-7 napredna pravila** (udaljenost prije/poslije kuta, tangent/perpendikular leadovi, materijal/debljina pravila, `Enabled` toggle) — uz novi GO.
+Sljedeći koraci: vidi §13 (roadmap). Trenutno stanje = **STOP nakon A-6 + integracijskog checkpointa**.
+
+## 13. Sljedeći koraci (roadmap — INFORMATIVNO, NIJE odobreno za implementaciju)
+
+Ova sekcija je samo dokumentacija smjera. Ništa ovdje nije odobreno; svaka stavka ide zasebnim ritmom **inventar → mini-plan → GO → test-first → checkpoint**. Prvi kandidat je A-7.1.
+
+1. **A-7.1 — Distance-around-corner**
+   - Feed reduction PRIJE/NAKON oštrog kuta (npr. 10 mm prije + 10 mm poslije → 60 %), umjesto cijelog segmenta.
+   - Zahtijeva sub-segment granularnost (rez poteza na dionice), ali NE mijenja osnovnu geometriju konture.
+   - Zaseban GO.
+2. **A-7.2 — Proširena klasifikacija**
+   - Novi tipovi: vrlo mali otvori, kratki segmenti, uski kanali, unutarnje/vanjske konture itd.
+   - Tek kad definiramo KONKRETNA pravila za svaki tip (ne špekulativno).
+3. **A-7.3 — Materijal/debljina**
+   - Ruleset ovisan o tehnologiji: materijal + debljina → cutting strategy (npr. Al 2 mm → mali krug ≤ 20 mm → 60 %; čelik 6 mm → ≤ 15 mm → 50 %).
+   - Izvor = POSTOJEĆI Technology snapshot (bez novog izvora istine).
+4. **A-7.4 — Enabled (uklj./isklj. pojedinačnih pravila)**
+   - Tek kad ima dovoljno pravila da toggle ima smisla.
+   - Zahtijeva svjesnu odluku: model + fingerprint + UI + preview (ne dodavati prije toga).
+5. **ADR-043 — Lead geometrija (ZASEBAN krak, NE Path Rules)**
+   - Tangent/perpendicular lead, novi lead-tipovi.
+   - Geometrijske transformacije toolpatha ostaju IZVAN Path Rulesa (Path Rules = feed policy; leadovi = geometrija). Namjerno razdvojeno da se odgovornosti ne zamagle.
