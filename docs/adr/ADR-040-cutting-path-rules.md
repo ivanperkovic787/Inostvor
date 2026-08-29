@@ -139,4 +139,18 @@ Vizualno diskretno označava rezne segmente koje je EFEKTIVNO pravilo (MIN-pobje
 - **Nepromijenjeno:** simulacija (isti program; tag ignorira), postprocesor (tag ne ulazi u G-kod), geometrija (aditivno).
 - Testovi: `PathRuleTests`/`PathRuleFactoryTests`/`ToolpathGeneratorPathRulesTests` (Cam — MIN-pobjednik dobiva tag, leadovi bez taga, tag nosi Kind/Factor/Name, bez pravila = bez tagova); `PathRulePreviewTests` (Core — aditivnost, legenda dedup + redoslijed, `PipelineVersion == 6`); `PathRuleLegendTextTests` (ViewModels — formatacija HR + dedup). Renderer bez pixel-testova (ručni smoke).
 
+## 12. Integracijski checkpoint (IMPLEMENTIRANO, prije A-7)
+
+Prije novih CAM pravila dokazan je CIJELI operaterski lanac `Technology → Path Rule Set → Part → Toolpath → Preview → Simulation → G-code` na stvarnim scenarijima — metapodatak putuje bez gubitka, a neaktivna pravila ništa ne mijenjaju. Bez novih funkcionalnosti; jedini produkcijski fix bio je gubitak taga u `ToolpathTransformService` (A-6 smoke).
+
+- **#1 aktivno pravilo** (`PathRulesEndToEndTests`) — SmallCircle ≤ 20 → 60 %: pogođeni rezni potezi tagirani + `feed*0.6`; obris/veliki krugovi netaknuti; legenda 1 stavka.
+- **#2 bez ruleseta = BIT-IDENTIČAN** — prazan/nepostojeći ruleset daje znak-za-znak isti G-kod (tvrda zaštita da A-1..A-6 nisu promijenili neaktivni CAM izlaz); nula tagova, feed netaknut.
+- **#3 dva pravila → MIN** — slabije pravilo ne mijenja rezultat; tag nosi efektivni faktor.
+- **#4 fingerprint/cache** — `PathRuleFingerprintTests` (promjena ruleseta → MISS).
+- **#5 Save/Open `.ino`** (`PathRulePersistenceTests`) — ruleset na tehnologiji dijela I `PathRuleTag` na potezima (kroz base-cache) preživljavaju.
+- **#6 transform/rotacija** — `ToolpathTransformServiceTests.CuvaPathRuleTag`.
+- **#7 simulacija** (`PathRuleSimulationTests`) — `SimulationEngine` čita modificirani feed (trajanje reza raste 1/faktor).
+- **#8 G-kod** — modificirani `F`, ali NIKAKAV preview metapodatak (naziv ruleseta/tip ne cure).
+- **#9 nesting** (`SheetProgramComposerTests.Compose_CuvaPathRuleTag`) — tag preživi kompoziciju + transform.
+
 Sljedeće: **A-7 napredna pravila** (udaljenost prije/poslije kuta, tangent/perpendikular leadovi, materijal/debljina pravila, `Enabled` toggle) — uz novi GO.

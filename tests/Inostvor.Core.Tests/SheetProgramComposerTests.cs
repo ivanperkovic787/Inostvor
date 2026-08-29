@@ -3,6 +3,7 @@ using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
 using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
 using Shouldly;
 using Xunit;
 
@@ -84,6 +85,38 @@ public sealed class SheetProgramComposerTests
         ops1[0].ShouldBe(a.Id);
         ops1[1].ShouldBe(b.Id);
         r1[0].Statistics.CutLength.ShouldBe(r2[0].Statistics.CutLength);
+    }
+
+    [Fact]
+    public void Compose_CuvaPathRuleTag_KrozStvarniTransform()
+    {
+        // ADR-040 #9: kompozicija nestinga koristi STVARNI ToolpathTransformService — aditivni PathRuleTag
+        // ne smije nestati (isti seam kao Single Part; regresija uz ToolpathTransformService bugfix).
+        var partId = Guid.NewGuid();
+        var sheetId = Guid.NewGuid();
+        var placement = new Placement
+        {
+            PartId = partId, SheetId = sheetId,
+            Position = new Point2(120.0, 60.0), RotationDegrees = 90.0,
+        };
+        var sheet = new NestedSheet { Id = sheetId, SheetStockId = Guid.NewGuid(), Width = 1000.0, Height = 1000.0, Placements = [placement] };
+        var layout = new NestingLayout { Sheets = [sheet] };
+
+        var tag = new PathRuleTag(PathRuleKind.SmallCircle, 20.0, 0.6, "Fini");
+        var move = new CutMove(new LineSeg(new Point2(0, 0), new Point2(10, 0)), MoveKind.Cut, 600.0) { Rule = tag };
+        var tagged = new ToolpathProgram(
+            [new CutSequence(1, new Point2(0, 0), [move])], [],
+            TechnologySettings.Default, new ToolpathStatistics(10, 0, 1, 0, 0, 1));
+        var part = new PartResult
+        {
+            PartId = partId, Validation = new ValidationReport([]),
+            Toolpaths = [new PartToolpath { Program = tagged }],
+        };
+
+        var sp = new SheetProgramComposer(new ToolpathTransformService()).Compose(layout, [part]).ShouldHaveSingleItem();
+
+        var opMove = sp.Operations.ShouldHaveSingleItem().Toolpath.Sequences.ShouldHaveSingleItem().Moves.ShouldHaveSingleItem();
+        opMove.Rule.ShouldBe(tag);   // tag preživio kompoziciju + rotaciju/translaciju
     }
 
     [Fact]
