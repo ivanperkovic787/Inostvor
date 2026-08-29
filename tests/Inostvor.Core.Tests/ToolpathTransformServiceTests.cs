@@ -139,6 +139,19 @@ public sealed class ToolpathTransformServiceTests
     }
 
     [Fact]
+    public void CuvaPathRuleTag_KrozTransformaciju()
+    {
+        // ADR-040 A-6: transform je izometrija geometrije — aditivni PathRuleTag mora preživjeti (inače
+        // Single Part preview crta PLACED putanju bez tagova → nema jantarnog naglaska ni legende).
+        var tag = new PathRuleTag(PathRuleKind.SmallCircle, 30.0, 0.6, "Fini");
+        var move = new CutMove(new LineSeg(new Point2(0.0, 0.0), new Point2(10.0, 0.0)), MoveKind.Cut, 750.0) { Rule = tag };
+
+        var result = Transform(Program(move), At(100.0, 50.0, rotation: 37.0));
+
+        result.Sequences[0].Moves[0].Rule.ShouldBe(tag);
+    }
+
+    [Fact]
     public void Transform_PomicaBrzePomake()
     {
         var program = new ToolpathProgram([], [new RapidMove(new Point2(0.0, 0.0), new Point2(5.0, 0.0))], TechnologySettings.Default, Stats);

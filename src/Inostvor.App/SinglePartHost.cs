@@ -76,6 +76,16 @@ public sealed class SinglePartHost : ICanvasHost
     private ToolpathProgram? _lastToolpath;
     public ToolpathProgram? LastToolpath { get => _lastToolpath; private set => Set(ref _lastToolpath, value); }
 
+    // ADR-040 A-6: legenda iz STVARNO pogođenih pravila u nacrtanom programu (LastToolpath).
+    private IReadOnlyList<string> _ruleLegend = [];
+    public IReadOnlyList<string> RuleLegend
+    {
+        get => _ruleLegend;
+        private set { if (Set(ref _ruleLegend, value)) { Raise(nameof(HasRuleLegend)); } }
+    }
+
+    public bool HasRuleLegend => _ruleLegend.Count > 0;
+
     private string _hudName = string.Empty;
     public string HudName
     {
@@ -107,6 +117,7 @@ public sealed class SinglePartHost : ICanvasHost
         if (vm?.Layout is not { Sheets.Count: > 0 } layout || layout.Sheets[0].Placements.Count == 0)
         {
             LastToolpath = null;
+            RuleLegend = [];
             Simulation.SetProgram(null); // 2·C-3b2: nema putanje → transport skriven
             Reference = null;
             HudName = string.Empty;
@@ -140,6 +151,7 @@ public sealed class SinglePartHost : ICanvasHost
         // TRI reference (LastToolpath = crtani, Simulation = transport, HudStage = status). Nikad base/prethodni.
         var placedProgram = vm.PlacedToolpath; // null → nema putanje; host NE izmišlja/ne pokreće CAM
         LastToolpath = placedProgram;
+        RuleLegend = PathRuleLegendText.Build(placedProgram); // A-6: iz stvarno pogođenih poteza istog programa
         Simulation.SetProgram(placedProgram); // isti program koji je nacrtan → transport (Play/Stop/slider/brzina)
 
         HudName = vm.PartName;

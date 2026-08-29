@@ -1,4 +1,55 @@
 #nullable enable
+Inostvor.Core.Abstractions.IPathRuleSetRepository
+Inostvor.Core.Abstractions.IPathRuleSetRepository.GetAll() -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.PathRuleSetEntry!>!
+Inostvor.Core.Abstractions.IPathRuleSetRepository.Save(Inostvor.Core.Model.Library.PathRuleSetEntry! entry) -> void
+Inostvor.Core.Abstractions.IPathRuleSetRepository.Delete(System.Guid id) -> void
+Inostvor.Core.Abstractions.IPathRuleSetRepository.Changed -> System.EventHandler?
+Inostvor.Core.Model.Library.PathRuleSetEntry
+Inostvor.Core.Model.Library.PathRuleSetEntry.Id.get -> System.Guid
+Inostvor.Core.Model.Library.PathRuleSetEntry.Id.init -> void
+Inostvor.Core.Model.Library.PathRuleSetEntry.Name.get -> string!
+Inostvor.Core.Model.Library.PathRuleSetEntry.Name.init -> void
+Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleDef!>!
+Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.init -> void
+Inostvor.Core.Services.PathRuleSetApplication
+static Inostvor.Core.Services.PathRuleSetApplication.ApplyToTechnology(Inostvor.Core.Model.Library.TechnologyEntry! technology, Inostvor.Core.Model.Library.PathRuleSetEntry! ruleSet) -> Inostvor.Core.Model.Library.TechnologyEntry!
+static Inostvor.Core.Services.PathRuleSetApplication.Duplicate(Inostvor.Core.Model.Library.PathRuleSetEntry! entry, string! newName) -> Inostvor.Core.Model.Library.PathRuleSetEntry!
+Inostvor.Core.Model.Toolpath.PathRuleDef
+Inostvor.Core.Model.Toolpath.PathRuleDef.PathRuleDef(Inostvor.Core.Model.Toolpath.PathRuleKind Kind, double Threshold, double FeedFactor) -> void
+Inostvor.Core.Model.Toolpath.PathRuleDef.Kind.get -> Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleDef.Kind.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleDef.Threshold.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleDef.Threshold.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleDef.FeedFactor.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleDef.FeedFactor.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleKind.SmallCircle = 0 -> Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleKind.SharpCorner = 1 -> Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleSet
+Inostvor.Core.Model.Toolpath.PathRuleSet.Id.get -> string?
+Inostvor.Core.Model.Toolpath.PathRuleSet.Id.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleSet.Name.get -> string?
+Inostvor.Core.Model.Toolpath.PathRuleSet.Name.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleSet.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleDef!>!
+Inostvor.Core.Model.Toolpath.PathRuleSet.Rules.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleSet.IsEmpty.get -> bool
+Inostvor.Core.Model.Toolpath.TechnologySettings.PathRules.get -> Inostvor.Core.Model.Toolpath.PathRuleSet!
+Inostvor.Core.Model.Toolpath.TechnologySettings.PathRules.init -> void
+static Inostvor.Core.Model.Toolpath.PathRuleSet.Empty.get -> Inostvor.Core.Model.Toolpath.PathRuleSet!
+Inostvor.Core.Model.Toolpath.PathRuleTag
+Inostvor.Core.Model.Toolpath.PathRuleTag.PathRuleTag(Inostvor.Core.Model.Toolpath.PathRuleKind Kind, double Threshold, double FeedFactor, string? RuleSetName) -> void
+Inostvor.Core.Model.Toolpath.PathRuleTag.Kind.get -> Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleTag.Kind.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleTag.Threshold.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleTag.Threshold.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleTag.FeedFactor.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleTag.FeedFactor.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleTag.RuleSetName.get -> string?
+Inostvor.Core.Model.Toolpath.PathRuleTag.RuleSetName.init -> void
+Inostvor.Core.Model.Toolpath.CutMove.Rule.get -> Inostvor.Core.Model.Toolpath.PathRuleTag?
+Inostvor.Core.Model.Toolpath.CutMove.Rule.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleLegend
+static Inostvor.Core.Model.Toolpath.PathRuleLegend.From(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleTag!>!
 Inostvor.Core.Abstractions.ITechnologyRepository.Changed -> System.EventHandler?
 Inostvor.Core.Abstractions.IMachineProfileRepository.Changed -> System.EventHandler?
 Inostvor.Core.Abstractions.IMessageService

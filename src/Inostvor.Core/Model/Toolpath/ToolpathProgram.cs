@@ -26,6 +26,13 @@ public sealed record CutMove(ISegment Geometry, MoveKind Kind, double FeedRate)
 
     /// <summary>Trajanje poteza. [s]</summary>
     public double Duration => FeedRate > 0 ? Length / FeedRate * 60.0 : 0.0;
+
+    /// <summary>
+    /// ADR-040 A-6: efektivno primijenjeno Path Rule na ovaj potez (<c>null</c> = nijedno). ADITIVNO —
+    /// ne dira geometriju ni feed-logiku; postprocesor/simulacija ga ignoriraju, samo preview/legenda ga čitaju.
+    /// Init-svojstvo (NE ctor-param) pa svi postojeći <c>new CutMove(g, kind, feed)</c> ostaju nepromijenjeni.
+    /// </summary>
+    public PathRuleTag? Rule { get; init; }
 }
 
 /// <summary>Brzi pomak (torch ugašen) — eksplicitno u programu radi simulacije.</summary>

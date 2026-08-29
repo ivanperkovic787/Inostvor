@@ -1,0 +1,52 @@
+using System.Globalization;
+using Inostvor.Core.Model.Toolpath;
+
+namespace Inostvor.ViewModels;
+
+/// <summary>
+/// ADR-040 A-6: presentacijska formatacija Path Rules legende (Croatian). Pretvara <see cref="PathRuleTag"/> u
+/// čitljivu stavku ("Mali krug ≤ 5 mm · 60 %"), s prefiksom naziva ruleseta kad postoji. <see cref="Build"/>
+/// izvodi cijelu legendu iz programa preko <see cref="PathRuleLegend.From"/> (dedup po vrijednosti taga).
+/// </summary>
+public static class PathRuleLegendText
+{
+    public static string Format(PathRuleTag tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+
+        var (concept, unit) = tag.Kind switch
+        {
+            PathRuleKind.SmallCircle => ("Mali krug", " mm"),
+            PathRuleKind.SharpCorner => ("Oštar kut", "°"),
+            _ => ("Pravilo", string.Empty),
+        };
+
+        var threshold = tag.Threshold.ToString("0.#", CultureInfo.InvariantCulture);
+        var percent = Math.Round(tag.FeedFactor * 100.0).ToString("0", CultureInfo.InvariantCulture);
+        var core = $"{concept} ≤ {threshold}{unit} · {percent} %";
+
+        return string.IsNullOrWhiteSpace(tag.RuleSetName) ? core : $"{tag.RuleSetName} · {core}";
+    }
+
+    public static IReadOnlyList<string> Build(ToolpathProgram? program)
+    {
+        if (program is null)
+        {
+            return [];
+        }
+
+        var tags = PathRuleLegend.From(program);
+        if (tags.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<string>(tags.Count);
+        foreach (var tag in tags)
+        {
+            result.Add(Format(tag));
+        }
+
+        return result;
+    }
+}

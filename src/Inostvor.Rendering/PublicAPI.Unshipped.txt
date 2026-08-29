@@ -26,3 +26,4 @@ Inostvor.Rendering.ViewportLayers.Markers = 16 -> Inostvor.Rendering.ViewportLay
 Inostvor.Rendering.ViewportLayers.Reference = 32 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Selection = 64 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Diagnostics = 128 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Rules = 256 -> Inostvor.Rendering.ViewportLayers

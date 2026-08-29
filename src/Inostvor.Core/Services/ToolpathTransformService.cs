@@ -22,7 +22,8 @@ public sealed class ToolpathTransformService : IToolpathTransformService
             .Select(seq => new CutSequence(
                 seq.SourceContourId,
                 t.Apply(seq.PiercePoint),
-                seq.Moves.Select(m => new CutMove(t.Apply(m.Geometry), m.Kind, m.FeedRate)).ToList()))
+                // `with` čuva ADITIVNI PathRuleTag (ADR-040 A-6) — izometrija ne dira pravila, samo geometriju.
+                seq.Moves.Select(m => m with { Geometry = t.Apply(m.Geometry) }).ToList()))
             .ToList();
 
         var rapids = program.Rapids

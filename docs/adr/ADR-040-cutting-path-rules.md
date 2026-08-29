@@ -57,3 +57,86 @@ Postprocesor emitira lokalni feed (F...) na tim segmentima
 ## 5. Granice (što ADR-040 NE radi sada)
 
 Ništa se ne implementira. Ne dizajnira se ruleset UI, editor pravila, ni emisija lokalnog feeda. Bilježe se koncept, načelo (modifikator izvedenog toolpatha, ne geometrije) i inventar srodnih SheetCAM funkcija (§2) za budući paritet. Pri aktivaciji se cijepa u vlastite inkremente (npr. prvo `IPathRule` + SmallCircle/SharpCorner motor test-first, pa UI/biblioteka, pa preview bojanje), uz zaseban build-gate.
+
+---
+
+## 6. A-1 — IPathRule motor + SmallCircle + SharpCorner (IMPLEMENTIRANO, nije wire-ano)
+
+Uski prvi inkrement (odobreno). SVE interno u `Inostvor.Cam/Rules/`; NIJE spojeno u CAM pipeline ni G-code generator (dokaz arhitekture u izolaciji).
+
+Zaključane odluke:
+- `IPathRule.FeedFactor(in PathRuleContext) -> double?` — `null` = nema mišljenja; pravilo mijenja SAMO `CutMove.FeedRate`, nikad geometriju.
+- `PathRuleProcessor.Apply(ToolpathProgram, IReadOnlyList<IPathRule>)` — primjenjuje samo na `MoveKind.Cut`; `LeadIn/LeadOut/Overcut` netaknuti; kombinacija = **MIN** faktor; prazan skup → **isti** program (referenca); `Geometry` ostaje ista referenca (dokazano testom); `Statistics` se NE preračunava (posao wiring-inkrementa).
+- `SmallCircleRule(diameterThresholdMm, feedFactor)` — `Cut` luk s `2·R ≤ prag`. `SharpCornerRule(angleThresholdDeg, feedFactor)` — unutarnji kut na spoju s susjednim `Cut` potezom `< prag` (tangente konačnom razlikom). Parametri kroz konstruktor, bez hardkoda. Granularnost = cijeli `CutMove`.
+- Testovi: `tests/Inostvor.Cam.Tests/PathRuleTests.cs` (normalan segment, mali/veliki krug, oštar/blag kut, dva pravila = MIN, referencijalni identitet geometrije, prazan ruleset = isti program, samo-Cut/lead netaknut).
+
+**Arhitektura (zaključana):** `Geometry → CAM → Path Rules (feed override) → ToolpathProgram → Postprocessor → G-code`.
+
+Sljedeći inkrementi (tek uz novi GO): wiring u pipeline + parametri iz tehnologije/rulesets biblioteke; preview bojanje zahvaćenih segmenata (ADR-023 slojevi); sub-segment granularnost (distance before/after kod kuta); dodatna pravila (§2 inventar).
+
+---
+
+## 7. A-2 — wiring u CAM pipeline (IMPLEMENTIRANO)
+
+`PathRuleProcessor` je pozvan **TOČNO JEDNOM**, unutar `ToolpathGenerator.Generate`, **nakon `cutOrder`, PRIJE `ComputeStatistics`**. Zaključano:
+- **Produkcijski ruleset = prazan** (`ToolpathGenerator._pathRules` default `[]`; nema izvora do A-3) → **no-op, izlaz identičan**. Testovi injektiraju pravila kroz (opcijski) ctor param.
+- **Statistics iz POST-rules programa** — feed override utječe na `CutMove.Duration`, pa `ComputeStatistics` radi na već izmijenjenim sekvencama. Simulacija, prikaz i postprocesor dobivaju **isti** konačni `ToolpathProgram`.
+- **Bez dvostruke primjene** — `Generate` je jedini pozivatelj; base cache (`IBaseToolpathCache`) sprema post-rules program, cache-hit ga vraća nepromijenjenog (`PartProcessor` grana `program = cached`).
+- **Fingerprint/PipelineVersion NETAKNUTI** — jer je produkcijski ruleset prazan, `CacheKey.CanonicalTechnology` se ne mijenja → svi postojeći otisci/cachevi valjani. Fingerprintiranje konkretnog ruleseta (dodavanje `pathRules=<id+parametri>` u `CanonicalTechnology`, samo kad je ne-prazan) je **A-3**, kad ruleset postane stvarni proizvodni ulaz.
+- Testovi: `tests/Inostvor.Cam.Tests/ToolpathGeneratorPathRulesTests.cs` (bez pravila = nepromijenjen feed; aktivno pravilo = override samo na Cut, leadovi netaknuti; Statistics iz post-rules; geometrija nepromijenjena; cache-hit primjenjuje jednom).
+
+Ostaje za A-3 (novi GO): izvor ruleseta (tehnologija/biblioteka) + fingerprint-integracija ISTOVREMENO (nikad ne-prazan ruleset bez fingerprinta); UI; preview bojanje; sub-segment granularnost.
+
+---
+
+## 8. A-3 — Path Rules kao proizvodni input (IMPLEMENTIRANO)
+
+Ruleset je sada STVARNI ulaz kroz tehnologiju (ne runtime injekcija). Zaključano:
+- **Inline deklarativni ruleset u `TechnologySettings.PathRules`** (`PathRuleSet`, default `Empty`) — NE `PathRuleSetId`. Snapshot/kopija (ADR-031); `.ino` samodostatan i backward-compatible (novo polje s defaultom).
+- **Novi Core tipovi (public, serijalizabilni):** `PathRuleKind` (SmallCircle/SharpCorner), `PathRuleDef(Kind, Threshold, FeedFactor)`, `PathRuleSet(Id?, Name?, Rules)`. Id/Name = provenance; fingerprint vode parametri.
+- **`CanonicalTechnology`:** path-pravila ulaze **samo kad je ruleset ne-prazan** (deterministički, deklarirani redoslijed, svi parametri). Prazan/default → **identičan canonical kao prije** → postojeći otisci/cachevi valjani, **bez `PipelineVersion` bumpa**. Jedna točka → pokriva Layer-1, Layer-2 (SinglePartFingerprint gradi na part-otisku) i ADR-006.
+- **`ToolpathGenerator` čita `technology.PathRules`**, razrješava internim **`PathRuleFactory`** (def→IPathRule, deklarirani redoslijed), predaje `PathRuleProcessor` (A-2, nepromijenjen). Generator NE traži po biblioteci/UI-ju. A-2 injektirani `_pathRules` field UKLONJEN.
+- **`PathRuleProcessor` i pravila (A-1) nepromijenjeni** — CAM algoritam se ne dira.
+- Testovi: `PathRuleFingerprintTests` (kanonizacija: prazan=kompatibilan, aktivan ulazi, promjena parametra/ruleseta mijenja, determinizam; PartProcessingFingerprint promjena; **cache invalidacija kroz stvarni `InMemoryBaseToolpathCache`**: rulesetA→entryA, rulesetB→MISS; `.ino` bez PathRules → default prazan preko JSON round-tripa); `PathRuleFactoryTests` (mapiranje+redoslijed); `ToolpathGeneratorPathRulesTests` (end-to-end kroz tehnologiju).
+
+Ostaje za A-4+ (novi GO): biblioteka imenovanih ruleseta + kopiranje u tehnologiju pri primjeni; UI/editor; preview bojanje (ADR-023); sub-segment granularnost; dodatna pravila (§2 inventar). **Arhitektura ovo omogućuje bez diranja CAM algoritma.**
+
+---
+
+## 9. A-4 — biblioteka imenovanih ruleseta (IMPLEMENTIRANO)
+
+Zrcali Technology biblioteku. Semantika: **Library = predložak → Technology = snapshot → Part = snapshot; nikad live link** (reproducibilnost `.ino`).
+- **Model:** `PathRuleSetEntry` (Core.Model.Library, `record : IIdentifiable`) = `Guid Id` + `required Name` + `IReadOnlyList<PathRuleDef> Rules`. Simetrično `TechnologyEntry↔TechnologySettings :: PathRuleSetEntry↔PathRuleSet`.
+- **Repozitorij:** `IPathRuleSetRepository` (GetAll/Save/Delete/Changed) → `PathRuleSetRepository` (SQLite, JSON blob u tablici `path_rule_sets(id,name,json)` preko `ProjectJson.Options`, `ON CONFLICT(id) DO UPDATE`). Tablica `CREATE TABLE IF NOT EXISTS` → **bez migracije**. DI: `AddInostvorData`.
+- **Apply/Duplicate:** `PathRuleSetApplication.ApplyToTechnology(tech, ruleSet)` → `tech.Settings with { PathRules = new PathRuleSet { Id/Name = provenance, Rules = [.. ruleSet.Rules] } }` (**duboka kopija liste**). `Duplicate(entry, newName)` → novi `Guid` + neovisna lista. Naknadna primjena tehnologije na Part ide kroz postojeći `TechnologyApplication` (Settings snapshot nosi PathRules).
+- **Fingerprint:** AUTOMATSKI (A-3) — primjena završava u `TechnologySettings.PathRules`; nema nove fingerprint logike, bez `PipelineVersion` bumpa.
+- Testovi: `PathRuleSetApplicationTests` (Apply/Duplicate = duboka kopija dokazana STVARNOM mutacijom izvora nakon primjene; ne dira ostale Settingse; part reproducibilan neovisno o uređivanju biblioteke), `SqliteRepositoryTests.PathRuleSet_CrudRoundTrip` (JSON round-trip + upsert po Id-u + delete).
+
+Bez UI-ja, seedanja i previewa u A-4. Sljedeće: **A-5 UI/editor** (operater konačno koristi biblioteku), pa A-6 preview, pa A-7 napredna pravila — svaki uz novi GO.
+
+---
+
+## 10. A-5 — Path Rules Library UI/editor (IMPLEMENTIRANO)
+
+Zrcali Technology Library UI (ContentDialog + lijeva lista + editor + fiksni Spremi). UI SAMO uređuje podatke i zove A-4 repo/apply — NE reimplementira Path Rule logiku (`PathRuleProcessor`/`PathRuleFactory` netaknuti). Bez CAM/model izmjena, bez fingerprint promjena, bez `PipelineVersion` bumpa.
+- **VM-ovi (Inostvor.ViewModels):** `PathRuleSetLibraryViewModel` (New/Duplicate/Delete/Save nad `IPathRuleSetRepository`; „Primijeni na tehnologiju" preko `PathRuleSetApplication.ApplyToTechnology` + `ITechnologyRepository.Save` — kopija, bez live linka), `PathRuleSetEditorViewModel` (mutable omotač; Name + `ObservableCollection` pravila; Add/RemoveRule; `ToEntry` čuva Id + duboka kopija), `PathRuleDefEditorViewModel` (redak; **`FeedPercent` 0–100 ↔ `FeedFactor` 0..1**, model ostaje 0..1; ljudske oznake „Ako je promjer ≤ … mm" / „Ako je kut ≤ … °"; nepoznat Kind ne ruši).
+- **Validacija (ne dopušta besmislene vrijednosti):** naziv ne prazan; `FeedPercent` 0–100; prag > 0; prazan ruleset (bez pravila) je VALJAN. `Save` blokiran dok `Editor.IsValid` nije true (i footer gumb onemogućen).
+- **View (Inostvor.App):** `PathRuleSetLibraryView` (UserControl u ContentDialogu), `PathRuleKindLabelConverter` (SmallCircle→„Mali krug", SharpCorner→„Oštar kut"). Dinamička lista pravila u ljudskom jeziku (bez P1/P2). Otvara se toolbar gumbom „Path Rules" (`OnOpenPathRuleLibrary`).
+- **„Isključi pravilo" = ukloni iz liste** (bez model izmjene; `Enabled` flag odgođen).
+- Testovi: `PathRuleSetLibraryViewModelTests` (CRUD/Duplicate/Apply, %↔FeedFactor, ljudske oznake, nepoznat Kind, ToEntry duboka kopija, validacija prazan naziv/prag 0/prazan-ruleset-valjan). XAML se ne unit-testira (ručni smoke, isti obrazac kao Technology).
+
+Sljedeće: **A-6 preview** (bojanje zahvaćenih segmenata, ADR-023) i **A-7 napredna pravila** — svaki uz novi GO.
+
+## 11. A-6 — Path Rules preview (IMPLEMENTIRANO)
+
+Vizualno diskretno označava rezne segmente koje je EFEKTIVNO pravilo (MIN-pobjednik) doista pogodilo, plus legenda. Renderer/legenda NIKAD ne rekalkuliraju pravilo — CAM proizvede metapodatak jednom, prikaz ga samo čita (jedan izvor istine). G-kod, simulacija i geometrija nepromijenjeni.
+
+- **Metapodatak (Core):** `PathRuleTag(PathRuleKind Kind, double Threshold, double FeedFactor, string? RuleSetName)` — `Kind + Threshold` = prirodni identitet konkretne definicije (BEZ GUID-a; razlikuje dva SmallCircle s različitim pragom), `FeedFactor` = efektivni, `RuleSetName` = provenance za legendu. Dodano OPCIJSKO init-svojstvo `CutMove.Rule` (aditivno; svi `new CutMove(g, kind, feed)` netaknuti; `null` = nijedno pravilo).
+- **Žigosanje (CAM):** `PathRuleFactory.Resolve` sada vraća `ResolvedPathRule(IPathRule, PathRuleTag)` (tag iz defa + naziv ruleseta). `PathRuleProcessor.Apply` kod MIN-a stampa tag POBJEDNIČKOG pravila na potez (`move with { FeedRate *= min, Rule = winnerTag }`). Samo Cut potezi; leadovi/geometrija netaknuti (A-1 invarijanta vrijedi).
+- **Cache:** `CacheKey.PipelineVersion` **5 → 6** — stari base-cache programi se regeneriraju s tagovima (bez migracije projekata; svugdje isti preview).
+- **Renderer (Inostvor.Rendering):** novi `ViewportLayers.Rules = 1<<8` (default UKLJUČEN, zaseban od `Markers`). U `DrawToolpath` pogođeni rezni segment dobiva diskretan jantarni „halo" ISPOD crvene putanje; renderer čita SAMO `move.Rule`.
+- **Legenda:** `PathRuleLegend.From(program)` (Core) izvodi distinct tagove iz stvarno pogođenih poteza — dedup po vrijednosti taga (Kind+Threshold+Factor+RuleSetName → jedna stavka). `PathRuleLegendText` (ViewModels) formatira „‹Ruleset› · Mali krug ≤ 5 mm · 60 %". `ICanvasHost.RuleLegend`/`HasRuleLegend` (Job + Single Part) → HUD kartica (jantarna točka + tekst). Vezano uz rezultat, NE uz aktivna pravila u biblioteci.
+- **Nepromijenjeno:** simulacija (isti program; tag ignorira), postprocesor (tag ne ulazi u G-kod), geometrija (aditivno).
+- Testovi: `PathRuleTests`/`PathRuleFactoryTests`/`ToolpathGeneratorPathRulesTests` (Cam — MIN-pobjednik dobiva tag, leadovi bez taga, tag nosi Kind/Factor/Name, bez pravila = bez tagova); `PathRulePreviewTests` (Core — aditivnost, legenda dedup + redoslijed, `PipelineVersion == 6`); `PathRuleLegendTextTests` (ViewModels — formatacija HR + dedup). Renderer bez pixel-testova (ručni smoke).
+
+Sljedeće: **A-7 napredna pravila** (udaljenost prije/poslije kuta, tangent/perpendikular leadovi, materijal/debljina pravila, `Enabled` toggle) — uz novi GO.

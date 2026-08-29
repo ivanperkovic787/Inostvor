@@ -16,7 +16,7 @@ public static class CacheKey
     /// izlaz (kerf, arc fitting, leadovi, redoslijed, IR). Time se svi postojeći
     /// cachevi automatski odbacuju; NIJE potrebna migracija projekata.
     /// </summary>
-    public const int PipelineVersion = 5; // v5: lead-in G1 (odbaci anti-tangentni na jednoprstenastim konturama)
+    public const int PipelineVersion = 6; // v6: ADR-040 A-6 PathRuleTag na CutMove (preview) → regeneracija programa s tagovima
 
     /// <summary>SHA-256 datoteke (hex, mala slova).</summary>
     public static string HashFile(string path)
@@ -56,7 +56,7 @@ public static class CacheKey
     public static string CanonicalTechnology(TechnologySettings t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        return string.Create(CultureInfo.InvariantCulture,
+        var baseText = string.Create(CultureInfo.InvariantCulture,
         $"""
          process={t.Process}
          kerf={t.KerfWidth:R}
@@ -70,5 +70,22 @@ public static class CacheKey
          offsetTol={t.OffsetTessellationTolerance:R}
          cutOrder={t.CutOrderStrategyId}
          """);
+
+        // ADR-040 A-3: path-pravila ulaze SAMO kad su ne-prazna → prazan/default ruleset daje IDENTIČAN
+        // canonical kao prije (backward-compat, bez PipelineVersion bumpa). Redoslijed = deklarirani (deterministički);
+        // svaki def nosi SVE parametre → promjena bilo kojeg parametra ili ruleseta mijenja fingerprint.
+        if (t.PathRules.Rules.Count == 0)
+        {
+            return baseText;
+        }
+
+        var builder = new StringBuilder(baseText).Append("\npathRules=");
+        foreach (var rule in t.PathRules.Rules)
+        {
+            builder.Append(string.Create(CultureInfo.InvariantCulture,
+                $"{rule.Kind}:{rule.Threshold:R},{rule.FeedFactor:R}|"));
+        }
+
+        return builder.ToString();
     }
 }

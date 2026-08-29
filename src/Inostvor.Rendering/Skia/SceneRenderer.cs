@@ -57,6 +57,15 @@ public sealed class SceneRenderer : IDisposable
     };
 
     private readonly SKPaint _toolpathStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f };
+
+    // ADR-040 A-6: diskretan jantarni „halo" ispod reznog segmenta pogođenog Path Rule-om — prigušen i
+    // poluprozirn (crvena putanja ostaje na vrhu, samo suptilno naznačimo zahvaćene dionice; bez šarenila).
+    private static readonly SKColor RuleAccentColor = new(0xD9, 0xA0, 0x4A, 0x9C); // jantarna, ~61% alpha
+    private readonly SKPaint _ruleHalo = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 4.2f, StrokeCap = SKStrokeCap.Round,
+        Color = RuleAccentColor,
+    };
     private readonly SKPaint _torchFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _torchRing = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.0f };
 
@@ -93,7 +102,7 @@ public sealed class SceneRenderer : IDisposable
     // ADR-023: vidljivost slojeva (Display Options). Default = svi implementirani slojevi.
     private ViewportLayers _layers =
         ViewportLayers.Fill | ViewportLayers.Geometry | ViewportLayers.Toolpath | ViewportLayers.Leads
-        | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection;
+        | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection | ViewportLayers.Rules;
 
     /// <summary>Vidljivi slojevi viewporta (ADR-023) — Display Options prebacuje ove bitove.</summary>
     public ViewportLayers Layers
@@ -178,7 +187,8 @@ public sealed class SceneRenderer : IDisposable
 
         if (_layers.HasFlag(ViewportLayers.Toolpath) && toolpath is not null)
         {
-            DrawToolpath(canvas, camera, toolpath, _layers.HasFlag(ViewportLayers.Leads));
+            DrawToolpath(canvas, camera, toolpath,
+                _layers.HasFlag(ViewportLayers.Leads), _layers.HasFlag(ViewportLayers.Rules));
         }
 
         // ADR-023 Faza B: preview markeri (pierce/start + smjer) — samo kad putanja postoji.
@@ -332,9 +342,11 @@ public sealed class SceneRenderer : IDisposable
 
     /// <summary>
     /// Overlay putanje iz NEUTRALNOG IR-a: rapids crtkano, rez crveno, leadovi zeleno. Leadovi su
-    /// zaseban sloj (ADR-023) — <paramref name="drawLeads"/> ih gejta neovisno o rezu.
+    /// zaseban sloj (ADR-023) — <paramref name="drawLeads"/> ih gejta neovisno o rezu. Kad je
+    /// <paramref name="drawRules"/> uključen (ADR-040 A-6), rezni segmenti s <see cref="CutMove.Rule"/>
+    /// dobivaju diskretan jantarni halo ISPOD crvene — renderer SAMO čita tag, nikad ne rekalkulira pravilo.
     /// </summary>
-    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads)
+    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads, bool drawRules)
     {
         foreach (var rapidMove in toolpath.Rapids)
         {
@@ -351,6 +363,12 @@ public sealed class SceneRenderer : IDisposable
                 if (!isCut && !drawLeads)
                 {
                     continue; // Leads sloj isključen — ne crtaj lead/ostale ne-rezne modove
+                }
+
+                // A-6: prvo jantarni halo (ispod), pa normalna crvena/zelena putanja na vrhu.
+                if (drawRules && isCut && move.Rule is not null)
+                {
+                    DrawGeometry(canvas, camera, move.Geometry, _ruleHalo);
                 }
 
                 _toolpathStroke.Color = isCut ? CutPathColor : LeadColor;
@@ -511,6 +529,7 @@ public sealed class SceneRenderer : IDisposable
         _markerStroke.Dispose();
         _rapidStroke.Dispose();
         _toolpathStroke.Dispose();
+        _ruleHalo.Dispose();
         _torchFill.Dispose();
         _torchRing.Dispose();
         _pierceStroke.Dispose();

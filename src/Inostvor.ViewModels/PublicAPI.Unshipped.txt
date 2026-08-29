@@ -1,4 +1,21 @@
 #nullable enable
+Inostvor.ViewModels.PathRuleDefEditorViewModel
+Inostvor.ViewModels.PathRuleDefEditorViewModel.PathRuleDefEditorViewModel(Inostvor.Core.Model.Toolpath.PathRuleDef! def) -> void
+Inostvor.ViewModels.PathRuleDefEditorViewModel.KindOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleKind>!
+Inostvor.ViewModels.PathRuleDefEditorViewModel.ThresholdLabel.get -> string!
+Inostvor.ViewModels.PathRuleDefEditorViewModel.ThresholdUnit.get -> string!
+Inostvor.ViewModels.PathRuleDefEditorViewModel.IsValid.get -> bool
+Inostvor.ViewModels.PathRuleDefEditorViewModel.ToDef() -> Inostvor.Core.Model.Toolpath.PathRuleDef!
+Inostvor.ViewModels.PathRuleSetEditorViewModel
+Inostvor.ViewModels.PathRuleSetEditorViewModel.PathRuleSetEditorViewModel(Inostvor.Core.Model.Library.PathRuleSetEntry! entry) -> void
+Inostvor.ViewModels.PathRuleSetEditorViewModel.Id.get -> System.Guid
+Inostvor.ViewModels.PathRuleSetEditorViewModel.Rules.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.PathRuleDefEditorViewModel!>!
+Inostvor.ViewModels.PathRuleSetEditorViewModel.IsValid.get -> bool
+Inostvor.ViewModels.PathRuleSetEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.PathRuleSetEntry!
+Inostvor.ViewModels.PathRuleSetLibraryViewModel
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.PathRuleSetLibraryViewModel(Inostvor.Core.Abstractions.IPathRuleSetRepository! repository, Inostvor.Core.Abstractions.ITechnologyRepository! technologies) -> void
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.HasEditor.get -> bool
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.Refresh() -> void
 Inostvor.ViewModels.TechnologyEditorViewModel
 Inostvor.ViewModels.TechnologyEditorViewModel.Id.get -> System.Guid
 Inostvor.ViewModels.TechnologyEditorViewModel.LeadStyleOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.LeadStyle>!
@@ -287,7 +304,7 @@ Inostvor.ViewModels.ProjectExplorerViewModel.SetActivePart(Inostvor.ViewModels.E
 Inostvor.ViewModels.ServiceCollectionExtensions
 static Inostvor.ViewModels.ServiceCollectionExtensions.AddInostvorExplorer(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Inostvor.ViewModels.SinglePartViewModel
-Inostvor.ViewModels.SinglePartViewModel.SinglePartViewModel(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.IPartProcessor! processor, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints, Inostvor.Core.Abstractions.ISheetProgramComposer! composer, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null, System.Action<double>? persistRotation = null, System.Action<Inostvor.Kernel.Primitives.Point2>? persistOrigin = null) -> void
+Inostvor.ViewModels.SinglePartViewModel.SinglePartViewModel(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.IPartProcessor! processor, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints, Inostvor.Core.Abstractions.ISheetProgramComposer! composer, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null, System.Action<double>? persistRotation = null, System.Action<Inostvor.Kernel.Primitives.Point2>? persistOrigin = null, System.Action? persistRemove = null) -> void
 Inostvor.ViewModels.SinglePartViewModel.PartName.get -> string!
 Inostvor.ViewModels.SinglePartViewModel.MachineName.get -> string!
 Inostvor.ViewModels.SinglePartViewModel.SetSheet(Inostvor.Core.Model.Project.SheetStock? sheet) -> void
@@ -328,6 +345,8 @@ Inostvor.ViewModels.SinglePartViewModel.PierceCount.get -> int
 Inostvor.ViewModels.SinglePartViewModel.PierceCount.set -> void
 Inostvor.ViewModels.SinglePartViewModel.EstimatedTime.get -> string!
 Inostvor.ViewModels.SinglePartViewModel.EstimatedTime.set -> void
+Inostvor.ViewModels.SinglePartViewModel.CutLengthLabel.get -> string!
+Inostvor.ViewModels.SinglePartViewModel.CutLengthLabel.set -> void
 Inostvor.ViewModels.SinglePartViewModel.Gates.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ReadinessGate!>!
 Inostvor.ViewModels.SinglePartViewModel.Gates.set -> void
 Inostvor.ViewModels.SinglePartViewModel.ReadyForGCode.get -> bool
@@ -339,6 +358,7 @@ Inostvor.ViewModels.SinglePartViewModel.AutoExcludedMessage.set -> void
 Inostvor.ViewModels.SinglePartViewModel.SuggestedFileName.get -> string!
 Inostvor.ViewModels.SinglePartViewModel.SuggestedFileName.set -> void
 Inostvor.ViewModels.SinglePartViewModel.ApplyProfileCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.SinglePartViewModel.RemoveTechnologyCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModel.CreateToolpathCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModel.RotateLeftCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModel.RotateRightCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
@@ -364,7 +384,7 @@ Inostvor.ViewModels.SinglePartViewModel.ApplyOriginCoordinatesCommand.get -> Com
 Inostvor.ViewModels.SinglePartViewModel.ResetOriginCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.SinglePartViewModelFactory
 Inostvor.ViewModels.SinglePartViewModelFactory.SinglePartViewModelFactory(Inostvor.Core.Abstractions.IPartProcessor! processor, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints, Inostvor.Core.Abstractions.ISheetProgramComposer! composer, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave) -> void
-Inostvor.ViewModels.SinglePartViewModelFactory.Create(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null, System.Action<double>? persistRotation = null, System.Action<Inostvor.Kernel.Primitives.Point2>? persistOrigin = null) -> Inostvor.ViewModels.SinglePartViewModel!
+Inostvor.ViewModels.SinglePartViewModelFactory.Create(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null, System.Action<double>? persistRotation = null, System.Action<Inostvor.Kernel.Primitives.Point2>? persistOrigin = null, System.Action? persistRemove = null) -> Inostvor.ViewModels.SinglePartViewModel!
 Inostvor.ViewModels.Workspace.SinglePartPanelViewModel
 Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.Current.get -> Inostvor.ViewModels.SinglePartViewModel?
 Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.Current.set -> void
@@ -392,7 +412,13 @@ Inostvor.ViewModels.ICanvasHost.HudStage.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScale.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScaleBarPixels.get -> double
 Inostvor.ViewModels.ICanvasHost.Reference.get -> Inostvor.Rendering.Scene.ReferenceFrame?
+Inostvor.ViewModels.ICanvasHost.RuleLegend.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.ICanvasHost.HasRuleLegend.get -> bool
 Inostvor.ViewModels.MainViewModel.Reference.get -> Inostvor.Rendering.Scene.ReferenceFrame?
+Inostvor.ViewModels.MainViewModel.HasRuleLegend.get -> bool
+Inostvor.ViewModels.PathRuleLegendText
+static Inostvor.ViewModels.PathRuleLegendText.Format(Inostvor.Core.Model.Toolpath.PathRuleTag! tag) -> string!
+static Inostvor.ViewModels.PathRuleLegendText.Build(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> System.Collections.Generic.IReadOnlyList<string!>!
 Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.Job = 0 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.SinglePart = 1 -> Inostvor.ViewModels.WorkspaceMode

@@ -33,4 +33,8 @@ public enum ViewportLayers
     /// <summary>REZERVIRANO (ADR-023): dijagnostika (otvorene konture, self-intersection, hole
     /// containment, warning highlight) iz Validation/Review — budući sloj, ne implementira se sada.</summary>
     Diagnostics = 1 << 7,
+
+    /// <summary>ADR-040 A-6: diskretan naglasak reznih segmenata pogođenih Path Rule-om (feed override).
+    /// Čita <see cref="Core.Model.Toolpath.CutMove.Rule"/> — NIKAD ne rekalkulira pravilo. Default uključen.</summary>
+    Rules = 1 << 8,
 }
