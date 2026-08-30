@@ -2,6 +2,7 @@
 Inostvor.ViewModels.PathRuleDefEditorViewModel
 Inostvor.ViewModels.PathRuleDefEditorViewModel.PathRuleDefEditorViewModel(Inostvor.Core.Model.Toolpath.PathRuleDef! def) -> void
 Inostvor.ViewModels.PathRuleDefEditorViewModel.KindOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleKind>!
+Inostvor.ViewModels.PathRuleDefEditorViewModel.ScopeOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.RuleScope>!
 Inostvor.ViewModels.PathRuleDefEditorViewModel.ThresholdLabel.get -> string!
 Inostvor.ViewModels.PathRuleDefEditorViewModel.ThresholdUnit.get -> string!
 Inostvor.ViewModels.PathRuleDefEditorViewModel.IsValid.get -> bool

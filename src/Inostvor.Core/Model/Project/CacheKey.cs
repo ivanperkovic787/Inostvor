@@ -93,6 +93,12 @@ public static class CacheKey
                     $",d{rule.DistanceBeforeMm:R},{rule.DistanceAfterMm:R}"));
             }
 
+            // A-7.2b: scope ulazi SAMO kad ≠ All → All (i postojeći defovi) daju IDENTIČAN token (backward-compat).
+            if (rule.AppliesTo != RuleScope.All)
+            {
+                builder.Append(CultureInfo.InvariantCulture, $",s{rule.AppliesTo}");
+            }
+
             builder.Append('|');
         }
 

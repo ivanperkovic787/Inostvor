@@ -209,3 +209,18 @@ Prvi korak proširene klasifikacije. Ključna arhitektonska odluka: **Path Rules
 **Namjerno izvan A-7.2a (svaki uz zaseban GO):** `AppliesTo` scope-modifikator (A-7.2b), kratki segment, uski kanal.
 
 Sljedeće: **A-7.2b** (scope-modifikator: „primijeni SAMO na rupe/vanjske") ili druga klasifikacija — uz novi GO. Trenutno stanje = STOP nakon A-7.2a checkpointa.
+
+## 16. A-7.2b — AppliesTo scope-modifikator (IMPLEMENTIRANO)
+
+Postojeća pravila (SmallCircle/SharpCorner/SmallHole) mogu ciljati vrstu konture (Sve/Rupe/Vanjske/Otvorene) preko A-7.2a `ContourClass`. Bez novog geometrijskog sustava; bez diranja pojedinačnih pravila.
+
+- **Model:** `RuleScope { All=0, Hole, Outer, Open }` (Core); `PathRuleDef.AppliesTo` (init, default `All`). `All == 0` → stari `.ino` bez polja dobiva `All` (STJ default, bez migracije).
+- **Dekorator (interni Cam):** `ScopedPathRule(inner, scope)` — `Contribute` delegira `inner` SAMO ako `Matches(scope, ctx.Contour.Kind)`. `PathRuleFactory`: `All` → izvorno pravilo **BEZ omota** (identičan execution path, nula overhead u najčešćem slučaju); Hole/Outer/Open → omotano. Feed-profil/MIN/distance mehanizam netaknuti — scope samo gejta doprinos zona.
+- **Fingerprint:** canonical token dobiva `,s{scope}` **samo kad ≠ All** → `All`/postojeći defovi daju IDENTIČAN token (backward-compat). **Bez `PipelineVersion` bumpa** (aditivno; scoped mijenja izlaz samo kad se koristi, gejtano fingerprintom).
+- **Editor:** `PathRuleDefEditorViewModel.AppliesTo` + `ScopeOptions`; `ToDef()` sada radi preko izvornog defa (`with`) pa zadrži i skrivena polja (A-7.1 distance). `RuleScopeLabelConverter` (App: „Sve konture/Rupe/Vanjske/Otvorene") + ComboBox u retku pravila.
+- **A-6 legenda:** BEZ promjene (tag ne nosi scope). Dva pravila istog Kind/Threshold/Factor različitog scopea → jedna legenda-stavka (prihvatljivo).
+- Testovi: `ScopedRuleTests` (Matches; factory All-unwrapped vs Hole-wrapped; gating na rupi/vanjskoj; **All bit-identičan** neovisno o vrsti konture), `PathRuleFingerprintTests` (scope u canonical; All nepromijenjen; stari def → All), `PathRulePersistenceTests` (scope preživi `.ino`), `PathRuleSetLibraryViewModelTests` (ScopeOptions/ToDef round-trip + čuvanje skrivenih polja). A-1..A-7.2a ostaju zeleni.
+
+**Namjerno izvan A-7.2b:** `Enabled`, ShortSegment, NarrowChannel.
+
+Sljedeće: `Enabled` toggle (A-7.4) ili druga klasifikacija (kratki segment / uski kanal) — uz novi GO. Trenutno stanje = STOP nakon A-7.2b checkpointa.

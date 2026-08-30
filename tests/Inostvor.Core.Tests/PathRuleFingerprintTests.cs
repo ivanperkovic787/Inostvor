@@ -73,6 +73,32 @@ public sealed class PathRuleFingerprintTests
     }
 
     [Fact]
+    public void Scope_UlaziUCanonical_AllKaoPrije()
+    {
+        // A-7.2b: scope ulazi u fingerprint; All (i postojeći defovi) daju IDENTIČAN token (backward-compat).
+        var all = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6)));
+        all.ShouldNotContain(",s"); // All ne dodaje scope token
+
+        var hole = CacheKey.CanonicalTechnology(TechRules(
+            new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6) { AppliesTo = RuleScope.Hole }));
+        hole.ShouldContain(",s");
+        hole.ShouldNotBe(all);
+
+        CacheKey.CanonicalTechnology(TechRules(
+            new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6) { AppliesTo = RuleScope.Outer }))
+            .ShouldNotBe(hole); // različit scope → različit fingerprint
+    }
+
+    [Fact]
+    public void StariDef_BezAppliesTo_DobivaAll()
+    {
+        // Backward-compat: „stari" PathRuleDef JSON bez AppliesTo → default All (bez migracije).
+        var def = JsonSerializer.Deserialize<PathRuleDef>("{\"Kind\":0,\"Threshold\":20,\"FeedFactor\":0.6}");
+        def.ShouldNotBeNull();
+        def!.AppliesTo.ShouldBe(RuleScope.All);
+    }
+
+    [Fact]
     public void DrugiRuleset_MijenjaCanonical()
     {
         var a = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8)));

@@ -34,9 +34,11 @@ internal static class PathRuleFactory
 
             if (rule is not null)
             {
+                // A-7.2b: scope != All → omotaj dekoratorom; All → izvorno pravilo BEZ omota (identičan execution path).
+                var scoped = def.AppliesTo == RuleScope.All ? rule : new ScopedPathRule(rule, def.AppliesTo);
                 // Tag identificira KONKRETAN def (Kind + Threshold), nosi njegov Factor i naziv ruleseta (provenance).
                 var tag = new PathRuleTag(def.Kind, def.Threshold, def.FeedFactor, set.Name);
-                rules.Add(new ResolvedPathRule(rule, tag));
+                rules.Add(new ResolvedPathRule(scoped, tag));
             }
         }
 

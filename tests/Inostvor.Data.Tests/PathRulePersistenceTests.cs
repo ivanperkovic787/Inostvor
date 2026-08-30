@@ -53,7 +53,11 @@ public sealed class PathRulePersistenceTests : IDisposable
             PathRules = new PathRuleSet
             {
                 Name = "Fini",
-                Rules = [new PathRuleDef(PathRuleKind.SmallCircle, 20.0, 0.6), new PathRuleDef(PathRuleKind.SharpCorner, 90.0, 0.8)],
+                Rules =
+                [
+                    new PathRuleDef(PathRuleKind.SmallCircle, 20.0, 0.6) { AppliesTo = RuleScope.Hole }, // A-7.2b scope
+                    new PathRuleDef(PathRuleKind.SharpCorner, 90.0, 0.8),
+                ],
             },
         };
         var doc = new ProjectDocument
@@ -72,6 +76,8 @@ public sealed class PathRulePersistenceTests : IDisposable
         rules.Rules[0].Kind.ShouldBe(PathRuleKind.SmallCircle);
         rules.Rules[0].Threshold.ShouldBe(20.0);
         rules.Rules[0].FeedFactor.ShouldBe(0.6);
+        rules.Rules[0].AppliesTo.ShouldBe(RuleScope.Hole); // A-7.2b scope preživio .ino
         rules.Rules[1].Kind.ShouldBe(PathRuleKind.SharpCorner);
+        rules.Rules[1].AppliesTo.ShouldBe(RuleScope.All);   // bez polja → default All
     }
 }
