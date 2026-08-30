@@ -5,13 +5,15 @@ namespace Inostvor.Cam.Rules;
 
 /// <summary>
 /// Kontekst za JEDNO pravilo nad jednim <see cref="MoveKind.Cut"/> potezom: sam potez + susjedi u sekvenci
-/// (za kutove) + nominalni feed. Bez G-koda. Pravilo čita geometriju, ali je NIKAD ne mijenja.
+/// (za kutove) + nominalni feed + KLASIFIKACIJA konture kojoj potez pripada (A-7.2, iz postojećeg
+/// <c>ContourClassifier</c>-a). Bez G-koda. Pravilo čita geometriju/klasifikaciju, ali ih NIKAD ne mijenja.
 /// </summary>
 internal readonly record struct PathRuleContext(
     CutMove Move,
     CutMove? Prev,
     CutMove? Next,
-    double BaseFeedRate);
+    double BaseFeedRate,
+    ContourClass Contour);
 
 /// <summary>
 /// ADR-040 A-7.1: feed-override na RASPONU poteza po arc-length udaljenosti [FromDistance, ToDistance] (mm od

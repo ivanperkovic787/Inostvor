@@ -15,7 +15,10 @@ internal static class PathRuleProcessor
 {
     private const double Tol = Tolerance.Geometric;
 
-    public static ToolpathProgram Apply(ToolpathProgram program, IReadOnlyList<ResolvedPathRule> rules)
+    public static ToolpathProgram Apply(
+        ToolpathProgram program,
+        IReadOnlyList<ResolvedPathRule> rules,
+        IReadOnlyDictionary<int, ContourClass>? contourClasses = null)
     {
         ArgumentNullException.ThrowIfNull(program);
         ArgumentNullException.ThrowIfNull(rules);
@@ -28,13 +31,18 @@ internal static class PathRuleProcessor
         var sequences = new List<CutSequence>(program.Sequences.Count);
         foreach (var sequence in program.Sequences)
         {
-            sequences.Add(ApplyToSequence(sequence, rules));
+            // A-7.2: klasifikacija konture kojoj sekvenca pripada (po SourceContourId). Nema mape/unosa → Unknown
+            // (konturna pravila ne okidaju; per-move pravila rade kao dosad → backward-compat za sve pozivatelje).
+            var contour = contourClasses is not null && contourClasses.TryGetValue(sequence.SourceContourId, out var cc)
+                ? cc
+                : ContourClass.Unknown;
+            sequences.Add(ApplyToSequence(sequence, rules, contour));
         }
 
         return program with { Sequences = sequences };
     }
 
-    private static CutSequence ApplyToSequence(CutSequence sequence, IReadOnlyList<ResolvedPathRule> rules)
+    private static CutSequence ApplyToSequence(CutSequence sequence, IReadOnlyList<ResolvedPathRule> rules, ContourClass contour)
     {
         var moves = sequence.Moves;
         var result = new List<CutMove>(moves.Count);
@@ -54,7 +62,8 @@ internal static class PathRuleProcessor
                 move,
                 i > 0 ? moves[i - 1] : null,
                 i < moves.Count - 1 ? moves[i + 1] : null,
-                move.FeedRate);
+                move.FeedRate,
+                contour);
 
             // Skupi zone svih pravila; zadrži samo one koje STVARNO usporavaju (faktor < 1).
             zones.Clear();

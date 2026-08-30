@@ -193,3 +193,19 @@ Feed reduction SAMO na dionici prije/poslije oštrog kuta, umjesto cijelog potez
 - Testovi: `SegmentSplitterTests` (lossless Line/Arc), `SharpCornerDistanceTests` (10 mm prije/poslije, MIN preklop, clamp, bez-pravila=nepromijenjeno), `PathRuleFactoryTests` (whole vs distance mapping), `PathRuleFingerprintTests` (distance u canonical), `PathRulePreviewTests` (PipelineVersion==7). Postojeći A-1..A-6 + integracijski testovi ostaju zeleni (behavior-preserving).
 
 Sljedeće: **A-7.2** (proširena klasifikacija) — uz novi GO. Trenutno stanje = STOP nakon A-7.1 checkpointa.
+
+## 15. A-7.2a — SmallHole (konturni kontekst) (IMPLEMENTIRANO)
+
+Prvi korak proširene klasifikacije. Ključna arhitektonska odluka: **Path Rules KONZUMIRAJU postojeću `Contour.Kind`/`Bounds`/`Length` klasifikaciju** (iz `ContourClassifier`), NE re-implementiraju „je li ovo rupa". Jedini stvarni posao je bio izložiti klasifikaciju pravilima.
+
+- **`ContourClass` (interni adapter, Cam):** `(ContourKind Kind, double MinBoundMm, double LengthMm)`, `From(Contour)` = čisto čitanje iz gotove konture (bez novog izračuna). `Unknown` = fallback (nijedno konturno pravilo ne okida).
+- **`PathRuleContext`** dobiva `ContourClass Contour`. **`PathRuleProcessor.Apply(program, rules, contourClasses?)`** — opcijska mapa `SourceContourId → ContourClass`; bez mape → `Unknown` (backward-compat za sve postojeće pozivatelje/testove). Generator složi mapu iz klasificiranih kontura i preda je.
+- **`PathRuleKind.SmallHole` + `SmallHoleRule`:** okida ako je `Kind == Hole && MinBoundMm ≤ prag` → whole-move zona. Komplementaran `SmallCircleRule`-u (hvata ne-kružne male otvore). Uklapa se u A-7.1 feed-profil/MIN bez izmjene mehanizma.
+- **Model:** SAMO nova `PathRuleKind` vrijednost; `PathRuleDef` nepromijenjen (bez `AppliesTo`). `PathRuleFactory` mapira SmallHole.
+- **Fingerprint:** automatski kroz postojeći canonical token `{Kind}:{Threshold},{FeedFactor}`; **bez `PipelineVersion` bumpa** (aditivno — postojeća pravila daju bit-identičan izlaz; SmallHole mijenja izlaz samo kad ga se doda, a to je gejtano fingerprintom ruleseta).
+- **A-6 preview:** `PathRuleTag.Kind == SmallHole` → legenda „Mali otvor ≤ X mm · Y %" (`PathRuleLegendText` + editor `KindLabelConverter`/dropdown/threshold-label).
+- Testovi: `SmallHoleTests` (adapter čita Kind/MinBound/Length; okida na maloj rupi, NE na velikoj/vanjskoj/otvorenoj/unclassified; bez konteksta ne okida — backward-compat; MIN s SmallCircle), `PathRulesEndToEndTests` (SmallHole kroz cijeli generator označi male rupe). A-1..A-7.1 + integracijski ostaju zeleni.
+
+**Namjerno izvan A-7.2a (svaki uz zaseban GO):** `AppliesTo` scope-modifikator (A-7.2b), kratki segment, uski kanal.
+
+Sljedeće: **A-7.2b** (scope-modifikator: „primijeni SAMO na rupe/vanjske") ili druga klasifikacija — uz novi GO. Trenutno stanje = STOP nakon A-7.2a checkpointa.

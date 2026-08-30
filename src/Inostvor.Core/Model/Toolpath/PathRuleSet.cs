@@ -11,6 +11,10 @@ public enum PathRuleKind
 
     /// <summary>Oštar kut: <c>Threshold</c> = unutarnji kut [°].</summary>
     SharpCorner = 1,
+
+    /// <summary>ADR-040 A-7.2: mali otvor (zatvorena RUPA) — <c>Threshold</c> = najmanja dimenzija otvora [mm].
+    /// Hvata i ne-kružne male otvore (kvadrat, prorez) koje SmallCircle promašuje; koristi postojeći Hole-kind.</summary>
+    SmallHole = 2,
 }
 
 /// <summary>

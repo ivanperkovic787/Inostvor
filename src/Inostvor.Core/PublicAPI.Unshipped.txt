@@ -29,6 +29,7 @@ Inostvor.Core.Model.Toolpath.PathRuleDef.DistanceAfterMm.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleKind
 Inostvor.Core.Model.Toolpath.PathRuleKind.SmallCircle = 0 -> Inostvor.Core.Model.Toolpath.PathRuleKind
 Inostvor.Core.Model.Toolpath.PathRuleKind.SharpCorner = 1 -> Inostvor.Core.Model.Toolpath.PathRuleKind
+Inostvor.Core.Model.Toolpath.PathRuleKind.SmallHole = 2 -> Inostvor.Core.Model.Toolpath.PathRuleKind
 Inostvor.Core.Model.Toolpath.PathRuleSet
 Inostvor.Core.Model.Toolpath.PathRuleSet.Id.get -> string?
 Inostvor.Core.Model.Toolpath.PathRuleSet.Id.init -> void

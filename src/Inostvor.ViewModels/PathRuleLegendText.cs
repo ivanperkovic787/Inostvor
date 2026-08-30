@@ -18,6 +18,7 @@ public static class PathRuleLegendText
         {
             PathRuleKind.SmallCircle => ("Mali krug", " mm"),
             PathRuleKind.SharpCorner => ("Oštar kut", "°"),
+            PathRuleKind.SmallHole => ("Mali otvor", " mm"),
             _ => ("Pravilo", string.Empty),
         };
 

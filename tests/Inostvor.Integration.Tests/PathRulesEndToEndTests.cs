@@ -49,6 +49,20 @@ public sealed class PathRulesEndToEndTests
         PathRuleLegend.From(program).Count.ShouldBe(1);
     }
 
+    // ---- A-7.2: SmallHole kroz cijeli generator (konturni kontekst iz postojeće klasifikacije) ----
+
+    [Fact]
+    public void SmallHole_KrozGenerator_OznaciMaleRupe_KoristeciPostojecuKlasifikaciju()
+    {
+        var tech = With("Rupe", new PathRuleDef(PathRuleKind.SmallHole, 20.0, 0.6));
+
+        var program = IntegrationChain.RunFull(IntegrationChain.ByVendor(Dxf), tech).Program;
+        var holeTagged = CutMoves(program).Where(m => m.Rule is { Kind: PathRuleKind.SmallHole }).ToArray();
+
+        holeTagged.Length.ShouldBeGreaterThan(0); // generator je proslijedio Contour.Kind/Bounds pravilima
+        holeTagged.ShouldAllBe(m => Math.Abs(m.FeedRate - BaseTech.FeedRate * 0.6) < 1e-6);
+    }
+
     // ---- #2: BEZ ruleseta → BIT-IDENTIČAN izlaz (tvrdi regresijski test) ----
 
     [Fact]

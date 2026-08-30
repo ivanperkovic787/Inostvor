@@ -85,11 +85,25 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         // Izvor ruleseta je TEHNOLOGIJA (snapshot), razriješen internim PathRuleFactory-jem — generator ne traži
         // po biblioteci/UI-ju. Prazan ruleset → no-op, identičan izlaz. Ne-prazan → feed override po Cut potezu;
         // geometrija/leadovi netaknuti (A-1). Statistika se potom računa iz POST-rules sekvenci.
-        var ruled = technology.PathRules.Rules.Count == 0
-            ? ordered
-            : PathRuleProcessor.Apply(
+        IReadOnlyList<CutSequence> ruled;
+        if (technology.PathRules.Rules.Count == 0)
+        {
+            ruled = ordered;
+        }
+        else
+        {
+            // A-7.2: konturni kontekst iz POSTOJEĆE klasifikacije (Contour.Kind/Bounds/Length) — adapter, ne novi izračun.
+            var contourClasses = new Dictionary<int, ContourClass>(contours.Count);
+            foreach (var contour in contours)
+            {
+                contourClasses[contour.Id] = ContourClass.From(contour);
+            }
+
+            ruled = PathRuleProcessor.Apply(
                 new ToolpathProgram(ordered, [], technology, new ToolpathStatistics(0, 0, 0, 0, 0, 0)),
-                PathRuleFactory.Resolve(technology.PathRules)).Sequences;
+                PathRuleFactory.Resolve(technology.PathRules),
+                contourClasses).Sequences;
+        }
 
         // Brzi pomaci: ishodište stroja → pierce 1 → … (geometrija nepromijenjena pravilima).
         var rapids = new List<RapidMove>(ruled.Count);
