@@ -35,6 +35,20 @@ public sealed class PathRuleFactoryTests
     }
 
     [Fact]
+    public void Resolve_SharpCorner_BezDistance_JeWholeMove_SDistanceJeDistanceVarijanta()
+    {
+        // A-7.1: distance parametri biraju izvedbu; A-1 whole-move ostaje default (behavior-preserving).
+        var whole = new PathRuleSet { Rules = [new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)] };
+        PathRuleFactory.Resolve(whole)[0].Rule.ShouldBeOfType<SharpCornerRule>();
+
+        var dist = new PathRuleSet
+        {
+            Rules = [new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6) { DistanceBeforeMm = 10, DistanceAfterMm = 10 }],
+        };
+        PathRuleFactory.Resolve(dist)[0].Rule.ShouldBeOfType<SharpCornerDistanceRule>();
+    }
+
+    [Fact]
     public void Resolve_TagNosiIdentitetDefa_IliNazivRuleseta()
     {
         var set = new PathRuleSet

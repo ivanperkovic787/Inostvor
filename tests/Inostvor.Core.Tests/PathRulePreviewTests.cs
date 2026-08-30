@@ -60,6 +60,6 @@ public sealed class PathRulePreviewTests
         => PathRuleLegend.From(Program(Cut(5), Cut(6))).ShouldBeEmpty();
 
     [Fact]
-    public void PipelineVersion_Bumpan_NaSest()
-        => CacheKey.PipelineVersion.ShouldBe(6); // A-6: preview tag → regeneracija starih cachea
+    public void PipelineVersion_Bumpan_NaSedam()
+        => CacheKey.PipelineVersion.ShouldBe(7); // A-7.1: sub-segment split mijenja izlaz → invalidacija cachea
 }

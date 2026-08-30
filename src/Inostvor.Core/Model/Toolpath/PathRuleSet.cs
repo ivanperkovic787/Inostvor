@@ -1,0 +1,50 @@
+namespace Inostvor.Core.Model.Toolpath;
+
+/// <summary>
+/// ADR-040: vrsta path-pravila (feed modifikator) — STABILAN javni ugovor. Interne CAM implementacije
+/// (SmallCircleRule/SharpCornerRule) mapira <c>PathRuleFactory</c>; ovaj enum je deklarativni/serijalizabilni.
+/// </summary>
+public enum PathRuleKind
+{
+    /// <summary>Mali krug: <c>Threshold</c> = promjer [mm].</summary>
+    SmallCircle = 0,
+
+    /// <summary>Oštar kut: <c>Threshold</c> = unutarnji kut [°].</summary>
+    SharpCorner = 1,
+}
+
+/// <summary>
+/// ADR-040 A-3/A-7.1: DEKLARATIVNA definicija jednog path-pravila. <paramref name="Threshold"/> je prag ovisan o
+/// vrsti (promjer za SmallCircle, kut za SharpCorner); <paramref name="FeedFactor"/> je množitelj feeda (0..1].
+/// <see cref="DistanceBeforeMm"/>/<see cref="DistanceAfterMm"/> (A-7.1) su OPCIJSKE: za SharpCorner &gt; 0 znače
+/// „uspori samo toliko mm prije/poslije kuta" (distance-varijanta); 0 = cijeli potez (A-1, behavior-preserving).
+/// Serijalizabilno (.ino) i kanonizabilno (fingerprint). NE zna za G-kod ni CAM izvedbu.
+/// </summary>
+public sealed record PathRuleDef(PathRuleKind Kind, double Threshold, double FeedFactor)
+{
+    /// <summary>A-7.1: mm PRIJE oštrog kuta koje treba usporiti (0 = cijeli potez). Relevantno za SharpCorner.</summary>
+    public double DistanceBeforeMm { get; init; }
+
+    /// <summary>A-7.1: mm POSLIJE oštrog kuta koje treba usporiti (0 = cijeli potez). Relevantno za SharpCorner.</summary>
+    public double DistanceAfterMm { get; init; }
+}
+
+/// <summary>
+/// ADR-040 A-3: imenovani skup path-pravila kao SNAPSHOT u <see cref="TechnologySettings"/> (kopija, ne živa
+/// referenca — ADR-031). Redoslijed <see cref="Rules"/> je deterministički (deklarirani redoslijed). <see cref="Id"/>/
+/// <see cref="Name"/> su PROVENANCE (buduća biblioteka); fingerprint vode PARAMETRI, ne Id. <see cref="Empty"/> =
+/// prazan (postojeće ponašanje; ne mijenja fingerprint).
+/// </summary>
+public sealed record PathRuleSet
+{
+    public string? Id { get; init; }
+
+    public string? Name { get; init; }
+
+    public IReadOnlyList<PathRuleDef> Rules { get; init; } = [];
+
+    /// <summary>Prazan skup — bez pravila (zadano). Ne ulazi u <c>CanonicalTechnology</c>.</summary>
+    public static PathRuleSet Empty { get; } = new();
+
+    public bool IsEmpty => Rules.Count == 0;
+}

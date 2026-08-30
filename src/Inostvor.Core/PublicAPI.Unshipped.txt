@@ -22,6 +22,10 @@ Inostvor.Core.Model.Toolpath.PathRuleDef.Threshold.get -> double
 Inostvor.Core.Model.Toolpath.PathRuleDef.Threshold.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleDef.FeedFactor.get -> double
 Inostvor.Core.Model.Toolpath.PathRuleDef.FeedFactor.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleDef.DistanceBeforeMm.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleDef.DistanceBeforeMm.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleDef.DistanceAfterMm.get -> double
+Inostvor.Core.Model.Toolpath.PathRuleDef.DistanceAfterMm.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleKind
 Inostvor.Core.Model.Toolpath.PathRuleKind.SmallCircle = 0 -> Inostvor.Core.Model.Toolpath.PathRuleKind
 Inostvor.Core.Model.Toolpath.PathRuleKind.SharpCorner = 1 -> Inostvor.Core.Model.Toolpath.PathRuleKind

@@ -1,16 +1,20 @@
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel;
 
 namespace Inostvor.Cam.Rules;
 
 /// <summary>
-/// ADR-040 A-1/A-6: primjenjuje skup <see cref="ResolvedPathRule"/> na gotovi <see cref="ToolpathProgram"/> —
-/// mijenja SAMO <see cref="CutMove.FeedRate"/> na <see cref="MoveKind.Cut"/> potezima. Geometrija ostaje ISTA
-/// referenca (dokazano testom). Kombinacija faktora = MIN (najkonzervativniji feed). Pobjednik MIN-a dodatno
-/// ožigosa potez svojim <see cref="PathRuleTag"/>-om (A-6, aditivno; preview/legenda ga čitaju). Prazan skup →
-/// identičan program (ista referenca). Deterministički, bez skrivenog stanja.
+/// ADR-040 A-1/A-6/A-7.1: primjenjuje <see cref="ResolvedPathRule"/> na gotovi <see cref="ToolpathProgram"/> —
+/// mijenja SAMO feed na <see cref="MoveKind.Cut"/> potezima, po KOMADNOM feed-profilu (zone). Kombinacija = MIN
+/// po poziciji. Pobjednik zone ožigosa potez svojim <see cref="PathRuleTag"/>-om (A-6). Distance-zone (A-7.1)
+/// koje pokrivaju samo dio poteza → potez se REŽE na sub-segmente (<see cref="SegmentSplitter"/>, lossless);
+/// <see cref="CutMove"/> ostaje atoman (jedan feed po potezu). Whole-move pravila (jedna zona [0, Length]) i
+/// „bez pravila" ostaju behavior-preserving (potez se NE reže, geometrija = ista referenca). Deterministički.
 /// </summary>
 internal static class PathRuleProcessor
 {
+    private const double Tol = Tolerance.Geometric;
+
     public static ToolpathProgram Apply(ToolpathProgram program, IReadOnlyList<ResolvedPathRule> rules)
     {
         ArgumentNullException.ThrowIfNull(program);
@@ -27,7 +31,6 @@ internal static class PathRuleProcessor
             sequences.Add(ApplyToSequence(sequence, rules));
         }
 
-        // Napomena (A-1): Statistics se NE preračunava ovdje — to radi generator iz POST-rules sekvenci.
         return program with { Sequences = sequences };
     }
 
@@ -35,13 +38,15 @@ internal static class PathRuleProcessor
     {
         var moves = sequence.Moves;
         var result = new List<CutMove>(moves.Count);
+        var buffer = new List<FeedZone>();
+        var zones = new List<(FeedZone Zone, PathRuleTag Tag)>();
 
         for (var i = 0; i < moves.Count; i++)
         {
             var move = moves[i];
             if (move.Kind != MoveKind.Cut)
             {
-                result.Add(move); // LeadIn/LeadOut/Overcut ostaju netaknuti (ista referenca)
+                result.Add(move); // LeadIn/LeadOut/Overcut netaknuti (ista referenca)
                 continue;
             }
 
@@ -51,24 +56,103 @@ internal static class PathRuleProcessor
                 i < moves.Count - 1 ? moves[i + 1] : null,
                 move.FeedRate);
 
-            var factor = 1.0;
-            PathRuleTag? winner = null;
+            // Skupi zone svih pravila; zadrži samo one koje STVARNO usporavaju (faktor < 1).
+            zones.Clear();
             foreach (var resolved in rules)
             {
-                if (resolved.Rule.FeedFactor(ctx) is double f && f < factor)
+                buffer.Clear();
+                resolved.Rule.Contribute(ctx, buffer);
+                foreach (var zone in buffer)
                 {
-                    factor = f;          // MIN — najsporiji (najkonzervativniji) feed pobjeđuje
-                    winner = resolved.Tag; // efektivno pravilo = pobjednik MIN-a (A-6 tag)
+                    if (zone.Factor < 1.0 - 1e-12)
+                    {
+                        zones.Add((zone, resolved.Tag));
+                    }
                 }
             }
 
-            // factor == 1.0 → vrati ISTI potez (bez alokacije, bez taga); inače novi potez sa SAMO promijenjenim
-            // feedom + tagom efektivnog pravila (Geometry se kopira kao ista referenca → geometrija netaknuta).
-            result.Add(factor < 1.0
-                ? move with { FeedRate = move.FeedRate * factor, Rule = winner }
-                : move);
+            if (zones.Count == 0)
+            {
+                result.Add(move); // nijedno pravilo → potez netaknut (ista referenca)
+                continue;
+            }
+
+            EmitProfiled(result, move, zones);
         }
 
         return sequence with { Moves = result };
+    }
+
+    // Izgradi komadni MIN-profil po potezu i emitiraj poteze: jedan (whole-move) ili više (distance split).
+    private static void EmitProfiled(List<CutMove> result, CutMove move, List<(FeedZone Zone, PathRuleTag Tag)> zones)
+    {
+        var length = move.Length;
+        var breaks = Breakpoints(zones, length);
+
+        // Jedan interval [0, Length] (nema unutarnjih granica) → whole-move: NE režemo, čuvamo referencu geometrije.
+        if (breaks.Count == 2)
+        {
+            var (factor, tag) = MinAt(zones, length * 0.5);
+            result.Add(factor < 1.0
+                ? move with { FeedRate = move.FeedRate * factor, Rule = tag }
+                : move);
+            return;
+        }
+
+        // Više intervala → reži na sub-segmente; svaki komad dobiva svoj MIN faktor + tag (ili null za 100 %).
+        for (var i = 0; i < breaks.Count - 1; i++)
+        {
+            var a = breaks[i];
+            var b = breaks[i + 1];
+            if (!SegmentSplitter.IsMeaningful(move.Geometry, a / length, b / length))
+            {
+                continue; // degeneriran komad (ispod tolerancije) — dedup granica to ne bi smio pustiti, obrana u dubinu
+            }
+
+            var (factor, tag) = MinAt(zones, (a + b) * 0.5);
+            var geom = SegmentSplitter.SubSegment(move.Geometry, a / length, b / length);
+            result.Add(new CutMove(geom, move.Kind, move.FeedRate * factor) { Rule = factor < 1.0 ? tag : null });
+        }
+    }
+
+    // Sortirane, deduplirane granice: {0, Length} ∪ svaka clampana zone.From / zone.To.
+    private static List<double> Breakpoints(List<(FeedZone Zone, PathRuleTag Tag)> zones, double length)
+    {
+        var points = new List<double> { 0.0, length };
+        foreach (var (zone, _) in zones)
+        {
+            points.Add(Math.Clamp(zone.FromDistance, 0.0, length));
+            points.Add(Math.Clamp(zone.ToDistance, 0.0, length));
+        }
+
+        points.Sort();
+
+        var deduped = new List<double>(points.Count);
+        foreach (var p in points)
+        {
+            if (deduped.Count == 0 || p - deduped[^1] > Tol)
+            {
+                deduped.Add(p);
+            }
+        }
+
+        return deduped;
+    }
+
+    // MIN faktor (i tag pobjednika) među zonama koje pokrivaju poziciju 'pos'. Nijedna → (1.0, null).
+    private static (double Factor, PathRuleTag? Tag) MinAt(List<(FeedZone Zone, PathRuleTag Tag)> zones, double pos)
+    {
+        var factor = 1.0;
+        PathRuleTag? tag = null;
+        foreach (var (zone, zoneTag) in zones)
+        {
+            if (pos >= zone.FromDistance - Tol && pos <= zone.ToDistance + Tol && zone.Factor < factor)
+            {
+                factor = zone.Factor; // MIN — najsporiji (najkonzervativniji) feed pobjeđuje; prvi u redu kod izjednačenja
+                tag = zoneTag;
+            }
+        }
+
+        return (factor, tag);
     }
 }

@@ -24,6 +24,9 @@ internal static class PathRuleFactory
             IPathRule? rule = def.Kind switch
             {
                 PathRuleKind.SmallCircle => new SmallCircleRule(def.Threshold, def.FeedFactor),
+                // A-7.1: SharpCorner s distancama > 0 → distance-varijanta (parcijalne zone); inače whole-move (A-1).
+                PathRuleKind.SharpCorner when def.DistanceBeforeMm > 0.0 || def.DistanceAfterMm > 0.0
+                    => new SharpCornerDistanceRule(def.Threshold, def.DistanceBeforeMm, def.DistanceAfterMm, def.FeedFactor),
                 PathRuleKind.SharpCorner => new SharpCornerRule(def.Threshold, def.FeedFactor),
                 _ => null, // nepoznata vrsta (buduće proširenje) → preskoči
             };

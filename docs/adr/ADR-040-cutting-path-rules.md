@@ -175,3 +175,21 @@ Ova sekcija je samo dokumentacija smjera. Ništa ovdje nije odobreno; svaka stav
 5. **ADR-043 — Lead geometrija (ZASEBAN krak, NE Path Rules)**
    - Tangent/perpendicular lead, novi lead-tipovi.
    - Geometrijske transformacije toolpatha ostaju IZVAN Path Rulesa (Path Rules = feed policy; leadovi = geometrija). Namjerno razdvojeno da se odgovornosti ne zamagle.
+
+*(Status: A-7.1 IMPLEMENTIRAN — vidi §14. A-7.2–A-7.4 i ADR-043 ostaju informativni.)*
+
+## 14. A-7.1 — Distance-around-corner (IMPLEMENTIRANO)
+
+Feed reduction SAMO na dionici prije/poslije oštrog kuta, umjesto cijelog poteza. Ključna odluka: **`CutMove` ostaje atoman** (jedan feed po potezu); zonu s više feedova izražavamo **rezanjem poteza na više `CutMove`-ova**. Sub-segmentacija živi ISKLJUČIVO u `PathRuleProcessor`; svi nizvodni slojevi (transform, nesting, simulacija, statistika, postprocesor, A-6 preview) rade nepromijenjeni jer već iteriraju po potezima.
+
+- **Feed-profil ugovor (interno, Cam):** `IPathRule.Contribute(ctx, zones)` doprinosi `FeedZone(FromDistance, ToDistance, Factor)` (arc-length mm). Whole-move pravila (`SmallCircleRule`, `SharpCornerRule`) vraćaju jednu zonu `[0, Length]` (A-1 behavior-preserving); `SharpCornerDistanceRule` (A-7.1) vraća parcijalne zone `[Length−dBefore, Length]` i/ili `[0, dAfter]` ovisno je li kut na kraju/početku poteza.
+- **`PathRuleProcessor`:** za svaki Cut potez složi zone, izgradi komadni MIN-profil (breakpointi = clampane granice zona, deduplirane po toleranciji), i: (a) jedan interval `[0, Length]` → NE reže (whole-move; geometrija = ista referenca, kao A-1); (b) više intervala → reže na sub-segmente (`SegmentSplitter`), svaki komad dobiva svoj MIN faktor + `PathRuleTag` (ili `null` za 100 %).
+- **`SegmentSplitter`:** lossless/path-preserving rez — `LineSeg` → nova linija između `PointAt(t0/t1)`; `ArcSeg` → luk istog centra/polumjera, pod-raspon kuta (smjer CW/CCW očuvan). Konkatenacija pod-segmenata = izvorni segment.
+- **Kombinacija:** MIN po poziciji (SmallCircle 0.6 preko cijelog + SharpCorner-distance 0.5 na kraju → preklop 0.5, ostatak 0.6). Prvi u redu kod izjednačenja.
+- **Clamp (A-7.1 granica):** `dBefore/dAfter > Length` → zona se clampa na taj segment; NEMA propagacije na sljedeći segment.
+- **Model input:** `PathRuleDef` dobiva opcijske `DistanceBeforeMm`/`DistanceAfterMm` (init, default 0 = whole-move). `PathRuleFactory`: SharpCorner + distance > 0 → `SharpCornerDistanceRule`, inače `SharpCornerRule`.
+- **Fingerprint/cache:** distance parametri ulaze u `CanonicalTechnology` SAMO kad su ≠ 0 (backward-compat A-1/A-3 tokena). `PipelineVersion` **6 → 7** (split mijenja izlaz).
+- **Invarijante:** bez aktivnog distance pravila → nula rezanja → BIT-IDENTIČAN program/G-kod (dokazano). Whole-move (SmallCircle/SharpCorner) behavior-preserving. A-6 preview automatski pokazuje samo usporene pod-segmente (tag samo na njima).
+- Testovi: `SegmentSplitterTests` (lossless Line/Arc), `SharpCornerDistanceTests` (10 mm prije/poslije, MIN preklop, clamp, bez-pravila=nepromijenjeno), `PathRuleFactoryTests` (whole vs distance mapping), `PathRuleFingerprintTests` (distance u canonical), `PathRulePreviewTests` (PipelineVersion==7). Postojeći A-1..A-6 + integracijski testovi ostaju zeleni (behavior-preserving).
+
+Sljedeće: **A-7.2** (proširena klasifikacija) — uz novi GO. Trenutno stanje = STOP nakon A-7.1 checkpointa.

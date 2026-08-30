@@ -16,7 +16,7 @@ public static class CacheKey
     /// izlaz (kerf, arc fitting, leadovi, redoslijed, IR). Time se svi postojeći
     /// cachevi automatski odbacuju; NIJE potrebna migracija projekata.
     /// </summary>
-    public const int PipelineVersion = 6; // v6: ADR-040 A-6 PathRuleTag na CutMove (preview) → regeneracija programa s tagovima
+    public const int PipelineVersion = 7; // v7: ADR-040 A-7.1 distance-around-corner (sub-segment split mijenja izlaz)
 
     /// <summary>SHA-256 datoteke (hex, mala slova).</summary>
     public static string HashFile(string path)
@@ -83,7 +83,17 @@ public static class CacheKey
         foreach (var rule in t.PathRules.Rules)
         {
             builder.Append(string.Create(CultureInfo.InvariantCulture,
-                $"{rule.Kind}:{rule.Threshold:R},{rule.FeedFactor:R}|"));
+                $"{rule.Kind}:{rule.Threshold:R},{rule.FeedFactor:R}"));
+
+            // A-7.1: distance parametri ulaze SAMO kad su aktivni → defovi bez distance (A-1/A-3) daju IDENTIČAN
+            // token kao prije (backward-compat fingerprinta; PipelineVersion gatea odvojeno).
+            if (rule.DistanceBeforeMm > 0.0 || rule.DistanceAfterMm > 0.0)
+            {
+                builder.Append(string.Create(CultureInfo.InvariantCulture,
+                    $",d{rule.DistanceBeforeMm:R},{rule.DistanceAfterMm:R}"));
+            }
+
+            builder.Append('|');
         }
 
         return builder.ToString();

@@ -13,7 +13,7 @@ const Inostvor.Core.Model.Import.ImportWarningCodes.UnknownUnitsAssumedMm = "UNK
 const Inostvor.Core.Model.Import.ImportWarningCodes.UnsupportedEntity = "UNSUPPORTED_ENTITY" -> string!
 const Inostvor.Core.Model.Import.ImportWarningCodes.UnsupportedNormal = "UNSUPPORTED_NORMAL" -> string!
 const Inostvor.Core.Model.Import.ImportWarningCodes.WarningLimitReached = "WARNING_LIMIT_REACHED" -> string!
-const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 6 -> int
+const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 7 -> int
 Inostvor.Core.Abstractions.GeometryPipelineResult
 Inostvor.Core.Abstractions.GeometryPipelineResult.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
 Inostvor.Core.Abstractions.GeometryPipelineResult.Contours.init -> void
