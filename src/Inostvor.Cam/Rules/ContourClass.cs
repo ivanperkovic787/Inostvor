@@ -5,36 +5,42 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Cam.Rules;
 
 /// <summary>
-/// ADR-040 A-7.2a/A-7.2c: LAKI adapter nad POSTOJEĆOM klasifikacijom konture (<see cref="Contour.Kind"/>/
-/// <see cref="Contour.Bounds"/>/<see cref="Contour.Length"/>/oblik) — zajednički jezik CAM strategija BEZ
-/// re-implementacije <c>ContourClassifier</c>-a. Puni ga generator i predaje procesoru; strategije ga samo čitaju.
-/// A-7.2c dodaje <see cref="Shape"/>/<see cref="WidthMm"/>/<see cref="HeightMm"/>/<see cref="SegmentCount"/>
-/// (aditivno — nijedno pravilo ih još ne čita; priprema konteksta za ADR-045/043).
+/// ADR-040/ADR-044: LAKI adapter nad POSTOJEĆOM klasifikacijom konture (Kind/Bounds/Length/oblik) — ZAJEDNIČKI
+/// geometrijski vokabular CAM strategija (Path Rules, ADR-043 leadovi, cut-order) BEZ re-implementacije klasifikacije.
+/// Puni ga generator i predaje procesoru; strategije ga samo ČITAJU (FACT → CONDITION → ACTION). Rule engine ne
+/// izračunava geometriju — samo uspoređuje ove činjenice s pragovima.
 /// </summary>
-internal readonly record struct ContourClass(ContourKind Kind, double MinBoundMm, double LengthMm)
+/// <param name="Kind">Vrsta konture (Outer/Hole/Open).</param>
+/// <param name="MinSize">Najmanja dimenzija = min(Width, Height) [mm].</param>
+/// <param name="LengthMm">Opseg konture [mm].</param>
+internal readonly record struct ContourClass(ContourKind Kind, double MinSize, double LengthMm)
 {
-    /// <summary>A-7.2c: geometrijski oblik (Circular/Polygonal/Open).</summary>
+    /// <summary>Najveća dimenzija = <c>max(Width, Height)</c> [mm].</summary>
+    public double MaxSize { get; init; }
+
+    /// <summary>Geometrijski oblik (Circular/Polygonal/Open) — A-7.2c.</summary>
     public ContourShape Shape { get; init; }
 
-    /// <summary>A-7.2c: širina AABB-a [mm].</summary>
+    /// <summary>Širina AABB-a [mm].</summary>
     public double WidthMm { get; init; }
 
-    /// <summary>A-7.2c: visina AABB-a [mm].</summary>
+    /// <summary>Visina AABB-a [mm].</summary>
     public double HeightMm { get; init; }
 
-    /// <summary>A-7.2c: broj segmenata konture.</summary>
+    /// <summary>Broj segmenata konture.</summary>
     public int SegmentCount { get; init; }
 
     /// <summary>Nepoznata kontura (potez bez klasifikacijskog konteksta) — nijedno konturno pravilo ne okida.</summary>
     public static ContourClass Unknown { get; } = new(ContourKind.Unclassified, 0.0, 0.0);
 
-    /// <summary>Adapter: izvuci klasifikaciju iz gotove <see cref="Contour"/> (bez ikakvog novog izračuna klase).</summary>
+    /// <summary>Adapter: izvuci vokabular iz gotove <see cref="Contour"/> (bez ikakvog novog izračuna klase).</summary>
     public static ContourClass From(Contour contour)
     {
         ArgumentNullException.ThrowIfNull(contour);
         var bounds = contour.Bounds;
         return new ContourClass(contour.Kind, System.Math.Min(bounds.Width, bounds.Height), contour.Length)
         {
+            MaxSize = System.Math.Max(bounds.Width, bounds.Height),
             Shape = DetectShape(contour),
             WidthMm = bounds.Width,
             HeightMm = bounds.Height,

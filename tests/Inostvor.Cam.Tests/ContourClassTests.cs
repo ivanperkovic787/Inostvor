@@ -40,7 +40,8 @@ public sealed class ContourClassTests
         cc.Kind.ShouldBe(ContourKind.Hole);                 // klasifikacija očuvana
         cc.WidthMm.ShouldBe(12.0, 1e-9);
         cc.HeightMm.ShouldBe(12.0, 1e-9);
-        cc.MinBoundMm.ShouldBe(12.0, 1e-9);
+        cc.MinSize.ShouldBe(12.0, 1e-9);
+        cc.MaxSize.ShouldBe(12.0, 1e-9);
         cc.SegmentCount.ShouldBe(1);
     }
 
@@ -62,7 +63,8 @@ public sealed class ContourClassTests
         cc.Shape.ShouldBe(ContourShape.Polygonal);
         cc.WidthMm.ShouldBe(40.0, 1e-9);
         cc.HeightMm.ShouldBe(15.0, 1e-9);
-        cc.MinBoundMm.ShouldBe(15.0, 1e-9);
+        cc.MinSize.ShouldBe(15.0, 1e-9);   // min(40,15)
+        cc.MaxSize.ShouldBe(40.0, 1e-9);   // max(40,15)
     }
 
     [Fact]

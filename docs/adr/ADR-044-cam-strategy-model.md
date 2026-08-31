@@ -40,7 +40,7 @@ Lantek nam NIJE specifikacija za kopiranje — on je *provjera da rješavamo pra
 - Materijal+debljina → tehnologija lookup (ADR-034); import klasifikacija (ADR-033); `Part.Material` (string), `Part.ThicknessMm`.
 
 **Strategije (djelomično)**
-- **Feed / Path Rules (ADR-040):** `PathRuleSet` u `TechnologySettings`; `PathRuleDef(Kind, Threshold, FeedFactor){DistanceBeforeMm, DistanceAfterMm, AppliesTo}`; `PathRuleKind{SmallCircle, SharpCorner, SmallHole}`; motor = `IPathRule.Contribute → FeedZone`; `PathRuleProcessor` (komadni feed-profil + MIN + sub-segment split, A-7.1); `ContourClass(Kind, MinBoundMm, LengthMm)` (A-7.2a) — konturni kontekst; `ScopedPathRule`+`RuleScope` (A-7.2b); `PathRuleTag` (A-6 preview).
+- **Feed / Path Rules (ADR-040):** `PathRuleSet` u `TechnologySettings`; `PathRuleDef(Kind, Threshold, FeedFactor){DistanceBeforeMm, DistanceAfterMm, AppliesTo}`; `PathRuleKind{SmallCircle, SharpCorner, SmallHole}`; motor = `IPathRule.Contribute → FeedZone`; `PathRuleProcessor` (komadni feed-profil + MIN + sub-segment split, A-7.1); `ContourClass(Kind, MinSize, MaxSize, Shape, Width, Height, Length, SegmentCount)` — konturni vokabular (A-7.2a/c + A-8.1); `ScopedPathRule`+`RuleScope` (A-7.2b, ukida se u ADR-045); `PathRuleTag` (A-6 preview).
 - **Lead policy (ADR-043 refaktor):** `ILeadPolicy` odvojen; `LeadPlacer` (pretraga), `LeadEvaluator` (izbjegava rupe), line/arc lead. **Auto-only** — nema izbora tipa po klasi konture, nema D/A/R/S parametara.
 - **Cut order:** `ICutOrderStrategy` (Default, NearestNeighbor).
 
@@ -210,9 +210,37 @@ Velik broj konfig-ekrana; 12 cutting-qualities; njihova terminologija; tehnološ
 
 ---
 
-## 9. Otvorene odluke za Ivana (prije zaključavanja redoslijeda)
+## 9. Otvorene odluke — ZAKLJUČANO
 
-1. **Rule model:** potvrđuješ li plosnati `WHEN→THEN` (skup opcijskih uvjeta + feed akcija) kao cilj (ADR-045), umjesto daljnjih `PathRuleKind` vrijednosti?
-2. **A-7.2c opseg:** slažeš li se da A-7.2c bude SAMO proširenje `ContourClass` (Shape/dimenzije), bez novog pravila i bez UI-ja — kao priprema za ADR-045?
-3. **Quality:** `Draft / Standard / Fine` (tri) kao varijanta tehnologije — dovoljno?
-4. **Redoslijed:** A-7.2c → ADR-045 → ADR-043 → ADR-046 — ili želiš leadove (ADR-043) prije rule-modela?
+Sve 4 potvrđene: (1) plosnati `WHEN→THEN` je cilj ADR-045; (2) A-7.2c = samo `ContourClass` proširenje; (3) Quality = `Draft/Standard/Fine`; (4) redoslijed A-7.2c → ADR-045 → ADR-043 → ADR-046. Direktiva: ADR-045 = opći uvjetni engine, BEZ spajanja odgovornosti (v. zaglavlje).
+
+---
+
+## 10. Geometrijski vokabular v1 (ZAKLJUČANO — FACT → CONDITION → ACTION)
+
+Zajednički vokabular koji `WHEN→THEN` (i budući leadovi/cut-order) SAMO konzumiraju. Rule engine ne izračunava geometriju — samo `FACT ≤ THRESHOLD`.
+
+**ČINJENICE (facts):**
+```
+ContourClass:  Kind · Shape · Width · Height · MinSize=min(W,H) · MaxSize=max(W,H) · Length · SegmentCount
+CutMove:       GeometryKind(Line/Arc) · ArcDiameter=2R · MoveLength
+CornerGeometry:InteriorCornerAngle (start/end spoj)
+```
+**v1 UVJETI (WHEN; samo `≤`; svi ne-null AND):** `Kind? · Shape? · MinSize? · MaxSize? · ArcDiameter? · CornerAngle?`
+**v1 AKCIJA (THEN):** `FeedFactor · DistanceBeforeMm · DistanceAfterMm` (udaljenost oko kuta = doseg akcije, NE uvjet).
+
+**Zaključane odluke:**
+1. v1 uvjeti = gornji skup (bez `MaxSegmentLength`, `Area`, `Orientation`, `MoveDirection`, pojedinačni `Width/Height` kao uvjeti).
+2. Material/Thickness/Quality NISU per-rule uvjeti — oni određuju Technology kontekst u kojem ruleset postoji (ADR-046).
+3. `ContourClass.MinBoundMm → MinSize` + dodan `MaxSize`. Semantika: `SmallHole ≡ {Kind=Hole, MinSize ≤ T}` (min-semantika A-7.2a OČUVANA).
+4. Odgođene činjenice/uvjeti dodaju se SVJESNO tek kad konkretna funkcija zatraži.
+5. Komparatori v1 = samo `≤`.
+
+**Preslikavanje starih pravila (za ADR-045 migraciju):**
+```
+SmallCircle(T,f)        → {ArcDiameter ≤ T}            · Feed=f
+SharpCorner(T,f)        → {CornerAngle ≤ T}            · Feed=f
+SharpCornerDist(T,dB,dA,f)→ {CornerAngle ≤ T} · Feed=f · DistBefore=dB · DistAfter=dA
+SmallHole(T,f)          → {Kind=Hole, MinSize ≤ T}     · Feed=f     (NE MaxSize!)
+AppliesTo=Hole          → {Kind=Hole}
+```

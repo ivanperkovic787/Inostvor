@@ -14,7 +14,7 @@ internal sealed class SmallHoleRule(double minSizeThresholdMm, double feedFactor
 {
     public void Contribute(in PathRuleContext ctx, ICollection<FeedZone> zones)
     {
-        if (ctx.Contour.Kind == ContourKind.Hole && ctx.Contour.MinBoundMm <= minSizeThresholdMm)
+        if (ctx.Contour.Kind == ContourKind.Hole && ctx.Contour.MinSize <= minSizeThresholdMm)
         {
             zones.Add(new FeedZone(0.0, ctx.Move.Length, feedFactor));
         }

@@ -54,7 +54,8 @@ public sealed class SmallHoleTests
         var cc = ContourClass.From(contour);
 
         cc.Kind.ShouldBe(ContourKind.Hole);
-        cc.MinBoundMm.ShouldBe(8.0, 1e-9);     // min(12, 8)
+        cc.MinSize.ShouldBe(8.0, 1e-9);        // min(12, 8)
+        cc.MaxSize.ShouldBe(12.0, 1e-9);       // max(12, 8)
         cc.LengthMm.ShouldBe(40.0, 1e-9);       // opseg
     }
 

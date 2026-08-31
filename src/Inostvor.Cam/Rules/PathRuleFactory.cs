@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Cam.Rules;
@@ -43,5 +44,46 @@ internal static class PathRuleFactory
         }
 
         return rules;
+    }
+
+    /// <summary>
+    /// ADR-045 A-8.1: razrješuje PLOSNATE „WHEN → THEN" definicije (<see cref="ConditionRuleDef"/>) u izvršne pravila.
+    /// Paralelno uz <see cref="Resolve"/>; motor (PathRuleProcessor) je isti. NAPOMENA (A-8.1): <see cref="PathRuleTag"/>
+    /// se ovdje tvori TRANZICIJSKI (izveden Kind samo za preview) — pravi tag (Name + uvjeti) dolazi u A-8.3;
+    /// ekvivalencijski testovi uspoređuju feed/geometriju/G-kod, ne tag.
+    /// </summary>
+    public static IReadOnlyList<ResolvedPathRule> ResolveConditions(IReadOnlyList<ConditionRuleDef> defs, string? rulesetName = null)
+    {
+        ArgumentNullException.ThrowIfNull(defs);
+        if (defs.Count == 0)
+        {
+            return [];
+        }
+
+        var rules = new List<ResolvedPathRule>(defs.Count);
+        foreach (var def in defs)
+        {
+            rules.Add(new ResolvedPathRule(new ConditionRule(def), TransitionalTag(def, rulesetName)));
+        }
+
+        return rules;
+    }
+
+    // A-8.1 tranzicijski tag: izvedi reprezentativni Kind/prag SAMO da bi ResolvedPathRule/preview bili valjani.
+    // (Bit će zamijenjen tagom baziranim na uvjetima u A-8.3.)
+    private static PathRuleTag TransitionalTag(ConditionRuleDef def, string? rulesetName)
+    {
+        var (kind, threshold) = def switch
+        {
+            { MaxArcDiameter: { } d } => (PathRuleKind.SmallCircle, d),
+            { MaxCornerAngleDeg: { } a } => (PathRuleKind.SharpCorner, a),
+            { Kind: ContourKind.Hole, MinSize: { } s } => (PathRuleKind.SmallHole, s),
+            { Kind: ContourKind.Hole, MaxSize: { } s } => (PathRuleKind.SmallHole, s),
+            { MinSize: { } s } => (PathRuleKind.SmallCircle, s),
+            { MaxSize: { } s } => (PathRuleKind.SmallCircle, s),
+            _ => (PathRuleKind.SmallCircle, 0.0),
+        };
+
+        return new PathRuleTag(kind, threshold, def.FeedFactor, rulesetName);
     }
 }
