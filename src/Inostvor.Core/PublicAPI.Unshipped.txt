@@ -48,6 +48,28 @@ Inostvor.Core.Model.Toolpath.PathRuleSet.IsEmpty.get -> bool
 Inostvor.Core.Model.Toolpath.TechnologySettings.PathRules.get -> Inostvor.Core.Model.Toolpath.PathRuleSet!
 Inostvor.Core.Model.Toolpath.TechnologySettings.PathRules.init -> void
 static Inostvor.Core.Model.Toolpath.PathRuleSet.Empty.get -> Inostvor.Core.Model.Toolpath.PathRuleSet!
+Inostvor.Core.Model.Toolpath.ConditionRuleDef
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Kind.get -> Inostvor.Core.Model.Geometry.ContourKind?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Kind.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Shape.get -> Inostvor.Core.Model.Geometry.ContourShape?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Shape.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MinSize.get -> double?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MinSize.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxSize.get -> double?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxSize.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxArcDiameter.get -> double?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxArcDiameter.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxCornerAngleDeg.get -> double?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.MaxCornerAngleDeg.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.FeedFactor.get -> double
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.FeedFactor.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.DistanceBeforeMm.get -> double
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.DistanceBeforeMm.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.DistanceAfterMm.get -> double
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.DistanceAfterMm.init -> void
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Name.get -> string?
+Inostvor.Core.Model.Toolpath.ConditionRuleDef.Name.init -> void
+static Inostvor.Core.Model.Toolpath.ConditionRuleDef.FromLegacy(Inostvor.Core.Model.Toolpath.PathRuleDef! def) -> Inostvor.Core.Model.Toolpath.ConditionRuleDef!
 Inostvor.Core.Model.Toolpath.PathRuleTag
 Inostvor.Core.Model.Toolpath.PathRuleTag.PathRuleTag(Inostvor.Core.Model.Toolpath.PathRuleKind Kind, double Threshold, double FeedFactor, string? RuleSetName) -> void
 Inostvor.Core.Model.Toolpath.PathRuleTag.Kind.get -> Inostvor.Core.Model.Toolpath.PathRuleKind

@@ -1,4 +1,3 @@
-using Inostvor.Cam.Rules;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Shouldly;
@@ -7,12 +6,12 @@ using Xunit;
 namespace Inostvor.Cam.Tests;
 
 /// <summary>
-/// ADR-045 A-8.2a: <see cref="PathRuleConverter"/> je JEDINI autoritet preslikavanja <see cref="PathRuleDef"/> →
-/// <see cref="ConditionRuleDef"/> prema ADR-044 §10. Ovi testovi zaključavaju točno to mapiranje.
+/// ADR-045 A-8.2: <see cref="ConditionRuleDef.FromLegacy"/> je JEDINI autoritet preslikavanja
+/// <see cref="PathRuleDef"/> → <see cref="ConditionRuleDef"/> prema ADR-044 §10. Ovi testovi zaključavaju točno to mapiranje.
 /// </summary>
 public sealed class PathRuleConverterTests
 {
-    private static ConditionRuleDef Convert(PathRuleDef def) => PathRuleConverter.ToCondition(def);
+    private static ConditionRuleDef Convert(PathRuleDef def) => ConditionRuleDef.FromLegacy(def);
 
     [Fact]
     public void SmallCircle_MapiraNaMaxArcDiameter()

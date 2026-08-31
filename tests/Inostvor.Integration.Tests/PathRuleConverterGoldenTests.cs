@@ -11,7 +11,7 @@ namespace Inostvor.Integration.Tests;
 
 /// <summary>
 /// ADR-045 A-8.2a: GOLDEN regresija — STARI engine (PathRuleFactory.Resolve nad PathRuleDef) vs NOVI engine
-/// (ResolveConditions nad PathRuleConverter.ToCondition(...)) moraju dati BYTE-IDENTIČAN G-kod na stvarnom dijelu.
+/// (ResolveConditions nad ConditionRuleDef.FromLegacy(...)) moraju dati BYTE-IDENTIČAN G-kod na stvarnom dijelu.
 /// Očekivani/golden output se NE prilagođava — razlika = STOP + analiza (bez auto-bumpa PipelineVersion).
 /// </summary>
 public sealed class PathRuleConverterGoldenTests
@@ -43,7 +43,7 @@ public sealed class PathRuleConverterGoldenTests
         var oldProgram = PathRuleProcessor.Apply(Base, PathRuleFactory.Resolve(set), Classes);
         var newProgram = PathRuleProcessor.Apply(
             Base,
-            PathRuleFactory.ResolveConditions(set.Rules.Select(PathRuleConverter.ToCondition).ToList(), set.Name),
+            PathRuleFactory.ResolveConditions(set.Rules.Select(ConditionRuleDef.FromLegacy).ToList(), set.Name),
             Classes);
 
         GCode(newProgram).ShouldBe(GCode(oldProgram)); // byte-identično
