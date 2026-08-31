@@ -415,6 +415,11 @@ Inostvor.Core.Services.OriginAnchor.BottomRight = 8 -> Inostvor.Core.Services.Or
 Inostvor.Core.Services.OriginAnchorService
 static Inostvor.Core.Services.OriginAnchorService.FromAnchor(Inostvor.Kernel.Primitives.Point2 currentOrigin, Inostvor.Kernel.Primitives.Aabb rotatedBounds, double rotationDegrees, Inostvor.Core.Services.OriginAnchor anchor) -> Inostvor.Kernel.Primitives.Point2
 static Inostvor.Core.Services.OriginAnchorService.FromDelta(Inostvor.Kernel.Primitives.Point2 currentOrigin, double rotationDegrees, double dx, double dy) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Model.Geometry.ContourShape
+Inostvor.Core.Model.Geometry.ContourShape.Unknown = 0 -> Inostvor.Core.Model.Geometry.ContourShape
+Inostvor.Core.Model.Geometry.ContourShape.Circular = 1 -> Inostvor.Core.Model.Geometry.ContourShape
+Inostvor.Core.Model.Geometry.ContourShape.Polygonal = 2 -> Inostvor.Core.Model.Geometry.ContourShape
+Inostvor.Core.Model.Geometry.ContourShape.Open = 3 -> Inostvor.Core.Model.Geometry.ContourShape
 Inostvor.Core.Model.Geometry.ContourId
 Inostvor.Core.Model.Geometry.ContourId.ContourId() -> void
 Inostvor.Core.Model.Geometry.ContourId.ContourId(int Value) -> void

@@ -223,4 +223,13 @@ Postojeća pravila (SmallCircle/SharpCorner/SmallHole) mogu ciljati vrstu kontur
 
 **Namjerno izvan A-7.2b:** `Enabled`, ShortSegment, NarrowChannel.
 
-Sljedeće: `Enabled` toggle (A-7.4) ili druga klasifikacija (kratki segment / uski kanal) — uz novi GO. Trenutno stanje = STOP nakon A-7.2b checkpointa.
+## 17. A-7.2c — ContourClass oblik/dimenzije (IMPLEMENTIRANO)
+
+Čisto proširenje ZAJEDNIČKOG konteksta (ADR-044 smjer), NE novo pravilo. Priprema jezika za ADR-045 (WHEN→THEN) i ADR-043 (leadovi).
+
+- **`ContourShape { Unknown, Circular, Polygonal, Open }`** (Core.Model.Geometry) — reusable geometrijska klasifikacija uz `ContourKind`.
+- **`ContourClass`** (Cam, interno) proširen: `Shape`, `WidthMm`, `HeightMm`, `SegmentCount` (init-svojstva; postojeći 3-param `new ContourClass(Kind, MinBound, Length)` ostaje valjan). `From(Contour)` izvodi ih iz POSTOJEĆE geometrije: otvorena → Open; zatvorena i svi segmenti lukovi istog centra/polumjera → Circular; inače → Polygonal. `ContourKind` (Outer/Hole/Open) ostaje izvor istine.
+- **Bez ičega drugog:** nijedno pravilo ne čita nova polja → **nema promjene izlaza, nema fingerprint promjene, nema `PipelineVersion` bumpa**, nema UI-ja, bez `AreaMm2` (odgođeno), elipsa/splajn = Polygonal (bez `Elliptical`).
+- Testovi: `ContourClassTests` (krug→Circular Ø; kvadrat→Polygonal; pravokutnik→W≠H, MinBound=min; otvorena→Open; Unknown→Unknown; Kind očuvan). Postojeći A-1..A-7.2b zeleni (aditivno).
+
+Sljedeće (redoslijed zaključan u ADR-044): **ADR-045** (Unified Rule Model WHEN→THEN) → **ADR-043** (lead model) → **ADR-046** (Technology+Quality). Trenutno stanje = STOP nakon A-7.2c checkpointa.
