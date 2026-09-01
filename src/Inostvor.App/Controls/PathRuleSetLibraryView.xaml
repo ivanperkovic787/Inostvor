@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:lib="using:Inostvor.Core.Model.Library"
     x:Name="Root"
-    Width="860" Height="620">
+    Width="900" Height="640">
 
   <Grid ColumnSpacing="14">
     <Grid.ColumnDefinitions>
@@ -12,7 +12,7 @@
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- ===== Lista ruleseta + Dupliciraj/Obriši (A-8.2b.3: biblioteka je privremeno read-only) ===== -->
+    <!-- ===== Lista ruleseta + Novi/Dupliciraj/Obriši ===== -->
     <Grid Grid.Column="0" RowSpacing="8">
       <Grid.RowDefinitions>
         <RowDefinition Height="*" />
@@ -32,38 +32,140 @@
       </ListView>
 
       <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="Novi" Command="{x:Bind ViewModel.NewCommand}" />
         <Button Content="Dupliciraj" Command="{x:Bind ViewModel.DuplicateCommand}" />
         <Button Content="Obriši" Command="{x:Bind ViewModel.DeleteCommand}" />
       </StackPanel>
     </Grid>
 
-    <!-- ===== Read-only prikaz odabranog ruleseta ===== -->
-    <Grid Grid.Column="1" Visibility="{x:Bind BoolToVisibility(ViewModel.HasSelection), Mode=OneWay}">
-      <ScrollViewer>
+    <!-- ===== KADA/TADA editor ===== -->
+    <Grid Grid.Column="1" Visibility="{x:Bind BoolToVisibility(ViewModel.HasEditor), Mode=OneWay}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <ScrollViewer Grid.Row="0">
         <StackPanel Spacing="10" Padding="2,2,12,2">
 
           <TextBlock Text="Naziv ruleseta" Style="{ThemeResource CaptionTextBlockStyle}" />
-          <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.SelectedEntry.Name, Mode=OneWay}" />
+          <TextBox Text="{x:Bind ViewModel.Editor.Name, Mode=TwoWay}" />
 
-          <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                   Title="Uređivanje privremeno onemogućeno"
-                   Message="Nakon prelaska pravila na novi model (KADA→TADA), pravi editor stiže u sljedećem koraku. Zasad se pravila mogu pregledati, duplicirati, obrisati i primijeniti na tehnologiju." />
-
-          <TextBlock Text="PRAVILA (KADA → TADA)" Margin="0,6,0,0"
+          <TextBlock Text="PRAVILA" Margin="0,6,0,0"
                      Style="{ThemeResource CaptionTextBlockStyle}"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock FontSize="11" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Text="Prazno polje = uvjet se ne primjenjuje. Pravilo bez ijednog uvjeta vrijedi za SVE poteze." />
 
-          <ItemsControl ItemsSource="{x:Bind ViewModel.SelectedRuleSummaries, Mode=OneWay}">
+          <ItemsControl ItemsSource="{x:Bind ViewModel.Editor.Rules, Mode=OneWay}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Margin="0,0,0,6" Padding="12,8" CornerRadius="8"
+                <Border Margin="0,0,0,8" Padding="12" CornerRadius="8"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                  <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                  <StackPanel Spacing="8">
+
+                    <!-- Zaglavlje kartice: opcijski naziv + Ukloni -->
+                    <Grid ColumnSpacing="10">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBox Grid.Column="0" PlaceholderText="Naziv pravila (nije obavezan)"
+                               Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                      <Button Grid.Column="1" Content="Ukloni" VerticalAlignment="Center"
+                              Command="{Binding ViewModel.Editor.RemoveRuleCommand, ElementName=Root}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+
+                    <!-- ===== KADA ===== -->
+                    <TextBlock Text="KADA" Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <Grid ColumnSpacing="10" RowSpacing="6">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                      </Grid.RowDefinitions>
+
+                      <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Vrsta" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <ComboBox HorizontalAlignment="Stretch"
+                                  DisplayMemberPath="Label"
+                                  ItemsSource="{Binding KindOptions}"
+                                  SelectedItem="{Binding SelectedKindOption, Mode=OneWay}"
+                                  SelectionChanged="OnKindSelectionChanged" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Oblik" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <ComboBox HorizontalAlignment="Stretch"
+                                  DisplayMemberPath="Label"
+                                  ItemsSource="{Binding ShapeOptions}"
+                                  SelectedItem="{Binding SelectedShapeOption, Mode=OneWay}"
+                                  SelectionChanged="OnShapeSelectionChanged" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Min. veličina ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding MinSize, Mode=TwoWay}" PlaceholderText="—" SmallChange="1" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Maks. veličina ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding MaxSize, Mode=TwoWay}" PlaceholderText="—" SmallChange="1" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Ø luka ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding MaxArcDiameter, Mode=TwoWay}" PlaceholderText="—" SmallChange="1" />
+                      </StackPanel>
+                      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Kut ≤ (°)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding MaxCornerAngleDeg, Mode=TwoWay}" PlaceholderText="—" SmallChange="5" />
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- ===== TADA ===== -->
+                    <TextBlock Text="TADA" Margin="0,4,0,0" Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <Grid ColumnSpacing="10">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Brzina (%)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding FeedPercent, Mode=TwoWay}" Minimum="0" Maximum="100" SmallChange="5" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Prije kuta (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding DistanceBeforeMm, Mode=TwoWay}" Minimum="0" SmallChange="1" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Poslije kuta (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <NumberBox Value="{Binding DistanceAfterMm, Mode=TwoWay}" Minimum="0" SmallChange="1" />
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- Validacijska poruka (Core validator) -->
+                    <TextBlock TextWrapping="Wrap" FontSize="12"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                               Text="{Binding ValidationMessage}" />
+
+                  </StackPanel>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+
+          <Button Content="+ Dodaj pravilo" Command="{x:Bind ViewModel.Editor.AddRuleCommand, Mode=OneWay}" />
 
           <Border Height="1" Margin="0,8" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
@@ -71,7 +173,7 @@
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock FontSize="11" TextWrapping="Wrap"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                     Text="Kopira ODABRANI ruleset u odabranu tehnologiju (snapshot; kasnije uređivanje biblioteke ne mijenja tehnologiju)." />
+                     Text="Kopira SPREMLJENI ruleset u odabranu tehnologiju (snapshot; kasnije uređivanje biblioteke ne mijenja tehnologiju)." />
           <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -86,6 +188,12 @@
 
         </StackPanel>
       </ScrollViewer>
+
+      <!-- Fiksni footer: Spremi (onemogućen dok nije valjano — prazan naziv / nevaljano pravilo). -->
+      <Button Grid.Row="1" Content="Spremi" Style="{ThemeResource AccentButtonStyle}"
+              Command="{x:Bind ViewModel.SaveCommand}"
+              IsEnabled="{x:Bind ViewModel.Editor.IsValid, Mode=OneWay}"
+              HorizontalAlignment="Left" Margin="0,10,0,0" />
     </Grid>
   </Grid>
 </UserControl>

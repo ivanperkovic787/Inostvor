@@ -33,6 +33,39 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
         _distanceAfterMm = rule.DistanceAfterMm;
     }
 
+    // Dijeljene (nepromjenjive) liste opcija; izložene INSTANCNO jer klasični {Binding} u DataTemplate-u ne
+    // razrješava statične članove.
+    private static readonly IReadOnlyList<ContourKindOption> SharedKindOptions =
+    [
+        new("Bilo koja", null),
+        new("Neklasificirana", ContourKind.Unclassified),
+        new("Otvorena putanja", ContourKind.Open),
+        new("Vanjska kontura", ContourKind.Outer),
+        new("Rupa", ContourKind.Hole),
+    ];
+
+    private static readonly IReadOnlyList<ContourShapeOption> SharedShapeOptions =
+    [
+        new("Bilo koji", null),
+        new("Nepoznat", ContourShape.Unknown),
+        new("Kružni", ContourShape.Circular),
+        new("Poligonalni", ContourShape.Polygonal),
+        new("Otvoreni", ContourShape.Open),
+    ];
+
+    /// <summary>A-8.3.4: opcije uvjeta „Vrsta" — prva je „Bilo koja" (null = uvjet se ne primjenjuje), zatim SVE
+    /// vrijednosti enuma (bez skrivenog filtriranja u UI-ju). Redoslijed je deterministički.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Klasični {Binding} u DataTemplate-u razrješava SAMO instancne članove; static bi razbio ComboBox.ItemsSource.")]
+    public IReadOnlyList<ContourKindOption> KindOptions => SharedKindOptions;
+
+    /// <summary>A-8.3.4: opcije uvjeta „Oblik" — prva je „Bilo koji" (null), zatim SVE vrijednosti enuma.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Klasični {Binding} u DataTemplate-u razrješava SAMO instancne članove; static bi razbio ComboBox.ItemsSource.")]
+    public IReadOnlyList<ContourShapeOption> ShapeOptions => SharedShapeOptions;
+
     /// <summary>Opcionalan naziv pravila (provenance/legenda). Prazno je dozvoljeno.</summary>
     [ObservableProperty]
     private string? _name;
@@ -40,12 +73,20 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsValid))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(SelectedKindOption))]
     private ContourKind? _kind;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsValid))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(SelectedShapeOption))]
     private ContourShape? _shape;
+
+    /// <summary>Trenutno odabrana opcija „Vrsta" (za ComboBox.SelectedItem, OneWay).</summary>
+    public ContourKindOption SelectedKindOption => KindOptions.First(o => o.Value == Kind);
+
+    /// <summary>Trenutno odabrana opcija „Oblik" (za ComboBox.SelectedItem, OneWay).</summary>
+    public ContourShapeOption SelectedShapeOption => ShapeOptions.First(o => o.Value == Shape);
 
     /// <summary>Najmanja dimenzija ≤ [mm]; <c>NaN</c> = uvjet se ne primjenjuje.</summary>
     [ObservableProperty]

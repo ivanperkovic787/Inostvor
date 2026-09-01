@@ -1,6 +1,22 @@
 #nullable enable
+Inostvor.ViewModels.ContourKindOption
+Inostvor.ViewModels.ContourKindOption.ContourKindOption(string! Label, Inostvor.Core.Model.Geometry.ContourKind? Value) -> void
+Inostvor.ViewModels.ContourKindOption.Label.get -> string!
+Inostvor.ViewModels.ContourKindOption.Label.init -> void
+Inostvor.ViewModels.ContourKindOption.Value.get -> Inostvor.Core.Model.Geometry.ContourKind?
+Inostvor.ViewModels.ContourKindOption.Value.init -> void
+Inostvor.ViewModels.ContourShapeOption
+Inostvor.ViewModels.ContourShapeOption.ContourShapeOption(string! Label, Inostvor.Core.Model.Geometry.ContourShape? Value) -> void
+Inostvor.ViewModels.ContourShapeOption.Label.get -> string!
+Inostvor.ViewModels.ContourShapeOption.Label.init -> void
+Inostvor.ViewModels.ContourShapeOption.Value.get -> Inostvor.Core.Model.Geometry.ContourShape?
+Inostvor.ViewModels.ContourShapeOption.Value.init -> void
 Inostvor.ViewModels.ConditionRuleEditorViewModel
 Inostvor.ViewModels.ConditionRuleEditorViewModel.ConditionRuleEditorViewModel(Inostvor.Core.Model.Toolpath.ConditionRuleDef! rule) -> void
+Inostvor.ViewModels.ConditionRuleEditorViewModel.KindOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.ContourKindOption!>!
+Inostvor.ViewModels.ConditionRuleEditorViewModel.ShapeOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.ContourShapeOption!>!
+Inostvor.ViewModels.ConditionRuleEditorViewModel.SelectedKindOption.get -> Inostvor.ViewModels.ContourKindOption!
+Inostvor.ViewModels.ConditionRuleEditorViewModel.SelectedShapeOption.get -> Inostvor.ViewModels.ContourShapeOption!
 Inostvor.ViewModels.ConditionRuleEditorViewModel.IsValid.get -> bool
 Inostvor.ViewModels.ConditionRuleEditorViewModel.ValidationMessage.get -> string!
 Inostvor.ViewModels.ConditionRuleEditorViewModel.ToConditionRuleDef() -> Inostvor.Core.Model.Toolpath.ConditionRuleDef!
@@ -12,9 +28,7 @@ Inostvor.ViewModels.PathRuleSetEditorViewModel.IsValid.get -> bool
 Inostvor.ViewModels.PathRuleSetEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.PathRuleSetEntry!
 Inostvor.ViewModels.PathRuleSetLibraryViewModel
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.PathRuleSetLibraryViewModel(Inostvor.Core.Abstractions.IPathRuleSetRepository! repository, Inostvor.Core.Abstractions.ITechnologyRepository! technologies) -> void
-Inostvor.ViewModels.PathRuleSetLibraryViewModel.HasSelection.get -> bool
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.HasEditor.get -> bool
-Inostvor.ViewModels.PathRuleSetLibraryViewModel.SelectedRuleSummaries.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.Refresh() -> void
 Inostvor.ViewModels.TechnologyEditorViewModel
 Inostvor.ViewModels.TechnologyEditorViewModel.Id.get -> System.Guid

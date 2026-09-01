@@ -52,10 +52,8 @@ public sealed class PathRuleSetLibraryViewModelTests
     public void BezSelekcije_NemaEditora()
     {
         var vm = Vm();
-        vm.HasSelection.ShouldBeFalse();
         vm.HasEditor.ShouldBeFalse();
         vm.Editor.ShouldBeNull();
-        vm.SelectedRuleSummaries.ShouldBeEmpty();
     }
 
     [Fact]
@@ -92,16 +90,18 @@ public sealed class PathRuleSetLibraryViewModelTests
     }
 
     [Fact]
-    public void Summaries_ReflektirajuEditor_NeSelectedEntry()
+    public void Editor_IzlazeUvjeteOdabranogPravila()
     {
         var entry = Entry("R", new ConditionRuleDef { Kind = ContourKind.Hole, MaxArcDiameter = 20, FeedFactor = 0.6 });
         _repo.Save(entry);
         var vm = Vm();
         vm.SelectedEntry = vm.Entries.First(e => e.Id == entry.Id);
 
-        vm.SelectedRuleSummaries.ShouldHaveSingleItem().ShouldContain("KADA");
-        vm.SelectedRuleSummaries[0].ShouldContain("rupa");
-        vm.SelectedRuleSummaries[0].ShouldContain("promjer ≤ 20 mm");
+        var rule = vm.Editor.ShouldNotBeNull().Rules.ShouldHaveSingleItem();
+        rule.Kind.ShouldBe(ContourKind.Hole);
+        rule.MaxArcDiameter.ShouldBe(20);
+        rule.FeedPercent.ShouldBe(60.0, 1e-9);
+        rule.SelectedKindOption.Label.ShouldBe("Rupa"); // opcija prati Kind
     }
 
     // ---- New ----

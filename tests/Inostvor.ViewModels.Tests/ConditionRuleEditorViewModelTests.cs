@@ -170,6 +170,65 @@ public sealed class ConditionRuleEditorViewModelTests
         vm.IsValid.ShouldBeFalse();
     }
 
+    // ---- A-8.3.4: opcije enum uvjeta (null = „Bilo koja/koji") ----
+
+    [Fact]
+    public void KindOptions_PrvaJeBiloKoja_ISveVrijednostiPrisutne()
+    {
+        var options = Vm(new ConditionRuleDef { FeedFactor = 0.6 }).KindOptions;
+        options[0].Value.ShouldBeNull();
+        options[0].Label.ShouldBe("Bilo koja");
+
+        foreach (var kind in System.Enum.GetValues<ContourKind>())
+        {
+            options.ShouldContain(o => o.Value == kind); // bez skrivenog filtriranja u UI-ju
+        }
+
+        options.Select(o => o.Label).ShouldBeUnique();
+    }
+
+    [Fact]
+    public void ShapeOptions_PrvaJeBiloKoji_ISveVrijednostiPrisutne()
+    {
+        var options = Vm(new ConditionRuleDef { FeedFactor = 0.6 }).ShapeOptions;
+        options[0].Value.ShouldBeNull();
+        options[0].Label.ShouldBe("Bilo koji");
+
+        foreach (var shape in System.Enum.GetValues<ContourShape>())
+        {
+            options.ShouldContain(o => o.Value == shape);
+        }
+    }
+
+    [Fact]
+    public void SelectedOption_PratiVrijednost_INullZnaciBiloKoja()
+    {
+        var vm = Vm(new ConditionRuleDef { FeedFactor = 0.6 });
+        vm.SelectedKindOption.Value.ShouldBeNull();
+        vm.SelectedShapeOption.Value.ShouldBeNull();
+
+        vm.Kind = ContourKind.Hole;
+        vm.Shape = ContourShape.Circular;
+
+        vm.SelectedKindOption.Value.ShouldBe(ContourKind.Hole);
+        vm.SelectedKindOption.Label.ShouldBe("Rupa");
+        vm.SelectedShapeOption.Value.ShouldBe(ContourShape.Circular);
+        vm.SelectedShapeOption.Label.ShouldBe("Kružni");
+    }
+
+    [Fact]
+    public void OdabirOpcije_MijenjaModel_IPovratakNaBiloKoju()
+    {
+        var vm = Vm(new ConditionRuleDef { FeedFactor = 0.6 });
+
+        // Simulira ono što radi ComboBox SelectionChanged (code-behind): postavlja Value odabrane opcije.
+        vm.Kind = vm.KindOptions.First(o => o.Value == ContourKind.Outer).Value;
+        vm.ToConditionRuleDef().Kind.ShouldBe(ContourKind.Outer);
+
+        vm.Kind = vm.KindOptions[0].Value; // „Bilo koja"
+        vm.ToConditionRuleDef().Kind.ShouldBeNull();
+    }
+
     // ---- Name je opcionalan (round-trip; prazno = null) ----
 
     [Fact]

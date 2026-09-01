@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Abstractions;
-using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
@@ -37,13 +36,11 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     private IReadOnlyList<PathRuleSetEntry> _entries = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
     private PathRuleSetEntry? _selectedEntry;
 
     /// <summary>Editor odabranog (ili novog) ruleseta; <c>null</c> = ništa se ne uređuje.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEditor))]
-    [NotifyPropertyChangedFor(nameof(SelectedRuleSummaries))]
     private PathRuleSetEditorViewModel? _editor;
 
     /// <summary>Tehnologije za „Primijeni na tehnologiju" (kopija ruleseta u odabranu).</summary>
@@ -53,14 +50,7 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     [ObservableProperty]
     private TechnologyEntry? _selectedTechnology;
 
-    public bool HasSelection => SelectedEntry is not null;
-
     public bool HasEditor => Editor is not null;
-
-    /// <summary>A-8.3.3 PRIVREMENI adapter za postojeći read-only XAML: „KADA … → TADA …" sažetak izveden iz
-    /// <see cref="Editor"/> (jedini semantički izvor). Uklanja se u A-8.3.4 zajedno sa starim read-only prikazom.</summary>
-    public IReadOnlyList<string> SelectedRuleSummaries
-        => Editor is null ? [] : [.. Editor.Rules.Select(r => Summarize(r.ToConditionRuleDef()))];
 
     public void Refresh() => Entries = _repository.GetAll();
 
@@ -139,65 +129,4 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         _technologies.Save(updated);
         RefreshTechnologies();
     }
-
-    // Read-only ljudski sažetak jednog pravila (KADA uvjeti → TADA akcija). Zamjenjuje ga pravi editor u A-8.3.
-    private static string Summarize(ConditionRuleDef rule)
-    {
-        var when = new List<string>();
-        if (rule.Kind is { } k)
-        {
-            when.Add(KindText(k));
-        }
-
-        if (rule.Shape is { } sh)
-        {
-            when.Add(ShapeText(sh));
-        }
-
-        if (rule.MinSize is { } min)
-        {
-            when.Add(FormattableString.Invariant($"min. dimenzija ≤ {min:0.##} mm"));
-        }
-
-        if (rule.MaxSize is { } max)
-        {
-            when.Add(FormattableString.Invariant($"maks. dimenzija ≤ {max:0.##} mm"));
-        }
-
-        if (rule.MaxArcDiameter is { } arc)
-        {
-            when.Add(FormattableString.Invariant($"promjer ≤ {arc:0.##} mm"));
-        }
-
-        if (rule.MaxCornerAngleDeg is { } ang)
-        {
-            when.Add(FormattableString.Invariant($"kut ≤ {ang:0.##}°"));
-        }
-
-        var kada = when.Count == 0 ? "bilo koja kontura" : string.Join(", ", when);
-        var tada = FormattableString.Invariant($"{rule.FeedFactor * 100.0:0.#} % brzine");
-        if (rule.DistanceBeforeMm > 0.0 || rule.DistanceAfterMm > 0.0)
-        {
-            tada += FormattableString.Invariant($" (zona {rule.DistanceBeforeMm:0.##}/{rule.DistanceAfterMm:0.##} mm oko kuta)");
-        }
-
-        var name = string.IsNullOrWhiteSpace(rule.Name) ? "" : rule.Name + ": ";
-        return $"{name}KADA {kada} → TADA {tada}";
-    }
-
-    private static string KindText(ContourKind kind) => kind switch
-    {
-        ContourKind.Hole => "rupa",
-        ContourKind.Outer => "vanjska kontura",
-        ContourKind.Open => "otvorena putanja",
-        _ => kind.ToString(),
-    };
-
-    private static string ShapeText(ContourShape shape) => shape switch
-    {
-        ContourShape.Circular => "kružni oblik",
-        ContourShape.Polygonal => "poligonalni oblik",
-        ContourShape.Open => "otvoreni oblik",
-        _ => shape.ToString(),
-    };
 }
