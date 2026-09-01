@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Inostvor.Core.Model.Toolpath;
 
@@ -43,21 +42,7 @@ internal sealed class PathRulesV1ToV2Migration : IProjectMigration
             return; // nema pravila (prazan/nepostojeći PathRules) → ništa
         }
 
-        for (var i = 0; i < rules.Count; i++)
-        {
-            // Migriraj SAMO legacy oblik (ima "Threshold"); ConditionRuleDef ga nema → idempotencija (no-op na v2).
-            if (rules[i] is not JsonObject ruleObj || ruleObj["Threshold"] is null)
-            {
-                continue;
-            }
-
-            var legacy = ruleObj.Deserialize<PathRuleDef>(ProjectJson.Options);
-            if (legacy is null)
-            {
-                continue;
-            }
-
-            rules[i] = JsonSerializer.SerializeToNode(ConditionRuleDef.FromLegacy(legacy), ProjectJson.Options);
-        }
+        // JEDINI mapping authority (dijeljen sa SQLite migracijom, A-8.2b.4) — nema paralelne logike.
+        PathRuleJsonMigration.MigrateRules(rules);
     }
 }

@@ -112,9 +112,12 @@ internal sealed class PathRuleSetRepository : IPathRuleSetRepository
     public void Save(PathRuleSetEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+
+        // ADR-045 A-8.2b.4: novi zapisi su UVIJEK v2 (ConditionRuleDef). format=2 se piše eksplicitno (ne oslanja
+        // se na default kolone), pa GetAll može deserijalizirati bez sniffinga — migracija na open-u drži invarijantu.
         _db.Connection.Execute(
-            "INSERT INTO path_rule_sets (id, name, json) VALUES (@Id, @Name, @Json) " +
-            "ON CONFLICT(id) DO UPDATE SET name = @Name, json = @Json",
+            "INSERT INTO path_rule_sets (id, name, format, json) VALUES (@Id, @Name, 2, @Json) " +
+            "ON CONFLICT(id) DO UPDATE SET name = @Name, format = 2, json = @Json",
             new
             {
                 Id = entry.Id.ToString("D"),
