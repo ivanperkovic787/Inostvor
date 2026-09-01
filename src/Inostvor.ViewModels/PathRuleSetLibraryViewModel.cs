@@ -9,10 +9,14 @@ using Inostvor.Core.Services;
 namespace Inostvor.ViewModels;
 
 /// <summary>
-/// ADR-040 A-5 / ADR-045 A-8.2b.3: biblioteka Path Rules skupova. PRIVREMENO READ-ONLY: nakon storage swapa na
-/// <see cref="ConditionRuleDef"/> (WHEN→THEN), stari <see cref="PathRuleDef"/>-editor više nije primjenjiv (nema
-/// inverznog mapiranja), a pravi „KADA/TADA" editor dolazi u A-8.3. Do tada: lista + read-only prikaz pravila +
-/// Dupliciraj/Obriši/Primijeni. NEMA konstrukcije pravila iz UI-ja. (SQLite legacy granica ostaje A-8.2b.4.)
+/// ADR-040 A-5 / ADR-045 A-8.3.3: biblioteka Path Rules skupova + LIFECYCLE pravog „KADA/TADA" editora.
+/// Selekcija stvara <see cref="Editor"/> (<see cref="PathRuleSetEditorViewModel"/>); <c>New</c> otvara NESPREMLJEN
+/// ruleset (novi Id, neutralno pravilo 100 %); <c>Save</c> je gejtan <c>Editor.IsValid</c> (Core validator) i tek
+/// tada dira repozitorij → Refresh → reselect po Id-u. Bez dirty-statea: promjena selekcije odbacuje uređivanja.
+///
+/// NAPOMENA (A-8.3.3): <see cref="SelectedRuleSummaries"/> je PRIVREMENI kompatibilnostni adapter za postojeći
+/// read-only XAML — izvodi se iz <see cref="Editor"/> (jedan semantički izvor), NE iz <c>SelectedEntry</c>.
+/// Briše se u A-8.3.4 kad XAML dobije prave editor kontrole.
 /// </summary>
 public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
 {
@@ -34,8 +38,13 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyPropertyChangedFor(nameof(SelectedRuleSummaries))]
     private PathRuleSetEntry? _selectedEntry;
+
+    /// <summary>Editor odabranog (ili novog) ruleseta; <c>null</c> = ništa se ne uređuje.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEditor))]
+    [NotifyPropertyChangedFor(nameof(SelectedRuleSummaries))]
+    private PathRuleSetEditorViewModel? _editor;
 
     /// <summary>Tehnologije za „Primijeni na tehnologiju" (kopija ruleseta u odabranu).</summary>
     [ObservableProperty]
@@ -46,14 +55,47 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
 
     public bool HasSelection => SelectedEntry is not null;
 
-    /// <summary>Read-only prikaz pravila odabranog ruleseta u „KADA … → TADA …" obliku (A-8.2b.3: editor je
-    /// privremeno read-only; pravi WHEN→THEN editor dolazi u A-8.3). Prazna lista kad ništa nije odabrano.</summary>
+    public bool HasEditor => Editor is not null;
+
+    /// <summary>A-8.3.3 PRIVREMENI adapter za postojeći read-only XAML: „KADA … → TADA …" sažetak izveden iz
+    /// <see cref="Editor"/> (jedini semantički izvor). Uklanja se u A-8.3.4 zajedno sa starim read-only prikazom.</summary>
     public IReadOnlyList<string> SelectedRuleSummaries
-        => SelectedEntry is null ? [] : [.. SelectedEntry.Rules.Select(Summarize)];
+        => Editor is null ? [] : [.. Editor.Rules.Select(r => Summarize(r.ToConditionRuleDef()))];
 
     public void Refresh() => Entries = _repository.GetAll();
 
     private void RefreshTechnologies() => TechnologyOptions = _technologies.GetAll();
+
+    /// <summary>Promjena selekcije stvara NOVI editor iz odabranog zapisa (bez dirty-statea — uređivanja se odbacuju).</summary>
+    partial void OnSelectedEntryChanged(PathRuleSetEntry? value)
+        => Editor = value is null ? null : new PathRuleSetEditorViewModel(value);
+
+    /// <summary>Novi ruleset — otvara se u editoru, ali se NE sprema dok korisnik ne pozove Save (novi stabilan Id).</summary>
+    [RelayCommand]
+    private void New()
+    {
+        SelectedEntry = null; // odznači (postavlja Editor = null kroz OnSelectedEntryChanged)
+        Editor = new PathRuleSetEditorViewModel(new PathRuleSetEntry
+        {
+            Name = "Novi ruleset",
+            Rules = [new ConditionRuleDef { FeedFactor = 1.0 }], // neutralno: bez uvjeta („svi potezi"), 100 %
+        });
+    }
+
+    /// <summary>Spremi uređivani ruleset: NEVALJAN editor NE dira repozitorij. Zatim Refresh + reselect po Id-u.</summary>
+    [RelayCommand]
+    private void Save()
+    {
+        if (Editor is null || !Editor.IsValid)
+        {
+            return; // prazan naziv ili nevaljano pravilo (Core validator) → bez zapisa
+        }
+
+        var entry = Editor.ToEntry();
+        _repository.Save(entry); // upsert po stabilnom Id-u (New i Edit idu istim putem)
+        Refresh();
+        SelectedEntry = Entries.FirstOrDefault(e => e.Id == entry.Id); // reselect → svjež editor iz spremljenog stanja
+    }
 
     /// <summary>Dupliciraj odabrani ruleset (novi Id, neovisna lista) i spremi.</summary>
     [RelayCommand]
