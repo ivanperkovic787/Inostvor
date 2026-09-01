@@ -31,8 +31,9 @@ public sealed class ToolpathGeneratorPathRulesTests
     private static TechnologySettings Tech => TechnologySettings.Default with { FeedRate = Feed, KerfWidth = 2.0 };
 
     // Ruleset kroz tehnologiju (A-3): SmallCircle prag 100 hvata SVE rezne lukove kruga (d ≈ 22).
+    // A-8.2b.3: storage je ConditionRuleDef → legacy defovi se konvertiraju JEDNIM autoritetom (FromLegacy).
     private static TechnologySettings TechWith(params PathRuleDef[] rules)
-        => Tech with { PathRules = new PathRuleSet { Rules = rules } };
+        => Tech with { PathRules = new PathRuleSet { Rules = [.. rules.Select(ConditionRuleDef.FromLegacy)] } };
 
     private static System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour> Circle()
         => Contours(("0", [FullCircle(50, 50, 10)]));
@@ -66,7 +67,7 @@ public sealed class ToolpathGeneratorPathRulesTests
     public void AktivnoPravilo_CutPotezi_DobivajuTag_LeadoviNe()
     {
         // A-6: efektivno pravilo ožigosa Cut poteze; leadovi ostaju bez taga; tag nosi Kind+Threshold+Factor+Name.
-        var tech = Tech with { PathRules = new PathRuleSet { Name = "Fini", Rules = [new PathRuleDef(PathRuleKind.SmallCircle, 100, 0.5)] } };
+        var tech = Tech with { PathRules = new PathRuleSet { Name = "Fini", Rules = [ConditionRuleDef.FromLegacy(new PathRuleDef(PathRuleKind.SmallCircle, 100, 0.5))] } };
 
         var program = Generator().Generate(Circle(), tech);
 

@@ -11,23 +11,19 @@ namespace Inostvor.Cam.Tests;
 /// </summary>
 public sealed class PathRuleFactoryTests
 {
+    // A-8.2b.3: Resolve je LEGACY ORACLE — uzima eksplicitnu listu PathRuleDef (storage je sada ConditionRuleDef).
     [Fact]
     public void Resolve_Prazan_DajePrazno()
-        => PathRuleFactory.Resolve(PathRuleSet.Empty).ShouldBeEmpty();
+        => PathRuleFactory.Resolve([]).ShouldBeEmpty();
 
     [Fact]
     public void Resolve_MapiraVrsteUDeklariranomRedoslijedu()
     {
-        var set = new PathRuleSet
-        {
-            Rules =
-            [
-                new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.8),
-                new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.5),
-            ],
-        };
-
-        var rules = PathRuleFactory.Resolve(set);
+        var rules = PathRuleFactory.Resolve(
+        [
+            new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.8),
+            new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.5),
+        ]);
 
         rules.Count.ShouldBe(2);
         rules[0].Rule.ShouldBeOfType<SharpCornerRule>(); // redoslijed očuvan
@@ -38,26 +34,16 @@ public sealed class PathRuleFactoryTests
     public void Resolve_SharpCorner_BezDistance_JeWholeMove_SDistanceJeDistanceVarijanta()
     {
         // A-7.1: distance parametri biraju izvedbu; A-1 whole-move ostaje default (behavior-preserving).
-        var whole = new PathRuleSet { Rules = [new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)] };
-        PathRuleFactory.Resolve(whole)[0].Rule.ShouldBeOfType<SharpCornerRule>();
+        PathRuleFactory.Resolve([new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)])[0].Rule.ShouldBeOfType<SharpCornerRule>();
 
-        var dist = new PathRuleSet
-        {
-            Rules = [new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6) { DistanceBeforeMm = 10, DistanceAfterMm = 10 }],
-        };
-        PathRuleFactory.Resolve(dist)[0].Rule.ShouldBeOfType<SharpCornerDistanceRule>();
+        PathRuleFactory.Resolve([new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6) { DistanceBeforeMm = 10, DistanceAfterMm = 10 }])[0]
+            .Rule.ShouldBeOfType<SharpCornerDistanceRule>();
     }
 
     [Fact]
     public void Resolve_TagNosiIdentitetDefa_IliNazivRuleseta()
     {
-        var set = new PathRuleSet
-        {
-            Name = "Fini rezovi",
-            Rules = [new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.6)],
-        };
-
-        var tag = PathRuleFactory.Resolve(set)[0].Tag;
+        var tag = PathRuleFactory.Resolve([new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.6)], "Fini rezovi")[0].Tag;
 
         tag.Kind.ShouldBe(PathRuleKind.SmallCircle);
         tag.Threshold.ShouldBe(30);

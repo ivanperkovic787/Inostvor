@@ -26,10 +26,7 @@ public sealed class ScopedRuleTests
     }
 
     private static IReadOnlyList<ResolvedPathRule> SmallCircle(RuleScope scope)
-        => PathRuleFactory.Resolve(new PathRuleSet
-        {
-            Rules = [new PathRuleDef(PathRuleKind.SmallCircle, 20.0, 0.6) { AppliesTo = scope }],
-        });
+        => PathRuleFactory.Resolve([new PathRuleDef(PathRuleKind.SmallCircle, 20.0, 0.6) { AppliesTo = scope }]);
 
     private static Dictionary<int, ContourClass> Classes(ContourKind kind)
         => new() { [ContourId] = new ContourClass(kind, 12.0, 40.0) };

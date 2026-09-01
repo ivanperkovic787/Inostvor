@@ -4,23 +4,24 @@ using Inostvor.Core.Model.Toolpath;
 namespace Inostvor.Cam.Rules;
 
 /// <summary>
-/// ADR-040 A-3/A-6: mapira DEKLARATIVNE <see cref="PathRuleDef"/> (iz <see cref="TechnologySettings.PathRules"/>) u
-/// izvršne <see cref="ResolvedPathRule"/> (interne CAM: <see cref="IPathRule"/> + aditivni <see cref="PathRuleTag"/>).
-/// Čista podatak→objekt mapa — NE pretražuje biblioteku ni UI. Redoslijed rezultata = deklarirani redoslijed defova.
-/// Nepoznata vrsta se preskače (forward-compat). Naziv ruleseta (<paramref name="set"/>.Name) ide u tag za legendu.
+/// ADR-040 A-3/A-6: mapira DEKLARATIVNE <see cref="PathRuleDef"/> u izvršne <see cref="ResolvedPathRule"/> (interne
+/// CAM: <see cref="IPathRule"/> + aditivni <see cref="PathRuleTag"/>). Od ADR-045 A-8.2b.3 produkcijski put ide kroz
+/// <see cref="ResolveConditions"/> (nad <see cref="ConditionRuleDef"/>); <see cref="Resolve"/> je ostao kao LEGACY
+/// ORACLE (ekvivalencijski/golden testovi) i više NE čita <see cref="TechnologySettings.PathRules"/> (koji su sada
+/// ConditionRuleDef) — uzima eksplicitnu listu <see cref="PathRuleDef"/>. Redoslijed rezultata = deklarirani redoslijed.
 /// </summary>
 internal static class PathRuleFactory
 {
-    public static IReadOnlyList<ResolvedPathRule> Resolve(PathRuleSet set)
+    public static IReadOnlyList<ResolvedPathRule> Resolve(IReadOnlyList<PathRuleDef> defs, string? rulesetName = null)
     {
-        ArgumentNullException.ThrowIfNull(set);
-        if (set.Rules.Count == 0)
+        ArgumentNullException.ThrowIfNull(defs);
+        if (defs.Count == 0)
         {
             return [];
         }
 
-        var rules = new List<ResolvedPathRule>(set.Rules.Count);
-        foreach (var def in set.Rules)
+        var rules = new List<ResolvedPathRule>(defs.Count);
+        foreach (var def in defs)
         {
             IPathRule? rule = def.Kind switch
             {
@@ -38,7 +39,7 @@ internal static class PathRuleFactory
                 // A-7.2b: scope != All → omotaj dekoratorom; All → izvorno pravilo BEZ omota (identičan execution path).
                 var scoped = def.AppliesTo == RuleScope.All ? rule : new ScopedPathRule(rule, def.AppliesTo);
                 // Tag identificira KONKRETAN def (Kind + Threshold), nosi njegov Factor i naziv ruleseta (provenance).
-                var tag = new PathRuleTag(def.Kind, def.Threshold, def.FeedFactor, set.Name);
+                var tag = new PathRuleTag(def.Kind, def.Threshold, def.FeedFactor, rulesetName);
                 rules.Add(new ResolvedPathRule(scoped, tag));
             }
         }

@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Toolpath;
@@ -109,8 +110,8 @@ public sealed class SqliteRepositoryTests : IDisposable
             Name = "Plasma – Fine contours",
             Rules =
             [
-                new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8),
-                new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6),
+                new ConditionRuleDef { MaxArcDiameter = 30, FeedFactor = 0.8 },
+                new ConditionRuleDef { MaxCornerAngleDeg = 90, FeedFactor = 0.6, Kind = ContourKind.Hole },
             ],
         };
 
@@ -120,10 +121,10 @@ public sealed class SqliteRepositoryTests : IDisposable
         loaded.Id.ShouldBe(entry.Id); // stabilan identitet preživio round-trip
         loaded.Name.ShouldBe("Plasma – Fine contours");
         loaded.Rules.Count.ShouldBe(2);
-        loaded.Rules[0].Kind.ShouldBe(PathRuleKind.SmallCircle);
-        loaded.Rules[0].Threshold.ShouldBe(30);
+        loaded.Rules[0].MaxArcDiameter.ShouldBe(30);
         loaded.Rules[0].FeedFactor.ShouldBe(0.8);
-        loaded.Rules[1].Kind.ShouldBe(PathRuleKind.SharpCorner);
+        loaded.Rules[1].MaxCornerAngleDeg.ShouldBe(90);
+        loaded.Rules[1].Kind.ShouldBe(ContourKind.Hole); // WHEN Kind preživio JSON round-trip
 
         // Upsert po stabilnom Id-u — preimenovanje UPDATEA, ne stvara duplikat.
         repo.Save(entry with { Name = "Plasma – Fine (v2)" });

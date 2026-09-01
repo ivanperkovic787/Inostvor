@@ -99,18 +99,11 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
                 contourClasses[contour.Id] = ContourClass.From(contour);
             }
 
-            // ADR-045 A-8.2a/b: produkcijski put je NOVI WHEN→THEN model — stari PathRuleDef se konvertira JEDNIM
-            // autoritetom (ConditionRuleDef.FromLegacy, Core, ADR-044 §10) pa razrješava kao ConditionRuleDef. Stari Resolve() više
-            // NIJE u produkciji (ostaje samo kao test-oracle). Serijalizacija/editor/canonical ostaju na PathRuleDef.
-            var conditions = new List<ConditionRuleDef>(technology.PathRules.Rules.Count);
-            foreach (var def in technology.PathRules.Rules)
-            {
-                conditions.Add(ConditionRuleDef.FromLegacy(def)); // A-8.2b.1: mapping je jedini autoritet u Core
-            }
-
+            // ADR-045 A-8.2b.3: PathRules su SADA već ConditionRuleDef (storage swap) — generator ih razrješava
+            // DIREKTNO, bez FromLegacy (koji ostaje isključivo za v1→v2 migraciju). Jedan model kroz cijeli pipeline.
             ruled = PathRuleProcessor.Apply(
                 new ToolpathProgram(ordered, [], technology, new ToolpathStatistics(0, 0, 0, 0, 0, 0)),
-                PathRuleFactory.ResolveConditions(conditions, technology.PathRules.Name),
+                PathRuleFactory.ResolveConditions(technology.PathRules.Rules, technology.PathRules.Name),
                 contourClasses).Sequences;
         }
 

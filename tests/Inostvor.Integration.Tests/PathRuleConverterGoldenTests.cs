@@ -35,15 +35,14 @@ public sealed class PathRuleConverterGoldenTests
         return plugin.Create(plugin.DefaultDialect, BuiltInMachineProfiles.Uc300EthPlasma).Generate(program).GCode;
     }
 
-    // Primijeni STARI put (Resolve) i NOVI put (convert → ResolveConditions) na isti bazni program → usporedi G-kod.
+    // Primijeni STARI put (Resolve nad PathRuleDef, oracle) i NOVI put (FromLegacy → ResolveConditions) na isti bazni
+    // program → usporedi G-kod. A-8.2b.3: PathRuleSet više ne nosi PathRuleDef, pa oracle uzima eksplicitnu listu.
     private static void AssertByteIdenticalGCode(params PathRuleDef[] rules)
     {
-        var set = new PathRuleSet { Name = "R", Rules = rules };
-
-        var oldProgram = PathRuleProcessor.Apply(Base, PathRuleFactory.Resolve(set), Classes);
+        var oldProgram = PathRuleProcessor.Apply(Base, PathRuleFactory.Resolve(rules, "R"), Classes);
         var newProgram = PathRuleProcessor.Apply(
             Base,
-            PathRuleFactory.ResolveConditions(set.Rules.Select(ConditionRuleDef.FromLegacy).ToList(), set.Name),
+            PathRuleFactory.ResolveConditions([.. rules.Select(ConditionRuleDef.FromLegacy)], "R"),
             Classes);
 
         GCode(newProgram).ShouldBe(GCode(oldProgram)); // byte-identično

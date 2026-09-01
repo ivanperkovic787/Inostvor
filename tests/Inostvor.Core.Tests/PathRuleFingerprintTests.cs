@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
@@ -9,17 +10,24 @@ using Xunit;
 namespace Inostvor.Core.Tests;
 
 /// <summary>
-/// ADR-040 A-3: Path Rules kao proizvodni input kroz <see cref="TechnologySettings.PathRules"/>. Prazan ruleset ne
-/// mijenja <see cref="CacheKey.CanonicalTechnology"/> (backward-compat); ne-prazan ulazi deterministički. Promjena
-/// parametra/ruleseta → drugi fingerprint → cache MISS (dokazano kroz stvarni cache, ne samo usporedbom hashova).
+/// ADR-045 A-8.2b.3: Path Rules (sada <see cref="ConditionRuleDef"/>) kroz <see cref="CacheKey.CanonicalTechnology"/>.
+/// Prazan ruleset ne mijenja canonical (backward-compat za tehnologije BEZ pravila). Ne-prazan ulazi deterministički:
+/// promjena bilo kojeg WHEN ili THEN parametra (ili redoslijeda) → drugi fingerprint → cache MISS. Napomena: za
+/// rulesete S PRAVILIMA je fingerprint NAMJERNO drugačiji nego u v1 (nova reprezentacija; jednokratni cache miss).
 /// </summary>
 public sealed class PathRuleFingerprintTests
 {
     private readonly PartFingerprintService _service = new();
     private static readonly ProjectDxfSource[] NoSources = [];
 
-    private static TechnologySettings TechRules(params PathRuleDef[] defs)
+    private static TechnologySettings TechRules(params ConditionRuleDef[] defs)
         => TechnologySettings.Default with { PathRules = new PathRuleSet { Rules = defs } };
+
+    // Pomoćni konstruktori (eksplicitni WHEN→THEN, bez legacy modela).
+    private static ConditionRuleDef Arc(double diameter, double feed) => new() { MaxArcDiameter = diameter, FeedFactor = feed };
+
+    private static ConditionRuleDef Corner(double angle, double feed, double before = 0, double after = 0)
+        => new() { MaxCornerAngleDeg = angle, FeedFactor = feed, DistanceBeforeMm = before, DistanceAfterMm = after };
 
     private static Part ShapePart(TechnologySettings tech) => new()
     {
@@ -41,77 +49,65 @@ public sealed class PathRuleFingerprintTests
     [Fact]
     public void AktivniRuleset_UlaziUCanonical()
     {
-        var active = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8)));
+        var active = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8)));
         active.ShouldContain("pathRules");
         active.ShouldNotBe(CacheKey.CanonicalTechnology(TechnologySettings.Default));
     }
 
     [Fact]
-    public void PromjenaParametra_MijenjaCanonical()
+    public void PromjenaWhenParametra_MijenjaCanonical()
     {
-        var a = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8)));
-        CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.5))).ShouldNotBe(a); // faktor
-        CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 40, 0.8))).ShouldNotBe(a); // prag
+        var a = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8)));
+        CacheKey.CanonicalTechnology(TechRules(Arc(40, 0.8))).ShouldNotBe(a); // promjer (WHEN)
     }
 
     [Fact]
-    public void Distance_UlaziUCanonical_BezDistanceKaoPrije()
+    public void PromjenaThenFaktora_MijenjaCanonical()
     {
-        // A-7.1: distance parametri mijenjaju fingerprint; def bez distance daje IDENTIČAN token kao A-3 (backward-compat).
-        var whole = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)));
-        whole.ShouldNotContain(",d"); // nema distance tokena za whole-move
+        var a = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8)));
+        CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.5))).ShouldNotBe(a); // FeedFactor (THEN)
+    }
 
-        var dist = CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6) { DistanceBeforeMm = 10, DistanceAfterMm = 10 }));
-        dist.ShouldContain(",d");
+    [Fact]
+    public void PromjenaThenDistance_MijenjaCanonical()
+    {
+        var whole = CacheKey.CanonicalTechnology(TechRules(Corner(90, 0.6)));
+        var dist = CacheKey.CanonicalTechnology(TechRules(Corner(90, 0.6, before: 10, after: 10)));
         dist.ShouldNotBe(whole);
 
-        // Različite distance → različit fingerprint.
-        CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6) { DistanceBeforeMm = 20, DistanceAfterMm = 10 }))
-            .ShouldNotBe(dist);
+        CacheKey.CanonicalTechnology(TechRules(Corner(90, 0.6, before: 20, after: 10))).ShouldNotBe(dist);
     }
 
     [Fact]
-    public void Scope_UlaziUCanonical_AllKaoPrije()
+    public void PromjenaKindUvjeta_MijenjaCanonical()
     {
-        // A-7.2b: scope ulazi u fingerprint; All (i postojeći defovi) daju IDENTIČAN token (backward-compat).
-        var all = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6)));
-        all.ShouldNotContain(",s"); // All ne dodaje scope token
+        var bezKind = CacheKey.CanonicalTechnology(TechRules(Arc(20, 0.6)));
+        var naRupi = CacheKey.CanonicalTechnology(TechRules(Arc(20, 0.6) with { Kind = ContourKind.Hole }));
+        naRupi.ShouldNotBe(bezKind);
 
-        var hole = CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6) { AppliesTo = RuleScope.Hole }));
-        hole.ShouldContain(",s");
-        hole.ShouldNotBe(all);
-
-        CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SmallCircle, 20, 0.6) { AppliesTo = RuleScope.Outer }))
-            .ShouldNotBe(hole); // različit scope → različit fingerprint
+        CacheKey.CanonicalTechnology(TechRules(Arc(20, 0.6) with { Kind = ContourKind.Outer })).ShouldNotBe(naRupi);
     }
 
     [Fact]
-    public void StariDef_BezAppliesTo_DobivaAll()
+    public void RazlicitiTipUvjeta_MijenjaCanonical()
     {
-        // Backward-compat: „stari" PathRuleDef JSON bez AppliesTo → default All (bez migracije).
-        var def = JsonSerializer.Deserialize<PathRuleDef>("{\"Kind\":0,\"Threshold\":20,\"FeedFactor\":0.6}");
-        def.ShouldNotBeNull();
-        def!.AppliesTo.ShouldBe(RuleScope.All);
+        var arc = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8)));
+        CacheKey.CanonicalTechnology(TechRules(Corner(30, 0.8))).ShouldNotBe(arc); // promjer vs kut
     }
 
     [Fact]
-    public void DrugiRuleset_MijenjaCanonical()
+    public void Redoslijed_JeDioCanonicala_Deterministicki()
     {
-        var a = CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8)));
-        CacheKey.CanonicalTechnology(TechRules(new PathRuleDef(PathRuleKind.SharpCorner, 30, 0.8))).ShouldNotBe(a);
+        var ab = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8), Corner(90, 0.6)));
+        var ba = CacheKey.CanonicalTechnology(TechRules(Corner(90, 0.6), Arc(30, 0.8)));
+        ab.ShouldNotBe(ba); // redoslijed ima definiranu (deklariranu) semantiku u ključu
     }
 
     [Fact]
     public void IstiRuleset_IstiCanonical_Deterministicki()
     {
-        var a = CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8), new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)));
-        var b = CacheKey.CanonicalTechnology(TechRules(
-            new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8), new PathRuleDef(PathRuleKind.SharpCorner, 90, 0.6)));
+        var a = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8), Corner(90, 0.6)));
+        var b = CacheKey.CanonicalTechnology(TechRules(Arc(30, 0.8), Corner(90, 0.6)));
         a.ShouldBe(b);
     }
 
@@ -124,16 +120,16 @@ public sealed class PathRuleFingerprintTests
 
     [Fact]
     public void PromjenaRuleseta_MijenjaFingerprint()
-        => _service.Compute(ShapePart(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8))), NoSources)
-            .ShouldNotBe(_service.Compute(ShapePart(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.5))), NoSources));
+        => _service.Compute(ShapePart(TechRules(Arc(30, 0.8))), NoSources)
+            .ShouldNotBe(_service.Compute(ShapePart(TechRules(Arc(30, 0.5))), NoSources));
 
     // ---- Cache: ruleset A → entry A; ruleset B → fingerprint B → MISS ----
 
     [Fact]
     public void CacheInvalidacija_RulesetB_NeVracaProgramRulesetaA()
     {
-        var keyA = _service.Compute(ShapePart(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.8))), NoSources);
-        var keyB = _service.Compute(ShapePart(TechRules(new PathRuleDef(PathRuleKind.SmallCircle, 30, 0.5))), NoSources);
+        var keyA = _service.Compute(ShapePart(TechRules(Arc(30, 0.8))), NoSources);
+        var keyB = _service.Compute(ShapePart(TechRules(Arc(30, 0.5))), NoSources);
         keyA.ShouldNotBe(keyB);
 
         var cache = new InMemoryBaseToolpathCache();

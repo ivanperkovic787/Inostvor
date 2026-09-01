@@ -20,8 +20,10 @@ public sealed class PathRulesEndToEndTests
     // Isti default s kojim aplikacija radi bez podešavanja; PathRules se dodaje inline na tehnologiju (A-3).
     private static readonly TechnologySettings BaseTech = TechnologySettings.Default;
 
+    // A-8.2b.3: storage je ConditionRuleDef → legacy defovi se konvertiraju JEDNIM autoritetom (FromLegacy).
+    // Produkcijski put (FromLegacy → ResolveConditions → tag) reproducira isti PathRuleTag.Kind kao prije.
     private static TechnologySettings With(string name, params PathRuleDef[] defs)
-        => BaseTech with { PathRules = new PathRuleSet { Name = name, Rules = defs } };
+        => BaseTech with { PathRules = new PathRuleSet { Name = name, Rules = [.. defs.Select(ConditionRuleDef.FromLegacy)] } };
 
     private static CutMove[] CutMoves(ToolpathProgram p)
         => p.Sequences.SelectMany(s => s.Moves).Where(m => m.Kind == MoveKind.Cut).ToArray();

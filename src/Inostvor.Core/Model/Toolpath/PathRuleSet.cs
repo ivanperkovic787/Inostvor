@@ -56,10 +56,11 @@ public sealed record PathRuleDef(PathRuleKind Kind, double Threshold, double Fee
 }
 
 /// <summary>
-/// ADR-040 A-3: imenovani skup path-pravila kao SNAPSHOT u <see cref="TechnologySettings"/> (kopija, ne živa
-/// referenca — ADR-031). Redoslijed <see cref="Rules"/> je deterministički (deklarirani redoslijed). <see cref="Id"/>/
-/// <see cref="Name"/> su PROVENANCE (buduća biblioteka); fingerprint vode PARAMETRI, ne Id. <see cref="Empty"/> =
-/// prazan (postojeće ponašanje; ne mijenja fingerprint).
+/// ADR-040 A-3 / ADR-045 A-8.2b.3: imenovani skup path-pravila kao SNAPSHOT u <see cref="TechnologySettings"/>
+/// (kopija, ne živa referenca — ADR-031). Od A-8.2b.3 <see cref="Rules"/> su PLOSNATI <see cref="ConditionRuleDef"/>
+/// (WHEN→THEN) — legacy <see cref="PathRuleDef"/> više NIJE storage model (živi samo kroz migraciju i FromLegacy).
+/// Redoslijed <see cref="Rules"/> je deterministički (deklarirani redoslijed). <see cref="Id"/>/<see cref="Name"/> su
+/// PROVENANCE (biblioteka); fingerprint vode PARAMETRI, ne Id. <see cref="Empty"/> = prazan (ne mijenja fingerprint).
 /// </summary>
 public sealed record PathRuleSet
 {
@@ -67,7 +68,7 @@ public sealed record PathRuleSet
 
     public string? Name { get; init; }
 
-    public IReadOnlyList<PathRuleDef> Rules { get; init; } = [];
+    public IReadOnlyList<ConditionRuleDef> Rules { get; init; } = [];
 
     /// <summary>Prazan skup — bez pravila (zadano). Ne ulazi u <c>CanonicalTechnology</c>.</summary>
     public static PathRuleSet Empty { get; } = new();

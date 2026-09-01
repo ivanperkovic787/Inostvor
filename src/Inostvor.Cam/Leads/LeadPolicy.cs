@@ -1,0 +1,65 @@
+using Inostvor.Kernel;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Cam.Leads;
+
+/// <summary>
+/// Kontekst policy-odluke o JEDNOM lead-in kandidatu koji je PROŠAO geometrijsku evaluaciju
+/// (<see cref="LeadEvaluator"/>). Nosi samo veličine potrebne za PRAVILA — bez geometrije/indeksa.
+/// </summary>
+internal readonly record struct LeadInDecision(
+    int RingCount,
+    Vector2 CutTangent,     // pose.Tangent — smjer reza na točki prianjanja
+    Vector2 LeadExitDir,    // izlazni smjer lead-ina (tangenta na kraju)
+    bool IsReanchor,        // anchorEdge >= 0 (proboj re-usidren na sredinu brida)
+    double GeometricScore); // eval.Score
+
+/// <summary>
+/// ADR-043: lead-PRAVILA odvojena od mehanizma (<see cref="LeadPlacer"/>). Placer generira kandidate,
+/// evaluira geometriju i vodi prostorni indeks; OVAJ sloj donosi ODLUKE koje su pravila (prihvat povrh
+/// geometrije, scoring, izbor lead-outa). Deterministički, bez skrivenog stanja: isti ulaz → isti izlaz.
+/// NE dodaje nove tipove leada — samo sadrži postojeća pravila na jednom, imenovanom, testabilnom mjestu.
+/// </summary>
+internal interface ILeadPolicy
+{
+    /// <summary>Treba li proboj re-usidriti na sredinu brida (vs originalni start prstena)?</summary>
+    bool PreferReanchor(int ringCount, bool startIsSmooth);
+
+    /// <summary>Policy filter POVRH geometrije: prihvatiti ovaj (geometrijski valjani) lead-in?</summary>
+    bool AcceptLeadIn(in LeadInDecision d);
+
+    /// <summary>Konačni score kandidata (geometrijski score + policy bonusi).</summary>
+    double ScoreLeadIn(in LeadInDecision d, bool preferReanchor);
+
+    /// <summary>Lead-out izbor: je li kandidat (udaljenost od lead-ina, score) bolji od dosadašnjeg najboljeg?</summary>
+    bool LeadOutIsBetter(double distFromLeadIn, double score, double bestDist, double bestScore);
+}
+
+/// <summary>
+/// Zadana lead-politika — postojeća pravila iz LeadPlacera, preseljena 1:1 (ADR-043, behavior-preserving).
+/// </summary>
+internal sealed class DefaultLeadPolicy : ILeadPolicy
+{
+    /// <summary>Bonus scorea kad se rez NE mora re-usidriti (izbjegava nepotrebnu perturbaciju npr. kruga).</summary>
+    private const double NoReanchorBonus = 0.25;
+
+    // Proboj na SREDINU brida (tangentan „V") kod poligona/utora; iznimka: glatki start (krug) i
+    // KERF-SPLITANE konture (>1 prsten) gdje bi pomak proboda mogao odvesti lead u most materijala.
+    public bool PreferReanchor(int ringCount, bool startIsSmooth)
+        => ringCount == 1 && !startIsSmooth;
+
+    // G1 kontinuitet: anti-tangentni lead-in (dot<0) je geometrijski valjan (u otpadu), ali radi 180°
+    // preokret na spoju lead-in→rez (baklja ide unatrag). Odbaci ga — ALI SAMO za JEDNOPRSTENASTE
+    // konture, gdje je tangentni kandidat uvijek dostupan. Kod kerf-splitanih (>1 prsten) sadržavanje u
+    // slugu dominira i jedini dobro-sadržani lead može biti anti-tangentan → NE filtriraj (ne gubi valjani lead).
+    public bool AcceptLeadIn(in LeadInDecision d)
+        => !(d.RingCount == 1 && d.LeadExitDir.Dot(d.CutTangent) < 0.0);
+
+    public double ScoreLeadIn(in LeadInDecision d, bool preferReanchor)
+        => d.GeometricScore + (preferReanchor == d.IsReanchor ? NoReanchorBonus : 0.0);
+
+    // Lead-out mora s lead-inom tvoriti „V": primarno DALJE od lead-ina, tie-break po kvaliteti (scoreu).
+    public bool LeadOutIsBetter(double distFromLeadIn, double score, double bestDist, double bestScore)
+        => distFromLeadIn > bestDist + Tolerance.Geometric
+           || (distFromLeadIn > bestDist - Tolerance.Geometric && score > bestScore);
+}

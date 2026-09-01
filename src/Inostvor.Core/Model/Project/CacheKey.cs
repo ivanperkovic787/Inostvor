@@ -71,9 +71,12 @@ public static class CacheKey
          cutOrder={t.CutOrderStrategyId}
          """);
 
-        // ADR-040 A-3: path-pravila ulaze SAMO kad su ne-prazna → prazan/default ruleset daje IDENTIČAN
-        // canonical kao prije (backward-compat, bez PipelineVersion bumpa). Redoslijed = deklarirani (deterministički);
-        // svaki def nosi SVE parametre → promjena bilo kojeg parametra ili ruleseta mijenja fingerprint.
+        // ADR-045 A-8.2b.3: canonical je sada definiran nad NOVIM modelom (ConditionRuleDef, WHEN→THEN). Prazan
+        // ruleset i dalje daje IDENTIČAN canonical kao „bez PathRules" (backward-compat za tehnologije bez pravila).
+        // Ne-prazan ulazi deterministički: redoslijed = deklarirani; svaki def nosi SVE uvjete/akciju, pa promjena
+        // bilo kojeg WHEN ili THEN parametra (ili redoslijeda) mijenja fingerprint. Name je PROVENANCE → NE ulazi.
+        // NAPOMENA: rulesetima S PRAVILIMA se fingerprint namjerno mijenja (nova reprezentacija) → jednokratni cache
+        // miss/regeneracija je prihvaćena posljedica (A-8.2b odluka 3); PipelineVersion se NE bumpa (izlaz nepromijenjen).
         if (t.PathRules.Rules.Count == 0)
         {
             return baseText;
@@ -82,26 +85,15 @@ public static class CacheKey
         var builder = new StringBuilder(baseText).Append("\npathRules=");
         foreach (var rule in t.PathRules.Rules)
         {
+            // Fiksni redoslijed polja; null uvjet = prazno (deterministički). WHEN: kind/shape/min/max/arc/ang. THEN: f/d.
             builder.Append(string.Create(CultureInfo.InvariantCulture,
-                $"{rule.Kind}:{rule.Threshold:R},{rule.FeedFactor:R}"));
-
-            // A-7.1: distance parametri ulaze SAMO kad su aktivni → defovi bez distance (A-1/A-3) daju IDENTIČAN
-            // token kao prije (backward-compat fingerprinta; PipelineVersion gatea odvojeno).
-            if (rule.DistanceBeforeMm > 0.0 || rule.DistanceAfterMm > 0.0)
-            {
-                builder.Append(string.Create(CultureInfo.InvariantCulture,
-                    $",d{rule.DistanceBeforeMm:R},{rule.DistanceAfterMm:R}"));
-            }
-
-            // A-7.2b: scope ulazi SAMO kad ≠ All → All (i postojeći defovi) daju IDENTIČAN token (backward-compat).
-            if (rule.AppliesTo != RuleScope.All)
-            {
-                builder.Append(CultureInfo.InvariantCulture, $",s{rule.AppliesTo}");
-            }
-
-            builder.Append('|');
+                $"k={rule.Kind}:sh={rule.Shape}:min={Opt(rule.MinSize)}:max={Opt(rule.MaxSize)}:arc={Opt(rule.MaxArcDiameter)}:ang={Opt(rule.MaxCornerAngleDeg)}:f={rule.FeedFactor:R}:d={rule.DistanceBeforeMm:R},{rule.DistanceAfterMm:R}|"));
         }
 
         return builder.ToString();
     }
+
+    // Opcijski uvjet u canonical: vrijednost (invariant, "R") ili prazno kad je null. Deterministički.
+    private static string Opt(double? value)
+        => value.HasValue ? value.Value.ToString("R", CultureInfo.InvariantCulture) : string.Empty;
 }

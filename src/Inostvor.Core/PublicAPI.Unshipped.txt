@@ -9,7 +9,7 @@ Inostvor.Core.Model.Library.PathRuleSetEntry.Id.get -> System.Guid
 Inostvor.Core.Model.Library.PathRuleSetEntry.Id.init -> void
 Inostvor.Core.Model.Library.PathRuleSetEntry.Name.get -> string!
 Inostvor.Core.Model.Library.PathRuleSetEntry.Name.init -> void
-Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleDef!>!
+Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.ConditionRuleDef!>!
 Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.init -> void
 Inostvor.Core.Services.PathRuleSetApplication
 static Inostvor.Core.Services.PathRuleSetApplication.ApplyToTechnology(Inostvor.Core.Model.Library.TechnologyEntry! technology, Inostvor.Core.Model.Library.PathRuleSetEntry! ruleSet) -> Inostvor.Core.Model.Library.TechnologyEntry!
@@ -42,7 +42,7 @@ Inostvor.Core.Model.Toolpath.PathRuleSet.Id.get -> string?
 Inostvor.Core.Model.Toolpath.PathRuleSet.Id.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleSet.Name.get -> string?
 Inostvor.Core.Model.Toolpath.PathRuleSet.Name.init -> void
-Inostvor.Core.Model.Toolpath.PathRuleSet.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleDef!>!
+Inostvor.Core.Model.Toolpath.PathRuleSet.Rules.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.ConditionRuleDef!>!
 Inostvor.Core.Model.Toolpath.PathRuleSet.Rules.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleSet.IsEmpty.get -> bool
 Inostvor.Core.Model.Toolpath.TechnologySettings.PathRules.get -> Inostvor.Core.Model.Toolpath.PathRuleSet!

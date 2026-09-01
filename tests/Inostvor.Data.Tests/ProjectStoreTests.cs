@@ -52,7 +52,7 @@ public sealed class ProjectStoreTests : IDisposable
         await store.SaveAsync(Document(dxf), path);
         var loaded = await store.LoadAsync(path);
 
-        loaded.FormatVersion.ShouldBe(1);
+        loaded.FormatVersion.ShouldBe(2); // ADR-045 A-8.2b.3: tekući format je v2 (PathRules = ConditionRuleDef)
         var doc = loaded.Document;
         doc.Name.ShouldBe("Testni projekt");
         doc.Technology.KerfWidth.ShouldBe(1.7);
@@ -211,7 +211,8 @@ public sealed class ProjectStoreTests : IDisposable
             }
         }
 
-        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+        // A-8.2b.3: v1 → treba lanac do v2; ovaj projekt nema PathRules pa je v1→v2 migracija no-op.
+        var loaded = (await new ProjectStore([new PathRulesV1ToV2Migration()]).LoadAsync(path)).Document;
 
         loaded.Parts.ShouldHaveSingleItem().RotationDegrees.ShouldBe(0);
     }
@@ -276,11 +277,12 @@ public sealed class ProjectStoreTests : IDisposable
             }
         }
 
-        var store = new ProjectStore([new RenameTitleMigration()]);
+        // A-8.2b.3: lanac v0 → v1 (RenameTitle) → v2 (PathRules; no-op jer nema pravila) → dokaz da walk ide do Current.
+        var store = new ProjectStore([new RenameTitleMigration(), new PathRulesV1ToV2Migration()]);
         var loaded = await store.LoadAsync(path);
 
         loaded.Document.Name.ShouldBe("Stari projekt");
-        loaded.FormatVersion.ShouldBe(1);
+        loaded.FormatVersion.ShouldBe(2);
     }
 
     [Fact]
