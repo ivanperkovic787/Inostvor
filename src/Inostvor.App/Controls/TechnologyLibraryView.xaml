@@ -185,6 +185,35 @@
           <NumberBox Value="{x:Bind ViewModel.Editor.OvercutLength, Mode=TwoWay}" SmallChange="0.1" />
         </StackPanel>
 
+        <!-- ADR-045 A-8.3.5: snapshot Path Rules je dio konfiguracije tehnologije → mora biti VIDLJIV.
+             Read-only prikaz + Ukloni; uređivanje je u Biblioteci Path Rules (bez drugog editora iste semantike). -->
+        <TextBlock Text="PATH RULES" Margin="0,10,0,0"
+                   Style="{ThemeResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <TextBlock FontSize="12" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Visibility="{x:Bind BoolToVisibilityInverse(ViewModel.Editor.HasPathRules), Mode=OneWay}"
+                   Text="Nema pravila. Primijeni ih iz Biblioteke Path Rules." />
+
+        <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(ViewModel.Editor.HasPathRules), Mode=OneWay}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Ruleset:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Editor.PathRuleSetName, Mode=OneWay}" />
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{x:Bind ViewModel.Editor.PathRuleSummaries, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Margin="0,1" FontSize="12" TextWrapping="Wrap" Text="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Button Content="Ukloni pravila" HorizontalAlignment="Left"
+                  Command="{x:Bind ViewModel.Editor.RemovePathRulesCommand, Mode=OneWay}" />
+        </StackPanel>
+
       </StackPanel>
       </ScrollViewer>
 

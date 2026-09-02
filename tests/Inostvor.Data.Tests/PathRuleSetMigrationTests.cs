@@ -32,10 +32,10 @@ public sealed class PathRuleSetMigrationTests : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    private static long Format(SqliteDatabase db, string id)
+    private static long Format(SqliteDatabase db, string id, string table = "path_rule_sets")
     {
         using var cmd = db.Connection.CreateCommand();
-        cmd.CommandText = "SELECT format FROM path_rule_sets WHERE id = @id";
+        cmd.CommandText = $"SELECT format FROM {table} WHERE id = @id";
         cmd.Parameters.AddWithValue("@id", id);
         return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
@@ -230,6 +230,167 @@ public sealed class PathRuleSetMigrationTests : IDisposable
         var loaded = Repo(db2).GetAll().ShouldHaveSingleItem();
         loaded.Rules[0].MaxCornerAngleDeg.ShouldBe(30);
         loaded.Rules[0].FeedFactor.ShouldBe(0.4);
+    }
+
+    // ---- A-8.2b.5: technologies / machine_profiles nose PathRules UGNIJEŽĐENO (TechnologySettings) ----
+
+    // Legacy TechnologyEntry JSON: Settings.PathRules.Rules[] u starom obliku.
+    private static string InsertLegacyTechnology(SqliteDatabase db, string name, string rule)
+    {
+        var id = Guid.NewGuid().ToString("D");
+        using var cmd = db.Connection.CreateCommand();
+        cmd.CommandText = "INSERT INTO technologies (id, name, format, json) VALUES (@id, @name, 1, @json)";
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@name", name);
+        cmd.Parameters.AddWithValue("@json", $$"""
+            { "Id": "{{id}}", "Name": "{{name}}", "Material": "S235", "ThicknessMm": 2,
+              "Settings": { "KerfWidth": 1.5, "PathRules": { "Name": "R", "Rules": [ {{rule}} ] } } }
+            """);
+        cmd.ExecuteNonQuery();
+        return id;
+    }
+
+    // Legacy MachineProfile JSON: DefaultTechnology.PathRules.Rules[] u starom obliku.
+    private static string InsertLegacyMachine(SqliteDatabase db, string name, string rule)
+    {
+        var id = Guid.NewGuid().ToString("D");
+        using var cmd = db.Connection.CreateCommand();
+        cmd.CommandText = "INSERT INTO machine_profiles (id, name, format, json) VALUES (@id, @name, 1, @json)";
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@name", name);
+        cmd.Parameters.AddWithValue("@json", $$"""
+            { "Id": "{{id}}", "Name": "{{name}}", "PostProcessorId": "inostvor.post.mach3",
+              "DefaultTechnology": { "KerfWidth": 1.4, "PathRules": { "Rules": [ {{rule}} ] } } }
+            """);
+        cmd.ExecuteNonQuery();
+        return id;
+    }
+
+    [Fact]
+    public void LegacyTehnologija_Migrira_IGetAllRadi()
+    {
+        var conn = NewDbPath();
+        using (var db1 = new SqliteDatabase(conn))
+        {
+            InsertLegacyTechnology(db1, "Steel 2 mm", LegacyRule("SmallCircle", 20, 0.6));
+        }
+
+        using var db2 = new SqliteDatabase(conn);
+
+        // Ovo je točno scenarij koji je pucao u A-8.3.4 smokeu (JsonException na Settings.PathRules.Rules[0].Kind).
+        var loaded = new TechnologyRepository(db2).GetAll().ShouldHaveSingleItem();
+        loaded.Name.ShouldBe("Steel 2 mm");
+        loaded.Settings.KerfWidth.ShouldBe(1.5);            // ostatak tehnologije netaknut
+        loaded.Settings.PathRules.Rules.ShouldHaveSingleItem().MaxArcDiameter.ShouldBe(20);
+    }
+
+    [Fact]
+    public void LegacyProfilStroja_Migrira_IGetAllRadi()
+    {
+        var conn = NewDbPath();
+        using (var db1 = new SqliteDatabase(conn))
+        {
+            InsertLegacyMachine(db1, "EC300", LegacyRule("SmallHole", 12, 0.5));
+        }
+
+        using var db2 = new SqliteDatabase(conn);
+
+        var loaded = new MachineProfileRepository(db2).GetAll().ShouldHaveSingleItem();
+        loaded.Name.ShouldBe("EC300");
+        loaded.DefaultTechnology.KerfWidth.ShouldBe(1.4);
+        var rule = loaded.DefaultTechnology.PathRules.Rules.ShouldHaveSingleItem();
+        rule.Kind.ShouldBe(ContourKind.Hole);
+        rule.MinSize.ShouldBe(12);
+    }
+
+    [Fact]
+    public void ObjeTablice_IstodobnoLegacy_ObjeMigriraju()
+    {
+        var conn = NewDbPath();
+        using (var db1 = new SqliteDatabase(conn))
+        {
+            InsertLegacyTechnology(db1, "T", LegacyRule("SharpCorner", 45, 0.7));
+            InsertLegacyMachine(db1, "M", LegacyRule("SmallCircle", 18, 0.8));
+            InsertLegacy(db1, "R", LegacyRule("SmallHole", 9, 0.4)); // + path_rule_sets
+        }
+
+        using var db2 = new SqliteDatabase(conn);
+
+        new TechnologyRepository(db2).GetAll().ShouldHaveSingleItem()
+            .Settings.PathRules.Rules[0].MaxCornerAngleDeg.ShouldBe(45);
+        new MachineProfileRepository(db2).GetAll().ShouldHaveSingleItem()
+            .DefaultTechnology.PathRules.Rules[0].MaxArcDiameter.ShouldBe(18);
+        Repo(db2).GetAll().ShouldHaveSingleItem().Rules[0].MinSize.ShouldBe(9);
+
+        foreach (var table in new[] { "technologies", "machine_profiles", "path_rule_sets" })
+        {
+            using var count = db2.Connection.CreateCommand();
+            count.CommandText = $"SELECT COUNT(*) FROM {table} WHERE format <> 2";
+            Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture).ShouldBe(0);
+        }
+    }
+
+    [Fact]
+    public void TehnologijaBezPathRules_JeNoOp()
+    {
+        var conn = NewDbPath();
+        string id;
+        using (var db1 = new SqliteDatabase(conn))
+        {
+            id = Guid.NewGuid().ToString("D");
+            using var cmd = db1.Connection.CreateCommand();
+            cmd.CommandText = "INSERT INTO technologies (id, name, format, json) VALUES (@id, 'T', 1, @json)";
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.Parameters.AddWithValue("@json", $$"""{ "Id": "{{id}}", "Name": "T", "Settings": { "KerfWidth": 1.2 } }""");
+            cmd.ExecuteNonQuery();
+        }
+
+        using var db2 = new SqliteDatabase(conn);
+        Format(db2, id, "technologies").ShouldBe(2); // migracija postoji kao invariant; prazan PathRules = no-op
+        new TechnologyRepository(db2).GetAll().ShouldHaveSingleItem().Settings.PathRules.IsEmpty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void StaraTablicaTehnologijaBezFormatKolone_DobijeFormat_IMigrira()
+    {
+        var conn = NewDbPath();
+        string id;
+        using (var db1 = new SqliteDatabase(conn))
+        {
+            Exec(db1, "DROP TABLE technologies");
+            Exec(db1, "CREATE TABLE technologies (id TEXT PRIMARY KEY, name TEXT NOT NULL, json TEXT NOT NULL)");
+            id = Guid.NewGuid().ToString("D");
+            using var cmd = db1.Connection.CreateCommand();
+            cmd.CommandText = "INSERT INTO technologies (id, name, json) VALUES (@id, 'Legacy', @json)";
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.Parameters.AddWithValue("@json", $$"""
+                { "Id": "{{id}}", "Name": "Legacy",
+                  "Settings": { "PathRules": { "Rules": [ {{LegacyRule("SmallCircle", 25, 0.6)}} ] } } }
+                """);
+            cmd.ExecuteNonQuery();
+        }
+
+        using var db2 = new SqliteDatabase(conn);
+        Format(db2, id, "technologies").ShouldBe(2);
+        new TechnologyRepository(db2).GetAll().ShouldHaveSingleItem()
+            .Settings.PathRules.Rules[0].MaxArcDiameter.ShouldBe(25);
+    }
+
+    [Fact]
+    public void NepoznatFormat_UTehnologijama_FailFast()
+    {
+        var conn = NewDbPath();
+        using var inspector = new SqliteDatabase(conn);
+        using (var cmd = inspector.Connection.CreateCommand())
+        {
+            cmd.CommandText = "INSERT INTO technologies (id, name, format, json) VALUES ('x', 'T', 3, '{}')";
+            cmd.ExecuteNonQuery();
+        }
+
+        Should.Throw<Exception>(() =>
+        {
+            using var db2 = new SqliteDatabase(conn);
+        });
     }
 
     // ---- Rollback: neispravan legacy red → cijela transakcija rollback ----

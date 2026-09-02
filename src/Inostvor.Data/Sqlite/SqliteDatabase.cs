@@ -27,7 +27,7 @@ internal sealed class SqliteDatabase : IDisposable
         try
         {
             EnsureSchema();
-            MigratePathRuleSetsToV2();
+            MigratePathRulesToV2();
         }
         catch
         {
@@ -44,13 +44,15 @@ internal sealed class SqliteDatabase : IDisposable
         command.CommandText = """
             CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS machine_profiles (
-                id   TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                json TEXT NOT NULL);
+                id     TEXT PRIMARY KEY,
+                name   TEXT NOT NULL,
+                format INTEGER NOT NULL DEFAULT 2,
+                json   TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS technologies (
-                id   TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                json TEXT NOT NULL);
+                id     TEXT PRIMARY KEY,
+                name   TEXT NOT NULL,
+                format INTEGER NOT NULL DEFAULT 2,
+                json   TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS path_rule_sets (
                 id     TEXT PRIMARY KEY,
                 name   TEXT NOT NULL,
@@ -69,18 +71,31 @@ internal sealed class SqliteDatabase : IDisposable
     }
 
     /// <summary>
-    /// ADR-045 A-8.2b.4: EAGER migracija <c>path_rule_sets</c> na v2. (1) Ako postojeća baza nema <c>format</c>
-    /// kolonu, dodaje je (postojeći redovi → 1 = legacy). (2) U JEDNOJ transakciji migrira svaki format=1 red
-    /// (legacy PathRuleDef JSON → ConditionRuleDef JSON, jedini authority <see cref="PathRuleJsonMigration"/>) i
-    /// postavlja format=2. (3) Fail-fast invarijanta: nakon migracije NIJEDAN red ne smije imati format ≠ 2.
-    /// Bilo koja greška → transakcija se rollbacka (baza ostaje u prethodnom konzistentnom stanju).
+    /// ADR-045 A-8.2b.4/.5: EAGER migracija SVIH tablica koje mogu nositi <c>PathRules</c> — izravno
+    /// (<c>path_rule_sets</c>) ili UGNIJEŽĐENO kroz <c>TechnologySettings</c> (<c>technologies</c>,
+    /// <c>machine_profiles.DefaultTechnology</c>). Migracija postoji kao SCHEMA INVARIANT, neovisno o tome ima li
+    /// danas legacy redaka (prazan <c>PathRules</c> = no-op). Sve u JEDNOJ transakciji PO TABLICI; bilo koja greška
+    /// → rollback te tablice i fail-fast otvaranja baze (nikad „preskoči problematični red").
     /// </summary>
-    private void MigratePathRuleSetsToV2()
+    private void MigratePathRulesToV2()
     {
-        if (!ColumnExists("path_rule_sets", "format"))
+        MigrateTableToV2("path_rule_sets");
+        MigrateTableToV2("technologies");
+        MigrateTableToV2("machine_profiles");
+    }
+
+    /// <summary>
+    /// (1) Ako postojeća baza nema <c>format</c> kolonu, dodaje je (postojeći redovi → 1 = legacy). (2) U JEDNOJ
+    /// transakciji migrira svaki format=1 red (legacy PathRuleDef JSON → ConditionRuleDef JSON; jedini authority je
+    /// <see cref="PathRuleJsonMigration"/>) i postavlja format=2. (3) Fail-fast: nakon migracije NIJEDAN red ne
+    /// smije imati format ≠ 2.
+    /// </summary>
+    private void MigrateTableToV2(string table)
+    {
+        if (!ColumnExists(table, "format"))
         {
             using var alter = Connection.CreateCommand();
-            alter.CommandText = "ALTER TABLE path_rule_sets ADD COLUMN format INTEGER NOT NULL DEFAULT 1";
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN format INTEGER NOT NULL DEFAULT 1";
             alter.ExecuteNonQuery();
         }
 
@@ -90,7 +105,7 @@ internal sealed class SqliteDatabase : IDisposable
         using (var select = Connection.CreateCommand())
         {
             select.Transaction = transaction;
-            select.CommandText = "SELECT id, json FROM path_rule_sets WHERE format = 1";
+            select.CommandText = $"SELECT id, json FROM {table} WHERE format = 1";
             using var reader = select.ExecuteReader();
             while (reader.Read())
             {
@@ -100,10 +115,10 @@ internal sealed class SqliteDatabase : IDisposable
 
         foreach (var (id, json) in legacy)
         {
-            var migratedJson = MigrateEntryJson(json); // neispravan JSON → iznimka → rollback (fail-fast)
+            var migratedJson = MigrateEntryJson(table, json); // neispravan JSON → iznimka → rollback (fail-fast)
             using var update = Connection.CreateCommand();
             update.Transaction = transaction;
-            update.CommandText = "UPDATE path_rule_sets SET json = @json, format = 2 WHERE id = @id";
+            update.CommandText = $"UPDATE {table} SET json = @json, format = 2 WHERE id = @id";
             update.Parameters.AddWithValue("@json", migratedJson);
             update.Parameters.AddWithValue("@id", id);
             update.ExecuteNonQuery();
@@ -113,29 +128,25 @@ internal sealed class SqliteDatabase : IDisposable
         using (var check = Connection.CreateCommand())
         {
             check.Transaction = transaction;
-            check.CommandText = "SELECT COUNT(*) FROM path_rule_sets WHERE format <> 2 OR format IS NULL";
+            check.CommandText = $"SELECT COUNT(*) FROM {table} WHERE format <> 2 OR format IS NULL";
             var unexpected = Convert.ToInt64(check.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
             if (unexpected > 0)
             {
                 throw new InvalidDataException(
-                    $"path_rule_sets: {unexpected} red(ova) s neočekivanim format-om (očekivano 2) — prekid otvaranja baze.");
+                    $"{table}: {unexpected} red(ova) s neočekivanim format-om (očekivano 2) — prekid otvaranja baze.");
             }
         }
 
         transaction.Commit();
     }
 
-    // Migrira JEDAN PathRuleSetEntry JSON (Rules[] legacy → ConditionRuleDef); prazan/nepostojeći Rules = no-op.
-    private static string MigrateEntryJson(string json)
+    // Migrira JEDAN spremljeni zapis: PathRuleSetEntry (Rules[] u korijenu) I/ILI ugniježđeni TechnologySettings.PathRules.
+    private static string MigrateEntryJson(string table, string json)
     {
         var node = JsonNode.Parse(json)
-            ?? throw new InvalidDataException("path_rule_sets: neispravan JSON reda (null).");
+            ?? throw new InvalidDataException($"{table}: neispravan JSON reda (null).");
         var entry = node.AsObject();
-        if (entry["Rules"] is JsonArray rules)
-        {
-            PathRuleJsonMigration.MigrateRules(rules);
-        }
-
+        PathRuleJsonMigration.MigrateStoredEntry(entry);
         return entry.ToJsonString(ProjectJson.Options);
     }
 

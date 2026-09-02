@@ -14,6 +14,13 @@ Inostvor.Core.Model.Library.PathRuleSetEntry.Rules.init -> void
 Inostvor.Core.Services.PathRuleSetApplication
 static Inostvor.Core.Services.PathRuleSetApplication.ApplyToTechnology(Inostvor.Core.Model.Library.TechnologyEntry! technology, Inostvor.Core.Model.Library.PathRuleSetEntry! ruleSet) -> Inostvor.Core.Model.Library.TechnologyEntry!
 static Inostvor.Core.Services.PathRuleSetApplication.Duplicate(Inostvor.Core.Model.Library.PathRuleSetEntry! entry, string! newName) -> Inostvor.Core.Model.Library.PathRuleSetEntry!
+static Inostvor.Core.Services.PathRuleSetApplication.CompareSnapshot(Inostvor.Core.Model.Toolpath.PathRuleSet! snapshot, Inostvor.Core.Model.Library.PathRuleSetEntry? library) -> Inostvor.Core.Services.PathRuleSnapshotStatus
+static Inostvor.Core.Services.TechnologyApplication.IsStale(Inostvor.Core.Model.Project.Part! part, Inostvor.Core.Model.Library.TechnologyEntry! profile) -> bool
+Inostvor.Core.Services.PathRuleSnapshotStatus
+Inostvor.Core.Services.PathRuleSnapshotStatus.NoRules = 0 -> Inostvor.Core.Services.PathRuleSnapshotStatus
+Inostvor.Core.Services.PathRuleSnapshotStatus.InSync = 1 -> Inostvor.Core.Services.PathRuleSnapshotStatus
+Inostvor.Core.Services.PathRuleSnapshotStatus.LibraryChanged = 2 -> Inostvor.Core.Services.PathRuleSnapshotStatus
+Inostvor.Core.Services.PathRuleSnapshotStatus.SourceMissing = 3 -> Inostvor.Core.Services.PathRuleSnapshotStatus
 Inostvor.Core.Model.Toolpath.PathRuleDef
 Inostvor.Core.Model.Toolpath.PathRuleDef.PathRuleDef(Inostvor.Core.Model.Toolpath.PathRuleKind Kind, double Threshold, double FeedFactor) -> void
 Inostvor.Core.Model.Toolpath.PathRuleDef.Kind.get -> Inostvor.Core.Model.Toolpath.PathRuleKind

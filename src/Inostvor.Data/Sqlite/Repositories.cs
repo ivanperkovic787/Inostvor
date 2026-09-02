@@ -29,9 +29,10 @@ internal sealed class MachineProfileRepository : IMachineProfileRepository
     public void Save(MachineProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        // ADR-045 A-8.2b.5: format=2 se piše EKSPLICITNO (profil nosi DefaultTechnology.PathRules kao ConditionRuleDef).
         _db.Connection.Execute(
-            "INSERT INTO machine_profiles (id, name, json) VALUES (@Id, @Name, @Json) " +
-            "ON CONFLICT(id) DO UPDATE SET name = @Name, json = @Json",
+            "INSERT INTO machine_profiles (id, name, format, json) VALUES (@Id, @Name, 2, @Json) " +
+            "ON CONFLICT(id) DO UPDATE SET name = @Name, format = 2, json = @Json",
             new
             {
                 Id = profile.Id.ToString("D"),
@@ -71,9 +72,10 @@ internal sealed class TechnologyRepository : ITechnologyRepository
     public void Save(TechnologyEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        // ADR-045 A-8.2b.5: format=2 se piše EKSPLICITNO (Settings.PathRules su ConditionRuleDef).
         _db.Connection.Execute(
-            "INSERT INTO technologies (id, name, json) VALUES (@Id, @Name, @Json) " +
-            "ON CONFLICT(id) DO UPDATE SET name = @Name, json = @Json",
+            "INSERT INTO technologies (id, name, format, json) VALUES (@Id, @Name, 2, @Json) " +
+            "ON CONFLICT(id) DO UPDATE SET name = @Name, format = 2, json = @Json",
             new
             {
                 Id = entry.Id.ToString("D"),

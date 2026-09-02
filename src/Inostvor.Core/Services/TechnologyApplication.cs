@@ -37,4 +37,29 @@ public static class TechnologyApplication
             },
         };
     }
+
+    /// <summary>
+    /// ADR-045 A-8.3.5b: je li SNAPSHOT tehnologije na dijelu zastario u odnosu na profil u biblioteci.
+    /// Lanac ima DVA zamrzavanja (biblioteka → tehnologija → dio), pa promjena tehnologije NE stiže sama do
+    /// dijela — operateru to treba reći, a ne pustiti ga da gleda stari rez.
+    ///
+    /// Usporedba ide preko <see cref="CacheKey.CanonicalTechnology"/> — istog izraza koji odlučuje hoće li se
+    /// G-kod razlikovati (uključuje i PathRules). Time je detekcija točna PO DEFINICIJI i ne uvodi paralelnu
+    /// logiku usporedbe niti ovisi o <c>TechnologyEntry.Version</c> (koji se nigdje ne inkrementira).
+    /// </summary>
+    public static bool IsStale(Part part, TechnologyEntry profile)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        if (part.Technology is null)
+        {
+            return false; // dio nema snapshot → nema što zastarjeti
+        }
+
+        return !string.Equals(
+            CacheKey.CanonicalTechnology(part.Technology),
+            CacheKey.CanonicalTechnology(profile.Settings),
+            StringComparison.Ordinal);
+    }
 }

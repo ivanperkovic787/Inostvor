@@ -25,10 +25,14 @@ Inostvor.ViewModels.PathRuleSetEditorViewModel.PathRuleSetEditorViewModel(Inostv
 Inostvor.ViewModels.PathRuleSetEditorViewModel.Id.get -> System.Guid
 Inostvor.ViewModels.PathRuleSetEditorViewModel.Rules.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.ConditionRuleEditorViewModel!>!
 Inostvor.ViewModels.PathRuleSetEditorViewModel.IsValid.get -> bool
+Inostvor.ViewModels.PathRuleSetEditorViewModel.IsDirty.get -> bool
 Inostvor.ViewModels.PathRuleSetEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.PathRuleSetEntry!
 Inostvor.ViewModels.PathRuleSetLibraryViewModel
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.PathRuleSetLibraryViewModel(Inostvor.Core.Abstractions.IPathRuleSetRepository! repository, Inostvor.Core.Abstractions.ITechnologyRepository! technologies) -> void
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.HasEditor.get -> bool
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.IsEditorSaved.get -> bool
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.CanApplyToTechnology.get -> bool
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.ApplyBlockedReason.get -> string!
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.Refresh() -> void
 Inostvor.ViewModels.TechnologyEditorViewModel
 Inostvor.ViewModels.TechnologyEditorViewModel.Id.get -> System.Guid
@@ -36,6 +40,11 @@ Inostvor.ViewModels.TechnologyEditorViewModel.LeadStyleOptions.get -> System.Col
 Inostvor.ViewModels.TechnologyEditorViewModel.ProcessOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutProcess>!
 Inostvor.ViewModels.TechnologyEditorViewModel.TechnologyEditorViewModel(Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
 Inostvor.ViewModels.TechnologyEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.TechnologyEntry!
+Inostvor.ViewModels.TechnologyEditorViewModel.HasPathRules.get -> bool
+Inostvor.ViewModels.TechnologyEditorViewModel.PathRuleSetName.get -> string!
+Inostvor.ViewModels.TechnologyEditorViewModel.PathRuleSummaries.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.ConditionRuleText
+static Inostvor.ViewModels.ConditionRuleText.Describe(Inostvor.Core.Model.Toolpath.ConditionRuleDef! rule) -> string!
 Inostvor.ViewModels.TechnologyLibraryViewModel.HasEditor.get -> bool
 Inostvor.ViewModels.PartStatus
 Inostvor.ViewModels.PartStatus.Pending = 0 -> Inostvor.ViewModels.PartStatus
@@ -49,6 +58,7 @@ Inostvor.ViewModels.PartItemViewModel.AvailableMaterials.get -> System.Collectio
 Inostvor.ViewModels.PartItemViewModel.AvailableTechnologies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
 Inostvor.ViewModels.PartItemViewModel.SelectedTechnology.get -> Inostvor.Core.Model.Library.TechnologyEntry?
 Inostvor.ViewModels.PartItemViewModel.SelectedTechnology.set -> void
+Inostvor.ViewModels.PartItemViewModel.IsTechnologyStale.get -> bool
 Inostvor.ViewModels.PartItemViewModel.SelectedTechnologyId.get -> System.Guid?
 Inostvor.ViewModels.PartItemViewModel.SelectedTechnologyId.set -> void
 Inostvor.ViewModels.PartItemViewModel.IsShape.get -> bool

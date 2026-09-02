@@ -130,6 +130,80 @@ public sealed class PathRulesV1ToV2MigrationTests
         TechRules(twice)[0]!["MaxArcDiameter"]!.GetValue<double>().ShouldBe(20);
     }
 
+    // ---- A-8.2b.5: PathRules živi SVUGDJE gdje živi TechnologySettings (rekurzivni pronalazak) ----
+
+    [Fact]
+    public void MachineDefaultTechnology_Migrira()
+    {
+        // Profil stroja nosi DefaultTechnology → i tamo može biti legacy ruleset (uzrok crasha u A-8.3.4 smokeu).
+        var root = Migrate($$"""
+            { "Machine": { "Name": "EC300", "DefaultTechnology": { "PathRules": { "Rules": [ {{Legacy("SmallCircle", 20, 0.6)}} ] } } } }
+            """);
+
+        var rule = root["Machine"]!["DefaultTechnology"]!["PathRules"]!["Rules"]!.AsArray()[0]!.AsObject();
+        rule["MaxArcDiameter"]!.GetValue<double>().ShouldBe(20);
+        rule["Threshold"].ShouldBeNull();
+    }
+
+    [Fact]
+    public void PartMachineDefaultTechnology_Migrira()
+    {
+        var root = Migrate($$"""
+            { "Parts": [ { "Machine": { "DefaultTechnology": { "PathRules": { "Rules": [ {{Legacy("SharpCorner", 45, 0.7)}} ] } } } } ] }
+            """);
+
+        var rule = root["Parts"]!.AsArray()[0]!["Machine"]!["DefaultTechnology"]!["PathRules"]!["Rules"]!.AsArray()[0]!.AsObject();
+        rule["MaxCornerAngleDeg"]!.GetValue<double>().ShouldBe(45);
+    }
+
+    [Fact]
+    public void SviNositelji_UIstomDokumentu_Migriraju()
+    {
+        var root = Migrate($$"""
+            {
+              "Technology": { "PathRules": { "Rules": [ {{Legacy("SmallCircle", 10, 0.5)}} ] } },
+              "Machine": { "DefaultTechnology": { "PathRules": { "Rules": [ {{Legacy("SmallHole", 8, 0.4)}} ] } } },
+              "Parts": [
+                { "Technology": { "PathRules": { "Rules": [ {{Legacy("SharpCorner", 30, 0.6)}} ] } },
+                  "Machine": { "DefaultTechnology": { "PathRules": { "Rules": [ {{Legacy("SmallCircle", 12, 0.7)}} ] } } } }
+              ]
+            }
+            """);
+
+        TechRules(root)[0]!["MaxArcDiameter"]!.GetValue<double>().ShouldBe(10);
+        root["Machine"]!["DefaultTechnology"]!["PathRules"]!["Rules"]!.AsArray()[0]!["MinSize"]!.GetValue<double>().ShouldBe(8);
+
+        var part = root["Parts"]!.AsArray()[0]!;
+        part["Technology"]!["PathRules"]!["Rules"]!.AsArray()[0]!["MaxCornerAngleDeg"]!.GetValue<double>().ShouldBe(30);
+        part["Machine"]!["DefaultTechnology"]!["PathRules"]!["Rules"]!.AsArray()[0]!["MaxArcDiameter"]!.GetValue<double>().ShouldBe(12);
+    }
+
+    [Fact]
+    public void MjesavinaLegacyIV2_UIstomDokumentu()
+    {
+        // Već migrirano pravilo (v2) ostaje netaknuto; legacy uz njega se migrira.
+        var root = Migrate($$"""
+            {
+              "Technology": { "PathRules": { "Rules": [ { "MaxArcDiameter": 33, "FeedFactor": 0.9 }, {{Legacy("SmallHole", 15, 0.5)}} ] } }
+            }
+            """);
+
+        TechRules(root)[0]!["MaxArcDiameter"]!.GetValue<double>().ShouldBe(33); // v2 netaknut
+        TechRules(root)[0]!["FeedFactor"]!.GetValue<double>().ShouldBe(0.9);
+        TechRules(root)[1]!["MinSize"]!.GetValue<double>().ShouldBe(15);        // legacy migriran
+        TechRules(root)[1]!["Threshold"].ShouldBeNull();
+    }
+
+    [Fact]
+    public void ObjektKojiNijeStrukturaPathRules_SeNeDira()
+    {
+        // Uvjet je STRUKTURNI: "PathRules" mora biti objekt s nizom "Rules". Sve drugo se ne dira.
+        var root = Migrate("""{ "Nesto": { "PathRules": "tekst" }, "Drugo": { "PathRules": { "Rules": "nije-niz" } } }""");
+
+        root["Nesto"]!["PathRules"]!.GetValue<string>().ShouldBe("tekst");
+        root["Drugo"]!["PathRules"]!["Rules"]!.GetValue<string>().ShouldBe("nije-niz");
+    }
+
     // ---- Ne mijenja ništa izvan PathRules ----
 
     [Fact]

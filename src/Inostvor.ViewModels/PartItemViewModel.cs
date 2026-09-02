@@ -442,6 +442,7 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(AvailableTechnologies));
         OnPropertyChanged(nameof(SelectedTechnology));
         OnPropertyChanged(nameof(SelectedTechnologyId));
+        OnPropertyChanged(nameof(IsTechnologyStale));
     }
 
     /// <summary>Primjenjuje tehnologiju iz biblioteke: kopira parametre + materijal/debljinu u dio.</summary>
@@ -459,11 +460,40 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedTechnology)); // birač u Properties prati primijenjenu tehnologiju
         OnPropertyChanged(nameof(SelectedTechnologyId));
         OnPropertyChanged(nameof(HasTechnology));
+        OnPropertyChanged(nameof(IsTechnologyStale)); // nakon primjene snapshot je svjež
         _onEdit?.Invoke(this);
     }
 
     /// <summary>Ima li dio dodijeljenu tehnologiju (ADR-016) — bez nje je sirova geometrija, bez putanje.</summary>
     public bool HasTechnology => _part.TechnologyId != Guid.Empty || _part.Technology is not null;
+
+    /// <summary>
+    /// ADR-045 A-8.3.5b: snapshot tehnologije na dijelu razlikuje se od profila u biblioteci (npr. netko je
+    /// promijenio Path Rules i primijenio ih na tehnologiju NAKON što je ta tehnologija dodijeljena dijelu).
+    /// Dio se NE mijenja sam (ADR-031) — zato UI mora ponuditi „Primijeni ponovno".
+    /// </summary>
+    public bool IsTechnologyStale
+        => CurrentProfile() is { } profile && TechnologyApplication.IsStale(_part, profile);
+
+    /// <summary>
+    /// Ponovno primijeni AKTUALNI profil iz biblioteke na dio (osvježi snapshot). Nužno jer ponovni odabir
+    /// ISTE tehnologije u biraču ne radi ništa (setteri gejtaju na promjenu Id-a).
+    /// </summary>
+    [RelayCommand]
+    private void ReapplyTechnology()
+    {
+        if (CurrentProfile() is { } profile)
+        {
+            ApplyTechnology(profile);
+        }
+    }
+
+    // Aktualni profil iz biblioteke po Id-u dijela. NE koristi AvailableTechnologies (filtrirano po
+    // materijalu/debljini) — dio može referencirati profil koji više ne odgovara klasifikaciji.
+    private TechnologyEntry? CurrentProfile()
+        => _part.TechnologyId == Guid.Empty || _technologiesProvider is null
+            ? null
+            : _technologiesProvider().FirstOrDefault(t => t.Id == _part.TechnologyId);
 
     /// <summary>
     /// ADR-016: UKLONI tehnologiju s dijela → vraća se na SIROVU geometriju BEZ cut-patha (faza
@@ -485,6 +515,7 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedTechnology));
         OnPropertyChanged(nameof(SelectedTechnologyId));
         OnPropertyChanged(nameof(HasTechnology));
+        OnPropertyChanged(nameof(IsTechnologyStale));
         _onEdit?.Invoke(this);
     }
 

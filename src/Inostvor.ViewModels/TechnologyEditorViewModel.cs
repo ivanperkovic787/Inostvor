@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Toolpath;
 
@@ -41,6 +42,7 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         _leadOutStyle = s.LeadOutStyle;
         _leadOutLength = s.LeadOutLength;
         _overcutLength = s.OvercutLength;
+        _pathRules = s.PathRules; // ADR-045 A-8.3.5: snapshot pravila je dio KONFIGURACIJE tehnologije — mora biti vidljiv
     }
 
     /// <summary>Stabilan identitet uređivane tehnologije (ADR-006) — preživljava spremanje.</summary>
@@ -111,8 +113,33 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     private double _overcutLength;
 
     /// <summary>
+    /// ADR-045 A-8.3.5: SNAPSHOT path-pravila ove tehnologije (ADR-031 — kopija, ne živa referenca). Ovdje se
+    /// pravila SAMO prikazuju i mogu ukloniti; uređuju se u Biblioteci Path Rules pa ponovno primijene, da ne
+    /// postoje dva editora iste semantike.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPathRules))]
+    [NotifyPropertyChangedFor(nameof(PathRuleSetName))]
+    [NotifyPropertyChangedFor(nameof(PathRuleSummaries))]
+    private PathRuleSet _pathRules;
+
+    /// <summary>Nosi li ova tehnologija ijedno path-pravilo (utječe na G-kod i fingerprint).</summary>
+    public bool HasPathRules => !PathRules.IsEmpty;
+
+    /// <summary>Naziv primijenjenog ruleseta (provenance) ili zamjenski tekst ako naziv nije spremljen.</summary>
+    public string PathRuleSetName => string.IsNullOrWhiteSpace(PathRules.Name) ? "(bez naziva)" : PathRules.Name;
+
+    /// <summary>Ljudski opis svakog pravila („KADA … → TADA …") za read-only prikaz u editoru tehnologije.</summary>
+    public IReadOnlyList<string> PathRuleSummaries => [.. PathRules.Rules.Select(ConditionRuleText.Describe)];
+
+    /// <summary>Ukloni snapshot pravila iz OVE tehnologije. Primjenjuje se tek na Spremi (kao i ostala polja).</summary>
+    [RelayCommand]
+    private void RemovePathRules() => PathRules = PathRuleSet.Empty;
+
+    /// <summary>
     /// Gradi novi <see cref="TechnologyEntry"/> iz uređenih polja. Polja koja editor
     /// NE izlaže prenose se nepromijenjena iz izvornika (with-izraz), pa se ništa ne gubi.
+    /// <see cref="PathRules"/> se piše EKSPLICITNO (A-8.3.5) — ne oslanjamo se na to da ih <c>with</c> slučajno očuva.
     /// </summary>
     public TechnologyEntry ToEntry() => _original with
     {
@@ -137,6 +164,7 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
             LeadOutStyle = LeadOutStyle,
             LeadOutLength = LeadOutLength,
             OvercutLength = OvercutLength,
+            PathRules = PathRules,
         },
     };
 }

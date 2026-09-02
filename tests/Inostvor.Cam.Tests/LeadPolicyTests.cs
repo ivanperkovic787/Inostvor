@@ -55,15 +55,20 @@ public sealed class LeadPolicyTests
         _policy.ScoreLeadIn(d, prefer).ShouldBe(expected, 1e-9);
     }
 
-    [Fact]
-    public void LeadOutIsBetter_DaljeOdLeadIna_Bolje()
-        => _policy.LeadOutIsBetter(5.0, score: 0.0, bestDist: 3.0, bestScore: 10.0).ShouldBeTrue(); // dist primarno
+    // ADR-043 B-1: „V" pravilo (#122) vrijedi SAMO za kutni proboj — zato ovi testovi nose IsCornerPierce: true.
+    // Glatka kontura ima vlastito pravilo (tangencijalni nastavak) i pokrivena je u LeadOutContinuationTests.
+    private static LeadOutDecision Corner(double dist, double score)
+        => new(IsTangentContinuation: false, IsCornerPierce: true, dist, score);
 
     [Fact]
-    public void LeadOutIsBetter_IstiDist_BoljiScore_Bolje()
-        => _policy.LeadOutIsBetter(3.0, score: 5.0, bestDist: 3.0, bestScore: 1.0).ShouldBeTrue();
+    public void LeadOutIsBetter_KutniProboj_DaljeOdLeadIna_Bolje()
+        => _policy.LeadOutIsBetter(Corner(5.0, 0.0), Corner(3.0, 10.0)).ShouldBeTrue(); // dist primarno
 
     [Fact]
-    public void LeadOutIsBetter_BlizeILosiji_NijeBolje()
-        => _policy.LeadOutIsBetter(2.0, score: 0.0, bestDist: 5.0, bestScore: 1.0).ShouldBeFalse();
+    public void LeadOutIsBetter_KutniProboj_IstiDist_BoljiScore_Bolje()
+        => _policy.LeadOutIsBetter(Corner(3.0, 5.0), Corner(3.0, 1.0)).ShouldBeTrue();
+
+    [Fact]
+    public void LeadOutIsBetter_KutniProboj_BlizeILosiji_NijeBolje()
+        => _policy.LeadOutIsBetter(Corner(2.0, 0.0), Corner(5.0, 1.0)).ShouldBeFalse();
 }

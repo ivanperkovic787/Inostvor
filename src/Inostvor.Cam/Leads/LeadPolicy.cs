@@ -15,6 +15,20 @@ internal readonly record struct LeadInDecision(
     double GeometricScore); // eval.Score
 
 /// <summary>
+/// ADR-043 B-1: kontekst policy-odluke o JEDNOM lead-out kandidatu koji je PROŠAO geometrijsku evaluaciju.
+/// Simetrično <see cref="LeadInDecision"/> — nosi samo veličine potrebne za PRAVILA.
+///
+/// <paramref name="IsTangentContinuation"/>: zamah luka NASTAVLJA rotacijski smisao reza (baklja izlazi „naprijed").
+/// Suprotni predznak je zrcalna četvrtina oko iste točke — također tangentna u dodiru, ali odvodi izlaz ≈180° natrag.
+/// <paramref name="IsCornerPierce"/>: proboj je re-usidren na sredinu brida (poligon/utor) — domena pravila #122.
+/// </summary>
+internal readonly record struct LeadOutDecision(
+    bool IsTangentContinuation,
+    bool IsCornerPierce,
+    double DistFromLeadIn,
+    double GeometricScore);
+
+/// <summary>
 /// ADR-043: lead-PRAVILA odvojena od mehanizma (<see cref="LeadPlacer"/>). Placer generira kandidate,
 /// evaluira geometriju i vodi prostorni indeks; OVAJ sloj donosi ODLUKE koje su pravila (prihvat povrh
 /// geometrije, scoring, izbor lead-outa). Deterministički, bez skrivenog stanja: isti ulaz → isti izlaz.
@@ -31,8 +45,8 @@ internal interface ILeadPolicy
     /// <summary>Konačni score kandidata (geometrijski score + policy bonusi).</summary>
     double ScoreLeadIn(in LeadInDecision d, bool preferReanchor);
 
-    /// <summary>Lead-out izbor: je li kandidat (udaljenost od lead-ina, score) bolji od dosadašnjeg najboljeg?</summary>
-    bool LeadOutIsBetter(double distFromLeadIn, double score, double bestDist, double bestScore);
+    /// <summary>Lead-out izbor: je li <paramref name="candidate"/> bolji od dosadašnjeg <paramref name="best"/>?</summary>
+    bool LeadOutIsBetter(in LeadOutDecision candidate, in LeadOutDecision best);
 }
 
 /// <summary>
@@ -58,8 +72,27 @@ internal sealed class DefaultLeadPolicy : ILeadPolicy
     public double ScoreLeadIn(in LeadInDecision d, bool preferReanchor)
         => d.GeometricScore + (preferReanchor == d.IsReanchor ? NoReanchorBonus : 0.0);
 
-    // Lead-out mora s lead-inom tvoriti „V": primarno DALJE od lead-ina, tie-break po kvaliteti (scoreu).
-    public bool LeadOutIsBetter(double distFromLeadIn, double score, double bestDist, double bestScore)
-        => distFromLeadIn > bestDist + Tolerance.Geometric
-           || (distFromLeadIn > bestDist - Tolerance.Geometric && score > bestScore);
+    /// <summary>
+    /// ADR-043 B-1: izbor lead-outa ovisi o VRSTI proboda.
+    ///
+    /// GLATKA kontura (krug i sl., proboj na originalnom startu): baklja mora IZAĆI U TANGENTI — tangencijalni
+    /// nastavak ima apsolutni prioritet. Zrcalna četvrtina je i dalje kandidat, ali samo kad nastavak ne prođe
+    /// geometrijsku evaluaciju (tada ga placer uopće ne ponudi), pa nikad ne gubimo valjani lead-out.
+    ///
+    /// KUTNI proboj (re-usidren na sredinu brida — poligon/utor): ostaje pravilo #122 — lead-out mora s lead-inom
+    /// tvoriti „V", dakle primarno ŠTO DALJE od lead-ina, tie-break po kvaliteti.
+    /// </summary>
+    public bool LeadOutIsBetter(in LeadOutDecision candidate, in LeadOutDecision best)
+    {
+        if (!candidate.IsCornerPierce)
+        {
+            return candidate.IsTangentContinuation != best.IsTangentContinuation
+                ? candidate.IsTangentContinuation
+                : candidate.GeometricScore > best.GeometricScore;
+        }
+
+        return candidate.DistFromLeadIn > best.DistFromLeadIn + Tolerance.Geometric
+               || (candidate.DistFromLeadIn > best.DistFromLeadIn - Tolerance.Geometric
+                   && candidate.GeometricScore > best.GeometricScore);
+    }
 }

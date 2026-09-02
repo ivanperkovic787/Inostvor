@@ -83,6 +83,18 @@
                   DisplayMemberPath="Name" SelectedValuePath="Id"
                   ItemsSource="{x:Bind AvailableTechnologies, Mode=OneWay}"
                   SelectedValue="{x:Bind SelectedTechnologyId, Mode=TwoWay}" />
+        <!-- ADR-045 A-8.3.5b: tehnologija je SNAPSHOT (ADR-031) — promjena u biblioteci ne stiže sama do dijela. -->
+        <StackPanel Spacing="4" Margin="0,4,0,0"
+                    Visibility="{x:Bind IsTechnologyStale, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+          <TextBlock TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                     Text="Tehnologija je promijenjena nakon primjene. Dio i dalje reže po staroj snimci." />
+          <Button HorizontalAlignment="Stretch"
+                  Content="Primijeni ponovno"
+                  Command="{x:Bind ReapplyTechnologyCommand}"
+                  ToolTipService.ToolTip="Osvježi snimku tehnologije na dijelu (npr. nakon promjene Path Rules) i ponovno obradi putanju." />
+        </StackPanel>
+
         <!-- ADR-016: ukloni tehnologiju → natrag na sirovu geometriju bez cut-patha -->
         <Button Margin="0,4,0,0" HorizontalAlignment="Stretch"
                 Content="Ukloni tehnologiju"

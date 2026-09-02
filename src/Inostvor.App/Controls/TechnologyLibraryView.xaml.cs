@@ -29,6 +29,13 @@ public sealed partial class TechnologyLibraryView : UserControl
     public Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>x:Bind bool → obrnuta Visibility (npr. poruka „nema pravila").</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Generirani x:Bind kod je zove instancno (this.BoolToVisibilityInverse); static bi dao CS0176.")]
+    public Visibility BoolToVisibilityInverse(bool value)
+        => value ? Visibility.Collapsed : Visibility.Visible;
+
     // Enum ComboBoxevi: SelectedItem je OneWay (VM → UI); natrag pišemo SAMO na korisničku promjenu.
     // TwoWay na value-type enum zna upisati null pri swapu Editor-a → NullReferenceException (WinUI x:Bind).
     private void OnProcessSelectionChanged(object sender, SelectionChangedEventArgs e)

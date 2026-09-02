@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Abstractions;
@@ -21,6 +22,7 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
 {
     private readonly IPathRuleSetRepository _repository;
     private readonly ITechnologyRepository _technologies;
+    private PathRuleSetEditorViewModel? _watchedEditor;
 
     public PathRuleSetLibraryViewModel(IPathRuleSetRepository repository, ITechnologyRepository technologies)
     {
@@ -33,6 +35,9 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditorSaved))]
+    [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
+    [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
     private IReadOnlyList<PathRuleSetEntry> _entries = [];
 
     [ObservableProperty]
@@ -41,6 +46,9 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     /// <summary>Editor odabranog (ili novog) ruleseta; <c>null</c> = ništa se ne uređuje.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEditor))]
+    [NotifyPropertyChangedFor(nameof(IsEditorSaved))]
+    [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
+    [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
     private PathRuleSetEditorViewModel? _editor;
 
     /// <summary>Tehnologije za „Primijeni na tehnologiju" (kopija ruleseta u odabranu).</summary>
@@ -48,17 +56,78 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     private IReadOnlyList<TechnologyEntry> _technologyOptions = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
+    [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
     private TechnologyEntry? _selectedTechnology;
 
     public bool HasEditor => Editor is not null;
+
+    /// <summary>Postoji li uređivani ruleset u biblioteci (izvedeno — novi ruleset nije spremljen dok se ne pozove Save).</summary>
+    public bool IsEditorSaved => Editor is not null && Entries.Any(e => e.Id == Editor.Id);
+
+    /// <summary>
+    /// ADR-045 A-8.3.5: „Primijeni" kopira SPREMLJENI ruleset. Zato je dopušten SAMO kad je ruleset spremljen i bez
+    /// nespremljenih izmjena — inače bi se tiho primijenila stara verzija (ili se ne bi dogodilo ništa).
+    /// </summary>
+    public bool CanApplyToTechnology
+        => Editor is not null && SelectedTechnology is not null && IsEditorSaved && !Editor.IsDirty;
+
+    /// <summary>Razlog zašto „Primijeni" nije dostupan (za UI); prazno kad je dostupan.</summary>
+    public string ApplyBlockedReason
+    {
+        get
+        {
+            if (Editor is null)
+            {
+                return "Odaberi ruleset.";
+            }
+
+            if (!IsEditorSaved)
+            {
+                return "Prvo spremi ruleset.";
+            }
+
+            if (Editor.IsDirty)
+            {
+                return "Ruleset ima nespremljene izmjene — prvo spremi.";
+            }
+
+            return SelectedTechnology is null ? "Odaberi tehnologiju." : string.Empty;
+        }
+    }
 
     public void Refresh() => Entries = _repository.GetAll();
 
     private void RefreshTechnologies() => TechnologyOptions = _technologies.GetAll();
 
-    /// <summary>Promjena selekcije stvara NOVI editor iz odabranog zapisa (bez dirty-statea — uređivanja se odbacuju).</summary>
+    /// <summary>Promjena selekcije stvara NOVI editor iz odabranog zapisa (uređivanja se odbacuju — nema dirty-prompta).</summary>
     partial void OnSelectedEntryChanged(PathRuleSetEntry? value)
         => Editor = value is null ? null : new PathRuleSetEditorViewModel(value);
+
+    // A-8.3.5: prati promjene U editoru (IsDirty je izveden) da se „Primijeni" gejta uživo.
+    partial void OnEditorChanged(PathRuleSetEditorViewModel? value)
+    {
+        if (_watchedEditor is not null)
+        {
+            _watchedEditor.PropertyChanged -= OnEditorPropertyChanged;
+        }
+
+        _watchedEditor = value;
+
+        if (_watchedEditor is not null)
+        {
+            _watchedEditor.PropertyChanged += OnEditorPropertyChanged;
+        }
+    }
+
+    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PathRuleSetEditorViewModel.IsDirty) or nameof(PathRuleSetEditorViewModel.IsValid))
+        {
+            OnPropertyChanged(nameof(CanApplyToTechnology));
+            OnPropertyChanged(nameof(ApplyBlockedReason));
+        }
+    }
 
     /// <summary>Novi ruleset — otvara se u editoru, ali se NE sprema dok korisnik ne pozove Save (novi stabilan Id).</summary>
     [RelayCommand]
@@ -116,11 +185,14 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Primijeni ODABRANI ruleset na ODABRANU tehnologiju → kopija + Save (bez live linka).</summary>
+    /// <summary>
+    /// Primijeni ODABRANI (spremljeni) ruleset na ODABRANU tehnologiju → kopija + Save (snapshot, bez live linka).
+    /// A-8.3.5: gejtano <see cref="CanApplyToTechnology"/> — nikad tiha primjena stare verzije ni tihi no-op.
+    /// </summary>
     [RelayCommand]
     private void ApplyToTechnology()
     {
-        if (SelectedEntry is null || SelectedTechnology is null)
+        if (!CanApplyToTechnology || SelectedEntry is null || SelectedTechnology is null)
         {
             return;
         }

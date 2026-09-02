@@ -46,6 +46,13 @@ internal static class LeadPlacer
         LeadCandidate? best = null;
         var bestScore = double.NegativeInfinity;
 
+        // ADR-043 B-2: pozicija proboda mora biti dobra za ULAZ **I** IZLAZ. Prije se birao samo najbolji lead-in,
+        // pa je proboj sustavno „klizio" na kraj ravnog dijela (najviše prostora za ulaz) — gdje odmah iza slijedi
+        // zavoj i tangencijalni lead-out više ne stane. Zato paralelno pratimo najboljeg kandidata KOD KOJEG na
+        // istom sidru postoji valjan tangencijalni izlaz; ako takvog nema, pada se na dosadašnje ponašanje.
+        LeadCandidate? bestWithExit = null;
+        var bestWithExitScore = double.NegativeInfinity;
+
         // Proboj na SREDINU brida vs originalni start — ODLUKA je policy (DefaultLeadPolicy.PreferReanchor);
         // ovdje samo izmjerimo je li start glatak (mehanizam). Iznimke (krug, kerf-split) su u policy.
         var preferReanchor = policy.PreferReanchor(allRings.Count, StartIsSmooth(ring));
@@ -86,6 +93,16 @@ internal static class LeadPlacer
                                 best = candidate;
                             }
 
+                            // B-2: ista ocjena, ali samo među pozicijama na kojima IZLAZ doista stane.
+                            if (score > bestWithExitScore
+                                && HasTangentialLeadOut(
+                                    LeadOutPoseFor(ring, pose, anchorEdge, kind, isCcw, technology.LeadOutStyle),
+                                    kind, geometry, technology, feed))
+                            {
+                                bestWithExitScore = score;
+                                bestWithExit = candidate;
+                            }
+
                             break;
                     }
                 }
@@ -100,17 +117,18 @@ internal static class LeadPlacer
             return new LeadPlacement(ring, [], [], ring.Count > 0 ? ring[0] : default, reportNo);
         }
 
-        var chosen = best;
+        // B-2: prednost ima pozicija na kojoj stane i tangencijalni izlaz; ako takve nema, ponašanje je kao prije.
+        var chosen = bestWithExit ?? best;
         var anchoredRing = chosen.AnchorEdge < 0 ? ring : ReanchorAtEdgeMidpoint(ring, chosen.AnchorEdge);
         // Lead-out attach = kraj reza (= početak prstena). Za LUK: tangenta = smjer KOJIM rez DOLAZI
         // (zadnji segment) — na sredini brida isti brid kao lead-in, u KUTU dolazni brid (edge0) → oba
         // luka idu u otpad i tvore „V"; predznak biramo tako da lead-out bude ŠTO DALJE od lead-ina.
         // Za LINIJU zadržavamo lead-inovu pozu (ponašanje nepromijenjeno).
-        var leadOutPose = technology.LeadOutStyle == LeadStyle.Arc
-            ? PoseAt(anchoredRing[0], anchoredRing[0] - anchoredRing[^1], kind, isCcw)
-            : chosen.Pose;
+        var leadOutPose = LeadOutPoseFor(ring, chosen.Pose, chosen.AnchorEdge, kind, isCcw, technology.LeadOutStyle);
         var leadInMid = chosen.Moves[0].Geometry.PointAt(0.5);
-        var leadOut = BestLeadOut(leadOutPose, leadInMid, kind, geometry, technology, feed, policy);
+        // ADR-043 B-1: vrsta proboda odlučuje pravilo izbora lead-outa (glatko → tangencijalni nastavak,
+        // kutno/re-usidreno → „V" iz #122). Placer samo prosljeđuje činjenicu; odluka je u policy sloju.
+        var leadOut = BestLeadOut(leadOutPose, leadInMid, chosen.AnchorEdge >= 0, kind, geometry, technology, feed, policy);
         var pierce = chosen.Moves[0].Geometry.StartPoint;
 
         var report = new LeadPlacementReport(
@@ -214,7 +232,7 @@ internal static class LeadPlacer
     /// nema izbor strane (predznak 0).
     /// </summary>
     private static IReadOnlyList<CutMove> BestLeadOut(
-        LeadPose pose, Point2 leadInMid, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed, ILeadPolicy policy)
+        LeadPose pose, Point2 leadInMid, bool isCornerPierce, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed, ILeadPolicy policy)
     {
         if (technology.LeadOutStyle == LeadStyle.None)
         {
@@ -223,18 +241,19 @@ internal static class LeadPlacer
 
         var signs = technology.LeadOutStyle == LeadStyle.Arc ? new[] { +1, -1 } : new[] { 0 };
 
+        // ADR-043 B-1: koji predznak zamaha NASTAVLJA rotacijski smisao reza. Luk počinje u attachu s tangentom
+        // sign·rot90ccw(InwardNormal); nastavak je onaj čiji je smjer poklopljen s tangentom reza
+        // (rot90ccw(n)·t = n×t), pa je predznak = sign(InwardNormal × Tangent). Bez nove geometrije.
+        var continuationSign = ContinuationSign(pose);
+
         IReadOnlyList<CutMove> best = [];
-        var bestDist = double.NegativeInfinity;   // primarno: dalje od lead-ina (V, ne preklapanje)
-        var bestScore = double.NegativeInfinity;  // sekundarno: kvaliteta (duljina/razmak)
+        LeadOutDecision? bestDecision = null;
 
         foreach (var sign in signs)
         {
             foreach (var length in Lengths(technology.LeadOutLength))
             {
-                var move = technology.LeadOutStyle == LeadStyle.Arc
-                    ? LeadShapes.ArcOut(pose, length, sign, feed)
-                    : LeadShapes.LineOut(pose, length, feed);
-
+                var move = BuildLeadOutMove(pose, technology.LeadOutStyle, length, sign, feed);
                 var candidate = new LeadCandidate(technology.LeadOutStyle, length, sign, pose, -1, [move]);
                 var eval = LeadEvaluator.Evaluate(candidate, kind, geometry, technology.KerfWidth, technology.LeadOutLength);
                 if (!eval.Accepted)
@@ -242,11 +261,15 @@ internal static class LeadPlacer
                     continue;
                 }
 
-                var dist = move.Geometry.PointAt(0.5).DistanceTo(leadInMid);
-                if (policy.LeadOutIsBetter(dist, eval.Score, bestDist, bestScore)) // ADR-043: „V" izbor je policy
+                var decision = new LeadOutDecision(
+                    IsTangentContinuation: technology.LeadOutStyle != LeadStyle.Arc || sign == continuationSign,
+                    isCornerPierce,
+                    move.Geometry.PointAt(0.5).DistanceTo(leadInMid),
+                    eval.Score);
+
+                if (bestDecision is null || policy.LeadOutIsBetter(decision, bestDecision.Value)) // ADR-043: izbor je policy
                 {
-                    bestDist = dist;
-                    bestScore = eval.Score;
+                    bestDecision = decision;
                     best = [move];
                 }
             }
@@ -254,6 +277,54 @@ internal static class LeadPlacer
 
         return best;
     }
+
+    /// <summary>
+    /// ADR-043 B-2: poza lead-outa za DANU poziciju proboda, u O(1) — bez gradnje re-usidrenog prstena.
+    /// Re-usidreno (<paramref name="anchorEdge"/> ≥ 0): <c>anchoredRing = [mid, …, ring[edge]]</c>, pa je
+    /// <c>anchoredRing[0] − anchoredRing[^1] = mid − ring[edge]</c> — isti brid i ista tangenta kao lead-in.
+    /// Originalni start: attach <c>ring[0]</c>, tangenta = smjer zatvarajućeg segmenta <c>ring[0] − ring[^1]</c>.
+    /// Za ne-lučni izlaz zadržava se lead-inova poza (ponašanje nepromijenjeno).
+    /// </summary>
+    private static LeadPose LeadOutPoseFor(
+        IReadOnlyList<Point2> ring, LeadPose inPose, int anchorEdge, ContourKind kind, bool isCcw, LeadStyle outStyle)
+        => outStyle != LeadStyle.Arc || anchorEdge >= 0
+            ? inPose
+            : PoseAt(ring[0], ring[0] - ring[^1], kind, isCcw);
+
+    /// <summary>Predznak zamaha koji NASTAVLJA rotacijski smisao reza (vidi B-1); luk kreće s tangentom sign·rot90ccw(n).</summary>
+    private static int ContinuationSign(LeadPose pose) => Math.Sign(pose.InwardNormal.Cross(pose.Tangent));
+
+    /// <summary>
+    /// ADR-043 B-2: postoji li NA OVOJ POZICIJI valjan TANGENCIJALNI lead-out (bilo koje dopuštene duljine)?
+    /// Koristi isti graditelj poteza i isti evaluator kao konačni izbor, pa se pred-provjera i izbor ne mogu razići.
+    /// </summary>
+    private static bool HasTangentialLeadOut(
+        LeadPose pose, ContourKind kind, IRingGeometry geometry, TechnologySettings technology, double feed)
+    {
+        if (technology.LeadOutStyle == LeadStyle.None)
+        {
+            return true; // izlaz se ne traži → pozicija nije ograničena
+        }
+
+        var sign = technology.LeadOutStyle == LeadStyle.Arc ? ContinuationSign(pose) : 0;
+
+        foreach (var length in Lengths(technology.LeadOutLength))
+        {
+            var move = BuildLeadOutMove(pose, technology.LeadOutStyle, length, sign, feed);
+            var candidate = new LeadCandidate(technology.LeadOutStyle, length, sign, pose, -1, [move]);
+            if (LeadEvaluator.Evaluate(candidate, kind, geometry, technology.KerfWidth, technology.LeadOutLength).Accepted)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static CutMove BuildLeadOutMove(LeadPose pose, LeadStyle style, double length, int sign, double feed)
+        => style == LeadStyle.Arc
+            ? LeadShapes.ArcOut(pose, length, sign, feed)
+            : LeadShapes.LineOut(pose, length, feed);
 
     private static IEnumerable<double> Lengths(double requested)
     {
