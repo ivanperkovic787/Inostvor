@@ -172,32 +172,28 @@ public sealed class ConditionRuleEditorViewModelTests
 
     // ---- A-8.3.4: opcije enum uvjeta (null = „Bilo koja/koji") ----
 
+    // A-8.3.6c je PONIŠTIO raniji zahtjev „sve vrijednosti enuma, bez skrivenog filtriranja". Razlog: Unclassified i
+    // Unknown pipeline nikad ne proizvede (odnosno preskoči prije evaluacije), pa bi pravilo s njima bilo tiho mrtvo.
+    // Iscrpnost ponude sada se dokazuje u ConditionOptionsTests; ovdje ostaje samo ugovor o PRVOJ opciji.
+
     [Fact]
-    public void KindOptions_PrvaJeBiloKoja_ISveVrijednostiPrisutne()
+    public void KindOptions_PrvaJeBiloKoja_OznakeJedinstvene()
     {
         var options = Vm(new ConditionRuleDef { FeedFactor = 0.6 }).KindOptions;
+
         options[0].Value.ShouldBeNull();
         options[0].Label.ShouldBe("Bilo koja");
-
-        foreach (var kind in System.Enum.GetValues<ContourKind>())
-        {
-            options.ShouldContain(o => o.Value == kind); // bez skrivenog filtriranja u UI-ju
-        }
-
         options.Select(o => o.Label).ShouldBeUnique();
     }
 
     [Fact]
-    public void ShapeOptions_PrvaJeBiloKoji_ISveVrijednostiPrisutne()
+    public void ShapeOptions_PrvaJeBiloKoji_OznakeJedinstvene()
     {
         var options = Vm(new ConditionRuleDef { FeedFactor = 0.6 }).ShapeOptions;
+
         options[0].Value.ShouldBeNull();
         options[0].Label.ShouldBe("Bilo koji");
-
-        foreach (var shape in System.Enum.GetValues<ContourShape>())
-        {
-            options.ShouldContain(o => o.Value == shape);
-        }
+        options.Select(o => o.Label).ShouldBeUnique();
     }
 
     [Fact]

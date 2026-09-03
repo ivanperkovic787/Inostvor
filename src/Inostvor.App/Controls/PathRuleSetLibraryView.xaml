@@ -6,6 +6,19 @@
     x:Name="Root"
     Width="900" Height="640">
 
+  <UserControl.Resources>
+    <!-- A-8.3.6b: stavka ComboBoxa uvjeta — ikona (izvedena iz opcije) + oznaka. Zamjenjuje DisplayMemberPath. -->
+    <DataTemplate x:Key="RuleOptionTemplate">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Path Width="16" Height="16" Stretch="Uniform"
+              StrokeThickness="1.5" StrokeLineJoin="Round"
+              Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+              Data="{Binding Glyph, Converter={StaticResource RuleGlyphToGeometry}}" />
+        <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
   <Grid ColumnSpacing="14">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="240" />
@@ -66,6 +79,21 @@
                         BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                   <StackPanel Spacing="8">
 
+                    <!-- A-8.3.6b: TRAKA SAŽETKA — izvedena ikona (RuleGlyphs.For) + čitljiv opis
+                         (ConditionRuleText.Describe). Odgovara na „što ovo pravilo znači" prije nego korisnik
+                         uopće pogleda pojedinačna polja. Ikona je ista i za preset i za ručno pravilo. -->
+                    <Border Padding="8" CornerRadius="6"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Width="20" Height="20" Stretch="Uniform"
+                              StrokeThickness="1.5" StrokeLineJoin="Round"
+                              Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                              Data="{Binding Glyph, Converter={StaticResource RuleGlyphToGeometry}}" />
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"
+                                   Text="{Binding SummaryText}" />
+                      </StackPanel>
+                    </Border>
+
                     <!-- Zaglavlje kartice: opcijski naziv + Ukloni -->
                     <Grid ColumnSpacing="10">
                       <Grid.ColumnDefinitions>
@@ -94,29 +122,47 @@
                         <RowDefinition Height="Auto" />
                       </Grid.RowDefinitions>
 
+                      <!-- A-8.3.6b: opcije nose ikonu + definiciju pojma; ispod odabrane vrijednosti se
+                           ispisuje definicija, pa korisnik ne mora poznavati CAM vokabular. -->
                       <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
                         <TextBlock Text="Vrsta" Style="{ThemeResource CaptionTextBlockStyle}" />
                         <ComboBox HorizontalAlignment="Stretch"
-                                  DisplayMemberPath="Label"
                                   ItemsSource="{Binding KindOptions}"
                                   SelectedItem="{Binding SelectedKindOption, Mode=OneWay}"
-                                  SelectionChanged="OnKindSelectionChanged" />
+                                  SelectionChanged="OnKindSelectionChanged"
+                                  ItemTemplate="{StaticResource RuleOptionTemplate}" />
+                        <TextBlock FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{Binding SelectedKindOption.Description}" />
                       </StackPanel>
                       <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
                         <TextBlock Text="Oblik" Style="{ThemeResource CaptionTextBlockStyle}" />
                         <ComboBox HorizontalAlignment="Stretch"
-                                  DisplayMemberPath="Label"
                                   ItemsSource="{Binding ShapeOptions}"
                                   SelectedItem="{Binding SelectedShapeOption, Mode=OneWay}"
-                                  SelectionChanged="OnShapeSelectionChanged" />
+                                  SelectionChanged="OnShapeSelectionChanged"
+                                  ItemTemplate="{StaticResource RuleOptionTemplate}" />
+                        <TextBlock FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{Binding SelectedShapeOption.Description}" />
                       </StackPanel>
 
                       <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
-                        <TextBlock Text="Min. veličina ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                                Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                                Data="M7,6 H21 V18 H7 Z M4,6 V18 M2.5,8 L4,6 L5.5,8 M2.5,16 L4,18 L5.5,16" />
+                          <TextBlock Text="Min. dimenzija ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        </StackPanel>
                         <NumberBox Value="{Binding MinSize, Mode=TwoWay}" PlaceholderText="—" SmallChange="1" />
                       </StackPanel>
                       <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                        <TextBlock Text="Maks. veličina ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                                Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                                Data="M4,5 H20 V15 H4 Z M4,19 H20 M6,17.5 L4,19 L6,20.5 M18,17.5 L20,19 L18,20.5" />
+                          <TextBlock Text="Maks. dimenzija ≤ (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        </StackPanel>
                         <NumberBox Value="{Binding MaxSize, Mode=TwoWay}" PlaceholderText="—" SmallChange="1" />
                       </StackPanel>
 
@@ -129,6 +175,20 @@
                         <NumberBox Value="{Binding MaxCornerAngleDeg, Mode=TwoWay}" PlaceholderText="—" SmallChange="5" />
                       </StackPanel>
                     </Grid>
+
+                    <!-- A-8.3.6b: što se ZAPRAVO mjeri. ContourClass: MinSize = min(Š,V), MaxSize = maks(Š,V)
+                         graničnog okvira konture — pa primjer smije biti bez ograde. -->
+                    <Border Padding="8" CornerRadius="6"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Width="34" Height="26" Stretch="Uniform" StrokeThickness="1.5"
+                              Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                              Data="M4,5 H20 V15 H4 Z M4,19 H20 M6,17.5 L4,19 L6,20.5 M18,17.5 L20,19 L18,20.5" />
+                        <TextBlock FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="Mjeri se granični okvir konture. Za rupu 30 × 10 mm: min. dimenzija = 10 mm, maks. dimenzija = 30 mm." />
+                      </StackPanel>
+                    </Border>
 
                     <!-- ===== TADA ===== -->
                     <TextBlock Text="TADA" Margin="0,4,0,0" Style="{ThemeResource CaptionTextBlockStyle}"

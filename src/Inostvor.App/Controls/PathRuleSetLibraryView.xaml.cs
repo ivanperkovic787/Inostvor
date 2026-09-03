@@ -65,6 +65,14 @@ public sealed partial class PathRuleSetLibraryView : UserControl
         foreach (var preset in editor.Presets)
         {
             var item = new MenuFlyoutItem { Text = preset.Label, Tag = preset };
+
+            // A-8.3.6b: ikona se IZVODI iz definicije preseta — isti put kao za ručno pravilo (RuleGlyphs.For),
+            // pa izbornik i kartica pravila ne mogu prikazati različite simbole za istu semantiku.
+            if (RuleGlyphToGeometryConverter.Lookup(RuleGlyphs.For(preset.Def)) is { } geometry)
+            {
+                item.Icon = new PathIcon { Data = geometry };
+            }
+
             item.Click += OnPresetClick;
             PresetFlyout.Items.Add(item);
         }

@@ -1,16 +1,41 @@
 #nullable enable
 Inostvor.ViewModels.ContourKindOption
-Inostvor.ViewModels.ContourKindOption.ContourKindOption(string! Label, Inostvor.Core.Model.Geometry.ContourKind? Value) -> void
+Inostvor.ViewModels.ContourKindOption.ContourKindOption(string! Label, Inostvor.Core.Model.Geometry.ContourKind? Value, Inostvor.ViewModels.RuleGlyph Glyph, string! Description) -> void
 Inostvor.ViewModels.ContourKindOption.Label.get -> string!
 Inostvor.ViewModels.ContourKindOption.Label.init -> void
 Inostvor.ViewModels.ContourKindOption.Value.get -> Inostvor.Core.Model.Geometry.ContourKind?
 Inostvor.ViewModels.ContourKindOption.Value.init -> void
+Inostvor.ViewModels.ContourKindOption.Glyph.get -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.ContourKindOption.Glyph.init -> void
+Inostvor.ViewModels.ContourKindOption.Description.get -> string!
+Inostvor.ViewModels.ContourKindOption.Description.init -> void
 Inostvor.ViewModels.ContourShapeOption
-Inostvor.ViewModels.ContourShapeOption.ContourShapeOption(string! Label, Inostvor.Core.Model.Geometry.ContourShape? Value) -> void
+Inostvor.ViewModels.ContourShapeOption.ContourShapeOption(string! Label, Inostvor.Core.Model.Geometry.ContourShape? Value, Inostvor.ViewModels.RuleGlyph Glyph, string! Description) -> void
 Inostvor.ViewModels.ContourShapeOption.Label.get -> string!
 Inostvor.ViewModels.ContourShapeOption.Label.init -> void
 Inostvor.ViewModels.ContourShapeOption.Value.get -> Inostvor.Core.Model.Geometry.ContourShape?
 Inostvor.ViewModels.ContourShapeOption.Value.init -> void
+Inostvor.ViewModels.ContourShapeOption.Glyph.get -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.ContourShapeOption.Glyph.init -> void
+Inostvor.ViewModels.ContourShapeOption.Description.get -> string!
+Inostvor.ViewModels.ContourShapeOption.Description.init -> void
+Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.None = 0 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.Hole = 1 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.Outer = 2 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.OpenPath = 3 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.Circular = 4 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.Polygonal = 5 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.OpenShape = 6 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.Corner = 7 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.MinDimension = 8 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyph.MaxDimension = 9 -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.RuleGlyphs
+static Inostvor.ViewModels.RuleGlyphs.For(Inostvor.Core.Model.Toolpath.ConditionRuleDef! rule) -> Inostvor.ViewModels.RuleGlyph
+static Inostvor.ViewModels.RuleGlyphs.FromKind(Inostvor.Core.Model.Geometry.ContourKind? kind) -> Inostvor.ViewModels.RuleGlyph
+static Inostvor.ViewModels.RuleGlyphs.FromShape(Inostvor.Core.Model.Geometry.ContourShape? shape) -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.ConditionRuleEditorViewModel.Glyph.get -> Inostvor.ViewModels.RuleGlyph
+Inostvor.ViewModels.ConditionRuleEditorViewModel.SummaryText.get -> string!
 Inostvor.ViewModels.ConditionRuleEditorViewModel
 Inostvor.ViewModels.ConditionRuleEditorViewModel.ConditionRuleEditorViewModel(Inostvor.Core.Model.Toolpath.ConditionRuleDef! rule) -> void
 Inostvor.ViewModels.ConditionRuleEditorViewModel.KindOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.ContourKindOption!>!

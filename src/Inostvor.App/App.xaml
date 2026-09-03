@@ -1,12 +1,18 @@
 <Application
     x:Class="Inostvor.App.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:conv="using:Inostvor.App.Controls">
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
       </ResourceDictionary.MergedDictionaries>
+
+      <!-- ADR-045 A-8.3.6b: RuleGlyph (ključ iz VM-a) → Geometry. Same geometrije su u konverteru, NE ovdje:
+           WinUI XamlCompiler ne prihvaća path mini-jezik u 'PathGeometry.Figures' (WMC0055), a izbornik preseta
+           ionako treba istu geometriju iz code-behinda. Jedan izvor = RuleGlyphToGeometryConverter. -->
+      <conv:RuleGlyphToGeometryConverter x:Key="RuleGlyphToGeometry" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

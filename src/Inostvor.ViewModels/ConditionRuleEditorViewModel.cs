@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
@@ -35,22 +36,23 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
 
     // Dijeljene (nepromjenjive) liste opcija; izložene INSTANCNO jer klasični {Binding} u DataTemplate-u ne
     // razrješava statične članove.
+    // A-8.3.6c: ContourKind.Unclassified NIJE u ponudi — ToolpathGenerator takvu konturu preskače prije evaluacije
+    // pravila (`if (contour.Kind == ContourKind.Unclassified) continue;`), pa bi pravilo s njom bilo tiho mrtvo.
     private static readonly IReadOnlyList<ContourKindOption> SharedKindOptions =
     [
-        new("Bilo koja", null),
-        new("Neklasificirana", ContourKind.Unclassified),
-        new("Otvorena putanja", ContourKind.Open),
-        new("Vanjska kontura", ContourKind.Outer),
-        new("Rupa", ContourKind.Hole),
+        new("Bilo koja", null, RuleGlyph.None, "Uvjet se ne primjenjuje na vrstu konture."),
+        new("Otvorena putanja", ContourKind.Open, RuleGlyph.OpenPath, "Putanja koja nije zatvorena (npr. gravura ili rez do ruba)."),
+        new("Vanjska kontura", ContourKind.Outer, RuleGlyph.Outer, "Vanjski obris dijela."),
+        new("Rupa", ContourKind.Hole, RuleGlyph.Hole, "Zatvorena kontura unutar dijela."),
     ];
 
+    // A-8.3.6c: ContourShape.Unknown NIJE u ponudi — ContourClass.DetectShape vraća isključivo Open/Polygonal/Circular.
     private static readonly IReadOnlyList<ContourShapeOption> SharedShapeOptions =
     [
-        new("Bilo koji", null),
-        new("Nepoznat", ContourShape.Unknown),
-        new("Kružni", ContourShape.Circular),
-        new("Poligonalni", ContourShape.Polygonal),
-        new("Otvoreni", ContourShape.Open),
+        new("Bilo koji", null, RuleGlyph.None, "Uvjet se ne primjenjuje na oblik konture."),
+        new("Kružni", ContourShape.Circular, RuleGlyph.Circular, "Kontura je kružnica."),
+        new("Poligonalni", ContourShape.Polygonal, RuleGlyph.Polygonal, "Kontura sastavljena od ravnih stranica."),
+        new("Otvoreni", ContourShape.Open, RuleGlyph.OpenShape, "Nezatvorena kontura."),
     ];
 
     /// <summary>A-8.3.4: opcije uvjeta „Vrsta" — prva je „Bilo koja" (null = uvjet se ne primjenjuje), zatim SVE
@@ -82,11 +84,18 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedShapeOption))]
     private ContourShape? _shape;
 
-    /// <summary>Trenutno odabrana opcija „Vrsta" (za ComboBox.SelectedItem, OneWay).</summary>
-    public ContourKindOption SelectedKindOption => KindOptions.First(o => o.Value == Kind);
+    /// <summary>
+    /// Trenutno odabrana opcija „Vrsta" (za ComboBox.SelectedItem, OneWay).
+    /// A-8.3.6c: <c>FirstOrDefault</c>, NE <c>First</c> — pravilo spremljeno prije uklanjanja mrtvih opcija može
+    /// nositi vrijednost koje više nema u ponudi; <c>First</c> bi tada bacio iznimku pri otvaranju ruleseta.
+    /// Prikaz pada natrag na „Bilo koja", ali se MODEL ne mijenja tiho (vrijednost ostaje u <see cref="ToConditionRuleDef"/>).
+    /// </summary>
+    public ContourKindOption SelectedKindOption
+        => KindOptions.FirstOrDefault(o => o.Value == Kind) ?? KindOptions[0];
 
-    /// <summary>Trenutno odabrana opcija „Oblik" (za ComboBox.SelectedItem, OneWay).</summary>
-    public ContourShapeOption SelectedShapeOption => ShapeOptions.First(o => o.Value == Shape);
+    /// <summary>Trenutno odabrana opcija „Oblik" (za ComboBox.SelectedItem, OneWay). Isti fallback kao za Vrstu.</summary>
+    public ContourShapeOption SelectedShapeOption
+        => ShapeOptions.FirstOrDefault(o => o.Value == Shape) ?? ShapeOptions[0];
 
     /// <summary>Najmanja dimenzija ≤ [mm]; <c>NaN</c> = uvjet se ne primjenjuje.</summary>
     [ObservableProperty]
@@ -128,8 +137,35 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     private double _distanceAfterMm;
 
+    /// <summary>
+    /// A-8.3.6b: ikona trake sažetka — IZVEDENA iz trenutne definicije, ne pohranjena. Zato pravilo nastalo iz
+    /// preseta i ručno složeno pravilo s istim uvjetima izgledaju identično.
+    /// </summary>
+    public RuleGlyph Glyph => RuleGlyphs.For(ToConditionRuleDef());
+
+    /// <summary>A-8.3.6b: čitljiv opis pravila („KADA rupa, kružni oblik, maks ≤ 15 mm → TADA 60 %").
+    /// Delegira <see cref="ConditionRuleText"/> — jedini dom tog teksta, bez duplikata u XAML-u.</summary>
+    public string SummaryText => ConditionRuleText.Describe(ToConditionRuleDef());
+
     /// <summary>Valjanost = JEDINI Core validator nad rezultatom <see cref="ToConditionRuleDef"/>.</summary>
     public bool IsValid => ConditionRuleDefValidator.Validate(ToConditionRuleDef()).IsValid;
+
+    /// <summary>
+    /// Traka sažetka ovisi o SVAKOM polju pravila, pa se osvježava na bilo koju promjenu umjesto da se nabraja
+    /// deset <c>NotifyPropertyChangedFor</c> atributa (koje bi budući autor lako zaboravio dopuniti).
+    /// </summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName is nameof(Glyph) or nameof(SummaryText))
+        {
+            return; // prekid rekurzije
+        }
+
+        OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(SummaryText));
+    }
 
     /// <summary>Prva validacijska poruka (za UI) ili prazno ako je valjano.</summary>
     public string ValidationMessage => ConditionRuleDefValidator.Validate(ToConditionRuleDef()).FirstMessage;
