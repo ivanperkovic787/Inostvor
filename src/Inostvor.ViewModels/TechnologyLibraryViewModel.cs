@@ -13,13 +13,27 @@ namespace Inostvor.ViewModels;
 public sealed partial class TechnologyLibraryViewModel : ObservableObject
 {
     private readonly ITechnologyRepository _repository;
+    private readonly IPathRuleSetRepository? _pathRuleSets;
 
     public TechnologyLibraryViewModel(ITechnologyRepository repository)
+        : this(repository, null)
+    {
+    }
+
+    /// <summary>
+    /// A-8.3.6a: <paramref name="pathRuleSets"/> se koristi ISKLJUČIVO za utvrđivanje statusa snimke path-pravila
+    /// (Biblioteka → Tehnologija). Bez njega editor i dalje radi, ali svaka snimka izgleda kao „izvor nepoznat".
+    /// </summary>
+    public TechnologyLibraryViewModel(ITechnologyRepository repository, IPathRuleSetRepository? pathRuleSets)
     {
         ArgumentNullException.ThrowIfNull(repository);
         _repository = repository;
+        _pathRuleSets = pathRuleSets;
         Refresh();
     }
+
+    /// <summary>Svjež snimak biblioteke pravila pri SVAKOM otvaranju editora (biblioteka se u međuvremenu mijenja).</summary>
+    private IReadOnlyList<PathRuleSetEntry> PathRuleLibrary() => _pathRuleSets?.GetAll() ?? [];
 
     [ObservableProperty]
     private IReadOnlyList<TechnologyEntry> _entries = [];
@@ -37,13 +51,13 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
     public void Refresh() => Entries = _repository.GetAll();
 
     partial void OnSelectedEntryChanged(TechnologyEntry? value)
-        => Editor = value is null ? null : new TechnologyEditorViewModel(value);
+        => Editor = value is null ? null : new TechnologyEditorViewModel(value, PathRuleLibrary());
 
     [RelayCommand]
     private void New()
     {
         SelectedEntry = null;
-        Editor = new TechnologyEditorViewModel(new TechnologyEntry { Name = "Nova tehnologija" });
+        Editor = new TechnologyEditorViewModel(new TechnologyEntry { Name = "Nova tehnologija" }, PathRuleLibrary());
     }
 
     [RelayCommand]

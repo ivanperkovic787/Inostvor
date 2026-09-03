@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Core.Services;
 
 namespace Inostvor.ViewModels;
 
@@ -15,11 +16,24 @@ namespace Inostvor.ViewModels;
 public sealed partial class TechnologyEditorViewModel : ObservableObject
 {
     private readonly TechnologyEntry _original;
+    private readonly IReadOnlyList<PathRuleSetEntry> _library;
 
     public TechnologyEditorViewModel(TechnologyEntry entry)
+        : this(entry, [])
+    {
+    }
+
+    /// <summary>
+    /// A-8.3.6a: <paramref name="library"/> je SNIMAK biblioteke path-pravila u trenutku otvaranja editora — služi
+    /// ISKLJUČIVO za utvrđivanje statusa snimke (<see cref="SnapshotStatus"/>). Ne stvara živu vezu: snapshot u
+    /// tehnologiji ostaje netaknut bez obzira na to što je u biblioteci (ADR-031).
+    /// </summary>
+    public TechnologyEditorViewModel(TechnologyEntry entry, IReadOnlyList<PathRuleSetEntry> library)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(library);
         _original = entry;
+        _library = library;
         var s = entry.Settings;
 
         _name = entry.Name;
@@ -121,10 +135,47 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasPathRules))]
     [NotifyPropertyChangedFor(nameof(PathRuleSetName))]
     [NotifyPropertyChangedFor(nameof(PathRuleSummaries))]
+    [NotifyPropertyChangedFor(nameof(SnapshotStatus))]
+    [NotifyPropertyChangedFor(nameof(SnapshotStatusText))]
+    [NotifyPropertyChangedFor(nameof(IsSnapshotDiverged))]
     private PathRuleSet _pathRules;
 
     /// <summary>Nosi li ova tehnologija ijedno path-pravilo (utječe na G-kod i fingerprint).</summary>
     public bool HasPathRules => !PathRules.IsEmpty;
+
+    /// <summary>
+    /// A-8.3.6a: odnos SNIMKE u ovoj tehnologiji prema izvornom rulesetu u biblioteci. Logika je u Coreu
+    /// (<see cref="PathRuleSetApplication.CompareSnapshot"/>) — VM je NE duplicira, samo je izlaže.
+    /// </summary>
+    public PathRuleSnapshotStatus SnapshotStatus
+        => PathRuleSetApplication.CompareSnapshot(PathRules, FindLibrarySource());
+
+    /// <summary>Traži izvorni ruleset po provenance Id-u snimke; <c>null</c> = nedokaziva provenance.</summary>
+    private PathRuleSetEntry? FindLibrarySource()
+        => Guid.TryParse(PathRules.Id, out var id) ? _library.FirstOrDefault(e => e.Id == id) : null;
+
+    /// <summary>
+    /// Odstupa li snimka od biblioteke. <see cref="PathRuleSnapshotStatus.SourceMissing"/> je NAMJERNO uključen —
+    /// nedokaziva provenance nikad se ne smije prikazati kao „sve u redu".
+    /// </summary>
+    public bool IsSnapshotDiverged
+        => SnapshotStatus is PathRuleSnapshotStatus.LibraryChanged or PathRuleSnapshotStatus.SourceMissing;
+
+    /// <summary>Hrvatski opis statusa snimke (jedini dom tog teksta).</summary>
+    public string SnapshotStatusText => SnapshotStatus switch
+    {
+        PathRuleSnapshotStatus.NoRules
+            => "Nema pravila. Primijeni ih iz Biblioteke Path Rules.",
+        PathRuleSnapshotStatus.InSync
+            => "✓ Snimka odgovara rulesetu u biblioteci.",
+        PathRuleSnapshotStatus.LibraryChanged
+            => "⚠ Ruleset u biblioteci je izmijenjen nakon primjene. Ova tehnologija i dalje koristi STARU snimku — "
+               + "primijeni ruleset ponovno ako želiš novu verziju.",
+        PathRuleSnapshotStatus.SourceMissing
+            => "⚠ Izvorni ruleset nije pronađen u biblioteci (obrisan je ili snimka nema podatak o izvoru). "
+               + "Pravila i dalje vrijede, ali se ne mogu usporediti s bibliotekom.",
+        _ => string.Empty,
+    };
 
     /// <summary>Naziv primijenjenog ruleseta (provenance) ili zamjenski tekst ako naziv nije spremljen.</summary>
     public string PathRuleSetName => string.IsNullOrWhiteSpace(PathRules.Name) ? "(bez naziva)" : PathRules.Name;

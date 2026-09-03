@@ -130,7 +130,11 @@ public partial class App : Application
 
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
-        builder.Services.AddSingleton<TechnologyLibraryViewModel>();
+        // A-8.3.6a: EKSPLICITNA tvornica — TechnologyLibraryViewModel ima dva konstruktora, a treba nam onaj s
+        // bibliotekom pravila (bez nje bi svaka snimka izgledala kao „izvor nepoznat"). Ne prepuštamo izbor DI-ju.
+        builder.Services.AddSingleton(sp => new TechnologyLibraryViewModel(
+            sp.GetRequiredService<ITechnologyRepository>(),
+            sp.GetRequiredService<IPathRuleSetRepository>()));
         builder.Services.AddSingleton<PathRuleSetLibraryViewModel>();
         builder.Services.AddSingleton<JobViewModel>();
 

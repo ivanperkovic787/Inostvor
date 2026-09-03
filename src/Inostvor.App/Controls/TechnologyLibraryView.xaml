@@ -198,9 +198,26 @@
 
         <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(ViewModel.Editor.HasPathRules), Mode=OneWay}">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="Ruleset:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="✓ Primijenjeno · Snimka:" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Editor.PathRuleSetName, Mode=OneWay}" />
           </StackPanel>
+
+          <!-- A-8.3.6a: status snimke iz Core CompareSnapshot. Neutralan ton kad je InSync, upozoravajući okvir
+               kad snimka odstupa (LibraryChanged) ili se izvor ne može dokazati (SourceMissing) — SourceMissing
+               je zasebno stanje, nikad „sve u redu". -->
+          <TextBlock FontSize="12" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="{x:Bind BoolToVisibilityInverse(ViewModel.Editor.IsSnapshotDiverged), Mode=OneWay}"
+                     Text="{x:Bind ViewModel.Editor.SnapshotStatusText, Mode=OneWay}" />
+
+          <Border Padding="10" CornerRadius="6"
+                  BorderThickness="1"
+                  BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
+                  Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                  Visibility="{x:Bind BoolToVisibility(ViewModel.Editor.IsSnapshotDiverged), Mode=OneWay}">
+            <TextBlock FontSize="12" TextWrapping="Wrap"
+                       Text="{x:Bind ViewModel.Editor.SnapshotStatusText, Mode=OneWay}" />
+          </Border>
 
           <ItemsControl ItemsSource="{x:Bind ViewModel.Editor.PathRuleSummaries, Mode=OneWay}">
             <ItemsControl.ItemTemplate>
@@ -209,6 +226,10 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+
+          <TextBlock FontSize="11" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Text="Pravila su KOPIRANA u tehnologiju. Kasnije izmjene u biblioteci neće automatski promijeniti ovu tehnologiju." />
 
           <Button Content="Ukloni pravila" HorizontalAlignment="Left"
                   Command="{x:Bind ViewModel.Editor.RemovePathRulesCommand, Mode=OneWay}" />

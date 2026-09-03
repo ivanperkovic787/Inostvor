@@ -40,6 +40,12 @@ Inostvor.ViewModels.TechnologyEditorViewModel.Id.get -> System.Guid
 Inostvor.ViewModels.TechnologyEditorViewModel.LeadStyleOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.LeadStyle>!
 Inostvor.ViewModels.TechnologyEditorViewModel.ProcessOptions.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutProcess>!
 Inostvor.ViewModels.TechnologyEditorViewModel.TechnologyEditorViewModel(Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.TechnologyEditorViewModel(Inostvor.Core.Model.Library.TechnologyEntry! entry, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.PathRuleSetEntry!>! library) -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatus.get -> Inostvor.Core.Services.PathRuleSnapshotStatus
+Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatusText.get -> string!
+Inostvor.ViewModels.TechnologyEditorViewModel.IsSnapshotDiverged.get -> bool
+Inostvor.ViewModels.TechnologyLibraryViewModel.TechnologyLibraryViewModel(Inostvor.Core.Abstractions.ITechnologyRepository! repository, Inostvor.Core.Abstractions.IPathRuleSetRepository? pathRuleSets) -> void
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.SelectedTechnologyText.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.TechnologyEntry!
 Inostvor.ViewModels.TechnologyEditorViewModel.HasPathRules.get -> bool
 Inostvor.ViewModels.TechnologyEditorViewModel.PathRuleSetName.get -> string!

@@ -38,6 +38,7 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEditorSaved))]
     [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
     [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyToTechnologyCommand))]
     private IReadOnlyList<PathRuleSetEntry> _entries = [];
 
     [ObservableProperty]
@@ -49,6 +50,7 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEditorSaved))]
     [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
     [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyToTechnologyCommand))]
     private PathRuleSetEditorViewModel? _editor;
 
     /// <summary>Tehnologije za „Primijeni na tehnologiju" (kopija ruleseta u odabranu).</summary>
@@ -58,7 +60,13 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
     [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
+    [NotifyPropertyChangedFor(nameof(SelectedTechnologyText))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyToTechnologyCommand))]
     private TechnologyEntry? _selectedTechnology;
+
+    /// <summary>A-8.3.6a: ime tehnologije na koju ide primjena — korisnik mora vidjeti METU, ne samo gumb.</summary>
+    public string SelectedTechnologyText
+        => SelectedTechnology is null ? "⚠ Nije odabrana tehnologija" : SelectedTechnology.Name;
 
     public bool HasEditor => Editor is not null;
 
@@ -126,6 +134,9 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(CanApplyToTechnology));
             OnPropertyChanged(nameof(ApplyBlockedReason));
+
+            // A-8.3.6a: CanExecute mora pratiti IsDirty UŽIVO, inače gumb ostane omogućen nakon izmjene u editoru.
+            ApplyToTechnologyCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -188,8 +199,10 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     /// <summary>
     /// Primijeni ODABRANI (spremljeni) ruleset na ODABRANU tehnologiju → kopija + Save (snapshot, bez live linka).
     /// A-8.3.5: gejtano <see cref="CanApplyToTechnology"/> — nikad tiha primjena stare verzije ni tihi no-op.
+    /// A-8.3.6a: isti uvjet je sada i <c>CanExecute</c>, pa je gumb u UI-ju ONEMOGUĆEN umjesto da tiho ne radi ništa.
+    /// Provjera u tijelu OSTAJE (obrana ako netko pozove komandu programski).
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApplyToTechnology))]
     private void ApplyToTechnology()
     {
         if (!CanApplyToTechnology || SelectedEntry is null || SelectedTechnology is null)
