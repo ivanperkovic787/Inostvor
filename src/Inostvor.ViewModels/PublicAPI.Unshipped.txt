@@ -26,6 +26,7 @@ Inostvor.ViewModels.PathRuleSetEditorViewModel.Id.get -> System.Guid
 Inostvor.ViewModels.PathRuleSetEditorViewModel.Rules.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.ConditionRuleEditorViewModel!>!
 Inostvor.ViewModels.PathRuleSetEditorViewModel.IsValid.get -> bool
 Inostvor.ViewModels.PathRuleSetEditorViewModel.IsDirty.get -> bool
+Inostvor.ViewModels.PathRuleSetEditorViewModel.Presets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.ConditionRulePreset!>!
 Inostvor.ViewModels.PathRuleSetEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.PathRuleSetEntry!
 Inostvor.ViewModels.PathRuleSetLibraryViewModel
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.PathRuleSetLibraryViewModel(Inostvor.Core.Abstractions.IPathRuleSetRepository! repository, Inostvor.Core.Abstractions.ITechnologyRepository! technologies) -> void

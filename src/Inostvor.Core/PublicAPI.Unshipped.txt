@@ -116,6 +116,14 @@ Inostvor.Core.Services.ValidationResult.FirstMessage.get -> string!
 static Inostvor.Core.Services.ValidationResult.Valid.get -> Inostvor.Core.Services.ValidationResult!
 Inostvor.Core.Services.ConditionRuleDefValidator
 static Inostvor.Core.Services.ConditionRuleDefValidator.Validate(Inostvor.Core.Model.Toolpath.ConditionRuleDef! rule) -> Inostvor.Core.Services.ValidationResult!
+Inostvor.Core.Services.ConditionRulePreset
+Inostvor.Core.Services.ConditionRulePreset.ConditionRulePreset(string! Label, Inostvor.Core.Model.Toolpath.ConditionRuleDef! Def) -> void
+Inostvor.Core.Services.ConditionRulePreset.Label.get -> string!
+Inostvor.Core.Services.ConditionRulePreset.Label.init -> void
+Inostvor.Core.Services.ConditionRulePreset.Def.get -> Inostvor.Core.Model.Toolpath.ConditionRuleDef!
+Inostvor.Core.Services.ConditionRulePreset.Def.init -> void
+Inostvor.Core.Services.ConditionRulePresets
+static Inostvor.Core.Services.ConditionRulePresets.All.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.ConditionRulePreset!>!
 Inostvor.Core.Services.CachingPartProcessor
 Inostvor.Core.Services.CachingPartProcessor.CachingPartProcessor(Inostvor.Core.Abstractions.IPartProcessor! inner, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints) -> void
 Inostvor.Core.Services.CachingPartProcessor.Process(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartResult!

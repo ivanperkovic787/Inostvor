@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Core.Services;
 
 namespace Inostvor.ViewModels;
 
@@ -53,9 +54,32 @@ public sealed partial class PathRuleSetEditorViewModel : ObservableObject
         => !string.Equals(Name.Trim(), _original.Name.Trim(), StringComparison.Ordinal)
             || !Rules.Select(r => r.ToConditionRuleDef()).SequenceEqual(_original.Rules);
 
+    /// <summary>
+    /// A-8.3.5c: katalog preseta (sjeme za novo pravilo). Tanki prolaz kroz Core — VM ne definira vrijednosti.
+    /// Izložen instancno jer klasični <c>{Binding}</c> ne razrješava statične članove.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Klasični {Binding} u MenuFlyout ItemsSource razrješava SAMO instancne članove.")]
+    public IReadOnlyList<ConditionRulePreset> Presets => ConditionRulePresets.All;
+
     /// <summary>Dodaj novo pravilo — neutralan default (100 %, bez uvjeta = „Svi potezi"); korisnik ga uređuje.</summary>
     [RelayCommand]
     private void AddRule() => Rules.Add(Wrap(new ConditionRuleDef { FeedFactor = 1.0 }));
+
+    /// <summary>
+    /// A-8.3.5c: dodaj pravilo IZ PRESETA. Preset je samo početno stanje — dodano pravilo je običan
+    /// <see cref="ConditionRuleEditorViewModel"/>, bez ikakvog traga o presetu iz kojeg je nastalo, pa se dalje
+    /// uređuje kao i svako drugo. <c>ConditionRuleDef</c> je record → nema dijeljenog stanja među dodavanjima.
+    /// </summary>
+    [RelayCommand]
+    private void AddPreset(ConditionRulePreset? preset)
+    {
+        if (preset is not null)
+        {
+            Rules.Add(Wrap(preset.Def));
+        }
+    }
 
     [RelayCommand]
     private void RemoveRule(ConditionRuleEditorViewModel? rule)

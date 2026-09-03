@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Inostvor.Core.Services;
 using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
@@ -47,6 +48,34 @@ public sealed partial class PathRuleSetLibraryView : UserControl
             && sender is ComboBox { DataContext: ConditionRuleEditorViewModel rule, SelectedItem: ContourShapeOption option })
         {
             rule.Shape = option.Value;
+        }
+    }
+
+    // A-8.3.5c: MenuFlyout u WinUI 3 nema ItemsSource, pa stavke gradimo ovdje. Radi se na SVAKO otvaranje jer se
+    // Editor mijenja (New/Save/selekcija) — vezanje na zastarjeli Editor bi dodavalo pravila u pogrešan ruleset.
+    private void OnPresetFlyoutOpening(object? sender, object e)
+    {
+        PresetFlyout.Items.Clear();
+
+        if (ViewModel.Editor is not { } editor)
+        {
+            return;
+        }
+
+        foreach (var preset in editor.Presets)
+        {
+            var item = new MenuFlyoutItem { Text = preset.Label, Tag = preset };
+            item.Click += OnPresetClick;
+            PresetFlyout.Items.Add(item);
+        }
+    }
+
+    private void OnPresetClick(object sender, RoutedEventArgs e)
+    {
+        // Editor se čita PONOVNO (ne iz zatvorenog stanja) — komanda je jedini put do modela.
+        if (sender is MenuFlyoutItem { Tag: ConditionRulePreset preset } && ViewModel.Editor is { } editor)
+        {
+            editor.AddPresetCommand.Execute(preset);
         }
     }
 }

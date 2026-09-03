@@ -165,7 +165,14 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <Button Content="+ Dodaj pravilo" Command="{x:Bind ViewModel.Editor.AddRuleCommand, Mode=OneWay}" />
+          <!-- A-8.3.5c: preset je SJEME (15 mm / 30° / 60 %) — dodano pravilo se odmah normalno uređuje.
+               MenuFlyout u WinUI 3 NEMA ItemsSource, pa se stavke grade u code-behindu na Opening (Editor se
+               mijenja kroz New/Save/selekciju, pa lista mora biti svježa pri svakom otvaranju). -->
+          <DropDownButton x:Name="AddRuleButton" Content="+ Dodaj pravilo">
+            <DropDownButton.Flyout>
+              <MenuFlyout x:Name="PresetFlyout" Placement="Bottom" Opening="OnPresetFlyoutOpening" />
+            </DropDownButton.Flyout>
+          </DropDownButton>
 
           <Border Height="1" Margin="0,8" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
