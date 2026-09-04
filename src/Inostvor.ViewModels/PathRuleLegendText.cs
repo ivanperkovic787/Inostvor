@@ -43,7 +43,7 @@ public static class PathRuleLegendText
     /// ovo je drugi izvor (tehnologija programa), pa odgovara na „što se dogodilo s mojim pravilima", ne samo
     /// „što je obojano". Redoslijed prati deklarirani redoslijed pravila.
     /// </summary>
-    public static IReadOnlyList<string> BuildUsage(ToolpathProgram? program)
+    public static IReadOnlyList<RuleLegendItem> BuildUsage(ToolpathProgram? program)
     {
         if (program is null)
         {
@@ -56,13 +56,16 @@ public static class PathRuleLegendText
             return [];
         }
 
-        var result = new List<string>(usage.Count);
+        var result = new List<RuleLegendItem>(usage.Count);
         foreach (var item in usage)
         {
             var description = ConditionRuleText.Describe(item.Rule);
+
+            // Bez simbola upozorenja: nula pogodaka nije greška. Razliku nosi BOJA (zasivljeno), a razlog je
+            // ispisan u samom tekstu — pa je jasno i zašto je stavka blijeda.
             result.Add(item.HasMatches
-                ? $"{description} · pogađa {item.ContourCount} {ContourWord(item.ContourCount)}"
-                : $"⚠ {description} · ne pogađa nijednu konturu");
+                ? new RuleLegendItem($"{description} · pogađa {item.ContourCount} {ContourWord(item.ContourCount)}", true)
+                : new RuleLegendItem($"{description} · ne pogađa nijednu konturu", false));
         }
 
         return result;

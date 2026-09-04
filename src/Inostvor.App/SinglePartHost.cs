@@ -76,9 +76,9 @@ public sealed class SinglePartHost : ICanvasHost
     private ToolpathProgram? _lastToolpath;
     public ToolpathProgram? LastToolpath { get => _lastToolpath; private set => Set(ref _lastToolpath, value); }
 
-    // ADR-040 A-6: legenda iz STVARNO pogođenih pravila u nacrtanom programu (LastToolpath).
-    private IReadOnlyList<string> _ruleLegend = [];
-    public IReadOnlyList<string> RuleLegend
+    // ADR-045 A-8.3.8: sva deklarirana pravila + broj pogođenih kontura u nacrtanom programu (LastToolpath).
+    private IReadOnlyList<RuleLegendItem> _ruleLegend = [];
+    public IReadOnlyList<RuleLegendItem> RuleLegend
     {
         get => _ruleLegend;
         private set { if (Set(ref _ruleLegend, value)) { Raise(nameof(HasRuleLegend)); } }

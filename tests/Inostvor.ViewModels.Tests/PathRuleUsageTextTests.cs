@@ -9,7 +9,8 @@ namespace Inostvor.ViewModels.Tests;
 
 /// <summary>
 /// ADR-045 A-8.3.8 (M2): legenda postaje odgovor na „što se dogodilo s mojim pravilima na ovom dijelu",
-/// a ne samo „što je obojano". Pravila bez pogodaka su VIDLJIVA, označena ⚠, i ostaju u deklariranom redoslijedu.
+/// a ne samo „što je obojano". Pravila bez pogodaka su VIDLJIVA (UI ih sivi preko <c>HasMatches</c>) i ostaju u
+/// deklariranom redoslijedu. Bez simbola upozorenja — nula pogodaka je legitimno stanje, ne greška.
 /// Opis pravila i dalje dolazi iz jednog doma (<see cref="ConditionRuleText"/>).
 /// </summary>
 public sealed class PathRuleUsageTextTests
@@ -37,23 +38,33 @@ public sealed class PathRuleUsageTextTests
         var rule = Rule(20);
         var program = Program(Set(rule), Seq(1, Cut(rule)), Seq(2, Cut(rule)), Seq(3, Cut(rule)));
 
-        var line = PathRuleLegendText.BuildUsage(program).ShouldHaveSingleItem();
+        var item = PathRuleLegendText.BuildUsage(program).ShouldHaveSingleItem();
 
-        line.ShouldStartWith(ConditionRuleText.Describe(rule));
-        line.ShouldEndWith("pogađa 3 konture");
-        line.ShouldNotStartWith("⚠");
+        item.HasMatches.ShouldBeTrue();
+        item.Text.ShouldStartWith(ConditionRuleText.Describe(rule));
+        item.Text.ShouldEndWith("pogađa 3 konture");
     }
 
     [Fact]
-    public void PraviloBezPogodaka_JeVidljivo_SUpozorenjem()
+    public void PraviloBezPogodaka_JeVidljivo_IOznaceno()
     {
         var rule = Rule(10);
         var program = Program(Set(rule), Seq(1, Cut(null)));
 
-        var line = PathRuleLegendText.BuildUsage(program).ShouldHaveSingleItem();
+        var item = PathRuleLegendText.BuildUsage(program).ShouldHaveSingleItem();
 
-        line.ShouldStartWith("⚠ ");
-        line.ShouldEndWith("ne pogađa nijednu konturu");
+        item.HasMatches.ShouldBeFalse(); // UI ovo prikazuje SIVO — razlika je boja, ne simbol
+        item.Text.ShouldEndWith("ne pogađa nijednu konturu");
+    }
+
+    /// <summary>Nula pogodaka nije greška — u tekstu NE smije biti simbola upozorenja.</summary>
+    [Fact]
+    public void PraviloBezPogodaka_NemaSimbolUpozorenja()
+    {
+        var rule = Rule(10);
+        var item = PathRuleLegendText.BuildUsage(Program(Set(rule), Seq(1, Cut(null)))).ShouldHaveSingleItem();
+
+        item.Text.ShouldNotContain("⚠");
     }
 
     /// <summary>Zašto ovo uopće postoji: stara legenda nulu NE MOŽE prikazati (nema taga → nema stavke).</summary>
@@ -74,11 +85,11 @@ public sealed class PathRuleUsageTextTests
         var drugo = Rule(10);
         var program = Program(Set(prvo, drugo), Seq(1, Cut(drugo))); // pogodilo je DRUGO
 
-        var lines = PathRuleLegendText.BuildUsage(program);
+        var items = PathRuleLegendText.BuildUsage(program);
 
-        lines.Count.ShouldBe(2);
-        lines[0].ShouldStartWith("⚠ ");     // prvo deklarirano, bez pogodaka
-        lines[1].ShouldNotStartWith("⚠");   // drugo deklarirano, pogodilo
+        items.Count.ShouldBe(2);
+        items[0].HasMatches.ShouldBeFalse(); // prvo deklarirano, bez pogodaka
+        items[1].HasMatches.ShouldBeTrue();  // drugo deklarirano, pogodilo
     }
 
     // ---- Hrvatska sklonidba uz broj ----
@@ -100,7 +111,7 @@ public sealed class PathRuleUsageTextTests
 
         PathRuleLegendText.BuildUsage(Program(Set(rule), sequences))
             .ShouldHaveSingleItem()
-            .ShouldEndWith(expectedEnding);
+            .Text.ShouldEndWith(expectedEnding);
     }
 
     // ---- Rubni slučajevi ----

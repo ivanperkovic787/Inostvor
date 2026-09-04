@@ -486,14 +486,20 @@ Inostvor.ViewModels.ICanvasHost.HudStage.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScale.get -> string!
 Inostvor.ViewModels.ICanvasHost.HudScaleBarPixels.get -> double
 Inostvor.ViewModels.ICanvasHost.Reference.get -> Inostvor.Rendering.Scene.ReferenceFrame?
-Inostvor.ViewModels.ICanvasHost.RuleLegend.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.ICanvasHost.RuleLegend.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.RuleLegendItem!>!
 Inostvor.ViewModels.ICanvasHost.HasRuleLegend.get -> bool
 Inostvor.ViewModels.MainViewModel.Reference.get -> Inostvor.Rendering.Scene.ReferenceFrame?
 Inostvor.ViewModels.MainViewModel.HasRuleLegend.get -> bool
 Inostvor.ViewModels.PathRuleLegendText
 static Inostvor.ViewModels.PathRuleLegendText.Format(Inostvor.Core.Model.Toolpath.PathRuleTag! tag) -> string!
 static Inostvor.ViewModels.PathRuleLegendText.Build(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> System.Collections.Generic.IReadOnlyList<string!>!
-static Inostvor.ViewModels.PathRuleLegendText.BuildUsage(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Inostvor.ViewModels.PathRuleLegendText.BuildUsage(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.RuleLegendItem!>!
+Inostvor.ViewModels.RuleLegendItem
+Inostvor.ViewModels.RuleLegendItem.RuleLegendItem(string! Text, bool HasMatches) -> void
+Inostvor.ViewModels.RuleLegendItem.Text.get -> string!
+Inostvor.ViewModels.RuleLegendItem.Text.init -> void
+Inostvor.ViewModels.RuleLegendItem.HasMatches.get -> bool
+Inostvor.ViewModels.RuleLegendItem.HasMatches.init -> void
 Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.Job = 0 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.SinglePart = 1 -> Inostvor.ViewModels.WorkspaceMode

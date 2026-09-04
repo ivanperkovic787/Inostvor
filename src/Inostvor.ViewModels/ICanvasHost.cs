@@ -42,11 +42,12 @@ public interface ICanvasHost : INotifyPropertyChanged
     ReferenceFrame? Reference { get; }
 
     /// <summary>
-    /// ADR-040 A-6: legenda Path Rules preview-a — po jedna već-formatirana stavka po STVARNO pogođenom
-    /// pravilu u <see cref="LastToolpath"/> (dedup po Kind+Threshold+Factor+RuleSetName). Prazna kad nema
-    /// pogođenih poteza. HUD je prikazuje ispod faze; NE odražava aktivna pravila u biblioteci, samo rezultat.
+    /// ADR-045 A-8.3.8: legenda Path Rules — po jedna stavka za SVAKO deklarirano pravilo tehnologije iz
+    /// <see cref="LastToolpath"/>, s brojem pogođenih kontura. Pravilo s nula pogodaka je i dalje na popisu
+    /// (<see cref="RuleLegendItem.HasMatches"/> = false → zasivljeno), jer je „nema pogodaka" upravo ono što
+    /// korisnik treba vidjeti. Prazna kad tehnologija nema pravila.
     /// </summary>
-    IReadOnlyList<string> RuleLegend { get; }
+    IReadOnlyList<RuleLegendItem> RuleLegend { get; }
 
     /// <summary>ADR-040 A-6: ima li legenda barem jednu stavku (za vidljivost HUD sekcije).</summary>
     bool HasRuleLegend { get; }

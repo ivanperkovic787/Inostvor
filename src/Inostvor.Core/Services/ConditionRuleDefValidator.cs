@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Core.Services;
@@ -44,6 +45,20 @@ public static class ConditionRuleDefValidator
         if (rule.MinSize is { } min && rule.MaxSize is { } max && min > max)
         {
             errors.Add("Min. veličina ne može biti veća od maks. veličine.");
+        }
+
+        // ADR-045 A-8.3.9: Vrsta i Oblik nisu neovisni. ContourClass.DetectShape: otvorena kontura → Open,
+        // zatvorena → Circular/Polygonal. Zato su donje kombinacije DOKAZIVO neostvarive i pravilo bi bilo tiho
+        // mrtvo — otkriveno tek brojanjem pogodaka (A-8.3.8), pa ga hvatamo ranije, u editoru.
+        // NAPOMENA: „usko" pravilo (npr. kut + veličina) NIJE kontradikcija i namjerno se NE blokira.
+        if (rule.Kind is ContourKind.Outer or ContourKind.Hole && rule.Shape is ContourShape.Open)
+        {
+            errors.Add("Zatvorena kontura ne može imati otvoreni oblik.");
+        }
+
+        if (rule.Kind is ContourKind.Open && rule.Shape is ContourShape.Circular or ContourShape.Polygonal)
+        {
+            errors.Add("Otvorena putanja uvijek ima otvoreni oblik.");
         }
 
         return errors.Count == 0 ? ValidationResult.Valid : new ValidationResult { Errors = errors };

@@ -13,6 +13,9 @@
            WinUI XamlCompiler ne prihvaća path mini-jezik u 'PathGeometry.Figures' (WMC0055), a izbornik preseta
            ionako treba istu geometriju iz code-behinda. Jedan izvor = RuleGlyphToGeometryConverter. -->
       <conv:RuleGlyphToGeometryConverter x:Key="RuleGlyphToGeometry" />
+
+      <!-- A-8.3.8: jantarno = pravilo je pogodilo konture (ista boja kao halo); sivo = nema pogodaka. -->
+      <conv:RuleMatchBrushConverter x:Key="RuleMatchBrush" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

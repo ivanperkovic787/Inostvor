@@ -47,14 +47,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [ObservableProperty]
     private ToolpathProgram? _lastToolpath;
 
-    /// <summary>ADR-040 A-6: legenda Path Rules preview-a iz stvarno pogođenih poteza (prati LastToolpath).</summary>
+    /// <summary>ADR-045 A-8.3.8: sva deklarirana pravila + broj pogođenih kontura (prati LastToolpath).</summary>
     [ObservableProperty]
-    private IReadOnlyList<string> _ruleLegend = [];
+    private IReadOnlyList<RuleLegendItem> _ruleLegend = [];
 
     /// <summary>ADR-040 A-6: ima li legenda stavki (vidljivost HUD sekcije).</summary>
     public bool HasRuleLegend => RuleLegend.Count > 0;
 
-    partial void OnRuleLegendChanged(IReadOnlyList<string> value) => OnPropertyChanged(nameof(HasRuleLegend));
+    partial void OnRuleLegendChanged(IReadOnlyList<RuleLegendItem> value) => OnPropertyChanged(nameof(HasRuleLegend));
 
     [ObservableProperty]
     private IssueDisplay? _selectedIssue;
