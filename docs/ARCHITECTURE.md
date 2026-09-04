@@ -260,3 +260,48 @@ TwoWay bindinga upisao `null` natrag u `Material` — korisniku je promjenom deb
    nije samo vizualni treptaj nego **upis `null` u model**.
 3. Prije dodavanja notifikacije provjeri kako je svojstvo vezano u XAML-u. `OneWay` skalar podnosi suvišnu
    notifikaciju; `ItemsSource` uz `SelectedItem`/`SelectedValue` ne podnosi.
+
+## WinUI 3 zamke naučene kroz rad (2026-09-03)
+
+Sve tri su nas u istom ciklusu stajale po nekoliko krugova builda, a nijedna se ne vidi iz koda dok ne pukne.
+WinUI 3 nije WPF — obrasci preneseni iz WPF-a tiho ne rade ili ruše aplikaciju u runtimeu.
+
+### Path mini-jezik ima konverter SAMO na `Path.Data`
+
+```xml
+<PathGeometry x:Key="..." Figures="M3,5 H21 V19 H3 Z" />   <!-- WMC0055, ne kompajlira -->
+<Path Data="M3,5 H21 V19 H3 Z" />                          <!-- radi -->
+```
+
+U WPF-u `Figures="M…"` radi. U WinUI ne. Ako geometrija treba i iz code-behinda, jedini put je parsiranje
+kroz `XamlReader` nad minimalnim `<Path Data="…"/>`.
+
+### `Geometry` je `DependencyObject` i smije imati SAMO JEDNOG roditelja
+
+Nema `Freezable` dijeljenja kao u WPF-u. Drugo `Path.Data = ista instanca` baca
+`ArgumentException: Value does not fall within the expected range` — u runtimeu, ne pri buildu. Posljedice:
+
+- **Ne keširati** instancu geometrije; keširati izvorni niz i graditi svježu instancu po pozivu.
+- Geometrija koju vrati `XamlReader` **već je pridružena** privremenom elementu — treba je odspojiti
+  (`parsed.Data = null`) prije nego se doda stvarnom `Path`-u.
+
+Padne tek kad se ista ikona pojavi drugi put (dvije kartice, ili otvaranje ComboBoxa), pa lako prođe prvi test.
+
+### Kod file-scoped namespacea alias ne može nadjačati zatvarajući namespace
+
+```csharp
+using Geometry = Microsoft.UI.Xaml.Media.Geometry;   // NE POMAŽE
+namespace Inostvor.App.Controls;                     // → nađe NAMESPACE Inostvor.Geometry (CS0118)
+```
+
+`using` direktive stoje ISPRED deklaracije, dakle na globalnoj razini, a razrješavanje imena prvo pretraži
+članove zatvarajućih namespaceova. Rješenje je alias pod **drugim** imenom (`XamlGeometry`, `XamlPath`).
+Isto vrijedi za `Path` (`ImplicitUsings` uvlači `System.IO` → CS0104).
+
+### Već poznato od ranije, ponavlja se
+
+- Enum ComboBox: `SelectedItem` OneWay + `SelectionChanged` u code-behindu. TwoWay `x:Bind` na value-type enum
+  zna upisati `null` pri zamjeni izvora.
+- Klasični `{Binding}` u `DataTemplate`-u razrješava SAMO instancne članove — `static` razbije `ItemsSource`.
+- `x:Bind` u `DataTemplate`-u razrješava samo članove `x:DataType`-a; za sve ostalo treba konverter.
+- `MenuFlyout` nema `ItemsSource` — stavke se grade u code-behindu, i to na `Opening` ako se izvor mijenja.
