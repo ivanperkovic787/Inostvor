@@ -55,6 +55,30 @@ public sealed partial class JobViewModel : ObservableObject
         _fileHash = fileHash;
         _stageResolver = stageResolver;
         _machines = machines;
+
+        // ADR-045 A-8.3.6e: IsTechnologyStale je IZVEDEN iz biblioteke tehnologija, a mijenja se u DRUGOM panelu
+        // (npr. primjenom Path Rules na tehnologiju). Bez ove pretplate Properties nikad ne pročita getter ponovno,
+        // pa upozorenje „Primijeni ponovno" ostane nevidljivo do promjene selekcije. Pretplata je JEDNA, na razini
+        // posla — ne po dijelu, pa nema curenja kad se dijelovi rekreiraju pri otvaranju projekta.
+        _technologies.Changed += OnTechnologyLibraryChanged;
+    }
+
+    /// <summary>
+    /// ADR-045 A-8.3.6f: biblioteka tehnologija se promijenila. NAMJERNO zaseban događaj, a ne
+    /// <see cref="Reprocessed"/> — Single Part panel na Reprocessed radi puni Rebuild i time gubi efemerno
+    /// stanje „putanja napravljena"; ovdje se treba osvježiti samo izvedena zastarjelost snimke.
+    /// </summary>
+    public event EventHandler? TechnologyLibraryChanged;
+
+    private void OnTechnologyLibraryChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(Technologies));
+        foreach (var part in Parts)
+        {
+            part.RefreshTechnologyState();
+        }
+
+        TechnologyLibraryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Pozicije posla — čvor "Pozicije" u Project Exploreru.</summary>

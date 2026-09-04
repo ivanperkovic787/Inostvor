@@ -51,6 +51,16 @@ public sealed partial class PathRuleSetLibraryView : UserControl
         }
     }
 
+    // A-8.3.6d: izbornik tehnologija nosi stavke s oznakom statusa; natrag u VM pišemo samo na KORISNIČKU promjenu
+    // (isti obrazac kao Vrsta/Oblik). Lista se rekreira pri osvježavanju statusa, pa TwoWay nije opcija.
+    private void OnTechnologySelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedItem: TechnologyApplyOption option })
+        {
+            ViewModel.SelectedTechnology = option.Entry;
+        }
+    }
+
     // A-8.3.5c: MenuFlyout u WinUI 3 nema ItemsSource, pa stavke gradimo ovdje. Radi se na SVAKO otvaranje jer se
     // Editor mijenja (New/Save/selekcija) — vezanje na zastarjeli Editor bi dodavalo pravila u pogrešan ruleset.
     private void OnPresetFlyoutOpening(object? sender, object e)

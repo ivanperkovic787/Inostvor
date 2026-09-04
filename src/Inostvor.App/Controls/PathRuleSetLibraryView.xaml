@@ -263,10 +263,14 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <!-- A-8.3.6d: oznaka statusa uz naziv (✓ primijenjen · ↻ starija verzija · ⚠ ima druga pravila).
+                 SelectedItem je OneWay + SelectionChanged u code-behindu: lista se rekreira pri svakom
+                 osvježavanju statusa, pa bi TwoWay pisao natrag zastarjelu instancu. -->
             <ComboBox Grid.Column="0" HorizontalAlignment="Stretch" PlaceholderText="Odaberi tehnologiju…"
-                      DisplayMemberPath="Name"
+                      DisplayMemberPath="Label"
                       ItemsSource="{x:Bind ViewModel.TechnologyOptions, Mode=OneWay}"
-                      SelectedItem="{x:Bind ViewModel.SelectedTechnology, Mode=TwoWay}" />
+                      SelectedItem="{x:Bind ViewModel.SelectedTechnologyOption, Mode=OneWay}"
+                      SelectionChanged="OnTechnologySelectionChanged" />
             <Button Grid.Column="1" Content="Primijeni" Command="{x:Bind ViewModel.ApplyToTechnologyCommand}" />
           </Grid>
 

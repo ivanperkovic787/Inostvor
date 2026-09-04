@@ -30,8 +30,7 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(technologies);
         _repository = repository;
         _technologies = technologies;
-        Refresh();
-        RefreshTechnologies();
+        Refresh(); // učitava zapise I preračunava statuse tehnologija
     }
 
     [ObservableProperty]
@@ -53,16 +52,30 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ApplyToTechnologyCommand))]
     private PathRuleSetEditorViewModel? _editor;
 
-    /// <summary>Tehnologije za „Primijeni na tehnologiju" (kopija ruleseta u odabranu).</summary>
+    /// <summary>
+    /// Tehnologije za „Primijeni na tehnologiju", SVAKA s oznakom statusa (A-8.3.6d): je li ovaj ruleset tamo
+    /// već primijenjen, u kojoj verziji, i bi li primjena prebrisala tuđa pravila.
+    /// </summary>
     [ObservableProperty]
-    private IReadOnlyList<TechnologyEntry> _technologyOptions = [];
+    [NotifyPropertyChangedFor(nameof(SelectedTechnologyOption))]
+    private IReadOnlyList<TechnologyApplyOption> _technologyOptions = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApplyToTechnology))]
     [NotifyPropertyChangedFor(nameof(ApplyBlockedReason))]
     [NotifyPropertyChangedFor(nameof(SelectedTechnologyText))]
+    [NotifyPropertyChangedFor(nameof(SelectedTechnologyOption))]
     [NotifyCanExecuteChangedFor(nameof(ApplyToTechnologyCommand))]
     private TechnologyEntry? _selectedTechnology;
+
+    /// <summary>
+    /// A-8.3.6d: odabrana STAVKA izbornika (za ComboBox.SelectedItem, OneWay). Izvedena po Id-u iz
+    /// <see cref="SelectedTechnology"/>, pa selekcija preživi rekreiranje liste pri osvježavanju statusa.
+    /// </summary>
+    public TechnologyApplyOption? SelectedTechnologyOption
+        => SelectedTechnology is null
+            ? null
+            : TechnologyOptions.FirstOrDefault(o => o.Entry.Id == SelectedTechnology.Id);
 
     /// <summary>A-8.3.6a: ime tehnologije na koju ide primjena — korisnik mora vidjeti METU, ne samo gumb.</summary>
     public string SelectedTechnologyText
@@ -104,9 +117,22 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         }
     }
 
-    public void Refresh() => Entries = _repository.GetAll();
+    public void Refresh()
+    {
+        Entries = _repository.GetAll();
+        RefreshTechnologies(); // A-8.3.6d: statusi ovise o SPREMLJENOM rulesetu, koji se upravo mogao promijeniti
+    }
 
-    private void RefreshTechnologies() => TechnologyOptions = _technologies.GetAll();
+    /// <summary>
+    /// A-8.3.6d: preračunava oznake statusa. Usporedba ide prema SPREMLJENOM zapisu uređivanog ruleseta
+    /// (iz <see cref="Entries"/>), ne prema <see cref="Editor"/> — nespremljena izmjena ne smije lažno
+    /// prikazati tehnologije kao „starija verzija".
+    /// </summary>
+    private void RefreshTechnologies()
+    {
+        var saved = Editor is null ? null : Entries.FirstOrDefault(e => e.Id == Editor.Id);
+        TechnologyOptions = [.. _technologies.GetAll().Select(t => TechnologyApplyOption.For(t, saved))];
+    }
 
     /// <summary>Promjena selekcije stvara NOVI editor iz odabranog zapisa (uređivanja se odbacuju — nema dirty-prompta).</summary>
     partial void OnSelectedEntryChanged(PathRuleSetEntry? value)
@@ -126,6 +152,8 @@ public sealed partial class PathRuleSetLibraryViewModel : ObservableObject
         {
             _watchedEditor.PropertyChanged += OnEditorPropertyChanged;
         }
+
+        RefreshTechnologies(); // A-8.3.6d: statusi su relativni na UREĐIVANI ruleset → prate promjenu editora
     }
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)

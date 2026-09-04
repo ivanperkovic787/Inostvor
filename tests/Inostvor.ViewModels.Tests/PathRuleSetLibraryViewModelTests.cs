@@ -267,7 +267,7 @@ public sealed class PathRuleSetLibraryViewModelTests
 
         var vm = Vm();
         vm.SelectedEntry = vm.Entries.First(e => e.Id == ruleset.Id);
-        vm.SelectedTechnology = vm.TechnologyOptions.First(t => t.Id == tech.Id);
+        vm.SelectedTechnology = vm.TechnologyOptions.First(o => o.Entry.Id == tech.Id).Entry;
 
         vm.ApplyToTechnologyCommand.Execute(null);
 

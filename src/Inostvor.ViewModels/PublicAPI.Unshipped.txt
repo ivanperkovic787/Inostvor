@@ -69,6 +69,21 @@ Inostvor.ViewModels.TechnologyEditorViewModel.TechnologyEditorViewModel(Inostvor
 Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatus.get -> Inostvor.Core.Services.PathRuleSnapshotStatus
 Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatusText.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.IsSnapshotDiverged.get -> bool
+Inostvor.ViewModels.TechnologyEditorViewModel.UpdatePathRuleLibrary(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.PathRuleSetEntry!>! library) -> void
+Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyStatus.NotApplied = 0 -> Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyStatus.Applied = 1 -> Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyStatus.AppliedOlder = 2 -> Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyStatus.HasOtherRules = 3 -> Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyOption
+Inostvor.ViewModels.TechnologyApplyOption.TechnologyApplyOption(Inostvor.Core.Model.Library.TechnologyEntry! Entry, Inostvor.ViewModels.TechnologyApplyStatus Status) -> void
+Inostvor.ViewModels.TechnologyApplyOption.Entry.get -> Inostvor.Core.Model.Library.TechnologyEntry!
+Inostvor.ViewModels.TechnologyApplyOption.Entry.init -> void
+Inostvor.ViewModels.TechnologyApplyOption.Status.get -> Inostvor.ViewModels.TechnologyApplyStatus
+Inostvor.ViewModels.TechnologyApplyOption.Status.init -> void
+Inostvor.ViewModels.TechnologyApplyOption.Label.get -> string!
+static Inostvor.ViewModels.TechnologyApplyOption.For(Inostvor.Core.Model.Library.TechnologyEntry! technology, Inostvor.Core.Model.Library.PathRuleSetEntry? savedRuleSet) -> Inostvor.ViewModels.TechnologyApplyOption!
+Inostvor.ViewModels.PathRuleSetLibraryViewModel.SelectedTechnologyOption.get -> Inostvor.ViewModels.TechnologyApplyOption?
 Inostvor.ViewModels.TechnologyLibraryViewModel.TechnologyLibraryViewModel(Inostvor.Core.Abstractions.ITechnologyRepository! repository, Inostvor.Core.Abstractions.IPathRuleSetRepository? pathRuleSets) -> void
 Inostvor.ViewModels.PathRuleSetLibraryViewModel.SelectedTechnologyText.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.ToEntry() -> Inostvor.Core.Model.Library.TechnologyEntry!
@@ -186,6 +201,9 @@ Inostvor.ViewModels.JobViewModel.ToDocument(Inostvor.Core.Model.Project.ProjectD
 Inostvor.ViewModels.JobViewModel.LoadDocument(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
 Inostvor.ViewModels.JobViewModel.Reprocess() -> void
 Inostvor.ViewModels.JobViewModel.Reprocessed -> System.EventHandler?
+Inostvor.ViewModels.JobViewModel.TechnologyLibraryChanged -> System.EventHandler?
+Inostvor.ViewModels.SinglePartViewModel.IsTechnologyStale.get -> bool
+Inostvor.ViewModels.SinglePartViewModel.IsTechnologyStale.set -> void
 Inostvor.ViewModels.JobViewModel.ClassifyImportedParts(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! items, Inostvor.ViewModels.ImportClassification! classification) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetMaterial(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, string! material) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetThickness(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, double thicknessMm) -> void

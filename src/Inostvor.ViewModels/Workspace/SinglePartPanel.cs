@@ -45,8 +45,16 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
         _selection.Changed += OnContextChanged;
         _job.Reprocessed += OnContextChanged;
 
+        // ADR-045 A-8.3.6f: promjena biblioteke tehnologija NE smije raditi puni Rebuild (izgubio bi efemerno
+        // „putanja napravljena", isto obrazloženje kao za DocumentChanged gore). Osvježavamo samo izvedenu
+        // zastarjelost snimke na trenutnom dijelu.
+        _job.TechnologyLibraryChanged += OnTechnologyLibraryChanged;
+
         Rebuild();
     }
+
+    private void OnTechnologyLibraryChanged(object? sender, EventArgs e)
+        => Current?.RefreshTechnologyStale();
 
     /// <summary>Single Part tok za trenutno odabranu poziciju (null = ništa nije odabrano).</summary>
     [ObservableProperty]

@@ -179,7 +179,7 @@ public sealed class PathRuleSetDirtyAndApplyTests
 
         var vm = Vm();
         vm.SelectedEntry = vm.Entries[0];
-        vm.SelectedTechnology = vm.TechnologyOptions.First(t => t.Id == tech.Id);
+        vm.SelectedTechnology = vm.TechnologyOptions.First(o => o.Entry.Id == tech.Id).Entry;
         return (vm, tech);
     }
 
@@ -217,7 +217,7 @@ public sealed class PathRuleSetDirtyAndApplyTests
         _techRepo.Save(tech);
         var vm = Vm();
         vm.NewCommand.Execute(null);
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
 
         vm.CanApplyToTechnology.ShouldBeFalse();
         vm.ApplyBlockedReason.ShouldBe("Prvo spremi ruleset.");
@@ -246,7 +246,7 @@ public sealed class PathRuleSetDirtyAndApplyTests
         vm.CanApplyToTechnology.ShouldBeFalse();
 
         vm.SaveCommand.Execute(null);
-        vm.SelectedTechnology = vm.TechnologyOptions[0]; // reselect ruleseta ne dira tehnologiju, ali budimo eksplicitni
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry; // reselect ruleseta ne dira tehnologiju, ali budimo eksplicitni
 
         vm.CanApplyToTechnology.ShouldBeTrue();
     }

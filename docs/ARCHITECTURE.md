@@ -215,3 +215,28 @@ Simple, Holes, Nested, OpenContours, Decorative, LargeFiles, Invalid, Regression
 - **Grafički editor postprocesora** (nakon V1): vizualno uređivanje dijalekta s
   live pregledom generiranog G-koda. Preduvjet ugrađen u dizajn M7: deklarativni
   opis dijalekta (predlošci kao podaci) umjesto isključivo koda.
+
+## Lekcija: izvedeno stanje nad tuđim repozitorijem mora imati pretplatu (2026-09-03)
+
+**Pravilo.** Ako svojstvo ViewModela svoju vrijednost izvodi iz repozitorija koji taj ViewModel ne posjeduje
+(`=> _repo.GetAll()...`, `=> Compare(mojSnapshot, tudjiZapis)`), mora postojati pretplata na `Changed` tog
+repozitorija koja podiže `PropertyChanged` za to svojstvo. Bez toga logika je ispravna, ali je nitko ne pročita
+ponovno — UI prikazuje zamrznutu vrijednost i **laže korisniku**.
+
+**Zašto je zapisano.** Isti propust otkriven je četiri puta, svaki put tek ručnim smoke testom, nikad testom:
+
+| Mjesto | Izvedeno stanje | Kako se očitovalo |
+|---|---|---|
+| `PathRuleSetLibraryViewModel` | `CanApplyToTechnology` | gumb „Primijeni" izgledao aktivno, klik tiho bez učinka |
+| `TechnologyEditorViewModel` | `SnapshotStatus` (`CompareSnapshot`) | „snimka odgovara biblioteci" i nakon izmjene biblioteke |
+| `PartItemViewModel` | `IsTechnologyStale` | „Primijeni ponovno" se nije pojavljivalo |
+| `SinglePartViewModel` | — | pojam zastarjelosti **uopće nije postojao**; G-kod se izvozio iz stare snimke |
+
+**Kako provjeriti.** Pri svakom novom izvedenom svojstvu postaviti pitanje: *tko ga mijenja, a nije ovaj VM?*
+Ako odgovor nije „nitko", treba pretplata i test koji dokazuje da se notifikacija digne **bez ijedne radnje na
+samom objektu**.
+
+**Gdje pretplata živi.** Na razini koja već ima lifecycle (panel, `JobViewModel`), a ne po pojedinom djetetu —
+inače se pretplate gomilaju pri rekreiranju. Za osvježavanje se bira **najuži zahvat**: kad puni rebuild ruši
+efemerno stanje (npr. „putanja napravljena" u Single Partu), osvježava se samo dotično izvedeno svojstvo,
+zasebnim događajem umjesto općeg `Reprocessed`.

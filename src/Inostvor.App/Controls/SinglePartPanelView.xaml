@@ -99,6 +99,19 @@
           <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding Current.AppliedTechnologySummary}" />
         </StackPanel>
 
+        <!-- ADR-045 A-8.3.6f: tehnologija je SNAPSHOT (ADR-031) — promjena u biblioteci ne stiže sama do dijela.
+             Ovdje je upozorenje kritičnije nego u Properties: iz ovog moda se IZVOZI G-kod. Isti UX obrazac. -->
+        <StackPanel Spacing="4" Margin="0,4,0,0"
+                    Visibility="{Binding Current.IsTechnologyStale, Converter={StaticResource BoolVis}}">
+          <TextBlock TextWrapping="Wrap" FontSize="12"
+                     Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                     Text="Tehnologija je promijenjena nakon primjene. Dio i dalje reže po staroj snimci." />
+          <Button HorizontalAlignment="Stretch"
+                  Content="Primijeni ponovno"
+                  Command="{Binding Current.ReapplyTechnologyCommand}"
+                  ToolTipService.ToolTip="Osvježi snimku tehnologije na dijelu (npr. nakon promjene Path Rules). Putanju je nakon toga potrebno ponovno kreirati." />
+        </StackPanel>
+
         <!-- ADR-016: ukloni tehnologiju → sirova geometrija bez putanje (kao u Properties panelu). -->
         <Button HorizontalAlignment="Stretch" Content="Ukloni tehnologiju"
                 Command="{Binding Current.RemoveTechnologyCommand}"

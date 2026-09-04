@@ -437,8 +437,16 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// se moraju osvježiti ODMAH u Properties (birač je computed getter; WinUI ga re-čita tek na notifikaciju).
     /// Single Part to dobiva „besplatno" jer se VM gradi nanovo na svaki Refresh.
     /// </summary>
-    private void RaiseTechnologyChoicesChanged()
+    private void RaiseTechnologyChoicesChanged() => RefreshTechnologyState();
+
+    /// <summary>
+    /// ADR-045 A-8.3.6e: ponovno pročitaj SVE što je izvedeno iz biblioteke tehnologija. Zove se iz dva smjera:
+    /// iznutra (promjena materijala/debljine mijenja ponudu) i izvana iz <see cref="JobViewModel"/> kad se sama
+    /// biblioteka promijeni u drugom panelu — inače <see cref="IsTechnologyStale"/> ostane zamrznut.
+    /// </summary>
+    internal void RefreshTechnologyState()
     {
+        OnPropertyChanged(nameof(AvailableMaterials));
         OnPropertyChanged(nameof(AvailableTechnologies));
         OnPropertyChanged(nameof(SelectedTechnology));
         OnPropertyChanged(nameof(SelectedTechnologyId));

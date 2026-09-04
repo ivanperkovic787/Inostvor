@@ -29,8 +29,20 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(repository);
         _repository = repository;
         _pathRuleSets = pathRuleSets;
+
+        // A-8.3.6a-dorada: biblioteka pravila se uređuje u DRUGOM panelu dok je ovaj editor otvoren. Bez ove
+        // pretplate status snimke ostaje zamrznut na stanju iz trenutka otvaranja, pa divergencija („biblioteka
+        // izmijenjena nakon primjene") postane vidljiva tek nakon zatvaranja i ponovnog otvaranja editora.
+        if (_pathRuleSets is not null)
+        {
+            _pathRuleSets.Changed += OnPathRuleLibraryChanged;
+        }
+
         Refresh();
     }
+
+    private void OnPathRuleLibraryChanged(object? sender, EventArgs e)
+        => Editor?.UpdatePathRuleLibrary(PathRuleLibrary());
 
     /// <summary>Svjež snimak biblioteke pravila pri SVAKOM otvaranju editora (biblioteka se u međuvremenu mijenja).</summary>
     private IReadOnlyList<PathRuleSetEntry> PathRuleLibrary() => _pathRuleSets?.GetAll() ?? [];

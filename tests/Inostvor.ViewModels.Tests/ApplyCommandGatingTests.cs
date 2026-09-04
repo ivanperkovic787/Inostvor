@@ -57,7 +57,7 @@ public sealed class ApplyCommandGatingTests
         vm.NewCommand.Execute(null);
         vm.Editor!.Name = "Male rupe";
         vm.SaveCommand.Execute(null);
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
         return vm;
     }
 
@@ -70,7 +70,7 @@ public sealed class ApplyCommandGatingTests
     {
         SeedTechnology();
         var vm = Vm();
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
 
         vm.Editor.ShouldBeNull();
         CanRun(vm).ShouldBeFalse();
@@ -83,7 +83,7 @@ public sealed class ApplyCommandGatingTests
         SeedTechnology();
         var vm = Vm();
         vm.NewCommand.Execute(null); // otvoren, ali NIJE spremljen
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
 
         vm.IsEditorSaved.ShouldBeFalse();
         CanRun(vm).ShouldBeFalse();
@@ -135,7 +135,7 @@ public sealed class ApplyCommandGatingTests
         vm.Editor.Rules[0].MaxSize = 15.0;
         vm.Editor.Rules[0].FeedPercent = 60.0;
         vm.SaveCommand.Execute(null);
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
 
         vm.ApplyToTechnologyCommand.Execute(null);
 
@@ -156,7 +156,7 @@ public sealed class ApplyCommandGatingTests
         var raised = 0;
         vm.ApplyToTechnologyCommand.CanExecuteChanged += (_, _) => raised++;
 
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
 
         raised.ShouldBeGreaterThan(0);
         CanRun(vm).ShouldBeTrue();
@@ -182,7 +182,7 @@ public sealed class ApplyCommandGatingTests
         SeedTechnology();
         var vm = Vm();
         vm.NewCommand.Execute(null);
-        vm.SelectedTechnology = vm.TechnologyOptions[0];
+        vm.SelectedTechnology = vm.TechnologyOptions[0].Entry;
         CanRun(vm).ShouldBeFalse(); // nespremljen
 
         var raised = 0;

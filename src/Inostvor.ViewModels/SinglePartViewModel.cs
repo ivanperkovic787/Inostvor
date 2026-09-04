@@ -136,10 +136,42 @@ public sealed partial class SinglePartViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<TechnologyEntry> _availableProfiles = [];
     [ObservableProperty] private TechnologyEntry? _chosenProfile;
 
+    /// <summary>
+    /// ADR-045 A-8.3.6f: snimka tehnologije na dijelu razlikuje se od profila u biblioteci (npr. netko je
+    /// promijenio Path Rules i primijenio ih na tehnologiju NAKON što je ta tehnologija dodijeljena dijelu).
+    /// Ovdje je to ozbiljnije nego u Job panelu: Single Part je mod u kojem se izvozi G-kod, pa bi se bez
+    /// upozorenja program generirao iz ZASTARJELOG snimka. Detekcija je Core (<c>TechnologyApplication.IsStale</c>);
+    /// materijalizira se u <see cref="Refresh"/> jer ovaj VM drži postavljena, a ne izvedena svojstva.
+    /// </summary>
+    [ObservableProperty] private bool _isTechnologyStale;
+
     /// <summary>Nema još primijenjene tehnologije — za „Primijeni profil" gumb (bez inverznog konvertera).</summary>
     public bool NoTechnology => !HasTechnology;
 
     partial void OnHasTechnologyChanged(bool value) => OnPropertyChanged(nameof(NoTechnology));
+
+    /// <summary>
+    /// Aktualni profil iz biblioteke po Id-u dijela. NAMJERNO ne koristi <see cref="AvailableProfiles"/> — ono je
+    /// filtrirano po materijalu/debljini, a dio može nositi profil koji više ne odgovara klasifikaciji (ista
+    /// zamka koju smo već riješili u <see cref="PartItemViewModel"/>).
+    /// </summary>
+    private TechnologyEntry? CurrentProfile()
+        => _part.TechnologyId == Guid.Empty
+            ? null
+            : _profiles().FirstOrDefault(t => t.Id == _part.TechnologyId);
+
+    /// <summary>
+    /// Ponovno primijeni AKTUALNI profil iz biblioteke (osvježi snimku). Nužno jer ponovni odabir ISTE
+    /// tehnologije u biraču ne radi ništa — <c>OnChosenProfileChanged</c> gejta na promjenu Id-a.
+    /// </summary>
+    [RelayCommand]
+    private void ReapplyTechnology()
+    {
+        if (CurrentProfile() is { } profile)
+        {
+            ApplyEntry(profile);
+        }
+    }
 
     partial void OnChosenProfileChanged(TechnologyEntry? value)
     {
@@ -278,6 +310,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         HasTechnology = true;
         AppliedTechnologyName = entry.Name;
         AppliedTechnologySummary = FormatApplied(_part.TechnologyProvenance);
+        RefreshTechnologyStale(); // snimka je upravo osvježena → upozorenje mora nestati odmah, bez rebuilda
         Material = _part.Material;
         ThicknessMm = _part.ThicknessMm;
         // Tehnologija se promijenila → putanja je stale dok se ne napravi (Kreiraj putanju).
@@ -546,6 +579,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         HasTechnology = _part.Technology is not null;
         AppliedTechnologyName = _part.TechnologyProvenance?.ProfileNameAtApply ?? "—";
         AppliedTechnologySummary = FormatApplied(_part.TechnologyProvenance);
+        RefreshTechnologyStale(); // A-8.3.6f: nakon svakog Refresh-a (panel ga radi na Reprocessed/selekciju)
         GeometryOk = !HasBlockingErrors(_result, _part);
 
         UpdateSuggestion();
@@ -554,6 +588,14 @@ public sealed partial class SinglePartViewModel : ObservableObject
         RecomputeReadiness();
         RaiseCommandStates();
     }
+
+    /// <summary>
+    /// Preračunaj zastarjelost snimke. Jedini autoritet je Core; VM ne duplicira usporedbu.
+    /// Zove se iznutra (Refresh/ApplyEntry) i izvana iz panela kad se promijeni biblioteka tehnologija —
+    /// namjerno UMJESTO punog rebuilda, koji bi srušio efemerno stanje „putanja napravljena".
+    /// </summary>
+    internal void RefreshTechnologyStale()
+        => IsTechnologyStale = CurrentProfile() is { } profile && TechnologyApplication.IsStale(_part, profile);
 
     private void UpdateSuggestion()
     {

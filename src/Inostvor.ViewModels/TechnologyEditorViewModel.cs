@@ -16,7 +16,7 @@ namespace Inostvor.ViewModels;
 public sealed partial class TechnologyEditorViewModel : ObservableObject
 {
     private readonly TechnologyEntry _original;
-    private readonly IReadOnlyList<PathRuleSetEntry> _library;
+    private IReadOnlyList<PathRuleSetEntry> _library;
 
     public TechnologyEditorViewModel(TechnologyEntry entry)
         : this(entry, [])
@@ -149,6 +149,21 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     /// </summary>
     public PathRuleSnapshotStatus SnapshotStatus
         => PathRuleSetApplication.CompareSnapshot(PathRules, FindLibrarySource());
+
+    /// <summary>
+    /// A-8.3.6a-dorada: osvježi snimak biblioteke i preračunaj status. Biblioteka se mijenja DOK je editor
+    /// tehnologije otvoren (drugi panel), pa bi status inače ostao zamrznut na stanju iz trenutka otvaranja —
+    /// upravo ono zbog čega divergencija nije bila vidljiva bez zatvaranja i ponovnog otvaranja editora.
+    /// </summary>
+    public void UpdatePathRuleLibrary(IReadOnlyList<PathRuleSetEntry> library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        _library = library;
+
+        OnPropertyChanged(nameof(SnapshotStatus));
+        OnPropertyChanged(nameof(SnapshotStatusText));
+        OnPropertyChanged(nameof(IsSnapshotDiverged));
+    }
 
     /// <summary>Traži izvorni ruleset po provenance Id-u snimke; <c>null</c> = nedokaziva provenance.</summary>
     private PathRuleSetEntry? FindLibrarySource()
