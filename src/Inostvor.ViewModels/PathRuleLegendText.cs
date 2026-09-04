@@ -37,6 +37,54 @@ public static class PathRuleLegendText
         return string.IsNullOrWhiteSpace(tag.RuleSetName) ? core : $"{tag.RuleSetName} · {core}";
     }
 
+    /// <summary>
+    /// ADR-045 A-8.3.8: opis SVIH deklariranih pravila s brojem pogođenih kontura — uključujući ona koja nisu
+    /// pogodila ništa. <see cref="Build"/> se izvodi iz POGOĐENIH poteza pa nulu po definiciji ne može prikazati;
+    /// ovo je drugi izvor (tehnologija programa), pa odgovara na „što se dogodilo s mojim pravilima", ne samo
+    /// „što je obojano". Redoslijed prati deklarirani redoslijed pravila.
+    /// </summary>
+    public static IReadOnlyList<string> BuildUsage(ToolpathProgram? program)
+    {
+        if (program is null)
+        {
+            return [];
+        }
+
+        var usage = PathRuleUsage.From(program);
+        if (usage.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<string>(usage.Count);
+        foreach (var item in usage)
+        {
+            var description = ConditionRuleText.Describe(item.Rule);
+            result.Add(item.HasMatches
+                ? $"{description} · pogađa {item.ContourCount} {ContourWord(item.ContourCount)}"
+                : $"⚠ {description} · ne pogađa nijednu konturu");
+        }
+
+        return result;
+    }
+
+    /// <summary>Hrvatska sklonidba uz broj: 1 konturu · 2–4 konture · 5+ kontura (uz izuzetak 11–14).</summary>
+    private static string ContourWord(int count)
+    {
+        var lastTwo = count % 100;
+        if (lastTwo is >= 11 and <= 14)
+        {
+            return "kontura";
+        }
+
+        return (count % 10) switch
+        {
+            1 => "konturu",
+            2 or 3 or 4 => "konture",
+            _ => "kontura",
+        };
+    }
+
     public static IReadOnlyList<string> Build(ToolpathProgram? program)
     {
         if (program is null)

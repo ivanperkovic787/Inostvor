@@ -151,7 +151,9 @@ public sealed class SinglePartHost : ICanvasHost
         // TRI reference (LastToolpath = crtani, Simulation = transport, HudStage = status). Nikad base/prethodni.
         var placedProgram = vm.PlacedToolpath; // null → nema putanje; host NE izmišlja/ne pokreće CAM
         LastToolpath = placedProgram;
-        RuleLegend = PathRuleLegendText.Build(placedProgram); // A-6: iz stvarno pogođenih poteza istog programa
+        // A-8.3.8: SVA deklarirana pravila + broj pogođenih kontura (uklj. ona s nulom). Isti formatter kao Job
+        // canvas — ako se prikazi ikad raziđu, uzrok je ovdje, ne u dva različita teksta.
+        RuleLegend = PathRuleLegendText.BuildUsage(placedProgram);
         Simulation.SetProgram(placedProgram); // isti program koji je nacrtan → transport (Play/Stop/slider/brzina)
 
         HudName = vm.PartName;

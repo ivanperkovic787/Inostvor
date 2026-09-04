@@ -329,7 +329,8 @@ public sealed partial class PartItemViewModel : ObservableObject
     // preslagivala ItemsSource ComboBoxa, rušila SelectedItem i preko TwoWay upisivala null natrag u Material.
     private IReadOnlyList<string>? _materialsCache;
 
-    private IReadOnlyList<string> ComputeMaterials() => _technologiesProvider is null
+    // Konkretan List<string> (CA1859): interna metoda, poziva se i za SequenceEqual usporedbu prije notifikacije.
+    private List<string> ComputeMaterials() => _technologiesProvider is null
         ? []
         : _technologiesProvider()
             .Select(t => t.Material)
@@ -466,10 +467,13 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// </summary>
     internal void RefreshTechnologyState()
     {
-        var materials = ComputeMaterials();
-        if (_materialsCache is null || !_materialsCache.SequenceEqual(materials, StringComparer.Ordinal))
+        // Usporedba ide prema TRENUTNOJ vrijednosti (getter forsira keš), ne prema polju: keš je lijen, pa bi
+        // `_materialsCache is null` značilo „uvijek notificiraj" kod prvog osvježavanja.
+        var current = AvailableMaterials;
+        var fresh = ComputeMaterials();
+        if (!current.SequenceEqual(fresh, StringComparer.Ordinal))
         {
-            _materialsCache = materials;
+            _materialsCache = fresh;
             OnPropertyChanged(nameof(AvailableMaterials));
         }
 

@@ -160,7 +160,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     partial void OnLastToolpathChanged(ToolpathProgram? value)
     {
         Simulation.SetProgram(value);
-        RuleLegend = PathRuleLegendText.Build(value); // A-6: iz istog nacrtanog programa
+        // A-8.3.8: SVA deklarirana pravila + broj pogođenih kontura (uklj. ona s nulom). Zamjenjuje Build(),
+        // koji se izvodio samo iz pogođenih poteza pa nulu nije mogao ni prikazati.
+        RuleLegend = PathRuleLegendText.BuildUsage(value);
         ExportGCodeCommand.NotifyCanExecuteChanged();
     }
 

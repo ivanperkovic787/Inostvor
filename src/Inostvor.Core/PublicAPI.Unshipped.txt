@@ -93,6 +93,14 @@ Inostvor.Core.Model.Toolpath.CutMove.Rule.get -> Inostvor.Core.Model.Toolpath.Pa
 Inostvor.Core.Model.Toolpath.CutMove.Rule.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleLegend
 static Inostvor.Core.Model.Toolpath.PathRuleLegend.From(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleTag!>!
+Inostvor.Core.Model.Toolpath.PathRuleUsage
+Inostvor.Core.Model.Toolpath.PathRuleUsage.PathRuleUsage(Inostvor.Core.Model.Toolpath.ConditionRuleDef! Rule, int ContourCount) -> void
+Inostvor.Core.Model.Toolpath.PathRuleUsage.Rule.get -> Inostvor.Core.Model.Toolpath.ConditionRuleDef!
+Inostvor.Core.Model.Toolpath.PathRuleUsage.Rule.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleUsage.ContourCount.get -> int
+Inostvor.Core.Model.Toolpath.PathRuleUsage.ContourCount.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleUsage.HasMatches.get -> bool
+static Inostvor.Core.Model.Toolpath.PathRuleUsage.From(Inostvor.Core.Model.Toolpath.ToolpathProgram! program) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.PathRuleUsage!>!
 Inostvor.Core.Abstractions.ITechnologyRepository.Changed -> System.EventHandler?
 Inostvor.Core.Abstractions.IMachineProfileRepository.Changed -> System.EventHandler?
 Inostvor.Core.Abstractions.IMessageService
