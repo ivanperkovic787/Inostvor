@@ -240,3 +240,23 @@ samom objektu**.
 inače se pretplate gomilaju pri rekreiranju. Za osvježavanje se bira **najuži zahvat**: kad puni rebuild ruši
 efemerno stanje (npr. „putanja napravljena" u Single Partu), osvježava se samo dotično izvedeno svojstvo,
 zasebnim događajem umjesto općeg `Reprocessed`.
+
+### Druga polovica pravila: notifikacija samo tamo gdje je stvarno treba (2026-09-03)
+
+Pravilo iznad kaže **kada** treba pretplata. Ovo je nadopuna koja kaže **što** se tada smije notificirati — jer je
+prva primjena gornjeg pravila odmah proizvela regresiju.
+
+**Što se dogodilo.** Uz `IsTechnologyStale` je u istu metodu ubačen i `AvailableMaterials`, „jer se i on izvodi iz
+iste biblioteke". Popis materijala međutim ne ovisi o debljini dijela, a metoda se zove i pri promjeni debljine.
+Getter je vraćao NOVU instancu liste, pa je WinUI ComboBox preslagao `ItemsSource`, izgubio `SelectedItem` i preko
+TwoWay bindinga upisao `null` natrag u `Material` — korisniku je promjenom debljine nestajao materijal.
+
+**Pravilo.**
+
+1. Notificiraj **samo** svojstva koja ovise o TOJ promjeni. Zajednički izvor podataka nije razlog za zajedničku
+   notifikaciju.
+2. Za svojstva koja vraćaju **kolekciju**, notificiraj tek kad se sadržaj stvarno promijenio, i vraćaj **stabilnu
+   instancu** dok se nije. U WinUI-ju svako preslagivanje `ItemsSource` ruši `SelectedItem`; uz TwoWay binding to
+   nije samo vizualni treptaj nego **upis `null` u model**.
+3. Prije dodavanja notifikacije provjeri kako je svojstvo vezano u XAML-u. `OneWay` skalar podnosi suvišnu
+   notifikaciju; `ItemsSource` uz `SelectedItem`/`SelectedValue` ne podnosi.

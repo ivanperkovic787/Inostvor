@@ -87,6 +87,8 @@ Inostvor.Core.Model.Toolpath.PathRuleTag.FeedFactor.get -> double
 Inostvor.Core.Model.Toolpath.PathRuleTag.FeedFactor.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleTag.RuleSetName.get -> string?
 Inostvor.Core.Model.Toolpath.PathRuleTag.RuleSetName.init -> void
+Inostvor.Core.Model.Toolpath.PathRuleTag.Definition.get -> Inostvor.Core.Model.Toolpath.ConditionRuleDef?
+Inostvor.Core.Model.Toolpath.PathRuleTag.Definition.init -> void
 Inostvor.Core.Model.Toolpath.CutMove.Rule.get -> Inostvor.Core.Model.Toolpath.PathRuleTag?
 Inostvor.Core.Model.Toolpath.CutMove.Rule.init -> void
 Inostvor.Core.Model.Toolpath.PathRuleLegend

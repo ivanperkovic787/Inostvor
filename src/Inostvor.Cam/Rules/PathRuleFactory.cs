@@ -70,8 +70,9 @@ internal static class PathRuleFactory
         return rules;
     }
 
-    // A-8.1 tranzicijski tag: izvedi reprezentativni Kind/prag SAMO da bi ResolvedPathRule/preview bili valjani.
-    // (Bit će zamijenjen tagom baziranim na uvjetima u A-8.3.)
+    // A-8.3.7: tag nosi SAMU definiciju (Definition) — legenda odatle opisuje cijelo pravilo. Legacy Kind/prag
+    // se i dalje izvode, ali su sada samo FALLBACK za stare zapise; nikad više jedini izvor prikaza. Izvedeni
+    // potpis je nužno lossy (kut pobjeđuje veličinu), zbog čega je legenda i pokazivala krivo pravilo.
     private static PathRuleTag TransitionalTag(ConditionRuleDef def, string? rulesetName)
     {
         var (kind, threshold) = def switch
@@ -85,6 +86,6 @@ internal static class PathRuleFactory
             _ => (PathRuleKind.SmallCircle, 0.0),
         };
 
-        return new PathRuleTag(kind, threshold, def.FeedFactor, rulesetName);
+        return new PathRuleTag(kind, threshold, def.FeedFactor, rulesetName) { Definition = def };
     }
 }

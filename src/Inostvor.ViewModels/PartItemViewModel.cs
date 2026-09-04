@@ -323,7 +323,13 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// ADR-033 §6.1: distinktni materijali PRISUTNI u biblioteci tehnologija — da se materijal bira, ne pogađa.
     /// Ako željeni materijal nije na listi, prvo se mora napraviti tehnologija za njega (da se ovdje pojavi).
     /// </summary>
-    public IReadOnlyList<string> AvailableMaterials => _technologiesProvider is null
+    public IReadOnlyList<string> AvailableMaterials => _materialsCache ??= ComputeMaterials();
+
+    // A-8.3.6e-fix: KEŠIRANO. Getter je prije vraćao NOVU instancu pri svakom čitanju, pa je svaka notifikacija
+    // preslagivala ItemsSource ComboBoxa, rušila SelectedItem i preko TwoWay upisivala null natrag u Material.
+    private IReadOnlyList<string>? _materialsCache;
+
+    private IReadOnlyList<string> ComputeMaterials() => _technologiesProvider is null
         ? []
         : _technologiesProvider()
             .Select(t => t.Material)
@@ -437,20 +443,37 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// se moraju osvježiti ODMAH u Properties (birač je computed getter; WinUI ga re-čita tek na notifikaciju).
     /// Single Part to dobiva „besplatno" jer se VM gradi nanovo na svaki Refresh.
     /// </summary>
-    private void RaiseTechnologyChoicesChanged() => RefreshTechnologyState();
-
     /// <summary>
-    /// ADR-045 A-8.3.6e: ponovno pročitaj SVE što je izvedeno iz biblioteke tehnologija. Zove se iz dva smjera:
-    /// iznutra (promjena materijala/debljine mijenja ponudu) i izvana iz <see cref="JobViewModel"/> kad se sama
-    /// biblioteka promijeni u drugom panelu — inače <see cref="IsTechnologyStale"/> ostane zamrznut.
+    /// Promjena KLASIFIKACIJE dijela (materijal/debljina). NAMJERNO ne dira <see cref="AvailableMaterials"/> —
+    /// popis materijala ovisi ISKLJUČIVO o biblioteci, ne o debljini, a suvišna notifikacija ruši odabir u
+    /// ComboBoxu (ItemsSource se presloži → SelectedItem se izgubi → TwoWay upiše null u Material).
     /// </summary>
-    internal void RefreshTechnologyState()
+    private void RaiseTechnologyChoicesChanged()
     {
-        OnPropertyChanged(nameof(AvailableMaterials));
         OnPropertyChanged(nameof(AvailableTechnologies));
         OnPropertyChanged(nameof(SelectedTechnology));
         OnPropertyChanged(nameof(SelectedTechnologyId));
         OnPropertyChanged(nameof(IsTechnologyStale));
+    }
+
+    /// <summary>
+    /// ADR-045 A-8.3.6e: ponovno pročitaj SVE što je izvedeno iz biblioteke tehnologija. Zove se izvana iz
+    /// <see cref="JobViewModel"/> kad se sama biblioteka promijeni u drugom panelu — inače
+    /// <see cref="IsTechnologyStale"/> ostane zamrznut.
+    ///
+    /// Za <see cref="AvailableMaterials"/> notifikacija se diže SAMO kad se popis stvarno promijenio; inače bi
+    /// svaka izmjena bilo koje tehnologije obrisala korisnikov odabir materijala.
+    /// </summary>
+    internal void RefreshTechnologyState()
+    {
+        var materials = ComputeMaterials();
+        if (_materialsCache is null || !_materialsCache.SequenceEqual(materials, StringComparer.Ordinal))
+        {
+            _materialsCache = materials;
+            OnPropertyChanged(nameof(AvailableMaterials));
+        }
+
+        RaiseTechnologyChoicesChanged();
     }
 
     /// <summary>Primjenjuje tehnologiju iz biblioteke: kopira parametre + materijal/debljinu u dio.</summary>

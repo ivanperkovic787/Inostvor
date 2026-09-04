@@ -14,6 +14,14 @@ public static class PathRuleLegendText
     {
         ArgumentNullException.ThrowIfNull(tag);
 
+        // A-8.3.7: kad tag nosi definiciju, opisujemo STVARNO pravilo — jedan dom teksta (ConditionRuleText),
+        // isti koji vidi editor tehnologije. Legacy grana ispod ostaje SAMO za stare zapise i legacy Resolve put.
+        if (tag.Definition is { } definition)
+        {
+            var described = ConditionRuleText.Describe(definition);
+            return string.IsNullOrWhiteSpace(tag.RuleSetName) ? described : $"{tag.RuleSetName} · {described}";
+        }
+
         var (concept, unit) = tag.Kind switch
         {
             PathRuleKind.SmallCircle => ("Mali krug", " mm"),
