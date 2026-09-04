@@ -47,12 +47,19 @@ public sealed partial class ConditionRuleEditorViewModel : ObservableObject
     ];
 
     // A-8.3.6c: ContourShape.Unknown NIJE u ponudi — ContourClass.DetectShape vraća isključivo Open/Polygonal/Circular.
+    //
+    // A-8.3.10: ni ContourShape.Open NIJE u ponudi. DetectShape za otvorenu konturu izlazi ODMAH s Open, prije
+    // ikakve analize geometrije, a Outer/Hole su uvijek zatvoreni — pa je „Oblik = Otvoreni" u praksi isti skup
+    // kontura kao „Vrsta = Otvorena putanja". Redundantan izbor koji je samo omogućavao nemoguće kombinacije.
+    //
+    // PODJELA ODGOVORNOSTI (zaključano): Vrsta = topologija (otvoreno/vanjsko/rupa), Oblik = geometrija ZATVORENE
+    // konture. Razvrstavanje otvorenih putanja po geometriji (luk vs. ravno) je zaseban budući inkrement — mijenja
+    // skup pogođenih kontura, dakle i G-kod, pa traži vlastiti ADR i PipelineVersion bump.
     private static readonly IReadOnlyList<ContourShapeOption> SharedShapeOptions =
     [
         new("Bilo koji", null, RuleGlyph.None, "Uvjet se ne primjenjuje na oblik konture."),
-        new("Kružni", ContourShape.Circular, RuleGlyph.Circular, "Kontura je kružnica."),
-        new("Poligonalni", ContourShape.Polygonal, RuleGlyph.Polygonal, "Kontura sastavljena od ravnih stranica."),
-        new("Otvoreni", ContourShape.Open, RuleGlyph.OpenShape, "Nezatvorena kontura."),
+        new("Kružni", ContourShape.Circular, RuleGlyph.Circular, "Zatvorena kontura koja je kružnica."),
+        new("Poligonalni", ContourShape.Polygonal, RuleGlyph.Polygonal, "Zatvorena kontura od ravnih stranica."),
     ];
 
     /// <summary>A-8.3.4: opcije uvjeta „Vrsta" — prva je „Bilo koja" (null = uvjet se ne primjenjuje), zatim SVE

@@ -35,12 +35,32 @@ public sealed class ConditionOptionsTests
         values.ShouldBe([null, ContourKind.Open, ContourKind.Outer, ContourKind.Hole]);
     }
 
+    /// <summary>
+    /// A-8.3.10: „Oblik = Otvoreni" je izbačen jer je redundantan — <c>DetectShape</c> otvorenoj konturi vraća
+    /// Open PRIJE analize geometrije, a Outer/Hole su uvijek zatvoreni, pa je to isti skup kontura kao
+    /// „Vrsta = Otvorena putanja". Podjela: Vrsta = topologija, Oblik = geometrija ZATVORENE konture.
+    /// </summary>
     [Fact]
-    public void OblikOpcije_SadrzeBiloKojiIStvarneOblike()
+    public void OblikOpcije_SamoZatvoreniOblici()
     {
         var values = Vm().ShapeOptions.Select(o => o.Value).ToArray();
 
-        values.ShouldBe([null, ContourShape.Circular, ContourShape.Polygonal, ContourShape.Open]);
+        values.ShouldBe([null, ContourShape.Circular, ContourShape.Polygonal]);
+    }
+
+    [Fact]
+    public void OblikOpcije_NeNudeOtvoreni()
+        => Vm().ShapeOptions.ShouldAllBe(o => o.Value != ContourShape.Open);
+
+    /// <summary>Legacy pravilo s Oblik = Otvoreni mora se otvoriti bez iznimke (isti fallback kao za Unknown).</summary>
+    [Fact]
+    public void LegacyOblik_Otvoreni_NePucaNegoPadaNaBiloKoji()
+    {
+        var vm = Vm(new ConditionRuleDef { Shape = ContourShape.Open, FeedFactor = 0.6 });
+
+        Should.NotThrow(() => vm.SelectedShapeOption);
+        vm.SelectedShapeOption.Value.ShouldBeNull();
+        vm.ToConditionRuleDef().Shape.ShouldBe(ContourShape.Open); // model se ne dira tiho
     }
 
     // ---- Kompatibilnost: pravila spremljena PRIJE uklanjanja opcija ----
