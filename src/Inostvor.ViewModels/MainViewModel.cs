@@ -815,6 +815,19 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // ADR-017: promjena dimenzije/tehnologije reobradi posao, ali NE mijenja selekciju —
         // pa canvas osvježimo i na svaku reobradu (za trenutačno odabrani dio).
         _job.Reprocessed += (_, _) => ShowSelectedPart();
+
+        // Nalaz 6.2 (ispravak): prljavost mora PRATITI IZMJENU, a ne pojedino pozivno mjesto. Prije se
+        // MarkDirty zvao samo na Parts.CollectionChanged (dodavanje/brisanje dijela) plus ručno na dva-tri
+        // mjesta u Single Partu. Zato je izmjena UNUTAR dijela — tehnologija, materijal, debljina, količina,
+        // stroj, isključene konture — reobrađivala posao, a projekt ostajao „čist" i tiho se gubio pri
+        // otvaranju drugog projekta ili zatvaranju.
+        //
+        // Reobrada je posljedica promjene CAM-ulaza, pa je ovo prirodno mjesto: SVI pozivatelji Reprocess()
+        // su mutacije dokumenta. Promjena biblioteke tehnologija NE okida Reprocessed (ima vlastiti
+        // TechnologyLibraryChanged, A-8.3.6d), pa nema lažnog prljanja iz vanjskog konteksta.
+        //
+        // LoadDocument također reobrađuje, ali i NewProject i OpenProjectAsync zovu MarkClean() NAKON njega.
+        _job.Reprocessed += (_, _) => _session.MarkDirty();
     }
 
     /// <summary>

@@ -12,8 +12,14 @@ using Xunit;
 
 namespace Inostvor.ViewModels.Tests;
 
-public sealed class MainViewModelTests
+public sealed class MainViewModelTests : IDisposable
 {
+    /// <summary>
+    /// Nalaz 6.2: sesija je od sada polje (testovi čitaju <c>IsDirty</c>), a <see cref="ProjectSession"/> je
+    /// <see cref="IDisposable"/> — xUnit stvara instancu razreda po testu, pa je i oslobađa po testu.
+    /// </summary>
+    public void Dispose() => _session?.Dispose();
+
     private readonly IUndoService _undo = Substitute.For<IUndoService>();
     private readonly IDxfImporter _importer = Substitute.For<IDxfImporter>();
     private readonly IFilePickerService _picker = Substitute.For<IFilePickerService>();
@@ -27,6 +33,7 @@ public sealed class MainViewModelTests
     private readonly IMessageService _messages = Substitute.For<IMessageService>();
     private readonly IMarkerDxfExporter _markerExporter = Substitute.For<IMarkerDxfExporter>();
     private readonly ISinglePartPicker _singlePartPicker = Substitute.For<ISinglePartPicker>();
+    private ProjectSession _session = null!; // postavlja Create()
 
     private ProjectViewModel _project = null!;
     private JobViewModel _job = null!;
@@ -41,8 +48,9 @@ public sealed class MainViewModelTests
             .Do(ci => ci.Arg<IUndoableCommand>().Execute());
         _project = new ProjectViewModel(_store, _autoSave, _fileHash);
         _job = CreateJob();
-        var session = new ProjectSession(new ProjectDocument { Name = "Test" });
-        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache, singlePartPicker: _singlePartPicker);
+        // Nalaz 6.2: sesija je izvor istine za „ima nespremljenih promjena", pa je testovi moraju moći čitati.
+        _session = new ProjectSession(new ProjectDocument { Name = "Test" });
+        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, _session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache, singlePartPicker: _singlePartPicker);
     }
 
     /// <summary>ADR-035 6b-1: spy koji bilježi redoslijed Seed poziva radi invarijante „Seed prije Reprocess".</summary>
@@ -532,6 +540,93 @@ public sealed class MainViewModelTests
         _selection.SelectItem(PartAppliedAt(2.0, 2.0));
 
         vm.ExportGCodeBlockedReason.ShouldBeEmpty();
+    }
+
+    // ==================== Nalaz 6.2 (ispravak) — prljavost prati IZMJENU ====================
+    //
+    // Zatečeno: `_session.MarkDirty()` zvao se samo na `Parts.CollectionChanged` (dodavanje/brisanje dijela)
+    // i ručno na par mjesta u Single Partu. Izmjena UNUTAR dijela reobrađivala je posao, a projekt je ostajao
+    // „čist" — pa je otvaranje drugog projekta tiho odbacivalo rad, bez upita.
+    //
+    // Stvarni scenarij korisnika: otvori projekt → ukloni tehnologiju s dijela → otvori drugi projekt →
+    // NIJE pitalo. Zaštita iz 6.2 bila je ispravna, ali joj je ulaz bio nepotpun.
+
+    /// <summary>Otvaranje projekta ne smije samo po sebi proizvesti prljavo stanje (reobrada je dio učitavanja).</summary>
+    [Fact]
+    public void UcitavanjeDokumenta_NeProizvodiPrljavoStanje()
+    {
+        StubPartProcessor();
+        var vm = Create();
+
+        vm.NewProjectCommand.Execute(null); // NewProject → LoadDocument → Reprocess → MarkClean
+
+        _session.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IzmjenaDijela_ProglasavaProjektPrljavim()
+    {
+        StubPartProcessor();
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _session.MarkClean(); // kao da je upravo spremljeno
+
+        item.ThicknessMm = 8.0; // izmjena UNUTAR dijela → reobrada
+
+        _session.IsDirty.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// Točan korisnikov scenarij: dio KOJI IMA tehnologiju, pa mu se ona ukloni → projekt mora postati prljav.
+    ///
+    /// Prvi pokušaj ovog testa nije primijenio tehnologiju, pa je `ClearTechnology()` bio no-op (dio iz
+    /// `AddDxfPart` po ADR-016 nema tehnologiju) i test je pao — ispravno, jer se doista ništa nije promijenilo.
+    /// </summary>
+    [Fact]
+    public void UklanjanjeTehnologije_ProglasavaProjektPrljavim()
+    {
+        StubPartProcessor();
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _job.ApplyTechnology(item, new Core.Model.Library.TechnologyEntry
+        {
+            Name = "Čelik 2 mm",
+            Material = "čelik",
+            ThicknessMm = 2.0,
+        });
+        _session.MarkClean(); // kao da je upravo spremljeno
+
+        item.ClearTechnology();
+
+        _session.IsDirty.ShouldBeTrue();
+    }
+
+    /// <summary>Suprotna strana: uklanjanje s dijela BEZ tehnologije ništa ne mijenja → ne smije prljati.</summary>
+    [Fact]
+    public void UklanjanjeNepostojeceTehnologije_NeProglasavaPrljavim()
+    {
+        StubPartProcessor();
+        var vm = Create();
+        var item = _job.AddDxfPart(@"C:\p\A.dxf");
+        _session.MarkClean();
+
+        item.ClearTechnology();
+
+        _session.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Spremanje_CistiPrljavoStanje()
+    {
+        StubPartProcessor();
+        var vm = Create();
+        _job.AddDxfPart(@"C:\p\A.dxf");
+        _session.IsDirty.ShouldBeTrue(); // preduvjet
+        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult<string?>(@"C:\p\x.ino"));
+
+        await vm.SaveProjectCommand.ExecuteAsync(null);
+
+        _session.IsDirty.ShouldBeFalse();
     }
 
     private JobViewModel CreateJob()
