@@ -15,7 +15,11 @@ arhitekture da bi se razumio UI, to je nalaz — i onda kad je implementacija is
 
 ## 1. DXF → otvaranje i prikaz
 
+**ČISTO** — bez primjedbi.
+
 ## 2. Klasifikacija kontura (otvorena · vanjska · rupa · oblik)
+
+**ČISTO** — bez primjedbi.
 
 ## 3. Tehnologija
 
@@ -82,6 +86,8 @@ umjesto tehnologije, jer NaN preko `Part` završi u `ProjectStore`:
 Oba riješena istim principom: nevaljan unos se ODBIJA, prikaz se vraća na zadnju valjanu vrijednost — bez
 izmišljanja nule koju korisnik nikad nije upisao. Bez novog validatora; oba su čisti setter-guardovi.
 
+**Ručno potvrđeno nakon popravka:** spremanje nove tehnologije prolazi. Prolaz se nastavlja od koraka 3.
+
 **Zatvoreno kao:** svi trenutno poznati UI ulazi za Debljinu/Tehnologiju su zaštićeni.
 `MachineProfileRepository` serijalizira doubles istim putem, ali njegova polja nisu vezana na `NumberBox`, pa
 nema poznatog ulaza za NaN.
@@ -94,13 +100,127 @@ Odluka korisnika: zaseban problem, ne ulazi u ovaj increment.
 
 ## 4. Path rules (kreiranje · validacija · spremanje · primjena · stale)
 
+**ČISTO** — bez primjedbi. (Nalazi A-8.3.7/8/9 iz razvoja već su zatvoreni prije prolaza.)
+
 ## 5. Job canvas / legenda
+
+**ČISTO** — bez primjedbi.
 
 ## 6. Single Part
 
+### 6.1 `UX` + nedostaje funkcija — Materijal i Debljina nisu uređivi u Single modu
+
+Nakon uvoza DXF-a klasifikacija se može mijenjati SAMO u Properties. U Single modu su Materijal i Debljina
+prikazani, ali zaključani — a upravo je Single mod mjesto gdje se dio priprema za rez, pa je i mjesto gdje se
+otkrije da je debljina kriva.
+
+**Zahtjev (Ivan):** oba polja uređiva i u Single modu; izmjena se automatski odražava u Properties.
+
+**Pravilo pri promjeni klasifikacije — ODLUČENO:**
+
+1. Ako za novi (Materijal + Debljina) NEMA nijedne tehnologije → birač je zasivljen i prazan.
+2. Ako ima barem jednu → bira se iz ponude. **Nikad auto-prebacivanje.**
+3. Promjena mora dati VIDLJIVO upozorenje da je klasifikacija promijenjena i da treba odabrati novu tehnologiju.
+4. Izvoz G-koda je do tada blokiran.
+
+**Stanje implementacije (inventar, ne pretpostavka):**
+
+| Dio pravila | Status |
+|---|---|
+| 1 — prazna ponuda kad nema tehnologije | `TechnologyProfileLookup.Find` već vraća praznu listu; nedostaje samo zasivljenje + objašnjenje |
+| 2 — bez auto-prebacivanja | **već vrijedi** (`TechnologyCompatibility`, ADR-033/034: „Nikad auto-prebacivanje") |
+| 3 — vidljivo upozorenje | **NEDOSTAJE** — pravilo se izvršava tiho |
+| 4 — blokiran G-kod | **već vrijedi** (`ReadyForGCodeEvaluator` čita `TechnologyCompatible`) |
+
+Dakle domenska odluka je odavno donesena i ugrađena; nedostaje uređivost polja i to da korisnik VIDI zašto je
+izvoz odjednom pao. Isti propust vjerojatno postoji i u Properties, gdje su polja uređiva, ali upozorenja nema —
+provjeriti u koraku 7.
+
+**Procjena posla:** srednja, jedan increment. Seam za persistenciju iz Single Parta u živi `Part` već postoji
+(`persistApply` / `persistRotation` / `persistOrigin`); treba peta žica `persistClassification(material, thickness)` —
+namjerno JEDNA za oba polja, jer bi dvije značile dvije reobrade i međustanje s novim materijalom i starom
+debljinom u kojem lookup vraća krivu tehnologiju.
+
+Rizici koje treba svjesno riješiti, ne otkriti u hodu:
+
+- povratna petlja: `Refresh()` i `ApplyEntry()` upisuju `Material`/`ThicknessMm` iz `_part` → otvaranje setera
+  bez `_suppressEdit` obrasca (postoji u `PartItemViewModel`) vrti reobradu u krug
+- `ApplyEntry` radi i OBRNUTI smjer (primjena tehnologije upisuje klasifikaciju u dio) — veza postaje dvosmjerna
+- notifikacija ponude materijala: točno mjesto regresije iz A-8.3.6e (promjena debljine obrisala je materijal);
+  vrijedi pravilo iz ARCHITECTURE.md — javiti samo kad se vrijednost stvarno promijenila
+- NaN na Debljini — isti guard kao u nalazu 3.1
+
+Opseg: ~6–8 datoteka, ~15 testova. Veličinom usporedivo s A-8.3.6d/e/f.
+
 ## 7. Ponovna izmjena tehnologije / ruleseta
 
+### 7.1 `UX` — nakon promjene debljine ZASTARJELA putanja ostaje nacrtana, a checklist si proturječi
+
+Promjena debljine na dijelu s primijenjenom tehnologijom: izvoz G-koda ispravno pocrveni (prije je bio zelen),
+dakle domensko pravilo iz 6.1 radi. Ali stanje na ekranu je proturječno:
+
+- zaglavlje kaže **Čelik · 8 mm**
+- legenda putanje kaže **ČE-2mm** — putanja je izračunata za STARU tehnologiju
+- putanja je i dalje **nacrtana punim intenzitetom**, kao da vrijedi
+- checklist: ✗ „Tehnologija nije kompatibilna s klasifikacijom", a **odmah ispod** ✓ „Materijal / debljina / stroj OK"
+
+Dva retka govore o istoj stvari, jedan crveno jedan zeleno. Operater koji gleda samo crtež vidi valjan rez.
+
+Uz to, jedan uzrok proizvodi **četiri** crvena retka (nekompatibilna tehnologija · potrebno ponovno izračunati ·
+nema valjanog reza), bez naznake koji je korijenski i što učiniti. Nigdje ne piše „odaberi novu tehnologiju".
+
+**Potvrđeno A/B snimkama (2 mm zeleno → 8 mm crveno), isti dio, ista sesija.** Nakon promjene debljine
+PET mjesta u sučelju tvrdi različite stvari istovremeno:
+
+| Mjesto | Stanje na 8 mm |
+|---|---|
+| Desni panel | 🔴 Nije spremno za G-kod |
+| Gumb putanje | „Ponovno stvori putanju" → **„Kreiraj putanju"** — dakle app smatra da putanje NEMA |
+| Crtež | putanja i dalje nacrtana, punim intenzitetom |
+| Legenda (dolje lijevo) | **„Putanja spremna"** + pravila STARE tehnologije |
+| Traka simulacije | `0.0/62.2 s` — vrijeme starog reza; simulacija se i dalje može pokrenuti |
+
+Gumb i statistika se dakle ISPRAVNO ponašaju (blok „Procijenjeno vrijeme / Broj probijanja / Duljina reza"
+nestane), ali crtež, legenda i simulacija ostaju na starom stanju. Nije riječ o jednom propuštenom osvježenju
+nego o tome da ti potrošači ne slušaju isti signal.
+
+**Dodatno `UX`:** redak „Tehnologija nije kompatibilna s klasifikacijo**r**" je vizualno **odrezan** — panel je
+preuzak i tekst se ne prelama. Najvažnija poruka u cijelom bloku je jedina koja se ne može pročitati do kraja.
+
+**Otvorena pitanja (za mini-plan, ne za prolaz):**
+
+1. Treba li zastarjela putanja nestati s crteža, ili ostati prigušena/prekrižena kao trag? (Brisanje je iskrenije,
+   ali gubi kontekst „ovo je bilo izračunato za 2 mm".)
+2. Treba li checklist razlikovati KORIJEN od posljedica, umjesto da nabraja četiri jednakovrijedna ✗?
+3. Formulacija „Materijal / debljina / stroj OK" — što taj redak zapravo provjerava? Danas zvuči kao izravna
+   negacija retka iznad.
+4. Smije li se simulacija pokrenuti nad putanjom koja je proglašena nevaljanom?
+
+### 7.2 `UX` — „Ukloni tehnologiju" je konzistentan (dokaz da je 7.1 propuštena žica), ali vodi u slijepu ulicu
+
+Klik na „Ukloni tehnologiju" nakon promjene na 8 mm: crtež očišćen, legenda kaže **„Nema putanje"**, panel crven.
+**Sve se slaže.** To je važan protuprimjer 7.1 — mehanizam za usklađeno gašenje prikaza POSTOJI i radi; kod
+promjene klasifikacije jednostavno nije spojen. Dakle 7.1 nije arhitektonsko ograničenje nego propuštena žica.
+
+Ali stanje u koje se time dolazi je **slijepa ulica**:
+
+- „Primijeni profil" je **zasivljen** — jer za Čelik 8 mm nema nijedne tehnologije. Pravilo 1 iz 6.1 dakle
+  već radi.
+- **Nigdje ne piše zašto** je zasivljen. Nema teksta „nema tehnologije za Čelik · 8 mm".
+- Iz Single moda se iz toga NE MOŽE izaći, jer debljina ovdje nije uređiva (nalaz 6.1). Jedini izlaz je
+  natrag u Properties.
+
+Ovo je najjači argument za 6.1: bez uređive klasifikacije u Single modu, Single mod ima stanje iz kojeg nema
+izlaza unutar samog moda.
+
+Isti obrazac kao kod „Spremi" u biblioteci tehnologija prije nalaza 3.1: zasivljen gumb bez objašnjenja je samo
+drugi način da korisnik ne zna što se dogodilo. Rješenje je već dogovoreno tamo — razlog blokade stoji uz gumb.
+
+Napomena: ovo je ISTI propust koji je 6.1 predvidio za Properties — pravilo se izvršava, ali se ne objašnjava.
+
 ## 8. Reapply / stale upozorenja
+
+**ČISTO** — bez primjedbi.
 
 ## 9. Toolpath
 
@@ -181,6 +301,8 @@ Napomena: WinUI po zadanom skriva scrollbar dok se ne pomiče miš nad njim (aut
 trajno vidljiv i širi scrollbar u panelima, ne globalna promjena. Ne provjeravano.
 
 ## 11. Procjena vremena
+
+**ČISTO** — bez primjedbi.
 
 ---
 
@@ -300,9 +422,36 @@ nije u sukobu s ovom odlukom.
 
 ## Sažetak nakon prolaza
 
-| # | Korak | Oznaka | Nalaz |
-|---|---|---|---|
-|   |       |        |       |
+**PROLAZ ZAVRŠEN.** Koraci 1, 2, 4, 5, 8 i 11 prošli su bez ijedne primjedbe. Jedan pad aplikacije (popravljen
+tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za uređivanje.
 
-**Odluka o sljedećem inkrementu** (tek nakon prolaza):
-`ARC_EQUAL_ANGLES` · ADR-038 troškovnik · micro-jointi
+| # | Korak | Oznaka | Nalaz | Status |
+|---|---|---|---|---|
+| 3.1 | Tehnologija | `BUG` | pad pri spremanju (NaN iz `NumberBox`) | **RIJEŠENO** |
+| 3.2 | Tehnologija | `BUG` | nema globalnog handlera iznimaka — svaka greška repozitorija ubija app | odgođeno |
+| 6.1 | Single Part | `UX` | Materijal i Debljina nisu uređivi | otvoreno |
+| 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | otvoreno |
+| 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | otvoreno |
+| 9.1 | Toolpath | `UX` | stil vanjskog kuta nikad nije bio odluka; treba postavka (unutarnji/vanjski) | otvoreno |
+| 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
+| 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
+| 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | otvoreno |
+| 10.2 | G-code | `BUG` | Undo/Redo ne rade (servis postoji, vjerojatno nije spojen) | otvoreno |
+| 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
+
+### Što prolaz zapravo pokazuje
+
+Domenska logika je zdrava. **Devet od jedanaest nalaza nije o tome ŠTO aplikacija radi, nego o tome što
+korisnik može zaključiti iz onoga što vidi.** Pravila (kompatibilnost tehnologije, blokada G-koda, ponuda po
+materijalu+debljini) izvršavaju se ispravno i tiho; korisnik zna DA je nešto blokirano, ali ne uvijek ZAŠTO i
+što učiniti.
+
+To se ponavlja u tri različita panela (biblioteka tehnologija, Single Part, checklist spremnosti), pa nije
+slučaj nego obrazac. Nalaz 3.1 je već pokazao rješenje koje radi: razlog blokade stoji **uz** zasivljeni gumb.
+
+Druga skupina (7.1) je uža i tehnički jasna: nakon promjene klasifikacije crtež, legenda i simulacija ne slušaju
+isti signal kao gumb i statistika. Nalaz 7.2 dokazuje da mehanizam postoji i radi — nedostaje samo žica.
+
+**Odluka o sljedećem inkrementu** (tek nakon prioritizacije s korisnikom):
+7.1 + 7.2 (usklađen prikaz i vidljivi razlozi) · 6.1 (uređiva klasifikacija u Single modu) · 10.2 (Undo/Redo) ·
+3.2 (globalni handler) · pa tek onda parkirano: `ARC_EQUAL_ANGLES` · ADR-038 troškovnik · micro-jointi
