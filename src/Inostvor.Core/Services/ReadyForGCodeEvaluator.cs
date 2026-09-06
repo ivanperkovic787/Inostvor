@@ -41,7 +41,11 @@ public static class ReadyForGCodeEvaluator
             Gate("G1", g1, g1 ? "Geometrija čista"
                 : FormattableString.Invariant($"{unresolvedErrors} neriješenih grešaka geometrije")),
             Gate("G2", g2, G2Message(input)),
-            Gate("G3", g3, g3 ? "Materijal / debljina / stroj OK" : "Nedostaje materijal, debljina ili stroj"),
+            // Nalaz 7.1 (M4): G3 provjerava SAMO da su polja klasifikacije popunjena. Stari tekst
+            // („Materijal / debljina / stroj OK") čitao se kao tvrdnja o kompatibilnosti i izravno je
+            // proturječio crvenom G2 retku iznad. Logika je nepromijenjena — samo tekst kaže što doista mjeri.
+            Gate("G3", g3, g3 ? "Klasifikacija popunjena (materijal, debljina, stroj)"
+                : "Nedostaje materijal, debljina ili stroj"),
             Gate("G4", g4, g4 ? "Stane na lim" : "Ne stane na lim"),
             Gate("G5", g5, g5 ? "Putanja aktualna" : "Potrebno ponovno izračunati"),
             Gate("G6", g6, G6Message(input)),

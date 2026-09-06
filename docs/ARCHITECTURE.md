@@ -305,3 +305,35 @@ Isto vrijedi za `Path` (`ImplicitUsings` uvlači `System.IO` → CS0104).
 - Klasični `{Binding}` u `DataTemplate`-u razrješava SAMO instancne članove — `static` razbije `ItemsSource`.
 - `x:Bind` u `DataTemplate`-u razrješava samo članove `x:DataType`-a; za sve ostalo treba konverter.
 - `MenuFlyout` nema `ItemsSource` — stavke se grade u code-behindu, i to na `Opening` ako se izvor mijenja.
+
+### `TextWrapping="Wrap"` ne radi unutar horizontalnog `StackPanel`-a (2026-09-06, nalaz 7.1)
+
+`StackPanel` djetetu daje **neograničenu** raspoloživu širinu u smjeru slaganja, pa `TextBlock` nikad ne dođe
+do točke prelamanja — tekst se produži i odreže na rubu roditelja. Svojstvo je postavljeno, izgleda ispravno u
+kodu, a vizualno ne radi ništa.
+
+Konkretna šteta: u checklisti spremnosti bila je odrezana upravo najvažnija poruka
+(„Tehnologija nije kompatibilna s klasifikacijom **— odaberite odgovarajući profil**"), pa je izgledalo kao da
+aplikacija ne kaže što učiniti — a govorila je.
+
+Rješenje: `Grid` s `Auto` + `*` stupcem umjesto horizontalnog `StackPanel`-a kad god jedno dijete mora prelamati.
+
+## Jedan pojam — jedno svojstvo (2026-09-06, nalaz 7.1)
+
+`SinglePartViewModel` je imao dva svojstva koja su oba odgovarala na „postoji li putanja", ali s različitim
+značenjem: `HasToolpath` (proizvodno stanje: je li izračunata) i `PlacedToolpath` (prikaz: što nacrtati).
+`PlacedToolpath` je uz to nosio *tihi fallback* — komponirao je putanju iz `_result` kad god dio nosi snimku
+tehnologije.
+
+Kad se klasifikacija promijenila, ta dva pojma su se **razišla**: gumb i statistika su ispravno rekli da putanje
+nema, a crtež, legenda i simulacija su i dalje pokazivali rez izračunat za staru debljinu. Tri potrošača,
+jedan pogrešan izvor.
+
+Pravilo koje iz toga slijedi:
+
+1. Ako dva svojstva odgovaraju na slično pitanje, **imenuj razliku eksplicitno** i napiši u dokumentaciji zašto
+   postoje oba. Ovdje: „izračun postoji" ≠ „smije se prikazati".
+2. Fallback koji *proizvodi* podatak (a ne samo bira između postojećih) mora imati vlastiti uvjet valjanosti.
+   Tihi fallback je najlakši način da UI počne tvrditi nešto što domena ne tvrdi.
+3. Izvedeno stanje prikaza (npr. „Putanja spremna") **ne smije se zaključivati iz rezultata crtanja**. Prije je
+   HUD pisao status na temelju „je li nešto nacrtano", pa je lagao zajedno s crtežom.

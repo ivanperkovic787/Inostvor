@@ -66,6 +66,14 @@
                 Command="{Binding Current.ApplyProfileCommand}"
                 ToolTipService.ToolTip="Primijeni predloženi profil na poziciju (kopija parametara, ne živa referenca). Putanju zatim treba izraditi." />
 
+        <!-- Nalaz 7.2 (M3): zasivljen gumb BEZ objašnjenja je slijepa ulica — korisnik ne zna ni zašto je
+             blokiran ni kamo dalje. Isti obrazac koji je dokazan kod „Spremi" u biblioteci tehnologija (3.1):
+             razlog stoji ODMAH uz kontrolu. Prazan tekst = nije blokirano. -->
+        <TextBlock FontSize="12" TextWrapping="Wrap"
+                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                   Visibility="{Binding Current.NoTechnology, Converter={StaticResource BoolVis}}"
+                   Text="{Binding Current.ApplyProfileBlockedReason}" />
+
         <!-- Već primijenjeno: SVJESNA zamjena — flyout liste kandidata, bez auto-promjene (ADR-031/033) -->
         <Button HorizontalAlignment="Stretch" Content="Promijeni profil"
                 Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}"
@@ -291,14 +299,22 @@
             <ItemsControl ItemsSource="{Binding Current.Gates}" Margin="0,2,0,0">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
-                    <TextBlock FontSize="12" MinWidth="12"
+                  <!-- Nalaz 7.1 (M4): PRIJE je ovo bio horizontalni StackPanel. TextWrapping je bio postavljen,
+                       ali StackPanel djetetu daje NEOGRANIČENU širinu u smjeru slaganja, pa se prelamanje nikad
+                       nije aktiviralo i najvažnija poruka („…— odaberite odgovarajući profil") bila je odrezana.
+                       Grid s Auto+* daje tekstu stvarnu širinu → prelama se. -->
+                  <Grid Margin="0,1" ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" FontSize="12" MinWidth="12" VerticalAlignment="Top"
                                Text="{Binding Passed, Converter={StaticResource GateGlyph}}"
                                Foreground="{Binding Passed, Converter={StaticResource GateBrush}}" />
-                    <TextBlock FontSize="12" TextWrapping="Wrap"
+                    <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="{Binding Message}" />
-                  </StackPanel>
+                  </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

@@ -70,6 +70,43 @@ Geometrijska validacija (otvorena kontura, sitni detalji) teče uvijek; tehnolo�
 
 Ne dira ADR-013/014/015 seam-ove; nema novog izvora istine (status je izveden).
 
+## 5. Preciziranje (2026-09-06, nalaz 7.1 · odluka C1) — „na zahtjev" ≠ „po prikazu"
+
+Prolaz je otkrio da „na zahtjev" nije bilo dovoljno precizno. Single Part je tvrdio da putanje nema
+(gumb „Kreiraj putanju", prazan crtež) dok je Job za **isti dio u istom trenutku** pisao „Spremno za rez"
+i crtao putanju. Klik na „Kreiraj putanju" u tom je stanju izvodio doslovno isti
+`Process (cache-hit) → RebuildLayout → Compose` — dakle **nije proizvodio nijednu novu informaciju**.
+
+Uzrok nije bio dvostruki cache putanja. Job i Single Part čitaju ISTI `PartResult` iz istog
+`CachingPartProcessor`-a. Uzrok je bio što se `SinglePartViewModel._toolpathCreated` tretirao kao izvor
+istine o postojanju putanje, a on znači samo „kliknuto u OVOJ instanci VM-a" — a instanca se rekreira
+na svaki reprocess i svaki rebuild panela.
+
+**Precizirana formulacija odluke 3:**
+
+> Putanja se ne sprema trajno u `.ino`; generira se na zahtjev **i može se preuzeti iz već generiranog,
+> kompatibilnog rezultata**. Zahtjev je izražen primjenom tehnologije, ne klikom u pojedinom prikazu.
+
+Iz toga slijedi podjela vlasništva:
+
+| Sloj | Što je | Vlasnik | Kad nastaje |
+|---|---|---|---|
+| `PartResult` (+ bazna putanja) | izračunato, dijeljeno stanje | Layer 1 (`CachingPartProcessor`) | promjenom CAM-ulaza (fingerprint) |
+| `PartToolpathEntry` (plasirani program) | **eksplicitno korisnički spremljen artefakt** | sesija (Layer 2) | samo na „Kreiraj putanju" |
+| `_toolpathCreated` | zastavica instance VM-a | — | **više NIJE izvor istine o postojanju putanje** |
+
+**Granica preuzimanja** (zaključana; isti kriterij gejta i prikaz, pa se prikaz i proizvodno stanje ne mogu
+razići): isti `Part.Id` · dio ima tehnologiju · `TechnologyCompatibility.IsCompatible` · rezultat nosi rez ·
+layout spreman. Svježina se ne provjerava nego **ostvaruje** — komponira se iz trenutnog rezultata i trenutne
+rotacije, pa je žig svježine istinit po konstrukciji.
+
+**Preuzimanje je stanje u memoriji.** Layer-2 cache se pri preuzimanju NE puni: punjenje bi označilo projekt
+promijenjenim samim ulaskom u Single Part, bez ijedne korisničke izmjene. U cache se piše isključivo na
+eksplicitan „Kreiraj putanju". (Zaključano testom `Preuzimanje_NePuniLayer2Cache`.)
+
+**Što se time NE mijenja:** dio bez tehnologije i dalje nema putanju; nekompatibilna i zastarjela putanja se
+ne prikazuju (nalaz 7.1 / M1); `.ino` i dalje ne nosi trajno spremljenu putanju kao dio dokumenta.
+
 ## 4. Redoslijed (backend-first, test-first)
 
 1. **F1 Domena:** nullable tehnologija + `HasToolpath` + uvjetni `PartProcessor` + null-tech

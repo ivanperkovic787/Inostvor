@@ -218,6 +218,46 @@ drugi način da korisnik ne zna što se dogodilo. Rješenje je već dogovoreno t
 
 Napomena: ovo je ISTI propust koji je 6.1 predvidio za Properties — pravilo se izvršava, ali se ne objašnjava.
 
+### 7.3 `BUG` — Job sloj i dalje smatra nekompatibilnu putanju važećom (otkriveno pri verifikaciji C1)
+
+Nakon što je C1 zatvorio Single Part stranu, ručna provjera je pokazala da **isti razred greške postoji u Job
+sloju**. Dio na 8 mm, tehnologija primijenjena na 2 mm:
+
+| Mjesto | Tvrdi |
+|---|---|
+| Single Part | „Nema putanje" — ispravno (M1 + C1) |
+| Job canvas | crta putanju za 2 mm + legendu „ČE-2mm" |
+| Faza dijela | **„Spremno za rez"** |
+| Birač tehnologije | „Odaberi tehnologiju…" (prazno), iako dio NOSI snimku |
+
+Potvrđeno u kodu — dva mjesta ne pitaju `TechnologyCompatibility.IsCompatible`, koji već postoji u Coreu i
+koriste ga `ReadyForGCodeEvaluator` (G2) i `PlacedToolpathState` (M1):
+
+- `MainViewModel.cs:795` — `LastToolpath = result.Toolpaths.Count > 0 ? result.Toolpaths[0].Program : null;`
+- `PartStageResolver.cs:33` — `return result.HasToolpath ? PartStage.ToolpathReady : PartStage.AwaitingToolpath;`
+
+**Zašto je ozbiljnije od 7.1:** `PartStage` nije prikaz nego DOMENSKA izjava o fazi dijela — ide u badge u
+stablu, u galeriju i u Properties. Aplikacija dakle na više mjesta tvrdi „Spremno za rez" dok istovremeno
+`ReadyForGCode` blokira izvoz.
+
+**Priznanje pogreške u pristupu (moje):** M1 sam napravio kao gate *u `SinglePartViewModel`*, a trebao je biti
+mišljen kao pravilo domene — „nekompatibilna snimka znači da putanja ne vrijedi, svugdje". Time sam zakrpao
+jedno mjesto i propustio dva, umjesto da postavim pitanje na razini domene.
+
+**Podjela:**
+
+- **7.3a** `PartStageResolver` — nekompatibilna snimka ne smije dati `ToolpathReady`. Domenski popravak,
+  ispravlja badge/galeriju/Properties odjednom.
+- **7.3b** `MainViewModel.LastToolpath` — isti gate kao `PlacedToolpath`; Job prestaje crtati nevažeću putanju
+  i njezinu legendu.
+- **7.3c** `PARKIRANO` — birač tehnologije neka prikaže primijenjenu snimku uz oznaku da ne odgovara
+  (npr. „Čelik-2mm — nije kompatibilno s 8 mm") umjesto praznog „Odaberi tehnologiju…". Zasebna UX odluka;
+  dodiruje `AvailableTechnologies`, mjesto već jedne regresije (A-8.3.6e), pa se NE miješa s domenskim
+  popravkom.
+
+**Napomena o `PipelineVersion`:** ne mijenja se automatski. Ako inventar potvrdi da se mijenja samo valjanost i
+izvedeno stanje, a ne generirani toolpath/G-kod — ostaje 9.
+
 ## 8. Reapply / stale upozorenja
 
 **ČISTO** — bez primjedbi.

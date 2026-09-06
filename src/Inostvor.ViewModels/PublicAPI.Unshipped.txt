@@ -443,6 +443,14 @@ Inostvor.ViewModels.SinglePartViewModel.RotateRightCommand.get -> CommunityToolk
 Inostvor.ViewModels.SinglePartViewModel.Layout.get -> Inostvor.Core.Model.Project.NestingLayout?
 Inostvor.ViewModels.SinglePartViewModel.PartContours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
 Inostvor.ViewModels.SinglePartViewModel.PlacedToolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
+Inostvor.ViewModels.SinglePartViewModel.PlacedToolpathState.get -> Inostvor.ViewModels.PlacedToolpathState
+Inostvor.ViewModels.SinglePartViewModel.ToolpathStatusText.get -> string!
+Inostvor.ViewModels.SinglePartViewModel.ApplyProfileBlockedReason.get -> string!
+Inostvor.ViewModels.PlacedToolpathState
+Inostvor.ViewModels.PlacedToolpathState.None = 0 -> Inostvor.ViewModels.PlacedToolpathState
+Inostvor.ViewModels.PlacedToolpathState.Ready = 1 -> Inostvor.ViewModels.PlacedToolpathState
+Inostvor.ViewModels.PlacedToolpathState.Incompatible = 2 -> Inostvor.ViewModels.PlacedToolpathState
+Inostvor.ViewModels.PlacedToolpathState.Stale = 3 -> Inostvor.ViewModels.PlacedToolpathState
 Inostvor.ViewModels.SinglePartViewModel.Changed -> System.EventHandler?
 Inostvor.ViewModels.SinglePartViewModel.HasGeometry.get -> bool
 Inostvor.ViewModels.SinglePartViewModel.OriginLabel.get -> string!

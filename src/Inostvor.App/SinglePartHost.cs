@@ -159,7 +159,9 @@ public sealed class SinglePartHost : ICanvasHost
         HudName = vm.PartName;
         var box = partAabb ?? placement.BoundingBox; // dimenzije DIJELA (tijesno), ne lima
         HudFootprint = FormattableString.Invariant($"{box.Width:0.#} × {box.Height:0.#} mm");
-        HudStage = placedProgram is null ? "Nema putanje" : "Putanja spremna";
+        // Nalaz 7.1 (M2): status dolazi iz VM-a (jedini dom teksta), NE iz „je li nešto nacrtano". Prije je HUD
+        // zaključivao iz crteža, pa je uz zastarjelu putanju pisalo „Putanja spremna".
+        HudStage = vm.ToolpathStatusText;
         Viewport.SetScene(new RenderScene(contours, [])); // ZADNJE → paint čita gornje stanje
     }
 

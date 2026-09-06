@@ -151,6 +151,28 @@ public sealed partial class SinglePartViewModel : ObservableObject
     partial void OnHasTechnologyChanged(bool value) => OnPropertyChanged(nameof(NoTechnology));
 
     /// <summary>
+    /// Nalaz 7.2: zašto je „Primijeni profil" zasivljen (prazno = nije zasivljen). Isti obrazac koji je već
+    /// dokazan kod „Spremi" u biblioteci tehnologija (nalaz 3.1): zasivljen gumb BEZ objašnjenja je samo drugi
+    /// način da korisnik ne zna što se dogodilo. Bez ovoga se u Single Partu upada u stanje bez izlaza.
+    /// </summary>
+    public string ApplyProfileBlockedReason
+    {
+        get
+        {
+            if (HasSuggestion)
+            {
+                return string.Empty;
+            }
+
+            var material = string.IsNullOrWhiteSpace(_part.Material) ? "(bez materijala)" : _part.Material;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Nema tehnologije za {material} · {_part.ThicknessMm:0.#} mm — dodaj je u Biblioteci tehnologija.");
+        }
+    }
+
+    partial void OnHasSuggestionChanged(bool value) => OnPropertyChanged(nameof(ApplyProfileBlockedReason));
+
+    /// <summary>
     /// Aktualni profil iz biblioteke po Id-u dijela. NAMJERNO ne koristi <see cref="AvailableProfiles"/> — ono je
     /// filtrirano po materijalu/debljini, a dio može nositi profil koji više ne odgovara klasifikaciji (ista
     /// zamka koju smo već riješili u <see cref="PartItemViewModel"/>).
@@ -230,6 +252,14 @@ public sealed partial class SinglePartViewModel : ObservableObject
     {
         get
         {
+            // Nalaz 7.1 (M1): prikaz je gejtan ZASEBNO od proizvodnog stanja. Fallback ispod komponira putanju
+            // iz _result kad god dio nosi snimku tehnologije — a promjena klasifikacije snimku ne uklanja, samo
+            // je čini nekompatibilnom. Bez ove brave crtali bismo rez izračunat za staru debljinu.
+            if (PlacedToolpathState != PlacedToolpathState.Ready)
+            {
+                return null;
+            }
+
             if (_sheetProgram is { Operations.Count: > 0 })
             {
                 return _sheetProgram.Operations[0].Toolpath;
@@ -246,6 +276,56 @@ public sealed partial class SinglePartViewModel : ObservableObject
             return null;
         }
     }
+
+    /// <summary>
+    /// Nalaz 7.1 (M1): smije li se putanja prikazati i, ako ne, zašto. Kriterij je KOMPATIBILNOST + SVJEŽINA —
+    /// „crta se samo putanja koja odgovara trenutnom dijelu i njegovoj trenutnoj tehnologiji".
+    ///
+    /// NAMJERNO ne gleda G4 („stane na lim"): takva je putanja ispravna i baš nju korisnik treba vidjeti.
+    /// NAMJERNO ne dira <see cref="HasToolpath"/>: to je proizvodno stanje, ne pitanje prikaza.
+    /// </summary>
+    public PlacedToolpathState PlacedToolpathState
+    {
+        get
+        {
+            if (!HasTechnology)
+            {
+                return PlacedToolpathState.None;
+            }
+
+            // ADR-033/034: snimka je vezana uz klasifikaciju u trenutku primjene. Provjera ide PRIJE svježine —
+            // ako tehnologija ne odgovara, „zastarjelo zbog rotacije" bi bio krivi (i manje koristan) razlog.
+            if (!TechnologyCompatibility.IsCompatible(_part))
+            {
+                return PlacedToolpathState.Incompatible;
+            }
+
+            if (!_toolpathCreated)
+            {
+                return PlacedToolpathState.None; // u ovom kontekstu još nije izračunata (ni obnovljena iz cachea)
+            }
+
+            return IsToolpathFresh() ? PlacedToolpathState.Ready : PlacedToolpathState.Stale;
+        }
+    }
+
+    /// <summary>Jedini dom teksta o stanju putanje (HUD na canvasu ga samo prikazuje).</summary>
+    public string ToolpathStatusText => PlacedToolpathState switch
+    {
+        PlacedToolpathState.Ready => "Putanja spremna",
+        PlacedToolpathState.Incompatible => "Putanja zastarjela — tehnologija ne odgovara klasifikaciji",
+        PlacedToolpathState.Stale => "Putanja zastarjela — dio je promijenjen nakon izračuna",
+        _ => "Nema putanje",
+    };
+
+    /// <summary>
+    /// Svježina (G5): otisak dijela + rotacija moraju odgovarati stanju u trenutku zadnjeg izračuna.
+    /// JEDNA definicija za readiness (G5) i za prikaz (M1) — da se ta dva nikad ne raziđu.
+    /// </summary>
+    private bool IsToolpathFresh()
+        => _toolpathCreated
+           && _freshPartFingerprint == _fingerprints.Compute(_part, _dxfSources).Value
+           && _freshRotation == RotationDegrees;
     [ObservableProperty] private int _pierceCount;
     [ObservableProperty] private string _cutLengthLabel = "";
     [ObservableProperty] private string _estimatedTime = "";
@@ -399,20 +479,40 @@ public sealed partial class SinglePartViewModel : ObservableObject
     }
 
     /// <summary>
-    /// ADR-035 6b-2 — obnovi Single Part proizvodno stanje iz Layer-2 cachea (Ready bez ponovnog klika).
-    /// Layer 1 je već dao <see cref="_result"/> JEFTINO (cache-hit), pa je recompose jeftin i NE zove skupi
-    /// generator ponovno. Bez valjanog entryja → ostaje „Potrebno ponovno izračunati".
+    /// ADR-035 6b-2 + nalaz 7.1 (C1) — obnovi Single Part proizvodno stanje BEZ ponovnog klika.
+    ///
+    /// Dva ulaza, oba jeftina (Layer 1 je <see cref="_result"/> već dao kao cache-hit, a <c>Compose</c> je
+    /// čista placement transformacija — CAM se NE pokreće ponovno):
+    ///
+    /// 1. <b>Layer-2 cache</b> (ADR-035 6b-2): korisnik je putanju eksplicitno napravio i ona je spremljena;
+    ///    obnavlja se preko otiska valjanosti, pa preživi Save/Load.
+    /// 2. <b>Preuzimanje iz aktualnog rezultata</b> (C1): Job i Single Part dijele ISTI <c>PartResult</c>. Ako
+    ///    on nosi kompatibilnu putanju za ovaj dio, nema smisla da Single Part tvrdi da putanje nema samo zato
+    ///    što njegova lokalna zastavica nije postavljena — „Kreiraj putanju" bi u tom stanju izveo doslovno isti
+    ///    <c>Compose</c> i ne bi proizveo nijednu novu informaciju.
+    ///
+    /// Svježina se ovdje ne PROVJERAVA nego OSTVARUJE: komponira se iz trenutnog <c>_result</c> i trenutne
+    /// rotacije, pa je žig svježine istinit po konstrukciji.
+    ///
+    /// Preuzimanje je stanje u MEMORIJI — <c>EmitToolpathEntry</c> se NE zove. Layer-2 cache je artefakt koji
+    /// korisnik svjesno stvara; punjenje pri samom ulasku u Single Part označilo bi projekt promijenjenim bez
+    /// ijedne korisničke izmjene.
     /// </summary>
     private void TryRestoreToolpath()
     {
-        if (_toolpathCreated || _findValidToolpath is null || _layout is null
-            || _result is null || !_result.HasToolpath)
+        if (_toolpathCreated || _layout is null || _result is null || !_result.HasToolpath)
         {
             return;
         }
 
-        var fp = CurrentToolpathFingerprint();
-        if (fp is null || _findValidToolpath(_part.Id, fp) is null)
+        // C1, uvjet 1: rezultat mora pripadati OVOM dijelu (bez toga bismo plasirali tuđu geometriju).
+        // C1, uvjeti 2+3: tehnologija postoji I odgovara trenutnoj klasifikaciji (ADR-033/034) — isti kriterij
+        // koji gejta prikaz (M1), pa se prikaz i proizvodno stanje ne mogu razići.
+        var adoptable = _result.PartId == _part.Id
+                        && _part.Technology is not null
+                        && TechnologyCompatibility.IsCompatible(_part);
+
+        if (!adoptable && !HasValidCachedToolpath())
         {
             return;
         }
@@ -431,6 +531,18 @@ public sealed partial class SinglePartViewModel : ObservableObject
         PierceCount = _sheetProgram.Statistics.PierceCount;
         CutLengthLabel = FormattableString.Invariant($"{_sheetProgram.Statistics.CutLength:0.#} mm");
         EstimatedTime = FormatSeconds(_sheetProgram.Statistics.TotalTimeSeconds);
+    }
+
+    /// <summary>Ima li sesija Layer-2 zapis koji odgovara trenutnom otisku valjanosti (ADR-035 6b-2).</summary>
+    private bool HasValidCachedToolpath()
+    {
+        if (_findValidToolpath is null)
+        {
+            return false;
+        }
+
+        var fp = CurrentToolpathFingerprint();
+        return fp is not null && _findValidToolpath(_part.Id, fp) is not null;
     }
 
     // Strelice: ↶ = ulijevo/CCW (+90 na zaslonu, Y+ gore), ↷ = udesno/CW (−90). Predznaci moraju pratiti glif.
@@ -641,9 +753,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
     private void RecomputeReadiness()
     {
         var fits = _layout is not null && SinglePartLayoutFactory.FitsOnSheet(_layout);
-        var fresh = _toolpathCreated
-            && _freshPartFingerprint == _fingerprints.Compute(_part, _dxfSources).Value
-            && _freshRotation == RotationDegrees;
+        var fresh = IsToolpathFresh(); // M1: ista definicija koju koristi i gate prikaza
         var hasCut = _toolpathCreated && (_result?.HasToolpath ?? false);
 
         AutoExcludedCount = CountAutoExcluded(_result);
@@ -669,6 +779,11 @@ public sealed partial class SinglePartViewModel : ObservableObject
             ? string.Create(CultureInfo.InvariantCulture, $"{AutoExcludedCount} kontura auto-izostavljeno (samopresjek)")
             : "";
         SuggestedFileName = GCodeNaming.Suggest(_jobName, _part.Name, AppliedTechnologyName, DateTime.UtcNow);
+
+        // M1: gate prikaza je izveden iz istih ulaza kao readiness → javi ga u istom trenutku.
+        OnPropertyChanged(nameof(PlacedToolpathState));
+        OnPropertyChanged(nameof(ToolpathStatusText));
+        OnPropertyChanged(nameof(ApplyProfileBlockedReason));
 
         Changed?.Invoke(this, EventArgs.Empty); // ADR-035 2·C-3b1: presloži Single Part scenu (host sluša)
     }

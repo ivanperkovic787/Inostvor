@@ -151,17 +151,45 @@ public sealed class SinglePartViewModelTests
         reopened.ReadyForGCode.ShouldBeTrue(); // obnovljeno stanje (bez ponovnog „Kreiraj putanju")
     }
 
-    [Fact] // #3 — nema valjanog entryja → nema restorea → „Potrebno ponovno izračunati"
-    public void NemaEntryja_NemaRestorea_NijeReady()
+    // #3 — IZMIJENJEN ugovor (nalaz 7.1 → odluka C1).
+    //
+    // Stari test je tvrdio: „nema valjanog Layer-2 entryja → nije Ready". To je vrijedilo dok se
+    // _toolpathCreated tretirao kao izvor istine o postojanju putanje. Ispalo je da je to bio dvostruki model:
+    // Job je za isti dio u istom trenutku pisao „Spremno za rez" i crtao putanju, a Single Part „Nema putanje" —
+    // iako oba čitaju ISTI PartResult. Klik na „Kreiraj putanju" u tom stanju izvodio je doslovno isti Compose
+    // i nije proizvodio nijednu novu informaciju.
+    //
+    // Novi ugovor: Layer-2 promašaj NIJE razlog da putanje nema. Odlučuje kompatibilan rezultat.
+
+    [Fact] // #3a — nema entryja, ALI rezultat nosi kompatibilan rez → preuzima se (C1)
+    public void NemaEntryja_AliKompatibilanRezultat_Ready()
     {
         var part = TechnologyApplication.Apply(NewPart(), Profile(), DateTime.UtcNow);
 
         var vm = BuildWith(part, findValidToolpath: (_, _) => null);
 
+        vm.ReadyForGCode.ShouldBeTrue();
+    }
+
+    [Fact] // #3b — nema ni entryja ni reza u rezultatu → i dalje „Potrebno ponovno izračunati"
+    public void NemaEntryja_NiRezaURezultatu_NijeReady()
+    {
+        var part = TechnologyApplication.Apply(NewPart(), Profile(), DateTime.UtcNow);
+
+        var vm = new SinglePartViewModel(
+            part, [], FakeProcessor(hasToolpath: false), new PartFingerprintService(),
+            new SheetProgramComposer(new ToolpathTransformService()),
+            () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(),
+            "Ograda2026", findValidToolpath: (_, _) => null);
+
         vm.ReadyForGCode.ShouldBeFalse();
     }
 
-    [Fact] // #5 — promjena stroja NE invalidira Layer 2 (Machine nije u SinglePartFingerprintu; ADR-034)
+    // #5 — NAPOMENA (C1): nakon preuzimanja iz kompatibilnog rezultata ovaj test više ne dokazuje SAMO
+    // valjanost Layer-2 otiska — Ready bi bio istinit i bez entryja. Zadržan je jer i dalje čuva ADR-034
+    // invarijantu (Machine nije u fingerprintu), ali njegova dokazna snaga za Layer 2 je oslabjela.
+    // Pravi dokaz da otisak preživljava promjenu stroja je SinglePartFingerprint test na razini Corea.
+    [Fact] // promjena stroja NE invalidira Layer 2 (Machine nije u SinglePartFingerprintu; ADR-034)
     public void PromjenaMachine_Layer2OstajeValjan_Ready()
     {
         var part = TechnologyApplication.Apply(NewPart(), Profile(), DateTime.UtcNow);
