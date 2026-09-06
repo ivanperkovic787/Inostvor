@@ -55,6 +55,15 @@
           <TextBlock Text="G-kod" />
         </StackPanel>
       </Button>
+
+      <!-- Nalaz 7.3b: gumb je zasivljen kad snimka tehnologije ne odgovara klasifikaciji. Razlog stoji ODMAH
+           uz njega — inače samo premjestimo problem: prije je gumb bio aktivan i opasan, sada bi bio siv i
+           neobjašnjen. Prazan tekst = nije blokirano (traka ostaje čista). -->
+      <TextBlock
+          VerticalAlignment="Center" Margin="6,0,0,0"
+          FontSize="12" TextWrapping="Wrap" MaxWidth="420"
+          Foreground="{ThemeResource SystemFillColorCautionBrush}"
+          Text="{x:Bind ViewModel.ExportGCodeBlockedReason, Mode=OneWay}" />
       <AppBarSeparator />
       <Button Click="OnOpenTechnologyLibrary" ToolTipService.ToolTip="Biblioteka tehnologija (materijali, kerf, feed, visine…)">
         <StackPanel Orientation="Horizontal" Spacing="6">

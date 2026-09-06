@@ -292,6 +292,8 @@ Inostvor.ViewModels.MainViewModel.HudName.get -> string!
 Inostvor.ViewModels.MainViewModel.HudName.set -> void
 Inostvor.ViewModels.MainViewModel.HudFootprint.get -> string!
 Inostvor.ViewModels.MainViewModel.HudFootprint.set -> void
+Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.get -> string!
+Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.set -> void
 Inostvor.ViewModels.MainViewModel.HudStage.get -> string!
 Inostvor.ViewModels.MainViewModel.HudStage.set -> void
 Inostvor.ViewModels.MainViewModel.HudScale.get -> string!

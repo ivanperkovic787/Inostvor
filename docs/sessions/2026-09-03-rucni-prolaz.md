@@ -258,6 +258,42 @@ jedno mjesto i propustio dva, umjesto da postavim pitanje na razini domene.
 **Napomena o `PipelineVersion`:** ne mijenja se automatski. Ako inventar potvrdi da se mijenja samo valjanost i
 izvedeno stanje, a ne generirani toolpath/G-kod — ostaje 9.
 
+### 7.4 `OTVORENO` — što nul-točka u Single Partu uopće znači (otkriveno pri verifikaciji 7.3)
+
+**Mjerenje (tri izvoza istog dijela, mijenjana samo nul-točka):**
+
+```
+nul-točka        X raspon              Y raspon            početak reza
+izvorna       3.415 .. 66.17      25.377 .. 66.209      X32.827 Y30.087
+centar        3.413 .. 66.17      25.378 .. 66.209      X32.828 Y30.087
+gornji desni  3.414 .. 66.17      25.377 .. 66.209      X48.203 Y34.792
+```
+
+Okvir programa je **identičan** u sva tri. Promijenili su se redoslijed rezanja i mjesto proboda, ali ne i
+koordinatni sustav izlaza.
+
+**Objašnjenje (potvrđeno kodom + mjerenjem):** geometrija ovog DXF-a sjedi daleko od ishodišta (~529, 1961 —
+karakteristika crteža, ne bug). `PartProcessor` je translatira za −`OriginOffset`, pa konture dođu blizu nule.
+Zatim Single Part **ponovno pozicionira** dio na virtualni radni okvir po `bounds + margina` i time poništi
+razliku. Nul-točka utječe na udaljenosti → mijenja redoslijed i lead, ali nula programa ostaje kut okvira.
+
+**Ovo NIJE odmah bug — nedostaje odluka što kontrola treba značiti:**
+
+- **(a) nula programa** — G-kod počinje od nje, koordinate se pomiču. Tada je ovo bug u Single Part izvozu.
+- **(b) pivot rotacije i referenca prikaza** — nula programa je uvijek kut radnog okvira. Tada nije bug, ali
+  kontrola obmanjuje: mijenja rez na način koji operater ne može predvidjeti.
+
+Iz ADR-021 i ADR-035 (2·C-3b1d) ne da se pouzdano iščitati koja je bila namjera; oba se čitanja daju obraniti
+iz komentara u kodu.
+
+**Provjera koja razdvaja slučajeve (nije izvedena):** izvoz istog dijela iz **Job trake** prije i poslije pomaka
+nul-točke. Job ne radi placement na virtualni okvir; ako se ondje koordinate pomaknu, nula radi i problem je
+lokaliziran na Single Part izvoz.
+
+**Napomena uz C1:** promjena nul-točke sada automatski preračuna putanju bez klika na „Kreiraj putanju" —
+otisak dijela uključuje `OriginOffset`, pa cache promaši i C1 preuzme svjež rezultat. To je očekivano ponašanje,
+ne nuspojava.
+
 ## 8. Reapply / stale upozorenja
 
 **ČISTO** — bez primjedbi.

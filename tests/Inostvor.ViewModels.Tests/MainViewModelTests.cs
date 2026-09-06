@@ -416,6 +416,118 @@ public sealed class MainViewModelTests
                 HasToolpath = false,
             });
 
+    // ==================== Nalaz 7.3b — acceptance set ====================
+    //
+    // NIJE UX nego correctness: `CanExportGCode` čita `LastToolpath`, pa je Job mogao IZVESTI G-kod izračunat
+    // za prijašnju klasifikaciju. Dio dobije tehnologiju na 2 mm, korisnik promijeni debljinu na 8 mm — snimka
+    // se time ne uklanja, samo postaje nekompatibilna, a Job je i dalje crtao i nudio izvoz te putanje.
+    //
+    // Jedan gate mora ugasiti troje odjednom: crtež (`LastToolpath`), legendu (`RuleLegend`) i izvoz
+    // (`ExportGCodeCommand.CanExecute`). Testovi ispod dokazuju da nema alternativnog puta.
+
+    private static Part PartAppliedAt(double thicknessAtApply, double currentThickness, string material = "Čelik")
+        => new()
+        {
+            Name = "P",
+            Source = PartSource.FromShape("x", new Dictionary<string, double>()),
+            Material = material,
+            ThicknessMm = currentThickness,
+            Technology = Core.Model.Toolpath.TechnologySettings.Default,
+            TechnologyProvenance = new Core.Model.Library.TechnologyProvenance
+            {
+                ProfileId = Guid.NewGuid(),
+                ProfileNameAtApply = "Čelik-2mm",
+                ProfileVersion = 1,
+                AppliedAtUtc = DateTime.UtcNow,
+                MaterialAtApply = material,
+                ThicknessMmAtApply = thicknessAtApply,
+            },
+        };
+
+    /// <summary>Procesor koji vraća rez čim dio nosi tehnologiju — točno ono što je hranilo pogrešan izvoz.</summary>
+    private void StubProcessorWithToolpath() =>
+        _partProcessor.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
+            .Returns(ci => new PartResult
+            {
+                PartId = ci.Arg<Part>().Id,
+                Validation = new ValidationReport([]),
+                Contours = [],
+                Review = [],
+                Toolpaths = [new PartToolpath { Program = ProgramOfSeconds(60) }],
+                HasToolpath = true,
+            });
+
+    [Fact] // 2 mm + Čelik-2mm → putanja postoji, izvoz moguć
+    public void KompatibilnaKlasifikacija_PutanjaIIzvozDostupni()
+    {
+        var vm = Create();
+        StubProcessorWithToolpath();
+
+        _selection.SelectItem(PartAppliedAt(thicknessAtApply: 2.0, currentThickness: 2.0));
+
+        vm.LastToolpath.ShouldNotBeNull();
+        vm.ExportGCodeCommand.CanExecute(null).ShouldBeTrue();
+        vm.ExportGCodeBlockedReason.ShouldBeEmpty();
+    }
+
+    [Fact] // 8 mm + Čelik-2mm → JEZGRA 7.3b: gasi se crtež, legenda I izvoz
+    public void NekompatibilnaKlasifikacija_NemaPutanjeLegendeNiIzvoza()
+    {
+        var vm = Create();
+        StubProcessorWithToolpath();
+
+        _selection.SelectItem(PartAppliedAt(thicknessAtApply: 2.0, currentThickness: 8.0));
+
+        vm.LastToolpath.ShouldBeNull();                        // crtež
+        vm.RuleLegend.ShouldBeEmpty();                          // legenda
+        vm.ExportGCodeCommand.CanExecute(null).ShouldBeFalse(); // izvoz — ovo je bio opasan put
+        vm.ExportGCodeBlockedReason.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact] // razlog mora biti konkretan i uputiti što učiniti (obrazac iz 3.1 / 7.2)
+    public void NekompatibilnaKlasifikacija_RazlogImenujeUzrokIRjesenje()
+    {
+        var vm = Create();
+        StubProcessorWithToolpath();
+
+        _selection.SelectItem(PartAppliedAt(2.0, 8.0));
+
+        vm.ExportGCodeBlockedReason.ShouldContain("nije kompatibilna");
+        vm.ExportGCodeBlockedReason.ShouldContain("profil");
+    }
+
+    [Fact] // legacy: dio s tehnologijom BEZ proveniencije se ne blokira (nema s čime usporediti)
+    public void BezProveniencije_OstajeDostupno()
+    {
+        var vm = Create();
+        StubProcessorWithToolpath();
+        var legacy = new Part
+        {
+            Name = "P",
+            Source = PartSource.FromShape("x", new Dictionary<string, double>()),
+            Technology = Core.Model.Toolpath.TechnologySettings.Default,
+        };
+
+        _selection.SelectItem(legacy);
+
+        vm.LastToolpath.ShouldNotBeNull();
+        vm.ExportGCodeCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    /// <summary>Prelazak s nekompatibilnog na uredan dio mora OČISTITI razlog — poruka ne smije visjeti.</summary>
+    [Fact]
+    public void PrelazakNaKompatibilanDio_CistiRazlog()
+    {
+        var vm = Create();
+        StubProcessorWithToolpath();
+        _selection.SelectItem(PartAppliedAt(2.0, 8.0));
+        vm.ExportGCodeBlockedReason.ShouldNotBeNullOrWhiteSpace(); // preduvjet
+
+        _selection.SelectItem(PartAppliedAt(2.0, 2.0));
+
+        vm.ExportGCodeBlockedReason.ShouldBeEmpty();
+    }
+
     private JobViewModel CreateJob()
     {
         var jobProcessor = Substitute.For<IJobProcessor>();

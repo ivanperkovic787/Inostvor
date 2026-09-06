@@ -8,6 +8,7 @@ using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Review;
 using Inostvor.Core.Model.Validation;
+using Inostvor.Core.Services;
 using Inostvor.Post;
 using Inostvor.Rendering.Scene;
 using Inostvor.Sdk.Post;
@@ -50,6 +51,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// <summary>ADR-045 A-8.3.8: sva deklarirana pravila + broj pogođenih kontura (prati LastToolpath).</summary>
     [ObservableProperty]
     private IReadOnlyList<RuleLegendItem> _ruleLegend = [];
+
+    /// <summary>
+    /// Nalaz 7.3b: zašto je izvoz G-koda blokiran (prazno = nije). Zasivljen gumb bez objašnjenja samo premješta
+    /// problem — prije je gumb bio AKTIVAN i opasan, poslije bi bio siv i neobjašnjen. Isti obrazac kao
+    /// <c>SaveBlockedReason</c> (nalaz 3.1) i <c>ApplyProfileBlockedReason</c> (7.2).
+    /// </summary>
+    [ObservableProperty]
+    private string _exportGCodeBlockedReason = "";
 
     /// <summary>ADR-040 A-6: ima li legenda stavki (vidljivost HUD sekcije).</summary>
     public bool HasRuleLegend => RuleLegend.Count > 0;
@@ -239,6 +248,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _selection.SelectItem(null);
         LastImport = null;
         LastToolpath = null;
+        ExportGCodeBlockedReason = string.Empty; // 7.3b: razlog vrijedi za ODABRANI dio — bez odabira nema razloga
         Issues = [];
         SelectedIssue = null;
         HudName = string.Empty;
@@ -342,6 +352,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         {
             Viewport.SetScene(RenderScene.Empty);
             LastToolpath = null;
+            ExportGCodeBlockedReason = string.Empty;
         }
 
         if (loaded.Document.SimulationTimeSeconds is { } time)
@@ -731,6 +742,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
                 _selection.SelectItem(null);
                 Viewport.SetScene(RenderScene.Empty);
                 LastToolpath = null;
+                ExportGCodeBlockedReason = string.Empty;
                 Issues = []; // ADR-024: nema dijela → nema nalaza (invarianta istog PartId-a)
                 SelectedIssue = null;
                 HudName = string.Empty; // obrisani prikazani dio → HUD prazan
@@ -792,7 +804,16 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             // ADR-024: isključene konture prikazane PRIGUŠENO (NE REZATI) — geometrija ostaje.
             var excluded = part.ExcludedContourIds.Select(c => c.Value).ToList();
             Viewport.SetScene(new RenderScene(result.Contours, issues, excluded));
-            LastToolpath = result.Toolpaths.Count > 0 ? result.Toolpaths[0].Program : null;
+            // Nalaz 7.3b (correctness, ne UX): putanja izračunata za PRIJAŠNJU klasifikaciju ne smije se ni
+            // crtati ni izvesti. Promjena materijala/debljine ne uklanja snimku tehnologije, samo je čini
+            // nekompatibilnom, pa je Job i dalje crtao rez za 2 mm na dijelu od 8 mm — a `CanExportGCode` čita
+            // upravo `LastToolpath`, pa je gumb „G-kod" bio AKTIVAN i generirao program s krivim parametrima.
+            // Jedan gate gasi troje: crtež, legendu i izvoz. Isti kriterij kao `PlacedToolpathState` (7.1/M1).
+            var incompatible = part.Technology is not null && !TechnologyCompatibility.IsCompatible(part);
+            LastToolpath = incompatible || result.Toolpaths.Count == 0 ? null : result.Toolpaths[0].Program;
+            ExportGCodeBlockedReason = incompatible
+                ? "G-kod nije dostupan — tehnologija nije kompatibilna s klasifikacijom. Odaberite odgovarajući profil."
+                : string.Empty;
 
             // ADR-024: Validation kartica prati ODABRANI dio (Issues = Validation + Review TOG dijela).
             // Jedan izvor istine — legacy LastPipeline više ne piše scenu ni nalaze (CurrentPartContext).
@@ -828,6 +849,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             _logger.LogError(ex, "Prikaz odabranog dijela nije uspio: {Part}", part.Name);
             Viewport.SetScene(RenderScene.Empty);
             LastToolpath = null;
+            ExportGCodeBlockedReason = string.Empty;
         }
     }
 
