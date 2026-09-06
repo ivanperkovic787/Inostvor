@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Abstractions;
@@ -14,6 +15,7 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
 {
     private readonly ITechnologyRepository _repository;
     private readonly IPathRuleSetRepository? _pathRuleSets;
+    private TechnologyEditorViewModel? _watchedEditor;
 
     public TechnologyLibraryViewModel(ITechnologyRepository repository)
         : this(repository, null)
@@ -60,24 +62,76 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
     /// <summary>Je li editor otvoren (za vidljivost forme u UI-u).</summary>
     public bool HasEditor => Editor is not null;
 
+    /// <summary>
+    /// Nalaz 3.1: smije li se trenutno stanje editora spremiti. Autoritet je Core validator
+    /// (<c>TechnologyEntryValidator</c>) preko <see cref="TechnologyEditorViewModel.IsValid"/>.
+    /// </summary>
+    public bool CanSave => Editor?.IsValid == true;
+
+    /// <summary>Zašto je Spremi blokiran (prazno = nije blokiran). Gumb je zasivljen, a razlog stoji uz njega.</summary>
+    public string SaveBlockedReason => Editor is null ? "Odaberi ili otvori tehnologiju." : Editor.ValidationMessage;
+
     public void Refresh() => Entries = _repository.GetAll();
 
     partial void OnSelectedEntryChanged(TechnologyEntry? value)
         => Editor = value is null ? null : new TechnologyEditorViewModel(value, PathRuleLibrary());
 
+    /// <summary>Nalaz 3.1: valjanost se prati UŽIVO, inače Spremi ostane omogućen nakon što polje postane prazno.</summary>
+    partial void OnEditorChanged(TechnologyEditorViewModel? value)
+    {
+        if (_watchedEditor is not null)
+        {
+            _watchedEditor.PropertyChanged -= OnEditorPropertyChanged;
+        }
+
+        _watchedEditor = value;
+
+        if (_watchedEditor is not null)
+        {
+            _watchedEditor.PropertyChanged += OnEditorPropertyChanged;
+        }
+
+        RaiseSaveGateChanged();
+    }
+
+    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TechnologyEditorViewModel.IsValid) or nameof(TechnologyEditorViewModel.ValidationMessage))
+        {
+            RaiseSaveGateChanged();
+        }
+    }
+
+    private void RaiseSaveGateChanged()
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(SaveBlockedReason));
+        SaveCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Nova tehnologija mora biti VALJANA čim se otvori — inače je Spremi zasivljen bez ikakve korisnikove greške.
+    /// Debljina i Feed zato dobivaju smislen početak (Feed dolazi iz <c>TechnologySettings.Default</c> = 750).
+    /// </summary>
     [RelayCommand]
     private void New()
     {
         SelectedEntry = null;
-        Editor = new TechnologyEditorViewModel(new TechnologyEntry { Name = "Nova tehnologija" }, PathRuleLibrary());
+        Editor = new TechnologyEditorViewModel(
+            new TechnologyEntry { Name = "Nova tehnologija", ThicknessMm = 1.0 },
+            PathRuleLibrary());
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// Nalaz 3.1: NEVALJAN editor ne smije ni dotaknuti repozitorij. Prazan <c>NumberBox</c> daje
+    /// <c>double.NaN</c>, koji <c>JsonSerializer</c> ne može zapisati — prije je to rušilo aplikaciju.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
-        if (Editor is null)
+        if (Editor is null || !Editor.IsValid)
         {
-            return;
+            return; // obrana i u tijelu: CanExecute je UX, ovo je invarijanta
         }
 
         var entry = Editor.ToEntry();

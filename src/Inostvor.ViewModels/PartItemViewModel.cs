@@ -433,8 +433,24 @@ public sealed partial class PartItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Nalaz 3.1 (isti razred kvara kao pad pri spremanju tehnologije): prazan <c>NumberBox</c> daje
+    /// <c>double.NaN</c>, koji <c>JsonSerializer</c> ne može zapisati — ovdje bi to srušilo SPREMANJE PROJEKTA.
+    /// Nevaljan unos se ODBIJA: model ostaje netaknut, a polje se vraća na zadnju valjanu vrijednost.
+    /// Vraćanje ide pod <c>_suppressEdit</c> da ne izazove suvišnu reobradu (isti obrazac kao
+    /// <c>SinglePartViewModel</c> kod koordinata nul-točke).
+    /// </summary>
     partial void OnThicknessMmChanged(double value)
     {
+        if (!double.IsFinite(value) || value < 0.0)
+        {
+            var previous = _suppressEdit;
+            _suppressEdit = true;
+            ThicknessMm = _part.ThicknessMm;
+            _suppressEdit = previous;
+            return;
+        }
+
         Edit(_part with { ThicknessMm = value });
         RaiseTechnologyChoicesChanged(); // ADR-034: debljina bira tehnologiju → osvježi ponudu odmah (kao Single Part)
     }

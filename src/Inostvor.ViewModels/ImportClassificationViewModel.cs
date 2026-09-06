@@ -25,7 +25,8 @@ public sealed partial class ImportClassificationViewModel : ObservableObject
         AvailableMaterials = materials;
         _selectedMachine = defaultMachine ?? (machines.Count > 0 ? machines[0] : null);
         _material = defaultMaterial;
-        _thicknessMm = defaultThicknessMm;
+        _thicknessMm = double.IsFinite(defaultThicknessMm) && defaultThicknessMm >= 0.0 ? defaultThicknessMm : 2.0;
+        _lastValidThicknessMm = _thicknessMm;
         _quantity = defaultQuantity;
     }
 
@@ -39,6 +40,29 @@ public sealed partial class ImportClassificationViewModel : ObservableObject
     [ObservableProperty] private string _material;
     [ObservableProperty] private double _thicknessMm;
     [ObservableProperty] private int _quantity;
+
+    /// <summary>
+    /// Nalaz 3.1, treći ulaz istog razreda kvara: ovaj VM NEMA model iza sebe (on JEST međuspremnik dijaloga),
+    /// pa se zadnja valjana debljina mora pamtiti ovdje da se prikaz ima na što vratiti.
+    /// </summary>
+    private double _lastValidThicknessMm;
+
+    /// <summary>
+    /// Nalaz 3.1: prazan <c>NumberBox</c> daje <c>double.NaN</c>, koji bi kroz <see cref="ToClassification"/>
+    /// ušao u svaki uvezeni <c>Part</c> i srušio SPREMANJE PROJEKTA (<c>JsonSerializer</c> ne piše NaN/∞).
+    /// Isti princip kao <c>PartItemViewModel.ThicknessMm</c>: nevaljan unos se ODBIJA, prikaz se vraća na zadnju
+    /// valjanu vrijednost — bez izmišljanja nule koju korisnik nikad nije upisao.
+    /// </summary>
+    partial void OnThicknessMmChanged(double value)
+    {
+        if (!double.IsFinite(value) || value < 0.0)
+        {
+            ThicknessMm = _lastValidThicknessMm; // rekurzija staje: vraćena vrijednost je po definiciji valjana
+            return;
+        }
+
+        _lastValidThicknessMm = value;
+    }
 
     /// <summary>Količina za NumberBox (double); zaokružuje na cijeli ≥ 1.</summary>
     public double QuantityValue

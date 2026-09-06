@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Library;
@@ -201,6 +202,33 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     /// <summary>Ukloni snapshot pravila iz OVE tehnologije. Primjenjuje se tek na Spremi (kao i ostala polja).</summary>
     [RelayCommand]
     private void RemovePathRules() => PathRules = PathRuleSet.Empty;
+
+    /// <summary>
+    /// Nalaz 3.1: smije li se ovo stanje forme uopće spremiti. Logika je u Coreu
+    /// (<see cref="TechnologyEntryValidator"/>) — VM je NE duplicira, samo je izlaže.
+    /// </summary>
+    public bool IsValid => TechnologyEntryValidator.Validate(ToEntry()).IsValid;
+
+    /// <summary>Prva greška (razlog zašto je Spremi blokiran) ili prazan string ako je sve u redu.</summary>
+    public string ValidationMessage => TechnologyEntryValidator.Validate(ToEntry()).FirstMessage;
+
+    /// <summary>
+    /// Valjanost ovisi o SVIM poljima forme, pa se preračunava na svaku promjenu — namjerno bez popisa
+    /// <c>[NotifyPropertyChangedFor]</c> atributa, jer bi se novo polje lako zaboravilo dodati i NaN bi se opet
+    /// provukao. Ista tehnika prekida rekurzije kao u <see cref="ConditionRuleEditorViewModel"/>.
+    /// </summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName is nameof(IsValid) or nameof(ValidationMessage))
+        {
+            return; // prekid rekurzije
+        }
+
+        OnPropertyChanged(nameof(IsValid));
+        OnPropertyChanged(nameof(ValidationMessage));
+    }
 
     /// <summary>
     /// Gradi novi <see cref="TechnologyEntry"/> iz uređenih polja. Polja koja editor

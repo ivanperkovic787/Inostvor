@@ -70,6 +70,10 @@ Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatus.get -> Inostvor.Cor
 Inostvor.ViewModels.TechnologyEditorViewModel.SnapshotStatusText.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.IsSnapshotDiverged.get -> bool
 Inostvor.ViewModels.TechnologyEditorViewModel.UpdatePathRuleLibrary(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.PathRuleSetEntry!>! library) -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.IsValid.get -> bool
+Inostvor.ViewModels.TechnologyEditorViewModel.ValidationMessage.get -> string!
+Inostvor.ViewModels.TechnologyLibraryViewModel.CanSave.get -> bool
+Inostvor.ViewModels.TechnologyLibraryViewModel.SaveBlockedReason.get -> string!
 Inostvor.ViewModels.TechnologyApplyStatus
 Inostvor.ViewModels.TechnologyApplyStatus.NotApplied = 0 -> Inostvor.ViewModels.TechnologyApplyStatus
 Inostvor.ViewModels.TechnologyApplyStatus.Applied = 1 -> Inostvor.ViewModels.TechnologyApplyStatus
