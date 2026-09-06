@@ -29,23 +29,46 @@ public static class SinglePartLayoutFactory
 
         Guid stockId;
         double sheetW, sheetH;
+        Point2 position;
+        Aabb placedBox;
+        bool fits;
+
         if (sheet is not null)
         {
+            // STVARNI LIM: pozicija je odluka SMJEŠTAJA (prethodnica nestinga) — dio ide u kut lima na
+            // (margina, margina), a nula programa je kut lima. Nalaz 7.4 odluka (A) NAMJERNO ne dira ovaj put:
+            // gdje je nula kad postoji više dijelova na limu je zasebna, buduća odluka nesting domene.
             stockId = sheet.Id;
             sheetW = sheet.Width;
             sheetH = sheet.Height;
+            position = new Point2(marginMm - rotatedBounds.MinX, marginMm - rotatedBounds.MinY);
+            placedBox = new Aabb(marginMm, marginMm, marginMm + w, marginMm + h);
+            fits = placedBox.MaxX <= sheetW + Tolerance.Geometric && placedBox.MaxY <= sheetH + Tolerance.Geometric;
         }
         else
         {
+            // VIRTUALNI RADNI OKVIR — nalaz 7.4, odluka (A): nula DIJELA je nula PROGRAMA.
+            //
+            // Prije je ovdje stajalo `position = margina − rotatedBounds.Min`, što je dio „normaliziralo" po
+            // njegovom bounding boxu i time PONIŠTILO sve što je PartProcessor.TranslateToOrigin napravio s
+            // nul-točkom. Posljedica (dokazana s tri izvoza istog dijela): koordinate G-koda bile su identične
+            // bez obzira gdje je operater postavio nulu — mijenjao se samo redoslijed rezanja i mjesto proboda,
+            // jer nula utječe na udaljenosti PRIJE nego je placement izbriše.
+            //
+            // Sada placement ne pomiče ništa: geometrija koja ulazi već je izražena u odnosu na odabranu nulu.
+            // Rotacija se time vrti OKO NULE, što je i dokumentirana namjera (OriginAnchorService: „Nul-točka je
+            // pivot rotacije"). Negativne koordinate su legitimne — nula u sredini dijela ih nužno proizvodi.
             stockId = Guid.Empty; // virtualni radni okvir (nije zaliha)
             sheetW = w + (2.0 * marginMm);
             sheetH = h + (2.0 * marginMm);
-        }
+            position = Point2.Origin;
+            placedBox = rotatedBounds;
 
-        // Placement: dio u kut lima na (margina, margina). Translacija poništava rotirani min.
-        var position = new Point2(marginMm - rotatedBounds.MinX, marginMm - rotatedBounds.MinY);
-        var placedBox = new Aabb(marginMm, marginMm, marginMm + w, marginMm + h);
-        var fits = placedBox.MaxX <= sheetW + Tolerance.Geometric && placedBox.MaxY <= sheetH + Tolerance.Geometric;
+            // Okvir je po konstrukciji dimenzioniran OKO dijela (bbox + 2×margina), pa G4 ovdje ne može pasti.
+            // Bez ovoga bi dio s nulom daleko od geometrije lažno javio „ne stane" — a virtualni okvir nije
+            // fizičko ograničenje nego prikaz.
+            fits = true;
+        }
 
         var sheetId = Guid.NewGuid();
         var placement = new Placement

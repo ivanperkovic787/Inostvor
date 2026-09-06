@@ -52,3 +52,38 @@ Kad dođe nesting (ADR-011), `OriginOffset` je prirodni „part origin" za place
 - **Increment 2 (VM+UI):** gotovo — `PartItemViewModel` komande `SetOriginToCorner/Center/ResetOrigin`
   (`HasGeometry` gejt, aditivna semantika `offset_new = offset_cur + R`), Properties sekcija „Nul-točka"
   s gumbima Kut/Centar/Reset + prikaz `OriginLabel`. Test: `PartOriginCommandsTests`.
+
+## Dopuna (2026-09-06, nalaz 7.4) — nula je referenca koordinatnog sustava izlaza, ne samo marker
+
+Ručni prolaz je pokazao da nul-točka **nije ulazila u G-kod**. Tri izvoza istog dijela, mijenjana samo nula:
+
+```
+nul-točka        X raspon              Y raspon            prvi probod
+izvorna       3.415 .. 66.17      25.377 .. 66.209      X32.827 Y30.087
+centar        3.413 .. 66.17      25.378 .. 66.209      X32.828 Y30.087
+gornji desni  3.414 .. 66.169     25.376 .. 66.209      X49.488 Y33.243
+```
+
+Koordinatni okvir identičan, a mjesto proboda se mijenja. Uzrok je bio u `SinglePartLayoutFactory`:
+
+```csharp
+var position = new Point2(marginMm - rotatedBounds.MinX, marginMm - rotatedBounds.MinY);
+```
+
+Placement je dio „normalizirao" po njegovom bounding boxu i time **poništio** ono što je
+`PartProcessor.TranslateToOrigin` napravio s nulom. Nula je stoga utjecala samo na udaljenosti — dakle na
+redoslijed rezanja i izbor mjesta proboda — a zatim bi je placement izbrisao. Bila je skriveni ulaz u
+heuristiku, a ne referenca.
+
+**Odluka vlasnika projekta (A):** *„nula je zakon; 0,0 mora uvijek biti referenca za sve; promjenom nul-točke
+hoću novi izračun putanje."*
+
+- U Single Partu **bez stvarnog lima** nula DIJELA je nula PROGRAMA; placement je ne pomiče.
+- Rotacija se time vrti **oko nule**, što je i bila dokumentirana namjera (`OriginAnchorService`:
+  „Nul-točka je pivot rotacije").
+- **Negativne koordinate su legitimne** — nula u sredini dijela ih nužno proizvodi.
+- Bounding box i dalje određuje SAMO dimenzije virtualnog okvira i G4, nikad položaj nule.
+- Uz **stvarni `SheetStock`** ponašanje je namjerno nepromijenjeno: pozicija je odluka smještaja (kut lima).
+  Gdje je nula kad na limu ima više dijelova je zasebno pitanje nesting domene.
+
+Mijenja izlaz → `CacheKey.PipelineVersion` 9 → **10**.

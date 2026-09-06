@@ -59,7 +59,14 @@ public sealed class PathRulePreviewTests
     public void Legenda_BezTagova_Prazna()
         => PathRuleLegend.From(Program(Cut(5), Cut(6))).ShouldBeEmpty();
 
+    /// <summary>
+    /// Brava na verziju cjevovoda. Bump je uvijek SVJESNA odluka, pa test mora pasti kad se dogodi — i onda ga
+    /// se ažurira zajedno s razlogom, umjesto da tiho prati konstantu.
+    ///
+    /// v9 → v10 (nalaz 7.4): u Single Partu bez lima nula DIJELA postala je nula PROGRAMA — placement više ne
+    /// normalizira dio po bounding boxu. Mijenja koordinate G-koda, dakle stari cachevi se moraju odbaciti.
+    /// </summary>
     [Fact]
-    public void PipelineVersion_Bumpan_NaDevet()
-        => CacheKey.PipelineVersion.ShouldBe(9); // ADR-043 B-2: pozicija proboda mijenja izlaz → invalidacija cachea
+    public void PipelineVersion_JeDeset()
+        => CacheKey.PipelineVersion.ShouldBe(10);
 }

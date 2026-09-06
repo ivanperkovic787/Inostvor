@@ -16,7 +16,9 @@ public static class CacheKey
     /// izlaz (kerf, arc fitting, leadovi, redoslijed, IR). Time se svi postojeći
     /// cachevi automatski odbacuju; NIJE potrebna migracija projekata.
     /// </summary>
-    public const int PipelineVersion = 9; // v9: ADR-043 B-2 pozicija proboda bira se za ULAZ I IZLAZ (B-1 nastavak)
+    // v10: nalaz 7.4 (A) — u Single Partu bez lima nula DIJELA je nula PROGRAMA. Placement više ne normalizira
+    //      dio po bounding boxu, pa se odabrana nul-točka doista prenosi u koordinate izlaza. MIJENJA G-kod.
+    public const int PipelineVersion = 10;
 
     /// <summary>SHA-256 datoteke (hex, mala slova).</summary>
     public static string HashFile(string path)

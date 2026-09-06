@@ -131,7 +131,7 @@ public sealed class SinglePartHost : ICanvasHost
         var placement = sheet.Placements[0];
         var transform = new PlacementTransform(placement);
 
-        var contours = new List<Contour>(vm.PartContours.Count + 1) { SheetOutline(sheet) };
+        var contours = new List<Contour>(vm.PartContours.Count + 1);
         Aabb? partAabb = null; // TIJESNI AABB stvarno rotiranih+placed kontura (ispravan za bilo koji kut, ne samo ±90)
         foreach (var contour in vm.PartContours)
         {
@@ -139,6 +139,10 @@ public sealed class SinglePartHost : ICanvasHost
             contours.Add(placed);
             partAabb = partAabb is null ? placed.Bounds : partAabb.Value.Union(placed.Bounds);
         }
+
+        // Okvir se dodaje TEK SAD jer virtualni okvir treba bbox dijela (v. SheetOutline). Insert(0) čuva
+        // dosadašnji redoslijed crtanja (okvir prvi, ispod geometrije).
+        contours.Insert(0, SheetOutline(sheet, partAabb, vm.MarginMm));
 
         // VAŽNO (2·C-3b1d): postavi SVE stanje koje paint čita (Reference/HUD/LastToolpath) PRIJE SetScene.
         // SetScene → RequestRedraw može SINKRONO okinuti OnPaintSurface; da paint čita svjež Reference (nul-točka
@@ -168,16 +172,33 @@ public sealed class SinglePartHost : ICanvasHost
     private void UpdateHudScale()
         => (HudScale, HudScaleBarPixels) = ScaleBar.Compute(Viewport.Camera.Scale);
 
-    private static Contour SheetOutline(NestedSheet sheet)
+    /// <summary>
+    /// Obris radnog prostora. STVARNI LIM ima fizički položaj — njegov kut JEST nula programa, pa se crta od
+    /// (0,0) do (Š,V).
+    ///
+    /// VIRTUALNI radni okvir nema položaj: <see cref="NestedSheet"/> nosi samo dimenzije, jer do nalaza 7.4
+    /// položaj nije ni bio pitanje — placement je dio normalizirao u pozitivni kvadrant, pa ga je okvir od (0,0)
+    /// slučajno obuhvaćao. Otkad je nula dijela ujedno nula programa, dio može stajati bilo gdje (nula u sredini
+    /// → negativne koordinate), pa se okvir crta OKO DIJELA: bbox + margina. Nula tada nije u kutu okvira — i ne
+    /// treba biti, okvir je prikaz radnog prostora, a ne referenca.
+    /// </summary>
+    private static Contour SheetOutline(NestedSheet sheet, Aabb? partAabb, double marginMm)
     {
-        var w = sheet.Width;
-        var h = sheet.Height;
+        double minX = 0, minY = 0, maxX = sheet.Width, maxY = sheet.Height;
+
+        if (sheet.SheetStockId == Guid.Empty && partAabb is { } box)
+        {
+            var m = double.IsFinite(marginMm) && marginMm >= 0.0 ? marginMm : 0.0;
+            (minX, minY) = (box.MinX - m, box.MinY - m);
+            (maxX, maxY) = (box.MaxX + m, box.MaxY + m);
+        }
+
         ISegment[] segments =
         [
-            new LineSeg(new Point2(0, 0), new Point2(w, 0)),
-            new LineSeg(new Point2(w, 0), new Point2(w, h)),
-            new LineSeg(new Point2(w, h), new Point2(0, h)),
-            new LineSeg(new Point2(0, h), new Point2(0, 0)),
+            new LineSeg(new Point2(minX, minY), new Point2(maxX, minY)),
+            new LineSeg(new Point2(maxX, minY), new Point2(maxX, maxY)),
+            new LineSeg(new Point2(maxX, maxY), new Point2(minX, maxY)),
+            new LineSeg(new Point2(minX, maxY), new Point2(minX, minY)),
         ];
 
         // Kind=Open → NIJE ispunjen (DrawFill puni samo Outer/Hole) — crta se kao pravokutni obris lima.

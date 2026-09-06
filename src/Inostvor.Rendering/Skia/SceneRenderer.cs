@@ -50,9 +50,22 @@ public sealed class SceneRenderer : IDisposable
     private static readonly SKColor TorchOnColor = new(0xFF, 0xA5, 0x00);
     private static readonly SKColor TorchOffColor = new(0x9C, 0x9C, 0x9C);
 
+    // Nalaz 6.3: PRVI brzi hod (nul-točka → prvi probod) jedini je potez koji operatera zanima prije starta —
+    // odakle baklja kreće. Dosad se crtao identično kao prijelazi između kontura pa se u njima gubio. Razlika je
+    // SAMO u boji: crtkanje i debljina ostaju isti, da se ne čita kao druga vrsta poteza.
+    private static readonly SKColor FirstRapidColor = new(0xC6, 0x78, 0xDD); // ljubičasta — ne koristi se drugdje u paleti
+
     private readonly SKPaint _rapidStroke = new()
     {
         IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, Color = RapidColor,
+        PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
+    };
+
+    private readonly SKPaint _firstRapidStroke = new()
+    {
+        // Mrvicu deblja od ostalih rapida (1.8 vs 1.0) — sama boja se na sivoj pozadini nedovoljno isticala.
+        // Uzorak crtkanja ostaje identičan, da se i dalje čita kao brzi hod, a ne kao druga vrsta poteza.
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.8f, Color = FirstRapidColor,
         PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
     };
 
@@ -348,11 +361,14 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads, bool drawRules)
     {
-        foreach (var rapidMove in toolpath.Rapids)
+        // Indeks 0 je vodeći hod iz nul-točke (ToolpathGenerator kreće od (0,0)); ostali su prijelazi
+        // između kontura. Razlikuju se samo bojom — vidi FirstRapidColor.
+        for (var i = 0; i < toolpath.Rapids.Count; i++)
         {
+            var rapidMove = toolpath.Rapids[i];
             var a = camera.WorldToScreen(rapidMove.From);
             var b = camera.WorldToScreen(rapidMove.To);
-            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, _rapidStroke);
+            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, i == 0 ? _firstRapidStroke : _rapidStroke);
         }
 
         foreach (var sequence in toolpath.Sequences)
@@ -528,6 +544,7 @@ public sealed class SceneRenderer : IDisposable
         _excludedHighlightStroke.Dispose();
         _markerStroke.Dispose();
         _rapidStroke.Dispose();
+        _firstRapidStroke.Dispose();
         _toolpathStroke.Dispose();
         _ruleHalo.Dispose();
         _torchFill.Dispose();

@@ -152,6 +152,40 @@ Rizici koje treba svjesno riješiti, ne otkriti u hodu:
 
 Opseg: ~6–8 datoteka, ~15 testova. Veličinom usporedivo s A-8.3.6d/e/f.
 
+### 6.2 `BUG` (rizik gubitka rada) — nigdje ne postoji zaštita od izlaska s nespremljenim promjenama
+
+Dva mjesta, isti rizik:
+
+1. **Izlaz iz Single Parta** („← Natrag") nema gumb Spremi niti upit. Sve što je u Single Partu napravljeno
+   (rotacija, nul-točka, margina, primijenjena tehnologija, izrađena putanja) živi u dokumentu, ali se ne
+   sprema samo od sebe.
+2. **Zatvaranje aplikacije** ne pita „želite li spremiti promjene projekta?". Zatvoriš prozor i rad je otišao.
+
+Sesija zna je li dokument prljav (`ProjectSession.MarkDirty`, autosave postoji), pa podatak za upit postoji —
+nedostaje mu samo mjesto gdje bi se pojavio.
+
+**Pitanja za inventar:** postoji li seam za presretanje zatvaranja prozora (WinUI `AppWindow.Closing`) i je li
+`IMessageService.ConfirmAsync` dovoljan, ili treba tri opcije (Spremi / Odbaci / Odustani)? Vrijedi li isto za
+prijelaz Job ↔ Single Part, ili je taj prijelaz samo promjena prikaza istog dokumenta (tada gumb Spremi u
+Single Partu nije zaštita nego udobnost)?
+
+Ovo je jedini nalaz u bilježnici koji može uništiti **korisnikov rad**, a ne samo prikazati krivu informaciju.
+
+### 6.3 `OPAŽANJE` (neriješeno) — crtkani potez iz nul-točke povremeno nevidljiv
+
+Pri prvom pokušaju s pomaknutom nul-točkom vodeći brzi hod (nula → prvi probod) nije bio vidljiv; nakon
+resetiranja na izvornu nulu jest, a pri ponovnom pokušaju s pomaknutom nulom opet jest.
+
+Lanac je u kodu ispravan: `ToolpathGenerator.cs:112-115` gradi prvi `RapidMove` iz `(0,0)`,
+`ToolpathTransformService.cs:30` transformira i `From` i `To`. Nakon 7.4 placement je identiteta, pa taj potez
+mora počinjati točno na nul-točki.
+
+Nije reproducirano pouzdano — moguće je da je riječ o vidljivosti (kratak potez kroz geometriju) ili o
+osvježavanju scene. **Korisnik prati dalje.** Ne dirati dok se ne reproducira.
+
+Neovisno o tome: vodeći brzi hod je jedini potez koji operatera zanima prije starta (odakle baklja kreće), a
+danas se crta isto kao svi prijelazi između kontura. Kandidat za vlastiti vizualni tretman.
+
 ## 7. Ponovna izmjena tehnologije / ruleseta
 
 ### 7.1 `UX` — nakon promjene debljine ZASTARJELA putanja ostaje nacrtana, a checklist si proturječi
@@ -294,6 +328,32 @@ lokaliziran na Single Part izvoz.
 otisak dijela uključuje `OriginOffset`, pa cache promaši i C1 preuzme svjež rezultat. To je očekivano ponašanje,
 ne nuspojava.
 
+### 7.5 `BUG` (kandidat) — „Spremno za rez" na dijelu čije se rupe fizički ne mogu izrezati
+
+Zapaženo na DXFPAR0104 (Čelik 5 mm, kerf 5.0 mm). Manufacturing Findings javlja:
+
+```
+Rupa #5 (okvir 2.0×2.0 mm) uža je od kerfa 5.0 mm — offset nestaje i detalj se NEĆE izrezati.
+Rupa #6, #7, #8 — isto.
+Lead izostavljen na konturi #2 (okvir 31.86×9.74 mm): otpad preuzak za lead — plamen probija NA REZU,
+moguća oštećenja ruba.
+```
+
+Istovremeno **Faza: Spremno za rez**, `ReadyForGCode` zeleno, izvoz dopušten.
+
+Nalazi su ispravno **detektirani i ispisani** — sustav zna. Ali ne utječu ni na fazu ni na gate izvoza, pa
+program izlazi na stroj s geometrijom koja fizički neće nastati. Rezultat neće odgovarati DXF-u, a operater to
+saznaje tek s izrezanog komada.
+
+Isti obrazac kao 7.1/7.3 („sustav zna, UI ne objašnjava"), ali stupanj više: ovdje sustav zna i **eksplicitno
+napiše**, a odluka o spremnosti to ignorira.
+
+**Pitanja za inventar (nije riješeno):** je li `ManufacturingFinding` težine Warning ili Error? Ulazi li uopće
+u `ReadyForGCodeEvaluator`? Treba li „detalj se neće izrezati" blokirati izvoz, ili tražiti izričitu potvrdu?
+Odgovor nije očit — operater ponekad svjesno reže komad znajući da sitni detalji otpadaju.
+
+Zaseban nalaz, NE veže se uz 7.4.
+
 ## 8. Reapply / stale upozorenja
 
 **ČISTO** — bez primjedbi.
@@ -375,6 +435,42 @@ visoki i redovito imaju sadržaja izvan vidljivog dijela.
 
 Napomena: WinUI po zadanom skriva scrollbar dok se ne pomiče miš nad njim (auto-hide). Rješenje je vjerojatno
 trajno vidljiv i širi scrollbar u panelima, ne globalna promjena. Ne provjeravano.
+
+### 10.4 `UX` — izvoz G-koda je jedini korak toka koji NIJE u desnom panelu
+
+Otkriveno usput, pri provjeri ozbiljnosti 7.3b: korisnik je zaboravio da gumb „G-kod" uopće postoji, iako je
+peti u gornjoj traci. Razlog nije nepažnja nego raspored — klasifikacija, tehnologija, nul-točka, putanja i
+checklist spremnosti su svi u DESNOM panelu, a izvoz je jedini korak koji se traži gore u traci.
+
+Korisnikove riječi: *„gumb je toliko neugledan da sam na njega zaboravio, kad sve radimo na desnom panelu,
+očekivao sam i G-kod"*.
+
+Povezano s 10.1 (gumb ne govori što izvozi) — obje su o istom gumbu, ali 10.1 je o tekstu, a ovo o mjestu.
+
+**Napomena o 7.3b:** provjerom je potvrđeno da Job izvoz DOISTA radi (gumb otvara dijalog), pa ozbiljnost
+nalaza 7.3b nije bila precijenjena — mogao je izvesti G-kod za staru tehnologiju.
+
+### 10.5 `UX` — Job izvoz predlaže naziv „program", Single Part smisleni naziv
+
+`MainViewModel.cs:437`: `_fileSave.SaveTextAsync("program", result.FileExtension, result.GCode)` — doslovna
+konstanta. Single Part koristi `GCodeNaming.Suggest(jobName, partName, technologyName, datum)` i daje npr.
+`Beznaziva-DXFPAR0104-Čelik5mmEverlast52i-20260906`.
+
+Dva izvoza istog programa daju bitno različite nazive, a onaj iz Joba ne kaže ništa. Na stroju se datoteke
+razlikuju samo po nazivu — „program1.tap" nije dovoljno da se zna što je unutra.
+
+Popravak je vjerojatno jedan redak (`GCodeNaming` već postoji), ali treba provjeriti što je „part name" kad se
+izvozi iz Joba — je li to odabrani dio ili cijeli posao. Povezano s 10.1 (gumb ne govori što izvozi): ako Job
+izvozi samo odabrani dio, i naziv i tekst gumba to trebaju reći.
+
+### 10.6 `FEATURE` (zahtjev korisnika) — pregled G-koda prije spremanja
+
+Trenutno se G-kod može vidjeti samo tako da se spremi pa otvori izvana. Traži se gumb koji ga odmah prikaže
+(npr. u Notepadu ili u vlastitom prozoru).
+
+Pitanja za inventar: vanjski editor (`Process.Start`) ili prozor u aplikaciji? Prije spremanja ili nakon?
+Vlastiti prozor omogućuje kasnije numeriranje redaka i skok na potez pri simulaciji — vanjski Notepad je
+trivijalan, ali slijepa ulica. To je odluka o smjeru, ne samo o gumbu.
 
 ## 11. Procjena vremena
 
