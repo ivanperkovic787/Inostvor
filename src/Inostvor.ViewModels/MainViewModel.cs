@@ -236,8 +236,56 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             LastToolpath);
     }
 
+    /// <summary>
+    /// Nalaz 6.2: JEDINI čuvar nespremljenog rada. Zove se prije SVAKE destruktivne radnje (novi projekt,
+    /// otvaranje drugog projekta, zatvaranje aplikacije).
+    ///
+    /// Autoritet je <c>ProjectSession.IsDirty</c> — jedini flag koji doista prati sve izmjene (dokument,
+    /// rotacija, nul-točka, tehnologija). <c>ProjectViewModel.IsDirty</c> se NE koristi: postavlja se samo pri
+    /// dodavanju DXF-a, pa bi kao zaštita bio lažno umirujuć.
+    ///
+    /// Vraća <c>true</c> ako se smije nastaviti. „Spremi" koji korisnik odustane (ne odabere datoteku) NE
+    /// propušta dalje — inače bi odustajanje od spremanja tiho značilo odbacivanje.
+    /// </summary>
+    public async Task<bool> ConfirmDiscardUnsavedAsync()
+    {
+        if (!_session.IsDirty)
+        {
+            return true; // čisto → bez dijaloga
+        }
+
+        var choice = await _messages.AskUnsavedChangesAsync(
+            "Nespremljene promjene",
+            "Projekt ima promjene koje nisu spremljene. Želite li ih spremiti prije nastavka?")
+            .ConfigureAwait(true);
+
+        return choice switch
+        {
+            UnsavedChangesChoice.Save => await SaveAndConfirmAsync().ConfigureAwait(true),
+            UnsavedChangesChoice.Discard => true, // svjesno odbacivanje
+            _ => false,                            // Odustani — radnja se prekida
+        };
+    }
+
+    /// <summary>Spremi i javi je li spremanje DOISTA prošlo (korisnik je mogao odustati od izbora datoteke).</summary>
+    private async Task<bool> SaveAndConfirmAsync()
+    {
+        await SaveProjectAsync().ConfigureAwait(true);
+        return !_session.IsDirty;
+    }
+
     [RelayCommand]
-    private void NewProject()
+    private async Task NewProjectAsync()
+    {
+        if (!await ConfirmDiscardUnsavedAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        NewProjectCore();
+    }
+
+    private void NewProjectCore()
     {
         // Prazan projekt: resetiraj bazu (Id/naziv/putanja/izvori), Explorer (dijelovi/limovi),
         // REZATI odluke, selekciju i canvas. Sesija postaje čista (nema nespremljenih promjena).
@@ -287,6 +335,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         Justification = "Korisnička komanda: neispravan .ino ne smije srušiti aplikaciju; logira se i prijavljuje u status.")]
     private async Task OpenProjectFileAsync()
     {
+        // Nalaz 6.2: guard ide PRIJE birača datoteka — nema smisla birati projekt pa tek onda pitati smijemo li
+        // odbaciti trenutni. Guard NIJE u OpenProjectAsync jer se ona koristi i za oporavak autosavea, gdje
+        // pitanje nema smisla (dokument je prazan, a korisnik je već odgovorio na ponudu oporavka).
+        if (!await ConfirmDiscardUnsavedAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         var path = await _filePicker.PickOpenFileAsync([".ino"]).ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(path))
         {

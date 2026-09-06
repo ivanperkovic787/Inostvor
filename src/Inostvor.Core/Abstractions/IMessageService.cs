@@ -12,4 +12,13 @@ public interface IMessageService
 
     /// <summary>Prikazuje obavijest (jedan gumb).</summary>
     Task ShowAsync(string title, string message);
+
+    /// <summary>
+    /// Nalaz 6.2: pita što učiniti s nespremljenim promjenama prije destruktivne radnje
+    /// (zatvaranje aplikacije, novi projekt, otvaranje drugog projekta).
+    ///
+    /// Zaseban od <see cref="ConfirmAsync"/> jer ima TRI ishoda; guranje trećeg stanja u <c>bool</c> značilo bi
+    /// da „Odustani" i „Odbaci" izgledaju isto pozivatelju, a razlika među njima je upravo ono što čuva rad.
+    /// </summary>
+    Task<UnsavedChangesChoice> AskUnsavedChangesAsync(string title, string message);
 }

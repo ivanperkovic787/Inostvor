@@ -48,11 +48,41 @@ public sealed partial class MainWindow : Window
 
         Activated += OnFirstActivation;
 
+        // Nalaz 6.2: zaštita od zatvaranja s nespremljenim radom. MORA ići preko AppWindow.Closing, ne Closed —
+        // Closed se okida NAKON zatvaranja i ne može se otkazati, pa „Odustani" ondje ne postoji. Dijalog je
+        // async, a događaj sinkron: zato se zatvaranje najprije OTKAŽE, pa se pita, pa se po potrebi zatvori
+        // programski. Time nema utrke i prozor se ne može zatvoriti prije korisnikova odgovora.
+        AppWindow.Closing += OnAppWindowClosing;
+
         Closed += (_, _) =>
         {
             _autoSaveTimer.Stop();
-            ViewModel.Project.MarkCleanExit(); // uredan izlaz → nema ponude oporavka
+            // 6.2e: dovde se stiže SAMO kroz potvrđeno zatvaranje (spremljeno ili svjesno odbačeno) — oboje je
+            // uredan izlaz. „Odustani" nikad ne dođe ovamo, pa sentinel ostaje živ i oporavak ostaje ponuđen.
+            ViewModel.Project.MarkCleanExit();
         };
+    }
+
+    /// <summary>Postavlja se dok traje programsko zatvaranje, da se guard ne pita drugi put.</summary>
+    private bool _closeConfirmed;
+
+    private async void OnAppWindowClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (_closeConfirmed)
+        {
+            return; // drugi prolaz: korisnik je već odlučio
+        }
+
+        args.Cancel = true; // zaustavi zatvaranje DOK se ne dobije odgovor
+
+        var mayClose = await ViewModel.ConfirmDiscardUnsavedAsync();
+        if (!mayClose)
+        {
+            return; // Odustani → aplikacija ostaje otvorena, sesija i dalje prljava
+        }
+
+        _closeConfirmed = true;
+        Close();
     }
 
     private readonly DispatcherTimer _autoSaveTimer;

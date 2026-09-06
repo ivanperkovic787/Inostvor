@@ -205,6 +205,12 @@ public sealed class MainViewModelTests
         var item = _job.AddDxfPart(@"C:\p\A.dxf");
         _selection.SelectItem(item.Part);
 
+        // Nalaz 6.2: „Novi projekt" je od sada DESTRUKTIVNA radnja i prolazi kroz čuvara nespremljenog rada.
+        // Ranije se izvršavala bezuvjetno. Ovdje se svjesno odbacuje, da test i dalje provjerava ono zbog čega
+        // postoji — da reset doista očisti sve. Sam čuvar pokriva UnsavedChangesGuardTests.
+        _messages.AskUnsavedChangesAsync(Arg.Any<string>(), Arg.Any<string>())
+            .Returns(Task.FromResult(UnsavedChangesChoice.Discard));
+
         vm.NewProjectCommand.Execute(null);
 
         _job.Parts.ShouldBeEmpty();

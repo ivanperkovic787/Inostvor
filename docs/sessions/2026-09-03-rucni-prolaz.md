@@ -171,6 +171,36 @@ Single Partu nije zaštita nego udobnost)?
 
 Ovo je jedini nalaz u bilježnici koji može uništiti **korisnikov rad**, a ne samo prikazati krivu informaciju.
 
+---
+
+#### 6.2 — RIJEŠENO
+
+**Inventar je promijenio opseg zahtjeva.** Provjerom svih izlaznih puteva:
+
+| Put | Gubi li se rad? |
+|---|---|
+| Zatvaranje aplikacije · Novi projekt · Otvori projekt | **DA** |
+| Job ↔ Single Part · promjena odabranog dijela · Otvori DXF | ne — isti dokument u memoriji |
+
+Traženi gumb „Spremi" u Single Partu **nije zaštita** — izlaz iz Single Parta ništa ne odbacuje. Ostaje kao
+moguća udobnost, ne kao dio ovog popravka.
+
+**Autoritet:** `ProjectSession.IsDirty` — jedini flag koji prati sve izmjene, uredno postavljan
+(`Update`/`Mutate`/`MarkDirty`) i čišćen (`MarkClean` na Spremi/Novi/Otvori). Nije trebao novi paralelni sustav.
+`ProjectViewModel.IsDirty` NIJE korišten: postavlja se samo u `AddDxf` i nigdje se ne čita — kao zaštita bi bio
+lažno umirujuć. Ostaje kao zaseban cleanup.
+
+**Riješeno:** `UnsavedChangesChoice` (Cancel/Save/Discard) + `IMessageService.AskUnsavedChangesAsync` (zaseban
+od `ConfirmAsync`); `MainViewModel.ConfirmDiscardUnsavedAsync()` kao jedini čuvar; gejtani „Novi projekt" i
+„Otvori projekt"; zatvaranje preko `AppWindow.Closing` (otkaži → pitaj → programski zatvori), jer se `Closed`
+ne može otkazati pa ondje „Odustani" ne postoji.
+
+**Rubni slučaj koji je lako promašiti:** korisnik odabere „Spremi" pa odustane u biraču datoteka. Nastavak je
+blokiran — inače bi odustajanje od spremanja tiho značilo odbacivanje.
+
+**Autosave nije dirán** i ostaje zaštita od pada. `MarkCleanExit()` se sada zove samo kroz potvrđeno zatvaranje;
+„Odustani" nikad ne dođe do njega, pa sentinel i ponuda oporavka ostaju živi.
+
 ### 6.3 `OPAŽANJE` (neriješeno) — crtkani potez iz nul-točke povremeno nevidljiv
 
 Pri prvom pokušaju s pomaknutom nul-točkom vodeći brzi hod (nula → prvi probod) nije bio vidljiv; nakon
