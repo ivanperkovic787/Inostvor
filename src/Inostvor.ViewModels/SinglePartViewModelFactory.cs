@@ -53,6 +53,7 @@ public sealed class SinglePartViewModelFactory
         Action<PartToolpathEntry>? storeToolpath = null,
         Action<double>? persistRotation = null,
         Action<Point2>? persistOrigin = null,
-        Action? persistRemove = null)
-        => new(part, dxfSources, _processor, _fingerprints, _composer, profiles, _postCatalog, _fileSave, jobName, marginMm, pausePolicy, persistApply, findValidToolpath, storeToolpath, persistRotation, persistOrigin, persistRemove);
+        Action? persistRemove = null,
+        Action<string>? persistAcknowledgement = null)
+        => new(part, dxfSources, _processor, _fingerprints, _composer, profiles, _postCatalog, _fileSave, jobName, marginMm, pausePolicy, persistApply, findValidToolpath, storeToolpath, persistRotation, persistOrigin, persistRemove, persistAcknowledgement);
 }

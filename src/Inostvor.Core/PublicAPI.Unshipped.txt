@@ -681,6 +681,17 @@ Inostvor.Core.Model.Library.TechnologyProvenance.MachineIdAtApply.get -> System.
 Inostvor.Core.Model.Library.TechnologyProvenance.MachineIdAtApply.init -> void
 Inostvor.Core.Model.Project.SinglePartReadinessInput.TechnologyCompatible.get -> bool
 Inostvor.Core.Model.Project.SinglePartReadinessInput.TechnologyCompatible.init -> void
+Inostvor.Core.Model.Project.SinglePartReadinessInput.DeviatingFindingCount.get -> int
+Inostvor.Core.Model.Project.SinglePartReadinessInput.DeviatingFindingCount.init -> void
+Inostvor.Core.Model.Project.SinglePartReadinessInput.DeviationAcknowledged.get -> bool
+Inostvor.Core.Model.Project.SinglePartReadinessInput.DeviationAcknowledged.init -> void
+Inostvor.Core.Model.Project.Part.DeviationAcknowledgedFingerprint.get -> string?
+Inostvor.Core.Model.Project.Part.DeviationAcknowledgedFingerprint.init -> void
+Inostvor.Core.Model.Review.FindingClassification
+const Inostvor.Core.Model.Review.FindingClassification.KerfRemovesContour = "KERF_REMOVES_CONTOUR" -> string!
+const Inostvor.Core.Model.Review.FindingClassification.KerfSplitsContour = "KERF_SPLITS_CONTOUR" -> string!
+static Inostvor.Core.Model.Review.FindingClassification.ChangesResultTopology(Inostvor.Core.Model.Review.ManufacturingFinding! finding) -> bool
+static Inostvor.Core.Model.Review.FindingClassification.CountTopologyChanging(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Review.ManufacturingFinding!>! findings) -> int
 Inostvor.Core.Services.TechnologyCompatibility
 static Inostvor.Core.Services.TechnologyCompatibility.IsCompatible(Inostvor.Core.Model.Project.Part! part, double thicknessTolerance = 0.001) -> bool
 Inostvor.Core.Model.Project.PausePolicy

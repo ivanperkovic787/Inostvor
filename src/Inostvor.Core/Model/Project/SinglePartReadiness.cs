@@ -66,4 +66,17 @@ public sealed record SinglePartReadinessInput
 
     /// <summary>Koliko je kontura AUTOMATSKI izostavljeno iz reza (samopresjek) — nikad tiho (odluka E).</summary>
     public int AutoExcludedCount { get; init; }
+
+    /// <summary>
+    /// Nalaz 7.5 (G7): koliko proizvodnih nalaza mijenja TOPOLOGIJU rezultata — rupe uže od kerfa koje nestaju
+    /// (<c>KERF_REMOVES_CONTOUR</c>) i mostovi koje kerf ostavlja (<c>KERF_SPLITS_CONTOUR</c>). Lead nalazi
+    /// NISU ovdje: geometrija je kod njih ispravna, postoji samo rizik kvalitete.
+    /// </summary>
+    public int DeviatingFindingCount { get; init; }
+
+    /// <summary>
+    /// Nalaz 7.5 (G7): je li operater izričito potvrdio odstupanje ZA OVAJ CAM-ulaz
+    /// (<c>Part.DeviationAcknowledgedFingerprint</c> == trenutni otisak). Bez potvrde G7 pada i izvoz je blokiran.
+    /// </summary>
+    public bool DeviationAcknowledged { get; init; }
 }

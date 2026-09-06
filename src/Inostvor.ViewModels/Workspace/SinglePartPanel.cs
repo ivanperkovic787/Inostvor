@@ -153,6 +153,10 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             // ADR-035 (2·C-3b1d): nul-točka → živi Part UZ reobradu (item.SetOrigin → onEdit → Reprocess → rebuild).
             persistOrigin: offset => item.SetOrigin(offset),
             // ADR-016: ukloni tehnologiju → sirova geometrija bez putanje; kroz Job (reobrada → rebuild), preživi Save.
-            persistRemove: () => item.ClearTechnology());
+            persistRemove: () => item.ClearTechnology(),
+            // Nalaz 7.5: potvrda odstupanja → živi Part BEZ reobrade (nije CAM-ulaz), uz MarkDirty da preživi
+            // Save. Isti obrazac kao persistRotation — vidi tamošnji komentar o izbjegavanju rebuild/selection
+            // churna: puni rebuild bi ovdje srušio efemerno stanje „putanja napravljena".
+            persistAcknowledgement: fingerprint => { item.SetDeviationAcknowledged(fingerprint); _session.MarkDirty(); });
     }
 }

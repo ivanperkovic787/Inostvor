@@ -77,7 +77,10 @@ public sealed class SinglePartTests
     {
         var r = ReadyForGCodeEvaluator.Evaluate(ReadyInput());
         r.ReadyForGCode.ShouldBeTrue();
-        r.Gates.Count.ShouldBe(6);
+
+        // Nalaz 7.5: bilo ih je 6, sada 7 — dodan je G7 („rezultat odgovara DXF-u"). Bez proizvodnih nalaza
+        // koji mijenjaju topologiju G7 je trivijalno prolazan, pa se ovaj scenarij ponaša isto kao prije.
+        r.Gates.Count.ShouldBe(7);
         r.Gates.ShouldAllBe(g => g.Passed);
     }
 

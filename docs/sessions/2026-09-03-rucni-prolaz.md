@@ -201,6 +201,47 @@ blokiran — inače bi odustajanje od spremanja tiho značilo odbacivanje.
 **Autosave nije dirán** i ostaje zaštita od pada. `MarkCleanExit()` se sada zove samo kroz potvrđeno zatvaranje;
 „Odustani" nikad ne dođe do njega, pa sentinel i ponuda oporavka ostaju živi.
 
+#### 6.2 — ISPRAVAK nakon prve isporuke (rupa koju je prvi inventar propustio)
+
+Korisnik je javio: otvori stari projekt → ukloni tehnologiju s dijela → otvori drugi projekt → **nije pitalo**.
+
+**Moj prvi inventar bio je netočan.** Tvrdio sam da se `IsDirty` „uredno održava". Provjerio sam gdje se
+`MarkDirty`/`MarkClean` **zovu**, ali ne i dopire li do njih **svaka izmjena**.
+
+Stvarno stanje: `MainViewModel.cs:790` označavao je prljavim samo `Parts.CollectionChanged` (dodavanje/brisanje
+dijela). `_job.Reprocessed` (r. 817) samo je osvježavao canvas. Rotacija i nul-točka imale su ručno dodan
+`MarkDirty` u `SinglePartPanel`. Dakle prljavost se pratila **po pozivnom mjestu**, a ne po izmjeni — svako novo
+mjesto koje uredi dio moralo se sjetiti javiti.
+
+Posljedica: izmjena tehnologije, materijala, debljine, količine, stroja ili isključenih kontura reobradila je
+posao, a projekt ostao „čist" i tiho se gubio.
+
+**Ispravak (jedan redak):** `_job.Reprocessed += (_, _) => _session.MarkDirty();`
+
+Provjera semantike prije koda (na traženje korisnika): svi pozivatelji `Reprocess()` su mutacije dokumenta.
+Promjena biblioteke tehnologija NE ide tim putem nego kroz zaseban `TechnologyLibraryChanged` (A-8.3.6d), pa
+nema lažnog prljanja iz vanjskog konteksta. `LoadDocument` također reobrađuje, ali `NewProject` i
+`OpenProjectAsync` zovu `MarkClean()` **nakon** njega. Podjela na „dirty" i „ne-dirty" reobradu nije potrebna.
+
+**Test koji je pao i to je bilo korisno:** prvi pokušaj testa uklanjao je tehnologiju s dijela koji je nema
+(`AddDxfPart` po ADR-016 stvara dio bez tehnologije), pa je `ClearTechnology()` bio no-op. Ispravno — ništa se
+nije promijenilo. Test je prepravljen da prvo primijeni tehnologiju, a dodan je i suprotni koji zaključava da
+uklanjanje nepostojeće tehnologije NE prlja projekt.
+
+### 6.4 `UX` — stanje „ima nespremljenih promjena" nigdje nije vidljivo
+
+Otkriveno pri verifikaciji 6.2. Korisnik je zatvorio aplikaciju i nije dobio upit, pa je posumnjao da je zaštita
+pokvarena. Provjerom (rotiraj → zatvori) potvrđeno je da guard radi — projekt je jednostavno bio čist.
+
+Ali to se **nije moglo znati pogledom**. `ProjectSession.IsDirty` postoji, točan je i sada gejta tri destruktivna
+puta, a korisnik ga vidi tek kad ga aplikacija pita na izlasku. Do tada ne zna je li mu rad spremljen.
+
+Prijedlog: zvjezdica uz naziv projekta u naslovnoj traci ili statusnoj liniji („ino1.ino *"). U kodu je već
+zabilježena namjera — `ProjectSession.IsDirty` nosi komentar *„UI prikaz (npr. „*" u naslovu) dolazi kasnije"*.
+Ovo je taj „kasnije".
+
+Mali zahvat, ali uklanja cijelu klasu sumnje: je li se moj rad spremio.
+
 ### 6.3 `OPAŽANJE` (neriješeno) — crtkani potez iz nul-točke povremeno nevidljiv
 
 Pri prvom pokušaju s pomaknutom nul-točkom vodeći brzi hod (nula → prvi probod) nije bio vidljiv; nakon
@@ -383,6 +424,59 @@ u `ReadyForGCodeEvaluator`? Treba li „detalj se neće izrezati" blokirati izvo
 Odgovor nije očit — operater ponekad svjesno reže komad znajući da sitni detalji otpadaju.
 
 Zaseban nalaz, NE veže se uz 7.4.
+
+---
+
+#### 7.5 — RIJEŠENO (promjena odluke, ne popravak buga)
+
+**Inventar je pokazao zašto nalazi nisu utjecali:** `SinglePartReadinessInput` ih nije imao, a G1 broji samo
+`Validation.Issues` težine `Error` — svi `ManufacturingFinding` su `Warning`. To NIJE bio propust nego zapisana
+odluka (ADR-007: *„RC1: Warning — operater odlučuje, putanja se ne blokira"*).
+
+**Odluka korisnika (B):** ne tvrda zabrana nego **izričita potvrda**. Obrazloženje: *„Znam da će ova rupa 2×2
+nestati zbog kerfa i svejedno želim izrezati komad"* — CAM ne smije odlučivati umjesto operatera. Ali UI više ne
+smije reći „Spremno za rez" dok G-kod radi nešto drugo od DXF-a.
+
+**Razdvajanje klasa nalaza** (zaključano):
+
+| Kod | U gejt? |
+|---|---|
+| `KERF_REMOVES_CONTOUR` — detalj se ne izreže | **DA** |
+| `KERF_SPLITS_CONTOUR` — ostaje most materijala | **DA** |
+| lead nalazi — probod na rezu | **NE** (geometrija ispravna, samo rizik kvalitete) |
+
+`Severity` NIJE mijenjan iz Warning u Error — gejt je zasebna odluka nad KLASOM nalaza, da se RC1 model
+dijagnostike ne pomiješa s poslovnom odlukom o izvozu.
+
+**Riješeno:** `FindingClassification` (Core, po stabilnom KODU ne po tekstu) · `Part.DeviationAcknowledgedFingerprint` ·
+**G7** u `ReadyForGCodeEvaluator` · gumb „Potvrđujem odstupanje" čija vidljivost dolazi iz evaluatora, ne iz broja
+nalaza. Job izvoz nasljeđuje isti gate preko `ReadyForGCode`.
+
+**Zašto potvrda nije boolean:** spremljena je kao otisak CAM-ulaza. Promjena tehnologije, kerfa, debljine,
+geometrije ili izuzimanja iz reza mijenja `PartProcessingFingerprint` → potvrda prestaje vrijediti **sama od
+sebe**, bez ijedne dodatne grane. Otisak kaže ŠTO će CAM napraviti; potvrda kaže da je operater TAJ rezultat
+vidio i prihvatio. Potvrda NIJE dio otiska — inače bi mijenjala ono što potvrđuje.
+
+Potvrda ide na DIO, ne na komad: isti CAM ulaz daje isti rezultat za svih N komada.
+
+`PipelineVersion` ostaje 10 — mijenja se odluka o spremnosti, ne generirani toolpath.
+
+**Dva postojeća testa promijenjena, ne obrisana:** `Ready_SviGateoviDrze_SpremnoZaGcode` i
+`KreirajPutanju_SviGateovi_ReadyTrue` — `Gates.Count` 6 → 7 (dodan G7), uz komentar zašto.
+
+**Regresija koju je 7.5 sam uveo, popravljena prije commita:** gumb akcije putanje bio je vezan na
+`ReadyForGCode`. Dok je G7 bio jedini gate koji nikad ne pada na inače spremnom dijelu, to je slučajno radilo;
+otkad G7 može pasti, UI je pisao „Kreiraj putanju" iako je putanja postojala i bila aktualna. Vezano na
+`HasToolpath`. Ista greška kao u 7.1 — dvije različite tvrdnje spojene u jedno svojstvo:
+
+| Svojstvo | Tvrdnja |
+|---|---|
+| `HasToolpath` / `PlacedToolpathState` | postoji li putanja i kakvo joj je stanje |
+| `ReadyForGCode` | smije li se rezultat izvesti |
+
+**Odluka o remove → reapply iste tehnologije:** potvrda se NE poništava. Otisak se vrati na identičnu vrijednost,
+dakle iste rupe, isti kerf, isti nalazi — nema što ponovno pregledati. Fingerprint je autoritet; poseban reset
+u `RemoveTechnology` se namjerno NE dodaje. Primjena DRUGE tehnologije daje drugi otisak i pita ponovno.
 
 ## 8. Reapply / stale upozorenja
 

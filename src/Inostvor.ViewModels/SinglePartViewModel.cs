@@ -5,6 +5,7 @@ using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Review;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
 using Inostvor.Kernel.Primitives;
@@ -47,6 +48,10 @@ public sealed partial class SinglePartViewModel : ObservableObject
     // ADR-035 (2·C-3b1d): zapiši NUL-TOČKU (OriginOffset) u živi Part → REOBRADA (mijenja geometriju).
     private readonly Action<Point2>? _persistOrigin;
 
+    // Nalaz 7.5: zapiši POTVRDU odstupanja u živi Part kroz Job, da preživi Save/Load. Potvrda NE mijenja
+    // CAM-ulaz (nije u otisku), pa ne smije okinuti reobradu — samo se zabilježi i osvježi spremnost.
+    private readonly Action<string>? _persistAcknowledgement;
+
     private Part _part;
     private PartResult? _result;
     private NestingLayout? _layout;
@@ -76,7 +81,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Action<PartToolpathEntry>? storeToolpath = null,
         Action<double>? persistRotation = null,
         Action<Point2>? persistOrigin = null,
-        Action? persistRemove = null)
+        Action? persistRemove = null,
+        Action<string>? persistAcknowledgement = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -105,6 +111,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _persistRotation = persistRotation;
         _persistOrigin = persistOrigin;
         _persistRemove = persistRemove;
+        _persistAcknowledgement = persistAcknowledgement;
 
         Refresh();
     }
@@ -231,6 +238,44 @@ public sealed partial class SinglePartViewModel : ObservableObject
 
     /// <summary>Ima li dio izračunatu geometriju — uvjet za pomak nul-točke (ADR-021).</summary>
     public bool HasGeometry => _result is { Contours.Count: > 0 };
+
+    // ---- Nalaz 7.5: potvrda odstupanja od DXF-a ----
+
+    /// <summary>
+    /// Vrijedi li potvrda za TRENUTNI CAM-ulaz. Potvrda je spremljena kao otisak
+    /// (<c>Part.DeviationAcknowledgedFingerprint</c>); promijeni li se tehnologija, kerf, debljina, geometrija
+    /// ili „NE REZATI" odluka, otisak se razlikuje i potvrda tiho prestaje vrijediti — bez ijedne dodatne grane.
+    /// </summary>
+    private bool IsDeviationAcknowledged()
+        => _part.DeviationAcknowledgedFingerprint is { } acknowledged
+           && string.Equals(acknowledged, _fingerprints.Compute(_part, _dxfSources).Value, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Treba li ponuditi potvrdu. Autoritet je EVALUATOR, ne broj nalaza ni tekst poruke: gumb se nudi točno
+    /// kad G7 padne. UI ne smije zaključivati iz nalaza jer bi tada postojala dva mjesta koja odlučuju isto.
+    /// </summary>
+    public bool NeedsDeviationAcknowledgement
+        => Gates.Any(g => string.Equals(g.Code, "G7", StringComparison.Ordinal) && !g.Passed);
+
+    /// <summary>Je li odstupanje potvrđeno I još uvijek relevantno (postoje nalazi) — za tekst u panelu.</summary>
+    public bool HasAcknowledgedDeviation
+        => _result is not null
+           && FindingClassification.CountTopologyChanging(_result.Review) > 0
+           && IsDeviationAcknowledged();
+
+    /// <summary>
+    /// Operater izričito prihvaća da rezultat odstupa od DXF-a. Bilježi se otisak TRENUTNOG CAM-ulaza —
+    /// potvrda vrijedi za točno onaj rezultat koji je pregledao, i ni za jedan drugi.
+    /// </summary>
+    [RelayCommand]
+    private void AcknowledgeDeviation()
+    {
+        var fingerprint = _fingerprints.Compute(_part, _dxfSources).Value;
+        _part = _part with { DeviationAcknowledgedFingerprint = fingerprint };
+        _persistAcknowledgement?.Invoke(fingerprint); // kroz Job → preživi Save/Load (ADR-032 obrazac)
+        RecomputeReadiness();
+        RaiseCommandStates();
+    }
 
     [ObservableProperty] private bool _hasToolpath;
 
@@ -770,6 +815,10 @@ public sealed partial class SinglePartViewModel : ObservableObject
             FitsOnSheet = fits,
             IsFresh = fresh,
             HasToolpath = hasCut,
+            // Nalaz 7.5 (G7): samo nalazi koji mijenjaju TOPOLOGIJU rezultata (rupa nestaje, ostaje most).
+            // Lead nalazi NE ulaze — geometrija je kod njih ispravna, postoji samo rizik kvalitete.
+            DeviatingFindingCount = FindingClassification.CountTopologyChanging(_result?.Review ?? []),
+            DeviationAcknowledged = IsDeviationAcknowledged(),
             AutoExcludedCount = AutoExcludedCount,
         });
 

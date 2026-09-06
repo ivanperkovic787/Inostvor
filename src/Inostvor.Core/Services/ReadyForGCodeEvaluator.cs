@@ -36,6 +36,13 @@ public static class ReadyForGCodeEvaluator
         var g5 = input.IsFresh;
         var g6 = input.HasToolpath;
 
+        // Nalaz 7.5 (G7): rezultat koji NEĆE odgovarati DXF-u ne smije tiho izaći na stroj. Odluka korisnika:
+        // ne tvrda zabrana nego IZRIČITA POTVRDA — operater ponekad svjesno reže komad znajući da sitni detalji
+        // otpadaju, i CAM ne smije odlučivati umjesto njega. Bez nalaza ovaj gate je trivijalno prolazan.
+        // Severity nalaza se NE koristi kao kriterij (ADR-007 ostaje Warning) — gejt je zasebna odluka nad
+        // KLASOM nalaza, da se RC1 model dijagnostike ne pomiješa s poslovnom odlukom o izvozu.
+        var g7 = input.DeviatingFindingCount == 0 || input.DeviationAcknowledged;
+
         var gates = new List<ReadinessGate>
         {
             Gate("G1", g1, g1 ? "Geometrija čista"
@@ -49,9 +56,10 @@ public static class ReadyForGCodeEvaluator
             Gate("G4", g4, g4 ? "Stane na lim" : "Ne stane na lim"),
             Gate("G5", g5, g5 ? "Putanja aktualna" : "Potrebno ponovno izračunati"),
             Gate("G6", g6, G6Message(input)),
+            Gate("G7", g7, G7Message(input)),
         };
 
-        var ready = g1 && g2 && g3 && g4 && g5 && g6;
+        var ready = g1 && g2 && g3 && g4 && g5 && g6 && g7;
         return new SinglePartReadiness { Gates = gates, ReadyForGCode = ready };
     }
 
@@ -69,6 +77,20 @@ public static class ReadyForGCodeEvaluator
         return input.TechnologyCompatible
             ? "Tehnologija dodijeljena"
             : "Tehnologija nije kompatibilna s klasifikacijom — odaberite odgovarajući profil";
+    }
+
+    private static string G7Message(SinglePartReadinessInput input)
+    {
+        if (input.DeviatingFindingCount == 0)
+        {
+            return "Rezultat odgovara DXF-u";
+        }
+
+        return input.DeviationAcknowledged
+            ? FormattableString.Invariant(
+                $"Odstupanje od DXF-a potvrđeno ({input.DeviatingFindingCount} nalaza)")
+            : FormattableString.Invariant(
+                $"Rezultat se razlikuje od DXF-a ({input.DeviatingFindingCount} nalaza) — potrebna potvrda");
     }
 
     private static string G6Message(SinglePartReadinessInput input)

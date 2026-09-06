@@ -258,7 +258,10 @@ public sealed class SinglePartViewModelTests
 
         vm.HasToolpath.ShouldBeTrue();
         vm.ReadyForGCode.ShouldBeTrue();
-        vm.Gates.Count.ShouldBe(6);
+
+        // Nalaz 7.5: 6 → 7 gate-ova (dodan G7 — odstupanje rezultata od DXF-a). FakeProcessor ne vraća
+        // proizvodne nalaze, pa je G7 ovdje prolazan i ostatak scenarija je nepromijenjen.
+        vm.Gates.Count.ShouldBe(7);
     }
 
     [Fact]

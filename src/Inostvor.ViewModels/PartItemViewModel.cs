@@ -205,6 +205,16 @@ public sealed partial class PartItemViewModel : ObservableObject
         }
 
         Edit(_part with { OriginOffset = offset });
+    }
+
+    /// <summary>
+    /// Nalaz 7.5: zabilježi potvrdu odstupanja od DXF-a (otisak CAM-ulaza koji je operater pregledao).
+    /// NE zove <c>Edit</c> jer potvrda nije CAM-ulaz i ne smije okinuti reobradu — mijenja se samo metapodatak
+    /// dijela. Prljavost projekta poziva pozivatelj (Single Part panel preko sesije), kao i kod rotacije.
+    /// </summary>
+    internal void SetDeviationAcknowledged(string fingerprint)
+    {
+        _part = _part with { DeviationAcknowledgedFingerprint = fingerprint };
         OnPropertyChanged(nameof(OriginLabel));
     }
 

@@ -249,16 +249,19 @@
         <!-- PUTANJA — prikaže se tek kad je tehnologija dodijeljena (inače je primarna akcija „Primijeni profil"). -->
         <StackPanel Spacing="6" Visibility="{Binding Current.HasTechnology, Converter={StaticResource BoolVis}}">
           <TextBlock Text="PUTANJA" Style="{ThemeResource CaptionTextBlockStyle}" Margin="0,4,0,0" />
-          <!-- NIJE spremno → „Kreiraj putanju" je PRIMARNA (accent) sljedeća akcija. -->
+          <!-- Nalaz 7.5 (regresija koju je 7.5 uveo): vidljivost se vodi po POSTOJANJU putanje (HasToolpath),
+               NE po ReadyForGCode. To su dvije različite tvrdnje: „putanja postoji" ≠ „smije se izvesti".
+               Dok je G7 bio jedini gate koji nikad ne pada, razlika se nije vidjela; otkad G7 može pasti na
+               inače spremnom dijelu, vezanje na ReadyForGCode je tvrdilo „nema putanje" iako je ima. -->
           <Button HorizontalAlignment="Stretch" Content="Kreiraj putanju"
                   Style="{ThemeResource AccentButtonStyle}"
                   Command="{Binding Current.CreateToolpathCommand}"
-                  Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}, ConverterParameter=Invert}"
+                  Visibility="{Binding Current.HasToolpath, Converter={StaticResource BoolVis}, ConverterParameter=Invert}"
                   ToolTipService.ToolTip="Izradi putanju reza za ovu poziciju." />
-          <!-- Spremno → putanja postoji; ponovno stvaranje je SEKUNDARNA akcija (npr. nakon promjene). -->
+          <!-- Putanja postoji → ponovno stvaranje je SEKUNDARNA akcija (nakon promjene ili radi provjere). -->
           <Button HorizontalAlignment="Stretch" Content="Ponovno stvori putanju"
                   Command="{Binding Current.CreateToolpathCommand}"
-                  Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}}"
+                  Visibility="{Binding Current.HasToolpath, Converter={StaticResource BoolVis}}"
                   ToolTipService.ToolTip="Ponovno izradi putanju za ovu poziciju (nakon promjene tehnologije/geometrije)." />
         </StackPanel>
 
@@ -294,6 +297,22 @@
             <TextBlock FontSize="12" TextWrapping="Wrap"
                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
                        Text="{Binding Current.AutoExcludedMessage}" />
+
+            <!-- Nalaz 7.5: rezultat koji ne odgovara DXF-u traži IZRIČITU potvrdu prije izvoza. Vidljivost se
+                 vodi po EVALUATORU (G7), ne po broju nalaza ni tekstu — inače bi dva mjesta odlučivala isto. -->
+            <StackPanel Spacing="6" Visibility="{Binding Current.NeedsDeviationAcknowledgement, Converter={StaticResource BoolVis}}">
+              <TextBlock FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                         Text="Rezultat reza neće odgovarati DXF-u (detalji uži od kerfa nestaju ili ostaje most materijala). Pregledaj nalaze iznad pa potvrdi ako svjesno režeš ovakav komad." />
+              <Button HorizontalAlignment="Stretch" Content="Potvrđujem odstupanje"
+                      Command="{Binding Current.AcknowledgeDeviationCommand}"
+                      ToolTipService.ToolTip="Potvrda vrijedi za OVAJ CAM-ulaz. Promjena tehnologije, kerfa, debljine, geometrije ili odluke o izuzimanju iz reza poništava je." />
+            </StackPanel>
+
+            <TextBlock FontSize="12" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Visibility="{Binding Current.HasAcknowledgedDeviation, Converter={StaticResource BoolVis}}"
+                       Text="✓ Odstupanje od DXF-a potvrđeno za trenutne postavke." />
 
             <!-- Detaljni gateovi G1–G6 — vizualno PODREĐENI naslovu -->
             <ItemsControl ItemsSource="{Binding Current.Gates}" Margin="0,2,0,0">

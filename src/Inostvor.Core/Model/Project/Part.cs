@@ -102,6 +102,21 @@ public sealed record Part
     public IReadOnlyList<ContourId> ExcludedContourIds { get; init; } = [];
 
     /// <summary>
+    /// Nalaz 7.5: otisak CAM-ulaza (<see cref="Abstractions.PartProcessingFingerprint"/>) ZA KOJI je operater
+    /// izričito potvrdio da rezultat smije odstupati od DXF-a (rupe uže od kerfa nestaju, kerf ostavlja most).
+    /// <c>null</c> = nije potvrđeno.
+    ///
+    /// Potvrda vrijedi SAMO dok je jednaka trenutnom otisku. Promjena tehnologije, kerfa, debljine, geometrije
+    /// ili „NE REZATI" odluka mijenja otisak → potvrda tiho prestaje vrijediti i pita se ponovno. Time je
+    /// nemoguće da potvrda preživi ono što je potvrđivala.
+    ///
+    /// NAMJERNO NIJE dio <c>PartProcessingFingerprint</c> — inače bi potvrda mijenjala ono što potvrđuje.
+    /// Podjela je čista: otisak kaže ŠTO će CAM napraviti, ovo polje kaže da je operater TAJ rezultat vidio i
+    /// prihvatio. Potvrda ide na DIO, ne na pojedinačni komad: isti CAM ulaz daje isti rezultat za svih N komada.
+    /// </summary>
+    public string? DeviationAcknowledgedFingerprint { get; init; }
+
+    /// <summary>
     /// ADR-035: ORIJENTACIJA PRIPREME za Single Part rez [°], normalizirano na [0, 360). Operaterska
     /// proizvodna odluka „u kojoj orijentaciji režem ovaj dio kad je sâm na limu" — layout-odluka koja
     /// PRLJA putanju (placement invariant), NE svojstvo geometrije i NIJE isto što i <see cref="Placement.RotationDegrees"/>
