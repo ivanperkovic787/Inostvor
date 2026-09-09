@@ -602,6 +602,57 @@ se ne registrira kao poništiva.
 
 Razlika je bitna za popravak, ali se **ne provjerava u prolazu**.
 
+#### 10.2a — RIJEŠENO (jezgra Undo/Redo)
+
+**Inventar je razriješio sumnju: prva mogućnost, i to u najčišćem obliku.** `UndoRedoService` je potpun i
+ispravan (LinkedList s kapacitetom, redo se čisti na Execute, iznimka u Execute ne kvari povijest), ali
+`IUndoService.Execute` **nije bio pozvan nigdje u produkcijskom kodu**, a u cijelom repou nije postojala
+nijedna konkretna `IUndoableCommand` osim `CompositeCommand` (spremnik) i `TestCommand` (u testovima).
+Dakle nije „nije spojeno" — nije bilo što spojiti. Gumbi su točno prikazivali istinu: `CanUndo` je uvijek
+bio `false` jer na stog nikad ništa nije došlo.
+
+Uzrok je arhitektonski, ne propust: Undo je iz RC1 (`PublicAPI.Shipped`), a model je poslije prešao na
+`record` + zamjenu dokumenta (ADR-013). Mutacija je od tada `_part with { … }` → `_onEdit` → `Reprocess()`,
+pa naredbe nikad nisu ni napisane.
+
+**Odabrana granica — snapshot dokumenta, ne naredba po mutaciji.** Mutacijska površina ima ~18 ulaznih
+točaka; naredba po svakoj značila bi da se svaka BUDUĆA mutacija mora „sjetiti" napisati svoju — ista greška
+koja nas je ugrizla u 6.2 (`MarkDirty` po pozivnom mjestu), samo osamnaest puta. Sve dokumentarne mutacije
+ionako završe u dokumentu preko `ToDocument()`, pa je to jedan seam.
+
+Zaključane odluke:
+
+- **izvan povijesti:** generiranje toolpatha, Layer-2 cache, izvedene statistike — izvedeni rezultati
+- **potvrda odstupanja (7.5)** nema svoj korak, ali **putuje s dokumentom**. Isprva je odlučeno da bude
+  izuzeta; pokazalo se da se to sa snapshotom ne može izvesti bez special-casea, i da je nošenje
+  **ispravnije**: potvrda je fingerprint stanja, pa Undo na stanje A vraća potvrdu koju je operater doista
+  dao za A. Suprotan smjer (potvrda iz C u A) bio bi nesiguran i snapshot ga sam sprječava.
+- `IsDirty` i rotacija ostaju za 10.2b/c
+
+**Tri stvari koje su se pokazale tek u izvedbi ili smokeu:**
+
+1. **Prvi `Execute` mora biti no-op.** Snapshot se hvata na `Reprocessed`, dakle NAKON mutacije, ali
+   `UndoRedoService.Execute(cmd)` po ugovoru zove `cmd.Execute()`. Bez zastavice `alreadyApplied` svaka bi
+   izmjena okinula suvišan `LoadDocument`. `Push()` u `IUndoService` nije opcija — zamrznuti ugovor.
+2. **Uvoz je bio DVA koraka.** `AddDxfPart` + `ClassifyImportedParts` = dva reprocesa. Jedna gesta mora biti
+   jedan korak → `UndoCoordinator.Transaction`.
+3. **Čišćenje izvedenog prikaza išlo je NAKON `LoadDocument`**, koji scenu upravo napuni preko
+   `Reprocessed → ShowSelectedPart`. Undo je brisao crtež.
+
+**Ispravak vlastite procjene opsega.** Preporučio sam da se vraćanje selekcije izostavi iz 10.2a i nazvao je
+„UI kontekstom". Bilo je pogrešno: `PropertiesPanelViewModel` se osvježava samo na `_selection.Changed`, a
+nakon restorea `_selection.Current` drži mrtav `Part` record — pa Undo promjene debljine/materijala izgleda
+kao da ne radi, iako je dokument uredno vraćen. Bez toga je Undo nevidljiv za **cijelu skupinu A**.
+Brisanje dijela je radilo jer mijenja strukturu stabla, što je vidljivo samo po sebi.
+
+**Pouka za rad, ne za kod:** obje regresije prošle su build i 967 testova. Testirao sam sloj na kojem sam
+radio (koordinator, sa zamijenjenim `apply`), a ne sloj na kojem korisnik gleda. Zato su dodani testovi kroz
+cijeli `MainViewModel`. I dvaput sam zaključio iz koda umjesto iz pokrenute aplikacije — isto na što sam
+upozoren kod 7.4.
+
+Usput zatvorena latentna greška: `IUndoService.Clear()` nije se zvao nigdje, pa bi Undo nakon otvaranja
+drugog projekta vraćao poteze iz prethodnog.
+
 Uz to: korisnik navodi da undo/redo jednog dana idu i u izbornik **EDIT** — veže se na D1 (ljuska aplikacije).
 
 ### 10.3 `UX` — scrollbar je pretanak, ne vidi se da ima još sadržaja
@@ -787,7 +838,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
 | 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
 | 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | otvoreno |
-| 10.2 | G-code | `BUG` | Undo/Redo ne rade (servis postoji, vjerojatno nije spojen) | otvoreno |
+| 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | 10.2a riješen; b/c otvoreni |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
 
 ### Što prolaz zapravo pokazuje
