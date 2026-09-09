@@ -279,6 +279,15 @@ Inostvor.ViewModels.ProjectSession.StoreToolpath(Inostvor.Core.Model.Project.Par
 Inostvor.ViewModels.ProjectSession.SnapshotPartToolpaths() -> Inostvor.Core.Model.Project.PartToolpathCache?
 Inostvor.ViewModels.ProjectSession.DocumentChanged -> System.EventHandler?
 Inostvor.ViewModels.ProjectSession.DirtyChanged -> System.EventHandler?
+Inostvor.ViewModels.DocumentSnapshotCommand
+Inostvor.ViewModels.DocumentSnapshotCommand.DocumentSnapshotCommand(string! description, Inostvor.Core.Model.Project.ProjectDocument! before, Inostvor.Core.Model.Project.ProjectDocument! after, System.Action<Inostvor.Core.Model.Project.ProjectDocument!>! apply, bool alreadyApplied) -> void
+Inostvor.ViewModels.DocumentSnapshotCommand.Description.get -> string!
+Inostvor.ViewModels.DocumentSnapshotCommand.Execute() -> void
+Inostvor.ViewModels.DocumentSnapshotCommand.Undo() -> void
+Inostvor.ViewModels.UndoCoordinator
+Inostvor.ViewModels.UndoCoordinator.UndoCoordinator(Inostvor.Core.Abstractions.IUndoService! undo, Inostvor.ViewModels.JobViewModel! job, System.Func<Inostvor.Core.Model.Project.ProjectDocument!>! capture, System.Action<Inostvor.Core.Model.Project.ProjectDocument!>! apply) -> void
+Inostvor.ViewModels.UndoCoordinator.Reset() -> void
+Inostvor.ViewModels.UndoCoordinator.Transaction(System.Action! work) -> void
 Inostvor.ViewModels.ProjectSession.Update(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
 Inostvor.ViewModels.ProjectSession.Mutate(System.Func<Inostvor.Core.Model.Project.ProjectDocument!, Inostvor.Core.Model.Project.ProjectDocument!>! mutation) -> void
 Inostvor.ViewModels.ProjectSession.Dispose() -> void

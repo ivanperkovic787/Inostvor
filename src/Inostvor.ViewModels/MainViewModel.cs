@@ -38,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private readonly ISinglePartPicker? _singlePartPicker;       // ADR-037 §5: birač pozicije (0 ili >1 označeno)
     private readonly IMarkerDxfExporter _markerExporter;
     private readonly ILogger<MainViewModel> _logger;
+    private readonly UndoCoordinator _undoCoordinator;               // 10.2a: snimanje i vraćanje snapshota dokumenta
 
     [ObservableProperty]
     private string _statusText = "Spremno";
@@ -340,6 +341,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         PauseEnabled = false; // ADR-027: novi projekt kreće bez automatske pauze
         PauseIntervalMinutes = 5.0;
         Viewport.SetScene(RenderScene.Empty);
+        _undoCoordinator.Reset(); // 10.2a: povijest prethodnog projekta se ne smije preliti u novi
         _session.MarkClean();
         ProjectDisplayName = UntitledProject; // 6.4: novi projekt još nema datoteku
         StatusText = "Novi projekt.";
@@ -418,18 +420,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _session.SeedPartToolpaths(loaded.PartToolpaths);
 
         _project.ApplyLoaded(loaded, path == _project.AutoSavePath ? null : path);
-        ActiveMachine = loaded.Document.Machine;
-        ActiveTechnology = loaded.Document.Technology;
-        PauseEnabled = loaded.Document.Pause.Enabled; // ADR-027
-        PauseIntervalMinutes = loaded.Document.Pause.IntervalMinutes;
 
-        // Učitani dokument postaje istina sesije; Explorer (dijelovi/limovi) se hidrira iz njega.
-        _session.Update(loaded.Document);
-        _job.LoadDocument(loaded.Document);
+        // Nalaz 10.2a: isti put kojim Undo/Redo vraća snapshot — da se otvaranje i restore ne mogu razići.
+        ApplyDocumentCore(loaded.Document);
 
         // ADR-024 migracija: stari „DxfSources-only" projekt (bez dijelova) normalizira se u Parts —
         // svaki DXF izvor postaje dio (Technology=null, ADR-016), pa canvas/Issues/Properties idu kroz
         // jedini Part-tok (ShowSelectedPart/IPartProcessor). Nema više legacy render puta ni cachea.
+        // Migracija je specifična za OTVARANJE: dokumenti u undo povijesti su već normalizirani.
         if (loaded.Document.Parts.Count == 0 && loaded.Document.DxfSources.Count > 0)
         {
             PartItemViewModel? migrated = null;
@@ -443,18 +441,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
                 _selection.SelectItem(migrated.Part); // → ShowSelectedPart nacrta zadnji migrirani dio
             }
         }
-        else
-        {
-            Viewport.SetScene(RenderScene.Empty);
-            LastToolpath = null;
-            ExportGCodeBlockedReason = string.Empty;
-        }
 
-        if (loaded.Document.SimulationTimeSeconds is { } time)
-        {
-            Simulation.SpeedMultiplier = loaded.Document.SimulationSpeed;
-            Simulation.CurrentTime = time;
-        }
+        // Nalaz 10.2a: povijest prethodnog projekta se briše, ovo stanje je nova polazna točka.
+        _undoCoordinator.Reset();
 
         // Prikaži ime DATOTEKE (npr. "ino1.ino"), ne naziv projekta (koji je često "Bez naziva").
         var fileName = Path.GetFileName(path);
@@ -467,6 +456,52 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         StatusText = FormattableString.Invariant($"Projekt otvoren: {fileName}");
         ProjectDisplayName = fileName; // 6.4
         _session.MarkClean();
+    }
+
+    /// <summary>
+    /// Nalaz 10.2a — JEDINI put kojim gotov <see cref="ProjectDocument"/> ulazi u UI. Koriste ga
+    /// otvaranje projekta i Undo/Redo restore, da se ta dva puta ne mogu razići (npr. da restore
+    /// zaboravi obnoviti pauzu ili stroj, pa Undo vrati „skoro" prijašnje stanje).
+    ///
+    /// Izvedeni prikaz (scena, zadnji G-kod, razlog blokade) se ČISTI — toolpath je izvan povijesti
+    /// (odluka 10.2) i regenerira se na zahtjev. Selekcija se NAMJERNO ne obnavlja u 10.2a:
+    /// <c>LoadDocument</c> gradi nove <see cref="PartItemViewModel"/>-e, pa je vraćanje selekcije
+    /// zaseban problem (Id → novi VM, trenutak rebuilda, sinkronizacija Explorera).
+    /// </summary>
+    private void ApplyDocumentCore(ProjectDocument document)
+    {
+        ActiveMachine = document.Machine;
+        ActiveTechnology = document.Technology;
+        PauseEnabled = document.Pause.Enabled; // ADR-027
+        PauseIntervalMinutes = document.Pause.IntervalMinutes;
+
+        // REDOSLIJED JE BITAN (regresija nađena u smokeu 10.2a): čišćenje izvedenog prikaza MORA ići
+        // PRIJE LoadDocument. LoadDocument okida Reprocess → Reprocessed → ShowSelectedPart, koji scenu
+        // već nacrta; čišćenje nakon toga obrisalo bi svjež crtež i Undo bi izgledao kao gubitak dijela.
+        Viewport.SetScene(RenderScene.Empty);
+        LastToolpath = null;
+        ExportGCodeBlockedReason = string.Empty; // 7.3b: razlog vrijedi za ODABRANI dio
+
+        // Dokument postaje istina sesije; Explorer (dijelovi/limovi) se hidrira iz njega.
+        var selectedId = (_selection.Current as Part)?.Id;
+        _session.Update(document);
+        _job.LoadDocument(document);
+
+        // Ponovni odabir istog dijela PO Id-u (ne po referenci — LoadDocument je izgradio nove
+        // PartItemViewModel-e). Bez ovoga Properties ostaje na mrtvom VM-u i pokazuje STARU vrijednost,
+        // pa Undo promjene debljine/materijala izgleda kao da ne radi iako je dokument uredno vraćen.
+        // Radi se NAKON što je kolekcija gotova, pa nema utrke s rebuildom.
+        if (selectedId is { } id)
+        {
+            var restored = _job.Parts.FirstOrDefault(p => p.Part.Id == id);
+            _selection.SelectItem(restored?.Part); // dio više ne postoji (npr. Undo uvoza) → prazna selekcija
+        }
+
+        if (document.SimulationTimeSeconds is { } time)
+        {
+            Simulation.SpeedMultiplier = document.SimulationSpeed;
+            Simulation.CurrentTime = time;
+        }
     }
 
     /// <summary>
@@ -874,6 +909,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // Update na istoj instanci), pa je jedna pretplata za život ViewModela dovoljna i nema se što odjaviti.
         _session.DirtyChanged += (_, _) => HasUnsavedChanges = _session.IsDirty;
         HasUnsavedChanges = _session.IsDirty; // početno stanje (sesija je mogla biti prljava prije nas)
+
+        // Nalaz 10.2a: Undo/Redo. Koordinator se pretplaćuje na _job.Reprocessed SAM (u svom ctoru) i
+        // mora to učiniti NAKON gornjih pretplata da snapshot vidi dokument nakon obrade. Nije
+        // IDisposable namjerno: živi točno koliko i ovaj ViewModel, kao i sve ostale pretplate ovdje.
+        _undoCoordinator = new UndoCoordinator(_undoService, _job, CurrentDocument, ApplyDocumentCore);
+
+        // Polazna točka za prazan projekt pri pokretanju. Bez ovoga bi PRVA izmjena nakon pokretanja
+        // samo postavila bazu umjesto da uđe u povijest — dakle prvi uvoz DXF-a ne bi bio poništiv.
+        _undoCoordinator.Reset();
     }
 
     /// <summary>
@@ -1016,16 +1060,23 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             if (await ProcessDxfAsync(path).ConfigureAwait(true))
             {
                 var before = _job.Parts.Count;
-                var item = _job.AddDxfPart(path);
+                PartItemViewModel item = null!;
+
+                // 10.2a: uvoz je JEDNA gesta — dodavanje i klasifikacija idu u jedan korak povijesti.
+                _undoCoordinator.Transaction(() =>
+                {
+                    item = _job.AddDxfPart(path);
+                    if (_job.Parts.Count != before && classification is not null)
+                    {
+                        _job.ClassifyImportedParts([item], classification); // ADR-033: klasificiraj novi dio
+                    }
+                });
+
                 _selection.SelectItem(item.Part);
                 if (_job.Parts.Count == before)
                 {
                     StatusText = FormattableString.Invariant($"Dio je već dodan: {item.Name}");
                     await NotifyDuplicatesSkippedAsync(1).ConfigureAwait(true);
-                }
-                else if (classification is not null)
-                {
-                    _job.ClassifyImportedParts([item], classification); // ADR-033: klasificiraj novi dio
                 }
             }
 
@@ -1048,14 +1099,21 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
         // Ispravni postaju SIROVI dijelovi (ADR-016); jedan reprocess na kraju; prikaže se zadnji.
         var countBeforeBulk = _job.Parts.Count;
-        var items = _job.AddDxfParts(validPaths);
-        if (items.Count > 0)
+        IReadOnlyList<PartItemViewModel> items = [];
+
+        // 10.2a: cijeli bulk uvoz (dodavanje + klasifikacija) je JEDAN korak povijesti.
+        _undoCoordinator.Transaction(() =>
         {
-            _selection.SelectItem(items[^1].Part);
-            if (classification is not null)
+            items = _job.AddDxfParts(validPaths);
+            if (items.Count > 0 && classification is not null)
             {
                 _job.ClassifyImportedParts(items, classification); // ADR-033: batch klasifikacija → jedan reprocess
             }
+        });
+
+        if (items.Count > 0)
+        {
+            _selection.SelectItem(items[^1].Part);
         }
 
         // Dedup po sadržaju: neki ISPRAVNI DXF-ovi mogu već biti u poslu — javi stvarno dodano.
