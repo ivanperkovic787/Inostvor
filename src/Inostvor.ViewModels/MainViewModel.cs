@@ -42,6 +42,43 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [ObservableProperty]
     private string _statusText = "Spremno";
 
+    /// <summary>
+    /// Nalaz 6.4: naziv projekta za prikaz — ime DATOTEKE („ino1.ino"), ne <c>ProjectDocument.Name</c>
+    /// (koji je najčešće „Bez naziva"). Postavlja se na Novi / Spremi / Otvori; jedini konzument su
+    /// <see cref="WindowTitle"/> i <see cref="ProjectStateText"/>.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(ProjectStateText))]
+    private string _projectDisplayName = UntitledProject;
+
+    /// <summary>
+    /// Nalaz 6.4: ČISTO zrcalo <c>ProjectSession.IsDirty</c> za binding — MainViewModel ovdje ne odlučuje
+    /// ništa, samo projicira. Održava se pretplatom na <c>ProjectSession.DirtyChanged</c> u konstruktoru.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(ProjectStateText))]
+    private bool _hasUnsavedChanges;
+
+    private const string UntitledProject = "Bez naziva";
+
+    /// <summary>Nalaz 6.4: naslov prozora — „Inostvor — ino1.ino *". Window.Title nije bindable, postavlja ga MainWindow.</summary>
+    public string WindowTitle
+        => HasUnsavedChanges
+            ? FormattableString.Invariant($"Inostvor — {ProjectDisplayName} *")
+            : FormattableString.Invariant($"Inostvor — {ProjectDisplayName}");
+
+    /// <summary>
+    /// Nalaz 6.4: desni segment statusne trake. NAMJERNO odvojen od <see cref="StatusText"/>: ono je zadnja
+    /// PORUKA (prepisuje se na svaku radnju), ovo je trajno STANJE projekta. Lijepljenje jednog na drugo
+    /// značilo bi da „Poništeno" izbriše indikator iako projekt i dalje ima nespremljene promjene.
+    /// </summary>
+    public string ProjectStateText
+        => HasUnsavedChanges
+            ? FormattableString.Invariant($"{ProjectDisplayName} — nespremljene promjene")
+            : ProjectDisplayName;
+
     [ObservableProperty]
     private ImportResult? _lastImport;
 
@@ -304,6 +341,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         PauseIntervalMinutes = 5.0;
         Viewport.SetScene(RenderScene.Empty);
         _session.MarkClean();
+        ProjectDisplayName = UntitledProject; // 6.4: novi projekt još nema datoteku
         StatusText = "Novi projekt.";
     }
 
@@ -326,6 +364,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         {
             _logger.LogInformation("Projekt spremljen: {Path}", path);
         }
+        ProjectDisplayName = Path.GetFileName(path); // 6.4: „Spremi kao" mijenja prikazano ime
         StatusText = FormattableString.Invariant($"Projekt spremljen: {Path.GetFileName(path)}");
     }
 
@@ -426,6 +465,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
                 fileName, loaded.FormatVersion, loaded.Document.DxfSources.Count);
         }
         StatusText = FormattableString.Invariant($"Projekt otvoren: {fileName}");
+        ProjectDisplayName = fileName; // 6.4
         _session.MarkClean();
     }
 
@@ -828,6 +868,12 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         //
         // LoadDocument također reobrađuje, ali i NewProject i OpenProjectAsync zovu MarkClean() NAKON njega.
         _job.Reprocessed += (_, _) => _session.MarkDirty();
+
+        // Nalaz 6.4: indikator nespremljenih promjena. Sesija je autoritet i ostaje jedini vlasnik logike —
+        // ovdje se stanje samo PROJICIRA u bindable svojstvo. Sesija se ne zamjenjuje na Novi/Otvori (koriste
+        // Update na istoj instanci), pa je jedna pretplata za život ViewModela dovoljna i nema se što odjaviti.
+        _session.DirtyChanged += (_, _) => HasUnsavedChanges = _session.IsDirty;
+        HasUnsavedChanges = _session.IsDirty; // početno stanje (sesija je mogla biti prljava prije nas)
     }
 
     /// <summary>

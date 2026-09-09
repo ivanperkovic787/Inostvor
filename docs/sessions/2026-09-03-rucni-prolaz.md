@@ -242,6 +242,46 @@ Ovo je taj „kasnije".
 
 Mali zahvat, ali uklanja cijelu klasu sumnje: je li se moj rad spremio.
 
+#### 6.4 — RIJEŠENO (oba indikatora)
+
+Inventar prije koda pokazao je da **nijedan od dva prikaza nema na što se vezati**, i da je stvarni nedostatak
+samo jedan: `ProjectSession.IsDirty` bilo je nijemo svojstvo. Nema `PropertyChanged`, `ProjectSession` nije
+`ObservableObject`, a vrijednost se postavljala na četiri mjesta (`Update`, `MarkDirty`, `StoreToolpath`,
+`MarkClean`) bez ikakve obavijesti. Sve ostalo je bilo posljedica toga.
+
+**Seam:** `ProjectSession.DirtyChanged` + privatni `SetDirty(bool)` kroz koji idu sva četiri mjesta.
+Emitira se **samo na stvarnom prijelazu** vrijednosti — `Update()` se zove na svaku mutaciju dokumenta, pa bi
+bezuvjetna emisija bila šum na svakoj izmjeni. Logika prljavosti nije dirnuta ni jednim slovom; `IsDirty`
+ostaje jedini autoritet, a `ProjectViewModel.IsDirty` ostaje mrtav kao i dosad (6.2).
+
+**Projekcija:** `MainViewModel` dobiva `HasUnsavedChanges` (čisto zrcalo sesije, održava se pretplatom) i
+`ProjectDisplayName` (ime DATOTEKE, ne `ProjectDocument.Name` koji je najčešće „Bez naziva"), iz kojih su
+izvedeni `WindowTitle` i `ProjectStateText`. ViewModel ne odlučuje ništa — samo projicira.
+
+**Odluka koja je promijenila prvotni prijedlog.** Prvotna ideja bila je prikazati
+`Projekt otvoren: ino1.ino — nespremljene promjene`, dakle nadopisati indikator na `StatusText`. Inventar je
+pokazao da bi to bilo arhitektonski krivo: `StatusText` je ZADNJA PORUKA i prepisuje se na ~12 mjesta
+(„Poništeno", „G-kod spremljen: …", „Import neuspješan…"). Lijepljenje bi značilo ili da svaka nova poruka
+briše indikator iako projekt i dalje ima nespremljene promjene, ili da svaka promjena prljavosti briše
+korisniku zadnju poruku. Zato statusna traka ima **dva odvojena polja**: lijevo poruka, desno stanje projekta.
+Ista informacija koju je korisnik tražio, samo u polju koje je za nju odgovorno.
+
+```
+Projekt spremljen: ino1.ino                 ino1.ino — nespremljene promjene
+```
+
+**Naslov:** `Window.Title` u WinUI 3 nije `DependencyProperty` i ne može se `x:Bind`-ati — postavlja se ručno
+iz postojećeg `PropertyChanged` handlera u `MainWindow`. Statusna traka se veže normalno.
+
+**Testovi** (`DirtyIndicatorTests.cs`, dva razreda): emisija na prijelazu, izostanak emisije na ponovljenom
+`MarkDirty()`, i — na izričit zahtjev — `MarkDirty → MarkClean → MarkDirty` mora emitirati **tri** puta.
+Taj zadnji zaključava da „emitiraj samo pri promjeni" nije slučajno izvedeno kao „emitiraj samo prvi put".
+Uz to: Save/Open/New čiste indikator, ime prati putanju spremanja, a promjena prljavosti **ne dira**
+`StatusText`.
+
+Napomena za budućnost: zasebna komanda „Spremi kao" ne postoji — nakon prvog spremanja `ProjectViewModel`
+zapamti `FilePath` i birač se više ne otvara. Test to bilježi umjesto da glumi ponašanje kojeg nema.
+
 ### 6.3 `OPAŽANJE` (neriješeno) — crtkani potez iz nul-točke povremeno nevidljiv
 
 Pri prvom pokušaju s pomaknutom nul-točkom vodeći brzi hod (nula → prvi probod) nije bio vidljiv; nakon

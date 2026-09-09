@@ -220,11 +220,24 @@
     </Grid>
 
     <!-- ======== Status traka ======== -->
+    <!-- Nalaz 6.4: lijevo ZADNJA PORUKA (StatusText), desno TRAJNO STANJE projekta (ProjectStateText).
+         Namjerno dva odvojena polja: poruka se prepisuje na svaku radnju, stanje ne smije nestati s njom. -->
     <Grid Grid.Row="5" Background="{ThemeResource AccentFillColorDefaultBrush}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
       <TextBlock
-          Margin="12,3,12,3" FontSize="12"
+          Grid.Column="0"
+          Margin="12,3,12,3" FontSize="12" TextTrimming="CharacterEllipsis"
           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
           Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+      <TextBlock
+          Grid.Column="1"
+          Margin="12,3,12,3" FontSize="12"
+          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+          Text="{x:Bind ViewModel.ProjectStateText, Mode=OneWay}"
+          ToolTipService.ToolTip="Stanje projekta. Zvjezdica u naslovu i ova oznaka znače da ima nespremljenih promjena." />
     </Grid>
   </Grid>
 </Window>

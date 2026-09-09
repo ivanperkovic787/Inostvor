@@ -278,6 +278,7 @@ Inostvor.ViewModels.ProjectSession.FindValidToolpath(System.Guid partId, string!
 Inostvor.ViewModels.ProjectSession.StoreToolpath(Inostvor.Core.Model.Project.PartToolpathEntry! entry) -> void
 Inostvor.ViewModels.ProjectSession.SnapshotPartToolpaths() -> Inostvor.Core.Model.Project.PartToolpathCache?
 Inostvor.ViewModels.ProjectSession.DocumentChanged -> System.EventHandler?
+Inostvor.ViewModels.ProjectSession.DirtyChanged -> System.EventHandler?
 Inostvor.ViewModels.ProjectSession.Update(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
 Inostvor.ViewModels.ProjectSession.Mutate(System.Func<Inostvor.Core.Model.Project.ProjectDocument!, Inostvor.Core.Model.Project.ProjectDocument!>! mutation) -> void
 Inostvor.ViewModels.ProjectSession.Dispose() -> void
@@ -295,6 +296,12 @@ Inostvor.ViewModels.MainViewModel.HudFootprint.set -> void
 Inostvor.ViewModels.MainViewModel.ConfirmDiscardUnsavedAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.get -> string!
 Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.set -> void
+Inostvor.ViewModels.MainViewModel.ProjectDisplayName.get -> string!
+Inostvor.ViewModels.MainViewModel.ProjectDisplayName.set -> void
+Inostvor.ViewModels.MainViewModel.HasUnsavedChanges.get -> bool
+Inostvor.ViewModels.MainViewModel.HasUnsavedChanges.set -> void
+Inostvor.ViewModels.MainViewModel.WindowTitle.get -> string!
+Inostvor.ViewModels.MainViewModel.ProjectStateText.get -> string!
 Inostvor.ViewModels.MainViewModel.HudStage.get -> string!
 Inostvor.ViewModels.MainViewModel.HudStage.set -> void
 Inostvor.ViewModels.MainViewModel.HudScale.get -> string!

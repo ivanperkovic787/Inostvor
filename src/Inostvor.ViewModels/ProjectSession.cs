@@ -31,12 +31,35 @@ public sealed class ProjectSession : IDisposable
 
     /// <summary>
     /// Ima li nespremljenih promjena od zadnjeg <see cref="MarkClean"/> (nakon spremanja/učitavanja).
-    /// Infrastruktura (ADR-013 rev.2); UI prikaz (npr. „*" u naslovu) dolazi kasnije.
+    /// Infrastruktura (ADR-013 rev.2); UI prikaz (nalaz 6.4) čita ISKLJUČIVO ovo svojstvo i prati
+    /// <see cref="DirtyChanged"/> — nigdje drugdje nema paralelne „prljavosti".
     /// </summary>
     public bool IsDirty { get; private set; }
 
     /// <summary>Javlja se nakon svake zamjene dokumenta (nova verzija istine).</summary>
     public event EventHandler? DocumentChanged;
+
+    /// <summary>
+    /// Nalaz 6.4: javlja se SAMO na stvarnom prijelazu <see cref="IsDirty"/> (false↔true), ne na svakoj
+    /// mutaciji — <see cref="Update"/> se zove na svaku izmjenu dokumenta, pa bi bezuvjetna emisija
+    /// bila šum. Prijelaz natrag u „prljavo" nakon <see cref="MarkClean"/> je stvarni prijelaz i JAVLJA se.
+    /// </summary>
+    public event EventHandler? DirtyChanged;
+
+    /// <summary>
+    /// Jedini put kojim se <see cref="IsDirty"/> mijenja — sva mjesta idu ovuda da emisija ostane
+    /// na jednom mjestu i da se ne može zaboraviti.
+    /// </summary>
+    private void SetDirty(bool value)
+    {
+        if (IsDirty == value)
+        {
+            return;
+        }
+
+        IsDirty = value;
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Zamjenjuje dokument novom verzijom, označava „prljavim" i javlja promjenu.</summary>
     public void Update(ProjectDocument document)
@@ -44,7 +67,7 @@ public sealed class ProjectSession : IDisposable
         ArgumentNullException.ThrowIfNull(document);
         ObjectDisposedException.ThrowIf(_disposed, this);
         _document = document;
-        IsDirty = true;
+        SetDirty(true);
         DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -60,11 +83,11 @@ public sealed class ProjectSession : IDisposable
     public void MarkDirty()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        IsDirty = true;
+        SetDirty(true);
     }
 
     /// <summary>Poništava „prljavost" — poziva se nakon spremanja ili učitavanja.</summary>
-    public void MarkClean() => IsDirty = false;
+    public void MarkClean() => SetDirty(false);
 
     // ADR-035 6b-2 — Layer 2: sesija drži per-part Single Part toolpath cache (SheetProgram + SinglePartFingerprint,
     // preko PartToolpathEntry). SinglePartViewModel ga NE posjeduje — samo traži valjan entry (restore) i predaje
@@ -102,7 +125,7 @@ public sealed class ProjectSession : IDisposable
         ArgumentNullException.ThrowIfNull(entry);
         ObjectDisposedException.ThrowIf(_disposed, this);
         _partToolpaths[entry.PartId] = entry;
-        IsDirty = true;
+        SetDirty(true);
     }
 
     /// <summary>Snapshot Layer-2 cachea za spremanje (<c>null</c> ako prazan). Stamp aktualni PipelineVersion.</summary>
@@ -118,5 +141,6 @@ public sealed class ProjectSession : IDisposable
 
         _disposed = true;
         DocumentChanged = null; // otpusti sve pretplate (načelo #8)
+        DirtyChanged = null;
     }
 }

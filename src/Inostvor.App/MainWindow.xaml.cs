@@ -18,7 +18,7 @@ public sealed partial class MainWindow : Window
 
         InitializeComponent();
 
-        Title = "Inostvor";
+        Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();
 
         // ADR-035 2·C-3: pri ulasku u Single Part mode canvas tek postaje vidljiv (0×0 → stvarna veličina).
@@ -28,6 +28,13 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsSinglePartMode)
             {
                 SinglePartCanvas.RequestFit();
+            }
+
+            // Nalaz 6.4: Window.Title nije DependencyProperty i ne može se x:Bind-ati — jedini put je
+            // ručno postavljanje na promjenu. Statusna traka se veže normalno (x:Bind na ProjectStateText).
+            if (e.PropertyName == nameof(MainViewModel.WindowTitle))
+            {
+                Title = ViewModel.WindowTitle;
             }
         };
 
