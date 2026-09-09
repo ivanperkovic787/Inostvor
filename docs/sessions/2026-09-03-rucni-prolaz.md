@@ -474,6 +474,21 @@ otkad G7 može pasti, UI je pisao „Kreiraj putanju" iako je putanja postojala 
 | `HasToolpath` / `PlacedToolpathState` | postoji li putanja i kakvo joj je stanje |
 | `ReadyForGCode` | smije li se rezultat izvesti |
 
+**Dopuna (2026-09-09): potvrda je postala POVRATNA.** Bila je jednosmjerna — klik greškom nije se dao ispraviti,
+jer promjena pa vraćanje na staro vrati isti otisak i potvrda opet vrijedi. Dodan
+`RevokeDeviationAcknowledgementCommand`; persist seam `Action<string>` → `Action<string?>`, gdje `null` znači
+poništi (polje je ionako nullable, pa nema drugog callbacka za isto svojstvo). Poništenje NE traži dodatnu
+potvrdu — vodi u sigurnije stanje (G7 opet blokira izvoz).
+
+Postavljanje i poništavanje idu kroz JEDAN privatni `SetAcknowledgement(string?)`, pa je strukturno nemoguće
+poništiti a ne proći readiness put.
+
+**Greška uhvaćena u smokeu:** `NeedsDeviationAcknowledgement` i `HasAcknowledgedDeviation` dodani su kao
+računata svojstva BEZ notifikacije. `Gates` je `ObservableProperty` pa se checklist osvježavao, a gumbi ostajali
+na staroj vrijednosti — korisnik je vidio „Poništi potvrdu" uz checklist koji traži potvrdu. Prekršeno je
+pravilo iz ARCHITECTURE.md (izvedeno stanje mora javiti promjenu). Popravljeno; dodan test da se ta dva gumba
+nikad ne vide istovremeno i da je uvijek vidljiv točno jedan.
+
 **Odluka o remove → reapply iste tehnologije:** potvrda se NE poništava. Otisak se vrati na identičnu vrijednost,
 dakle iste rupe, isti kerf, isti nalazi — nema što ponovno pregledati. Fingerprint je autoritet; poseban reset
 u `RemoveTechnology` se namjerno NE dodaje. Primjena DRUGE tehnologije daje drugi otisak i pita ponovno.
@@ -747,6 +762,22 @@ slučaj nego obrazac. Nalaz 3.1 je već pokazao rješenje koje radi: razlog blok
 
 Druga skupina (7.1) je uža i tehnički jasna: nakon promjene klasifikacije crtež, legenda i simulacija ne slušaju
 isti signal kao gumb i statistika. Nalaz 7.2 dokazuje da mehanizam postoji i radi — nedostaje samo žica.
+
+### Stanje na kraju 2026-09-06
+
+**Zatvoreno:** 3.1 · 7.1 (M1–M4) · C1 · 7.3a/b · 7.4 · 6.2 (+ ispravak) · 7.5
+
+Dva su bila kritična i uhvaćena prije nego što su otišla dalje: stvarni put prema **gubitku rada** (6.2) i
+stvarni put prema **pogrešnom G-kodu** (7.3b — Job je mogao izvesti program za staru tehnologiju).
+
+**Zaključan redoslijed za nastavak:**
+
+1. „Poništi potvrdu" — potvrda odstupanja se trenutno ne može povući (zaostatak iz 7.5)
+2. 6.4 — indikator nespremljenih promjena (zvjezdica)
+3. 6.1 — uređiva klasifikacija u Single modu
+4. 10.2 — Undo/Redo
+5. 3.2 — globalni handler iznimaka
+6. ostali UX nalazi: 7.3c · 9.1 · 9.2 · 9.3 · 10.1 · 10.3 · 10.4 · 10.5 · 10.6 · 6.3 (prati se)
 
 **Odluka o sljedećem inkrementu** (tek nakon prioritizacije s korisnikom):
 7.1 + 7.2 (usklađen prikaz i vidljivi razlozi) · 6.1 (uređiva klasifikacija u Single modu) · 10.2 (Undo/Redo) ·

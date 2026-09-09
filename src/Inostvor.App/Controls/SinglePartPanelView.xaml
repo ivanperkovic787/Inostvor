@@ -309,10 +309,17 @@
                       ToolTipService.ToolTip="Potvrda vrijedi za OVAJ CAM-ulaz. Promjena tehnologije, kerfa, debljine, geometrije ili odluke o izuzimanju iz reza poništava je." />
             </StackPanel>
 
-            <TextBlock FontSize="12" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Visibility="{Binding Current.HasAcknowledgedDeviation, Converter={StaticResource BoolVis}}"
-                       Text="✓ Odstupanje od DXF-a potvrđeno za trenutne postavke." />
+            <!-- Potvrda mora biti POVRATNA. Bez ovoga je klik greškom nepopravljiv: promjena pa vraćanje na
+                 staro vrati isti otisak i potvrda opet vrijedi. Poništenje ne traži dodatnu potvrdu jer vodi u
+                 SIGURNIJE stanje (G7 opet blokira izvoz). -->
+            <StackPanel Spacing="4" Visibility="{Binding Current.HasAcknowledgedDeviation, Converter={StaticResource BoolVis}}">
+              <TextBlock FontSize="12" TextWrapping="Wrap"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                         Text="✓ Odstupanje od DXF-a potvrđeno za trenutne postavke." />
+              <Button HorizontalAlignment="Left" Content="Poništi potvrdu"
+                      Command="{Binding Current.RevokeDeviationAcknowledgementCommand}"
+                      ToolTipService.ToolTip="Vrati dio u stanje koje traži potvrdu; izvoz G-koda se ponovno blokira." />
+            </StackPanel>
 
             <!-- Detaljni gateovi G1–G6 — vizualno PODREĐENI naslovu -->
             <ItemsControl ItemsSource="{Binding Current.Gates}" Margin="0,2,0,0">

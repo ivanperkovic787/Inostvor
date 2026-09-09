@@ -50,7 +50,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
 
     // Nalaz 7.5: zapiši POTVRDU odstupanja u živi Part kroz Job, da preživi Save/Load. Potvrda NE mijenja
     // CAM-ulaz (nije u otisku), pa ne smije okinuti reobradu — samo se zabilježi i osvježi spremnost.
-    private readonly Action<string>? _persistAcknowledgement;
+    // `null` kao vrijednost znači PONIŠTI potvrdu — isti kanal, bez drugog callbacka. Polje na Partu je ionako
+    // nullable, pa je to prirodna semantika i nema dva mjesta koja pišu isto svojstvo.
+    private readonly Action<string?>? _persistAcknowledgement;
 
     private Part _part;
     private PartResult? _result;
@@ -82,7 +84,7 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Action<double>? persistRotation = null,
         Action<Point2>? persistOrigin = null,
         Action? persistRemove = null,
-        Action<string>? persistAcknowledgement = null)
+        Action<string?>? persistAcknowledgement = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -271,9 +273,28 @@ public sealed partial class SinglePartViewModel : ObservableObject
     private void AcknowledgeDeviation()
     {
         var fingerprint = _fingerprints.Compute(_part, _dxfSources).Value;
+        SetAcknowledgement(fingerprint);
+    }
+
+    /// <summary>
+    /// Povlači potvrdu odstupanja. Bez ovoga je potvrda bila JEDNOSMJERNA: klik greškom nije se dao ispraviti,
+    /// jer promjena pa vraćanje na staro vrati isti otisak i potvrda opet vrijedi.
+    ///
+    /// NE traži dodatnu potvrdu — poništenje vodi u SIGURNIJE stanje (G7 opet blokira izvoz), pa se ničim ne
+    /// riskira. Korisnik uvijek može potvrditi ponovno.
+    /// </summary>
+    [RelayCommand]
+    private void RevokeDeviationAcknowledgement() => SetAcknowledgement(null);
+
+    /// <summary>
+    /// Jedini put za pisanje potvrde — i postavljanje i poništavanje. Oba MORAJU proći isti readiness put, inače
+    /// bi poništenje spremilo <c>null</c> a UI ostao na starom stanju.
+    /// </summary>
+    private void SetAcknowledgement(string? fingerprint)
+    {
         _part = _part with { DeviationAcknowledgedFingerprint = fingerprint };
         _persistAcknowledgement?.Invoke(fingerprint); // kroz Job → preživi Save/Load (ADR-032 obrazac)
-        RecomputeReadiness();
+        RecomputeReadiness();                          // → G7 se preračuna → ReadyForGCode → izvoz
         RaiseCommandStates();
     }
 
@@ -833,6 +854,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
         OnPropertyChanged(nameof(PlacedToolpathState));
         OnPropertyChanged(nameof(ToolpathStatusText));
         OnPropertyChanged(nameof(ApplyProfileBlockedReason));
+
+        // Nalaz 7.5: OBA su računata svojstva bez vlastitog backing fielda. Bez ovih notifikacija UI ih je
+        // ažurirao samo slučajno — checklist (Gates je ObservableProperty) osvježio bi se, a gumbi ostali na
+        // staroj vrijednosti. Rezultat: „Poništi potvrdu" vidljiv dok checklist traži potvrdu.
+        OnPropertyChanged(nameof(NeedsDeviationAcknowledgement));
+        OnPropertyChanged(nameof(HasAcknowledgedDeviation));
 
         Changed?.Invoke(this, EventArgs.Empty); // ADR-035 2·C-3b1: presloži Single Part scenu (host sluša)
     }

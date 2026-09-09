@@ -94,7 +94,7 @@ public sealed class DeviationAcknowledgementTests
 
     private static SinglePartViewModel Vm(
         Part part, IPartProcessor processor, Func<IReadOnlyList<TechnologyEntry>> profiles,
-        Action<string>? persistAcknowledgement = null) => new(
+        Action<string?>? persistAcknowledgement = null) => new(
         part, dxfSources: [], processor, new PartFingerprintService(),
         new SheetProgramComposer(new ToolpathTransformService()),
         profiles, Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(),
@@ -154,6 +154,112 @@ public sealed class DeviationAcknowledgementTests
 
         reopened.HasAcknowledgedDeviation.ShouldBeTrue();
         reopened.NeedsDeviationAcknowledgement.ShouldBeFalse();
+    }
+
+    // ---- Poništavanje potvrde ----
+
+    /// <summary>
+    /// Potvrda mora biti POVRATNA. Prije ovoga je klik greškom bio nepopravljiv: promjena pa vraćanje na staro
+    /// vrati isti otisak i potvrda opet vrijedi, pa je jedini izlaz bio ručno editiranje `.ino`.
+    /// </summary>
+    [Fact]
+    public void Ponistenje_VracaZahtjevZaPotvrdom()
+    {
+        var profile = Profile(5.0);
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(), () => [profile]);
+        vm.AcknowledgeDeviationCommand.Execute(null);
+        vm.ReadyForGCode.ShouldBeTrue(); // preduvjet
+
+        vm.RevokeDeviationAcknowledgementCommand.Execute(null);
+
+        vm.HasAcknowledgedDeviation.ShouldBeFalse();
+        vm.NeedsDeviationAcknowledgement.ShouldBeTrue();
+        vm.ReadyForGCode.ShouldBeFalse(); // izvoz opet blokiran — poništenje vodi u SIGURNIJE stanje
+    }
+
+    /// <summary>Poništenje mora proći isti kanal kao potvrda, s <c>null</c> — inače ne preživi Save/Open.</summary>
+    [Fact]
+    public void Ponistenje_SePersistiraKaoNull()
+    {
+        var profile = Profile(5.0);
+        var calls = new List<string?>();
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(),
+            () => [profile], persistAcknowledgement: calls.Add);
+
+        vm.AcknowledgeDeviationCommand.Execute(null);
+        vm.RevokeDeviationAcknowledgementCommand.Execute(null);
+
+        calls.Count.ShouldBe(2);
+        calls[0].ShouldNotBeNullOrWhiteSpace();
+        calls[1].ShouldBeNull();
+    }
+
+    [Fact]
+    public void Ponistenje_PaPonovnaPotvrda_Radi()
+    {
+        var profile = Profile(5.0);
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(), () => [profile]);
+        vm.AcknowledgeDeviationCommand.Execute(null);
+        vm.RevokeDeviationAcknowledgementCommand.Execute(null);
+
+        vm.AcknowledgeDeviationCommand.Execute(null);
+
+        vm.HasAcknowledgedDeviation.ShouldBeTrue();
+        vm.ReadyForGCode.ShouldBeTrue();
+    }
+
+    /// <summary>Poništenje na dijelu koji nije potvrđen ne smije ništa pokvariti.</summary>
+    [Fact]
+    public void Ponistenje_BezPrethodnePotvrde_JeBezopasno()
+    {
+        var profile = Profile(5.0);
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(), () => [profile]);
+
+        Should.NotThrow(() => vm.RevokeDeviationAcknowledgementCommand.Execute(null));
+
+        vm.NeedsDeviationAcknowledgement.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// Oba su RAČUNATA svojstva (nemaju backing field), pa moraju biti javljena pri svakom preračunu spremnosti.
+    /// Bez toga se UI razilazi sam sa sobom: `Gates` je ObservableProperty i osvježi checklist, a gumbi ostanu
+    /// na staroj vrijednosti — vidljivo kao „Poništi potvrdu" uz checklist koji traži potvrdu.
+    /// </summary>
+    [Fact]
+    public void StanjePotvrde_SeJavljaKaoPromjena()
+    {
+        var profile = Profile(5.0);
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(), () => [profile]);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.AcknowledgeDeviationCommand.Execute(null);
+
+        changed.ShouldContain(nameof(SinglePartViewModel.NeedsDeviationAcknowledgement));
+        changed.ShouldContain(nameof(SinglePartViewModel.HasAcknowledgedDeviation));
+
+        changed.Clear();
+        vm.RevokeDeviationAcknowledgementCommand.Execute(null);
+
+        changed.ShouldContain(nameof(SinglePartViewModel.NeedsDeviationAcknowledgement));
+        changed.ShouldContain(nameof(SinglePartViewModel.HasAcknowledgedDeviation));
+    }
+
+    /// <summary>Dva gumba se NIKAD ne smiju vidjeti istovremeno — to je stanje koje je korisnik zatekao.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PotvrdaIPonistenje_SeMedusobnoIskljucuju(bool acknowledge)
+    {
+        var profile = Profile(5.0);
+        var vm = Vm(TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow), ProcessorWithDeviation(), () => [profile]);
+        if (acknowledge)
+        {
+            vm.AcknowledgeDeviationCommand.Execute(null);
+        }
+
+        (vm.NeedsDeviationAcknowledgement && vm.HasAcknowledgedDeviation).ShouldBeFalse();
+        (vm.NeedsDeviationAcknowledgement || vm.HasAcknowledgedDeviation).ShouldBeTrue(); // uvijek točno jedno
     }
 
     // ---- Invalidacija ----
