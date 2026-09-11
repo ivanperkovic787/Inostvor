@@ -98,6 +98,49 @@ Nema `Application.UnhandledException` handlera niti `try/catch` u ijednoj `Save`
 pronađeni okidač; SQLite locked, pun disk ili bilo koja druga iznimka ubija aplikaciju jednako.
 Odluka korisnika: zaseban problem, ne ulazi u ovaj increment.
 
+#### 3.2 — RIJEŠENO
+
+Inventar je potvrdio najgoru varijantu: **nijedan** od tri mogućih handlera nije bio pretplaćen
+(`Application.UnhandledException`, `AppDomain.CurrentDomain.UnhandledException`,
+`TaskScheduler.UnobservedTaskException`). Greške su do korisnika dolazile samo kroz šest točkastih
+`try/catch` blokova s `CA1031` potiskivanjem i kroz `StatusText`.
+
+**Tri izvora, tri različite uloge** — namjerno se ne tretiraju jednako:
+
+| Izvor | Uloga |
+|---|---|
+| `Application.UnhandledException` | jedina koja može LIJEČITI (UI thread, oporaviv) |
+| `AppDomain.CurrentDomain.UnhandledException` | terminalno — samo svjedoči, pa `Log.CloseAndFlush()` |
+| `TaskScheduler.UnobservedTaskException` | dijagnostika; okida se tek pri GC-u faultanog taska |
+
+**DEBUG / RELEASE razdvajanje:** u DEBUG-u se `Handled` NE postavlja — programska greška mora ostati vidljiva
+razvoju. U RELEASE-u se postavlja i korisnik dobiva poruku. Nikad tiho: uvijek `LogError` s punim stackom.
+
+Poruka je namjerno formulirana kao **best-effort containment, ne jamstvo**: „Promjene nakon zadnje uspješne
+radnje možda nisu pouzdane — preporučujemo spremanje pod novim imenom i ponovno pokretanje." Stack se
+korisniku ne prikazuje, ali se navodi tip iznimke i putanja do loga.
+
+**Naknadni nalaz korisnika:** XAML generirani `InitializeComponent()` (`App.g.i.cs`) u DEBUG-u **već**
+pretplaćuje `UnhandledException` i radi `Debugger.Break()`. Registrira se u konstruktoru `App()`, dakle prije
+`OnLaunched`, pa prvi prekine, a naš zatim zapiše. Doprinos naše DEBUG grane je dakle **zapis**, ne prekid —
+zabilježeno u kodu da netko kasnije ne „popravi" handler misleći da DEBUG nije pokriven.
+
+**Dvije odluke o opsegu.** Handleri se instaliraju odmah nakon Serilog konfiguracije, a prije izgradnje
+hosta — tako je pokriven i pad tijekom DI registracije. I koriste statički `Serilog.Log`, ne `ILogger` iz
+DI-ja: mreža ne smije ovisiti o kontejneru koji možda nije ni nastao. `LogUnexpected` je sam u `try/catch`,
+pa mreža nema vlastiti failure path.
+
+**Hitni autosave NIJE u 3.2** (odluka korisnika): spašavanje rada pri padu otvara vlastita pitanja — je li
+dokument konzistentan, smije li se prepisati valjani autosave, kako ga sljedeći start prepoznaje, što ako
+sam autosave baci. Zaseban zadatak.
+
+**Provjereno:** DEBUG smoke s namjernom iznimkom (F9 → `InvalidOperationException`). Log sadrži
+`[ERR] Neočekivana greška (Application.UnhandledException): System.InvalidOperationException` s punim stackom
+i mjestom bacanja.
+
+**HIPOTEZA (neprovjereno):** RELEASE grana — dijalog korisniku i `Handled = true`. Provjerena je samo kroz
+kod, ne kroz pokrenuti Release build.
+
 ## 4. Path rules (kreiranje · validacija · spremanje · primjena · stale)
 
 **ČISTO** — bez primjedbi. (Nalazi A-8.3.7/8/9 iz razvoja već su zatvoreni prije prolaza.)
@@ -967,7 +1010,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | # | Korak | Oznaka | Nalaz | Status |
 |---|---|---|---|---|
 | 3.1 | Tehnologija | `BUG` | pad pri spremanju (NaN iz `NumberBox`) | **RIJEŠENO** |
-| 3.2 | Tehnologija | `BUG` | nema globalnog handlera iznimaka — svaka greška repozitorija ubija app | odgođeno |
+| 3.2 | Tehnologija | `BUG` | nema globalnog handlera iznimaka — svaka greška repozitorija ubija app | **riješeno** (RELEASE grana = hipoteza) |
 | 6.1 | Single Part | `UX` | Materijal i Debljina nisu uređivi | **riješeno** |
 | 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | otvoreno |
 | 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | otvoreno |
