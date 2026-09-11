@@ -337,3 +337,35 @@ Pravilo koje iz toga slijedi:
    Tihi fallback je najlakši način da UI počne tvrditi nešto što domena ne tvrdi.
 3. Izvedeno stanje prikaza (npr. „Putanja spremna") **ne smije se zaključivati iz rezultata crtanja**. Prije je
    HUD pisao status na temelju „je li nešto nacrtano", pa je lagao zajedno s crtežom.
+
+## Izvedeno stanje ne smije ovisiti o redoslijedu pretplata (2026-09-11, nalaz 10.2)
+
+**Pravilo.** Kad više komponenti reagira na istu promjenu, konačno stanje mora biti **determinističko neovisno
+o redoslijedu registracije pretplata**. Ako ispravnost ovisi o tome tko se prvi pretplatio, to nije rješenje
+nego slučajnost koja će pasti čim se promijeni redoslijed konstrukcije, DI registracija ili se doda četvrti
+pretplatnik.
+
+Praktične posljedice:
+
+- Handler koji **čisti** izvedeno stanje ne smije se oslanjati na to da je drugi handler već ažurirao izvor.
+  Umjesto toga: izvor sam javlja promjenu, a čišćenje se veže na taj događaj.
+- Kad dvije komponente slušaju **istu** kolekciju/događaj, pretpostavi da mogu vidjeti **međustanje**.
+- Ako redoslijed ipak mora biti određen (npr. seed cachea prije reobrade, ADR-035 6b-1), to je **invarijanta**
+  i piše se kao takva, uz test — a ne kao tiha ovisnost o mjestu poziva.
+
+Tri promašaja iz istog kruga, svi su prošli build i cijeli test suite:
+
+1. **Čišćenje scene nakon crtanja.** `ApplyDocumentCore` je praznio `Viewport`/`LastToolpath` *nakon*
+   `LoadDocument`, a `LoadDocument` kroz `Reprocessed → ShowSelectedPart` scenu upravo napuni. Undo je brisao
+   crtež. Ispravak: čišćenje ide prije.
+2. **Guard koji je gutao dva slučaja.** `RefreshFromSelection` je s `if (node is not null)` jednako tretirao
+   „odabir nije Part" (čvor mora ostati) i „čvor više ne postoji" (mora otići), pa je Properties nudio
+   uređivanje dijela iz prethodnog projekta.
+3. **Dvije pretplate na `Parts.CollectionChanged`.** `MainViewModel` (čisti selekciju) i `JobExplorerProvider`
+   (pregrađuje stablo) slušaju isti događaj; MainViewModel je registriran prvi, pa je čistio dok je mrtvi čvor
+   još bio u stablu. Ispravak nije bio preurediti pretplate nego pustiti stablo da **samo javi** gubitak čvora.
+
+Uz to, jedna metodološka pouka koja je ovdje došla na naplatu tri puta: **testiran je sloj na kojem se radilo,
+a ne sloj koji korisnik gleda.** Testovi su provjeravali `ISelectionService`, dok Properties panel čita
+`ProjectExplorerViewModel.SelectedProperties` — drugu granu. Test koji ne prolazi kroz potrošača ne dokazuje
+da potrošač vidi istinu.

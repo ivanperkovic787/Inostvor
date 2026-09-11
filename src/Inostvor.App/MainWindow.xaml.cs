@@ -230,20 +230,53 @@ public sealed partial class MainWindow : Window
     public SinglePartHost SinglePartHost { get; }
 
     /// <summary>
-    /// F2 razvuče/skupi Output konzolu (kompaktno ~3 retka ↔ cijela, AutoCAD stil). Rješavamo kroz
-    /// KeyDown (ne KeyboardAccelerator) da WinUI NE prikazuje lebdeći „F2" KeyTip preko canvasa.
+    /// F2 razvuče/skupi Output konzolu (kompaktno ~3 retka ↔ cijela, AutoCAD stil), Ctrl+Z/Ctrl+Y su
+    /// Poništi/Ponovi. Sve kroz KeyDown (ne KeyboardAccelerator) da WinUI NE prikazuje lebdeće KeyTipove
+    /// preko canvasa — isti razlog kao za F2 od ranije.
+    ///
+    /// Nalaz 10.2c: prečaci su bili OBEĆANI u tooltipu gumba, a nisu postojali — u cijeloj aplikaciji
+    /// nije bilo nijednog akceleratora. Uz to je alatna traka skrivena u Single Part modeu, pa Undo ondje
+    /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
+    /// Gridu, pa radi u oba moda.
     /// </summary>
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.F2)
+        if (e.Key == Windows.System.VirtualKey.F2)
+        {
+            _consoleExpanded = !_consoleExpanded;
+            ConsoleRow.Height = _consoleExpanded
+                ? new GridLength(3, GridUnitType.Star)
+                : new GridLength(90, GridUnitType.Pixel);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Windows.System.VirtualKey.Z or Windows.System.VirtualKey.Y) || !IsControlDown())
         {
             return;
         }
 
-        _consoleExpanded = !_consoleExpanded;
-        ConsoleRow.Height = _consoleExpanded
-            ? new GridLength(3, GridUnitType.Star)
-            : new GridLength(90, GridUnitType.Pixel);
+        // Kad je fokus u polju za unos, Ctrl+Z mora poništiti TEKST, ne dokument. Bez ovoga bi ispravljanje
+        // upisanog kuta u Single Partu poništavalo projektne izmjene.
+        if (IsTextInputFocused())
+        {
+            return;
+        }
+
+        var command = e.Key == Windows.System.VirtualKey.Z ? ViewModel.UndoCommand : ViewModel.RedoCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
         e.Handled = true;
     }
+
+    private static bool IsControlDown()
+        => Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private bool IsTextInputFocused()
+        => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or NumberBox;
 }

@@ -28,6 +28,9 @@ public sealed class UndoCoordinatorTests : IDisposable
     /// <summary>Koliko je puta snapshot DOISTA primijenjen (restore). Ulazak u povijest se ne broji.</summary>
     private int _applied;
 
+    /// <summary>10.2c: simulira rebuild koji tijekom restorea okine obavijest o izmjeni bez reobrade.</summary>
+    private bool _notifyDuringApply;
+
     private UndoCoordinator Create(int capacity = 100)
     {
         // Putanja kao hash (isti obrazac kao MainViewModelTests): različit sadržaj → različit dedup ključ.
@@ -61,6 +64,11 @@ public sealed class UndoCoordinatorTests : IDisposable
         _applied++;
         _session.Update(document); // kao ApplyDocumentCore: restore PRLJA, čistoću odlučuje EvaluateClean poslije
         _job.LoadDocument(document);
+
+        if (_notifyDuringApply)
+        {
+            _job.NotifyEditedWithoutReprocess(); // 10.2c: mora ga progutati guard `_restoring`
+        }
     }
 
     /// <summary>Troši povijest do kraja i vraća njezinu dubinu (motor ne izlaže broj koraka).</summary>
@@ -458,6 +466,166 @@ public sealed class UndoCoordinatorTests : IDisposable
         _session.IsDirty.ShouldBeTrue();
 
         c.Undo();
+        _session.IsDirty.ShouldBeFalse();
+    }
+
+    // ─────────── 10.2c: rotacija u povijesti ───────────
+
+    /// <summary>
+    /// Zrcali <c>SinglePartPanel.persistRotation</c> nakon 10.2c: upis u živi Part, pa prljanje, pa
+    /// obavijest. Redoslijed je bitan — snapshot mora uhvatiti NOVU rotaciju.
+    /// </summary>
+    private void Rotate(PartItemViewModel item, double degrees)
+    {
+        if (!item.SetRotation(degrees))
+        {
+            return;
+        }
+
+        _session.MarkDirty();
+        _job.NotifyEditedWithoutReprocess();
+    }
+
+    [Fact]
+    public void Rotacija_DajeTocnoJedanKorakPovijesti()
+    {
+        var c = Create();
+        var item = _job.AddDxfPart("a.dxf");
+        c.Reset(); // zaboravi korak uvoza — mjeri se ISKLJUČIVO rotacija
+
+        Rotate(item, 90);
+
+        DrainDepth().ShouldBe(1);
+    }
+
+    [Fact]
+    public void RotacijaNaIstiKut_NeStvaraKorak()
+    {
+        // „Reset rotacije" na dijelu koji je već na 0°: SetRotation vraća false → nema praznog koraka.
+        var c = Create();
+        var item = _job.AddDxfPart("a.dxf");
+        c.Reset(); // zaboravi korak uvoza
+
+        item.SetRotation(0).ShouldBeFalse();
+        Rotate(item, 0);
+
+        DrainDepth().ShouldBe(0);
+    }
+
+    [Fact]
+    public void UndoRotacije_VracaPrethodniKut()
+    {
+        var c = Create();
+        c.Reset();
+        var item = _job.AddDxfPart("a.dxf");
+        Rotate(item, 90);
+        Rotate(_job.Parts[0], 180);
+
+        c.Undo();
+
+        _job.Parts[0].Part.RotationDegrees.ShouldBe(90);
+    }
+
+    [Fact]
+    public void PetRotacija_PetKoraka_PovratakNaPocetak()
+    {
+        // Odluka o granularnosti: jedan korisnički potez = jedan korak, bez grupiranja po vremenu.
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+
+        foreach (var deg in new double[] { 90, 180, 270, 45, 135 })
+        {
+            Rotate(_job.Parts[0], deg);
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            c.Undo();
+        }
+
+        _job.Parts[0].Part.RotationDegrees.ShouldBe(0);
+    }
+
+    [Fact]
+    public void UndoRotacije_NeStvaraNoviKorak()
+    {
+        var c = Create();
+        c.Reset();
+        var item = _job.AddDxfPart("a.dxf");
+        Rotate(item, 90);
+        Rotate(_job.Parts[0], 180);
+
+        for (var i = 0; i < 5; i++)
+        {
+            c.Undo();
+            c.Redo();
+        }
+
+        DrainDepth().ShouldBe(3); // uvoz + dvije rotacije
+    }
+
+    [Fact]
+    public void ObavijestTijekomRestorea_NeStvaraKorak()
+    {
+        // Izričita brava: ako rebuild tijekom ApplyDocumentCore okine NotifyEditedWithoutReprocess,
+        // guard `_restoring` to mora progutati. Inače bi svaki Undo rastao povijest.
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        Rotate(_job.Parts[0], 90);
+
+        _notifyDuringApply = true;
+        c.Undo();
+        _notifyDuringApply = false;
+
+        DrainDepth().ShouldBe(1); // ostao je samo korak uvoza
+    }
+
+    [Fact]
+    public void UndoRotacije_NeMijenjaProizvodniUlaz()
+    {
+        // SEMANTIČKA BRAVA: rotacija je orijentacija pripreme (ADR-035 P2), ne CAM ulaz. Ni sama rotacija
+        // ni njeno poništavanje ne smiju dirati tehnologiju, provenance ni klasifikaciju.
+        var c = Create();
+        c.Reset();
+        var item = _job.AddDxfPart("a.dxf");
+        item.Material = "Čelik";
+        item.ThicknessMm = 5.0;
+
+        var prije = _job.Parts[0].Part;
+
+        Rotate(_job.Parts[0], 90);
+        _job.Parts[0].Part.Technology.ShouldBe(prije.Technology);
+        _job.Parts[0].Part.TechnologyProvenance.ShouldBe(prije.TechnologyProvenance);
+        _job.Parts[0].Part.Material.ShouldBe(prije.Material);
+        _job.Parts[0].Part.ThicknessMm.ShouldBe(prije.ThicknessMm);
+
+        c.Undo();
+
+        var poslije = _job.Parts[0].Part;
+        poslije.RotationDegrees.ShouldBe(0);
+        poslije.Technology.ShouldBe(prije.Technology);
+        poslije.TechnologyProvenance.ShouldBe(prije.TechnologyProvenance);
+        poslije.Material.ShouldBe(prije.Material);
+        poslije.ThicknessMm.ShouldBe(prije.ThicknessMm);
+    }
+
+    [Fact]
+    public void Rotacija_ViseNeBlokiraCiscenjeUndoom()
+    {
+        // Payoff 10.2c: prije je rotacija bila izvan povijesti i ljepljivo je držala zvjezdicu upaljenom.
+        var c = Create();
+        c.Reset();
+        var item = _job.AddDxfPart("a.dxf");
+        Save();
+
+        Rotate(_job.Parts[0], 90);
+        _session.IsDirty.ShouldBeTrue();
+
+        c.Undo();
+
+        _session.HasChangesOutsideHistory.ShouldBeFalse();
         _session.IsDirty.ShouldBeFalse();
     }
 

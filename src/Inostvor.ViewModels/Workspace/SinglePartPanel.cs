@@ -149,8 +149,19 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             storeToolpath: entry => _session.StoreToolpath(entry),
             // ADR-035 (P2): orijentacija pripreme → živi Part BEZ reobrade (item.SetRotation) + prljavost sesije
             // (MarkDirty ne mijenja dokument ni ne javlja DocumentChanged, pa nema rebuild/selection churna).
-            // 10.2b: MarkDirtyOutsideHistory jer rotacija ne prolazi kroz Reprocess → nema svoj Undo korak.
-            persistRotation: degrees => { item.SetRotation(degrees); _session.MarkDirtyOutsideHistory(); },
+            // 10.2c: rotacija SADA ima svoj korak povijesti, pa se vratila na obični MarkDirty — ljepljiva
+            // zastavica ostaje samo za potvrdu odstupanja i Layer-2 cache. REDOSLIJED je bitan: prvo upis u
+            // živi Part, pa tek onda obavijest, da snapshot uhvati NOVU rotaciju.
+            persistRotation: degrees =>
+            {
+                if (!item.SetRotation(degrees))
+                {
+                    return; // isti kut → bez prljanja i bez praznog koraka povijesti
+                }
+
+                _session.MarkDirty();
+                _job.NotifyEditedWithoutReprocess();
+            },
             // ADR-035 (2·C-3b1d): nul-točka → živi Part UZ reobradu (item.SetOrigin → onEdit → Reprocess → rebuild).
             persistOrigin: offset => item.SetOrigin(offset),
             // ADR-016: ukloni tehnologiju → sirova geometrija bez putanje; kroz Job (reobrada → rebuild), preživi Save.

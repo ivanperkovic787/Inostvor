@@ -623,15 +623,20 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// u Single Part layoutu), pa NE zove <c>_onEdit</c> — izbjegava reprocess/rebuild/selection churn na svaki
     /// klik. Save prirodno pokupi ažurirani Part (<see cref="JobViewModel.ToDocument"/> čita <see cref="Part"/>).
     /// „Prljavost" projekta poziva pozivatelj (ProjectSession.MarkDirty), koji ima referencu na sesiju.
+    ///
+    /// 10.2c: vraća <c>true</c> SAMO ako se kut doista promijenio. Pozivatelj po tome odlučuje hoće li
+    /// gurnuti korak u Undo povijest — bez toga bi „Reset rotacije" na dijelu koji je već na 0° stvorio
+    /// prazan korak koji ništa ne poništava.
     /// </summary>
-    internal void SetRotation(double degrees)
+    internal bool SetRotation(double degrees)
     {
         if (_part.RotationDegrees == degrees)
         {
-            return;
+            return false;
         }
 
         _part = _part with { RotationDegrees = degrees };
+        return true;
     }
 
     public bool HasResult => _result is not null;

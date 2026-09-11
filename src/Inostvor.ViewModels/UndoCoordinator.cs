@@ -70,6 +70,10 @@ public sealed class UndoCoordinator
         _capture = capture;
         _apply = apply;
         job.Reprocessed += (_, _) => OnReprocessed();
+
+        // 10.2c: izmjene koje NE traže reobradu (rotacija pripreme) idu kroz ISTI put — dakle nasljeđuju
+        // guardove `_restoring` i `_batching` i ne mogu stvoriti korak tijekom restorea.
+        job.EditedWithoutReprocess += (_, _) => OnReprocessed();
     }
 
     /// <summary>

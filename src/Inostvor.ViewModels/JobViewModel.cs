@@ -397,6 +397,20 @@ public sealed partial class JobViewModel : ObservableObject
     /// <summary>Javlja se nakon svake reobrade (npr. da canvas osvježi prikaz odabranog dijela).</summary>
     public event EventHandler? Reprocessed;
 
+    /// <summary>
+    /// Nalaz 10.2c — dokument je izmijenjen, ali reobrada NIJE potrebna. Danas to javlja samo rotacija
+    /// pripreme (ADR-035 P2): ona je placement-invariant za Job pipeline, pa se namjerno ne reobrađuje —
+    /// inače bi svaki klik srušio <c>SinglePartViewModel</c> i s njim efemerno „putanja napravljena".
+    ///
+    /// Postoji zato što <c>UndoCoordinator</c> mora vidjeti i takvu izmjenu da bi joj dao korak povijesti,
+    /// a <c>SinglePartPanel</c> nema (ni ne smije imati) referencu na koordinator — obje strane imaju
+    /// JobViewModel, pa ide ovuda. Reobrada se NE pokreće.
+    /// </summary>
+    public event EventHandler? EditedWithoutReprocess;
+
+    /// <summary>Javlja izmjenu dokumenta koja ne traži reobradu (vidi <see cref="EditedWithoutReprocess"/>).</summary>
+    internal void NotifyEditedWithoutReprocess() => EditedWithoutReprocess?.Invoke(this, EventArgs.Empty);
+
     public void Reprocess()
     {
         if (_reprocessing || _suspendReprocess)

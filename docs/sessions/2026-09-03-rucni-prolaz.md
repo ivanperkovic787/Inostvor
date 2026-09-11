@@ -678,6 +678,42 @@ je točna.
 **Svjesna iznimka:** „Kreiraj putanju" prlja projekt, ali Layer-2 cache nije dio `ProjectDocument` i nema
 korak u povijesti. Je li izvedeni cache uopće „nespremljeni rad" — otvoreno pitanje.
 
+#### 10.2c — RIJEŠENO (rotacija u povijesti + prečaci)
+
+**Seam.** Rotacija namjerno ne prolazi kroz `Reprocess()` (ADR-035 P2 — inače bi svaki klik srušio
+`SinglePartViewModel` i s njim efemerno „putanja napravljena"), pa je koordinator nije vidio.
+`SinglePartPanel` ne smije dobiti referencu na koordinator (`capture`/`apply` su metode `MainViewModela`,
+nastala bi kružna ovisnost), ali obje strane imaju `JobViewModel` — odatle
+`JobViewModel.EditedWithoutReprocess`. Koordinator ga vodi kroz **isti** `OnReprocessed()`, pa nasljeđuje
+guardove `_restoring` i `_batching` i ne može stvoriti korak tijekom restorea.
+
+**Granularnost:** jedan korisnički potez = jedan korak, bez grupiranja po vremenu. Grupiranje bi tražilo
+timer i heuristiku; ako se pokaže naporno, to je zaseban UX inkrement.
+`PartItemViewModel.SetRotation` vraća `bool` — „Reset rotacije" na dijelu koji je već na 0° ne stvara
+prazan korak.
+
+**Ctrl+Z / Ctrl+Y.** Prečaci su bili **obećani u tooltipu, a nisu postojali** — u cijeloj aplikaciji nije
+bilo nijednog akceleratora. Uz to je alatna traka skrivena u Single Part modeu, a rotacija se mijenja
+isključivo ondje, pa Undo rotacije ne bi imao čime biti pozvan. Riješeno kroz postojeći `OnRootKeyDown`
+(ne `KeyboardAccelerator` — WinUI bi crtao KeyTipove preko canvasa), uz preskok kad je fokus u `TextBox`
+ili `NumberBox`: ondje Ctrl+Z mora poništiti tekst, ne dokument.
+
+**Posljedica za 10.2b:** rotacija se vratila na obični `MarkDirty()`. Ljepljiva zastavica
+`HasChangesOutsideHistory` od sada pokriva samo potvrdu odstupanja i `StoreToolpath`.
+
+**Zaključano testom** (uz ostalo): obavijest okinuta *tijekom* restorea ne stvara korak; Undo rotacije ne
+mijenja `Technology`, `TechnologyProvenance`, `Material` ni `ThicknessMm` — rotacija je orijentacija
+pripreme, ne CAM ulaz.
+
+Dva testa su u prvom prolazu pala, i **krivi su bili testovi**: `AddDxfPart` sam po sebi stvara korak, a
+`DrainDepth()` broji sve korake — `MarkSavePoint()` ne briše povijest, samo je označi. Ispravljeno tako da
+`Reset()` dođe nakon uvoza, pa testovi doista mjere samo rotaciju.
+
+**Ostaje poznato, ne dira se:** `SinglePartPanel` se rebuilda **dvaput** po jednom restoreu (sluša i
+`Reprocessed` i `selection.Changed`, a `ApplyDocumentCore` okine oba). Oba prolaza su cache-hit. Postoji od
+ranije; 10.2c ga je samo učinio uočljivijim. Zaseban nalaz — Undo se ne koristi kao povod za čišćenje
+nevezanog lifecyclea.
+
 #### Nalaz iz smokea 10.2 — Properties je držao mrtvi čvor
 
 Dva odvojena uzroka, oba nađena tek u pokrenutoj aplikaciji:
@@ -900,7 +936,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
 | 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
 | 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | otvoreno |
-| 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | 10.2a i 10.2b riješeni; 10.2c otvoren |
+| 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
 
