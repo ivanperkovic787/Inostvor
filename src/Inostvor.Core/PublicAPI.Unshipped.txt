@@ -342,6 +342,8 @@ Inostvor.Core.Abstractions.ReportScope.Sheet = 2 -> Inostvor.Core.Abstractions.R
 Inostvor.Core.Abstractions.ReportSection
 Inostvor.Core.Abstractions.ReportSection.Lines.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ReportLine!>!
 Inostvor.Core.Abstractions.ReportSection.Lines.init -> void
+Inostvor.Core.Abstractions.IGCodeViewer
+Inostvor.Core.Abstractions.IGCodeViewer.OpenAsync(string! suggestedFileName, string! extension, string! content) -> System.Threading.Tasks.Task<string?>!
 Inostvor.Core.Abstractions.ReportSection.Title.get -> string!
 Inostvor.Core.Abstractions.ReportSection.Title.init -> void
 Inostvor.Core.Services.JobSummaryContributor

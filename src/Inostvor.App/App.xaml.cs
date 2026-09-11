@@ -115,6 +115,8 @@ public partial class App : Application
         builder.Services.AddSingleton<IFileSaveService>(
             new FileSaveService(() => WinRT.Interop.WindowNative.GetWindowHandle(((App)Current)._window!)));
         builder.Services.AddSingleton<IFileHashService, FileHashService>();
+        // Nalaz 10.6: pregled G-koda u vanjskom editoru (privremena datoteka + sistemsko otvaranje).
+        builder.Services.AddSingleton<IGCodeViewer, GCodeViewer>();
         builder.Services.AddSingleton<IMessageService>(
             new MessageService(() => ((App)Current)._window?.Content?.XamlRoot));
         // ADR-037 §5: birač pozicije za ulaz u Single Part mode (kad selekcija nije jednoznačna).
@@ -202,6 +204,10 @@ public partial class App : Application
 
         // Auto Save: sentinel označava aktivnu sesiju; uredan izlaz ga briše.
         _host.Services.GetRequiredService<IAutoSaveService>().MarkSessionStart();
+
+        // Nalaz 10.6: previewi prethodne sesije se brišu pri pokretanju. Tijekom sesije NE — usporedba dvaju
+        // programa (npr. prije i poslije pomaka nul-točke) je stvarni radni tok.
+        GCodeViewer.CleanupPreviousSession();
 
         _window = new MainWindow();
         _window.Closed += (_, _) =>

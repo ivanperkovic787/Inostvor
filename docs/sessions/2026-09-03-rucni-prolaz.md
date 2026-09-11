@@ -1021,6 +1021,49 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
+| 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (Job nemjeren) |
+| 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | otvoreno |
+
+### 10.6 `UX` — RIJEŠENO (pregled G-koda prije izvoza)
+
+Pregled u vanjskom editoru, u Jobu i u Single Partu. Ključna odluka: **jedan generator**. Izdvojen je
+`TryGenerateGCode()` u oba ViewModela; izvoz i pregled ga dijele, pa se ne mogu razići. Upit o pauzi
+(ADR-027) ostao je IZVAN te metode jer mijenja postavke projekta — pregled ne mijenja ništa.
+
+Seam je `IGCodeViewer` (naziv + ekstenzija + sadržaj → putanja), namjerno uzak da ne postane generički
+pokretač procesa. Datoteke idu u `%TEMP%\Inostvor\preview\` i **ne brišu se tijekom sesije** (usporedba dvaju
+programa je stvarni radni tok); mapa se čisti pri pokretanju.
+
+Usput zatvorena asimetrija iz inventara: `result.Warnings` su se u Single Partu **tiho gubili**. Tvornica
+sada prima logger i VM-u daje `Action<string>`, pa VM i dalje ne ovisi o loggeru.
+
+**IZMJERENO** (tri datoteke, isto stanje projekta): pregled i izvoz iz Single Parta su **bajt-identični** —
+svih 29 redaka, uključujući zaglavlje i koordinate. Invarijanta drži.
+
+**HIPOTEZA (nemjereno):** isto vrijedi za Job mod. Kod je strukturno identičan (oba puta zovu isti
+`TryGenerateGCode`), ali usporedba nije napravljena.
+
+### 10.8 `BUG` — izvoz iz Joba koristi stroj PROJEKTA, a ne stroj DIJELA
+
+Nađeno pri mjerenju 10.6, nema veze s njim.
+
+`MainViewModel.ExportGCodeAsync` uzima `ActiveMachine` (stroj projekta). `SinglePartViewModel` uzima
+`_part.Machine` (stroj dijela), kako propisuje ADR-033 korak 5 — klasifikacija je na `Partu`.
+
+Isti dio izvezen iz dva moda daje G-kod za **različite strojeve**:
+
+| | Single Part | Job |
+|---|---|---|
+| zaglavlje | `UC300ETH Plasma` | `UC300ETH / UCCNC Plasma (floating head)` |
+| sigurna visina | `G00 Z30` | `G00 Z10` |
+| proba visine | — | **`M31`** |
+
+Koordinate reza su iste; razlikuje se ono što stroj **fizički izvodi**. Po težini je to isti razred kao
+7.3b (krivi G-kod iz Job trake), samo drugi uzrok.
+
+**Ne popravlja se usput.** Pitanje nije jednoredno: Job je namijenjen i budućem nestingu, gdje na istom limu
+mogu biti dijelovi s različitim strojevima — pa „uzmi stroj dijela" nije automatski točan odgovor za sve
+slučajeve. Traži vlastiti inventar i odluku.
 
 ### Što prolaz zapravo pokazuje
 

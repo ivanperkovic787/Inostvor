@@ -400,6 +400,13 @@
           </StackPanel>
         </StackPanel>
 
+        <!-- Nalaz 10.6: pregled prije izvoza — ovdje je i najkorisniji, jer se ovdje program i priprema.
+             ISTI gate (ReadyForGCode) i ISTI generator kao izvoz; pregled ne mijenja projekt. -->
+        <Button HorizontalAlignment="Stretch" Margin="0,4,0,0" Content="Pregledaj G-kod"
+                Command="{Binding Current.PreviewGCodeCommand}"
+                Visibility="{Binding Current.ReadyForGCode, Converter={StaticResource BoolVis}}"
+                ToolTipService.ToolTip="Otvara G-kod u vanjskom editoru. Isti program koji bi se izvezao; ništa se ne mijenja ni ne sprema." />
+
         <!-- EXPORT — posljednja i najjača akcija; VIDLJIVA samo iz Ready (prije toga ništa ne izgleda kao gotov G-kod). -->
         <Button HorizontalAlignment="Stretch" Margin="0,4,0,0" Content="Izvezi G-kod"
                 Style="{ThemeResource AccentButtonStyle}"

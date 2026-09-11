@@ -65,6 +65,11 @@ public sealed partial class SinglePartViewModel : ObservableObject
     // NEMA drugog izračuna — inače bi se dva popisa mogla razići („jedan pojam — jedno svojstvo").
     private readonly Func<IReadOnlyList<string>>? _materials;
 
+    // Nalaz 10.6: pregled G-koda u vanjskom editoru + odvod za postprocesorska upozorenja, koja su se
+    // dosad u Single Partu TIHO gubila (Job ih je logirao). VM ne poznaje logger — tvornica ga spaja.
+    private readonly IGCodeViewer? _gcodeViewer;
+    private readonly Action<string>? _logWarning;
+
     private Part _part;
     private PartResult? _result;
     private NestingLayout? _layout;
@@ -98,7 +103,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Action<string?>? persistAcknowledgement = null,
         Action<string>? persistMaterial = null,
         Action<double>? persistThickness = null,
-        Func<IReadOnlyList<string>>? materials = null)
+        Func<IReadOnlyList<string>>? materials = null,
+        IGCodeViewer? gcodeViewer = null,
+        Action<string>? logWarning = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -131,6 +138,8 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _persistMaterial = persistMaterial;
         _persistThickness = persistThickness;
         _materials = materials;
+        _gcodeViewer = gcodeViewer;
+        _logWarning = logWarning;
 
         Refresh();
     }
@@ -805,15 +814,38 @@ public sealed partial class SinglePartViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(ReadyForGCode))]
     private async Task ExportAsync()
     {
-        if (!ReadyForGCode || _sheetProgram is null || _part.Machine is null)
+        if (!ReadyForGCode)
         {
             return;
+        }
+
+        var result = TryGenerateGCode(); // 10.6: guardovi (sheetProgram/Machine/plugin) su unutra
+        if (result is null)
+        {
+            return;
+        }
+
+        await _fileSave.SaveTextAsync(SuggestedFileName, result.FileExtension, result.GCode).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Nalaz 10.6 — JEDINA generacija G-koda u Single Part modu; dijele je izvoz i pregled, pa se ne mogu
+    /// razići. Zadržava postojeću M0 razvilicu netaknutom.
+    ///
+    /// Usput ispravljena asimetrija nađena u inventaru: <c>result.Warnings</c> su se ovdje **tiho gubili**,
+    /// dok ih Job uredno logira. Sada se logiraju u oba moda.
+    /// </summary>
+    private PostResult? TryGenerateGCode()
+    {
+        if (_sheetProgram is null || _part.Machine is null)
+        {
+            return null;
         }
 
         var plugin = _postCatalog.Find(_part.Machine.PostProcessorId);
         if (plugin is null)
         {
-            return;
+            return null;
         }
 
         var post = plugin.Create(plugin.DefaultDialect, _part.Machine);
@@ -826,7 +858,34 @@ public sealed partial class SinglePartViewModel : ObservableObject
         var result = pause.Enabled && _sheetProgram.Operations.Count == 1
             ? post.Generate(_sheetProgram.Operations[0].Toolpath, pause)
             : post.Generate(_sheetProgram);
-        await _fileSave.SaveTextAsync(SuggestedFileName, result.FileExtension, result.GCode).ConfigureAwait(true);
+
+        foreach (var warning in result.Warnings)
+        {
+            _logWarning?.Invoke(warning);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Nalaz 10.6: pregled G-koda u vanjskom editoru. ISTI gate kao izvoz ovog moda (<c>ReadyForGCode</c>) —
+    /// pregled zrcali izvoz, pa se ne može vidjeti program koji se ne smije izvesti.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(ReadyForGCode))]
+    private async Task PreviewGCodeAsync()
+    {
+        if (_gcodeViewer is null || !ReadyForGCode)
+        {
+            return;
+        }
+
+        var result = TryGenerateGCode();
+        if (result is null)
+        {
+            return;
+        }
+
+        await _gcodeViewer.OpenAsync(SuggestedFileName, result.FileExtension, result.GCode).ConfigureAwait(true);
     }
 
     // ---- Orkestracija ----

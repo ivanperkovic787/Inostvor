@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private readonly IMarkerDxfExporter _markerExporter;
     private readonly ILogger<MainViewModel> _logger;
     private readonly UndoCoordinator _undoCoordinator;               // 10.2a: snimanje i vraćanje snapshota dokumenta
+    private readonly IGCodeViewer? _gcodeViewer;                     // 10.6: pregled G-koda u vanjskom editoru
 
     [ObservableProperty]
     private string _statusText = "Spremno";
@@ -529,6 +530,61 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
     private bool CanExportGCode() => LastToolpath is not null && LastToolpath.Sequences.Count > 0;
 
+    /// <summary>
+    /// Nalaz 10.6 — JEDINA generacija G-koda u Job modu; dijele je izvoz i pregled. Bez ovoga bi pregled
+    /// imao vlastitu kopiju i dva puta bi se mogla razići (isti obrazac kao `HasToolpath` vs
+    /// `PlacedToolpath` — „jedan pojam, jedno svojstvo").
+    ///
+    /// Upit o pauzi (ADR-027) NAMJERNO ostaje IZVAN ove metode: on mijenja postavke projekta, a pregled
+    /// ne smije mijenjati ništa. Zato vrijedi: za ISTO stanje projekta pregled i izvoz daju isti G-kod;
+    /// ako korisnik u izvozu prihvati prijedlog pauze, stanje se promijenilo — to je njegova odluka, ne
+    /// razilaženje koda.
+    /// </summary>
+    private PostResult? TryGenerateGCode()
+    {
+        var plugin = _postCatalog.Find(ActiveMachine.PostProcessorId);
+        if (plugin is null)
+        {
+            _logger.LogError("Postprocesor '{Id}' nije registriran.", ActiveMachine.PostProcessorId);
+            return null;
+        }
+
+        var post = plugin.Create(plugin.DefaultDialect, ActiveMachine);
+        var result = post.Generate(LastToolpath!, CurrentPausePolicy); // ADR-027: pauza na sigurnim točkama
+
+        foreach (var warning in result.Warnings)
+        {
+            _logger.LogWarning("[POST] {Warning}", warning);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Nalaz 10.6: pregled G-koda u vanjskom editoru. Isti gate kao izvoz ovog moda — pregled zrcali
+    /// izvoz, pa se ne može vidjeti program koji se ne smije izvesti.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportGCode))]
+    private async Task PreviewGCodeAsync()
+    {
+        if (_gcodeViewer is null)
+        {
+            return;
+        }
+
+        var result = TryGenerateGCode();
+        if (result is null)
+        {
+            return;
+        }
+
+        var path = await _gcodeViewer.OpenAsync("program", result.FileExtension, result.GCode).ConfigureAwait(true);
+        if (path is not null)
+        {
+            StatusText = FormattableString.Invariant($"Pregled G-koda: {Path.GetFileName(path)}");
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanExportGCode))]
     private async Task ExportGCodeAsync()
     {
@@ -558,12 +614,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             }
         }
 
-        var post = plugin.Create(plugin.DefaultDialect, ActiveMachine);
-        var result = post.Generate(LastToolpath!, CurrentPausePolicy); // ADR-027: pauza na sigurnim točkama
-
-        foreach (var warning in result.Warnings)
+        var result = TryGenerateGCode();
+        if (result is null)
         {
-            _logger.LogWarning("[POST] {Warning}", warning);
+            return;
         }
 
         var path = await _fileSave.SaveTextAsync("program", result.FileExtension, result.GCode).ConfigureAwait(true);
@@ -823,7 +877,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         ILogger<MainViewModel> logger,
         IImportClassificationDialog? importDialog = null,
         IBaseToolpathCache? baseToolpaths = null,
-        ISinglePartPicker? singlePartPicker = null)
+        ISinglePartPicker? singlePartPicker = null,
+        IGCodeViewer? gcodeViewer = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -855,6 +910,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _importDialog = importDialog;
         _baseToolpaths = baseToolpaths; // ADR-035 Inc 1 (6b-1): Layer-1 cache za snapshot (Save) + seed (Open)
         _singlePartPicker = singlePartPicker; // ADR-037 §5: birač pozicije kad selekcija nije jednoznačna
+        _gcodeViewer = gcodeViewer;           // 10.6: null u testovima — pregled je tada no-op
 
         _undoService.StateChanged += (_, _) =>
         {
