@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Inostvor.Core.Abstractions;
 using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
@@ -25,6 +27,14 @@ internal static class PartModuleContextMenu
         flyout.Items.Add(new MenuFlyoutItem { Text = "Uredi", IsEnabled = false });   // uskoro (CAD)
         flyout.Items.Add(new MenuFlyoutItem { Text = "Nesting", IsEnabled = false });  // uskoro
 
+        // Brisanje je destruktivno, pa je odvojeno crtom od modula i ide UZ POTVRDU — isti obrazac i isti
+        // put kao „Obriši" u stablu (JobViewModel.RemovePart), da brisanje iz galerije i iz stabla ne mogu
+        // dati različit ishod (Undo korak, prljavost, čišćenje DXF izvora).
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var delete = new MenuFlyoutItem { Text = "Obriši" };
+        delete.Click += (_, _) => DeleteCurrentAsync();
+        flyout.Items.Add(delete);
+
         flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
     }
 
@@ -32,4 +42,50 @@ internal static class PartModuleContextMenu
     // već postavljena desnim klikom; mode ne dira Job state. (Do 2·C-2 je ovo biralo Single Part tab.)
     private static void EnterSinglePart()
         => App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
+
+    /// <summary>
+    /// Briše dio na kojem je otvoren izbornik. Radi se nad <c>ISelectionService.Current</c>, koji je
+    /// pozivatelj (stablo ili galerija) postavio prije prikaza izbornika — ruter ne prima Part izravno,
+    /// pa ostaje isti za oba pozivatelja.
+    ///
+    /// <c>async void</c> je ovdje neizbježan (Click handler), zato je CIJELO tijelo u try/catch: iznimka
+    /// odavde bi inače tvrdo srušila proces.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira i prijavljuje.")]
+    private static async void DeleteCurrentAsync()
+    {
+        try
+        {
+            var selection = App.Services.GetRequiredService<ISelectionService>();
+            var job = App.Services.GetRequiredService<JobViewModel>();
+
+            if (selection.Current is not Inostvor.Core.Model.Project.Part current)
+            {
+                return;
+            }
+
+            var item = job.Parts.FirstOrDefault(p => p.Part.Id == current.Id);
+            if (item is null)
+            {
+                return;
+            }
+
+            var messages = App.Services.GetRequiredService<IMessageService>();
+            var confirmed = await messages.ConfirmAsync(
+                "Obriši poziciju",
+                $"Obrisati poziciju {item.Name} iz projekta?").ConfigureAwait(true);
+
+            if (confirmed)
+            {
+                job.RemovePart(item);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<MainViewModel>>()
+                .LogError(ex, "Brisanje pozicije iz kontekstnog izbornika nije uspjelo.");
+        }
+    }
 }
