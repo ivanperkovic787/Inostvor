@@ -53,6 +53,12 @@ public partial class App : Application
             .WriteTo.Sink(new ConsolePanelSink(messenger))
             .CreateLogger();
 
+        // Nalaz 3.2: mreža se postavlja ODMAH nakon loggera, a PRIJE izgradnje hosta i prozora — tako je
+        // pokriven i pad tijekom DI registracije ili inicijalizacije pluginova. Handleri namjerno koriste
+        // statički Serilog.Log, ne ILogger iz DI-ja: mreža ne smije ovisiti o kontejneru koji možda nije
+        // ni uspio nastati.
+        InstallGlobalExceptionHandlers(logDirectory);
+
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSerilog();
 
@@ -205,5 +211,111 @@ public partial class App : Application
             Log.CloseAndFlush();
         };
         _window.Activate();
+    }
+
+    /// <summary>Putanja mape s logovima — ulazi u poruku korisniku da zna gdje je zapis.</summary>
+    private string _logDirectory = "";
+
+    /// <summary>
+    /// Nalaz 3.2 — JEDNA centralna mreža za neočekivane iznimke. Tri izvora, tri RAZLIČITE uloge:
+    ///
+    ///   • <c>Application.UnhandledException</c> — jedina koja može LIJEČITI (UI thread, oporaviv)
+    ///   • <c>AppDomain.CurrentDomain.UnhandledException</c> — terminalno, samo SVJEDOČI prije pada
+    ///   • <c>TaskScheduler.UnobservedTaskException</c> — dijagnostika; okida se tek pri GC-u
+    ///     faultanog taska, dakle kasno i nedeterministički, pa se ne tretira kao UI greška
+    ///
+    /// Namjerno se NE dira <c>SetObserved()</c> i ne uvodi se hitni autosave — spašavanje rada pri padu
+    /// ima vlastita pitanja (je li stanje konzistentno, smije li se prepisati valjani autosave, kako ga
+    /// sljedeći start prepoznaje) i zaseban je zadatak.
+    /// </summary>
+    private void InstallGlobalExceptionHandlers(string logDirectory)
+    {
+        _logDirectory = logDirectory;
+
+        UnhandledException += OnUiUnhandledException;
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            LogUnexpected("AppDomain.UnhandledException", e.ExceptionObject as Exception);
+
+            // Proces umire ovdje; Window.Closed se NEĆE izvršiti, pa zadnji zapisi inače ostanu u bufferu.
+            Log.CloseAndFlush();
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            LogUnexpected("TaskScheduler.UnobservedTaskException", e.Exception);
+    }
+
+    private static void LogUnexpected(string source, Exception? exception)
+    {
+        // Sam zapis ne smije postati novi izvor pada — mreža bez vlastitog failure patha.
+        try
+        {
+            if (exception is null)
+            {
+                Log.Error("Neočekivana greška ({Source}) bez objekta iznimke.", source);
+                return;
+            }
+
+            Log.Error(exception, "Neočekivana greška ({Source}): {Type}", source, exception.GetType().FullName);
+        }
+        catch (Exception)
+        {
+            // Logger je otkazao (disk pun, datoteka zaključana). Nema se gdje prijaviti — tišina je
+            // ovdje jedina opcija koja ne pogoršava stanje.
+        }
+    }
+
+    private void OnUiUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        LogUnexpected("Application.UnhandledException", e.Exception);
+
+#if DEBUG
+        // NAMJERNO se ne postavlja Handled: programska greška mora ostati vidljiva razvoju.
+        //
+        // Prekid debuggera NE radi ovaj handler — XAML generirani InitializeComponent() (App.g.i.cs) u
+        // DEBUG-u sam pretplaćuje UnhandledException i zove Debugger.Break(). Registrira se u konstruktoru
+        // App(), dakle PRIJE OnLaunched, pa prvi prekine, a ovaj zatim zapiše u log. Oba su pretplatnika na
+        // isti događaj i ne isključuju se. (Ugasiti se može simbolom
+        // DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION — ne diramo ga.)
+        //
+        // Doprinos ove grane u DEBUG-u je dakle ZAPIS, ne prekid.
+#else
+        // Best-effort containment — NE jamstvo da je nastavak siguran. Stanje aplikacije može biti
+        // neispravno, zato poruka to i kaže umjesto da umiruje korisnika.
+        e.Handled = true;
+        ShowUnexpectedError(e.Exception);
+#endif
+    }
+
+    /// <summary>
+    /// Obavijest korisniku, ali samo ako se do dijaloga može doći SIGURNO: bez hosta ili prozora mreža
+    /// šuti prema UI-u (zapis u logu već postoji) umjesto da izazove drugi pad usred obrade prvog.
+    /// </summary>
+    private void ShowUnexpectedError(Exception? exception)
+    {
+        try
+        {
+            if (_host is null || _window?.Content?.XamlRoot is null)
+            {
+                return;
+            }
+
+            var messages = _host.Services.GetService<IMessageService>();
+            if (messages is null)
+            {
+                return;
+            }
+
+            var type = exception?.GetType().Name ?? "Nepoznata greška";
+            _ = messages.ShowAsync(
+                "Neočekivana greška",
+                $"Dogodila se neočekivana greška ({type}). Promjene nakon zadnje uspješne radnje možda nisu " +
+                $"pouzdane — preporučujemo spremanje pod novim imenom i ponovno pokretanje.\n\nZapis: {_logDirectory}");
+        }
+        catch (Exception ex)
+        {
+            LogUnexpected("ShowUnexpectedError", ex);
+        }
     }
 }
