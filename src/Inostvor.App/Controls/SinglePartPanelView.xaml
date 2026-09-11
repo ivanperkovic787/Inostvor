@@ -33,13 +33,43 @@
         <TextBlock Text="SINGLE PART" Style="{ThemeResource CaptionTextBlockStyle}"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <TextBlock Text="{Binding Current.PartName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock FontSize="12" Text="{Binding Current.Material}" />
-          <TextBlock FontSize="12" Text="·" />
-          <TextBlock FontSize="12" Text="{Binding Current.ThicknessMm}" />
-          <TextBlock FontSize="12" Text="mm ·" />
-          <TextBlock FontSize="12" Text="{Binding Current.MachineName}" />
-        </StackPanel>
+        <!-- Nalaz 6.1: klasifikacija je UREDIVA i ovdje, ne samo u Properties. Materijal se primjenjuje
+             odmah (ComboBox), debljina tek na „Primijeni" — da tipkanje ne reobrađuje posao na svaki znak
+             i da jedan potvrđeni unos bude jedan korak Undo povijesti. -->
+        <Grid ColumnSpacing="6" RowSpacing="6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <ComboBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3"
+                    HorizontalAlignment="Stretch" FontSize="12"
+                    ItemsSource="{Binding Current.AvailableMaterials}"
+                    SelectedItem="{Binding Current.SelectedMaterial, Mode=TwoWay}"
+                    PlaceholderText="Materijal…"
+                    ToolTipService.ToolTip="Materijal iz biblioteke tehnologija. Promjena može učiniti primijenjenu tehnologiju nekompatibilnom." />
+
+          <TextBox Grid.Row="1" Grid.Column="0" FontSize="12"
+                   Text="{Binding Current.ThicknessText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   ToolTipService.ToolTip="Debljina lima u mm. Upis se primjenjuje tek klikom na Primijeni." />
+          <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Text="mm" />
+          <Button Grid.Row="1" Grid.Column="2" FontSize="12" Content="Primijeni"
+                  Command="{Binding Current.ApplyThicknessCommand}" />
+
+          <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                     FontSize="12" TextWrapping="Wrap"
+                     Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                     Text="{Binding Current.ThicknessInputError}" />
+        </Grid>
+
+        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Text="{Binding Current.MachineName}" />
         <Border Height="1" Margin="0,4,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
       </StackPanel>
 

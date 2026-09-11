@@ -170,6 +170,13 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
             // Save. Isti obrazac kao persistRotation — vidi tamošnji komentar o izbjegavanju rebuild/selection
             // churna: puni rebuild bi ovdje srušio efemerno stanje „putanja napravljena".
             // 10.2b: kao i rotacija — izvan Undo povijesti, pa ljepljivo prljavo do sljedećeg spremanja.
-            persistAcknowledgement: fingerprint => { item.SetDeviationAcknowledged(fingerprint); _session.MarkDirtyOutsideHistory(); });
+            persistAcknowledgement: fingerprint => { item.SetDeviationAcknowledged(fingerprint); _session.MarkDirtyOutsideHistory(); },
+            // Nalaz 6.1: klasifikacija ide kroz POSTOJEĆE settere PartItemViewModela — dakle bez ijedne nove
+            // odluke u Single Partu. Odatle „besplatno" dolaze: NaN-zaštita (3.1), odbacivanje praznog
+            // materijala i iste vrijednosti, Edit() → Reprocess() → otisak → kompatibilnost → dirty →
+            // Undo snapshot. Popis materijala je isti onaj koji vidi Properties.
+            persistMaterial: value => item.Material = value,
+            persistThickness: mm => item.ThicknessMm = mm,
+            materials: () => item.AvailableMaterials);
     }
 }

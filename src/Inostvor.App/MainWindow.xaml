@@ -174,6 +174,21 @@
             <TextBlock Text="Natrag" />
           </StackPanel>
         </Button>
+        <!-- Nalaz 10.2c (dopuna): Undo/Redo i ovdje. Prečaci rade globalno, ali rotacija i klasifikacija
+             mijenjaju se ISKLJUČIVO u ovom modeu, pa gumbi moraju biti vidljivi na mjestu rada.
+
+             NAMJERNO BEZ x:Bind: kad su Command-i ovdje bili vezani preko {x:Bind ViewModel.UndoCommand},
+             aplikacija je pucala u CanvasView.Attach (NullReferenceException u ugniježđenom Bindings.Update()
+             tijekom MainWindow-ovog inicijalnog binding prolaza). Uzrok nije utvrđen; bisekcijom je potvrđeno
+             da su te dvije veze okidač. Spajanje iz code-behinda ne dira generirani binding graf. -->
+        <AppBarSeparator />
+        <Button x:Name="SinglePartUndoButton" ToolTipService.ToolTip="Poništi (Ctrl+Z)">
+          <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+        </Button>
+        <Button x:Name="SinglePartRedoButton" ToolTipService.ToolTip="Ponovi (Ctrl+Y)">
+          <FontIcon Glyph="&#xE7A6;" FontSize="14" />
+        </Button>
+        <AppBarSeparator />
         <TextBlock Text="Single Part" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
         <TextBlock Text="{x:Bind SinglePartHost.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
       </StackPanel>

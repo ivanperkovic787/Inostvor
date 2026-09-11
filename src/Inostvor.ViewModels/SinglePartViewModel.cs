@@ -54,6 +54,17 @@ public sealed partial class SinglePartViewModel : ObservableObject
     // nullable, pa je to prirodna semantika i nema dva mjesta koja pišu isto svojstvo.
     private readonly Action<string?>? _persistAcknowledgement;
 
+    // Nalaz 6.1: KLASIFIKACIJA (materijal/debljina) iz Single Parta. Oba callbacka završavaju na postojećim
+    // setterima PartItemViewModela, pa ovdje NEMA vlastite logike: NaN-zaštita (3.1), odbacivanje praznog
+    // materijala, „ista vrijednost = bez izmjene", Edit() → Reprocess() → otisak → kompatibilnost → dirty →
+    // Undo snapshot ostaju na jednom mjestu.
+    private readonly Action<string>? _persistMaterial;
+    private readonly Action<double>? _persistThickness;
+
+    // Nalaz 6.1: popis materijala dolazi iz PartItemViewModela (biblioteka tehnologija je jedini izvor).
+    // NEMA drugog izračuna — inače bi se dva popisa mogla razići („jedan pojam — jedno svojstvo").
+    private readonly Func<IReadOnlyList<string>>? _materials;
+
     private Part _part;
     private PartResult? _result;
     private NestingLayout? _layout;
@@ -84,7 +95,10 @@ public sealed partial class SinglePartViewModel : ObservableObject
         Action<double>? persistRotation = null,
         Action<Point2>? persistOrigin = null,
         Action? persistRemove = null,
-        Action<string?>? persistAcknowledgement = null)
+        Action<string?>? persistAcknowledgement = null,
+        Action<string>? persistMaterial = null,
+        Action<double>? persistThickness = null,
+        Func<IReadOnlyList<string>>? materials = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(dxfSources);
@@ -114,6 +128,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
         _persistOrigin = persistOrigin;
         _persistRemove = persistRemove;
         _persistAcknowledgement = persistAcknowledgement;
+        _persistMaterial = persistMaterial;
+        _persistThickness = persistThickness;
+        _materials = materials;
 
         Refresh();
     }
@@ -632,6 +649,75 @@ public sealed partial class SinglePartViewModel : ObservableObject
         }
     }
 
+    // ---- Klasifikacija (nalaz 6.1) ----
+
+    /// <summary>
+    /// Nalaz 6.1: popis materijala iz biblioteke tehnologija, posuđen iz <c>PartItemViewModel</c>.
+    /// NIJE vlastiti izračun — dva popisa bi se mogla razići.
+    /// </summary>
+    public IReadOnlyList<string> AvailableMaterials => _materials?.Invoke() ?? [];
+
+    /// <summary>
+    /// Nalaz 6.1: materijal se primjenjuje ODMAH (ComboBox, nema tipkanja). Setter nema domensku logiku —
+    /// sve odlučuje <c>PartItemViewModel.Material</c> (odbacivanje iste vrijednosti, Edit → Reprocess).
+    ///
+    /// Jedini lokalni guard je UI artefakt, ne pravilo: editable ComboBox u WinUI zna pri recycleu upisati
+    /// prazno. Tada se persist NE zove, ali se mora dići notifikacija da kontrola ponovno pročita stvarnu
+    /// vrijednost — bez toga nema reobrade ni rebuilda, pa polje ostane vizualno prazno. Isti kvar je već
+    /// nastao u Properties (vidi PartItemViewModel, A-8.3.6e-fix).
+    /// </summary>
+    public string SelectedMaterial
+    {
+        get => _part.Material;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                OnPropertyChanged(); // vrati prikaz na stvarnu vrijednost
+                return;
+            }
+
+            _persistMaterial?.Invoke(value);
+        }
+    }
+
+    /// <summary>
+    /// Nalaz 6.1: TEKST u polju debljine — privremen dok korisnik ne potvrdi. Namjerno odvojen od
+    /// <see cref="ThicknessMm"/>, koje je i dalje ISKLJUČIVO stvarna vrijednost iz <c>Part</c>.
+    /// Tipkanje ne dira dokument, ne okida reobradu i ne stvara korak Undo povijesti.
+    /// </summary>
+    [ObservableProperty]
+    private string _thicknessText = "";
+
+    /// <summary>Zašto „Primijeni" nije ništa učinio; prazno = nema greške. Tihi no-op je klasa problema koju izbjegavamo.</summary>
+    [ObservableProperty]
+    private string _thicknessInputError = "";
+
+    /// <summary>
+    /// Nalaz 6.1: JEDAN potvrđeni unos = jedan <c>Edit()</c> = jedan korak povijesti. Neispravan unos ne
+    /// dira dokument ni povijest, pa NaN nikad ne dođe do persistencije (nalaz 3.1).
+    /// </summary>
+    [RelayCommand]
+    private void ApplyThickness()
+    {
+        ThicknessInputError = "";
+
+        if (!TryParseCoord(ThicknessText, out var mm) || !double.IsFinite(mm))
+        {
+            ThicknessInputError = "Debljina — vrijednost nije upisana ili nije broj.";
+            return;
+        }
+
+        if (mm <= 0.0)
+        {
+            ThicknessInputError = "Debljina mora biti veća od 0.";
+            return;
+        }
+
+        // Ista vrijednost → PartItemViewModel je odbacuje, pa nema ni reobrade ni koraka povijesti.
+        _persistThickness?.Invoke(mm);
+    }
+
     private void Rotate(double delta) => SetRotationTo(RotationDegrees + delta);
 
     private void SetRotationTo(double degrees)
@@ -754,6 +840,13 @@ public sealed partial class SinglePartViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGeometry));
         Material = _part.Material;
         ThicknessMm = _part.ThicknessMm;
+
+        // 6.1: tekstualni unos se seeda iz STVARNE vrijednosti na svaki Refresh. Panel se rebuilda nakon
+        // uspješne primjene, pa je time i eventualna poruka o grešci prirodno prazna na novom VM-u.
+        ThicknessText = _part.ThicknessMm.ToString("0.###", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(SelectedMaterial));
+        OnPropertyChanged(nameof(AvailableMaterials));
+
         HasTechnology = _part.Technology is not null;
         AppliedTechnologyName = _part.TechnologyProvenance?.ProfileNameAtApply ?? "—";
         AppliedTechnologySummary = FormatApplied(_part.TechnologyProvenance);

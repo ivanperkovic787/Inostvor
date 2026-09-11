@@ -123,6 +123,45 @@ otkrije da je debljina kriva.
 3. Promjena mora dati VIDLJIVO upozorenje da je klasifikacija promijenjena i da treba odabrati novu tehnologiju.
 4. Izvoz G-koda je do tada blokiran.
 
+#### 6.1 — RIJEŠENO
+
+Točke 1–4 su se ispunile **same** čim je klasifikacija postala uređiva: ponuda tehnologija, upozorenje i
+blokada izvoza već rade kroz ADR-033/034 i naloge 7.1/7.3b. Trebalo je dodati samo put upisa.
+
+**Načelo: Single Part ne dobiva vlastitu klasifikacijsku logiku.** Oba puta završavaju na postojećim
+setterima `PartItemViewModel`-a, koje panel već ima u `Rebuild()`:
+
+```csharp
+persistMaterial:  v  => item.Material = v;
+persistThickness: mm => item.ThicknessMm = mm;
+materials:        () => item.AvailableMaterials;
+```
+
+Odatle „besplatno" dolaze NaN-zaštita (3.1), odbacivanje spurious praznog materijala, „ista vrijednost =
+bez izmjene", `Edit()` → `Reprocess()` → otisak → kompatibilnost → dirty → Undo snapshot. Popis materijala
+je **isti objekt** koji vidi Properties — nema druge implementacije koja bi se mogla razići.
+
+**Materijal** se primjenjuje odmah (ComboBox nema tipkanja). **Debljina** ide kroz `ThicknessText` +
+„Primijeni": tipkanje ne dira dokument ni povijest, pa je jedan potvrđeni unos jedan Undo korak, a ne jedan
+po znaku. `ThicknessMm` je ostao **isključivo** stvarna vrijednost iz `Part` — pending vrijednost živi
+odvojeno, da se ne stvori druga istina. Neispravan unos ne dira dokument i objašnjava se kroz
+`ThicknessInputError`; tihi no-op je klasa problema koju je ovaj prolaz cijelo vrijeme gasio.
+
+**Asimetrija koju vrijedi zapamtiti:** `Material` **nije** u `PartProcessingFingerprint`, a `thickness`
+jest. Promjena materijala je zato cache-hit — `PartResult` ostaje identičan, pada samo kompatibilnost
+(provenance `MaterialAtApply`) i Layer-2 valjanost (`SinglePartFingerprint` sadrži `material=`). Promjena
+debljine okida stvarnu reobradu. Korisniku izgleda isto, sustavu nije — korisno kad se jednom zapitamo zašto
+je jedno trenutačno a drugo nije.
+
+**Dopuna:** ↶ ↷ dodani su i u Single Part traku. Prečaci rade globalno od 10.2c, ali rotacija i klasifikacija
+mijenjaju se isključivo ondje, pa je bilo krivo da gumbi postoje samo ondje gdje se te izmjene ne rade.
+
+**Neobjašnjeno, zabilježeno:** vezanje tih dvaju `Command`-a preko `{x:Bind ViewModel.UndoCommand}` rušilo je
+aplikaciju pri pokretanju — `NullReferenceException` u `CanvasView.Attach`, u ugniježđenom `Bindings.Update()`
+tijekom MainWindow-ovog inicijalnog binding prolaza. Bisekcijom je potvrđeno da su te dvije veze okidač; uzrok
+**nije utvrđen**. Zaobiđeno spajanjem `Command`-a iz code-behinda, što ne dira generirani binding graf. Ako se
+ponovi drugdje, ovo je trag.
+
 **Stanje implementacije (inventar, ne pretpostavka):**
 
 | Dio pravila | Status |
@@ -929,7 +968,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 |---|---|---|---|---|
 | 3.1 | Tehnologija | `BUG` | pad pri spremanju (NaN iz `NumberBox`) | **RIJEŠENO** |
 | 3.2 | Tehnologija | `BUG` | nema globalnog handlera iznimaka — svaka greška repozitorija ubija app | odgođeno |
-| 6.1 | Single Part | `UX` | Materijal i Debljina nisu uređivi | otvoreno |
+| 6.1 | Single Part | `UX` | Materijal i Debljina nisu uređivi | **riješeno** |
 | 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | otvoreno |
 | 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | otvoreno |
 | 9.1 | Toolpath | `UX` | stil vanjskog kuta nikad nije bio odluka; treba postavka (unutarnji/vanjski) | otvoreno |

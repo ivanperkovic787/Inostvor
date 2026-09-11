@@ -21,6 +21,11 @@ public sealed partial class MainWindow : Window
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();
 
+        // Nalaz 10.2c (dopuna): Undo/Redo u Single Part traci spajaju se OVDJE, ne preko x:Bind — vidi
+        // obrazloženje u MainWindow.xaml. Iste komande kao u Job traci, pa CanExecute sivi jednako.
+        SinglePartUndoButton.Command = ViewModel.UndoCommand;
+        SinglePartRedoButton.Command = ViewModel.RedoCommand;
+
         // ADR-035 2·C-3: pri ulasku u Single Part mode canvas tek postaje vidljiv (0×0 → stvarna veličina).
         // RequestFit uklopi scenu na PRVOM crtanju sa stvarnom veličinom (deterministički, u OnPaintSurface).
         ViewModel.PropertyChanged += (_, e) =>
