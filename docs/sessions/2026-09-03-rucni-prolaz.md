@@ -1081,10 +1081,13 @@ ga treba znači da baklja kreće s krivom referencom.
 1. **Nesting NE SMIJE miješati dijelove s različitih strojeva.** Lim ima jedan stroj.
 2. **G-kod je uvijek isti za dio koji ima definiran stroj i tehnologiju** — bez obzira na put generiranja.
 
-Time je smjer popravka određen, a ne otvoren: ako je lim jednostrojan, njegov stroj dolazi od dijelova na
-njemu; uz ADR-033 (klasifikacija je na `Partu`) slijedi da je **`Part.Machine` autoritet i za Job izvoz**.
-`ActiveMachine` treba nestati iz tog puta. Ranija ograda „možda je nesting razlog za razliku" **otpada** —
-odluka 1 je upravo isključuje.
+Time je smjer popravka određen, a ne otvoren. Pravilo (formulacija korisnika):
+
+> `Part.Machine` je autoritet. `ActiveMachine` smije postojati kao UI/session koncept, ali **ne smije
+> uzrokovati drugačiji G-kod za isti `Part`**.
+
+Dakle ne traži se uklanjanje `ActiveMachine`, nego da nikad ne uđe u put generiranja programa. Ranija ograda
+„možda je nesting razlog za razliku" **otpada** — odluka 1 je upravo isključuje.
 
 **Što inventar 10.8 još mora utvrditi** (smjer je jasan, opseg nije):
 
