@@ -1021,7 +1021,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
-| 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (Job nemjeren) |
+| 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (izmjereno u oba moda) |
 | 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | otvoreno |
 
 ### 10.6 `UX` — RIJEŠENO (pregled G-koda prije izvoza)
@@ -1037,11 +1037,21 @@ programa je stvarni radni tok); mapa se čisti pri pokretanju.
 Usput zatvorena asimetrija iz inventara: `result.Warnings` su se u Single Partu **tiho gubili**. Tvornica
 sada prima logger i VM-u daje `Action<string>`, pa VM i dalje ne ovisi o loggeru.
 
-**IZMJERENO** (tri datoteke, isto stanje projekta): pregled i izvoz iz Single Parta su **bajt-identični** —
-svih 29 redaka, uključujući zaglavlje i koordinate. Invarijanta drži.
+**IZMJERENO U OBA MODA.** Pregled i izvoz daju **bajt-identičan** G-kod — svih 29 redaka, uključujući
+zaglavlje, koordinate i statistiku:
 
-**HIPOTEZA (nemjereno):** isto vrijedi za Job mod. Kod je strukturno identičan (oba puta zovu isti
-`TryGenerateGCode`), ali usporedba nije napravljena.
+- **Single Part:** `UC300ETH Plasma`, `G00 Z30`, bez `M31`
+- **Job:** `UC300ETH / UCCNC Plasma (floating head)`, `G00 Z10`, s `M31`
+
+(Razlika između modova je nalaz 10.8, ne 10.6.)
+
+**Bug nađen pri toj provjeri:** gumb „Pregled" u Job traci bio je **trajno zasivljen**.
+`OnLastToolpathChanged` osvježavao je `CanExecute` samo za `ExportGCodeCommand`; novi
+`PreviewGCodeCommand` dijeli isti gate, ali nije bio na popisu — `CanExecute` je bio točan, samo ga nitko
+nije ponovno pitao. U Single Partu se nije pojavio jer se ondje cijeli VM gradi nanovo na svaki `Refresh`.
+
+Četvrti put u ovom ciklusu da problem nije u logici nego u **obavijesti** (prije: 7.5 potvrda odstupanja,
+`SelectedProperties` nakon brisanja, redoslijed pretplata kod Undo restorea).
 
 ### 10.8 `BUG` — izvoz iz Joba koristi stroj PROJEKTA, a ne stroj DIJELA
 

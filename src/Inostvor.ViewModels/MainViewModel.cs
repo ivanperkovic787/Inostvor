@@ -212,6 +212,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // koji se izvodio samo iz pogođenih poteza pa nulu nije mogao ni prikazati.
         RuleLegend = PathRuleLegendText.BuildUsage(value);
         ExportGCodeCommand.NotifyCanExecuteChanged();
+
+        // 10.6: pregled dijeli gate s izvozom, pa mora dijeliti i obavijest. Bez ovoga je gumb ostajao
+        // trajno zasivljen — CanExecute je bio točan, ali ga nitko nije ponovno pitao.
+        PreviewGCodeCommand.NotifyCanExecuteChanged();
     }
 
     public ProjectViewModel Project => _project;
