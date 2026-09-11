@@ -1071,9 +1071,28 @@ Isti dio izvezen iz dva moda daje G-kod za **različite strojeve**:
 Koordinate reza su iste; razlikuje se ono što stroj **fizički izvodi**. Po težini je to isti razred kao
 7.3b (krivi G-kod iz Job trake), samo drugi uzrok.
 
-**Ne popravlja se usput.** Pitanje nije jednoredno: Job je namijenjen i budućem nestingu, gdje na istom limu
-mogu biti dijelovi s različitim strojevima — pa „uzmi stroj dijela" nije automatski točan odgovor za sve
-slučajeve. Traži vlastiti inventar i odluku.
+**INVARIJANTA koju ovo krši (odluka korisnika):** za isto stanje projekta generirani G-kod mora biti
+**identičan bez obzira na to kojim je putem generiran**. Dva različita programa za isti dio nisu opravdana
+ni u jednom slučaju. `M31` na stroju bez floating heada je greška kontrolera; izostanak `M31` na stroju koji
+ga treba znači da baklja kreće s krivom referencom.
+
+**DVIJE ZAKLJUČANE ODLUKE (korisnik, 2026-09-11):**
+
+1. **Nesting NE SMIJE miješati dijelove s različitih strojeva.** Lim ima jedan stroj.
+2. **G-kod je uvijek isti za dio koji ima definiran stroj i tehnologiju** — bez obzira na put generiranja.
+
+Time je smjer popravka određen, a ne otvoren: ako je lim jednostrojan, njegov stroj dolazi od dijelova na
+njemu; uz ADR-033 (klasifikacija je na `Partu`) slijedi da je **`Part.Machine` autoritet i za Job izvoz**.
+`ActiveMachine` treba nestati iz tog puta. Ranija ograda „možda je nesting razlog za razliku" **otpada** —
+odluka 1 je upravo isključuje.
+
+**Što inventar 10.8 još mora utvrditi** (smjer je jasan, opseg nije):
+
+- sva mjesta koja čitaju `ActiveMachine` i je li ijedno od njih legitimno projektne razine
+- što kad odabrani dio **nema** stroj (`Part.Machine is null`) — blokada izvoza ili fallback
+- kako se odluka 1 provodi: sprječava li se miješanje pri nestingu ili se samo prijavljuje
+- odnos prema `SinglePartFingerprint.GCode`, koji `machineId` već uključuje u otisak — moguće je da je
+  nedosljednost već vidljiva u cacheu
 
 ### Što prolaz zapravo pokazuje
 
