@@ -273,6 +273,8 @@ Inostvor.ViewModels.ProjectSession.IsDisposed.get -> bool
 Inostvor.ViewModels.ProjectSession.IsDirty.get -> bool
 Inostvor.ViewModels.ProjectSession.MarkDirty() -> void
 Inostvor.ViewModels.ProjectSession.MarkClean() -> void
+Inostvor.ViewModels.ProjectSession.HasChangesOutsideHistory.get -> bool
+Inostvor.ViewModels.ProjectSession.MarkDirtyOutsideHistory() -> void
 Inostvor.ViewModels.ProjectSession.SeedPartToolpaths(Inostvor.Core.Model.Project.PartToolpathCache? cache) -> void
 Inostvor.ViewModels.ProjectSession.FindValidToolpath(System.Guid partId, string! validityFingerprint) -> Inostvor.Core.Model.Project.PartToolpathEntry?
 Inostvor.ViewModels.ProjectSession.StoreToolpath(Inostvor.Core.Model.Project.PartToolpathEntry! entry) -> void
@@ -285,9 +287,12 @@ Inostvor.ViewModels.DocumentSnapshotCommand.Description.get -> string!
 Inostvor.ViewModels.DocumentSnapshotCommand.Execute() -> void
 Inostvor.ViewModels.DocumentSnapshotCommand.Undo() -> void
 Inostvor.ViewModels.UndoCoordinator
-Inostvor.ViewModels.UndoCoordinator.UndoCoordinator(Inostvor.Core.Abstractions.IUndoService! undo, Inostvor.ViewModels.JobViewModel! job, System.Func<Inostvor.Core.Model.Project.ProjectDocument!>! capture, System.Action<Inostvor.Core.Model.Project.ProjectDocument!>! apply) -> void
+Inostvor.ViewModels.UndoCoordinator.UndoCoordinator(Inostvor.Core.Abstractions.IUndoService! undo, Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ProjectSession! session, System.Func<Inostvor.Core.Model.Project.ProjectDocument!>! capture, System.Action<Inostvor.Core.Model.Project.ProjectDocument!>! apply) -> void
 Inostvor.ViewModels.UndoCoordinator.Reset() -> void
 Inostvor.ViewModels.UndoCoordinator.Transaction(System.Action! work) -> void
+Inostvor.ViewModels.UndoCoordinator.Undo() -> void
+Inostvor.ViewModels.UndoCoordinator.Redo() -> void
+Inostvor.ViewModels.UndoCoordinator.MarkSavePoint() -> void
 Inostvor.ViewModels.ProjectSession.Update(Inostvor.Core.Model.Project.ProjectDocument! document) -> void
 Inostvor.ViewModels.ProjectSession.Mutate(System.Func<Inostvor.Core.Model.Project.ProjectDocument!, Inostvor.Core.Model.Project.ProjectDocument!>! mutation) -> void
 Inostvor.ViewModels.ProjectSession.Dispose() -> void

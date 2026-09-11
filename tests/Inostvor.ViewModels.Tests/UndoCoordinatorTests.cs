@@ -15,16 +15,20 @@ namespace Inostvor.ViewModels.Tests;
 /// ali prazan. Testovi ovdje koriste STVARNI <see cref="UndoRedoService"/> i stvarni
 /// <see cref="JobViewModel"/> — supstitut motora ne bi dokazao ništa o dubini povijesti.
 /// </summary>
-public sealed class UndoCoordinatorTests
+public sealed class UndoCoordinatorTests : IDisposable
 {
     private readonly IFileHashService _fileHash = Substitute.For<IFileHashService>();
-    private readonly UndoRedoService _undo = new();
+    private UndoRedoService _undo = new();
+    private UndoCoordinator _coordinator = null!;
+    private ProjectSession _session = null!;
     private JobViewModel _job = null!;
+
+    public void Dispose() => _session?.Dispose();
 
     /// <summary>Koliko je puta snapshot DOISTA primijenjen (restore). Ulazak u povijest se ne broji.</summary>
     private int _applied;
 
-    private UndoCoordinator Create()
+    private UndoCoordinator Create(int capacity = 100)
     {
         // Putanja kao hash (isti obrazac kao MainViewModelTests): različit sadržaj → različit dedup ključ.
         _fileHash.HashFile(Arg.Any<string>()).Returns(ci => ci.Arg<string>());
@@ -38,8 +42,16 @@ public sealed class UndoCoordinatorTests
         var report = Substitute.For<IManufacturingReportBuilder>();
         report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
 
+        _undo = new UndoRedoService(capacity);
         _job = new JobViewModel(processor, shapes, technologies, report, _fileHash, new PartStageResolver());
-        return new UndoCoordinator(_undo, _job, Capture, Apply);
+        _session = new ProjectSession(new ProjectDocument { Name = "Test" });
+
+        // Zrcali nalaz 6.2 iz MainViewModela: reobrada prlja projekt. Pretplata ide PRIJE koordinatora,
+        // isto kao u produkciji — koordinator mora imati zadnju riječ o čistoći.
+        _job.Reprocessed += (_, _) => _session.MarkDirty();
+
+        _coordinator = new UndoCoordinator(_undo, _job, _session, Capture, Apply);
+        return _coordinator;
     }
 
     private ProjectDocument Capture() => _job.ToDocument(new ProjectDocument { Name = _job.ProjectName });
@@ -47,6 +59,7 @@ public sealed class UndoCoordinatorTests
     private void Apply(ProjectDocument document)
     {
         _applied++;
+        _session.Update(document); // kao ApplyDocumentCore: restore PRLJA, čistoću odlučuje EvaluateClean poslije
         _job.LoadDocument(document);
     }
 
@@ -56,7 +69,7 @@ public sealed class UndoCoordinatorTests
         var steps = 0;
         while (_undo.CanUndo)
         {
-            _undo.Undo();
+            _coordinator.Undo();
             steps++;
         }
 
@@ -88,10 +101,10 @@ public sealed class UndoCoordinatorTests
         _job.AddDxfPart("b.dxf");
         _job.Parts.Count.ShouldBe(2);
 
-        _undo.Undo();
+        _coordinator.Undo();
         _job.Parts.Count.ShouldBe(1);
 
-        _undo.Redo();
+        _coordinator.Redo();
         _job.Parts.Count.ShouldBe(2);
     }
 
@@ -110,8 +123,8 @@ public sealed class UndoCoordinatorTests
 
         for (var i = 0; i < 5; i++)
         {
-            _undo.Undo();
-            _undo.Redo();
+            _coordinator.Undo();
+            _coordinator.Redo();
         }
 
         DrainDepth().ShouldBe(3); // tri izmjene = tri koraka, bez obzira na broj ciklusa
@@ -127,7 +140,7 @@ public sealed class UndoCoordinatorTests
         _job.AddDxfPart("a.dxf");
 
         _undo.CanUndo.ShouldBeTrue();
-        _undo.Undo();
+        _coordinator.Undo();
         _job.Parts.ShouldBeEmpty();
     }
 
@@ -157,7 +170,7 @@ public sealed class UndoCoordinatorTests
         _job.Parts[0].ThicknessMm = 5.0;
         _job.Parts[0].ThicknessMm = 8.0;
 
-        _undo.Undo();
+        _coordinator.Undo();
 
         // Napomena: nakon restorea LoadDocument gradi NOVE PartItemViewModel-e, pa se stara referenca
         // ne smije koristiti — čita se iz kolekcije.
@@ -174,7 +187,7 @@ public sealed class UndoCoordinatorTests
         _job.Parts[0].Material = "Čelik";
         _job.Parts[0].Quantity = 7;
 
-        _undo.Undo();
+        _coordinator.Undo();
 
         _job.Parts[0].Quantity.ShouldBe(1);
         _job.Parts[0].Material.ShouldBe("Čelik"); // poništen je SAMO zadnji korak
@@ -191,7 +204,7 @@ public sealed class UndoCoordinatorTests
         _job.RemovePart(_job.Parts[0]);
         _job.Parts.Count.ShouldBe(1);
 
-        _undo.Undo();
+        _coordinator.Undo();
 
         _job.Parts.Count.ShouldBe(2);
     }
@@ -205,9 +218,9 @@ public sealed class UndoCoordinatorTests
         _job.AddDxfPart("b.dxf");
         _job.AddDxfPart("c.dxf");
 
-        _undo.Undo();
-        _undo.Undo();
-        _undo.Undo();
+        _coordinator.Undo();
+        _coordinator.Undo();
+        _coordinator.Undo();
 
         _job.Parts.ShouldBeEmpty();
         _undo.CanUndo.ShouldBeFalse();
@@ -244,7 +257,7 @@ public sealed class UndoCoordinatorTests
             _job.Parts[0].ThicknessMm = 6.0;
         });
 
-        _undo.Undo();
+        _coordinator.Undo();
 
         _job.Parts.ShouldBeEmpty(); // i dodavanje i klasifikacija su poništeni odjednom
     }
@@ -264,6 +277,190 @@ public sealed class UndoCoordinatorTests
         DrainDepth().ShouldBe(1);
     }
 
+    // ─────────── 10.2b: spremljena točka ───────────
+
+    /// <summary>Simulira Save: sesija je čista i trenutna pozicija je spremljena.</summary>
+    private void Save()
+    {
+        _session.MarkClean();
+        _coordinator.MarkSavePoint();
+    }
+
+    [Fact]
+    public void UndoNaSpremljenuPoziciju_CistiProjekt()
+    {
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        Save();
+
+        _job.AddDxfPart("b.dxf");
+        _session.IsDirty.ShouldBeTrue();
+
+        c.Undo();
+
+        _session.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void RedoSaSpremljenePozicije_PonovnoPrlja()
+    {
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        Save();
+        _job.AddDxfPart("b.dxf");
+
+        c.Undo();
+        _session.IsDirty.ShouldBeFalse();
+
+        c.Redo();
+        _session.IsDirty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void UndoIspodSpremljenePozicije_Prlja()
+    {
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        _job.AddDxfPart("b.dxf");
+        Save(); // spremljeno na poziciji 2
+
+        c.Undo(); // pozicija 1 — PRIJE spremljenog stanja
+        _session.IsDirty.ShouldBeTrue();
+
+        c.Redo();
+        _session.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void NovaIzmjenaNakonUndoa_CiniSpremljenuTockuNEDOSTIZNOM()
+    {
+        // A → B → C, Save na C, ↶ na B, pa nova izmjena: stara grana (i s njom spremljena točka) nestaje.
+        // Projekt mora ostati prljav ZAUVIJEK do sljedećeg spremanja — nema pozicije koja bi ga očistila.
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        _job.AddDxfPart("b.dxf");
+        Save(); // savePoint = 2
+
+        c.Undo();                 // pozicija 1
+        _job.AddDxfPart("c.dxf"); // nova grana → savePoint (2) je bio IZNAD pozicije (1) → null
+
+        _session.IsDirty.ShouldBeTrue();
+
+        c.Undo();
+        _session.IsDirty.ShouldBeTrue();
+        c.Redo();
+        _session.IsDirty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void IzmjenaIzvanPovijesti_SprjecavaCiscenjeUndoom()
+    {
+        // KLJUČNI TEST 10.2b: rotacija ne stvara korak povijesti. Bez ljepljive zastavice bi Undo/Redo
+        // natrag na spremljenu poziciju ugasio zvjezdicu iako je rotacija i dalje nespremljena —
+        // laž u opasnom smjeru.
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        Save();
+
+        _session.MarkDirtyOutsideHistory(); // rotacija / potvrda odstupanja / Kreiraj putanju
+        _job.AddDxfPart("b.dxf");
+
+        c.Undo(); // pozicija se vratila na spremljenu…
+
+        _session.IsDirty.ShouldBeTrue(); // …ali izmjena izvan povijesti je i dalje tu
+    }
+
+    [Fact]
+    public void Spremanje_BriseLjepljivuZastavicu()
+    {
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        _session.MarkDirtyOutsideHistory();
+
+        Save(); // MarkClean briše i zastavicu
+
+        _session.HasChangesOutsideHistory.ShouldBeFalse();
+
+        _job.AddDxfPart("b.dxf");
+        c.Undo();
+        _session.IsDirty.ShouldBeFalse(); // od sada se opet može očistiti Undoom
+    }
+
+    [Fact]
+    public void KapacitetPrekoracen_SpremljenoStanjeJosDostizno_JeCisto()
+    {
+        // DOKAZ (a ne pretpostavka): izbacivanje najstarije naredbe oduzima mogućnost dolaska do stanja
+        // PRIJE nje, ne do stanja POSLIJE nje. Save je na poziciji 1; kapacitet 5, još 5 izmjena →
+        // naredba 1 ispada, ali Undo do dna vraća upravo stanje nakon naredbe 1. Poklapanje je istinito.
+        var c = Create(capacity: 5);
+        c.Reset();
+        _job.AddDxfPart("a.dxf"); // pozicija 1
+        Save();
+
+        foreach (var name in new[] { "b", "c", "d", "e", "f" })
+        {
+            _job.AddDxfPart(name + ".dxf"); // pozicije 2..6; povijest drži zadnjih 5 (2..6)
+        }
+
+        while (_undo.CanUndo)
+        {
+            c.Undo();
+        }
+
+        _job.Parts.Count.ShouldBe(1);      // dokument je STVARNO spremljeno stanje
+        _session.IsDirty.ShouldBeFalse();  // pa je i oznaka istinita
+    }
+
+    [Fact]
+    public void KapacitetPrekoracen_SpremljenoStanjeIspalo_OstajePrljavo()
+    {
+        // Jedna izmjena više: naredbe 1 i 2 ispadaju, Undo do dna staje na poziciji 2 ≠ savePoint 1.
+        // Nikakvo posebno pravilo nije potrebno — aritmetika sama prepoznaje da se do njega ne može.
+        var c = Create(capacity: 5);
+        c.Reset();
+        _job.AddDxfPart("a.dxf"); // pozicija 1
+        Save();
+
+        foreach (var name in new[] { "b", "c", "d", "e", "f", "g" })
+        {
+            _job.AddDxfPart(name + ".dxf"); // pozicije 2..7; povijest drži 3..7
+        }
+
+        while (_undo.CanUndo)
+        {
+            c.Undo();
+        }
+
+        _undo.CanUndo.ShouldBeFalse();
+        _session.IsDirty.ShouldBeTrue();
+        _job.Parts.Count.ShouldBe(2); // do jednog dijela se više ne može vratiti
+    }
+
+    [Fact]
+    public void Reset_UzimaNovuPolaznuTockuKaoSpremljenu()
+    {
+        var c = Create();
+        c.Reset();
+        _job.AddDxfPart("a.dxf");
+        Save();
+        _job.AddDxfPart("b.dxf");
+
+        c.Reset(); // Open / Novi projekt
+        _session.MarkClean();
+
+        _job.AddDxfPart("c.dxf");
+        _session.IsDirty.ShouldBeTrue();
+
+        c.Undo();
+        _session.IsDirty.ShouldBeFalse();
+    }
+
     [Fact]
     public void NovaIzmjenaNakonUndoa_OdsijecaRedoGranu()
     {
@@ -272,7 +469,7 @@ public sealed class UndoCoordinatorTests
         _job.AddDxfPart("a.dxf");
         _job.AddDxfPart("b.dxf");
 
-        _undo.Undo();
+        _coordinator.Undo();
         _undo.CanRedo.ShouldBeTrue();
 
         _job.AddDxfPart("c.dxf"); // nova grana
@@ -344,7 +541,7 @@ public sealed class UndoUiRefreshTests : IDisposable
         _job.Parts[0].ThicknessMm = 5.0;
         _job.Parts[0].ThicknessMm = 8.0;
 
-        _undo.Undo();
+        vm.UndoCommand.Execute(null); // 10.2b: kroz komandu → koordinator → servis
 
         vm.LastToolpath.ShouldNotBeNull();
     }
@@ -361,7 +558,7 @@ public sealed class UndoUiRefreshTests : IDisposable
         _job.Parts[0].ThicknessMm = 5.0;
         _job.Parts[0].ThicknessMm = 8.0;
 
-        _undo.Undo();
+        vm.UndoCommand.Execute(null);
 
         _job.Parts[0].ThicknessMm.ShouldBe(5.0);
         var current = _selection.Current.ShouldBeOfType<Part>();
@@ -376,7 +573,7 @@ public sealed class UndoUiRefreshTests : IDisposable
         _job.AddDxfPart("a.dxf");
         _selection.SelectItem(_job.Parts[0].Part);
 
-        _undo.Undo();
+        vm.UndoCommand.Execute(null);
 
         _job.Parts.ShouldBeEmpty();
         _selection.Current.ShouldBeNull();

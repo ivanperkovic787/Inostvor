@@ -653,6 +653,68 @@ upozoren kod 7.4.
 Usput zatvorena latentna greška: `IUndoService.Clear()` nije se zvao nigdje, pa bi Undo nakon otvaranja
 drugog projekta vraćao poteze iz prethodnog.
 
+#### 10.2b — RIJEŠENO (spremljena točka → `IsDirty`)
+
+Model: `IsDirty = HistoryDirty || OutOfHistoryDirty`.
+
+- **`HistoryDirty`** — koordinator vodi `position` (redni broj koraka) i `int? savePoint`. Čisto samo kad se
+  poklope. Nova izmjena nakon Undo-a odsijeca granu; ako je spremljena točka bila na njoj, `savePoint = null`
+  i projekt ostaje prljav do sljedećeg spremanja.
+- **`OutOfHistoryDirty`** — ljepljiva zastavica `ProjectSession.HasChangesOutsideHistory`, koju postavljaju
+  rotacija (ADR-035 P2), potvrda odstupanja (7.5) i `StoreToolpath`. Briše je samo `MarkClean()`.
+
+Preduvjet je bio da `Undo`/`Redo` idu kroz koordinator; prije su iz `MainViewModel` išli izravno na servis,
+pa je koordinator vidio guranje, ali ne i kretanje po povijesti.
+
+**Rasprava o kapacitetu — vrijedna zabilježbe.** Tvrdio sam da prekoračenje kapaciteta (100) ne može dati
+lažno „čisto", i to bez dokaza. Korisnik je s pravom tražio zaštitni `oldestPosition`. Provjerom se pokazalo
+da je izvorna tvrdnja točna, ali iz razloga koji nijedan od nas nije bio izgovorio: izbacivanje najstarije
+naredbe oduzima mogućnost dolaska do stanja **prije** nje, ne **poslije** nje, pa `position` nikad ne padne
+ispod dosega stvarne povijesti. Predloženo pravilo `savePoint >= oldestPosition` bilo je pomaknuto za jedan i
+davalo bi lažno „prljavo". Zaključak: bez paralelnog brojača, ali **s dva testa** (`capacity: 5`) koji dokaz
+pretvaraju u izvršivu tvrdnju. Pouka nije o modelu nego o postupku — tvrdnja bez provjere je pogreška i kad
+je točna.
+
+**Svjesna iznimka:** „Kreiraj putanju" prlja projekt, ali Layer-2 cache nije dio `ProjectDocument` i nema
+korak u povijesti. Je li izvedeni cache uopće „nespremljeni rad" — otvoreno pitanje.
+
+#### Nalaz iz smokea 10.2 — Properties je držao mrtvi čvor
+
+Dva odvojena uzroka, oba nađena tek u pokrenutoj aplikaciji:
+
+1. `RefreshFromSelection` je imao goli `if (node is not null)`, koji je spajao dva slučaja: „odabir postoji u
+   stablu, ali nema Part payload" (klik na sekciju — čvor mora ostati) i „čvor više nije u stablu" (drugi
+   projekt, Undo koji je uklonio dio — čvor je mrtav). Guard je pokrivao prvi, a gutao drugi, pa je panel
+   nudio uređivanje dijela iz **prethodnog projekta** nad praznim canvasom.
+2. Kad je dio obrisan, `MainViewModel` i `JobExplorerProvider` oba slušaju `Parts.CollectionChanged`, a
+   MainViewModel je pretplaćen prvi — njegov `SelectItem(null)` odradi **prije** nego `SyncParts` makne čvor.
+   Rješenje ne smije ovisiti o redoslijedu, pa stablo sada samo javlja gubitak čvora
+   (`Children.CollectionChanged → DropSelectedNodeIfDead`).
+
+**Obrazac koji se u ovom krugu ponovio tri puta: redoslijed, ne logika.** Čišćenje scene nakon što ju je
+`LoadDocument` već nacrtao; guard koji je gutao dva slučaja; pretplate na istu kolekciju. Kandidat za pravilo
+u `ARCHITECTURE.md`: izvedeno stanje ne smije ovisiti o tome koji se pretplatnik prvi javio.
+
+I treći put zaredom testirao sam sloj na kojem radim umjesto onog koji korisnik gleda — `ISelectionService`
+umjesto `PropertiesPanelViewModel`. Novi testovi idu kroz panel.
+
+#### 10.7 — DJELOMIČNO (alatna traka)
+
+Riješeno: razlog blokiranog G-koda preseljen je iz niza gumba u zaseban desni stupac (`*` gumbi / `Auto`
+razlog), pa se gumbi više **ne pomiču** kad se razlog pojavi ili nestane. Uz gumb ostaje znak upozorenja s
+`Opacity` 0/1 (ne `Visibility`), da se širina ne mijenja. Na uskom prozoru gumbi se više ne režu — traka
+vodoravno skrola.
+
+**Otvoreno:** izgled same klizne trake. Nekoliko pokušaja bojanja preko theme-resource ključeva prošlo je
+loše (postavljanje tracka na `Transparent` ugasilo je crtu; diranje `ScrollBarSize` razbilo mjere), a
+trenutno stanje — narančasta traka koja prekriva dio natpisa na gumbima — prihvaćeno je kao **privremeno**.
+
+**Odluka korisnika:** nijedna komanda ni gumb u traci nisu zacementirani; alatna traka se rješava **na kraju**,
+kao cjelina (sastav, grupiranje, ikonografija, ponašanje na uskom prozoru). Dotad se u nju ulaže minimalno —
+samo koliko treba da ništa ne bude nedostupno i da se ništa ne pomiče. `ScrollViewer` je izabran umjesto
+`CommandBar` overflowa svjesno: kod CAM-a je predvidljiv položaj kontrole važniji od Windows-standardnog
+seljenja u „…" izbornik. Ta preferencija vrijedi i za buduće rješenje.
+
 Uz to: korisnik navodi da undo/redo jednog dana idu i u izbornik **EDIT** — veže se na D1 (ljuska aplikacije).
 
 ### 10.3 `UX` — scrollbar je pretanak, ne vidi se da ima još sadržaja
@@ -838,7 +900,8 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
 | 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
 | 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | otvoreno |
-| 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | 10.2a riješen; b/c otvoreni |
+| 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | 10.2a i 10.2b riješeni; 10.2c otvoren |
+| 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
 
 ### Što prolaz zapravo pokazuje

@@ -362,6 +362,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _session.Update(CurrentDocument());
         await _project.SaveAsync(_session.Document, path, CurrentCache(), _session.SnapshotPartToolpaths(), _baseToolpaths?.Snapshot()).ConfigureAwait(true);
         _session.MarkClean();
+        _undoCoordinator.MarkSavePoint(); // 10.2b: povratak Undoom na OVU poziciju ponovno gasi zvjezdicu
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Projekt spremljen: {Path}", path);
@@ -913,7 +914,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // Nalaz 10.2a: Undo/Redo. Koordinator se pretplaćuje na _job.Reprocessed SAM (u svom ctoru) i
         // mora to učiniti NAKON gornjih pretplata da snapshot vidi dokument nakon obrade. Nije
         // IDisposable namjerno: živi točno koliko i ovaj ViewModel, kao i sve ostale pretplate ovdje.
-        _undoCoordinator = new UndoCoordinator(_undoService, _job, CurrentDocument, ApplyDocumentCore);
+        _undoCoordinator = new UndoCoordinator(_undoService, _job, _session, CurrentDocument, ApplyDocumentCore);
 
         // Polazna točka za prazan projekt pri pokretanju. Bez ovoga bi PRVA izmjena nakon pokretanja
         // samo postavila bazu umjesto da uđe u povijest — dakle prvi uvoz DXF-a ne bi bio poništiv.
@@ -1230,14 +1231,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void Undo()
     {
-        _undoService.Undo();
+        // 10.2b: ide kroz koordinator, ne izravno na servis — on vodi poziciju i jedini odlučuje o čistoći.
+        _undoCoordinator.Undo();
         StatusText = "Poništeno";
     }
 
     [RelayCommand(CanExecute = nameof(CanRedo))]
     private void Redo()
     {
-        _undoService.Redo();
+        _undoCoordinator.Redo(); // 10.2b: vidi Undo
         StatusText = "Ponovljeno";
     }
 }

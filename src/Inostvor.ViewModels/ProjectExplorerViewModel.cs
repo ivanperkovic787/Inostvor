@@ -170,6 +170,18 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
 
         var current = _selection.Current;
         var node = current is null ? null : FindByPayload(RootNodes, current);
+
+        // Nalaz 10.2 (smoke): OVDJE JE PRIJE STAJAO goli `if (node is not null)`, koji je spajao DVA
+        // različita slučaja i u jednom od njih lagao:
+        //
+        //   (a) odabir POSTOJI u stablu, ali nema Part payload (klik na sekciju „Pozicije"/„Limovi")
+        //       → čvor mora OSTATI odabran; TreeView ga postavlja izravno, pa bi čišćenje poništilo klik
+        //   (b) odabrani čvor VIŠE NIJE u stablu (otvoren drugi projekt, Undo koji je uklonio dio)
+        //       → čvor je mrtav i MORA se očistiti
+        //
+        // Guard je pokrivao (a), ali je gutao i (b): SelectedNode je ostajao na dijelu iz PRETHODNOG
+        // projekta, a `SelectedProperties => SelectedNode?.Properties`, pa je Properties panel nudio
+        // uređivanje objekta kojeg u dokumentu nema — nad praznim canvasom.
         if (node is not null)
         {
             _syncingSelection = true;
@@ -177,6 +189,43 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
             _syncingSelection = false;
             OnPropertyChanged(nameof(SelectedProperties));
         }
+        else
+        {
+            DropSelectedNodeIfDead();
+        }
+    }
+
+    /// <summary>
+    /// Nalaz 10.2 (smoke #2): čisti primarni čvor čim VIŠE NIJE u stablu. Ne smije ovisiti o redoslijedu
+    /// pretplata — <c>JobExplorerProvider</c> i <c>MainViewModel</c> oba slušaju <c>Parts.CollectionChanged</c>,
+    /// a MainViewModel je pretplaćen prvi, pa njegov <c>SelectItem(null)</c> odradi PRIJE nego što
+    /// <c>SyncParts</c> makne čvor. Zato se isto provjerava i kad se stablo promijeni (vidi BuildTree).
+    /// </summary>
+    private void DropSelectedNodeIfDead()
+    {
+        if (SelectedNode is null || Contains(RootNodes, SelectedNode))
+        {
+            return;
+        }
+
+        _syncingSelection = true;
+        SelectedNode = null;
+        _syncingSelection = false;
+        OnPropertyChanged(nameof(SelectedProperties));
+    }
+
+    /// <summary>Je li čvor (po referenci) još uvijek dio stabla — razlikuje „nema payload" od „mrtav čvor".</summary>
+    private static bool Contains(IEnumerable<IExplorerNode> nodes, IExplorerNode target)
+    {
+        foreach (var node in nodes)
+        {
+            if (ReferenceEquals(node, target) || Contains(node.Children, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void RefreshNode(IEnumerable<IExplorerNode> nodes, IReadOnlyList<object> selected, object? current)
@@ -238,6 +287,11 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
             foreach (var node in provider.CreateNodes())
             {
                 root.Children.Add(node);
+
+                // Nalaz 10.2 (smoke #2): sekcije su TRAJNE instance, a njihova djeca se pregrađuju
+                // (Clear + Add) kad se dio doda ili obriše. Kad stablo tako izgubi odabrani čvor,
+                // Properties mora pustiti mrtvi VM — bez obzira na to tko je prvi vidio promjenu.
+                node.Children.CollectionChanged += (_, _) => DropSelectedNodeIfDead();
             }
         }
 

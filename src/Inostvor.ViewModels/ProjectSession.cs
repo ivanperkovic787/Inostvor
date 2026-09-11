@@ -86,8 +86,33 @@ public sealed class ProjectSession : IDisposable
         SetDirty(true);
     }
 
+    /// <summary>
+    /// Nalaz 10.2b — postoji li nespremljena izmjena koja NIJE predstavljena korakom Undo povijesti.
+    /// „Ljepljiva": jednom postavljena ostaje do <see cref="MarkClean"/> (Save / Open / Novi projekt).
+    ///
+    /// Bez nje bi Undo/Redo natrag na spremljenu poziciju proglasio projekt čistim iako je npr. rotacija
+    /// i dalje nespremljena — laž u opasnom smjeru (obrnuto od one koju smo imali prije 10.2b).
+    /// </summary>
+    public bool HasChangesOutsideHistory { get; private set; }
+
+    /// <summary>
+    /// Nalaz 10.2b: prljanje izmjenom koja NEMA svoj korak u Undo povijesti — rotacija (ADR-035 P2),
+    /// potvrda odstupanja (7.5) i Layer-2 toolpath cache. Sve troje mijenjaju stanje bez reobrade,
+    /// pa ih koordinator ne može vidjeti kroz <c>Reprocessed</c>.
+    /// </summary>
+    public void MarkDirtyOutsideHistory()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        HasChangesOutsideHistory = true;
+        SetDirty(true);
+    }
+
     /// <summary>Poništava „prljavost" — poziva se nakon spremanja ili učitavanja.</summary>
-    public void MarkClean() => SetDirty(false);
+    public void MarkClean()
+    {
+        HasChangesOutsideHistory = false; // 10.2b: spremanje/učitavanje briše i ljepljivu zastavicu
+        SetDirty(false);
+    }
 
     // ADR-035 6b-2 — Layer 2: sesija drži per-part Single Part toolpath cache (SheetProgram + SinglePartFingerprint,
     // preko PartToolpathEntry). SinglePartViewModel ga NE posjeduje — samo traži valjan entry (restore) i predaje
@@ -125,7 +150,11 @@ public sealed class ProjectSession : IDisposable
         ArgumentNullException.ThrowIfNull(entry);
         ObjectDisposedException.ThrowIf(_disposed, this);
         _partToolpaths[entry.PartId] = entry;
-        SetDirty(true);
+
+        // 10.2b: svjesna iznimka — „Kreiraj putanju" prlja projekt, ali Layer-2 cache NIJE dio
+        // ProjectDocumenta, pa nema svoj korak u povijesti. Pitanje je li izvedeni cache uopće
+        // „nespremljeni rad" ostaje otvoreno; dotad je ljepljivo prljav.
+        MarkDirtyOutsideHistory();
     }
 
     /// <summary>Snapshot Layer-2 cachea za spremanje (<c>null</c> ako prazan). Stamp aktualni PipelineVersion.</summary>

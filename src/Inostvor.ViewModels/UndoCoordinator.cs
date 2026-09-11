@@ -16,8 +16,25 @@ namespace Inostvor.ViewModels;
 public sealed class UndoCoordinator
 {
     private readonly IUndoService _undo;
+    private readonly ProjectSession _session;
     private readonly Func<ProjectDocument> _capture;
     private readonly Action<ProjectDocument> _apply;
+
+    /// <summary>
+    /// Nalaz 10.2b — REDNI BROJ zadnjeg primijenjenog koraka, ne indeks u stogu. Raste guranjem i Redoom,
+    /// pada Undoom. Ne vodi se paralelni „najstariji dostupni" brojač: kad povijest prekorači kapacitet i
+    /// najstarija naredba ispadne, izgubi se mogućnost da se dođe do stanja PRIJE nje, a ne do stanja
+    /// POSLIJE nje — pa <see cref="_position"/> nikad ne padne ispod dosega stvarne povijesti. To je
+    /// dokazano testovima s malim kapacitetom, a ne pretpostavljeno.
+    /// </summary>
+    private int _position;
+
+    /// <summary>
+    /// Pozicija na kojoj je projekt zadnji put spremljen; <c>null</c> = spremljena točka je NEDOSTIŽNA
+    /// (nova izmjena nakon Undo-a odsjekla je granu na kojoj je bila) i projekt ostaje prljav do
+    /// sljedećeg spremanja.
+    /// </summary>
+    private int? _savePoint;
 
     /// <summary>Zadnje viđeno stanje — „prije" sljedeće izmjene. <c>null</c> dok ne padne prvi snapshot.</summary>
     private ProjectDocument? _last;
@@ -35,17 +52,71 @@ public sealed class UndoCoordinator
     /// </summary>
     private bool _batching;
 
-    public UndoCoordinator(IUndoService undo, JobViewModel job, Func<ProjectDocument> capture, Action<ProjectDocument> apply)
+    public UndoCoordinator(
+        IUndoService undo,
+        JobViewModel job,
+        ProjectSession session,
+        Func<ProjectDocument> capture,
+        Action<ProjectDocument> apply)
     {
         ArgumentNullException.ThrowIfNull(undo);
         ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(apply);
 
         _undo = undo;
+        _session = session;
         _capture = capture;
         _apply = apply;
         job.Reprocessed += (_, _) => OnReprocessed();
+    }
+
+    /// <summary>
+    /// Nalaz 10.2b — Undo MORA ići ovuda, ne izravno na <see cref="IUndoService"/>: inače koordinator
+    /// vidi guranje, ali ne i kretanje po povijesti, pa ne može voditi poziciju ni odlučivati o čistoći.
+    /// </summary>
+    public void Undo()
+    {
+        _undo.Undo();
+        _position--;
+        EvaluateClean();
+    }
+
+    /// <summary>Vidi <see cref="Undo"/> — isti razlog.</summary>
+    public void Redo()
+    {
+        _undo.Redo();
+        _position++;
+        EvaluateClean();
+    }
+
+    /// <summary>Nalaz 10.2b: spremanje označava TRENUTNU poziciju kao spremljenu.</summary>
+    public void MarkSavePoint() => _savePoint = _position;
+
+    /// <summary>
+    /// Nalaz 10.2b — JEDINO mjesto koje smije proglasiti projekt čistim.
+    ///
+    /// Zove se NAKON <c>Undo</c>/<c>Redo</c>, dakle nakon što je restore kroz
+    /// <c>ApplyDocumentCore → ProjectSession.Update</c> već zaprljao sesiju. Redoslijed je bitan iz istog
+    /// razloga kao u 10.2a: tko zadnji govori, taj odlučuje.
+    ///
+    /// Prljanje se NE mijenja (nalaz 6.2 ostaje netaknut) — dodaje se samo mogućnost povratka u čisto.
+    /// </summary>
+    private void EvaluateClean()
+    {
+        var clean = !_session.HasChangesOutsideHistory
+                    && _savePoint.HasValue
+                    && _savePoint.Value == _position;
+
+        if (clean)
+        {
+            _session.MarkClean();
+        }
+        else
+        {
+            _session.MarkDirty();
+        }
     }
 
     /// <summary>
@@ -60,6 +131,10 @@ public sealed class UndoCoordinator
     {
         _undo.Clear();
         _last = _capture();
+
+        // 10.2b: nakon Open/New pozivatelj odmah zove MarkClean(), pa je polazna pozicija ujedno spremljena.
+        _position = 0;
+        _savePoint = 0;
     }
 
     /// <summary>
@@ -106,8 +181,16 @@ public sealed class UndoCoordinator
             return;
         }
 
+        // 10.2b: nova izmjena nakon Undo-a odsijeca redo granu. Ako je spremljena točka bila NA njoj,
+        // trajno je nedostižna i projekt ostaje prljav do sljedećeg spremanja.
+        if (_savePoint > _position)
+        {
+            _savePoint = null;
+        }
+
         _undo.Execute(new DocumentSnapshotCommand(
             "Izmjena projekta", _last, after, Restore, alreadyApplied: true));
+        _position++;
         _last = after;
     }
 

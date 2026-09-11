@@ -17,12 +17,41 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <!-- ======== Toolbar ======== -->
-    <StackPanel
-        Grid.Row="0" Orientation="Horizontal" Spacing="4"
-        Padding="8,6,8,6"
+    <!-- ======== Toolbar ========
+         Nalaz 10.7 (layout): razlog blokiranog G-koda JE PRIJE STAJAO unutar niza gumba, pa je svakim
+         pojavljivanjem/nestajanjem gurao sve desno od sebe (Tehnologije, Path Rules, Single Part, ↶ ↷).
+         Sada: lijevi Auto stupac = gumbi (stabilne X pozicije), desni * stupac = razlog, poravnat udesno.
+         Ponašanje i tekst razloga se NE mijenjaju — 10.7 je isključivo raspored. -->
+    <Grid
+        Grid.Row="0" Padding="8,6,8,6"
         Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <Grid.ColumnDefinitions>
+        <!-- Gumbi su `*`, a NE `Auto`: Auto stupcu Grid daje punu ŽELJENU širinu, pa ScrollViewer nikad
+             ne bi bio stisnut — ne bi imao što skrolati, a traka bi se i dalje rezala na rubu prozora.
+             Sa `*` dobiva ono što preostane i tek tada skrola. Razlog je `Auto` (do MaxWidth 420). -->
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Nalaz 10.7 (dio 2, PRIVREMENO): na uskom prozoru se traka prije jednostavno REZALA — zadnji gumbi
+           (Single Part mode, ↶ ↷) postajali su nedostupni. Vodoravni ScrollViewer je namjerno izabran umjesto
+           CommandBar overflowa: kod CAM-a je predvidljiv položaj kontrole važniji od toga da se sama seli u
+           „…" izbornik. Visina trake se ne mijenja, okomito pomicanje je isključeno.
+           Konačan izgled trake ostaje otvorena tema — ovo je robusno ponašanje, ne dizajnerska odluka. -->
+      <ScrollViewer
+          Grid.Column="0"
+          HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+        <ScrollViewer.Resources>
+          <!-- Boja SAMO mirne, tanke crte (to je track). Namjerno se NE boji razvučeno stanje ni thumb —
+               inače na hover dobiješ drugu, debelu narančastu traku preko gumba.
+               Povijest promašaja, da se ne ponovi: track na Transparent ugasi crtu u potpunosti, a
+               diranje ScrollBarSize razbije mjere. Mijenja se isključivo boja. -->
+          <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#F59E0B" />
+          <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#F59E0B" />
+        </ScrollViewer.Resources>
+        <StackPanel Orientation="Horizontal" Spacing="4">
       <Button Command="{x:Bind ViewModel.NewProjectCommand}" ToolTipService.ToolTip="Novi prazan projekt">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE8A5;" FontSize="14" />
@@ -56,14 +85,13 @@
         </StackPanel>
       </Button>
 
-      <!-- Nalaz 7.3b: gumb je zasivljen kad snimka tehnologije ne odgovara klasifikaciji. Razlog stoji ODMAH
-           uz njega — inače samo premjestimo problem: prije je gumb bio aktivan i opasan, sada bi bio siv i
-           neobjašnjen. Prazan tekst = nije blokirano (traka ostaje čista). -->
-      <TextBlock
-          VerticalAlignment="Center" Margin="6,0,0,0"
-          FontSize="12" TextWrapping="Wrap" MaxWidth="420"
+      <!-- Nalaz 7.3b + 10.7: veza „zasivljen gumb ↔ razlog" ostaje vidljiva preko znaka upozorenja ODMAH uz
+           gumb, a sam tekst je odseljen u desni stupac. Opacity (ne Visibility) — prostor je REZERVIRAN, pa
+           se širina gumba i susjeda nikad ne mijenja. -->
+      <FontIcon
+          Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Center" Margin="2,0,2,0"
           Foreground="{ThemeResource SystemFillColorCautionBrush}"
-          Text="{x:Bind ViewModel.ExportGCodeBlockedReason, Mode=OneWay}" />
+          Opacity="{x:Bind WarnOpacity(ViewModel.ExportGCodeBlockedReason), Mode=OneWay}" />
       <AppBarSeparator />
       <Button Click="OnOpenTechnologyLibrary" ToolTipService.ToolTip="Biblioteka tehnologija (materijali, kerf, feed, visine…)">
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -93,7 +121,18 @@
       <Button Command="{x:Bind ViewModel.RedoCommand}" ToolTipService.ToolTip="Ponovi (Ctrl+Y)">
         <FontIcon Glyph="&#xE7A6;" FontSize="14" />
       </Button>
-    </StackPanel>
+      </StackPanel>
+      </ScrollViewer>
+
+      <!-- Nalaz 7.3b: zasivljen gumb ne smije ostati neobjašnjen. Prazan tekst = nije blokirano; tada
+           desni stupac jednostavno ostaje prazan i ništa se ne pomiče. -->
+      <TextBlock
+          Grid.Column="1"
+          VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"
+          FontSize="12" TextWrapping="Wrap" TextAlignment="Right" MaxWidth="420"
+          Foreground="{ThemeResource SystemFillColorCautionBrush}"
+          Text="{x:Bind ViewModel.ExportGCodeBlockedReason, Mode=OneWay}" />
+    </Grid>
 
     <!-- ======== Gornji dio: Explorer | Canvas | Properties ======== -->
     <Grid Grid.Row="1"

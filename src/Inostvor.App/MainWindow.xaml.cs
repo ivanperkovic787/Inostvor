@@ -212,6 +212,16 @@ public sealed partial class MainWindow : Window
     public Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>
+    /// Nalaz 10.7: znak upozorenja uz „G-kod" se GASI, a ne skriva — Visibility bi mu oduzela prostor i
+    /// pomaknula susjedne gumbe, što je upravo bolest koju 10.7 liječi. NIJE static (x:Bind, isto kao gore).
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno (this.WarnOpacity).")]
+    public double WarnOpacity(string reason)
+        => string.IsNullOrWhiteSpace(reason) ? 0.0 : 1.0;
+
     public MainViewModel ViewModel { get; }
 
     public ConsoleViewModel Console { get; }
