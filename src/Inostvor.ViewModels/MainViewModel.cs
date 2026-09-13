@@ -550,6 +550,28 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     }
 
     /// <summary>
+    /// Nalaz 10.5 — JEDAN izvor predloženog naziva G-code datoteke u Jobu. Dijele ga izvoz i pregled, pa se
+    /// ne mogu razići; isti princip kao jedan generator sadržaja u 10.6. Prije je na oba mjesta stajala
+    /// doslovna konstanta <c>"program"</c>, koja na stroju ne kaže ni dio, ni materijal, ni stroj — a
+    /// datoteke se na kontroleru razlikuju SAMO po nazivu.
+    ///
+    /// Simetrija sa Single Partom je namjerna i doslovna (isti <see cref="GCodeNaming"/>, isti argumenti,
+    /// isti izvori): naziv projekta iz <c>ProjectSession.Document.Name</c>, naziv dijela, pa naziv PROFILA
+    /// iz proveniencije. Naziv tehnologije postoji isključivo tamo — <c>Part.Technology</c> je snapshot
+    /// postavki i ime uopće ne nosi.
+    ///
+    /// Kad proveniencije nema, šalje se <c>"—"</c> BAŠ kao u Single Partu. Taj rubni slučaj (em-dash prolazi
+    /// kroz <c>Clean</c> i završi u nazivu) namjerno se ovdje NE popravlja — popravak bi promijenio i
+    /// postojeće ponašanje Single Parta, što je zaseban opseg.
+    /// </summary>
+    private string SuggestGCodeFileName(Part part)
+        => GCodeNaming.Suggest(
+            _session.Document.Name,
+            part.Name,
+            part.TechnologyProvenance?.ProfileNameAtApply ?? "—",
+            DateTime.UtcNow);
+
+    /// <summary>
     /// Nalaz 10.8: uz postojanje putanje traži se i STROJ DIJELA. Prije je Job tiho koristio
     /// <c>ActiveMachine</c> (projektni stroj, ne-nullable s ugrađenim defaultom), pa je isti dio izvezen iz
     /// Joba i iz Single Parta davao programe za RAZLIČITE strojeve — razlika je uključivala `M31` i sigurnu
@@ -613,13 +635,23 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return;
         }
 
+        // 10.5: naziv dolazi s DIJELA, pa ga treba prije generiranja. Gate (CanExportGCode) ovo već jamči;
+        // guard je obrana u dubini, jer RelayCommand.Execute ne provjerava CanExecute.
+        var part = ToolpathPart();
+        if (part is null)
+        {
+            return;
+        }
+
         var result = TryGenerateGCode();
         if (result is null)
         {
             return;
         }
 
-        var path = await _gcodeViewer.OpenAsync("program", result.FileExtension, result.GCode).ConfigureAwait(true);
+        var path = await _gcodeViewer
+            .OpenAsync(SuggestGCodeFileName(part), result.FileExtension, result.GCode)
+            .ConfigureAwait(true);
         if (path is not null)
         {
             StatusText = FormattableString.Invariant($"Pregled G-koda: {Path.GetFileName(path)}");
@@ -631,8 +663,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     {
         // 10.8: stroj za log dolazi s DIJELA, kao i stroj za generiranje. Drugi lookup na ActiveMachine je
         // uklonjen — ostao bi kao tihi drugi izvor istine u istoj metodi.
-        var machine = ToolpathPart()?.Machine;
-        if (machine is null)
+        // 10.5: isti Part nosi i stroj (za log) i podatke za naziv datoteke — jedan lookup, bez drugog izvora.
+        var part = ToolpathPart();
+        var machine = part?.Machine;
+        if (part is null || machine is null)
         {
             return; // gate to već sprječava; ovdje samo ne idemo dalje
         }
@@ -662,7 +696,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return;
         }
 
-        var path = await _fileSave.SaveTextAsync("program", result.FileExtension, result.GCode).ConfigureAwait(true);
+        var path = await _fileSave
+            .SaveTextAsync(SuggestGCodeFileName(part), result.FileExtension, result.GCode)
+            .ConfigureAwait(true);
         if (path is null)
         {
             return; // korisnik odustao

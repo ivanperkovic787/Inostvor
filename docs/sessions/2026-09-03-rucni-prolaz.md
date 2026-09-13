@@ -873,6 +873,34 @@ Popravak je vjerojatno jedan redak (`GCodeNaming` već postoji), ali treba provj
 izvozi iz Joba — je li to odabrani dio ili cijeli posao. Povezano s 10.1 (gumb ne govori što izvozi): ako Job
 izvozi samo odabrani dio, i naziv i tekst gumba to trebaju reći.
 
+---
+
+**RIJEŠENO (2026-09-13). Izmjereno u aplikaciji: pregled i izvoz predlažu isti smisleni naziv, sadržaj
+G-koda nepromijenjen (hash jednak onome prije izmjene).**
+
+Otvoreno pitanje iz prolaza („odabrani dio ili cijeli posao?") odgovorilo je 10.8: Job izvozi `ToolpathPart()`,
+dakle ODABRANI dio. Time je 10.5 prestao biti neodređen.
+
+**Nije bio jedan redak nego dva.** Uz `SaveTextAsync("program", …)` isti je literal postojao i u
+`PreviewGCodeAsync` → `_gcodeViewer.OpenAsync("program", …)`, nastao u 10.6 nakon što je 10.5 zapisan.
+Da su se popravljali odvojeno, razišli bi se prvom sljedećom izmjenom — isti obrazac koji je 10.6 riješio za
+sadržaj. Zato: **jedan privatni `MainViewModel.SuggestGCodeFileName(Part)`**, koji oba poziva koriste.
+
+Izvori su doslovno simetrični sa Single Partom: `ProjectSession.Document.Name`, `Part.Name`,
+`Part.TechnologyProvenance?.ProfileNameAtApply`, `DateTime.UtcNow`. Naziv tehnologije postoji ISKLJUČIVO u
+proveniencji — `Part.Technology` je snapshot postavki i ime ne nosi.
+
+**Odluke (korisnik):** `jobName` = `Document.Name`, ne `ProjectDisplayName` (naziv `.ino` datoteke) — hard
+symmetry sa Single Partom. Rubni slučaj bez proveniencije šalje `"—"` baš kao Single Part; em-dash prolazi
+kroz `Clean` i završi u nazivu, ali se namjerno NE popravlja ovdje jer bi promijenio i postojeće ponašanje
+Single Parta. Naziv se računa na mjestu klika, bez bindable svojstva — prikaz opsega prije spremanja je 10.1
+i ostaje netaknut, kao i 10.4.
+
+**Što je test zatekao:** Job naziv dosad nije bio pokriven nijednim testom (`SaveTextAsync` je svugdje
+stubiran s `Arg.Any<string>()`), pa `"program"` ništa nije držalo. Dodan `JobGCodeNamingTests` — izvoz daje
+smislen naziv i ne `"program"`, **pregled i izvoz daju isti naziv**, i sastav naziva. Datum se u usporedbi
+ne koristi (proizvodni kod čita `UtcNow`, pa bi točna jednakost bila flaky oko ponoći).
+
 ### 10.6 `FEATURE` (zahtjev korisnika) — pregled G-koda prije spremanja
 
 Trenutno se G-kod može vidjeti samo tako da se spremi pa otvori izvana. Traži se gumb koji ga odmah prikaže
@@ -1021,6 +1049,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
+| 10.5 | G-code | `UX` | Job izvoz predlaže naziv „program", Single Part smisleni naziv | **riješeno** (izmjereno u oba toka) |
 | 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (izmjereno u oba moda) |
 | 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | **riješeno** (bajt-identično izmjereno) |
 | 10.9 | Klasifikacija | `NALAZ` | stroj se dijelu ne može ukloniti; gate za `Machine == null` nedostupan iz UI-a | otvoreno |
@@ -1136,6 +1165,12 @@ stvarnom starom `.ino`.
 **Odluka korisnika (2026-09-13):** ne uvodi se „Bez stroja" opcija u Properties samo da bi se proizveo testni
 slučaj, i ne izrađuje se umjetni `.ino` radi testa. Ako se ovo ikad bude mijenjalo, traži vlastiti inventar —
 prvo pitanje je zašto je null upis dosad odbijan.
+
+**Status mjerenja: NEMJERENO u stvarnom toku.** Starog `.ino` od prije ADR-033 nema, pa put do
+`Part.Machine is null` nije reproduciran. Gate je zelen samo na unit razini
+(`JobMachineSourceTests.JobIzvoz_BezStrojaDijela_NijeDostupan` i `UklanjanjeStroja_OdmahGasiGumbe`) — dakle
+provjeren je sloj na kojem se radilo, ne sloj koji korisnik vidi. Razlog („dio nema definiran stroj") nitko
+još nije vidio na ekranu i ne smije se tvrditi da je vidljiv.
 
 ### Što prolaz zapravo pokazuje
 
