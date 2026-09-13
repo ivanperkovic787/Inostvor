@@ -358,6 +358,20 @@ public sealed class MainViewModelTests : IDisposable
         return post;
     }
 
+    /// <summary>
+    /// Nalaz 10.8: izvoz od sada traži ODABRAN dio sa strojem (<c>ToolpathPart()</c>), jer stroj više ne
+    /// dolazi iz projektnog <c>ActiveMachine</c>. Testovi pauze (ADR-027) nisu o klasifikaciji, pa im ovdje
+    /// samo postavljamo minimalan valjan kontekst.
+    ///
+    /// Redoslijed je bitan: selekcija kroz <c>ShowSelectedPart</c> SAMA piše <c>LastToolpath</c>, pa test
+    /// svoju putanju (s traženim trajanjem) postavlja TEK NAKON ovog poziva.
+    /// </summary>
+    private void SelectExportablePart()
+    {
+        StubProcessorWithToolpath();
+        _selection.SelectItem(PartAppliedAt(thicknessAtApply: 2.0, currentThickness: 2.0));
+    }
+
     private static Core.Model.Toolpath.ToolpathProgram ProgramOfSeconds(double totalSeconds) =>
         new(
             [new Core.Model.Toolpath.CutSequence(0, new Kernel.Primitives.Point2(0, 0), [])],
@@ -371,6 +385,7 @@ public sealed class MainViewModelTests : IDisposable
         // ~11.7 min: prijedlog = round(clamp(11.7/2, 1, 5)) = 5 (kapiran na sigurnom nizu).
         var vm = Create();
         var post = StubExport();
+        SelectExportablePart(); // 10.8
         vm.LastToolpath = ProgramOfSeconds(700);
         _messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true)); // operater prihvati
 
@@ -388,6 +403,7 @@ public sealed class MainViewModelTests : IDisposable
         // 6 min → prijedlog = round(clamp(3, 1, 5)) = 3 min (pauza na sredini).
         var vm = Create();
         StubExport();
+        SelectExportablePart(); // 10.8
         vm.LastToolpath = ProgramOfSeconds(360);
         _messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
 
@@ -401,6 +417,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         var vm = Create();
         var post = StubExport();
+        SelectExportablePart(); // 10.8
         vm.LastToolpath = ProgramOfSeconds(60); // 1 min < 5 min siguran niz → bez pitanja
 
         await vm.ExportGCodeCommand.ExecuteAsync(null);
@@ -439,6 +456,15 @@ public sealed class MainViewModelTests : IDisposable
     // Jedan gate mora ugasiti troje odjednom: crtež (`LastToolpath`), legendu (`RuleLegend`) i izvoz
     // (`ExportGCodeCommand.CanExecute`). Testovi ispod dokazuju da nema alternativnog puta.
 
+    /// <summary>
+    /// Nalaz 10.8 — PROMJENA UGOVORA, ne kozmetika testa: izvoz/pregled G-koda od sada traže
+    /// <c>Part.Machine</c> (prije se tiho posezalo za projektnim <c>ActiveMachine</c>, koji ima ugrađeni
+    /// default, pa je izvoz bio moguć i za dio bez stroja). Dijelovi u testovima koji SMIJU izvoziti zato
+    /// sada moraju nositi stroj; oni koji provjeravaju blokadu (nekompatibilnost) namjerno ostaju kakvi jesu.
+    /// </summary>
+    private static readonly Core.Model.Machines.MachineProfile TestMachine =
+        new() { Name = "TEST-STROJ", PostProcessorId = "test" };
+
     private static Part PartAppliedAt(double thicknessAtApply, double currentThickness, string material = "Čelik")
         => new()
         {
@@ -446,6 +472,7 @@ public sealed class MainViewModelTests : IDisposable
             Source = PartSource.FromShape("x", new Dictionary<string, double>()),
             Material = material,
             ThicknessMm = currentThickness,
+            Machine = TestMachine, // 10.8: stroj je dio klasifikacije; bez njega nema G-koda
             Technology = Core.Model.Toolpath.TechnologySettings.Default,
             TechnologyProvenance = new Core.Model.Library.TechnologyProvenance
             {
@@ -519,6 +546,7 @@ public sealed class MainViewModelTests : IDisposable
         {
             Name = "P",
             Source = PartSource.FromShape("x", new Dictionary<string, double>()),
+            Machine = TestMachine, // 10.8: „bez proveniencije" se i dalje ne blokira, ali stroj je sada uvjet izvoza
             Technology = Core.Model.Toolpath.TechnologySettings.Default,
         };
 

@@ -191,6 +191,30 @@ public sealed class GCodePreviewTests
         warnings.ShouldContain("probno upozorenje");
     }
 
+    /// <summary>
+    /// Nalaz 10.8 — postprocesor koji u zaglavlje upiše NAZIV STROJA, pa se iz G-koda vidi koji je stroj
+    /// doista upotrijebljen. Bez toga bi test prošao i kad bi Job uzeo krivi stroj.
+    /// </summary>
+    private sealed class MachineNamingPost(MachineProfile machine) : IPostProcessor
+    {
+        public PostResult Generate(ToolpathProgram program)
+            => new($"( {machine.Name} )\nG0 X0\n", ".tap", []);
+
+        public PostResult Generate(SheetProgram sheet)
+            => new($"( {machine.Name} )\nG0 X0\n", ".tap", []);
+    }
+
+    private static IPostProcessorCatalog NamingCatalog()
+    {
+        var plugin = Substitute.For<IPostProcessorPlugin>();
+        plugin.Create(Arg.Any<GCodeDialect>(), Arg.Any<MachineProfile>())
+            .Returns(ci => new MachineNamingPost(ci.Arg<MachineProfile>()));
+
+        var catalog = Substitute.For<IPostProcessorCatalog>();
+        catalog.Find(Arg.Any<string>()).Returns(plugin);
+        return catalog;
+    }
+
     [Fact]
     public void Pregled_NijeDostupanBezReady()
     {

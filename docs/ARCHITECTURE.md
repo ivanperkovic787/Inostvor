@@ -369,3 +369,36 @@ Uz to, jedna metodološka pouka koja je ovdje došla na naplatu tri puta: **test
 a ne sloj koji korisnik gleda.** Testovi su provjeravali `ISelectionService`, dok Properties panel čita
 `ProjectExplorerViewModel.SelectedProperties` — drugu granu. Test koji ne prolazi kroz potrošača ne dokazuje
 da potrošač vidi istinu.
+
+## Izvedeno stanje mora biti VIDLJIVO kad se promijeni (2026-09-11, nalazi 7.5 · 10.2 · 10.6)
+
+**Pravilo.** Točan izračun nije dovoljan. Kad se ispravnost ili valjanost izvedenog stanja promijeni,
+korisnik mora dobiti novu informaciju. Ako izračun kaže jedno, a zaslon i dalje pokazuje staro, sustav
+lažе — bez obzira na to što je logika ispravna.
+
+Ovo je blizanac pravila o redoslijedu pretplata iznad, ali je **različit kvar**: ondje je stanje bilo krivo,
+ovdje je stanje točno a nitko ga nije pročitao.
+
+**Četiri slučaja iz istog ciklusa** — u svakom je izračun bio ispravan, a UI nije saznao:
+
+1. **7.5 — potvrda odstupanja.** `NeedsDeviationAcknowledgement` i `HasAcknowledgedDeviation` bila su
+   računata svojstva bez `PropertyChanged`, dok je `Gates` bio `ObservableProperty`. Checklist se osvježio,
+   gumbi nisu — korisnik je vidio „Poništi potvrdu" bez „Potvrđujem odstupanje".
+2. **Properties nakon brisanja.** `SelectedNode` je ostajao na mrtvom čvoru; panel je nudio uređivanje
+   dijela iz prethodnog projekta.
+3. **Undo restore.** `_selection.Current` je držao stari `Part` record, pa se Properties nije preračunao i
+   poništavanje debljine izgledalo je kao da ne radi.
+4. **10.6 — gumb „Pregled".** `OnLastToolpathChanged` osvježavao je `CanExecute` samo za
+   `ExportGCodeCommand`. Pregled dijeli isti gate, ali nije bio na popisu: `CanExecute` točan, gumb trajno
+   siv.
+
+**Praktične provjere pri pisanju izvedenog stanja:**
+
+- računato svojstvo (`=>`) nema notifikaciju samo po sebi — mora ga netko eksplicitno dići
+- kad dva svojstva dijele isti ulaz, moraju dijeliti i obavijest (slučaj 4)
+- kad se kolekcija pregradi, reference na stare elemente su mrtve, ne zastarjele (slučajevi 2 i 3)
+- ViewModel koji se **gradi nanovo** to dobiva besplatno; onaj koji **živi** mora sam javljati. Zato se isti
+  kvar u Single Partu često ne vidi, a u Jobu se vidi.
+
+**Ovo je kriterij za pregled, ne povod za refaktor.** Ne prepravljamo postojeći kod zbog njega; koristimo ga
+kad ionako otvaramo neko područje.

@@ -532,7 +532,35 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         await _project.AutoSaveAsync(CurrentDocument(), CurrentCache(), _session.SnapshotPartToolpaths(), _baseToolpaths?.Snapshot()).ConfigureAwait(true);
     }
 
-    private bool CanExportGCode() => LastToolpath is not null && LastToolpath.Sequences.Count > 0;
+    /// <summary>
+    /// Nalaz 10.8 — DIO kojem pripada <see cref="LastToolpath"/>. Putanja se u <c>ShowSelectedPart</c> gradi
+    /// iz ODABRANOG dijela, pa je stroj tog dijela jedini ispravan za njezin G-kod.
+    ///
+    /// Selekcija drži snimku (<c>Part</c> je record), pa se traži ŽIVA verzija po Id-u; ako dio više nije u
+    /// poslu, vraća se snimka — ista logika kao u <c>ShowSelectedPart</c>.
+    /// </summary>
+    private Part? ToolpathPart()
+    {
+        if (_selection.Current is not Part selected)
+        {
+            return null;
+        }
+
+        return _job.Parts.FirstOrDefault(p => p.Part.Id == selected.Id)?.Part ?? selected;
+    }
+
+    /// <summary>
+    /// Nalaz 10.8: uz postojanje putanje traži se i STROJ DIJELA. Prije je Job tiho koristio
+    /// <c>ActiveMachine</c> (projektni stroj, ne-nullable s ugrađenim defaultom), pa je isti dio izvezen iz
+    /// Joba i iz Single Parta davao programe za RAZLIČITE strojeve — razlika je uključivala `M31` i sigurnu
+    /// visinu, dakle ono što stroj fizički izvodi.
+    ///
+    /// Odluka (2026-09-11): <c>Part.Machine</c> je autoritet. `Part + Technology + Machine → G-kod`.
+    /// </summary>
+    private bool CanExportGCode()
+        => LastToolpath is not null
+           && LastToolpath.Sequences.Count > 0
+           && ToolpathPart()?.Machine is not null;
 
     /// <summary>
     /// Nalaz 10.6 — JEDINA generacija G-koda u Job modu; dijele je izvoz i pregled. Bez ovoga bi pregled
@@ -546,14 +574,23 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// </summary>
     private PostResult? TryGenerateGCode()
     {
-        var plugin = _postCatalog.Find(ActiveMachine.PostProcessorId);
-        if (plugin is null)
+        // 10.8 — obrana u dubini: gate to već traži, ali generiranje ne smije ovisiti o tome da ga je
+        // netko prije pitao. Bez stroja dijela nema G-koda; NE poseže se za ActiveMachine.
+        var machine = ToolpathPart()?.Machine;
+        if (machine is null)
         {
-            _logger.LogError("Postprocesor '{Id}' nije registriran.", ActiveMachine.PostProcessorId);
+            _logger.LogError("Izvoz G-koda: odabrani dio nema definiran stroj.");
             return null;
         }
 
-        var post = plugin.Create(plugin.DefaultDialect, ActiveMachine);
+        var plugin = _postCatalog.Find(machine.PostProcessorId);
+        if (plugin is null)
+        {
+            _logger.LogError("Postprocesor '{Id}' nije registriran.", machine.PostProcessorId);
+            return null;
+        }
+
+        var post = plugin.Create(plugin.DefaultDialect, machine);
         var result = post.Generate(LastToolpath!, CurrentPausePolicy); // ADR-027: pauza na sigurnim točkama
 
         foreach (var warning in result.Warnings)
@@ -592,11 +629,12 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(CanExportGCode))]
     private async Task ExportGCodeAsync()
     {
-        var plugin = _postCatalog.Find(ActiveMachine.PostProcessorId);
-        if (plugin is null)
+        // 10.8: stroj za log dolazi s DIJELA, kao i stroj za generiranje. Drugi lookup na ActiveMachine je
+        // uklonjen — ostao bi kao tihi drugi izvor istine u istoj metodi.
+        var machine = ToolpathPart()?.Machine;
+        if (machine is null)
         {
-            _logger.LogError("Postprocesor '{Id}' nije registriran.", ActiveMachine.PostProcessorId);
-            return;
+            return; // gate to već sprječava; ovdje samo ne idemo dalje
         }
 
         // ADR-027: dug rez bez uključene pauze → upozori i ponudi automatsku pauzu PRIJE generiranja.
@@ -634,7 +672,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         {
             _logger.LogInformation(
                 "G-kod izvezen: {Path} ({Post} / {Machine}, {Lines} redaka).",
-                path, plugin.DisplayName, ActiveMachine.Name, result.GCode.Count(c => c == '\n'));
+                path, machine.PostProcessorId, machine.Name, result.GCode.Count(c => c == '\n'));
         }
         StatusText = FormattableString.Invariant($"G-kod spremljen: {Path.GetFileName(path)}");
     }
@@ -1033,7 +1071,17 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             LastToolpath = incompatible || result.Toolpaths.Count == 0 ? null : result.Toolpaths[0].Program;
             ExportGCodeBlockedReason = incompatible
                 ? "G-kod nije dostupan — tehnologija nije kompatibilna s klasifikacijom. Odaberite odgovarajući profil."
-                : string.Empty;
+                : part.Machine is null
+                    // 10.8: bez stroja dijela nema G-koda. Prije se tiho uzimao projektni ActiveMachine.
+                    ? "G-kod nije dostupan — dio nema definiran stroj. Odaberite ga u Properties."
+                    : string.Empty;
+
+            // 10.8: gate sada ovisi i o STROJU DIJELA, a stroj NIJE u PartProcessingFingerprintu — promjena
+            // stroja daje cache-hit i ISTU instancu programa, pa `LastToolpath` ne bi javio promjenu i gumb
+            // bi ostao u starom stanju. Zato bezuvjetna obavijest ovdje (pravilo: „izvedeno stanje mora biti
+            // vidljivo kad se promijeni", ARCHITECTURE.md).
+            ExportGCodeCommand.NotifyCanExecuteChanged();
+            PreviewGCodeCommand.NotifyCanExecuteChanged();
 
             // ADR-024: Validation kartica prati ODABRANI dio (Issues = Validation + Review TOG dijela).
             // Jedan izvor istine — legacy LastPipeline više ne piše scenu ni nalaze (CurrentPartContext).

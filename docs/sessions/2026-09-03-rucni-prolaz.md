@@ -1022,7 +1022,8 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
 | 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (izmjereno u oba moda) |
-| 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | otvoreno |
+| 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | **riješeno** (bajt-identično izmjereno) |
+| 10.9 | Klasifikacija | `NALAZ` | stroj se dijelu ne može ukloniti; gate za `Machine == null` nedostupan iz UI-a | otvoreno |
 
 ### 10.6 `UX` — RIJEŠENO (pregled G-koda prije izvoza)
 
@@ -1096,6 +1097,45 @@ Dakle ne traži se uklanjanje `ActiveMachine`, nego da nikad ne uđe u put gener
 - kako se odluka 1 provodi: sprječava li se miješanje pri nestingu ili se samo prijavljuje
 - odnos prema `SinglePartFingerprint.GCode`, koji `machineId` već uključuje u otisak — moguće je da je
   nedosljednost već vidljiva u cacheu
+
+**IZMJERENO (2026-09-13):** isti dio (`100x100_20xHF`, Aluminij 2 mm, Everlast 52i) izvezen iz Joba i iz
+Single Parta — **BAJT-IDENTIČAN**: `Get-FileHash` jednak, obje datoteke 4346 B. Prethodno i pregled linija
+po liniju bez razlike; `M31` nema nigdje, `G00 Z30` u oba, statistika `1882.3 mm | 142.5 s`.
+
+Invarijanta koju je korisnik postavio — „G-kod mora biti identičan ako nije bilo promjena, bez obzira na put
+generiranja" — time je zadovoljena i izmjerena, a ne samo implementirana.
+
+**Implementirano (opseg koji je korisnik odobrio):**
+
+- `MainViewModel.ToolpathPart()` razrješava dio kojem pripada `LastToolpath`; `CanExportGCode` i
+  `TryGenerateGCode()` iz njega uzimaju `Part.Machine`. `ActiveMachine` više nije izvor stroja za
+  proizvodnju G-koda.
+- Bez stroja dijela: izvoz i pregled su ugašeni, a `ExportGCodeBlockedReason` to imenuje.
+- Stroj NIJE u `PartProcessingFingerprint`, pa promjena stroja daje cache-hit i ISTU instancu programa —
+  `LastToolpath` zato ne bi javio promjenu. `ShowSelectedPart` bezuvjetno notificira obje komande
+  (peti slučaj istog obrasca; pravilo „izvedeno stanje mora biti vidljivo kad se promijeni").
+- Jednostrojnost nestinga (odluka 1) **nije** dio ovog opsega — zaseban nalaz.
+
+**Promjena ugovora u postojećim testovima (nije tiha izmjena):** šest testova u `MainViewModelTests`
+modeliralo je dijelove BEZ `Part.Machine` i oslanjalo se na to da izvoz svejedno radi — upravo ono što 10.8
+zabranjuje. Dobili su stroj, uz komentar koji imenuje 10.8 kao uzrok.
+
+### 10.9 `NALAZ` — stroj se dijelu ne može ukloniti, pa je gate iz 10.8 iz UI-a nedostupan
+
+Nađeno pri pokušaju smoke-a za 10.8, nije regresija od njega.
+
+- `PartItemViewModel.MachineId` setter **namjerno odbija null upis** — ComboBox nema „prazno" stavku, pa je
+  null tretiran kao spurious (WinUI null-out pri recycle/load). Bez toga bi binding brisao već postavljen stroj.
+- `ImportClassificationViewModel` uzima `machines[0]` kad nema defaulta, pa uvoz uvijek dodijeli stroj.
+
+Posljedica: stanje `Part.Machine is null` u današnjem UI-u nastaje samo ako je biblioteka strojeva prazna
+ili ako je projekt spremljen prije ADR-033. Gate koji 10.8 dodaje (izvoz i pregled ugašeni + imenovan razlog)
+zato je za sada **obrana u dubini**, a ne živi korisnički put — i tako ga treba zvati dok se ne izmjeri na
+stvarnom starom `.ino`.
+
+**Odluka korisnika (2026-09-13):** ne uvodi se „Bez stroja" opcija u Properties samo da bi se proizveo testni
+slučaj, i ne izrađuje se umjetni `.ino` radi testa. Ako se ovo ikad bude mijenjalo, traži vlastiti inventar —
+prvo pitanje je zašto je null upis dosad odbijan.
 
 ### Što prolaz zapravo pokazuje
 
