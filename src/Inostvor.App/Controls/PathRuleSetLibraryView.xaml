@@ -293,12 +293,15 @@
            stvarnog prelijeva; scrollbar se ne dira. -->
       <Border x:Name="MoreBelow" Grid.Row="0"
               VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
-              Height="18" IsHitTestVisible="False" Visibility="Collapsed"
+              Height="20" IsHitTestVisible="False" Visibility="Collapsed"
               Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
               BorderThickness="0,1,0,0"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-        <FontIcon Glyph="&#xE70D;" FontSize="10"
-                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <StackPanel Orientation="Horizontal" Spacing="40" HorizontalAlignment="Center">
+          <FontIcon Glyph="&#xE70D;" FontSize="14" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+          <FontIcon Glyph="&#xE70D;" FontSize="14" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+          <FontIcon Glyph="&#xE70D;" FontSize="14" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        </StackPanel>
       </Border>
     </Grid>
   </Grid>

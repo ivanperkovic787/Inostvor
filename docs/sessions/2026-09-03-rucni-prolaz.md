@@ -893,8 +893,9 @@ isti obrazac u ovoj sesiji.
 ništa — u mirovanju je `IndicatorMode = None`, pa boja nema što obojiti dok indikator ne oživi na interakciju.
 To ne mijenja 10.7, samo ga objašnjava.
 
-**Ostaje otvoreno:** vizual (visina 18 px, pozadina, strelica `E70D`) nije proglašen konačnim. Korisnik je
-unaprijed odobrio mikro-korekciju unutar 10.3 ako je presnažan ili preslab.
+**Vizual (dvije mikro-korekcije, obje na temelju gledanja u aplikaciju):** prva verzija (18 px, jedna
+strelica 10 px, sekundarna boja) bila je pretiha — „nije jasno naglašena". Završna: traka 20 px, **tri**
+strelice `E70D` po 14 px, razmak 40 px, primarna boja. Korisnik: „u redu je sad".
 
 ### 10.4 `UX` — izvoz G-koda je jedini korak toka koji NIJE u desnom panelu
 
