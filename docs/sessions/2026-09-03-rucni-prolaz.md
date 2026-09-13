@@ -423,6 +423,38 @@ preuzak i tekst se ne prelama. Najvažnija poruka u cijelom bloku je jedina koja
    negacija retka iznad.
 4. Smije li se simulacija pokrenuti nad putanjom koja je proglašena nevaljanom?
 
+---
+
+**ZATVORENO 2026-09-13 — nalaz je već bio riješen, evidencija je zaostala.**
+
+Inventar je pokazao da su M1, M2 i M4 (ranija sesija) zatvorili sve što je prolaz opisao. Nalaz je u tablici
+ipak stajao kao „otvoreno" — to je nalaz sam za sebe o našoj evidenciji, ne o kodu.
+
+| Prolaz (8 mm) | Danas |
+|---|---|
+| putanja nacrtana punim intenzitetom | `PlacedToolpath` vraća `null` čim `PlacedToolpathState != Ready` (M1) |
+| legenda „Putanja spremna" | `HudStage = vm.ToolpathStatusText` → „Putanja zastarjela — tehnologija ne odgovara klasifikaciji" (M2) |
+| legenda pravila STARE tehnologije | `PathRuleLegendText.BuildUsage(placedProgram)` nad istim `null` |
+| simulacija `0.0/62.2 s`, pokretljiva | `Simulation.SetProgram(placedProgram)` nad istim `null` |
+| ✗ „nekompatibilna" + ✓ „Materijal / debljina / stroj OK" | G3 sada glasi „Klasifikacija popunjena (materijal, debljina, stroj)" (M4) |
+
+Crtež, legenda i simulacija čitaju **jednu instancu** `PlacedToolpath`, dohvaćenu jednom u `SinglePartHost`
+(izričita invarijanta u komentaru). „Ne slušaju isti signal" iz prolaza više ne stoji — slušaju isti objekt.
+Odrezani tekst je također riješen: checklist redak je iz horizontalnog `StackPanela` (koji djetetu daje
+neograničenu širinu, pa se `TextWrapping` nikad ne aktivira) prebačen u `Grid` `Auto`+`*`.
+
+Odgovori na četiri pitanja gore: **1.** nestaje; **3.** riješeno tekstom, logika nedirnuta; **4.** ne može,
+program je `null`; **2.** nije riješeno — jedan uzrok i dalje pali G2, G5 i G6 kao tri jednakovrijedna ✗.
+
+**Odluke korisnika (2026-09-13):**
+
+> Stari nalaz 7.1 nije više reproduktivan u opisanom obliku. Runtime smoke potvrđuje da se nevaljana/zastarjela
+> putanja ne prikazuje i da se simulacija ne može pokrenuti. Status „Nespremljene promjene" u testiranom
+> scenariju bio je očekivan zbog nespremljene izmjene, a ne dokaz greške 7.1.
+
+I: **ne otvara se novi zadatak oko G2–G6** (pitanje #2) dok ne postoji konkretna korisnička pritužba ili
+reproduciran problem.
+
 ### 7.2 `UX` — „Ukloni tehnologiju" je konzistentan (dokaz da je 7.1 propuštena žica), ali vodi u slijepu ulicu
 
 Klik na „Ukloni tehnologiju" nakon promjene na 8 mm: crtež očišćen, legenda kaže **„Nema putanje"**, panel crven.
@@ -444,6 +476,25 @@ Isti obrazac kao kod „Spremi" u biblioteci tehnologija prije nalaza 3.1: zasiv
 drugi način da korisnik ne zna što se dogodilo. Rješenje je već dogovoreno tamo — razlog blokade stoji uz gumb.
 
 Napomena: ovo je ISTI propust koji je 6.1 predvidio za Properties — pravilo se izvršava, ali se ne objašnjava.
+
+---
+
+**ZATVORENO 2026-09-13 — runtime potvrđeno.**
+
+Oba kraka nalaza su pokrivena, svaki iz drugog smjera:
+
+- **Objašnjenje uz zasivljeni gumb:** `SinglePartViewModel.ApplyProfileBlockedReason` (komentar izrijekom
+  imenuje 7.2), vezan u `SinglePartPanelView.xaml` s `TextWrapping`, vidljiv kad `NoTechnology`, osvježavan u
+  `RecomputeReadiness`. Izmjereno na ekranu: Čelik · 9 mm → „Primijeni profil" zasivljen, **odmah ispod**
+  „Nema tehnologije za Čelik · 9 mm — dodaj je u Biblioteci tehnologija."
+- **Slijepa ulica:** riješena nalazom **6.1** (zatvoren u istoj sesiji) — materijal i debljina su uređivi
+  unutar Single Parta, pa se iz stanja izlazi bez povratka u Properties. Vidljivo na istoj snimci.
+
+Obrazloženje korisnika za evidenciju:
+
+> Stari nalaz „zasivljeni gumb bez objašnjenja / slijepa ulica u Single Partu" više nije reproducibilan.
+> `ApplyProfileBlockedReason` daje konkretan razlog neposredno uz zasivljeni gumb, a 6.1 je omogućio
+> uređivanje materijala i debljine unutar Single Parta. Runtime smoke potvrđuje oba kraka.
 
 ### 7.3 `BUG` — Job sloj i dalje smatra nekompatibilnu putanju važećom (otkriveno pri verifikaciji C1)
 
@@ -655,6 +706,20 @@ način prikaza unutar njega, a ne novi panel. Ne provjeravano u prolazu.
 ### 9.3 `FRICTION` — strelice smjera reza su premale
 
 Smjer reza se očitava iz malih bijelih trokutića; korisnik traži da budu **mrvicu veće**. Sitno, čisto vizualno.
+
+**RIJEŠENO 2026-09-13.** `SceneRenderer.DrawDirectionArrow`: `const float size` 8 → **10**. Korisnik nakon
+gledanja: „odlično je, taman".
+
+Dvije stvari koje je inventar utvrdio, a nisu bile očite:
+
+- Veličina je u **ekranskim pikselima** (crta se nakon `WorldToScreen`), pa ne ovisi o zoomu — zato je
+  strelica djelovala jednako sitno na svakom mjerilu.
+- U `DrawMarkers` postoji **vezani prag**: strelica se crta samo ako je segment ≥ 22 px na ekranu. Ta dva
+  broja su povezana, iako to u kodu nigdje ne piše. Prag je **namjerno ostavljen nepromijenjen** — odluka je
+  bila napraviti jedan korak pa pogledati, a ne mijenjati oba istovremeno.
+
+Nijedan test ne dira veličinu strelice ni prag, pa promjena ništa ne ruši — ali je ni ništa ne čuva. Dokaz je
+isključivo vizualni.
 
 ## 10. G-code
 
@@ -1126,11 +1191,11 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 3.1 | Tehnologija | `BUG` | pad pri spremanju (NaN iz `NumberBox`) | **RIJEŠENO** |
 | 3.2 | Tehnologija | `BUG` | nema globalnog handlera iznimaka — svaka greška repozitorija ubija app | **riješeno** (RELEASE grana = hipoteza) |
 | 6.1 | Single Part | `UX` | Materijal i Debljina nisu uređivi | **riješeno** |
-| 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | otvoreno |
-| 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | otvoreno |
+| 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | **zatvoreno** (već riješeno M1/M2/M4) |
+| 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | **zatvoreno** (runtime potvrđeno) |
 | 9.1 | Toolpath | `UX` | stil vanjskog kuta nikad nije bio odluka; treba postavka (unutarnji/vanjski) | otvoreno |
 | 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
-| 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
+| 9.3 | Toolpath | `FRICTION` | strelice smjera premale | **riješeno** (8 → 10 px, potvrđeno na ekranu) |
 | 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | **riješeno** (s 10.4, izmjereno u app) |
 | 10.4 | G-code | `UX` | izvoz G-koda je jedini korak toka koji NIJE u desnom panelu | **djelomično** — tekst/ikona/tooltip riješeni; mjesto ostaje za 10.7 |
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |

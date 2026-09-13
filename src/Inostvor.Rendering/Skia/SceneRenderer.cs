@@ -441,7 +441,11 @@ public sealed class SceneRenderer : IDisposable
 
         dx /= len;
         dy /= len;
-        const float size = 8f;
+        // Nalaz 9.3: 8 → 10 px. Veličina je u EKRANSKIM pikselima (crta se nakon WorldToScreen), pa je ista
+        // na svakom mjerilu — zato je i djelovala jednako sitno na zumiranom i odzumiranom prikazu.
+        // Prag iz DrawMarkers (segment mora biti ≥ 22 px na ekranu) NAMJERNO ostaje nepromijenjen: odluka je
+        // vidjeti jedan korak prije nego što se dira i odnos strelica/segment.
+        const float size = 10f;
         var perpX = -dy;
         var perpY = dx;
 
