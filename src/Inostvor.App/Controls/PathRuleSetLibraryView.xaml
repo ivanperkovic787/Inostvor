@@ -58,7 +58,7 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <ScrollViewer Grid.Row="0">
+      <ScrollViewer x:Name="Scroller" Grid.Row="0">
         <StackPanel Spacing="10" Padding="2,2,12,2">
 
           <TextBlock Text="Naziv ruleseta" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -288,6 +288,18 @@
 
         </StackPanel>
       </ScrollViewer>
+
+      <!-- Nalaz 10.3: naznaka da editor nastavlja ispod ruba. Vidljivost izvodi ScrollOverflowIndicator iz
+           stvarnog prelijeva; scrollbar se ne dira. -->
+      <Border x:Name="MoreBelow" Grid.Row="0"
+              VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+              Height="18" IsHitTestVisible="False" Visibility="Collapsed"
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+              BorderThickness="0,1,0,0"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+        <FontIcon Glyph="&#xE70D;" FontSize="10"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Border>
     </Grid>
   </Grid>
 </UserControl>

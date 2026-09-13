@@ -27,6 +27,7 @@ public sealed partial class PropertiesView : UserControl
         _job = App.Services.GetRequiredService<JobViewModel>();
         _selection = App.Services.GetRequiredService<ISelectionService>();
         InitializeComponent();
+        ScrollOverflowIndicator.Attach(Scroller, MoreBelow); // 10.3
         ViewModel.PropertyChanged += OnViewModelChanged;
         _selection.Changed += (_, _) => UpdateContent(); // ADR-036: > 1 Part → Properties nad selekcijom
         UpdateContent();

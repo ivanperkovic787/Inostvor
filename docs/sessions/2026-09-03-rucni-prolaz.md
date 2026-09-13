@@ -846,6 +846,56 @@ visoki i redovito imaju sadržaja izvan vidljivog dijela.
 Napomena: WinUI po zadanom skriva scrollbar dok se ne pomiče miš nad njim (auto-hide). Rješenje je vjerojatno
 trajno vidljiv i širi scrollbar u panelima, ne globalna promjena. Ne provjeravano.
 
+---
+
+**RIJEŠENO 2026-09-13 — ali NE onako kako je nalaz bio napisan.**
+
+Inventar je srušio premisu „proširi scrollbar". Tri nalaza iz dokumentacije i koda:
+
+1. **`VerticalScrollBarVisibility` je u zadanom stilu VEĆ `Visible`.** Postavljanje na panelima ne bi
+   promijenilo ništa — a to je prvi savjet koji nudi svaka pretraga.
+2. **Skrivanje nije svojstvo nego stroj stanja.** Grupa `ScrollingIndicatorStates` traci na izlazak miša
+   postavi `IndicatorMode = None`; traka postoji cijelo vrijeme, samo se ne iscrtava. Zato je nema čemu
+   „proširiti" — nije stvar debljine.
+3. **Microsoftov odgovor na točno ovo pitanje je Windows postavka** „Always show scrollbars", bez ijednog
+   podržanog API-ja na razini aplikacije. Korisnik ju je namjerno isključio.
+
+**Odluke (korisnik):** ne diramo OS postavku, ne idemo u retemplate `ScrollViewer`/`ScrollBar` (velika,
+verzijski osjetljiva površina s poznatim artefaktom — pomaknut thumb), i cilj nalaza se mijenja iz
+„popravi scrollbar" u **„riješi nevidljiv nastavak sadržaja"**.
+
+**Izvedba:** jedan `ScrollOverflowIndicator.Attach(scroller, indicator)`, koji koriste sva tri panela
+(`PropertiesView`, `TechnologyLibraryView`, `PathRuleSetLibraryView`). Vidljivost se izvodi iz JAVNIH
+svojstava ScrollViewera — da su javna, dokazuje sam zadani `ControlTemplate`, koji ih veže preko
+`TemplateBinding`. Nema nove VM ni aplikacijske varijable; ovo je lokalno vizualno stanje panela.
+
+Promatraju se **oba** svojstva: `VerticalOffset` (korisnik skrola) i `ScrollableHeight` (**sadržaj se
+promijenio bez skrolanja** — Properties mijenja uređivač preko DataTemplateSelectora). Plus `Loaded`, jer je
+`ScrollableHeight` u prvom layout prolazu 0. Da smo slušali samo skrolanje, indikator bi zaostajao — peti put
+isti obrazac u ovoj sesiji.
+
+**IZMJERENO u aplikaciji** (build i testovi ovdje dokazuju samo da XAML kompajlira):
+
+| | rezultat |
+|---|---|
+| A1 čvor bez sadržaja → nema trake | ✓ |
+| A2 prelijev → traka se pojavi bez skrolanja | ✓ |
+| A3/A4 dno → nestane; natrag gore → vrati se | ✓ |
+| **A5 promjena selekcije (dio → Limovi → dio) mijenja stanje bez skrolanja** | ✓ |
+| A6 klik prolazi kroz traku (`IsHitTestVisible=False`) | ✓ — „kut centar reset prihvaćen iako viri samo pola gumba" |
+| B1 dijalog Tehnologije: traka odmah po otvaranju | ✓ (dokaz da `Loaded` handler radi) |
+| B2 dno dijaloga → nestane | ✓ |
+| B5 Path Rules → isto ponašanje | ✓ |
+| C1 narančasti toolbar track nepromijenjen | ✓ (nije ni diran) |
+| C4 Single Part panel BEZ trake (izvan opsega) | ✓ |
+
+**Usputno objašnjenje starog nalaza:** sada je jasno zašto je u 10.7 bojanje tracka djelovalo kao da ne radi
+ništa — u mirovanju je `IndicatorMode = None`, pa boja nema što obojiti dok indikator ne oživi na interakciju.
+To ne mijenja 10.7, samo ga objašnjava.
+
+**Ostaje otvoreno:** vizual (visina 18 px, pozadina, strelica `E70D`) nije proglašen konačnim. Korisnik je
+unaprijed odobrio mikro-korekciju unutar 10.3 ako je presnažan ili preslab.
+
 ### 10.4 `UX` — izvoz G-koda je jedini korak toka koji NIJE u desnom panelu
 
 Otkriveno usput, pri provjeri ozbiljnosti 7.3b: korisnik je zaboravio da gumb „G-kod" uopće postoji, iako je
@@ -1084,9 +1134,10 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.4 | G-code | `UX` | izvoz G-koda je jedini korak toka koji NIJE u desnom panelu | **djelomično** — tekst/ikona/tooltip riješeni; mjesto ostaje za 10.7 |
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
-| 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
+| 10.3 | UI | `UX` | scrollbar pretanak, propušta se sadržaj | **riješeno** (drugim putem — vidi niže) |
 | 10.5 | G-code | `UX` | Job izvoz predlaže naziv „program", Single Part smisleni naziv | **riješeno** (izmjereno u oba toka) |
 | 11.1 | Performanse | `OPAŽANJE` | promjena debljine strelicama na složenom dijelu dugo traje | otvoreno, nemjereno |
+| 10.10 | G-code | `NALAZ` | Job i Single Part daju ±0.001 mm razlike kad transformacija NIJE identiteta | **otvoreno** (izmjereno) |
 | 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (izmjereno u oba moda) |
 | 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | **riješeno** (bajt-identično izmjereno) |
 | 10.9 | Klasifikacija | `NALAZ` | stroj se dijelu ne može ukloniti; gate za `Machine == null` nedostupan iz UI-a | otvoreno |
@@ -1171,6 +1222,12 @@ po liniju bez razlike; `M31` nema nigdje, `G00 Z30` u oba, statistika `1882.3 mm
 Invarijanta koju je korisnik postavio — „G-kod mora biti identičan ako nije bilo promjena, bez obzira na put
 generiranja" — time je zadovoljena i izmjerena, a ne samo implementirana.
 
+> **NAKNADNO OGRANIČENJE (vidi 10.10):** ovo mjerenje je napravljeno na dijelu s nul-točkom u ishodištu i bez
+> rotacije, dakle uz **identitetnu** transformaciju postavljanja. Na dijelu s pomaknutom nul-točkom dva puta
+> daju razliku u zadnjoj znamenki (±0.001 mm na četiri luka od 17896 redaka). Ono što 10.8 doista rješava —
+> da oba puta koriste **stroj dijela** — stoji i dalje; ali tvrdnja o bajt-identičnosti vrijedi samo za
+> identitetnu transformaciju i tako je treba čitati.
+
 **Implementirano (opseg koji je korisnik odobrio):**
 
 - `MainViewModel.ToolpathPart()` razrješava dio kojem pripada `LastToolpath`; `CanExportGCode` i
@@ -1208,6 +1265,46 @@ prvo pitanje je zašto je null upis dosad odbijan.
 (`JobMachineSourceTests.JobIzvoz_BezStrojaDijela_NijeDostupan` i `UklanjanjeStroja_OdmahGasiGumbe`) — dakle
 provjeren je sloj na kojem se radilo, ne sloj koji korisnik vidi. Razlog („dio nema definiran stroj") nitko
 još nije vidio na ekranu i ne smije se tvrditi da je vidljiv.
+
+### 10.10 `NALAZ` — dva puta do postavljene putanje nisu bit-identična
+
+Nađeno 2026-09-13, kao protuprimjer tvrdnji iz 10.8.
+
+**Scenarij (korisnik):** putanja napravljena u Jobu → Single Part → **pomak nul-točke** → izvoz iz Single Parta →
+povratak u Job → izvoz iz Joba.
+
+**Mjereno:** `grunf_hajduk_800x1000_greske_popravljeno_2`, Aluminij 5 mm, Everlast52i.
+
+```
+redaka: JOB 17896 / SP 17896        (hash različit, 349573 vs 349578 B)
+4747:  JOB [G02 X221     Y-279.715 …] | SP [G02 X221.001 Y-279.715 …]
+7412:  JOB [G02 X507.227 Y-208.892 …] | SP [G02 X507.227 Y-208.891 …]
+7929:  JOB [G02 X239.43  Y-98.741  …] | SP [G02 X239.431 Y-98.741  …]
+10625: JOB [G02 X479.175 Y128.656  …] | SP [G02 X479.175 Y128.655  …]
+```
+
+**Četiri razlike na 17896 redaka, sve ±0.001 mm na krajnjoj točki luka.** Kerf je 1.5 mm — fizički to ne
+postoji. Praktične posljedice za rez nema.
+
+**Što je mjerenjem POBIJENO:** početna hipoteza bila je da Job izvozi zastarjelu putanju (stara nul-točka),
+dakle isti razred kao 7.3b. Da je tako, razlikovale bi se SVE koordinate, a ne četiri. Pomak nul-točke
+**jest** stigao do Joba — lanac osvježavanja radi. Zapisano jer smo oboje bili spremni povjerovati u suprotno.
+
+**Ispravak tvrdnje iz 10.8.** Ranije je zapisano „bajt-identično, invarijanta izmjerena". To je bilo izmjereno
+na dijelu s nul-točkom u ishodištu i bez rotacije — dakle na slučaju gdje je transformacija **identiteta**, pa
+se razilaženje nije imalo gdje pojaviti. Invarijanta kako je bila formulirana je **pretvrda**:
+
+> `Part + Technology + Machine → G-kod` vrijedi bajt-točno **dok je transformacija postavljanja identiteta**.
+> Čim se nul-točka pomakne (ili dio rotira), dva puta daju razliku u zadnjoj znamenki.
+
+**Hipoteza o uzroku (NIJE provjerena u kodu):** Single Part ide kroz `SheetProgramComposer` +
+`ToolpathTransformService`, a Job uzima `result.Toolpaths[0].Program` iz `IPartProcessor`-a. Ako se
+transformacija primjenjuje drugim redoslijedom ili jedan put ima korak viška, zadnji bit se razilazi na
+šačici točaka koje padnu na granicu zaokruživanja. Treba provjeriti prije nego što itko tvrdi uzrok.
+
+**Zašto ipak stoji kao nalaz, a ne kao trivijalnost:** 10.6 je uspostavio pravilo da isti izlaz smije imati
+samo jedan generator. Ovdje generator G-koda JEST jedan — ali korak **postavljanja putanje** prije njega nije,
+i to se vidi tek kad transformacija prestane biti trivijalna.
 
 ## 11. Performanse
 

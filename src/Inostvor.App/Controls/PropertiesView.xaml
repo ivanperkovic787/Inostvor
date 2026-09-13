@@ -291,13 +291,27 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ScrollViewer Grid.Row="0" HorizontalContentAlignment="Stretch">
+    <ScrollViewer x:Name="Scroller" Grid.Row="0" HorizontalContentAlignment="Stretch">
       <ContentControl
           x:Name="Host"
           ContentTemplateSelector="{StaticResource Selector}"
           HorizontalAlignment="Stretch"
           HorizontalContentAlignment="Stretch" />
     </ScrollViewer>
+
+    <!-- Nalaz 10.3: scrollbar se u WinUI skriva kad miš nije nad panelom, pa korisnik ne zna da sadržaj ide
+         dalje („često ne znam da ima još"). Ovo je lokalna naznaka, NE diranje scrollbara — vidljivost
+         izvodi ScrollOverflowIndicator iz stvarnog prelijeva. IsHitTestVisible=False: ne smije pojesti klik
+         na kontrolu ispod sebe. -->
+    <Border x:Name="MoreBelow" Grid.Row="0"
+            VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+            Height="18" IsHitTestVisible="False" Visibility="Collapsed"
+            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            BorderThickness="0,1,0,0"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+      <FontIcon Glyph="&#xE70D;" FontSize="10"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Border>
 
     <!-- ADR-029 (izvoz DXF-a s oznakama grešaka) — trajni podnožak. Automatska pauza (M0) je uklonjena
          odavde — živi samo u Single Part modu (isti dijeljeni PauseState), gdje se G-kod i izvozi. -->

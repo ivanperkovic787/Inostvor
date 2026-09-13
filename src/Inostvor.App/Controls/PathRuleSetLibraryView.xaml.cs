@@ -18,6 +18,7 @@ public sealed partial class PathRuleSetLibraryView : UserControl
     {
         ViewModel = App.Services.GetRequiredService<PathRuleSetLibraryViewModel>();
         InitializeComponent();
+        ScrollOverflowIndicator.Attach(Scroller, MoreBelow); // 10.3
         ViewModel.Refresh();
     }
 

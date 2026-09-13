@@ -51,7 +51,7 @@
         <RowDefinition Height="*" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <ScrollViewer Grid.Row="0">
+      <ScrollViewer x:Name="Scroller" Grid.Row="0">
       <StackPanel Spacing="10" Padding="2,2,12,2">
 
         <TextBlock Text="Naziv" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -237,6 +237,19 @@
 
       </StackPanel>
       </ScrollViewer>
+
+      <!-- Nalaz 10.3: naznaka da forma nastavlja ispod ruba. Dijalog je ograničen našim
+           ContentDialogMaxHeight, pa je prelijev ovdje pravilo, a ne iznimka. Vidljivost izvodi
+           ScrollOverflowIndicator iz stvarnog prelijeva; scrollbar se ne dira. -->
+      <Border x:Name="MoreBelow" Grid.Row="0"
+              VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+              Height="18" IsHitTestVisible="False" Visibility="Collapsed"
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+              BorderThickness="0,1,0,0"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+        <FontIcon Glyph="&#xE70D;" FontSize="10"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Border>
 
       <!-- Fiksni footer: Spremi je uvijek vidljiv (ne scrolla se s poljima).
            Nalaz 3.1: Spremi je gejtan Core validatorom (CanExecute), a razlog blokade stoji ODMAH uz gumb —

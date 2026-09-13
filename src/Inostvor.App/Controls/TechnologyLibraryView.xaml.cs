@@ -17,6 +17,7 @@ public sealed partial class TechnologyLibraryView : UserControl
     {
         ViewModel = App.Services.GetRequiredService<TechnologyLibraryViewModel>();
         InitializeComponent();
+        ScrollOverflowIndicator.Attach(Scroller, MoreBelow); // 10.3
         ViewModel.Refresh();
     }
 
