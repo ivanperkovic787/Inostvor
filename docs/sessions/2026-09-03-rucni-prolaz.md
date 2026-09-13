@@ -1086,6 +1086,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
 | 10.5 | G-code | `UX` | Job izvoz predlaže naziv „program", Single Part smisleni naziv | **riješeno** (izmjereno u oba toka) |
+| 11.1 | Performanse | `OPAŽANJE` | promjena debljine strelicama na složenom dijelu dugo traje | otvoreno, nemjereno |
 | 10.6 | G-code | `UX` | nema pregleda G-koda prije izvoza | **riješeno** (izmjereno u oba moda) |
 | 10.8 | G-code | `BUG` | izvoz iz Joba koristi stroj PROJEKTA, Single Part stroj DIJELA — različit G-kod | **riješeno** (bajt-identično izmjereno) |
 | 10.9 | Klasifikacija | `NALAZ` | stroj se dijelu ne može ukloniti; gate za `Machine == null` nedostupan iz UI-a | otvoreno |
@@ -1207,6 +1208,36 @@ prvo pitanje je zašto je null upis dosad odbijan.
 (`JobMachineSourceTests.JobIzvoz_BezStrojaDijela_NijeDostupan` i `UklanjanjeStroja_OdmahGasiGumbe`) — dakle
 provjeren je sloj na kojem se radilo, ne sloj koji korisnik vidi. Razlog („dio nema definiran stroj") nitko
 još nije vidio na ekranu i ne smije se tvrditi da je vidljiv.
+
+## 11. Performanse
+
+### 11.1 `OPAŽANJE` — promjena debljine strelicama na složenom dijelu dugo traje
+
+Zabilježeno 2026-09-13 tijekom smokea 10.1/10.4, nema veze s njim.
+
+Korisnikove riječi: *„kod promjene debljine za grunfa (složen part) na strelice gore-dolje, puno vremena
+treba dok se prihvati nova debljina, kao da u pozadini nešto preračunava za cijeli dxf."*
+
+Kontekst: `grunf_hajduk_800x1000_greske_popravljeno_2`, 800.6 × 972 mm, vrlo gusta geometrija (silueta s
+tisućama segmenata). Klik na strelicu `NumberBox`-a osjetno kasni prije nego polje prihvati novu vrijednost.
+
+**Status: NEMJERENO.** Nema brojke — ni koliko traje, ni koliko klikova, ni koliko je isti dio spor pri
+drugim izmjenama (npr. materijal ili količina). Bez toga se ne zna ni je li uzrok u reobradi ni je li
+specifičan za strelice.
+
+**Hipoteze koje inventar mora provjeriti, ne tvrdnje:**
+
+- `PartItemViewModel.OnThicknessMmChanged` → `Edit()` → `JobViewModel.Reprocess()` na SVAKI klik strelice,
+  bez debouncea. Deset klikova = deset punih reobrada.
+- Debljina JEST u `PartProcessingFingerprint` (ADR-014), pa je svaka promjena nužno cache-miss — za razliku
+  od stroja, koji daje cache-hit (vidi 10.8).
+- `LeadPlacer` je već jednom bio mjereni usko grlo (~35 s na grunfu, vidi zadatke 82–88). Moguće je da je ovo
+  isti trošak, samo pokrenut iz drugog smjera.
+- Traje li kašnjenje i pri unosu broja tipkovnicom, ili samo na strelicama — to razlikuje „reobrada je skupa"
+  od „strelice okidaju previše reobrada".
+
+Prije bilo kakvog zahvata treba izmjeriti trajanje jedne promjene debljine na ovom dijelu. Povezano s
+parkiranom stavkom „Faza 3 (performanse) — NAKON stvarnog korištenja RC1".
 
 ### Što prolaz zapravo pokazuje
 
