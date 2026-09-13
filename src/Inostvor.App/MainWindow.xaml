@@ -78,20 +78,34 @@
         </StackPanel>
       </Button>
       <AppBarSeparator />
-      <Button Command="{x:Bind ViewModel.ExportGCodeCommand}" ToolTipService.ToolTip="Izvezi G-kod za aktivni stroj">
+      <!-- Nalazi 10.1 + 10.4 — jedan uzrok, dvije posljedice: G-code komanda je bila modelirana kao DATOTEČNA
+           operacija nad projektom, a ne kao korak rada nad ODABRANIM dijelom. Odatle i imenica u nazivu, i
+           tooltip o „aktivnom stroju" (projektni koncept), i glif identičan onome za „Spremi".
+
+           Tooltip je bio i činjenično NETOČAN: od 10.8 stroj dolazi s `Part.Machine`, ne iz `ActiveMachine`.
+           Sada opisuje stvarni opseg — `ToolpathPart()`, dakle odabrani dio.
+
+           Jezik je poravnat sa Single Partom (SinglePartPanelView: „Izvezi G-kod" / „Pregledaj G-kod") —
+           ista operacija više ne govori dva jezika na dva mjesta.
+
+           Tekst je STATIČAN: ime dijela u nazivu ili tooltipu tražilo bi novo izvedeno stanje koje netko mora
+           notificirati na svaku promjenu selekcije, a mijenjalo bi i širinu gumba pri svakom kliku po stablu.
+           Položaj u traci se NE mijenja — preseljenje u desni panel je 10.7 (traka kao cjelina). -->
+      <Button Command="{x:Bind ViewModel.ExportGCodeCommand}" ToolTipService.ToolTip="Izvezi G-kod za odabrani dio">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE74E;" FontSize="14" />
-          <TextBlock Text="G-kod" />
+          <FontIcon Glyph="&#xE898;" FontSize="14" />
+          <TextBlock Text="Izvezi G-kod" />
         </StackPanel>
       </Button>
 
       <!-- Nalaz 10.6: pregled G-koda u vanjskom editoru. ISTI gate kao izvoz (CanExportGCode) — pregled
-           zrcali izvoz, pa se ne može vidjeti program koji se ne smije izvesti. -->
+           zrcali izvoz, pa se ne može vidjeti program koji se ne smije izvesti.
+           10.1: tooltip je već bio točan i kratak, pa ostaje doslovno nepromijenjen. -->
       <Button Command="{x:Bind ViewModel.PreviewGCodeCommand}"
               ToolTipService.ToolTip="Otvori G-kod u vanjskom editoru (ne mijenja projekt)">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE8A5;" FontSize="14" />
-          <TextBlock Text="Pregled" />
+          <FontIcon Glyph="&#xE890;" FontSize="14" />
+          <TextBlock Text="Pregledaj G-kod" />
         </StackPanel>
       </Button>
 

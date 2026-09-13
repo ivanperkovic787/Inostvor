@@ -860,6 +860,41 @@ Povezano s 10.1 (gumb ne govori što izvozi) — obje su o istom gumbu, ali 10.1
 **Napomena o 7.3b:** provjerom je potvrđeno da Job izvoz DOISTA radi (gumb otvara dijalog), pa ozbiljnost
 nalaza 7.3b nije bila precijenjena — mogao je izvesti G-kod za staru tehnologiju.
 
+---
+
+### 10.1 + 10.4 — RIJEŠENO zajedno (2026-09-13), 10.4 djelomično
+
+Inventar je pokazao da to nisu dva problema nego **jedan uzrok, dvije posljedice**: G-code komanda bila je
+modelirana kao DATOTEČNA operacija nad projektom, a ne kao korak rada nad odabranim dijelom. Odatle sve troje
+odjednom — mjesto (uz `Spremi`/`Otvori`), glif (`E74E`, **identičan** onome za `Spremi`; pregled je imao
+`E8A5`, identičan onome za `Novi projekt`), i jezik (imenica „G-kod").
+
+**Tooltip je uz to bio i činjenično NETOČAN:** glasio je „Izvezi G-kod za *aktivni stroj*", a od 10.8 stroj
+dolazi s `Part.Machine`. 10.8 je projektni stroj maknuo iz logike; tekst je ostao u starom modelu.
+
+Zatečeno u prilog dijagnozi: desni panel **već sadrži izvoz** — „Izvezi DXF s oznakama grešaka" (ADR-029).
+Izvoz iz desnog panela dakle nije bio nova ideja nego uspostavljen obrazac, a G-kod je bio iznimka. Single
+Part također već ima „Izvezi G-kod" i „Pregledaj G-kod" u desnom panelu, punim glagolom.
+
+**Promijenjeno (samo `MainWindow.xaml`, dva gumba):** `G-kod` → `Izvezi G-kod`, `Pregled` → `Pregledaj G-kod`;
+tooltip izvoza → „Izvezi G-kod za odabrani dio"; glifovi → `E898` (izvoz) i `E890` (pregled). Tooltip pregleda
+ostao doslovno nepromijenjen jer je već bio točan i kratak.
+
+**Odluke (korisnik):** tekst je STATIČAN — ime dijela u nazivu ili tooltipu tražilo bi novo izvedeno stanje s
+vlastitim notification lancem (obrazac koji je u ovoj sesiji četiri puta bio uzrok kvara) i mijenjalo bi
+širinu gumba na svaku promjenu selekcije. **Položaj gumba se NE mijenja** — preseljenje u desni panel je
+stvarno preslagivanje radnog toka i pripada 10.7 (traka kao cjelina). Zato 10.4 ostaje **djelomičan**: jezik i
+prepoznatljivost su riješeni, mjesto nije.
+
+**Izmjereno u pokrenutoj aplikaciji** (build i testovi ovdje ne dokazuju ništa osim da XAML kompajlira):
+natpisi novi, glifovi stvarni (ne prazni kvadratići) i više se ne sudaraju sa `Spremi`/`Novi projekt`,
+tooltip glasi „Izvezi G-kod za odabrani dio", promjena selekcije ne mijenja širinu ni tekst, gate i prikaz
+razloga rade kao prije.
+
+**Opažanje uz put (nije zaseban nalaz):** WinUI ne prikazuje tooltip na zasivljenoj kontroli, pa je
+objašnjenje gumba nedostupno baš kad je gumb blokiran. Ovdje to nije rupa jer 7.3b već prikazuje razlog u
+traci, ali je isti razred problema i vrijedi da stoji zapisano.
+
 ### 10.5 `UX` — Job izvoz predlaže naziv „program", Single Part smisleni naziv
 
 `MainViewModel.cs:437`: `_fileSave.SaveTextAsync("program", result.FileExtension, result.GCode)` — doslovna
@@ -1045,7 +1080,8 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 9.1 | Toolpath | `UX` | stil vanjskog kuta nikad nije bio odluka; treba postavka (unutarnji/vanjski) | otvoreno |
 | 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
 | 9.3 | Toolpath | `FRICTION` | strelice smjera premale | otvoreno |
-| 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | otvoreno |
+| 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | **riješeno** (s 10.4, izmjereno u app) |
+| 10.4 | G-code | `UX` | izvoz G-koda je jedini korak toka koji NIJE u desnom panelu | **djelomično** — tekst/ikona/tooltip riješeni; mjesto ostaje za 10.7 |
 | 10.2 | G-code | `BUG` | Undo/Redo ne rade (motor ispravan, nijedna naredba nije postojala) | **riješeno** (a + b + c) |
 | 10.7 | Toolbar | `UX` | gumbi se pomiču kad se pojavi razlog blokade; na uskom prozoru se režu | djelomično — vidi niže |
 | 10.3 | G-code | `UX` | scrollbar pretanak, propušta se sadržaj | otvoreno |
