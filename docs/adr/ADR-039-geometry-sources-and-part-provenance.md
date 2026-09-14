@@ -67,6 +67,31 @@ Cilj: **operatorski minimum, ne kopija AutoCAD-a.** Prilagođeno plazmi.
 
 Napomena o renderingu: CAD workspace se prirodno naslanja na **reusable canvas seam iz ADR-035 Inc 2·B** (isti Skia/SceneRenderer/Viewport), pa je Inc 2·B preduvjet i za ovaj modul.
 
+### 3.1 Zabilježeno 2026-09-14 (Ivan) — opseg i HEALING
+
+**Opseg nije zamrznut.** Gornji popis komandi je **polazni minimum**, a ne konačan skup: komande se dodaju
+dok se CAD modul usavršava, na temelju stvarnog rada uz stroj. Ne planira se „potpun CAD" unaprijed.
+
+**HEALING — automatsko popravljanje nesavršenih kontura** (gap, preklopi krajeva, duple linije…).
+Otvoreno pitanje: živi li u CAD modulu ili se izvodi **pri uvozu dijela**, prije nego ga korisnik uopće vidi
+u Jobu.
+
+Zatečeno stanje (da se ne planira ono što postoji): healing pri gradnji kontura **već radi**, konzervativno i
+**uz evidenciju** — `ContourBuildSettings.JoinTolerance` (lančanje), `CloseGapTolerance` (ADR-026, zatvaranje
+skoro-zatvorene konture uz sliver zaštitu), `MinimumSegmentLength` (odbacivanje artefakata). Svako premoštenje
+bilježi `ContourJoin`. Preklopi krajeva, duple linije i samopresjeci se danas **prijavljuju** (Manufacturing
+Review + ADR-029 gap-report), ne popravljaju.
+
+Predložena granica za kad se ADR aktivira — **nije „uvoz ili CAD" nego „jednoznačno ili dvosmisleno":**
+
+- **Jednoznačno** (duple linije, preklop krajeva) → smije automatski, pri uvozu, po pravilu koje već vrijedi:
+  popravi **i zapiši da si popravio**.
+- **Dvosmisleno** (koja je od dvije preklopljene linije prava; je li rupa od 5 mm greška ili namjeran otvor)
+  → nikad tiho; to je interaktivni posao u CAD-u.
+
+Razlog za ogradu: ako aplikacija tiho sanira svaki loš DXF, korisnik nikad ne sazna da je **izvor** loš i isti
+crtež mu se vraća zauvijek. Zato gap-report postoji i ne smije ga zamijeniti tihi healing.
+
 ---
 
 ## 4. TEXT modul (natpisi + Stencil/Bridge)
