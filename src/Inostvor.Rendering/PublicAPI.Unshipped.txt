@@ -16,6 +16,8 @@ Inostvor.Rendering.Scene.ReferenceFrame.Origin.get -> Inostvor.Kernel.Primitives
 Inostvor.Rendering.Scene.ReferenceFrame.Origin.init -> void
 Inostvor.Rendering.Skia.SceneRenderer.Layers.get -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.Skia.SceneRenderer.Layers.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.get -> bool
+Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.set -> void
 Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.None = 0 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Fill = 1 -> Inostvor.Rendering.ViewportLayers

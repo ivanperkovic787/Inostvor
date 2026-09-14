@@ -24,6 +24,14 @@
       <Button Content="Selected" FontSize="12" Padding="8,2"
               Command="{x:Bind Context.Viewport.ZoomSelectedCommand, Mode=OneWay}"
               ToolTipService.ToolTip="Zoom Selected" />
+
+      <!-- Nalaz 9.2: prikaz reza u stvarnoj širini kerfa. Gumb je OVDJE, a ne u alatnoj traci, iz dva
+           razloga: CanvasView je dijeljeni seam (ADR-035 Inc 2·B) pa se isti gumb pojavljuje i u Jobu i u
+           Single Partu bez dupliciranja, i alatna traka je 10.7 — ostaje netaknuta.
+           Stanje je STATIČNO (vidi code-behind): da uključen kerf preživi prelazak Job ↔ Single Part. -->
+      <ToggleButton x:Name="KerfToggle" Content="Kerf" FontSize="12" Padding="8,2"
+                    Click="OnKerfToggle"
+                    ToolTipService.ToolTip="Prikaži rez u stvarnoj širini kerfa (isključeno: tanka linija)" />
     </StackPanel>
 
     <!-- Status-HUD (ADR-022): CAD-stil traka aktivnog dijela u donjem lijevom kutu. Podignut iznad

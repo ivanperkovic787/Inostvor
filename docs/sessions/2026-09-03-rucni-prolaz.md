@@ -703,6 +703,46 @@ materijala između bliskih kontura.
 Napomena: postoji `ViewportLayers` mehanizam za uključivanje/isključivanje slojeva, pa je ovo vjerojatno još jedan
 način prikaza unutar njega, a ne novi panel. Ne provjeravano u prolazu.
 
+---
+
+**RIJEŠENO 2026-09-13.** Odluka korisnika: kao u SheetCAM-u — **toggle**, isključeno = današnji prikaz (tanka
+linija sa strelicama), uključeno = **sve što reže u stvarnoj širini kerfa**.
+
+**Ključni nalaz inventara:** putanja koju već crtamo **JEST kerf-kompenzirana središnjica**
+(`KerfOffsetService`: Outer +kerf/2 van, Hole −kerf/2 unutra). „Puna širina" je zato doslovno **isti potez
+druge debljine** — nula nove geometrije, nula dodira u `Inostvor.Cam`. Kerf je i bio dostupan rendereru:
+`Draw` prima `ToolpathProgram`, a on nosi `Technology`.
+
+**Drugi nalaz inventara:** `ViewportLayers` postoji od ADR-023, ali ga **ništa ne pogoni** — `CanvasView`
+nikad ne postavlja `_renderer.Layers`, Display Options (Faza C) nisu napravljene. Namjerno NIJE popravljeno
+usput; kerf je zasebna property, ne novi bit u nepogonjenom mehanizmu.
+
+Izvedba: `SceneRenderer.ShowKerfWidth` + `_kerfBand` potez, `StrokeWidth = KerfWidth × camera.Scale` (jedina
+širina u projektu koja je u svjetskim, a ne ekranskim jedinicama — zato se mijenja sa zoomom). Round cap/join
+jer je mlaz okrugao; oštar spoj bi lagao o materijalu u kutu. Crta se ISPOD linije i halo-a pravila.
+
+**Zašto je gumb u `CanvasView`, a ne u alatnoj traci:** `CanvasView` je dijeljeni seam (ADR-035 Inc 2·B),
+instanciran dvaput u `MainWindow.xaml` (Job i Single Part), pa se isti gumb pojavljuje u oba moda bez
+dupliciranja — i alatna traka (10.7) ostaje netaknuta.
+
+**Stanje je `static`**, i to je bila korisnikova primjedba, ne detalj izvedbe: *„što ako operater odluči
+vidjeti širinu u Single Part modu? Morao bi izaći pa se vratiti."* Lokalno polje po instanci značilo bi da
+uključen kerf nestane pri prelasku iz Joba u Single Part. Ne persistira se između pokretanja — nije traženo.
+
+**Ispravak nađen u smokeu (isti nalaz, ista sesija):** prva izvedba je statik čitala **samo u konstruktoru** i
+kerf i dalje nije prelazio među modovima. Uzrok: obje `CanvasView` instance nastaju ODJEDNOM pri pokretanju
+(u `MainWindow.xaml` su obje u stablu, mod mijenja samo `Visibility`), pa prelazak ništa ne konstruira i druga
+instanca zauvijek ostaje na vrijednosti zatečenoj pri startu. Zajedničko stanje je postojalo, ali ga nitko
+nije javio. Riješeno statičkim eventom `KerfWidthChanged` (odjava u `Unloaded` — statički event drži
+referencu). **Šesti put u ovoj sesiji da je uzrok izostala notifikacija, a ne pogrešna logika.**
+
+Obuhvat pojasa: rez, overcut, lead-in i lead-out (sve što reže). Rapidi ne. Otvorene konture nemaju
+kompenzaciju (režu se po središnjici, odluka V1), pa je ondje pojas centriran na samu geometriju.
+
+**Otvoreno opažanje:** središnjica je zadržana u pojasu s obrazloženjem „da se vidi točna pozicija baklje",
+ali je crvena na crvenoj i praktički se ne razaznaje. Obrazloženje dakle nije ispunjeno. Popravak bi bio
+posvijetliti središnjicu dok je kerf uključen — nije napravljeno, korisnik je prikaz prihvatio kakav jest.
+
 ### 9.3 `FRICTION` — strelice smjera reza su premale
 
 Smjer reza se očitava iz malih bijelih trokutića; korisnik traži da budu **mrvicu veće**. Sitno, čisto vizualno.
@@ -1194,7 +1234,7 @@ tijekom prolaza), ostatak su nalazi vidljivosti i jedan izostavljeni ulaz za ure
 | 7.1 | Izmjena tehn. | `UX` | zastarjela putanja ostaje nacrtana; checklist si proturječi; tekst odrezan | **zatvoreno** (već riješeno M1/M2/M4) |
 | 7.2 | Izmjena tehn. | `UX` | „Primijeni profil" zasivljen bez objašnjenja → slijepa ulica | **zatvoreno** (runtime potvrđeno) |
 | 9.1 | Toolpath | `UX` | stil vanjskog kuta nikad nije bio odluka; treba postavka (unutarnji/vanjski) | otvoreno |
-| 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | otvoreno |
+| 9.2 | Toolpath | `UX` | nema prikaza putanje u stvarnoj širini kerfa | **riješeno** (toggle, potvrđeno na ekranu) |
 | 9.3 | Toolpath | `FRICTION` | strelice smjera premale | **riješeno** (8 → 10 px, potvrđeno na ekranu) |
 | 10.1 | G-code | `UX` | gumb „G-kod" ne govori što izvozi | **riješeno** (s 10.4, izmjereno u app) |
 | 10.4 | G-code | `UX` | izvoz G-koda je jedini korak toka koji NIJE u desnom panelu | **djelomično** — tekst/ikona/tooltip riješeni; mjesto ostaje za 10.7 |

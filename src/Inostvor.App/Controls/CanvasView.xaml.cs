@@ -27,9 +27,32 @@ public sealed partial class CanvasView : UserControl
     private double _dpiScale = 1.0; // Skia crta u fizičkim pikselima, pointer eventi su u DIP-ovima
     private bool _fitPending;        // uklopi scenu na sljedećem crtanju (kad canvas ima STVARNU veličinu)
 
+    /// <summary>
+    /// Nalaz 9.2: prikaz kerfa je display opcija PROCESNE razine, ne stanje pojedinog canvasa. `CanvasView`
+    /// se instancira po modu (Job i Single Part su dvije instance), pa bi lokalno polje značilo da operater
+    /// uključi kerf u Jobu, uđe u Single Part — i ondje ga nema. Korisnikova primjedba doslovno: „morao bi
+    /// izaći pa se vratiti". Zato static: jedna postavka, oba moda.
+    ///
+    /// Ne persistira se između pokretanja — to nije traženo i ne uvodi se bez potrebe.
+    /// </summary>
+    private static bool _showKerfWidth;
+
+    /// <summary>
+    /// Nalaz 9.2 (ispravak): čitanje statika u konstruktoru NIJE dovoljno. Obje `CanvasView` instance nastaju
+    /// ODJEDNOM pri pokretanju — u `MainWindow.xaml` su obje u stablu, a mod se mijenja samo `Visibility`.
+    /// Prelazak Job ↔ Single Part dakle ništa ne konstruira, pa je druga instanca zauvijek ostajala na
+    /// vrijednosti zatečenoj pri startu. Zajedničko stanje je postojalo, ali ga nitko nije javio.
+    ///
+    /// Isti obrazac koji je u ovoj sesiji bio uzrok šest puta: izvedeno stanje mora biti NOTIFICIRANO, ne samo
+    /// pročitano jednom (ARCHITECTURE.md).
+    /// </summary>
+    private static event EventHandler? KerfWidthChanged;
+
     public CanvasView()
     {
         InitializeComponent();
+        ApplyKerfWidth();                        // zateci trenutno zajedničko stanje
+        KerfWidthChanged += OnKerfWidthChanged;  // i prati ga dalje (odjava u Unloaded)
 
         // Ticker reprodukcije: aktivan ISKLJUČIVO dok simulacija igra (bez praznog hoda).
         _simulationTicker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -39,6 +62,7 @@ public sealed partial class CanvasView : UserControl
         {
             _simulationTicker.Stop();
             Detach(Context);
+            KerfWidthChanged -= OnKerfWidthChanged; // static event drži referencu — bez odjave curi instanca
             _renderer.Dispose();
         };
     }
@@ -166,6 +190,29 @@ public sealed partial class CanvasView : UserControl
         {
             _renderer.DrawReference(e.Canvas, viewport.Camera, viewport.Scene, host.Reference);
         }
+    }
+
+    /// <summary>
+    /// Nalaz 9.2: toggle širine kerfa. Piše u zajedničko stanje i javlja ga SVIM instancama, pa Job i Single
+    /// Part ostaju usklađeni bez obzira na to u kojem je modu prebačen.
+    /// </summary>
+    private void OnKerfToggle(object sender, RoutedEventArgs e)
+    {
+        _showKerfWidth = KerfToggle.IsChecked == true;
+        KerfWidthChanged?.Invoke(null, EventArgs.Empty); // uključuje i ovu instancu
+    }
+
+    private void OnKerfWidthChanged(object? sender, EventArgs e) => ApplyKerfWidth();
+
+    /// <summary>
+    /// Preslika zajedničkog stanja u OVU instancu. `IsChecked` se postavlja programatski, što NE okida
+    /// <c>Click</c> (za razliku od Checked/Unchecked), pa nema povratne petlje.
+    /// </summary>
+    private void ApplyKerfWidth()
+    {
+        KerfToggle.IsChecked = _showKerfWidth;
+        _renderer.ShowKerfWidth = _showKerfWidth;
+        Canvas.Invalidate();
     }
 
     private void OnCanvasWheel(object sender, PointerRoutedEventArgs e)

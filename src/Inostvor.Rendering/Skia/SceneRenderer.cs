@@ -79,6 +79,18 @@ public sealed class SceneRenderer : IDisposable
         IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 4.2f, StrokeCap = SKStrokeCap.Round,
         Color = RuleAccentColor,
     };
+    // Nalaz 9.2: pojas STVARNE širine reza (kerf). Širina se postavlja po frameu iz tehnologije programa
+    // (mm × camera.Scale), za razliku od svih ostalih poteza koji su fiksni u pikselima — zato je ovdje
+    // StrokeWidth namjerno neinicijaliziran. Round cap/join: mlaz je okrugao, pa su i krajevi i kutovi
+    // zaobljeni; oštri spoj bi lagao o materijalu u kutu.
+    private static readonly SKColor KerfBandColor = new(0xD0, 0x50, 0x50, 0x66); // prigušeno crveno, ~40% alpha
+    private readonly SKPaint _kerfBand = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke,
+        StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+        Color = KerfBandColor,
+    };
+
     private readonly SKPaint _torchFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _torchRing = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.0f };
 
@@ -118,6 +130,18 @@ public sealed class SceneRenderer : IDisposable
         | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection | ViewportLayers.Rules;
 
     /// <summary>Vidljivi slojevi viewporta (ADR-023) — Display Options prebacuje ove bitove.</summary>
+    /// <summary>
+    /// Nalaz 9.2: prikaz reza u STVARNOJ širini kerfa (SheetCAM-ov toggle). Isključeno = današnji prikaz,
+    /// tanka linija sa strelicama. Uključeno = pojas širine kerfa ISPOD te linije, na svemu što reže
+    /// (rez, overcut, lead-in, lead-out) — rapidi ne režu, pa ih nema.
+    ///
+    /// Putanja koju crtamo VEĆ JEST kerf-kompenzirana središnjica (<c>KerfOffsetService</c>: Outer +kerf/2
+    /// van, Hole −kerf/2 unutra), pa je pojas doslovno isti potez druge debljine — nema nove geometrije ni
+    /// ijednog CAM izračuna. Otvorene konture nemaju kompenzaciju (režu se po središnjici, odluka V1), pa je
+    /// ondje pojas centriran na samu geometriju — fizički točno, ali izgleda drugačije nego kod zatvorenih.
+    /// </summary>
+    public bool ShowKerfWidth { get; set; }
+
     public ViewportLayers Layers
     {
         get => _layers;
@@ -371,6 +395,16 @@ public sealed class SceneRenderer : IDisposable
             canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, i == 0 ? _firstRapidStroke : _rapidStroke);
         }
 
+        // Nalaz 9.2: širina pojasa je u SVJETSKIM jedinicama — kerf [mm] × mjerilo kamere. Zato se mijenja
+        // sa zoomom, za razliku od svih ostalih poteza. Kerf 0 (npr. otvorene konture u tehnologiji bez
+        // kompenzacije) → nema se što prikazati.
+        var kerfPx = (float)(toolpath.Technology.KerfWidth * camera.Scale);
+        var drawKerf = ShowKerfWidth && kerfPx > 0.5f;
+        if (drawKerf)
+        {
+            _kerfBand.StrokeWidth = kerfPx;
+        }
+
         foreach (var sequence in toolpath.Sequences)
         {
             foreach (var move in sequence.Moves)
@@ -379,6 +413,13 @@ public sealed class SceneRenderer : IDisposable
                 if (!isCut && !drawLeads)
                 {
                     continue; // Leads sloj isključen — ne crtaj lead/ostale ne-rezne modove
+                }
+
+                // 9.2: SVE što reže ide u punoj širini — rez, overcut i leadovi. Ispod svega ostalog, da
+                // putanja i halo pravila ostanu čitljivi na vrhu.
+                if (drawKerf)
+                {
+                    DrawGeometry(canvas, camera, move.Geometry, _kerfBand);
                 }
 
                 // A-6: prvo jantarni halo (ispod), pa normalna crvena/zelena putanja na vrhu.
@@ -557,6 +598,7 @@ public sealed class SceneRenderer : IDisposable
         _pierceFill.Dispose();
         _arrowPaint.Dispose();
         _leadArrowPaint.Dispose();
+        _kerfBand.Dispose();
         _footprintStroke.Dispose();
         _originXStroke.Dispose();
         _originYStroke.Dispose();
