@@ -379,6 +379,26 @@ osvježavanju scene. **Korisnik prati dalje.** Ne dirati dok se ne reproducira.
 Neovisno o tome: vodeći brzi hod je jedini potez koji operatera zanima prije starta (odakle baklja kreće), a
 danas se crta isto kao svi prijelazi između kontura. Kandidat za vlastiti vizualni tretman.
 
+---
+
+**ZATVORENO 2026-09-14 — nije reproducibilno.**
+
+Drugi dio nalaza (vlastiti vizualni tretman) je u međuvremenu odrađen: `SceneRenderer` ima `FirstRapidColor`
+(ljubičasta, ne koristi se drugdje u paleti) i deblji potez (1.8 vs 1.0 px), uz komentar koji imenuje 6.3.
+
+Prvi dio (povremena nevidljivost) **nije se ponovio**. Korisnik, nakon ciljane provjere s nul-točkom daleko
+izvan dijela i s nul-točkom na centru: *„ljubičasto se vidi u svim slučajevima"*. Odluka: **ne dirati ništa.**
+
+Iz koda su usput isključena tri uzroka, da se ne traže ponovno ako se ikad vrati:
+
+- **Nije crtkanje** — `CreateDash([6,4], 0)` počinje fazom „uključeno", pa se i vrlo kratak potez iscrta.
+- **Nije culling** — rapidi se crtaju bezuvjetno, izvan `QueryVisible` petlje koja gejta geometriju.
+- **Nije sloj** — `ViewportLayers.Toolpath` ugasio bi i rez, što bi bilo odmah vidljivo.
+
+Ostaje zabilježeno, ali NEPOTVRĐENO, jedino strukturno opažanje: `RenderScene.Bounds` računa se isključivo iz
+kontura, pa `ZoomExtents` ne zna za rapide. Ako se nevidljivost ikad vrati s nul-točkom daleko izvan dijela,
+to je prvo mjesto za pogledati — ali danas nema pojave koja bi to opravdala kao popravak.
+
 ## 7. Ponovna izmjena tehnologije / ruleseta
 
 ### 7.1 `UX` — nakon promjene debljine ZASTARJELA putanja ostaje nacrtana, a checklist si proturječi
