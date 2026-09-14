@@ -3,6 +3,7 @@
 **Status:** prihvaćeno (odluka vlasnika projekta)
 **Datum:** 2026-07-28
 **Kontekst:** V2, nakon ADR-010 (Part-centrična backend domena).
+**Izvedba:** vidi §Inkrementi na dnu — N1 napravljen 2026-09-14.
 
 ## Odluka
 
@@ -98,3 +99,50 @@ Kao što danas postoji Technology Library, planiraju se tri paralelne biblioteke
 
 Domenski model + `INestingStrategy`/provider → `ShelfNestingStrategy` + testovi (čista
 geometrija) → `NestingService` (otisci) + testovi → `SheetUtilizationContributor`.
+
+---
+
+## Inkrementi izvedbe (UI i wiring, nakon 2026-09-14)
+
+**Zatečeno stanje prije N1:** domenski model, ugovori, `ShelfNestingStrategy` i `NestingService` **postojali
+su i bili registrirani u DI**, ali ih **nitko nije zvao** — nijedan poziv iz `Inostvor.ViewModels`. Motor je
+bio napisan i mrtav. Uz to nije postojala nijedna komanda za dodavanje lima, pa čvor „Limovi" nikad nije ni
+imao sadržaj.
+
+### Odluke donesene uz N1 (Ivan, 2026-09-14)
+
+**Ključ grupe = `Stroj · Materijal · Debljina`** („Manufacturing Group"). Pojam nije nov — XML dokumentacija
+na `Part.Machine` ga je već imenovala. Stroj je u ključu **namjerno**: jednostrojnost lima (odluka uz nalaz
+10.8, „lim ima jedan stroj") time prestaje biti provjera koju netko mora zvati i postaje **posljedica
+grupiranja**. Dijelovi različitih strojeva fizički ne mogu završiti u istoj grupi.
+
+**Lim NEMA stroj.** Lim je sirovina: materijal, debljina, širina, visina. Koji ga stroj reže određuju pozicije
+koje na njega stanu. `SheetStock` zato ostaje nepromijenjen — prvotna sumnja da mu nedostaje `MachineId` bila
+je promašena. „Ako lima nema na lageru, kreira se na licu mjesta" (N2).
+
+**Nesting je treći `WorkspaceMode`**, ne panel u Jobu. Ulazi se komandom iz trake, neposredno prije „Single
+Part mode" (položaj privremen do nalaza 10.7). Ne traži odabranu poziciju — nesting je operacija nad cijelim
+poslom, pa nema pickera.
+
+**Nesting je mjesto UREĐIVANJA, ne preglednik.** Sve što se ondje definira piše na `Part` i preživi spremanje;
+u Single Partu je pozicija zatim već definirana. Dosljedno ADR-033 (`Part` je autoritet).
+
+**Nedefinirane pozicije se VIDE**, odvojeno i sa **svim** razlozima nabrojanima („nema stroja · nema
+debljine"), a ne samo prvim — inače operater popravi jedno pa dobije isti dio natrag.
+
+### N1 — mod + grupiranje (napravljeno)
+
+- `ManufacturingGroupKey/Group/Grouping` + `UnclassifiedPart` u Coreu; čista funkcija, deterministički
+  redoslijed. Kriterij „klasificiran" je **isti kao gate G3** u `ReadyForGCodeEvaluator`, da Nesting i
+  checklist spremnosti ne mogu tvrditi različito o istom dijelu.
+- `WorkspaceMode.Nesting`, `IsNestingMode`, `EnterNestingModeCommand`, `NestingViewModel`.
+- Osvježavanje ide kroz **postojeći** `JobViewModel.Reprocessed` — bez novog notification lanca.
+- 12 testova; jezgra je `RazlicitStroj_RazliciteGrupe` — jedino mjesto koje bi primijetilo da stroj ispadne
+  iz ključa i da jednostrojnost tiho nestane.
+- **Izmjereno u aplikaciji:** na 20 pozicija pet grupa po debljini; na drugom projektu dvije grupe
+  (Aluminij/Čelik, isti stroj i debljina) + jedna nedefinirana pozicija s razlogom „nema materijala".
+
+**Nije u N1, ostaje za dovršetak:** sličice pozicija (definirane s ispunom, nedefinirane samo obrisom),
+klik na poziciju i desni klik → `Part Properties` kroz ADR-037 ruter.
+
+**N2 (sljedeće):** limovi — dodavanje/kreiranje na licu mjesta, i tek nakon toga poziv `INestingService`.

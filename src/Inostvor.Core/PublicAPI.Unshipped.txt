@@ -1,4 +1,32 @@
 #nullable enable
+Inostvor.Core.Model.Project.ManufacturingGroup
+Inostvor.Core.Model.Project.ManufacturingGroup.Key.get -> Inostvor.Core.Model.Project.ManufacturingGroupKey!
+Inostvor.Core.Model.Project.ManufacturingGroup.Key.init -> void
+Inostvor.Core.Model.Project.ManufacturingGroup.MachineName.get -> string!
+Inostvor.Core.Model.Project.ManufacturingGroup.MachineName.init -> void
+Inostvor.Core.Model.Project.ManufacturingGroup.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Part!>!
+Inostvor.Core.Model.Project.ManufacturingGroup.Parts.init -> void
+Inostvor.Core.Model.Project.ManufacturingGroup.TotalQuantity.get -> int
+Inostvor.Core.Model.Project.ManufacturingGroupKey
+Inostvor.Core.Model.Project.ManufacturingGroupKey.MachineId.get -> System.Guid
+Inostvor.Core.Model.Project.ManufacturingGroupKey.MachineId.init -> void
+Inostvor.Core.Model.Project.ManufacturingGroupKey.ManufacturingGroupKey(System.Guid MachineId, string! Material, double ThicknessMm) -> void
+Inostvor.Core.Model.Project.ManufacturingGroupKey.Material.get -> string!
+Inostvor.Core.Model.Project.ManufacturingGroupKey.Material.init -> void
+Inostvor.Core.Model.Project.ManufacturingGroupKey.ThicknessMm.get -> double
+Inostvor.Core.Model.Project.ManufacturingGroupKey.ThicknessMm.init -> void
+Inostvor.Core.Model.Project.ManufacturingGrouping
+Inostvor.Core.Model.Project.ManufacturingGrouping.Groups.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ManufacturingGroup!>!
+Inostvor.Core.Model.Project.ManufacturingGrouping.Groups.init -> void
+Inostvor.Core.Model.Project.ManufacturingGrouping.Unclassified.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.UnclassifiedPart!>!
+Inostvor.Core.Model.Project.ManufacturingGrouping.Unclassified.init -> void
+Inostvor.Core.Model.Project.UnclassifiedPart
+Inostvor.Core.Model.Project.UnclassifiedPart.Part.get -> Inostvor.Core.Model.Project.Part!
+Inostvor.Core.Model.Project.UnclassifiedPart.Part.init -> void
+Inostvor.Core.Model.Project.UnclassifiedPart.Reason.get -> string!
+Inostvor.Core.Model.Project.UnclassifiedPart.Reason.init -> void
+static Inostvor.Core.Model.Project.ManufacturingGrouping.DisplayName(Inostvor.Core.Model.Project.ManufacturingGroup! group) -> string!
+static Inostvor.Core.Model.Project.ManufacturingGrouping.From(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Part!>! parts) -> Inostvor.Core.Model.Project.ManufacturingGrouping!
 Inostvor.Core.Abstractions.IPathRuleSetRepository
 Inostvor.Core.Abstractions.IPathRuleSetRepository.GetAll() -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.PathRuleSetEntry!>!
 Inostvor.Core.Abstractions.IPathRuleSetRepository.Save(Inostvor.Core.Model.Library.PathRuleSetEntry! entry) -> void

@@ -9,4 +9,13 @@ public enum WorkspaceMode
 {
     Job,
     SinglePart,
+
+    /// <summary>
+    /// Nesting N1: slaganje dijelova na limove. Dijelovi su grupirani po `Stroj · Materijal · Debljina`
+    /// (Manufacturing Group), jer lim ima JEDAN stroj, jedan materijal i jednu debljinu.
+    ///
+    /// Nije preglednik nego mjesto UREĐIVANJA — klasifikacija promijenjena ovdje piše na `Part` i preživi
+    /// spremanje, isto kao iz Properties ili Single Parta (odluka korisnika, ADR-033: Part je autoritet).
+    /// </summary>
+    Nesting,
 }

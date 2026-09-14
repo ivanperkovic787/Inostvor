@@ -114,6 +114,12 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
     public SimulationViewModel Simulation { get; } = new();
 
+    /// <summary>
+    /// Nesting N1: prikaz posla grupiranog po `Stroj · Materijal · Debljina`. Gradi se u ctoru (treba
+    /// <see cref="JobViewModel"/>), ne ovdje.
+    /// </summary>
+    public NestingViewModel Nesting { get; }
+
     // Status-HUD (ADR-022): CAD-stil traka u kutu canvasa — aktivni dio + mjerilo. Ne Properties.
     [ObservableProperty]
     private string _hudName = string.Empty;
@@ -150,10 +156,25 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
     public bool IsSinglePartMode => WorkspaceMode == WorkspaceMode.SinglePart;
 
+    /// <summary>Nesting N1: treći radni način — slaganje na limove.</summary>
+    public bool IsNestingMode => WorkspaceMode == WorkspaceMode.Nesting;
+
     partial void OnWorkspaceModeChanged(WorkspaceMode value)
     {
         OnPropertyChanged(nameof(IsJobMode));
         OnPropertyChanged(nameof(IsSinglePartMode));
+        OnPropertyChanged(nameof(IsNestingMode));
+    }
+
+    /// <summary>
+    /// Nesting N1: ulazak u Nesting mode. Za razliku od Single Parta, NE traži odabranu poziciju — nesting
+    /// je operacija nad CIJELIM poslom, pa nema pickera ni pravila po broju označenih.
+    /// </summary>
+    [RelayCommand]
+    private void EnterNestingMode()
+    {
+        Nesting.Refresh(); // zateci trenutno stanje klasifikacije pri ulasku
+        WorkspaceMode = WorkspaceMode.Nesting;
     }
 
     [RelayCommand]
@@ -989,6 +1010,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _baseToolpaths = baseToolpaths; // ADR-035 Inc 1 (6b-1): Layer-1 cache za snapshot (Save) + seed (Open)
         _singlePartPicker = singlePartPicker; // ADR-037 §5: birač pozicije kad selekcija nije jednoznačna
         _gcodeViewer = gcodeViewer;           // 10.6: null u testovima — pregled je tada no-op
+
+        // Nesting N1: gradi se OVDJE jer treba _job; sluša njegov Reprocessed, pa se sam osvježava.
+        Nesting = new NestingViewModel(_job);
 
         _undoService.StateChanged += (_, _) =>
         {

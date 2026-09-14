@@ -549,6 +549,34 @@ Inostvor.ViewModels.RuleLegendItem.HasMatches.init -> void
 Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.Job = 0 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.SinglePart = 1 -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.WorkspaceMode.Nesting = 2 -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.MainViewModel.IsNestingMode.get -> bool
+Inostvor.ViewModels.MainViewModel.Nesting.get -> Inostvor.ViewModels.NestingViewModel!
+Inostvor.ViewModels.NestingViewModel
+Inostvor.ViewModels.NestingViewModel.Groups.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingGroupViewModel!>!
+Inostvor.ViewModels.NestingViewModel.HasGroups.get -> bool
+Inostvor.ViewModels.NestingViewModel.HasUnclassified.get -> bool
+Inostvor.ViewModels.NestingViewModel.NestingViewModel(Inostvor.ViewModels.JobViewModel! job) -> void
+Inostvor.ViewModels.NestingViewModel.Refresh() -> void
+Inostvor.ViewModels.NestingViewModel.Sheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.Core.Model.Project.SheetStock!>!
+Inostvor.ViewModels.NestingViewModel.Summary.get -> string!
+Inostvor.ViewModels.NestingViewModel.Unclassified.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingPartViewModel!>!
+Inostvor.ViewModels.NestingGroupViewModel
+Inostvor.ViewModels.NestingGroupViewModel.NestingGroupViewModel() -> void
+Inostvor.ViewModels.NestingGroupViewModel.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.NestingPartViewModel!>!
+Inostvor.ViewModels.NestingGroupViewModel.Parts.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.Title.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.Title.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.TotalQuantity.get -> int
+Inostvor.ViewModels.NestingGroupViewModel.TotalQuantity.init -> void
+Inostvor.ViewModels.NestingPartViewModel
+Inostvor.ViewModels.NestingPartViewModel.IsClassified.get -> bool
+Inostvor.ViewModels.NestingPartViewModel.Item.get -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.NestingPartViewModel.Item.init -> void
+Inostvor.ViewModels.NestingPartViewModel.NestingPartViewModel() -> void
+Inostvor.ViewModels.NestingPartViewModel.QuantityLabel.get -> string!
+Inostvor.ViewModels.NestingPartViewModel.Reason.get -> string!
+Inostvor.ViewModels.NestingPartViewModel.Reason.init -> void
 Inostvor.ViewModels.MainViewModel.WorkspaceMode.get -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.MainViewModel.WorkspaceMode.set -> void
 Inostvor.ViewModels.MainViewModel.IsJobMode.get -> bool
