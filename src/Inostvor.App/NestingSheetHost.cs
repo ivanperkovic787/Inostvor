@@ -1,0 +1,220 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Toolpath;
+using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering;
+using Inostvor.Rendering.Scene;
+using Inostvor.ViewModels;
+using SkiaSharp;
+
+namespace Inostvor.App;
+
+/// <summary>
+/// Nesting N2b-1: prezentacijski <see cref="ICanvasHost"/> za JEDAN lim. Prikazuje praznu plohu lima kroz
+/// isti reusable <c>CanvasView</c> koji koriste Job i Single Part — nema drugog canvasa ni drugog renderera.
+///
+/// OPSEG N2b-1: lim i ništa više. Nema putanje (<see cref="LastToolpath"/> je uvijek <c>null</c>), nema
+/// simulacije, nema pozicija na limu. Slaganje dolazi u N2b-2 i tada se ovdje dodaju placed konture.
+///
+/// Lim ide u <see cref="RenderScene.Sheet"/>, NE kao kontura. U Single Partu je lim dosad bio pravokutna
+/// kontura ubačena u scenu, pa se crtao linijom kao i rez — a lim je podloga. Zbog toga i `Bounds` scene
+/// uključuje lim, pa Zoom Extents radi i kad na limu još ništa ne stoji.
+/// </summary>
+public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
+{
+    /// <summary>Problem (sudar ili izvan lima) — crven OBRIS. Ispuna ostaje boja pozicije.</summary>
+    private static readonly SKColor ProblemOutline = new(0xF4, 0x47, 0x47);
+
+    /// <summary>Odabran komad — svijetao, deblji obris: „ovo ćeš pomaknuti ili ukloniti".</summary>
+    private static readonly SKColor SelectedOutline = new(0xFF, 0xFF, 0xFF);
+
+    private const float SelectedOutlineWidth = 3.5f;
+    private const float ProblemOutlineWidth = 2.5f;
+
+    private readonly NestingViewModel _nesting;
+
+    public NestingSheetHost(NestingViewModel nesting)
+    {
+        ArgumentNullException.ThrowIfNull(nesting);
+        _nesting = nesting;
+
+        _nesting.PropertyChanged += (_, e) =>
+        {
+            // SAMO odabir. Promjenu samog lima (otvaranje, zatvaranje, pomicanje komada) pokriva
+            // PlacementsChanged — da se sluša i OpenSheet, svaki pomak miša dao bi DVIJE pune obnove scene.
+            //
+            // N2d: sluša se SKUP, ne izvedeni `SelectedPlacementId`. Izvedeni bi ostao `null` i kad se
+            // selekcija promijeni s tri komada na pet — obris bi tada zaostao za stvarnim stanjem.
+            if (e.PropertyName == nameof(NestingViewModel.SelectedPlacementIds)
+                || e.PropertyName == nameof(NestingViewModel.SelectionBand))
+            {
+                Rebuild();
+            }
+        };
+
+        // N2b-2: JEDNA obavijest po promjeni rasporeda. Prije se slušao CollectionChanged, a obnova kolekcije
+        // je Clear + N dodavanja → N+1 punih obnova scene po jednom pomaku miša. To je bilo trzanje.
+        _nesting.PlacementsChanged += (_, _) => Rebuild();
+
+        Viewport.RedrawRequested += (_, _) => UpdateHudScale();
+        Rebuild();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public ViewportViewModel Viewport { get; } = new();
+
+    /// <summary>Bez programa → transport skriven. N2b-1 nema što simulirati.</summary>
+    public SimulationViewModel Simulation { get; } = new();
+
+    /// <summary>N2b-1 ne crta putanju. Ostaje <c>null</c> dok slaganje ne dođe u N2b-2.</summary>
+    public ToolpathProgram? LastToolpath => null;
+
+    public IReadOnlyList<RuleLegendItem> RuleLegend => [];
+
+    public bool HasRuleLegend => false;
+
+    /// <summary>Lim nije dio — nema nul-točke ni footprinta pozicije, pa nema ni override reference.</summary>
+    public ReferenceFrame? Reference => null;
+
+    private string _hudName = string.Empty;
+    public string HudName
+    {
+        get => _hudName;
+        private set { if (Set(ref _hudName, value)) { Raise(nameof(HasHud)); } }
+    }
+
+    private string _hudFootprint = string.Empty;
+    public string HudFootprint { get => _hudFootprint; private set => Set(ref _hudFootprint, value); }
+
+    private string _hudStage = string.Empty;
+    public string HudStage { get => _hudStage; private set => Set(ref _hudStage, value); }
+
+    private string _hudScale = string.Empty;
+    public string HudScale { get => _hudScale; private set => Set(ref _hudScale, value); }
+
+    private double _hudScaleBarPixels;
+    public double HudScaleBarPixels { get => _hudScaleBarPixels; private set => Set(ref _hudScaleBarPixels, value); }
+
+    public bool HasHud => !string.IsNullOrEmpty(HudName);
+
+    public void Rebuild()
+    {
+        // N2c: ploha lima dolazi iz ZALIHE (razriješeno u ViewModelu), ne iz kopije u rasporedu.
+        if (_nesting.OpenSheetBounds is not { } sheetBounds)
+        {
+            HudName = string.Empty;
+            HudFootprint = string.Empty;
+            HudStage = string.Empty;
+            Viewport.SetScene(RenderScene.Empty);
+            return;
+        }
+
+        HudName = _nesting.OpenSheetTitle;
+        HudFootprint = FormattableString.Invariant($"{sheetBounds.Width:0.#} × {sheetBounds.Height:0.#} mm");
+
+        // N2b-2: postavljeni komadi. Svaki je vlastita grupa ispune, pa nosi SVOJU boju — istu koju ima u
+        // popisu grupa i u traci (`PartColor`). Problematičan komad (sudar / izvan lima) dobiva crvenkastu
+        // ispunu: problem nadjačava identitet, a obris i dalje nosi vrstu konture.
+        var contours = new List<Contour>();
+        var groups = new List<SceneFillGroup>();
+        var problems = 0;
+
+        foreach (var placed in _nesting.OpenSheetPlacements)
+        {
+            var transform = new PlacementTransform(placed.Placement);
+            var placedContours = placed.Item.PreviewScene.Contours.Select(transform.Apply).ToList();
+            contours.AddRange(placedContours);
+
+            // ISPUNA JE UVIJEK BOJA POZICIJE — ista u popisu grupa, u traci i na limu. To je pravilo, pa ni
+            // problem ni odabir je ne smiju zamijeniti: prije je komad sa sudarom postajao crven i gubio
+            // identitet, što je značilo da boja mjestimično prestaje značiti „koja je ovo pozicija".
+            var isSelected = _nesting.SelectedPlacementIds.Contains(placed.Placement.Id);
+            var fill = PartColor.For(placed.Item.Part.Id);
+
+            // Stanje nosi OBRIS: crveno = problem, svijetlo i deblje = odabrano. Problem je jači signal.
+            SKColor? outline = placed.HasProblem ? ProblemOutline
+                : isSelected ? SelectedOutline
+                : null;
+
+            groups.Add(new SceneFillGroup(
+                placedContours, fill, outline, isSelected ? SelectedOutlineWidth : ProblemOutlineWidth));
+
+            if (placed.HasProblem)
+            {
+                problems++;
+            }
+        }
+
+        // „za provjeru", NE „s problemom": oznaka je gabaritna i daje lažne uzbune na konkavnim oblicima
+        // (odluka Ivana). Crveno znači „pogledaj mogući sudar ili izlazak", ne „greška" — i ništa ne brani.
+        HudStage = contours.Count == 0
+            ? "Prazan lim"
+            : problems == 0
+                ? FormattableString.Invariant($"{_nesting.OpenSheetPlacements.Count} kom na limu")
+                : FormattableString.Invariant(
+                    $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru");
+
+        // Lim leži u ishodištu: (0,0) je njegov donji lijevi kut, kao i u `Placement.Position`.
+        //
+        // KAMERA SE NE DIRA: `SetScene` bi uklopio pogled, a scena se mijenja na svaki pomak miša — granice
+        // rastu čim komad prijeđe rub lima, pa bi se lim „sam smanjivao" pod rukom. Uklapanje na otvaranju
+        // lima radi `MainWindow` (RequestFit na prijelaz zatvoreno → otvoreno).
+        Viewport.SetSceneKeepingView(new RenderScene(contours, [])
+        {
+            Sheet = sheetBounds,
+            FillGroups = groups,
+            SelectionRect = _nesting.SelectionBand is { } band
+                ? new SceneSelectionRect(band.Bounds, band.IsCrossing)
+                : null,
+        });
+    }
+
+    // ---- ICanvasPointerHandler: geste lijeve tipke u svjetskim koordinatama (N2b-2) ----------------------
+
+    /// <summary>
+    /// N2c: tolerancija ruba lima je 6 PIKSELA, a ViewModel radi u milimetrima — pretvorbu radi host, jer
+    /// jedino on ima kameru. Time pogodna zona ostaje jednako široka bez obzira na zumiranje.
+    /// </summary>
+    private const double SheetEdgeTolerancePixels = 6.0;
+
+    /// <summary>
+    /// N2d: koliko se mora pomaknuti da gesta prestane biti klik i postane okvir selekcije. Kao i rub lima, i
+    /// ovo je u PIKSELIMA — prag mora biti jednak na svakom zumu, jer mjeri podrhtavanje ruke, a ne udaljenost
+    /// na limu.
+    /// </summary>
+    private const double SelectionBandThresholdPixels = 3.0;
+
+    public bool PointerPressed(Point2 world)
+    {
+        var scale = Viewport.Camera.Scale;
+        var tolerance = scale > 0 ? SheetEdgeTolerancePixels / scale : 0.0;
+        var threshold = scale > 0 ? SelectionBandThresholdPixels / scale : 0.0;
+        return _nesting.BeginDrag(world, tolerance, threshold);
+    }
+
+    public void PointerMoved(Point2 world) => _nesting.DragTo(world);
+
+    public void PointerReleased(Point2 world) => _nesting.EndDrag(world);
+
+    public void DeleteRequested() => _nesting.RemoveSelectedPlacement();
+
+    private void UpdateHudScale()
+        => (HudScale, HudScaleBarPixels) = ScaleBar.Compute(Viewport.Camera.Scale);
+
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        Raise(name);
+        return true;
+    }
+
+    private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

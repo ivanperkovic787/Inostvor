@@ -136,6 +136,10 @@ public partial class App : Application
             sp.GetRequiredService<ITechnologyRepository>(),
             () => ((App)Current)._window?.Content?.XamlRoot));
 
+        // Nesting N2a: dijalog za dodavanje lima (dimenzije + količina; materijal i debljina iz grupe).
+        builder.Services.AddSingleton<ISheetDialog>(sp => new SheetDialog(
+            () => ((App)Current)._window?.Content?.XamlRoot));
+
         builder.Services.AddSingleton<ProjectViewModel>();
         builder.Services.AddSingleton<MachineProfileManagerViewModel>();
         // A-8.3.6a: EKSPLICITNA tvornica — TechnologyLibraryViewModel ima dva konstruktora, a treba nam onaj s
@@ -160,6 +164,10 @@ public partial class App : Application
         builder.Services.AddSingleton<IOperatorPauseState>(sp => sp.GetRequiredService<MainViewModel>());
         // ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu, reusable CanvasView).
         builder.Services.AddSingleton<SinglePartHost>();
+
+        // N2b-1: host canvasa lima. Prati `NestingViewModel.OpenSheet` (iz MainViewModel-a, jedan izvor).
+        builder.Services.AddSingleton(sp => new NestingSheetHost(
+            sp.GetRequiredService<MainViewModel>().Nesting));
 
         _host = builder.Build();
         _host.Start();

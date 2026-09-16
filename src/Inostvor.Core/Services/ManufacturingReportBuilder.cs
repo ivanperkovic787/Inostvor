@@ -184,9 +184,19 @@ public sealed class SheetUtilizationContributor : IReportContributor
 
         var totalArea = 0.0;
         var placedArea = 0.0;
+        // N2c: dimenzije lima dolaze iz ZALIHE, ne iz kopije u rasporedu — inače bi izvještaj o iskorištenju
+        // računao po dimenzijama koje je operater u međuvremenu promijenio. Lim bez zalihe se preskače: bolje
+        // ga izostaviti iz zbroja nego ga uračunati po zastarjeloj vrijednosti.
+        var stock = context.Project?.Sheets ?? [];
+
         foreach (var sheet in layout.Sheets)
         {
-            var area = sheet.Width * sheet.Height;
+            if (NestedSheetSize.Resolve(sheet, stock) is not { } size)
+            {
+                continue;
+            }
+
+            var area = size.Width * size.Height;
             totalArea += area;
             placedArea += sheet.Utilization * area;
         }

@@ -86,17 +86,26 @@ public sealed class ManufacturingReportTests
         report.Status.ShouldBe(ReadinessStatus.Ready);
     }
 
+    // PROMIJENJEN TEST (N2c, odluka A1): prije je lim nosio vlastiti Width/Height i test je slao samo raspored.
+    // Sada je jedini autoritet za dimenzije ZALIHA, pa izvještaj mora dobiti i projekt — inače lim nema
+    // razrješive dimenzije i namjerno se preskače (radije izostavljen nego uračunat po zastarjeloj brojci).
     [Fact]
     public void Nesting_Iskoristenost_OtpadIUnplaced_USekcijiIUpozorenju()
     {
+        var stock = new SheetStock { Material = "S235", ThicknessMm = 5.0, Width = 100.0, Height = 100.0 };
         var layout = new NestingLayout
         {
-            Sheets = [new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 100.0, Height = 100.0, Utilization = 0.42 }],
+            Sheets = [new NestedSheet { SheetStockId = stock.Id, Utilization = 0.42 }],
             Unplaced = [new UnplacedPart { PartId = Guid.NewGuid(), Quantity = 2 }],
         };
         var builder = new ManufacturingReportBuilder([new SheetUtilizationContributor()]);
 
-        var report = builder.Build(new ReportContext { Scope = ReportScope.Job, Nesting = layout });
+        var report = builder.Build(new ReportContext
+        {
+            Scope = ReportScope.Job,
+            Nesting = layout,
+            Project = new ProjectDocument { Name = "Posao", Sheets = [stock] },
+        });
 
         var section = report.Sections.Single(s => s.Title == "Nesting");
         section.Lines.Single(l => l.Label == "Limova").Value.ShouldBe("1");

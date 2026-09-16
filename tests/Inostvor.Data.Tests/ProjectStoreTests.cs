@@ -137,10 +137,12 @@ public sealed class ProjectStoreTests : IDisposable
                 NestingProfileId = Guid.NewGuid(),
                 Sheets =
                 [
+                    // N2c (odluka A1): lim iz zalihe NE nosi kopiju dimenzija — one se razrješavaju iz
+                    // `SheetStock` kroz `NestedSheetSize.Resolve`. Round-trip zato mora raditi i BEZ njih.
                     new NestedSheet
                     {
                         Id = sheetId, SheetStockId = Guid.NewGuid(),
-                        Width = 2000, Height = 1000, Utilization = 0.42, Placements = [placement],
+                        Utilization = 0.42, Placements = [placement],
                     },
                 ],
             },
@@ -157,6 +159,8 @@ public sealed class ProjectStoreTests : IDisposable
 
         var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
         sheet.Utilization.ShouldBe(0.42);
+        sheet.Id.ShouldBe(sheetId);
+        sheet.Width.ShouldBe(0.0);  // nije zapisano jer se ne koristi za lim iz zalihe
 
         var p = sheet.Placements.ShouldHaveSingleItem();
         p.PartId.ShouldBe(partId);

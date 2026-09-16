@@ -82,12 +82,17 @@ public static class SinglePartLayoutFactory
         };
 
         var utilization = sheetW > 0.0 && sheetH > 0.0 ? Math.Min((w * h) / (sheetW * sheetH), 1.0) : 0.0;
+
+        // N2c, odluka A1: dimenzije se NE kopiraju kad lim dolazi iz zalihe — jedini autoritet je
+        // `SheetStock`, a kopija bi bila drugi izvor iste istine koji može zastarjeti. Virtualni radni
+        // okvir NEMA zalihu, pa svoje dimenzije nosi sam; to su dva različita slučaja i ovdje su odvojena
+        // eksplicitno, bez fallbacka (potrošači razrješavaju kroz `NestedSheetSize.Resolve`).
         var nested = new NestedSheet
         {
             Id = sheetId,
             SheetStockId = stockId,
-            Width = sheetW,
-            Height = sheetH,
+            Width = sheet is null ? sheetW : 0.0,
+            Height = sheet is null ? sheetH : 0.0,
             Placements = [placement],
             Utilization = utilization,
         };

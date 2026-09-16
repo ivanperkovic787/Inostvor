@@ -23,6 +23,10 @@ public sealed partial class CanvasView : UserControl
     private readonly SceneRenderer _renderer = new();
     private readonly DispatcherTimer _simulationTicker;
     private bool _isPanning;
+    // N2d: gesta lijeve tipke traje od pritiska do otpuštanja, a ŠTO je bila (odabir, pomak komada ili okvir
+    // selekcije) odlučuje host tek na otpuštanju. Zato se pointer hvata za cijelo trajanje, a ne tek kad se
+    // zna da se nešto vuče — bez toga poruke o pomaku ne bi stizale i okvir se ne bi mogao razvući.
+    private bool _isCanvasGesture;
     private Windows.Foundation.Point _lastPointerPosition;
     private double _dpiScale = 1.0; // Skia crta u fizičkim pikselima, pointer eventi su u DIP-ovima
     private bool _fitPending;        // uklopi scenu na sljedećem crtanju (kad canvas ima STVARNU veličinu)
@@ -177,6 +181,15 @@ public sealed partial class CanvasView : UserControl
         {
             _fitPending = false;
             viewport.Camera.ZoomExtents(viewport.Scene.Bounds);
+
+            // BUG (viđeno u N2b-1 smokeu, pogađa i Single Part): kamera je NAMJEŠTENA, ali nitko o tome nije
+            // obaviješten — `RedrawRequested` se namjerno ne okida usred paint-a (re-entry), a HUD mjerilo se
+            // računa upravo na taj signal. Rezultat: traka je zadržala vrijednost izračunatu dok je canvas bio
+            // 0×0, pa je na limu 2000 × 1000 mm pisalo „200 m".
+            //
+            // Javljamo TEK NAKON paint-a, preko dispatchera: nema re-entry, a `ZoomExtents()` je sada
+            // idempotentan (veličina je već stvarna) i usput okida signal koji HUD-u treba.
+            DispatcherQueue.TryEnqueue(viewport.ZoomExtents);
         }
 
         _renderer.Draw(
@@ -237,11 +250,37 @@ public sealed partial class CanvasView : UserControl
             _lastPointerPosition = point.Position;
             Canvas.CapturePointer(e.Pointer);
             e.Handled = true;
+            return;
+        }
+
+        // N2b-2: LIJEVA tipka. Pan je na srednjoj i desnoj, pa ovdje nema arbitraže. Gestu dobiva host samo
+        // ako je implementirao `ICanvasPointerHandler` — Job i Single Part nisu, pa se za njih ništa ne mijenja.
+        if (point.Properties.IsLeftButtonPressed
+            && Context is ICanvasPointerHandler handler
+            && Context is { } ctx)
+        {
+            if (handler.PointerPressed(ToWorld(ctx, point.Position)))
+            {
+                _isCanvasGesture = true;
+                Canvas.CapturePointer(e.Pointer);
+                e.Handled = true;
+            }
         }
     }
 
+    /// <summary>Piksel pointera → svjetske koordinate (mm). Pointer je u DIP-ovima, kamera u pikselima.</summary>
+    private Point2 ToWorld(ICanvasHost host, Windows.Foundation.Point position)
+        => host.Viewport.Camera.ScreenToWorld(ToPixels(position));
+
     private void OnCanvasPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (_isCanvasGesture && Context is ICanvasPointerHandler dragHandler && Context is { } dragCtx)
+        {
+            dragHandler.PointerMoved(ToWorld(dragCtx, e.GetCurrentPoint(Canvas).Position));
+            e.Handled = true;
+            return;
+        }
+
         if (!_isPanning || Context is not { } host)
         {
             return;
@@ -257,6 +296,19 @@ public sealed partial class CanvasView : UserControl
 
     private void OnCanvasPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (_isCanvasGesture)
+        {
+            _isCanvasGesture = false;
+            if (Context is ICanvasPointerHandler handler && Context is { } ctx)
+            {
+                handler.PointerReleased(ToWorld(ctx, e.GetCurrentPoint(Canvas).Position));
+            }
+
+            Canvas.ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+            return;
+        }
+
         if (_isPanning)
         {
             _isPanning = false;

@@ -331,6 +331,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
     /// <summary>Nesting layout (jedan lim + placement dijela) ili <c>null</c> ako još nije spreman.</summary>
     public NestingLayout? Layout => _layout;
 
+    /// <summary>
+    /// Odabrana ZALIHA (N2c, odluka A1): jedini autoritet za dimenzije stvarnog lima. <c>null</c> = virtualni
+    /// radni okvir, koji dimenzije nosi u <see cref="Layout"/>. Host mora razlikovati ta dva slučaja.
+    /// </summary>
+    public SheetStock? Sheet => _sheet;
+
     /// <summary>Konture dijela na ISHODIŠTU (host ih placementom smješta na lim). Prazno ako nema rezultata.</summary>
     public IReadOnlyList<Contour> PartContours => _result?.Contours ?? [];
 
@@ -955,10 +961,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
         // TIJESNI AABB rotirane geometrije (ne AABB-rotiranog-AABB-a): ispravan okvir za bilo koji kut (2·C-3b1e).
         var rotatedBounds = RotatedContourBounds(RotationDegrees);
         _layout = SinglePartLayoutFactory.Create(_part.Id, rotatedBounds, RotationDegrees, MarginMm, _sheet);
+        // N2c, odluka A1: dva razdvojena slučaja. STVARNI LIM → dimenzije čitamo iz zalihe (`_sheet`), jer je
+        // ona jedini autoritet. VIRTUALNI OKVIR → nema zalihe, pa svoje dimenzije nosi sam u layoutu.
         var sheet = _layout.Sheets[0];
         LayoutSummary = _sheet is null
             ? string.Create(CultureInfo.InvariantCulture, $"Virtualni radni okvir {sheet.Width:0.#} × {sheet.Height:0.#} mm")
-            : string.Create(CultureInfo.InvariantCulture, $"Lim {sheet.Width:0.#} × {sheet.Height:0.#} mm");
+            : string.Create(CultureInfo.InvariantCulture, $"Lim {_sheet.Width:0.#} × {_sheet.Height:0.#} mm");
     }
 
     /// <summary>

@@ -1,9 +1,36 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.ViewModels;
+
+/// <summary>
+/// Hrvatska množina: 1 → jednina, 2–4 → prvi oblik množine, 5+ → drugi. Iznimka su 11–14, koji uvijek idu u
+/// „mnogo" bez obzira na zadnju znamenku (11 grupa, a ne „11 grupa" po pravilu za 1). Bez ovoga sučelje piše
+/// „2 grupa", što nije hrvatski.
+/// </summary>
+internal static class CroatianPlural
+{
+    public static string Of(int count, string one, string few, string many)
+    {
+        if (count % 100 is >= 11 and <= 14)
+        {
+            return many;
+        }
+
+        return (count % 10) switch
+        {
+            1 => one,
+            2 or 3 or 4 => few,
+            _ => many,
+        };
+    }
+}
 
 /// <summary>
 /// Jedna pozicija u Nesting modu. Omata postojeći <see cref="PartItemViewModel"/> — naziv, količina i
@@ -24,9 +51,84 @@ public sealed class NestingPartViewModel
 
     /// <summary>Količina s mjernom jedinicom — gol broj u stupcu ne kaže čega je toliko.</summary>
     public string QuantityLabel => string.Create(CultureInfo.InvariantCulture, $"{Item.QuantityValue} kom");
+
+    /// <summary>
+    /// Ima li pozicija uopće geometriju — POSTOJEĆE svojstvo dijela (ADR-021), ne nova definicija.
+    /// Klasifikacija (stroj/materijal/debljina) geometriju NE traži, pa klasificirana pozicija može biti
+    /// prazna, a takva u procjenu površine ne može ništa dodati.
+    /// </summary>
+    public bool HasGeometry => Item.HasGeometry;
+
+    /// <summary>
+    /// Površina GABARITA puta količina. [mm²] Isti izvor koji već hrani <c>FootprintLabel</c> u Properties.
+    /// Rotacija iz Single Parta se NE uzima u obzir — za orijentacijsku brojku to nije bitno, a uvođenje
+    /// rotiranog okvira ovdje značilo bi drugu definiciju gabarita nego drugdje u sučelju.
+    /// </summary>
+    public double FootprintAreaMm2 => HasGeometry
+        ? Item.PreviewScene.Bounds.Width * Item.PreviewScene.Bounds.Height * Item.QuantityValue
+        : 0.0;
 }
 
-/// <summary>Proizvodna grupa u prikazu: naslov, ukupna količina i pozicije koje joj pripadaju.</summary>
+/// <summary>
+/// N2b-2: jedan KOMAD postavljen na lim. Omata domenski <see cref="Placement"/> i dodaje dvije izvedene
+/// oznake koje se ne spremaju jer su čista posljedica trenutnog rasporeda.
+///
+/// KOLIZIJA JE GABARITNA (AABB), ne stvarnog oblika — odluka Ivana. Za konkavne pozicije to daje LAŽNE
+/// UZBUNE: dvije vilice lijepo uklopljene jedna u drugu bit će označene kao sudar iako se metal ne dodiruje.
+/// Prihvatljivo jer oznaka ništa ne brani i ne dira G-kod; true-shape se NE uvodi.
+/// </summary>
+public sealed class PlacedPartViewModel
+{
+    public required Placement Placement { get; init; }
+
+    public required PartItemViewModel Item { get; init; }
+
+    /// <summary>Gabarit se preklapa s gabaritom druge postavljene pozicije.</summary>
+    public required bool HasCollision { get; init; }
+
+    /// <summary>Gabarit nije cijeli unutar lima.</summary>
+    public required bool IsOutsideSheet { get; init; }
+
+    public bool HasProblem => HasCollision || IsOutsideSheet;
+}
+
+/// <summary>
+/// N2b-1: jedna pozicija u traci ispod otvorenog lima. Nosi isti <see cref="PartItemViewModel"/> kao popis i
+/// galerija — sličica, naziv i boja dolaze iz istog izvora, pa su pozicija u popisu, u traci i (od N2b-2) na
+/// limu vizualno ista stvar.
+/// </summary>
+public sealed class SheetStripItemViewModel
+{
+    public required PartItemViewModel Item { get; init; }
+
+    /// <summary>Koliko komada te pozicije posao traži.</summary>
+    public required int Required { get; init; }
+
+    /// <summary>
+    /// Koliko ih je postavljeno — kroz SVE limove te grupe, ne samo kroz otvoreni. Operatera zanima koliko mu
+    /// je još ostalo. Do N2b-2 je uvijek 0: placementa nema.
+    /// </summary>
+    public required int Placed { get; init; }
+
+    /// <summary>„8/0" — traženo / postavljeno (Lantek obrazac).</summary>
+    public string CountLabel => string.Create(CultureInfo.InvariantCulture, $"{Required}/{Placed}");
+
+    /// <summary>Sve postavljeno — pozicija je „gotova" za ovaj raspored.</summary>
+    public bool IsComplete => Placed >= Required && Required > 0;
+}
+
+/// <summary>
+/// Proizvodna grupa u prikazu: naslov, ukupna količina, pozicije, i procjena potrebne površine lima.
+///
+/// PROCJENA POVRŠINE (N2a) je ISKLJUČIVO izvedeni UI podatak. Ne sprema se u dokument, ne ulazi u
+/// <see cref="NestingLayout"/>, ne određuje broj ni dimenzije limova i ne koristi se za iskorištenje ni
+/// obračun. Služi jednom: da operater prije dodavanja lima ima osjećaj veličine.
+///
+/// ZAŠTO NIJE TOČNA, i zašto je to u redu: zbroj gabarita precjenjuje konkavne dijelove (u okviru vilice ima
+/// više praznog nego materijala, a dobar nesting te šupljine popunjava) i podcjenjuje zbog razmaka, ruba lima
+/// i ostatka trake. Koja sila prevlada ovisi o obliku, pa brojka nije ni donja ni gornja granica — zato
+/// natpis nosi „~" i ne tvrdi smjer. Ispravak je jeftin: ako ne stane, operater doda lim.
+/// </summary>
 public sealed class NestingGroupViewModel
 {
     public required string Title { get; init; }
@@ -34,13 +136,110 @@ public sealed class NestingGroupViewModel
     public required int TotalQuantity { get; init; }
 
     public required IReadOnlyList<NestingPartViewModel> Parts { get; init; }
+
+    /// <summary>
+    /// Identitet grupe — POSTOJEĆI <see cref="ManufacturingGroupKey"/>, record s vrijednosnom jednakošću.
+    /// Nema novog „GroupId": grupa već ima stabilan identitet i UI koncept ne treba postati domena.
+    /// </summary>
+    public required ManufacturingGroupKey Key { get; init; }
+
+    /// <summary>Materijal grupe — lim koji joj može poslužiti mora imati isti.</summary>
+    public string Material => Key.Material;
+
+    /// <summary>Debljina grupe. [mm]</summary>
+    public double ThicknessMm => Key.ThicknessMm;
+
+    /// <summary>
+    /// Limovi iz zalihe koji odgovaraju materijalu i debljini ove grupe. Lim NEMA stroj, pa dvije grupe koje
+    /// se razlikuju samo po stroju vide ISTE limove — to je namjerno: lim je sirovina, a ne resurs stroja.
+    /// </summary>
+    public required IReadOnlyList<SheetStock> Sheets { get; init; }
+
+    /// <summary>Procjena potrebne površine. [m²] Vidi napomenu na tipu — orijentacija, ne odluka.</summary>
+    public double RequiredAreaM2 => Parts.Sum(p => p.FootprintAreaMm2) / 1_000_000.0;
+
+    /// <summary>Koliko pozicija u grupi nema geometriju i zato ne ulazi u procjenu.</summary>
+    public int PartsWithoutGeometry => Parts.Count(p => !p.HasGeometry);
+
+    /// <summary>
+    /// Ukupna površina dodanih limova. [m²] Limovi neograničene količine (<c>Quantity == 0</c>) se ne
+    /// zbrajaju — vidi <see cref="HasUnlimitedSheet"/>.
+    /// </summary>
+    public double AvailableAreaM2 =>
+        Sheets.Sum(s => s.Width * s.Height * Math.Max(0, s.Quantity)) / 1_000_000.0;
+
+    /// <summary><c>SheetStock.Quantity == 0</c> znači neograničeno — tada zbroj površine nema smisla.</summary>
+    public bool HasUnlimitedSheet => Sheets.Any(s => s.Quantity <= 0);
+
+    public bool HasSheets => Sheets.Count > 0;
+
+    /// <summary>
+    /// Koliko DRUGIH grupa vidi istu zalihu (razlikuju se samo po stroju). Lim nema stroj, pa je zaliha
+    /// zajednička — a bez ove brojke prikaz je lagao: svaka grupa je ispisivala punu zalihu kao svoju, pa je
+    /// dva lima izgledalo kao četiri.
+    /// </summary>
+    public required int SharingGroups { get; init; }
+
+    /// <summary>Prazno kad grupa ne dijeli zalihu ni s kim.</summary>
+    public string SharedNote => SharingGroups <= 0
+        ? ""
+        : string.Create(CultureInfo.InvariantCulture,
+            $"dijeli se s još {SharingGroups} {CroatianPlural.Of(SharingGroups, "grupom", "grupe", "grupa")}");
+
+    /// <summary>„~3.20 m²", ili „—" kad nijedna pozicija nema geometriju.</summary>
+    public string RequiredAreaLabel => Parts.Any(p => p.HasGeometry)
+        ? string.Create(CultureInfo.InvariantCulture, $"Potrebno ~{RequiredAreaM2:0.00} m²")
+        : "—";
+
+    /// <summary>Prazno kad su sve pozicije s geometrijom — inače kaže koliko ih je izvan procjene.</summary>
+    public string GeometryNote => PartsWithoutGeometry == 0
+        ? ""
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{PartsWithoutGeometry} {CroatianPlural.Of(PartsWithoutGeometry, "pozicija", "pozicije", "pozicija")} bez geometrije nije uračunato");
+
+    /// <summary>
+    /// Ukupan broj FIZIČKIH limova. Jedan <see cref="SheetStock"/> je jedan unos u zalihu i može nositi više
+    /// komada (<c>Quantity</c>) — operater koji upiše „2" dodao je dva lima, ne jedan. Brojanje ZAPISA umjesto
+    /// komada bilo je kvar u prvoj verziji N2a: površina je bila točna, a broj nije.
+    /// </summary>
+    public int SheetPieces => Sheets.Sum(s => Math.Max(0, s.Quantity));
+
+    /// <summary>
+    /// „Zaliha 4.00 m² (2 lima)", ili poruka o neograničenoj zalihi.
+    ///
+    /// NAMJERNO „Zaliha", a ne „Dodano": lim je sirovina bez stroja, pa istu zalihu vide SVE grupe istog
+    /// materijala i debljine. „Dodano" je zvučalo kao „dodano ovoj grupi" — dva lima vidljiva u dvije grupe
+    /// čitala su se kao četiri. Koliko ih grupa dijeli kaže <see cref="SharedNote"/>.
+    /// </summary>
+    public string AvailableAreaLabel
+    {
+        get
+        {
+            if (Sheets.Count == 0)
+            {
+                return "Nema limova u zalihi";
+            }
+
+            // Neograničena zaliha: ni površina ni broj komada nemaju vrijednost, pa se ne izmišljaju.
+            if (HasUnlimitedSheet)
+            {
+                return "Zaliha: neograničena";
+            }
+
+            var pieces = string.Create(CultureInfo.InvariantCulture,
+                $"{SheetPieces} {CroatianPlural.Of(SheetPieces, "lim", "lima", "limova")}");
+
+            return string.Create(CultureInfo.InvariantCulture, $"Zaliha {AvailableAreaM2:0.00} m² ({pieces})");
+        }
+    }
 }
 
 /// <summary>
 /// Nesting N1 — prikaz posla grupiranog po `Stroj · Materijal · Debljina` (Manufacturing Group).
 ///
-/// OPSEG N1: samo prikaz. Nema algoritma slaganja, ne zove se <c>INestingService</c>, ne dira se
-/// <c>SheetProgram</c>, CAM ni postprocesor. Raspored dolazi u kasnijim inkrementima.
+/// OPSEG (N1 + N2a): prikaz grupa, procjena potrebne površine i dodavanje limova u zalihu. Nema algoritma
+/// slaganja, ne zove se <c>INestingService</c>, ne dira se <c>SheetProgram</c>, CAM ni postprocesor.
+/// RASPORED (placement) dolazi u N2b — do tada lim postoji kao sirovina, ali na njemu ništa ne stoji.
 ///
 /// Osvježavanje ide kroz POSTOJEĆI signal: svaka izmjena klasifikacije (Properties, Single Part) prolazi
 /// kroz <c>PartItemViewModel.Edit</c> → <c>JobViewModel.Reprocess</c> → <see cref="JobViewModel.Reprocessed"/>.
@@ -50,11 +249,13 @@ public sealed class NestingGroupViewModel
 public sealed partial class NestingViewModel : ObservableObject
 {
     private readonly JobViewModel _job;
+    private readonly ISheetDialog? _sheetDialog;   // N2a; null = nema UI za dodavanje (testovi, headless)
 
-    public NestingViewModel(JobViewModel job)
+    public NestingViewModel(JobViewModel job, ISheetDialog? sheetDialog = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         _job = job;
+        _sheetDialog = sheetDialog;
 
         _job.Reprocessed += (_, _) => Refresh();          // promjena klasifikacije bilo gdje
         _job.Parts.CollectionChanged += (_, _) => Refresh(); // uvoz/brisanje pozicije
@@ -75,7 +276,10 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>
     /// Zaliha limova. Lim je SIROVINA (materijal, debljina, dimenzije) i NEMA stroj — koji ga stroj reže
     /// određuju pozicije koje na njega stanu, a jednostrojnost je već zajamčena ključem grupe.
-    /// N1 samo prikazuje; dodavanje lima („ako ga nema na lageru, kreira se na licu mjesta") je N2.
+    ///
+    /// Zbirni popis, deterministički poredan. Nakon uklanjanja panela „LIMOVI" (odluka: limovi se ionako vide
+    /// u svojoj grupi, pa je zaseban popis bio drugi prikaz istog) više se ne iscrtava u cjelini — ostaje kao
+    /// jedina projekcija cijele zalihe na razini Nestinga i kao stabilan ulaz za buduće korake.
     /// </summary>
     public ObservableCollection<SheetStock> Sheets { get; } = [];
 
@@ -92,6 +296,13 @@ public sealed partial class NestingViewModel : ObservableObject
         var items = _job.Parts.ToDictionary(p => p.Part.Id);
         var grouping = ManufacturingGrouping.From([.. _job.Parts.Select(p => p.Part)]);
 
+        // Koliko grupa dijeli istu zalihu = koliko ih ima isti materijal i debljinu (razlikuju se samo po
+        // stroju). Lim nema stroj, pa je zaliha zajednička — i to se MORA vidjeti, inače svaka grupa ispisuje
+        // punu zalihu kao svoju i dva lima izgledaju kao četiri.
+        var sharing = grouping.Groups
+            .GroupBy(g => (g.Key.Material, g.Key.ThicknessMm))
+            .ToDictionary(g => g.Key, g => g.Count());
+
         Groups.Clear();
         foreach (var group in grouping.Groups)
         {
@@ -99,6 +310,9 @@ public sealed partial class NestingViewModel : ObservableObject
             {
                 Title = ManufacturingGrouping.DisplayName(group),
                 TotalQuantity = group.TotalQuantity,
+                Key = group.Key,
+                SharingGroups = sharing[(group.Key.Material, group.Key.ThicknessMm)] - 1,
+                Sheets = MatchingSheets(group.Key),
                 Parts = [.. group.Parts
                     .Where(p => items.ContainsKey(p.Id))
                     .Select(p => new NestingPartViewModel { Item = items[p.Id] })],
@@ -114,10 +328,35 @@ public sealed partial class NestingViewModel : ObservableObject
             }
         }
 
+        // Poredak PRIKAZA, ne poretka u dokumentu: `_job.Sheets` ostaje kako je unesen (to je ono što se
+        // sprema), a panel „LIMOVI" slaže limove istim ključem kojim su složene i grupe — materijal, pa
+        // debljina, istim `Ordinal` komparatorom kao `ManufacturingGrouping.From`. Bez toga se limovi istog
+        // materijala razbacaju po redoslijedu unosa i panel se prestane poklapati s grupama iznad.
+        // Lim nema stroj, pa ključ staje na debljini. LINQ je stabilan → unutar iste debljine ostaje
+        // redoslijed unosa, što je predvidivo: zadnje dodani lim je zadnji u svojoj skupini.
         Sheets.Clear();
-        foreach (var sheet in _job.Sheets)
+        foreach (var sheet in _job.Sheets
+            .OrderBy(s => s.Material.Trim(), StringComparer.Ordinal)
+            .ThenBy(s => s.ThicknessMm))
         {
             Sheets.Add(sheet);
+        }
+
+        // Otvoreni lim mora postojati u AKTUALNOM rasporedu, a njegova grupa u aktualnoj klasifikaciji.
+        // Nakon otvaranja drugog projekta, ili nakon promjene stroja/materijala/debljine pozicija, jedno od
+        // toga može nestati — canvas tada ne smije ostati na limu bez pokrića.
+        var sheetGone = OpenSheet is { } open && _job.NestingLayout?.Sheets.Any(s => s.Id == open.Id) != true;
+        var groupGone = OpenSheetGroupKey is { } key && !Groups.Any(g => g.Key == key);
+
+        if (sheetGone || groupGone)
+        {
+            CloseSheet();
+        }
+        else
+        {
+            // Klasifikacija/količine su se možda promijenile → osvježi brojke u traci i stanje na limu.
+            RebuildStrip();
+            RebuildPlacements();
         }
 
         OnPropertyChanged(nameof(HasUnclassified));
@@ -125,38 +364,1009 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(Summary));
     }
 
+    /// <summary>
+    /// N2b-1: lim koji je trenutno OTVOREN na canvasu, ili <c>null</c> dok se gleda popis grupa. Varijanta A:
+    /// canvas preuzima cijeli radni prostor, „← Natrag" vraća na popis.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOpenSheet))]
+    [NotifyPropertyChangedFor(nameof(OpenSheetTitle))]
+    private NestedSheet? _openSheet;
+
+    public bool HasOpenSheet => OpenSheet is not null;
+
+    /// <summary>
+    /// Zaliha iz koje je otvoreni lim uzet. <c>null</c> za virtualni okvir ili ako je zaliha obrisana —
+    /// tada se dimenzije ne mogu razriješiti i lim nema svojstva za uređivanje.
+    /// </summary>
+    public SheetStock? OpenSheetStock => OpenSheet is { } sheet
+        ? _job.Sheets.FirstOrDefault(s => s.Id == sheet.SheetStockId)
+        : null;
+
+    /// <summary>
+    /// Ploha otvorenog lima u koordinatama lima, razriješena iz ZALIHE (N2c). <c>null</c> kad zalihe nema —
+    /// stanje je nevaljano i vidi se, umjesto da se prikrije zastarjelim brojkama.
+    /// </summary>
+    public Aabb? OpenSheetBounds
+    {
+        get
+        {
+            if (OpenSheet is not { } sheet)
+            {
+                return null;
+            }
+
+            return NestedSheetSize.Resolve(sheet, [.. _job.Sheets]) is { } size
+                ? new Aabb(0, 0, size.Width, size.Height)
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// N2c: je li odabran LIM (klik na njegov rub). Odabir lima i odabir komada se isključuju — operater
+    /// u svakom trenutku uređuje jedno ili drugo.
+    /// </summary>
+    public bool IsSheetSelected { get; private set; }
+
+    /// <summary>
+    /// Operater je kliknuo na rub lima. App sloj na ovo otvara svojstva — ViewModel ne zna za prozore.
+    /// </summary>
+    public event EventHandler? SheetPropertiesRequested;
+
+    /// <summary>Naslov iznad canvasa: „Čelik · 5 mm · 2000 × 1000 mm". Prazno kad lim nije otvoren.</summary>
+    public string OpenSheetTitle
+    {
+        get
+        {
+            if (OpenSheet is not { } sheet)
+            {
+                return "";
+            }
+
+            var stock = _job.Sheets.FirstOrDefault(s => s.Id == sheet.SheetStockId);
+            if (stock is null)
+            {
+                return "Lim bez zalihe";   // nevaljano stanje se VIDI, ne prikriva starim dimenzijama
+            }
+
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{stock.Material} · {stock.ThicknessMm:0.#} mm · {stock.Width:0.#} × {stock.Height:0.#} mm");
+        }
+    }
+
+    /// <summary>
+    /// Grupa kojoj otvoreni lim pripada. Identitet je POSTOJEĆI <see cref="ManufacturingGroupKey"/> — lim
+    /// nosi <c>MachineId</c>, materijal i debljina dolaze iz zalihe.
+    /// </summary>
+    public ManufacturingGroupKey? OpenSheetGroupKey { get; private set; }
+
+    /// <summary>
+    /// Pozicije grupe otvorenog lima — traka na dnu canvasa. Prazno dok lim nije otvoren.
+    /// </summary>
+    public ObservableCollection<SheetStripItemViewModel> OpenSheetParts { get; } = [];
+
+    /// <summary>N2b-2: komadi postavljeni na OTVORENI lim, s izvedenim oznakama problema.</summary>
+    public ObservableCollection<PlacedPartViewModel> OpenSheetPlacements { get; } = [];
+
+    /// <summary>Razmak između komada pri automatskom smještaju. [mm]</summary>
+    private const double PlacementGapMm = 10.0;
+
+    /// <summary>
+    /// N2d: JEDINI AUTORITET za selekciju. Prije je to bio jedan <c>Guid?</c>, pa bi višestruki odabir tražio
+    /// drugu, usporednu listu — dva izvora istine koji se prvom greškom raziđu. Zato je skup jedini stvarni
+    /// podatak, a <see cref="SelectedPlacementId"/> i <see cref="HasSelectedPlacement"/> su IZVEDENI iz njega.
+    /// </summary>
+    private readonly HashSet<Guid> _selected = [];
+
+    private Point2 _dragAnchor;                      // svjetska točka hvatišta u trenutku pritiska
+    private Dictionary<Guid, Point2> _dragOrigins = []; // Placement.Position SVIH odabranih u trenutku pritiska
+    private bool _dragging;
+
+    // N2d: stanje geste između pritiska i otpuštanja. Pritisak ne odlučuje ništa osim hvata li grupu; sve
+    // ostalo se zna tek na otpuštanju, pa se ovdje pamti kontekst pritiska.
+    private Point2 _pressWorld;
+    private double _pressEdgeTolerance;
+    private double _bandThreshold;
+    private bool _bandActive;
+
+    private SelectionBandState? _selectionBand;
+
+    /// <summary>
+    /// Okvir selekcije dok se razvlači, ili <c>null</c>. Prikaz ga crta; ništa se ne odabire dok se okvir ne
+    /// otpusti.
+    /// </summary>
+    public SelectionBandState? SelectionBand
+    {
+        get => _selectionBand;
+        private set
+        {
+            if (!Equals(_selectionBand, value))
+            {
+                _selectionBand = value;
+                OnPropertyChanged(nameof(SelectionBand));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Odabrani komadi na limu. Prazno = ništa nije odabrano. Tip je <see cref="IReadOnlySet{T}"/>, ne obična
+    /// kolekcija: crtanje pita „je li OVAJ komad odabran" za svaki komad u svakoj obnovi scene, pa provjera
+    /// mora biti izravna, a ne linearno pretraživanje.
+    /// </summary>
+    public IReadOnlySet<Guid> SelectedPlacementIds => _selected;
+
+    /// <summary>
+    /// Odabrani komad kad je odabran TOČNO JEDAN — inače <c>null</c>. Izvedeno iz <see cref="SelectedPlacementIds"/>,
+    /// nikad zasebno stanje.
+    /// </summary>
+    public Guid? SelectedPlacementId => _selected.Count == 1 ? _selected.First() : null;
+
+    public bool HasSelectedPlacement => _selected.Count > 0;
+
+    public int SelectedPlacementCount => _selected.Count;
+
+    /// <summary>
+    /// Natpis gumba za uklanjanje. Brojka se pokazuje tek od dva komada (odluka Ivana): tada operater prije
+    /// klika vidi koliko će ih nestati, a kod jednog bi „(1)" bio samo šum.
+    /// </summary>
+    public string RemoveSelectionLabel => _selected.Count > 1
+        ? string.Create(CultureInfo.InvariantCulture, $"Ukloni s lima ({_selected.Count})")
+        : "Ukloni s lima";
+
+    /// <summary>
+    /// JEDINO mjesto koje mijenja selekciju. Sve obavijesti idu odavde, pa se izvedena svojstva ne mogu
+    /// razići sa skupom.
+    /// </summary>
+    private void SetSelection(IEnumerable<Guid>? ids)
+    {
+        var next = ids is null ? [] : new HashSet<Guid>(ids);
+        if (_selected.SetEquals(next))
+        {
+            return;
+        }
+
+        _selected.Clear();
+        _selected.UnionWith(next);
+
+        OnPropertyChanged(nameof(SelectedPlacementIds));
+        OnPropertyChanged(nameof(SelectedPlacementId));
+        OnPropertyChanged(nameof(HasSelectedPlacement));
+        OnPropertyChanged(nameof(SelectedPlacementCount));
+        OnPropertyChanged(nameof(RemoveSelectionLabel));
+    }
+
+    /// <summary>
+    /// N2b-2: stavi JEDAN komad pozicije na otvoreni lim.
+    ///
+    /// SMJEŠTAJ NIJE NESTING. Deterministično: desno od zadnjeg postavljenog, uz razmak; ako bi izašlo iz
+    /// širine lima, u novi red iznad svega postavljenog. Ako ni tamo ne stane, komad se SVEJEDNO postavlja i
+    /// odmah dobiva oznaku „izvan lima" — dogovor je da izlazak označavamo, a ne branimo. Pravi raspored
+    /// operater napravi povlačenjem; automatsko slaganje je N5.
+    /// </summary>
+    public void PlaceOnOpenSheet(SheetStripItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        // GRANICA KOLIČINE: posao traži N komada i toliko ih se smije postaviti — ni jedan više. Bez ovoga je
+        // brojka „N/M" bila samo informacija, pa je operater mogao naslagati 23 komada pozicije koja se traži
+        // 12 puta; raspored bi tvrdio da treba rezati nešto što nitko nije naručio.
+        if (item.Placed >= item.Required)
+        {
+            return;
+        }
+
+        // BUG (viđen u aplikaciji): geometrija dijela NE počinje nužno u (0,0) — DXF nosi svoje koordinate.
+        // `Placement.Position` je TRANSLACIJA, pa dio završi na `Position + Bounds`, a ne na `Position`.
+        // Prije se gabarit računao kao da dio počinje u ishodištu, pa su okvir za sudar i okvir za pogađanje
+        // mišem stajali negdje drugdje nego sam dio: komadi uredno na limu prijavljivali su „izvan lima".
+        //
+        // Zato se cilja KUT GABARITA, a translacija se izvodi iz njega.
+        var box = item.Item.PreviewScene.Bounds;
+        var corner = NextFreePosition(sheet, OpenSheetBounds?.Width ?? 0.0, box.Width);
+
+        var placement = new Placement
+        {
+            PartId = item.Item.Part.Id,
+            SheetId = sheet.Id,
+            Position = new Point2(corner.X - box.MinX, corner.Y - box.MinY),
+            BoundingBox = new Aabb(corner.X, corner.Y, corner.X + box.Width, corner.Y + box.Height),
+        };
+
+        // NAMJERNO bez automatskog odabira: pravilo „prvi klik označi, drugi vuče" mora vrijediti UVIJEK.
+        // Da se postavljeni komad sam označi, prvi klik na njega odmah bi ga povukao, pa bi ista gesta
+        // ponekad označavala a ponekad pomicala — upravo ono što je i bio problem.
+        ReplaceSheet(layout, sheet with { Placements = [.. sheet.Placements, placement] }, countsChanged: true);
+    }
+
+    /// <summary>
+    /// Ukloni SVE odabrane komade s lima. Brojke u traci se time vraćaju.
+    ///
+    /// N2d: uklanjanje ide u JEDNOJ obnovi rasporeda, ne po komadu. Obnova po komadu značila bi N punih
+    /// preslagivanja scene i trake za jednu korisničku radnju — isti uzrok trzanja koji je u N2b-2 riješen
+    /// jednom obavijesti po promjeni.
+    /// </summary>
+    public void RemoveSelectedPlacement()
+    {
+        if (_selected.Count == 0 || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = [.. sheet.Placements.Where(p => !_selected.Contains(p.Id))] },
+            countsChanged: true);
+
+        SetSelection(null);
+    }
+
+    /// <summary>
+    /// Smještaj sljedećeg komada. Namjerno trivijalno i determinističko — vidi <see cref="PlaceOnOpenSheet"/>.
+    /// </summary>
+    private static Point2 NextFreePosition(NestedSheet sheet, double sheetWidth, double width)
+    {
+        var placed = sheet.Placements;
+        if (placed.Count == 0)
+        {
+            return new Point2(0, 0);
+        }
+
+        var last = placed[^1].BoundingBox;
+        var right = new Point2(last.MaxX + PlacementGapMm, last.MinY);
+        if (right.X + width <= sheetWidth)
+        {
+            return right;
+        }
+
+        // Novi red iznad SVEGA postavljenog (ne samo iznad zadnjeg) — inače bi se redovi preklapali kad su
+        // komadi različitih visina.
+        var top = placed.Max(p => p.BoundingBox.MaxY);
+        return new Point2(0, top + PlacementGapMm);
+    }
+
+    /// <summary>
+    /// Zamijeni otvoreni lim u rasporedu novom verzijom i osvježi izvedeno stanje.
+    /// </summary>
+    /// <param name="countsChanged">
+    /// Je li se promijenio BROJ postavljenih komada. Pomicanje ga NE mijenja, pa se traka tada ne dira.
+    ///
+    /// Ovo je bio uzrok trzanja pri povlačenju: svaki pomak miša prepravljao je i traku, a njezina obnova
+    /// ponovno renderira SVAKU sličicu kroz Skiju. Desetak sličica po pomaku mišem je toliko posla da se
+    /// gubi i sam pomak.
+    /// </param>
+    private void ReplaceSheet(NestingLayout layout, NestedSheet updated, bool countsChanged)
+    {
+        _job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id == updated.Id ? updated : s)],
+        };
+
+        OpenSheet = updated;
+
+        if (countsChanged)
+        {
+            RebuildStrip();
+        }
+
+        RebuildPlacements();
+    }
+
+    /// <summary>
+    /// Izvedeno stanje komada na limu se promijenilo. JEDNA obavijest po promjeni.
+    ///
+    /// Host je prije slušao <c>OpenSheetPlacements.CollectionChanged</c>, a obnova te kolekcije je Clear + N
+    /// dodavanja — dakle N+1 obavijesti i N+1 punih obnova scene po jednom pomaku miša. Svaka obnova gradi
+    /// AABB stablo nad svim konturama svih komada. To je bio drugi izvor trzanja.
+    /// </summary>
+    public event EventHandler? PlacementsChanged;
+
+    /// <summary>
+    /// Izvedeno stanje komada na limu: gabariti, sudari i izlazak izvan lima. Računa se iz rasporeda pri
+    /// svakoj promjeni — NE sprema se, jer je čista posljedica pozicija.
+    /// </summary>
+    private void RebuildPlacements()
+    {
+        OpenSheetPlacements.Clear();
+
+        if (OpenSheet is not { } sheet)
+        {
+            PlacementsChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var sheetBox = OpenSheetBounds;
+
+        // GABARIT SE IZVODI IZ GEOMETRIJE, ne čita se iz rasporeda.
+        //
+        // `Placement.BoundingBox` je IZVEDEN podatak („za koliziju/upite"), a izvedeni podaci koji se spremaju
+        // mogu zastarjeti — i jesu: rasporedi nastali prije ispravka „gabarit prati dio" nose okvir pomaknut
+        // za minimum geometrije dijela. Kod je bio popravljen, podaci nisu, pa je pogađanje mišem промašivalo
+        // komade koji se uredno vide. Mjereno u aplikaciji: okvir [394..594] uz crtež [294..494].
+        //
+        // Računanjem iz kontura pri svakoj obnovi ta klasa kvara nestaje: okvir po definiciji ne može
+        // odlutati od onoga što je nacrtano, a stari projekti se sami izliječe.
+        var corrected = new List<(Placement Placement, PartItemViewModel Item)>();
+
+        foreach (var placement in sheet.Placements)
+        {
+            if (!items.TryGetValue(placement.PartId, out var item))
+            {
+                continue; // pozicija je u međuvremenu obrisana iz posla
+            }
+
+            var drawn = DrawnBounds(item, placement);
+            corrected.Add((drawn is { } box ? placement with { BoundingBox = box } : placement, item));
+        }
+
+        foreach (var (placement, item) in corrected)
+        {
+            var collides = corrected.Any(
+                other => other.Placement.Id != placement.Id
+                    && other.Placement.BoundingBox.Intersects(placement.BoundingBox));
+
+            OpenSheetPlacements.Add(new PlacedPartViewModel
+            {
+                Placement = placement,
+                Item = item,
+                HasCollision = collides,
+                // Bez razriješene plohe (zaliha obrisana) ne tvrdimo ništa o izlasku — nema s čime usporediti.
+                IsOutsideSheet = sheetBox is { } b && !b.Contains(placement.BoundingBox),
+            });
+        }
+
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Komad pod točkom — po STVARNOM OBRISU, ne po gabaritu (odluka Ivana nakon smokea).
+    ///
+    /// Redoslijed je zaključan:
+    /// 1. <b>gabarit kao jeftini prefilter</b> — odbacuje očito promašene bez ikakvog računanja,
+    /// 2. <b>stvarni obris</b> — točka mora biti na METALU: unutar vanjske konture i izvan rupa (even-odd,
+    ///    isto pravilo po kojem se komad i ispunjava, pa se pogađa točno ono što je nacrtano),
+    /// 3. <b>zadnji postavljeni pobjeđuje</b> kad više komada stvarno sadrži točku — deterministički i
+    ///    poklapa se s onim što je vizualno „na vrhu".
+    ///
+    /// Heuristika „najmanji gabarit pobjeđuje" je UKLONJENA. Pomagala je kad veliki komad guta malog, ali je
+    /// škodila obrnuto: klik na metal lubanje hvatao je mali kružić čiji okvir ondje slučajno prolazi.
+    ///
+    /// OVO JE SAMO POGAĐANJE MIŠEM. Kolizija ostaje gabaritna, bez promjene.
+    /// </summary>
+    private Placement? HitTest(Point2 world)
+    {
+        Placement? best = null;
+
+        // Redoslijed kolekcije = redoslijed postavljanja → zadnji pogodak pobjeđuje.
+        foreach (var placed in OpenSheetPlacements)
+        {
+            if (!placed.Placement.BoundingBox.Contains(world))
+            {
+                continue; // 1. prefilter
+            }
+
+            if (HitsMetal(placed, world))
+            {
+                best = placed.Placement; // 2. + 3.
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Je li točka na METALU komada: unutar vanjske konture i izvan rupa.
+    ///
+    /// Even-odd preko vanjskih kontura i rupa — isto pravilo kojim <c>SceneRenderer</c> ispunjava komad, pa
+    /// se pogađa točno ono što je nacrtano. Lukovi se uzimaju preko krajnjih točaka segmenata (tetiva);
+    /// odstupanje je najviše sagitta segmenta, što je za pogađanje mišem daleko ispod praga primjetnog.
+    /// </summary>
+    private static bool HitsMetal(PlacedPartViewModel placed, Point2 world)
+    {
+        var transform = new PlacementTransform(placed.Placement);
+        var closed = 0;
+        var inside = false;
+
+        foreach (var contour in placed.Item.PreviewScene.Contours)
+        {
+            if (contour.Kind is not (ContourKind.Outer or ContourKind.Hole))
+            {
+                continue;
+            }
+
+            closed++;
+            if (ContainsPoint(contour, transform, world))
+            {
+                inside = !inside; // EVEN-ODD
+            }
+        }
+
+        // METAL = ONO ŠTO JE ISPUNJENO. `SceneRenderer.DrawFill` koristi even-odd preko istih vrsta kontura,
+        // pa je ovo doslovno isti kriterij — pogađa se točno ono što operater vidi obojeno.
+        //
+        // Pravilo „unutar Outer i ne u Hole" je bilo POGREŠNO i mjerenje ga je oborilo: kod ugniježđenih
+        // oblika (otok unutar rupe unutar vanjske) ono se razilazi s ispunom, pa je lubanja bila pogodiva
+        // samo u uskom području. Vidjeti dva različita odgovora na isto pitanje „ima li ovdje metala" znači
+        // da jedno od njih laže.
+        //
+        // FALLBACK: dio bez ijedne zatvorene konture ne bi bio pogodiv nikad, a ni ispunjen — tada vrijedi
+        // gabarit, koji je prefilter već potvrdio.
+        return closed > 0 ? inside : true;
+    }
+
+    /// <summary>
+    /// Stvarni gabarit komada NA LIMU — unija granica transformiranih segmenata. Isti ulaz i ista
+    /// transformacija kojima se komad i crta, pa okvir po definiciji stoji ondje gdje i crtež.
+    ///
+    /// <c>null</c> kad dio nema geometrije; tada ostaje zatečeni okvir iz rasporeda.
+    /// </summary>
+    private static Aabb? DrawnBounds(PartItemViewModel item, Placement placement)
+    {
+        var transform = new PlacementTransform(placement);
+        Aabb? bounds = null;
+
+        foreach (var contour in item.PreviewScene.Contours)
+        {
+            for (var i = 0; i < contour.Polyline.Count; i++)
+            {
+                var segment = transform.Apply(contour.Polyline[i]).Bounds;
+                bounds = bounds is null ? segment : bounds.Value.Union(segment);
+            }
+        }
+
+        return bounds;
+    }
+
+    /// <summary>Ray casting nad krajnjim točkama segmenata konture, u koordinatama lima.</summary>
+    private static bool ContainsPoint(Contour contour, PlacementTransform transform, Point2 point)
+    {
+        var inside = false;
+
+        for (var i = 0; i < contour.Polyline.Count; i++)
+        {
+            var segment = contour.Polyline[i];
+            var a = transform.Apply(segment.StartPoint);
+            var b = transform.Apply(segment.EndPoint);
+
+            if ((a.Y > point.Y) != (b.Y > point.Y))
+            {
+                var x = a.X + ((point.Y - a.Y) / (b.Y - a.Y) * (b.X - a.X));
+                if (point.X < x)
+                {
+                    inside = !inside;
+                }
+            }
+        }
+
+        return inside;
+    }
+
+    /// <summary>
+    /// N2b-2: pritisak lijeve tipke. DVOSTUPANJSKA gesta (odluka Ivana nakon prvog smokea):
+    ///
+    /// • prvi klik na komad ga samo ODABERE (naglašen vanjski obris) — gesta se NE preuzima,
+    /// • drugi pritisak na VEĆ odabran komad počinje povlačenje.
+    ///
+    /// Zašto: jednostupanjsko povlačenje značilo je da svaki dodir komada odmah pomiče raspored, pa je i
+    /// najmanji pomak miša pri kliku mijenjao poziciju. Ovako je odabir odvojen od pomicanja, a operater vidi
+    /// što će pomaknuti prije nego što to pomakne.
+    /// </summary>
+    /// <param name="edgeTolerance">
+    /// Širina pogodne zone oko ruba lima, u MILIMETRIMA. Pozivatelj je izvodi iz mjerila kamere (6 px), jer
+    /// jedino on zna koliko je zumirano — vidljivi rub je tanka linija i pogađati ju na razini piksela bilo
+    /// bi mučenje.
+    /// </param>
+    public bool BeginDrag(Point2 world, double edgeTolerance = 0.0, double bandThreshold = 0.0)
+    {
+        // N2d: odluka o ODABIRU se donosi tek na otpuštanju (EndDrag), jer se do tada ne zna je li gesta bila
+        // klik ili razvlačenje okvira. Pritisak samo pamti polazište i, ako je pogođen već odabran komad,
+        // odmah hvata grupu.
+        _pressWorld = world;
+        _pressEdgeTolerance = edgeTolerance;
+        _bandThreshold = bandThreshold;
+        _bandActive = false;
+        SelectionBand = null;
+
+        // Rub lima NE hvata odmah: da hvata, razvlačenje okvira koje počinje na rubu (ili izvan lima, gdje
+        // je najprirodnije početi) otvorilo bi svojstva umjesto da označi. Rub odlučuje tek ako pomaka nema.
+        if (edgeTolerance > 0.0 && IsOnSheetEdge(world, edgeTolerance))
+        {
+            return true; // gesta preuzeta: tek otpuštanje kaže je li klik ili okvir
+        }
+
+        var hit = HitTest(world);
+
+        // Pogođeni komad JE u selekciji → pritisak odmah hvata CIJELU grupu (odluka Ivana). Za grupu drugi
+        // klik nema smisla: selekcija je već potvrđena rubber-bandom, pa bi ga samo usporavao.
+        if (hit is not null && _selected.Contains(hit.Id) && BeginGroupDrag(world))
+        {
+            return true;
+        }
+
+        // Sve ostalo (promašaj ili komad izvan selekcije) ostaje otvoreno do otpuštanja: iz iste točke može
+        // krenuti i okvir. Gesta se svejedno preuzima — bez toga canvas ne bi javljao pomak i okvir se ne bi
+        // mogao razvući.
+        return true;
+    }
+
+    /// <summary>
+    /// Zapamti polazišta SVIH odabranih komada. Delta se kasnije primjenjuje na svako polazište posebno, pa
+    /// međusobni razmaci ostaju netaknuti — grupa se pomiče, ne preslaguje.
+    /// </summary>
+    private bool BeginGroupDrag(Point2 world)
+    {
+        if (OpenSheet is not { } sheet)
+        {
+            return false;
+        }
+
+        _dragOrigins = sheet.Placements
+            .Where(p => _selected.Contains(p.Id))
+            .ToDictionary(p => p.Id, p => p.Position);
+
+        if (_dragOrigins.Count == 0)
+        {
+            return false;
+        }
+
+        _dragging = true;
+        _dragAnchor = world;
+        return true;
+    }
+
+    /// <summary>
+    /// Pomak po DELTA-principu: nova pozicija = pozicija pri pritisku + (kursor sada − kursor pri pritisku).
+    /// Hvatište time ostaje točno pod kursorom, bez obzira gdje je u dijelu uhvaćeno.
+    /// </summary>
+    public void DragTo(Point2 world)
+    {
+        // N2d: dok se komad NE vuče, pomak razvlači okvir selekcije — ali tek kad prijeđe prag. Ispod praga
+        // je ovo još uvijek klik: bez toga bi i najmanje podrhtavanje ruke pretvorilo klik u okvir.
+        if (!_dragging)
+        {
+            UpdateSelectionBand(world);
+            return;
+        }
+
+        if (OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        // N2d: JEDNA delta za cijelu grupu, primijenjena na ZAPAMĆENO polazište svakog komada. Kad bi se
+        // računalo iz trenutne pozicije, greške bi se zbrajale kroz stotine poruka o pomaku miša i grupa bi se
+        // razišla. Ovako međusobni razmaci ostaju točno onakvi kakvi su bili pri pritisku.
+        var deltaX = world.X - _dragAnchor.X;
+        var deltaY = world.Y - _dragAnchor.Y;
+
+        var moved = new List<Placement>(sheet.Placements.Count);
+        foreach (var placement in sheet.Placements)
+        {
+            if (!_dragOrigins.TryGetValue(placement.Id, out var origin))
+            {
+                moved.Add(placement);
+                continue;
+            }
+
+            var position = new Point2(origin.X + deltaX, origin.Y + deltaY);
+
+            // Gabarit se POMIČE ZAJEDNO s translacijom, ne preračunava iz nje: dio ne mora počinjati u
+            // ishodištu svoje geometrije, pa bi „od pozicije pa širina" pomaknuo okvir u odnosu na sam dio.
+            var dx = position.X - placement.Position.X;
+            var dy = position.Y - placement.Position.Y;
+            var box = placement.BoundingBox;
+
+            moved.Add(placement with
+            {
+                Position = position,
+                BoundingBox = new Aabb(box.MinX + dx, box.MinY + dy, box.MaxX + dx, box.MaxY + dy),
+            });
+        }
+
+        // Pomicanje NE mijenja broj postavljenih komada → traka se ne dira (vidi ReplaceSheet).
+        ReplaceSheet(layout, sheet with { Placements = moved }, countsChanged: false);
+    }
+
+    /// <summary>
+    /// N2d: otpuštanje lijeve tipke. ODLUKA O ODABIRU JE OVDJE, ne na pritisku — do otpuštanja se ne zna je li
+    /// gesta bila klik ili razvlačenje okvira, a ista točka pritiska može roditi oboje.
+    /// </summary>
+    public void EndDrag(Point2 world)
+    {
+        var wasBand = _bandActive;
+        var wasDragging = _dragging;
+        var band = SelectionBand;
+
+        _dragging = false;
+        _dragOrigins.Clear();
+        _bandActive = false;
+        SelectionBand = null;
+
+        if (wasBand && band is not null)
+        {
+            ApplyBandSelection(band.Bounds, band.IsCrossing);
+            return;
+        }
+
+        if (wasDragging)
+        {
+            return; // pomicala se grupa — odabir se ne dira
+        }
+
+        ResolveClick(world);
+    }
+
+    /// <summary>Zadržano radi kompatibilnosti poziva bez točke (zatvaranje lima, prekid geste).</summary>
+    public void EndDrag() => EndDrag(_pressWorld);
+
+    /// <summary>
+    /// Klik bez pomaka: rub lima → svojstva; komad → postaje jedina selekcija; praznina → poništi.
+    /// Ovo je doslovno ponašanje koje je do N2d živjelo u <see cref="BeginDrag"/>.
+    /// </summary>
+    private void ResolveClick(Point2 world)
+    {
+        // RUB LIMA IMA PREDNOST pred komadom (odluka Ivana): inače bi komad uz rub povremeno ukrao klik
+        // namijenjen svojstvima lima, i to nepredvidivo — ovisno o tome gdje je slučajno postavljen.
+        if (_pressEdgeTolerance > 0.0 && IsOnSheetEdge(world, _pressEdgeTolerance))
+        {
+            SetSelection(null);
+            SetSheetSelected(true);
+            SheetPropertiesRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        SetSheetSelected(false);
+
+        var hit = HitTest(world);
+        SetSelection(hit is null ? null : [hit.Id]);
+    }
+
+    /// <summary>
+    /// Razvlačenje okvira. Smjer se određuje po UKUPNOM pomaku od točke pritiska, ne po zadnjem pomaku miša —
+    /// inače bi se Window i Crossing izmjenjivali svaki put kad se ruka malo vrati unatrag.
+    /// </summary>
+    private void UpdateSelectionBand(Point2 world)
+    {
+        var dx = world.X - _pressWorld.X;
+        var dy = world.Y - _pressWorld.Y;
+
+        if (!_bandActive)
+        {
+            if (_bandThreshold <= 0.0 || (dx * dx) + (dy * dy) < _bandThreshold * _bandThreshold)
+            {
+                return; // još uvijek klik
+            }
+
+            _bandActive = true;
+        }
+
+        SelectionBand = new SelectionBandState(
+            new Aabb(
+                Math.Min(_pressWorld.X, world.X), Math.Min(_pressWorld.Y, world.Y),
+                Math.Max(_pressWorld.X, world.X), Math.Max(_pressWorld.Y, world.Y)),
+            IsCrossing: dx < 0.0);
+    }
+
+    /// <summary>
+    /// AutoCAD pravilo, na GABARITIMA (odluka Ivana — namjerno drukčije od pojedinačnog klika, koji ide po
+    /// stvarnom obrisu): Window hvata samo ono što je cijelo unutra, Crossing i ono što okvir dodirne.
+    /// </summary>
+    private void ApplyBandSelection(Aabb band, bool isCrossing)
+    {
+        SetSheetSelected(false);
+
+        var hits = OpenSheetPlacements
+            .Where(p => isCrossing
+                ? p.Placement.BoundingBox.Intersects(band)
+                : band.Contains(p.Placement.BoundingBox))
+            .Select(p => p.Placement.Id)
+            .ToList();
+
+        SetSelection(hits);
+    }
+
+    private void SetSheetSelected(bool value)
+    {
+        if (IsSheetSelected != value)
+        {
+            IsSheetSelected = value;
+            OnPropertyChanged(nameof(IsSheetSelected));
+        }
+    }
+
+    /// <summary>
+    /// Je li točka na rubnoj VRPCI lima — unutar <paramref name="tolerance"/> od obruba, s obje strane.
+    /// Sredina lima nije rub: klik ondje mora i dalje ići prema komadima i praznini.
+    /// </summary>
+    private bool IsOnSheetEdge(Point2 world, double tolerance)
+    {
+        if (OpenSheetBounds is not { } sheet)
+        {
+            return false;
+        }
+
+        var outer = sheet.Inflate(tolerance);
+        var inner = sheet.Inflate(-tolerance);
+
+        // Unutar vanjskog obruba, ali izvan unutarnjeg → točka je na vrpci. Kod vrlo uskog lima unutarnji
+        // pravokutnik se izvrne; tada je cijeli lim rub, što je i točno.
+        return outer.Contains(world)
+            && (inner.Width <= 0 || inner.Height <= 0 || !inner.Contains(world));
+    }
+
+    /// <summary>
+    /// N2c: primijeni nove dimenzije i količinu na ZALIHU otvorenog lima. Promjena je trajna i vrijedi za
+    /// svaki lim te zalihe — to je i smisao: mijenja se sirovina, ne pojedini komad lima.
+    ///
+    /// SPAJANJE (odluka Ivana): ako nove dimenzije već postoje kao zasebna zaliha istog materijala i debljine,
+    /// zapisi se spajaju i količine zbrajaju — isto pravilo kao pri dodavanju. Preživi ZATEČENI zapis, jer na
+    /// njega mogu pokazivati već materijalizirani limovi u rasporedu.
+    /// </summary>
+    public void ApplySheetProperties(SheetDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        if (OpenSheetStock is not { } current)
+        {
+            return;
+        }
+
+        var index = _job.Sheets.IndexOf(current);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var twinIndex = _job.Sheets.ToList().FindIndex(s =>
+            s.Id != current.Id
+            && string.Equals(s.Material.Trim(), current.Material.Trim(), StringComparison.Ordinal)
+            && s.ThicknessMm.Equals(current.ThicknessMm)
+            && s.Width.Equals(definition.Width)
+            && s.Height.Equals(definition.Height));
+
+        if (twinIndex >= 0)
+        {
+            var twin = _job.Sheets[twinIndex];
+            var merged = twin.Quantity <= 0 || definition.Quantity <= 0 ? 0 : twin.Quantity + definition.Quantity;
+
+            _job.Sheets[twinIndex] = twin with { Quantity = merged };
+            _job.Sheets.RemoveAt(index);
+
+            // Otvoreni lim je pokazivao na zapis koji više ne postoji — prebaci ga na preživjeli.
+            MoveOpenSheetToStock(twin.Id);
+            NotifyOpenSheetChanged();
+            return;
+        }
+
+        _job.Sheets[index] = current with
+        {
+            Width = definition.Width,
+            Height = definition.Height,
+            Quantity = definition.Quantity,
+        };
+
+        Refresh();
+        NotifyOpenSheetChanged();
+    }
+
+    /// <summary>
+    /// Dimenzije otvorenog lima su se promijenile. Ploha i naslov su IZVEDENI iz zalihe, pa ih ništa ne bi
+    /// osvježilo samo od sebe — canvas sluša <see cref="PlacementsChanged"/>, jer je to njegov jedini
+    /// signal „presloži scenu" (isti kanal kao pomak komada, bez novog mehanizma).
+    /// </summary>
+    private void NotifyOpenSheetChanged()
+    {
+        OnPropertyChanged(nameof(OpenSheetTitle));
+        OnPropertyChanged(nameof(OpenSheetBounds));
+        OnPropertyChanged(nameof(OpenSheetStock));
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Prebaci otvoreni lim na drugu zalihu (nakon spajanja) i osvježi izvedeno stanje.</summary>
+    private void MoveOpenSheetToStock(Guid stockId)
+    {
+        if (OpenSheet is not { } open || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var moved = open with { SheetStockId = stockId };
+        _job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id == moved.Id ? moved : s)],
+        };
+
+        OpenSheet = moved;
+        Refresh();
+    }
+
+    /// <summary>
+    /// N2b-1 (varijanta A): otvori lim iz zalihe, U KONTEKSTU GRUPE iz koje je kliknut.
+    ///
+    /// MATERIJALIZACIJA: <see cref="SheetStock"/> je ZALIHA, <see cref="NestedSheet"/> je STVARNI lim u
+    /// rasporedu. Otvaranje stvara <c>NestedSheet</c> ako ga za tu kombinaciju još nema — inače raspored ne bi
+    /// imao što sadržavati, pa ni što spremiti, a N2b-2 ne bi imao kamo spuštati pozicije.
+    ///
+    /// Ključ materijalizacije je <c>(SheetStockId, MachineId)</c>, ne samo zaliha. Zaliha nema stroj, pa isti
+    /// fizički lim otvoren iz dvije strojne grupe daje DVA lima u rasporedu — to je cijena varijante A i
+    /// izravna posljedica pravila da na jednom limu smiju biti pozicije samo jednog stroja.
+    ///
+    /// Idempotentno: ponovno otvaranje iste kombinacije vraća postojeći lim. Jedan lim po kombinaciji, bez
+    /// obzira na <c>Quantity</c> — drugi fizički lim otvara se tek kad pozicije prestanu stajati (N2b-2).
+    /// </summary>
+    public void OpenSheetFor(NestingGroupViewModel group, SheetStock stock)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(stock);
+
+        var layout = _job.NestingLayout ?? new NestingLayout();
+        var existing = layout.Sheets.FirstOrDefault(
+            s => s.SheetStockId == stock.Id && s.MachineId == group.Key.MachineId);
+
+        if (existing is null)
+        {
+            // N2c, odluka A1: dimenzije se NE kopiraju — autoritet je zaliha, a kopija bi bila drugi izvor
+            // iste istine koji zastari čim operater promijeni lim.
+            existing = new NestedSheet
+            {
+                SheetStockId = stock.Id,
+                MachineId = group.Key.MachineId,
+            };
+
+            _job.NestingLayout = layout with { Sheets = [.. layout.Sheets, existing] };
+        }
+
+        OpenSheetGroupKey = group.Key;
+        OpenSheet = existing;
+        SetSelection(null);
+        RebuildStrip();
+        RebuildPlacements();
+    }
+
+    /// <summary>„← Natrag" s canvasa na popis grupa. Raspored ostaje — zatvaranje prikaza ništa ne briše.</summary>
+    [RelayCommand]
+    private void CloseSheet()
+    {
+        OpenSheet = null;
+        OpenSheetGroupKey = null;
+        OpenSheetParts.Clear();
+        OpenSheetPlacements.Clear();
+        SetSelection(null);
+        _dragging = false;
+        _dragOrigins.Clear();
+    }
+
+    /// <summary>
+    /// Traka: pozicije grupe otvorenog lima, s brojkom „traženo / postavljeno".
+    ///
+    /// POSTAVLJENO SE BROJI PO GRUPI, ne po limu (odluka Ivana): operatera zanima koliko mu je još ostalo, a
+    /// ne koliko stoji na limu koji trenutno gleda. Do N2b-2 je taj broj uvijek 0 — nema placementa.
+    /// </summary>
+    private void RebuildStrip()
+    {
+        OpenSheetParts.Clear();
+
+        if (OpenSheetGroupKey is not { } key)
+        {
+            return;
+        }
+
+        var group = Groups.FirstOrDefault(g => g.Key == key);
+        if (group is null)
+        {
+            return;
+        }
+
+        // Limovi TE grupe = isti stroj + zaliha istog materijala i debljine.
+        var stockIds = _job.Sheets
+            .Where(s => string.Equals(s.Material.Trim(), key.Material, StringComparison.Ordinal)
+                && s.ThicknessMm.Equals(key.ThicknessMm))
+            .Select(s => s.Id)
+            .ToHashSet();
+
+        var placements = (_job.NestingLayout?.Sheets ?? [])
+            .Where(s => s.MachineId == key.MachineId && stockIds.Contains(s.SheetStockId))
+            .SelectMany(s => s.Placements)
+            .GroupBy(p => p.PartId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        foreach (var part in group.Parts)
+        {
+            OpenSheetParts.Add(new SheetStripItemViewModel
+            {
+                Item = part.Item,
+
+                // `Part.Quantity` (domena, int), NE `QuantityValue` (uređiva UI vrijednost, double i može
+                // biti NaN usred unosa). Brojka „traženo/postavljeno" je brojanje komada, a ne polje forme.
+                Required = part.Item.Part.Quantity,
+                Placed = placements.TryGetValue(part.Item.Part.Id, out var n) ? n : 0,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Limovi koji odgovaraju materijalu i debljini grupe. Usporedba debljine je TOČNA (bez tolerancije),
+    /// namjerno ista kao u <see cref="ManufacturingGroupKey"/>: i grupa i lim dobivaju debljinu iz istog
+    /// izbora u sučelju, pa bi tolerancija ovdje samo sakrila neslaganje koje grupiranje već razlikuje.
+    /// </summary>
+    private IReadOnlyList<SheetStock> MatchingSheets(ManufacturingGroupKey key)
+        => [.. _job.Sheets.Where(s =>
+            string.Equals(s.Material.Trim(), key.Material, StringComparison.Ordinal)
+            && s.ThicknessMm.Equals(key.ThicknessMm))];
+
+    /// <summary>
+    /// N2a: dodaj lim u grupu. Materijal i debljina NISU na izbor — dolaze iz grupe, jer lim koji im ne
+    /// odgovara toj grupi ionako ne bi mogao poslužiti. Operater upisuje samo dimenzije i količinu.
+    ///
+    /// Piše u <c>JobViewModel.Sheets</c>, koji već ide u dokument kroz <c>ToDocument()</c> — nema nove
+    /// persistencije. Osvježavanje ide kroz postojeći <c>Sheets.CollectionChanged</c>.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAddSheet))]
+    private async Task AddSheetAsync(NestingGroupViewModel? group)
+    {
+        if (group is null || _sheetDialog is null)
+        {
+            return;
+        }
+
+        var definition = await _sheetDialog.AskAsync(group.Material, group.ThicknessMm).ConfigureAwait(true);
+        if (definition is null)
+        {
+            return;
+        }
+
+        // SPAJANJE ISTIH DIMENZIJA: lim istog materijala, debljine i dimenzija nije novi lim nego još komada
+        // POSTOJEĆEG. Bez ovoga bi zaliha rasla u duple retke („2000 × 1000 · 1 kom" dvaput) koje operater
+        // mora zbrajati pogledom. Identitet zaliha (`Id`) se ČUVA — materijalizirani `NestedSheet` iz N2b-1
+        // pokazuje na njega, pa bi zamjena novim Id-om osirotila raspored.
+        var existingIndex = _job.Sheets.ToList().FindIndex(s =>
+            string.Equals(s.Material.Trim(), group.Material, StringComparison.Ordinal)
+            && s.ThicknessMm.Equals(group.ThicknessMm)
+            && s.Width.Equals(definition.Width)
+            && s.Height.Equals(definition.Height));
+
+        if (existingIndex >= 0)
+        {
+            var existing = _job.Sheets[existingIndex];
+
+            // Quantity 0 = neograničeno; spojeno s bilo čim ostaje neograničeno (nema većeg od beskonačnog).
+            var merged = existing.Quantity <= 0 || definition.Quantity <= 0
+                ? 0
+                : existing.Quantity + definition.Quantity;
+
+            _job.Sheets[existingIndex] = existing with { Quantity = merged };
+            return;
+        }
+
+        _job.Sheets.Add(new SheetStock
+        {
+            Material = group.Material,
+            ThicknessMm = group.ThicknessMm,
+            Width = definition.Width,
+            Height = definition.Height,
+            Quantity = definition.Quantity,
+        });
+    }
+
+    private bool CanAddSheet(NestingGroupViewModel? group) => group is not null && _sheetDialog is not null;
+
     /// <summary>Kratak sažetak stanja — koliko grupa i koliko pozicija čeka klasifikaciju.</summary>
     public string Summary
     {
         get
         {
             var groups = string.Create(CultureInfo.InvariantCulture,
-                $"{Groups.Count} {Plural(Groups.Count, "grupa", "grupe", "grupa")}");
+                $"{Groups.Count} {CroatianPlural.Of(Groups.Count, "grupa", "grupe", "grupa")}");
 
             return Unclassified.Count == 0
                 ? groups
                 : string.Create(CultureInfo.InvariantCulture,
-                    $"{groups} · {Unclassified.Count} {Plural(Unclassified.Count, "pozicija", "pozicije", "pozicija")} bez klasifikacije");
+                    $"{groups} · {Unclassified.Count} {CroatianPlural.Of(Unclassified.Count, "pozicija", "pozicije", "pozicija")} bez klasifikacije");
         }
-    }
-
-    /// <summary>
-    /// Hrvatska množina: 1 → jednina, 2–4 → prvi oblik množine, 5+ → drugi. Iznimka su 11–14, koji uvijek
-    /// idu u „mnogo" bez obzira na zadnju znamenku (11 grupa, a ne „11 grupa" po pravilu za 1).
-    /// Bez ovoga sučelje piše „2 grupa", što nije hrvatski.
-    /// </summary>
-    private static string Plural(int count, string one, string few, string many)
-    {
-        if (count % 100 is >= 11 and <= 14)
-        {
-            return many;
-        }
-
-        return (count % 10) switch
-        {
-            1 => one,
-            2 or 3 or 4 => few,
-            _ => many,
-        };
     }
 }

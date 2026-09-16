@@ -41,12 +41,13 @@ public sealed class ShelfNestingStrategy : INestingStrategy
                 }
 
                 var area = stock.Width * stock.Height;
+
+                // N2c, odluka A1: lim iz zalihe ne nosi kopiju dimenzija — one se uvijek razrješavaju kroz
+                // `NestedSheetSize.Resolve` iz `SheetStock`. Površina iznad je lokalni izračun iskorištenja.
                 sheets.Add(new NestedSheet
                 {
                     Id = sheetId,
                     SheetStockId = stock.Id,
-                    Width = stock.Width,
-                    Height = stock.Height,
                     Placements = placements,
                     Utilization = area > 0 ? placedArea / area : 0.0,
                 });

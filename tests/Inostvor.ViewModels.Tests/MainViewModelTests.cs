@@ -372,6 +372,30 @@ public sealed class MainViewModelTests : IDisposable
         _selection.SelectItem(PartAppliedAt(thicknessAtApply: 2.0, currentThickness: 2.0));
     }
 
+    /// <summary>
+    /// Nesting i Single Part nad PRAZNIM poslom nemaju što pokazati — Nesting prazan popis grupa, Single Part
+    /// picker bez ijedne pozicije. Prije je oboje bilo dostupno i vodilo u prazan mod.
+    ///
+    /// Drugi dio testa je važniji od prvog: CanExecute se ne preračunava sam, pa bi bez obavijesti na
+    /// <c>Parts.CollectionChanged</c> gumbi ostali zasivljeni i NAKON prvog uvoza — kvar koji je lakše
+    /// napraviti nego primijetiti.
+    /// </summary>
+    [Fact]
+    public void UlazUModove_ZakljucanDokNemaNijednePozicije_OtkljucanNakonUvoza()
+    {
+        var vm = Create();
+
+        vm.HasParts.ShouldBeFalse();
+        vm.EnterNestingModeCommand.CanExecute(null).ShouldBeFalse();
+        vm.EnterSinglePartModeCommand.CanExecute(null).ShouldBeFalse();
+
+        _job.AddDxfPart(@"C:\p\Nosac.dxf");
+
+        vm.HasParts.ShouldBeTrue();
+        vm.EnterNestingModeCommand.CanExecute(null).ShouldBeTrue();
+        vm.EnterSinglePartModeCommand.CanExecute(null).ShouldBeTrue();
+    }
+
     private static Core.Model.Toolpath.ToolpathProgram ProgramOfSeconds(double totalSeconds) =>
         new(
             [new Core.Model.Toolpath.CutSequence(0, new Kernel.Primitives.Point2(0, 0), [])],

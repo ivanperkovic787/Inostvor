@@ -1,0 +1,337 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Inostvor.Core.Model.Project;
+using Inostvor.Rendering;
+using Inostvor.ViewModels;
+using SkiaSharp;
+using Windows.UI;
+
+namespace Inostvor.App.Controls;
+
+/// <summary>
+/// Jedna pločica pozicije u Nesting modu. Nastaje u App sloju jer nosi <see cref="ImageSource"/> —
+/// isti razlog i isti obrazac kao <see cref="PartGalleryTile"/>.
+/// </summary>
+public sealed class NestingTile : INotifyPropertyChanged
+{
+    private Brush _selectionBrush = new SolidColorBrush(Colors.Transparent);
+
+    public NestingTile(Guid partId, string name, string quantity, string reason, string tooltip, ImageSource thumbnail)
+    {
+        PartId = partId;
+        Name = name;
+        Quantity = quantity;
+        Reason = reason;
+        Tooltip = tooltip;
+        Thumbnail = thumbnail;
+    }
+
+    public Guid PartId { get; }
+
+    public string Name { get; }
+
+    public string Quantity { get; }
+
+    /// <summary>Prazno za klasificirane pozicije.</summary>
+    public string Reason { get; }
+
+    public string Tooltip { get; }
+
+    public ImageSource Thumbnail { get; }
+
+    public Visibility ReasonVisibility => Reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public Brush SelectionBrush
+    {
+        get => _selectionBrush;
+        set
+        {
+            if (!ReferenceEquals(_selectionBrush, value))
+            {
+                _selectionBrush = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectionBrush)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+/// <summary>
+/// N2b-1: lim grupe kao klikabilan čip. Drži samo <see cref="StockId"/> — živi <c>SheetStock</c> se
+/// razrješava u trenutku klika, nad tada aktualnom zalihom.
+/// </summary>
+public sealed class NestingSheetChip
+{
+    public NestingSheetChip(int groupIndex, Guid stockId, string label)
+    {
+        GroupIndex = groupIndex;
+        StockId = stockId;
+        Label = label;
+    }
+
+    /// <summary>
+    /// Iz KOJE grupe je lim kliknut. Varijanta A: lim se otvara u kontekstu grupe, jer isti fizički lim iz
+    /// dvije strojne grupe daje dva različita lima u rasporedu. Indeks se razrješava u trenutku klika.
+    /// </summary>
+    public int GroupIndex { get; }
+
+    public Guid StockId { get; }
+
+    public string Label { get; }
+}
+
+/// <summary>Grupa `Stroj · Materijal · Debljina` s pripadajućim pločicama.</summary>
+public sealed class NestingGroupTile
+{
+    public NestingGroupTile(
+        int groupId, string title, string total, string requiredArea, string availableArea, string sharedNote,
+        string geometryNote, IReadOnlyList<NestingSheetChip> sheets, IReadOnlyList<NestingTile> parts)
+    {
+        Sheets = sheets;
+        SharedNote = sharedNote;
+        GroupId = groupId;
+        Title = title;
+        Total = total;
+        RequiredArea = requiredArea;
+        AvailableArea = availableArea;
+        GeometryNote = geometryNote;
+        Parts = parts;
+    }
+
+    /// <summary>
+    /// Indeks grupe u <c>NestingViewModel.Groups</c>. Pločica NE drži referencu na ViewModel grupe — popis se
+    /// pregrađuje na svaku promjenu, pa bi držana referenca lako bila zastarjela. Indeks se razrješava u
+    /// trenutku klika, nad tada aktualnim popisom.
+    /// </summary>
+    public int GroupId { get; }
+
+    public string Title { get; }
+
+    public string Total { get; }
+
+    /// <summary>„Potrebno ~3.20 m²" — procjena, ne odluka (vidi <c>NestingGroupViewModel</c>).</summary>
+    public string RequiredArea { get; }
+
+    public string AvailableArea { get; }
+
+    /// <summary>„dijeli se s još 1 grupom" — prazno kad grupa zalihu ne dijeli ni s kim.</summary>
+    public string SharedNote { get; }
+
+    public Visibility SharedNoteVisibility => SharedNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Prazno kad sve pozicije imaju geometriju.</summary>
+    public string GeometryNote { get; }
+
+    public Visibility GeometryNoteVisibility => GeometryNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Limovi grupe — klik otvara canvas tog lima (N2b-1).</summary>
+    public IReadOnlyList<NestingSheetChip> Sheets { get; }
+
+    public IReadOnlyList<NestingTile> Parts { get; }
+}
+
+/// <summary>
+/// Nesting N1 — vizualni dio: pločice pozicija po grupama, uz odvojen odjeljak nedefiniranih.
+///
+/// KLJUČNA RAZLIKA koju ovaj prikaz nosi: definirana pozicija se crta s ispunom, nedefinirana **samo
+/// obrisom** — isti oblik, ista sličica, drugi skup slojeva (`ViewportLayers.Geometry` bez `Fill`).
+/// Nema drugog renderera ni drugog predloška.
+///
+/// Selekcija: lijevi klik → <c>SelectItem</c>, desni klik → <c>SetActive</c> + ADR-037 ruter, doslovno kao
+/// u galeriji. Postojeći <c>PropertiesView</c> u desnom panelu prati <c>ISelectionService</c> i time se sam
+/// osvježi — zato u ruter NIJE dodana stavka „Svojstva": ne bi napravila ništa što desni klik već nije.
+/// </summary>
+public sealed partial class NestingView : UserControl
+{
+    private const int ThumbnailSize = 76;
+
+    private static readonly Brush ActiveBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x7F, 0xFF, 0xD4));
+    private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0x7F, 0x6E));
+    private static readonly Brush UnselectedBrush = new SolidColorBrush(Colors.Transparent);
+
+    private readonly MainViewModel _main;
+    private readonly JobViewModel _job;
+    private readonly ISelectionService _selection;
+
+    public NestingView()
+    {
+        _main = App.Services.GetRequiredService<MainViewModel>();
+        _job = App.Services.GetRequiredService<JobViewModel>();
+        _selection = App.Services.GetRequiredService<ISelectionService>();
+        InitializeComponent();
+
+        _main.Nesting.Groups.CollectionChanged += (_, _) => Rebuild();
+        _main.Nesting.Unclassified.CollectionChanged += (_, _) => Rebuild();
+        _selection.Changed += (_, _) => UpdateSelection();
+
+        Rebuild();
+    }
+
+    public ObservableCollection<NestingGroupTile> Groups { get; } = [];
+
+    public ObservableCollection<NestingTile> Unclassified { get; } = [];
+
+    public Visibility UnclassifiedVisibility => Unclassified.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void Rebuild()
+    {
+        Groups.Clear();
+        for (var i = 0; i < _main.Nesting.Groups.Count; i++)
+        {
+            var group = _main.Nesting.Groups[i];
+            Groups.Add(new NestingGroupTile(
+                i,
+                group.Title,
+                $"({group.TotalQuantity} kom)",
+                group.RequiredAreaLabel,
+                group.AvailableAreaLabel,
+                group.SharedNote,
+                group.GeometryNote,
+                [.. group.Sheets.Select(s => new NestingSheetChip(
+                    i, s.Id, SheetFormat.Detail(s.Width, s.Height, s.Quantity)))],
+                [.. group.Parts.Select(Tile)]));
+        }
+
+        Unclassified.Clear();
+        foreach (var part in _main.Nesting.Unclassified)
+        {
+            Unclassified.Add(Tile(part));
+        }
+
+        Bindings.Update(); // UnclassifiedVisibility je računat — bez ovoga ostaje na staroj vrijednosti
+        UpdateSelection();
+    }
+
+    private static NestingTile Tile(NestingPartViewModel part)
+    {
+        // Nedefinirana pozicija: SAMO geometrija. Isti renderer, isti oblik — bez ispune.
+        var layers = part.IsClassified ? (ViewportLayers?)null : ViewportLayers.Geometry;
+        var tooltip = part.IsClassified ? part.Item.Badge.Tooltip : part.Reason;
+
+        // Definirana pozicija nosi SVOJU boju (PartColor), istu onu koju će imati i na limu.
+        // Nedefinirana ne dobiva nikakvu — sloj `Fill` joj je ionako ugašen.
+        var fill = part.IsClassified ? PartColor.For(part.Item.Part.Id) : (SKColor?)null;
+
+        return new NestingTile(
+            part.Item.Part.Id,
+            part.Item.Name,
+            part.QuantityLabel,
+            part.Reason,
+            tooltip,
+            ThumbnailRenderer.Render(
+                part.Item.PreviewScene, ThumbnailSize, layers, SKColors.Transparent, fill));
+    }
+
+    private void UpdateSelection()
+    {
+        var activeId = _selection.Current is Part active ? active.Id : (Guid?)null;
+        var selectedIds = _selection.SelectedItems.OfType<Part>().Select(p => p.Id).ToHashSet();
+
+        foreach (var tile in Groups.SelectMany(g => g.Parts).Concat(Unclassified))
+        {
+            tile.SelectionBrush =
+                tile.PartId == activeId ? ActiveBrush
+                : selectedIds.Contains(tile.PartId) ? SelectedBrush
+                : UnselectedBrush;
+        }
+    }
+
+    private void OnTileTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (Resolve(sender) is { } part)
+        {
+            _selection.SelectItem(part);
+        }
+    }
+
+    /// <summary>
+    /// ADR-037 ruter, isti kao u galeriji: desni klik → dio postaje Current (O2 — ne dira SelectedItems) →
+    /// izbornik modula. Properties panel se pritom sam osvježi, jer prati istu selekciju.
+    /// </summary>
+    private void OnTileRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || Resolve(sender) is not { } part)
+        {
+            return;
+        }
+
+        _selection.SetActive(part);
+        PartModuleContextMenu.ShowFor(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// N2a: „+ Dodaj lim". Indeks se razrješava SADA, nad aktualnim popisom grupa — ako se popis u
+    /// međuvremenu promijenio (uvoz, promjena klasifikacije), grupa pod tim indeksom više ne mora postojati
+    /// i tada se ne radi ništa, umjesto da se lim doda u krivu grupu.
+    ///
+    /// <c>async void</c> je neizbježan (Click handler), zato je CIJELO tijelo u try/catch — isti obrazac kao
+    /// <see cref="PartModuleContextMenu"/>: iznimka odavde bi inače tvrdo srušila proces.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void OnAddSheetClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { Tag: int index })
+            {
+                return;
+            }
+
+            var groups = _main.Nesting.Groups;
+            if (index < 0 || index >= groups.Count)
+            {
+                return;
+            }
+
+            await _main.Nesting.AddSheetCommand.ExecuteAsync(groups[index]).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Dodavanje lima u Nestingu nije uspjelo.");
+        }
+    }
+
+    /// <summary>
+    /// N2b-1 (varijanta A): klik na lim otvara njegov canvas U KONTEKSTU GRUPE iz koje je kliknut. I grupa i
+    /// zaliha razrješavaju se SADA, nad aktualnim stanjem — čip drži samo indeks i Id, pa ako se popis u
+    /// međuvremenu promijenio, radnja se jednostavno ne dogodi umjesto da otvori krivi lim.
+    /// </summary>
+    private void OnSheetChipClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: NestingSheetChip chip })
+        {
+            return;
+        }
+
+        var groups = _main.Nesting.Groups;
+        if (chip.GroupIndex < 0 || chip.GroupIndex >= groups.Count)
+        {
+            return;
+        }
+
+        var stock = _job.Sheets.FirstOrDefault(s => s.Id == chip.StockId);
+        if (stock is not null)
+        {
+            _main.Nesting.OpenSheetFor(groups[chip.GroupIndex], stock);
+        }
+    }
+
+    /// <summary>Pločica → ŽIVI <c>Part</c> iz posla (pločica drži samo Id).</summary>
+    private Part? Resolve(object sender)
+        => sender is FrameworkElement { DataContext: NestingTile tile }
+            ? _job.Parts.FirstOrDefault(p => p.Part.Id == tile.PartId)?.Part
+            : null;
+}

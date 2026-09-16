@@ -1,0 +1,43 @@
+<UserControl
+    x:Class="Inostvor.App.Controls.SheetPartStrip"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Inostvor.App.Controls">
+
+  <!-- N2b-1: pozicije GRUPE otvorenog lima. Sličica, naziv i boja dolaze iz istog izvora kao popis i
+       galerija (NestingTile + ThumbnailRenderer + PartColor), pa je pozicija svugdje ista stvar.
+       „8/0" = traženo / postavljeno; postavljeno se broji kroz SVE limove te grupe. -->
+  <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                  Padding="10,8">
+      <ItemsControl ItemsSource="{x:Bind Parts}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:SheetStripTile">
+            <StackPanel Width="84" Margin="0,0,8,0" ToolTipService.ToolTip="{x:Bind Tooltip}">
+              <!-- N2b-2: klik stavlja JEDAN komad na lim (na prvo slobodno mjesto). Pomicanje je zatim
+                   povlačenje na canvasu — nema drag-and-dropa između kontrola. -->
+              <!-- Zasivljen kad je sve postavljeno: granica je ukupna količina posla, pa gumb to i pokazuje
+                   prije klika, umjesto da klik tiho ne napravi ništa. -->
+              <Button Width="64" Height="64" Padding="0" HorizontalAlignment="Center"
+                      IsEnabled="{x:Bind CanPlace}"
+                      Click="OnPlaceClick" Tag="{x:Bind Index}">
+                <Image Source="{x:Bind Thumbnail}" Stretch="Uniform" Margin="5" />
+              </Button>
+              <TextBlock Text="{x:Bind Name}" FontSize="11" TextAlignment="Center"
+                         TextTrimming="CharacterEllipsis" MaxWidth="82" Margin="0,3,0,0" />
+              <TextBlock Text="{x:Bind Count}" FontSize="12" TextAlignment="Center"
+                         FontWeight="{x:Bind CountWeight}" Foreground="{x:Bind CountBrush}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Border>
+</UserControl>

@@ -19,8 +19,30 @@ public sealed record NestedSheet
     /// <summary>Id <see cref="SheetStock"/> (zaliha) iz koje je lim uzet.</summary>
     public required Guid SheetStockId { get; init; }
 
+    /// <summary>
+    /// Stroj kojim se ovaj lim reže (N2b-1, varijanta A). Zaliha NEMA stroj — lim je sirovina — ali stvarni
+    /// lim u rasporedu ga mora imati: na jednom limu smiju biti samo pozicije jednog stroja, a N4
+    /// (<c>SheetProgram</c> → G-kod) po stroju bira postprocesor.
+    ///
+    /// Zajedno s materijalom i debljinom iz zalihe ovo rekonstruira <see cref="ManufacturingGroupKey"/> —
+    /// NE uvodi se novi identitet grupe, jer taj već postoji i već je vrijednosno usporediv.
+    ///
+    /// <c>Guid.Empty</c> = lim nije vezan uz stroj: stari raspored ili <c>ShelfNestingStrategy</c> (N5), koji
+    /// nema strojni kontekst. Takav lim po ključu ne odgovara nijednoj grupi — sigurno ponašanje, jer se
+    /// pozicije na njega ne mogu zalutati.
+    /// </summary>
+    public Guid MachineId { get; init; }
+
+    /// <summary>
+    /// Dimenzije VIRTUALNOG RADNOG OKVIRA (Single Part, kad lim nije odabran). [mm]
+    ///
+    /// Za lim IZ ZALIHE ovo NIJE autoritet — dimenzije tada dolaze iz <see cref="SheetStock"/>. Uvijek koristi
+    /// <see cref="NestedSheetSize.Resolve"/>; izravno čitanje ovih polja vraća kopiju koja može zastarjeti
+    /// (N2c, odluka A1).
+    /// </summary>
     public double Width { get; init; }
 
+    /// <inheritdoc cref="Width"/>
     public double Height { get; init; }
 
     public IReadOnlyList<Placement> Placements { get; init; } = [];

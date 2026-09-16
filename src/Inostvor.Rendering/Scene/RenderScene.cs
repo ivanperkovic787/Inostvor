@@ -47,10 +47,38 @@ public sealed class RenderScene
         _spatialIndex.Build(indexItems);
 
         Segments = segments;
-        Bounds = bounds ?? new Aabb(0, 0, 1, 1);
+        _contourBounds = bounds;
     }
 
     private readonly HashSet<int> _excludedContourIds;
+    private readonly Aabb? _contourBounds;
+
+    /// <summary>
+    /// Nesting N2b-1: ploha LIMA u svjetskim koordinatama (mm), ili <c>null</c> kad scena nije na limu.
+    ///
+    /// Zašto `init` svojstvo, a ne parametar konstruktora: konstruktor je u <c>PublicAPI.Shipped</c> i njegov
+    /// potpis se ne dira. Svi postojeći pozivatelji ostaju nepromijenjeni i za njih je lim <c>null</c>.
+    /// </summary>
+    public Aabb? Sheet { get; init; }
+
+    /// <summary>
+    /// Nesting N2b-2: ispuna po GRUPAMA, svaka sa svojom bojom — jedna grupa po postavljenoj poziciji na limu.
+    /// Prazno (zadano) = jedna ispuna za cijelu scenu, kao dosad.
+    ///
+    /// Zašto grupe, a ne boja po konturi: konturni <c>Id</c> je jedinstven unutar JEDNOG dijela, pa dva
+    /// različita dijela oba imaju konturu 0 — mapa po Id-u bi im dala istu boju. Grupa je ono što stvarno
+    /// nosi boju: jedna postavljena pozicija.
+    /// </summary>
+    public IReadOnlyList<SceneFillGroup> FillGroups { get; init; } = [];
+
+    /// <summary>
+    /// Nesting N2d: okvir selekcije (rubber-band) dok operater vuče mišem, ili <c>null</c> kad se ne vuče.
+    ///
+    /// NAMJERNO NE ULAZI u <see cref="Bounds"/>: okvir je prolazni UI overlay, a `Bounds` hrani Zoom Extents.
+    /// Da je uključen, pogled bi se preslagivao dok se okvir razvlači — ista bolest koju je N2b-2 riješio
+    /// prestankom uklapanja kamere usred povlačenja.
+    /// </summary>
+    public SceneSelectionRect? SelectionRect { get; init; }
 
     public IReadOnlyList<Contour> Contours { get; }
 
@@ -61,8 +89,17 @@ public sealed class RenderScene
 
     public IReadOnlyList<SceneSegment> Segments { get; }
 
-    /// <summary>Granice cijele scene (za Zoom Extents).</summary>
-    public Aabb Bounds { get; }
+    /// <summary>
+    /// Granice cijele scene (za Zoom Extents). Uključuju i lim kad ga scena nosi — inače bi Zoom Extents na
+    /// PRAZNOM limu (nijedna kontura) pao na zamjenski (0,0,1,1) i lim bi bio nevidljiv izvan kadra.
+    /// </summary>
+    public Aabb Bounds => (_contourBounds, Sheet) switch
+    {
+        ({ } contours, { } sheet) => contours.Union(sheet),
+        ({ } contours, null) => contours,
+        (null, { } sheet) => sheet,
+        _ => new Aabb(0, 0, 1, 1),
+    };
 
     public int SegmentCount => Segments.Count;
 
@@ -78,3 +115,30 @@ public sealed class RenderScene
 
 /// <summary>Jedan segment scene s referencom na konturu (za selekciju/isticanje).</summary>
 public sealed record SceneSegment(Contour Contour, int SegmentIndex, ISegment Segment);
+
+/// <summary>
+/// Nesting N2b-2: skupina kontura koja se ispunjava JEDNOM bojom — u praksi jedna postavljena pozicija na
+/// limu. Even-odd unutar grupe, pa rupe ostaju izrezane kao i inače.
+///
+/// Boja je <c>SkiaSharp.SKColor</c> jer je renderer ionako Skia-only; alternativa (sirovi ARGB uint) bila bi
+/// neprozirna na svakom pozivnom mjestu radi čistoće koju nitko ne koristi.
+/// </summary>
+/// <param name="OutlineColor">
+/// Naglašen VANJSKI obris grupe, ili <c>null</c> bez naglaska. N2b-2 ovime pokazuje odabir i problem —
+/// ispuna pritom OSTAJE boja pozicije, jer je ista boja u popisu, u traci i na limu dogovoreno pravilo.
+/// </param>
+/// <summary>
+/// Nesting N2d: okvir selekcije u svjetskim koordinatama.
+/// </summary>
+/// <param name="IsCrossing">
+/// CAD konvencija: povlačenje ULIJEVO je Crossing (hvata i ono što okvir samo dodirne), UDESNO je Window
+/// (hvata samo ono što je cijelo unutra). Dva različita izbora moraju se i razlikovati na ekranu, inače
+/// operater ne zna što će uhvatiti — zato Crossing crtamo ISPREKIDANO, a Window punom linijom.
+/// </param>
+public sealed record SceneSelectionRect(Aabb Bounds, bool IsCrossing);
+
+public sealed record SceneFillGroup(
+    IReadOnlyList<Contour> Contours,
+    SkiaSharp.SKColor Color,
+    SkiaSharp.SKColor? OutlineColor = null,
+    float OutlineWidth = 3.0f);

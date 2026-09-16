@@ -37,4 +37,14 @@ public enum ViewportLayers
     /// <summary>ADR-040 A-6: diskretan naglasak reznih segmenata pogođenih Path Rule-om (feed override).
     /// Čita <see cref="Core.Model.Toolpath.CutMove.Rule"/> — NIKAD ne rekalkulira pravilo. Default uključen.</summary>
     Rules = 1 << 8,
+
+    /// <summary>
+    /// Nesting N2b-1: ploha LIMA — ispunjeni pravokutnik, nijansu svjetliji od podloge, nacrtan ISPOD svega.
+    /// Crta se samo kad scena nosi lim (<c>RenderScene.Sheet</c>), pa je uključen po zadanom bezopasan:
+    /// scene bez lima izgledaju točno kao prije.
+    ///
+    /// Lim NIJE kontura. U Single Partu je dosad bio pravokutna kontura ubačena u scenu, pa se iscrtavao
+    /// linijom kao i geometrija dijela — a lim je podloga, ne rez. Zato zaseban sloj.
+    /// </summary>
+    Sheet = 1 << 9,
 }

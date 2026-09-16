@@ -260,6 +260,8 @@ Inostvor.Core.Model.Project.NestedSheet.Height.get -> double
 Inostvor.Core.Model.Project.NestedSheet.Height.init -> void
 Inostvor.Core.Model.Project.NestedSheet.Id.get -> System.Guid
 Inostvor.Core.Model.Project.NestedSheet.Id.init -> void
+Inostvor.Core.Model.Project.NestedSheet.MachineId.get -> System.Guid
+Inostvor.Core.Model.Project.NestedSheet.MachineId.init -> void
 Inostvor.Core.Model.Project.NestedSheet.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
 Inostvor.Core.Model.Project.NestedSheet.Placements.init -> void
 Inostvor.Core.Model.Project.NestedSheet.SheetStockId.get -> System.Guid
@@ -268,6 +270,7 @@ Inostvor.Core.Model.Project.NestedSheet.Utilization.get -> double
 Inostvor.Core.Model.Project.NestedSheet.Utilization.init -> void
 Inostvor.Core.Model.Project.NestedSheet.Width.get -> double
 Inostvor.Core.Model.Project.NestedSheet.Width.init -> void
+Inostvor.Core.Model.Project.NestedSheetSize
 Inostvor.Core.Model.Project.NestingLayout
 Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.get -> System.Guid
 Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.init -> void
@@ -695,6 +698,7 @@ static Inostvor.Core.Services.SinglePartFingerprint.GCode(string! sheetProgramFi
 static Inostvor.Core.Services.SinglePartFingerprint.SheetProgram(string! partToolpathFingerprint, Inostvor.Core.Model.Project.Placement! placement) -> string!
 static Inostvor.Core.Services.SinglePartFingerprint.ToolpathValidity(string! sheetProgramFingerprint, string! material, int pipelineVersion) -> string!
 Inostvor.Core.Services.SinglePartLayoutFactory
+static Inostvor.Core.Model.Project.NestedSheetSize.Resolve(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock) -> (double Width, double Height)?
 static Inostvor.Core.Services.SinglePartLayoutFactory.Create(System.Guid partId, Inostvor.Kernel.Primitives.Aabb rotatedBounds, double rotationDegrees, double marginMm, Inostvor.Core.Model.Project.SheetStock? sheet) -> Inostvor.Core.Model.Project.NestingLayout!
 static Inostvor.Core.Services.SinglePartLayoutFactory.FitsOnSheet(Inostvor.Core.Model.Project.NestingLayout! layout) -> bool
 Inostvor.Core.Services.TechnologyApplication

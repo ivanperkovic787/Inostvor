@@ -26,6 +26,25 @@ public sealed class SceneRenderer : IDisposable
 
     private static readonly SKColor FillColor = new(0x4E, 0xC9, 0xB0, 0x24);  // teal, poluprozirno — „proizvod"
 
+    // N2b-1: lim je PODLOGA, ne rez. Nijansu svjetliji od pozadine (0x1E) da se obojene pozicije na njemu
+    // vide, ali dovoljno neutralan da ne natkriljuje geometriju. Rub je još jedan korak svjetliji, da se
+    // granica lima jasno čita i kad je dio preko nje.
+    private static readonly SKColor SheetFillColor = new(0x2D, 0x2D, 0x2D);
+    private static readonly SKColor SheetEdgeColor = new(0x55, 0x55, 0x55);
+
+    private readonly SKPaint _sheetFill = new() { IsAntialias = false, Style = SKPaintStyle.Fill, Color = SheetFillColor };
+    private readonly SKPaint _sheetEdge = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = SheetEdgeColor,
+    };
+
+    /// <summary>N2b-2: naglašen vanjski obris postavljenog komada (odabran / s problemom).</summary>
+    private readonly SKPaint _groupOutline = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke,
+        StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+    };
+
     private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = FillColor };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
@@ -120,6 +139,26 @@ public sealed class SceneRenderer : IDisposable
     private readonly SKPaint _dimTextPaint = new() { IsAntialias = true, Color = DimTextColor };
     private readonly SKFont _dimFont = new() { Size = 13f };
 
+    // N2d: okvir selekcije (rubber-band). Window = PUNA linija, Crossing = ISPREKIDANA — CAD konvencija, i
+    // jedini način da operater tijekom povlačenja zna hoće li uhvatiti i ono što okvir samo dodiruje.
+    // Ispuna je vrlo blijeda: okvir mora biti čitljiv preko lima, a ne skrivati komade ispod sebe.
+    private static readonly SKColor BandColor = new(0x7A, 0xC6, 0xFF);
+    private readonly SKPaint _bandWindowStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, Color = BandColor,
+    };
+
+    private readonly SKPaint _bandCrossingStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, Color = BandColor,
+        PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
+    };
+
+    private readonly SKPaint _bandFill = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x7A, 0xC6, 0xFF, 0x22),
+    };
+
     private DisplayTessellation _display = new();
     private RenderScene? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
@@ -127,7 +166,8 @@ public sealed class SceneRenderer : IDisposable
     // ADR-023: vidljivost slojeva (Display Options). Default = svi implementirani slojevi.
     private ViewportLayers _layers =
         ViewportLayers.Fill | ViewportLayers.Geometry | ViewportLayers.Toolpath | ViewportLayers.Leads
-        | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection | ViewportLayers.Rules;
+        | ViewportLayers.Markers | ViewportLayers.Reference | ViewportLayers.Selection | ViewportLayers.Rules
+        | ViewportLayers.Sheet;   // N2b-1: bezopasno po defaultu — crta se samo kad scena NOSI lim
 
     /// <summary>Vidljivi slojevi viewporta (ADR-023) — Display Options prebacuje ove bitove.</summary>
     /// <summary>
@@ -141,6 +181,20 @@ public sealed class SceneRenderer : IDisposable
     /// ondje pojas centriran na samu geometriju — fizički točno, ali izgleda drugačije nego kod zatvorenih.
     /// </summary>
     public bool ShowKerfWidth { get; set; }
+
+    /// <summary>
+    /// Nesting N1: zamjena boje podloge. Zadano (null) = <c>BackgroundColor</c>, pa se canvas ne mijenja.
+    /// Sličice u Nestingu postavljaju PROZIRNU podlogu, jer stoje na svijetloj kartici — tamna ploha ondje
+    /// guta sitnu geometriju. Podloga se inače uvijek čisti, pa je bez ovoga bila zapečena u bitmap.
+    /// </summary>
+    public SKColor? BackgroundOverride { get; set; }
+
+    /// <summary>
+    /// Nesting N1: boja ispune POZICIJE (<see cref="PartColor"/>). Zadano (null) = neutralni teal, pa se
+    /// canvas i galerija ne mijenjaju. Nesting ovime daje svakoj poziciji vlastitu boju, istu onu koju će
+    /// nositi i na limu. Obris ostaje po vrsti konture — boja govori KOJA je pozicija, obris ŠTO je unutar nje.
+    /// </summary>
+    public SKColor? FillOverride { get; set; }
 
     public ViewportLayers Layers
     {
@@ -173,10 +227,16 @@ public sealed class SceneRenderer : IDisposable
             _displayOwner = scene;
         }
 
-        canvas.Clear(BackgroundColor);
+        canvas.Clear(BackgroundOverride ?? BackgroundColor);
 
         // ADR-023: redoslijed crtanja je FIKSAN ovdje; vidljivost gejta `_layers` (Flags zastavica).
         var showSelection = _layers.HasFlag(ViewportLayers.Selection) && highlightedContourId >= 0;
+
+        // N2b-1: lim je PRVI — podloga na kojoj sve ostalo leži. Sve iznad se crta preko njega.
+        if (_layers.HasFlag(ViewportLayers.Sheet) && scene.Sheet is { } sheet)
+        {
+            DrawSheet(canvas, camera, sheet);
+        }
 
         // ADR-016: „proizvod" — zatvorene konture ispunjene poluprozirno (rupe izrezane, even-odd),
         // ISPOD obrisa i putanje.
@@ -222,6 +282,19 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
+        // N2b-2: naglašeni obris GRUPE (odabrani komad, komad s problemom) — IZNAD geometrije, inače bi ga
+        // obični obris kontura prekrio. Crta se samo kad grupa traži naglasak.
+        if (_layers.HasFlag(ViewportLayers.Fill))
+        {
+            foreach (var group in scene.FillGroups)
+            {
+                if (group.OutlineColor is { } outline)
+                {
+                    DrawGroupOutline(canvas, camera, group.Contours, outline, group.OutlineWidth);
+                }
+            }
+        }
+
         if (_layers.HasFlag(ViewportLayers.Toolpath) && toolpath is not null)
         {
             DrawToolpath(canvas, camera, toolpath,
@@ -260,7 +333,29 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
+        // N2d: okvir selekcije je POSLJEDNJI — prolazni overlay koji mora biti čitljiv preko svega, uključujući
+        // komade koje upravo obuhvaća.
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.SelectionRect is { } band)
+        {
+            DrawSelectionRect(canvas, camera, band);
+        }
+
         LastDrawnCount = drawn;
+    }
+
+    private void DrawSelectionRect(SKCanvas canvas, Camera2D camera, SceneSelectionRect band)
+    {
+        var min = camera.WorldToScreen(new Point2(band.Bounds.MinX, band.Bounds.MinY));
+        var max = camera.WorldToScreen(new Point2(band.Bounds.MaxX, band.Bounds.MaxY));
+
+        // Y raste prema gore u svijetu, a prema dolje na ekranu — pravokutnik se zato normalizira, inače bi
+        // SKRect bio izvrnut i Skia ga ne bi nacrtala.
+        var rect = new SKRect(
+            (float)Math.Min(min.X, max.X), (float)Math.Min(min.Y, max.Y),
+            (float)Math.Max(min.X, max.X), (float)Math.Max(min.Y, max.Y));
+
+        canvas.DrawRect(rect, _bandFill);
+        canvas.DrawRect(rect, band.IsCrossing ? _bandCrossingStroke : _bandWindowStroke);
     }
 
     /// <summary>
@@ -311,11 +406,68 @@ public sealed class SceneRenderer : IDisposable
     /// vanjske se poništavaju (ostaju prazne). Otvorene konture se ne ispunjavaju. Gradi se u
     /// zaslonskom prostoru po frameu (scena jednog dijela je mala).
     /// </summary>
+    /// <summary>
+    /// N2b-1: ploha lima. Zaslonski Y je obrnut u odnosu na svjetski, pa gornji rub pravokutnika nastaje iz
+    /// <c>MaxY</c> — isti obrazac koji već koristi crtanje footprinta.
+    /// </summary>
+    private void DrawSheet(SKCanvas canvas, Camera2D camera, Aabb sheet)
+    {
+        var topLeft = camera.WorldToScreen(new Point2(sheet.MinX, sheet.MaxY));
+        var bottomRight = camera.WorldToScreen(new Point2(sheet.MaxX, sheet.MinY));
+        var rect = new SKRect((float)topLeft.X, (float)topLeft.Y, (float)bottomRight.X, (float)bottomRight.Y);
+
+        canvas.DrawRect(rect, _sheetFill);
+        canvas.DrawRect(rect, _sheetEdge);
+    }
+
     private void DrawFill(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    {
+        // N2b-2: kad scena nosi grupe, svaka se ispunjava SVOJOM bojom (jedna grupa = jedna postavljena
+        // pozicija na limu). Inače: jedna ispuna za cijelu scenu, kao dosad.
+        if (scene.FillGroups.Count > 0)
+        {
+            foreach (var group in scene.FillGroups)
+            {
+                DrawFillGroup(canvas, camera, group.Contours, group.Color);
+            }
+
+            return;
+        }
+
+        DrawFillGroup(canvas, camera, scene.Contours, FillOverride ?? FillColor);
+    }
+
+    /// <summary>
+    /// N2b-2: naglašen VANJSKI obris grupe. Samo <see cref="ContourKind.Outer"/> — rupe ne nose naglasak,
+    /// jer se naglašava komad kao cjelina, a ne što je u njemu.
+    /// </summary>
+    private void DrawGroupOutline(
+        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, SKColor color, float width)
+    {
+        _groupOutline.Color = color;
+        _groupOutline.StrokeWidth = width;
+
+        foreach (var contour in contours)
+        {
+            if (contour.Kind != ContourKind.Outer)
+            {
+                continue;
+            }
+
+            using var path = new SKPath();
+            if (AppendClosedContour(path, camera, contour))
+            {
+                canvas.DrawPath(path, _groupOutline);
+            }
+        }
+    }
+
+    private void DrawFillGroup(
+        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, SKColor color)
     {
         using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
         var any = false;
-        foreach (var contour in scene.Contours)
+        foreach (var contour in contours)
         {
             if (contour.Kind is not (ContourKind.Outer or ContourKind.Hole))
             {
@@ -330,6 +482,7 @@ public sealed class SceneRenderer : IDisposable
 
         if (any)
         {
+            _fill.Color = color;
             canvas.DrawPath(path, _fill);
         }
     }
@@ -583,6 +736,9 @@ public sealed class SceneRenderer : IDisposable
     public void Dispose()
     {
         _fill.Dispose();
+        _sheetFill.Dispose();
+        _sheetEdge.Dispose();
+        _groupOutline.Dispose();
         _stroke.Dispose();
         _highlightStroke.Dispose();
         _excludedStroke.Dispose();
@@ -605,5 +761,8 @@ public sealed class SceneRenderer : IDisposable
         _originDot.Dispose();
         _dimTextPaint.Dispose();
         _dimFont.Dispose();
+        _bandWindowStroke.Dispose();
+        _bandCrossingStroke.Dispose();
+        _bandFill.Dispose();
     }
 }

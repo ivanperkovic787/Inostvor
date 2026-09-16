@@ -170,10 +170,18 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// Nesting N1: ulazak u Nesting mode. Za razliku od Single Parta, NE traži odabranu poziciju — nesting
     /// je operacija nad CIJELIM poslom, pa nema pickera ni pravila po broju označenih.
     /// </summary>
-    [RelayCommand]
+    /// <summary>
+    /// Ima li posao ijednu poziciju. Gejta ulaz u Nesting i Single Part: oba moda nad praznim poslom nemaju
+    /// što pokazati — Nesting bi bio prazan popis grupa, Single Part picker bez ijedne ponuđene pozicije.
+    /// Zasivljen gumb je istina o stanju; omogućen gumb koji ne napravi ništa je obećanje koje ne vrijedi.
+    /// </summary>
+    public bool HasParts => _job.Parts.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(HasParts))]
     private void EnterNestingMode()
     {
-        Nesting.Refresh(); // zateci trenutno stanje klasifikacije pri ulasku
+        Nesting.Refresh();      // zateci trenutno stanje klasifikacije pri ulasku
+        Nesting.OpenSheet = null; // N2b-1: ulazak uvijek počinje na popisu grupa, ne na limu iz prošlog posjeta
         WorkspaceMode = WorkspaceMode.Nesting;
     }
 
@@ -185,7 +193,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     //  • točno 1 → ODMAH otvori tu poziciju (bez pickera i potvrde — najčešći slučaj, mora biti brz),
     //  • 0 ili >1 → picker VEĆ OTVORENIH pozicija; kod >1 poruka „odaberi jednu" i NIKAD auto-prva.
     // Desni klik na poziciju ostaje zaseban brzi shortcut (EnterSinglePart nad Current).
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasParts))]
     private async Task EnterSinglePartModeAsync()
     {
         var selected = _selection.SelectedItems.OfType<Part>().ToList();
@@ -977,7 +985,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         IImportClassificationDialog? importDialog = null,
         IBaseToolpathCache? baseToolpaths = null,
         ISinglePartPicker? singlePartPicker = null,
-        IGCodeViewer? gcodeViewer = null)
+        IGCodeViewer? gcodeViewer = null,
+        ISheetDialog? sheetDialog = null)   // N2a: dodavanje lima u Nestingu
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -1012,7 +1021,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _gcodeViewer = gcodeViewer;           // 10.6: null u testovima — pregled je tada no-op
 
         // Nesting N1: gradi se OVDJE jer treba _job; sluša njegov Reprocessed, pa se sam osvježava.
-        Nesting = new NestingViewModel(_job);
+        Nesting = new NestingViewModel(_job, sheetDialog);
 
         _undoService.StateChanged += (_, _) =>
         {
@@ -1024,6 +1033,12 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _job.Parts.CollectionChanged += (_, _) =>
         {
             _session.MarkDirty();
+
+            // Ulaz u Nesting i Single Part gejtan je na HasParts. Bez ove obavijesti gumbi bi ostali
+            // zasivljeni i nakon prvog uvoza — CanExecute se ne preračunava sam.
+            OnPropertyChanged(nameof(HasParts));
+            EnterNestingModeCommand.NotifyCanExecuteChanged();
+            EnterSinglePartModeCommand.NotifyCanExecuteChanged();
 
             // ADR-016: ako je PRIKAZANI dio maknut (obrisan), očisti selekciju i canvas — inače
             // ostaje „duh" (a reobrada bi ga ponovno prikazala). Klik na sekciju ga po ADR-015 ne dira.
@@ -1062,6 +1077,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         //
         // LoadDocument također reobrađuje, ali i NewProject i OpenProjectAsync zovu MarkClean() NAKON njega.
         _job.Reprocessed += (_, _) => _session.MarkDirty();
+
+        // N2a: dodavanje lima NE reobrađuje posao (nijedan CAM-ulaz se ne mijenja), pa gornja pretplata
+        // ne bi okinula i projekt bi ostao „čist" — lim bi se tiho izgubio pri zatvaranju ili otvaranju
+        // drugog projekta. Isti kvar koji je nalaz 6.2 popravio za izmjene unutar dijela, samo drugim putem.
+        // Zaliha limova ide u dokument kroz ToDocument(), pa je njena promjena izmjena dokumenta.
+        _job.Sheets.CollectionChanged += (_, _) => _session.MarkDirty();
+
+        // N2b-1: isto vrijedi za nesting raspored — ni on ne prolazi kroz Reprocessed.
+        _job.NestingLayoutChanged += (_, _) => _session.MarkDirty();
 
         // Nalaz 6.4: indikator nespremljenih promjena. Sesija je autoritet i ostaje jedini vlasnik logike —
         // ovdje se stanje samo PROJICIRA u bindable svojstvo. Sesija se ne zamjenjuje na Novi/Otvori (koriste

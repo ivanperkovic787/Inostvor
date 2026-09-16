@@ -39,6 +39,23 @@ public sealed partial class ViewportViewModel : ObservableObject
         RequestRedraw();
     }
 
+    /// <summary>
+    /// N2b-2: zamijeni scenu BEZ diranja kamere.
+    ///
+    /// <see cref="SetScene"/> uklapa pogled pri svakoj izmjeni. To je ispravno kad se mijenja PRIKAZANI
+    /// OBJEKT (druga pozicija u Jobu, drugi lim), ali pogubno dok operater vuče komad: scena se tada mijenja
+    /// na svaki pomak miša, a granice rastu čim komad prijeđe rub lima — pa se pogled sam odzumira pod rukom.
+    ///
+    /// Zaseban naziv, a ne neobavezni parametar, jer je <c>SetScene</c> u <c>PublicAPI.Shipped</c> i njegov
+    /// potpis se ne dira. Zadržava i isticanje i marker: mijenja se samo geometrija, ne kontekst gledanja.
+    /// </summary>
+    public void SetSceneKeepingView(RenderScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        Scene = scene;
+        RequestRedraw();
+    }
+
     public void SetViewportSize(double width, double height)
     {
         Camera.SetViewportSize(width, height);

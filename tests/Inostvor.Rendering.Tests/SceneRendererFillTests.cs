@@ -58,6 +58,113 @@ public sealed class SceneRendererFillTests
         Sample(bitmap, camera, new Point2(50, 50)).Green.ShouldBeLessThan((byte)0x28);
     }
 
+    /// <summary>
+    /// Nesting N1: nedefinirana pozicija crta se SAMO obrisom (`ViewportLayers.Geometry`, bez `Fill`) — isti
+    /// oblik, bez ispune. `ThumbnailRenderer` to postiže prosljeđivanjem slojeva ovom rendereru.
+    ///
+    /// Zašto baš ovaj test: da parametar slojeva postoji a ne djeluje, sličice definiranih i nedefiniranih
+    /// pozicija bile bi IDENTIČNE i cijeli vizualni signal ne bi radio — a build i ostali testovi to ne bi
+    /// primijetili. Ovo je jedino mjesto koje bi.
+    /// </summary>
+    [Fact]
+    public void BezFillSloja_InterijerOstajePrazan()
+    {
+        var scene = SquareWithHole();
+        var camera = new Camera2D();
+        camera.SetViewportSize(200, 200);
+        camera.ZoomExtents(scene.Bounds);
+
+        using var bitmap = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var renderer = new SceneRenderer())
+        {
+            renderer.Layers = ViewportLayers.Geometry; // bez Fill
+            renderer.Draw(canvas, camera, scene, -1, null);
+        }
+
+        // Ista točka koja je u testu iznad ISPUNJENA ovdje mora ostati pozadina.
+        Sample(bitmap, camera, new Point2(10, 50)).Green.ShouldBeLessThan((byte)0x28);
+    }
+
+    /// <summary>
+    /// Nesting N1: <see cref="SceneRenderer.FillOverride"/> mijenja boju ispune. Bez ovoga bi svaka
+    /// pozicija ostala u zadanom tealu i „svaka pozicija svoja boja" ne bi radilo, a ništa drugo u
+    /// testovima to ne bi vidjelo.
+    /// </summary>
+    [Fact]
+    public void FillOverride_BojaIspuneSePostuje()
+    {
+        var scene = SquareWithHole();
+        var camera = new Camera2D();
+        camera.SetViewportSize(200, 200);
+        camera.ZoomExtents(scene.Bounds);
+
+        using var bitmap = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var renderer = new SceneRenderer())
+        {
+            renderer.FillOverride = new SKColor(0xFF, 0x00, 0x00); // neprozirno crvena
+            renderer.Draw(canvas, camera, scene, -1, null);
+        }
+
+        var interior = Sample(bitmap, camera, new Point2(10, 50));
+        interior.Red.ShouldBe((byte)0xFF);
+        interior.Green.ShouldBe((byte)0x00); // zadani teal bi ovdje dao zeleni kanal — dokaz da override djeluje
+    }
+
+    /// <summary>
+    /// Nesting N2b-1: ploha lima. Dvije stvari koje moraju vrijediti, a build ih ne bi primijetio:
+    /// lim je SVJETLIJI od podloge (inače se obojene pozicije na njemu ne vide), i granice scene ga
+    /// UKLJUČUJU — bez toga bi Zoom Extents na praznom limu pao na zamjenski (0,0,1,1) i lim bi bio
+    /// izvan kadra, dakle nevidljiv iako je „nacrtan".
+    /// </summary>
+    [Fact]
+    public void Lim_JeSvjetlijiOdPodlogeIUlaziUGraniceScene()
+    {
+        var scene = new RenderScene([], []) { Sheet = new Aabb(0, 0, 2000, 1000) };
+
+        scene.Bounds.Width.ShouldBe(2000.0, 0.001);
+        scene.Bounds.Height.ShouldBe(1000.0, 0.001);
+
+        var camera = new Camera2D();
+        camera.SetViewportSize(200, 200);
+        camera.ZoomExtents(scene.Bounds);
+
+        using var bitmap = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var renderer = new SceneRenderer())
+        {
+            renderer.Draw(canvas, camera, scene, -1, null);
+        }
+
+        var naLimu = Sample(bitmap, camera, new Point2(1000, 500));
+        naLimu.Red.ShouldBeGreaterThan((byte)0x1E);   // podloga je 0x1E — lim MORA biti svjetliji
+        naLimu.Red.ShouldBeLessThan((byte)0x50);      // ali i dalje neutralan, ne natkriljuje geometriju
+    }
+
+    /// <summary>
+    /// Scena BEZ lima mora izgledati točno kao prije — sloj je uključen po zadanom, pa bi svaki trag lima
+    /// ovdje značio da smo promijenili Job i Single Part prikaze koje nitko nije tražio da se mijenjaju.
+    /// </summary>
+    [Fact]
+    public void ScenaBezLima_NemaPlohu()
+    {
+        var scene = SquareWithHole();  // nema Sheet
+        var camera = new Camera2D();
+        camera.SetViewportSize(200, 200);
+        camera.ZoomExtents(scene.Bounds);
+
+        using var bitmap = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var renderer = new SceneRenderer())
+        {
+            renderer.Layers = ViewportLayers.Sheet; // SAMO sloj lima → ne smije se nacrtati ništa osim podloge
+            renderer.Draw(canvas, camera, scene, -1, null);
+        }
+
+        Sample(bitmap, camera, new Point2(10, 50)).Red.ShouldBe((byte)0x1E);
+    }
+
     private static SKColor Sample(SKBitmap bitmap, Camera2D camera, Point2 world)
     {
         var s = camera.WorldToScreen(world);

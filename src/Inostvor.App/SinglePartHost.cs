@@ -142,7 +142,10 @@ public sealed class SinglePartHost : ICanvasHost
 
         // Okvir se dodaje TEK SAD jer virtualni okvir treba bbox dijela (v. SheetOutline). Insert(0) čuva
         // dosadašnji redoslijed crtanja (okvir prvi, ispod geometrije).
-        contours.Insert(0, SheetOutline(sheet, partAabb, vm.MarginMm));
+        if (SheetOutline(sheet, vm.Sheet, partAabb, vm.MarginMm) is { } outline)
+        {
+            contours.Insert(0, outline);
+        }
 
         // VAŽNO (2·C-3b1d): postavi SVE stanje koje paint čita (Reference/HUD/LastToolpath) PRIJE SetScene.
         // SetScene → RequestRedraw može SINKRONO okinuti OnPaintSurface; da paint čita svjež Reference (nul-točka
@@ -181,16 +184,38 @@ public sealed class SinglePartHost : ICanvasHost
     /// slučajno obuhvaćao. Otkad je nula dijela ujedno nula programa, dio može stajati bilo gdje (nula u sredini
     /// → negativne koordinate), pa se okvir crta OKO DIJELA: bbox + margina. Nula tada nije u kutu okvira — i ne
     /// treba biti, okvir je prikaz radnog prostora, a ne referenca.
+    ///
+    /// N2c (odluka A1): dva slučaja su razdvojena eksplicitno. STVARNI LIM uzima dimenzije iz ZALIHE
+    /// (<paramref name="stock"/>) — nikad iz kopije u <see cref="NestedSheet"/>. VIRTUALNI OKVIR nema zalihe
+    /// i nosi vlastite dimenzije. Ako stvarni lim ostane bez zalihe, okvir se NE crta (<c>null</c>): nema
+    /// tihog povratka na staru brojku.
     /// </summary>
-    private static Contour SheetOutline(NestedSheet sheet, Aabb? partAabb, double marginMm)
+    private static Contour? SheetOutline(NestedSheet sheet, SheetStock? stock, Aabb? partAabb, double marginMm)
     {
-        double minX = 0, minY = 0, maxX = sheet.Width, maxY = sheet.Height;
+        double minX, minY, maxX, maxY;
 
-        if (sheet.SheetStockId == Guid.Empty && partAabb is { } box)
+        if (sheet.SheetStockId == Guid.Empty)
         {
-            var m = double.IsFinite(marginMm) && marginMm >= 0.0 ? marginMm : 0.0;
-            (minX, minY) = (box.MinX - m, box.MinY - m);
-            (maxX, maxY) = (box.MaxX + m, box.MaxY + m);
+            // VIRTUALNI OKVIR: oko dijela (bbox + margina), a bez geometrije po dimenzijama iz layouta.
+            if (partAabb is { } box)
+            {
+                var m = double.IsFinite(marginMm) && marginMm >= 0.0 ? marginMm : 0.0;
+                (minX, minY) = (box.MinX - m, box.MinY - m);
+                (maxX, maxY) = (box.MaxX + m, box.MaxY + m);
+            }
+            else
+            {
+                (minX, minY, maxX, maxY) = (0, 0, sheet.Width, sheet.Height);
+            }
+        }
+        else
+        {
+            if (stock is null)
+            {
+                return null;
+            }
+
+            (minX, minY, maxX, maxY) = (0, 0, stock.Width, stock.Height);
         }
 
         ISegment[] segments =

@@ -18,6 +18,12 @@ Inostvor.Rendering.Skia.SceneRenderer.Layers.get -> Inostvor.Rendering.ViewportL
 Inostvor.Rendering.Skia.SceneRenderer.Layers.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.get -> bool
 Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.get -> SkiaSharp.SKColor?
+Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.FillOverride.get -> SkiaSharp.SKColor?
+Inostvor.Rendering.Skia.SceneRenderer.FillOverride.set -> void
+Inostvor.Rendering.PartColor
+static Inostvor.Rendering.PartColor.For(System.Guid partId, byte alpha = 89) -> SkiaSharp.SKColor
 Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.None = 0 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Fill = 1 -> Inostvor.Rendering.ViewportLayers
@@ -29,3 +35,26 @@ Inostvor.Rendering.ViewportLayers.Reference = 32 -> Inostvor.Rendering.ViewportL
 Inostvor.Rendering.ViewportLayers.Selection = 64 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Diagnostics = 128 -> Inostvor.Rendering.ViewportLayers
 Inostvor.Rendering.ViewportLayers.Rules = 256 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.ViewportLayers.Sheet = 512 -> Inostvor.Rendering.ViewportLayers
+Inostvor.Rendering.Scene.RenderScene.Sheet.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.Rendering.Scene.RenderScene.Sheet.init -> void
+Inostvor.Rendering.Scene.RenderScene.FillGroups.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneFillGroup!>!
+Inostvor.Rendering.Scene.RenderScene.FillGroups.init -> void
+Inostvor.Rendering.Scene.SceneFillGroup
+Inostvor.Rendering.Scene.SceneFillGroup.SceneFillGroup(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, SkiaSharp.SKColor Color, SkiaSharp.SKColor? OutlineColor = null, float OutlineWidth = 3) -> void
+Inostvor.Rendering.Scene.SceneFillGroup.OutlineColor.get -> SkiaSharp.SKColor?
+Inostvor.Rendering.Scene.SceneFillGroup.OutlineColor.init -> void
+Inostvor.Rendering.Scene.SceneFillGroup.OutlineWidth.get -> float
+Inostvor.Rendering.Scene.SceneFillGroup.OutlineWidth.init -> void
+Inostvor.Rendering.Scene.SceneFillGroup.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Rendering.Scene.SceneFillGroup.Contours.init -> void
+Inostvor.Rendering.Scene.SceneFillGroup.Color.get -> SkiaSharp.SKColor
+Inostvor.Rendering.Scene.SceneFillGroup.Color.init -> void
+Inostvor.Rendering.Scene.RenderScene.SelectionRect.get -> Inostvor.Rendering.Scene.SceneSelectionRect?
+Inostvor.Rendering.Scene.RenderScene.SelectionRect.init -> void
+Inostvor.Rendering.Scene.SceneSelectionRect
+Inostvor.Rendering.Scene.SceneSelectionRect.SceneSelectionRect(Inostvor.Kernel.Primitives.Aabb Bounds, bool IsCrossing) -> void
+Inostvor.Rendering.Scene.SceneSelectionRect.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Rendering.Scene.SceneSelectionRect.Bounds.init -> void
+Inostvor.Rendering.Scene.SceneSelectionRect.IsCrossing.get -> bool
+Inostvor.Rendering.Scene.SceneSelectionRect.IsCrossing.init -> void

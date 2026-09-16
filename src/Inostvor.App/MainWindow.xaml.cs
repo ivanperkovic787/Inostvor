@@ -9,12 +9,14 @@ namespace Inostvor.App;
 public sealed partial class MainWindow : Window
 {
     private bool _consoleExpanded; // F2 razvuče Output konzolu (AutoCAD stil)
+    private bool _nestingSheetOpen; // N2b-2: prati PRIJELAZ otvaranja lima (fit samo tada, ne na svaki pomak)
 
     public MainWindow()
     {
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
         Console = App.Services.GetRequiredService<ConsoleViewModel>();
         SinglePartHost = App.Services.GetRequiredService<SinglePartHost>();
+        NestingSheetHost = App.Services.GetRequiredService<NestingSheetHost>();
 
         InitializeComponent();
 
@@ -42,6 +44,32 @@ public sealed partial class MainWindow : Window
                 Title = ViewModel.WindowTitle;
             }
         };
+
+        // N2b-1: isti razlog kao gore za Single Part — canvas lima postoji u stablu, ali je do otvaranja
+        // lima sakriven i ima veličinu 0×0. Bez RequestFit prvi prikaz lima bio bi izvan kadra.
+        //
+        // N2b-2 (uzrok „miče se i lim" pri povlačenju): `OpenSheet` se mijenja na SVAKI pomak komada, a
+        // `HasOpenSheet` je na njega vezan preko NotifyPropertyChangedFor — pa je obavijest stizala i usred
+        // povlačenja i uklapala pogled iznova. Fit smije ići SAMO na PRIJELAZ zatvoreno → otvoreno.
+        ViewModel.Nesting.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(NestingViewModel.HasOpenSheet))
+            {
+                return;
+            }
+
+            var open = ViewModel.Nesting.HasOpenSheet;
+            if (open && !_nestingSheetOpen)
+            {
+                NestingSheetCanvas.RequestFit();
+            }
+
+            _nestingSheetOpen = open;
+        };
+
+        // N2c: klik na RUB lima traži svojstva. ViewModel ne zna za prozore — samo javi da je zatraženo,
+        // a App sloj odluči čime će pitati. Isti obrazac kao ostali dijalozi u ovom prozoru.
+        ViewModel.Nesting.SheetPropertiesRequested += OnSheetPropertiesRequested;
 
         // Auto Save svakih 60 s (samo ako ima uvezene geometrije; tiho na pogrešku).
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -234,6 +262,42 @@ public sealed partial class MainWindow : Window
     /// <summary>ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu).</summary>
     public SinglePartHost SinglePartHost { get; }
 
+    /// <summary>Nesting N2b-1: host canvasa otvorenog lima.</summary>
+    public NestingSheetHost NestingSheetHost { get; }
+
+    /// <summary>N2b-2: ukloni odabrani komad s lima. Isto što i Delete nad canvasom, ali uvijek dostupno.</summary>
+    private void OnRemovePlacementClick(object sender, RoutedEventArgs e)
+        => ViewModel.Nesting.RemoveSelectedPlacement();
+
+    /// <summary>
+    /// N2c: svojstva lima (klik na rub). Uređuju se ZALIHA — širina, visina i količina — pa promjena vrijedi
+    /// za svaki lim te zalihe. Materijal i debljina se samo prikazuju: oni određuju kojoj grupi lim pripada.
+    ///
+    /// CIJELO tijelo je u try/catch: ovo je async void event handler, pa bi neuhvaćena iznimka srušila
+    /// proces (isti obrazac kao OnOpenTechnologyLibrary).
+    /// </summary>
+    private async void OnSheetPropertiesRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (ViewModel.Nesting.OpenSheetStock is not { } stock)
+            {
+                return; // lim bez zalihe — nema što uređivati (N2c: nevaljano stanje se ne prikriva)
+            }
+
+            var dialog = App.Services.GetRequiredService<ISheetDialog>();
+            var definition = await dialog.EditAsync(stock);
+            if (definition is not null)
+            {
+                ViewModel.Nesting.ApplySheetProperties(definition);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
     /// <summary>
     /// F2 razvuče/skupi Output konzolu (kompaktno ~3 retka ↔ cijela, AutoCAD stil), Ctrl+Z/Ctrl+Y su
     /// Poništi/Ponovi. Sve kroz KeyDown (ne KeyboardAccelerator) da WinUI NE prikazuje lebdeće KeyTipove
@@ -252,6 +316,21 @@ public sealed partial class MainWindow : Window
             ConsoleRow.Height = _consoleExpanded
                 ? new GridLength(3, GridUnitType.Star)
                 : new GridLength(90, GridUnitType.Pixel);
+            e.Handled = true;
+            return;
+        }
+
+        // N2b-2: Delete uklanja odabrani komad s lima. Obrađuje se na KORIJENU prozora, ne na canvasu —
+        // `SkiaCanvas` nije obična kontrola i fokus mu nije zajamčen, pa je tipka ovisila o tome je li ga
+        // slučajno dobio. Uvjet je stanje aplikacije (otvoren lim + odabran komad), ne fokus.
+        //
+        // IsTextInputFocused: bez toga bi Delete u polju za unos brisao komad s lima umjesto znaka.
+        if (e.Key == Windows.System.VirtualKey.Delete
+            && ViewModel.IsNestingMode
+            && ViewModel.Nesting.HasSelectedPlacement
+            && !IsTextInputFocused())
+        {
+            ViewModel.Nesting.RemoveSelectedPlacement();
             e.Handled = true;
             return;
         }

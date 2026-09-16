@@ -267,8 +267,12 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
+      <!-- N2b-1: kad je lim otvoren, ova traka NESTAJE — canvas ima svoju. Dvije „Natrag" tipke jedna ispod
+           druge nisu dvije razine nego dvoznačnost: operater ne zna koja ga kamo vraća. Vidljiva je točno
+           jedna: na popisu vodi u Job, na limu vodi na popis. -->
       <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
-                  Background="{ThemeResource LayerFillColorDefaultBrush}">
+                  Background="{ThemeResource LayerFillColorDefaultBrush}"
+                  Visibility="{x:Bind controls:SheetFormat.Unless(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
         <Button Command="{x:Bind ViewModel.BackToJobCommand}" ToolTipService.ToolTip="Natrag na Job">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE72B;" FontSize="14" />
@@ -282,101 +286,83 @@
                    VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
       </StackPanel>
 
-      <Grid Grid.Row="1">
+      <!-- N2b-1 (varijanta A): popis grupa i canvas lima su ALTERNATIVE, ne susjedi. Slaganje traži prostor,
+           pa otvoreni lim preuzima cijelu radnu površinu — uključujući i desni panel. Povratak je vlastiti
+           „← Natrag" iznad canvasa; onaj u gornjoj traci i dalje izlazi iz Nestinga u Job. -->
+      <Grid Grid.Row="1" Visibility="{x:Bind controls:SheetFormat.Unless(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" MinWidth="360" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="320" MinWidth="260" />
         </Grid.ColumnDefinitions>
 
-        <!-- Lijevo: grupe + nedefinirane pozicije -->
-        <ScrollViewer Grid.Column="0" Padding="12">
-          <StackPanel Spacing="14">
-
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Nesting.Groups, Mode=OneWay}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:NestingGroupViewModel">
-                  <!-- CardBackgroundFill (ne LayerFill): namjenska četkica za kartice NA stranici; LayerFill
-                       je za panele i ovdje je davao preblijedu plohu u tamnoj temi. -->
-                  <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                          CornerRadius="4" Padding="10" Margin="0,0,0,10">
-                    <StackPanel Spacing="6">
-                      <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
-                      <ItemsControl ItemsSource="{x:Bind Parts}">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="vm:NestingPartViewModel">
-                            <Grid ColumnSpacing="8" Margin="0,2">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                              </Grid.ColumnDefinitions>
-                              <TextBlock Grid.Column="0" FontSize="12" TextWrapping="Wrap"
-                                         Text="{x:Bind Item.Name}" />
-                              <TextBlock Grid.Column="1" FontSize="12"
-                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                         Text="{x:Bind QuantityLabel}" />
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <!-- Nedefinirane pozicije: vidljive, odvojene, SVAKA sa svojim razlogom. -->
-            <StackPanel Spacing="6"
-                        Visibility="{x:Bind BoolToVisibility(ViewModel.Nesting.HasUnclassified), Mode=OneWay}">
-              <TextBlock Text="Nije za nesting" FontWeight="SemiBold" FontSize="13"
-                         Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-              <ItemsControl ItemsSource="{x:Bind ViewModel.Nesting.Unclassified, Mode=OneWay}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:NestingPartViewModel">
-                    <Border BorderBrush="{ThemeResource SystemFillColorCautionBrush}" BorderThickness="1"
-                            CornerRadius="4" Padding="8" Margin="0,0,0,6">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{x:Bind Item.Name}" FontSize="12" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind Reason}" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-
-          </StackPanel>
-        </ScrollViewer>
+        <!-- Lijevo: pločice pozicija po grupama (App sloj gradi sličice — vidi NestingView). -->
+        <controls:NestingView Grid.Column="0" />
 
         <controls:PanelSplitter Grid.Column="1" Width="6" Orientation="Vertical" />
 
-        <!-- Desno: zaliha limova. Lim je SIROVINA — materijal, debljina, dimenzije; stroj NIJE svojstvo lima
-             (određuju ga pozicije koje na njega stanu). Dodavanje lima je N2. -->
+        <!-- Desno: POSTOJEĆI PropertiesView.
+             PropertiesView sam uzima ISelectionService iz DI-ja i prati `Changed`, pa ga je dovoljno
+             postaviti — nema bindinga, nema drugog Properties VM-a, nema drugog selection puta. Time se
+             klasifikacija mijenja BEZ izlaska iz Nesting moda, a promjena ide istim putem kao iz Joba.
+             Cijena koju svjesno plaćamo: dvije žive instance PropertiesView (Job i Nesting), obje trajno
+             pretplaćene na selekciju.
+
+             Panel „LIMOVI" je UKLONJEN (odluka Ivana): limovi se vide u svojoj grupi, uz procjenu površine i
+             gumb za dodavanje, pa je zaseban popis bio drugi prikaz istog podatka — na mjestu gdje ga nitko
+             ne gleda i bez konteksta grupe kojoj lim pripada. -->
         <Border Grid.Column="2"
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="1,0,0,0">
-          <StackPanel Padding="12" Spacing="8">
-            <TextBlock Text="LIMOVI" Style="{ThemeResource CaptionTextBlockStyle}"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Nesting.Sheets, Mode=OneWay}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="proj:SheetStock">
-                  <StackPanel Margin="0,0,0,8">
-                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="{x:Bind Material}" />
-                    <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="{x:Bind ThicknessMm}" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock FontSize="12" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="Dodavanje limova dolazi u sljedećem koraku." />
-          </StackPanel>
+          <controls:PropertiesView />
         </Border>
+      </Grid>
+
+      <!-- N2b-1: otvoreni lim — isti reusable CanvasView kao Job i Single Part, s vlastitim hostom.
+           ShowReference=False: lim nije dio, nema nul-točku ni footprint pozicije. -->
+      <Grid Grid.Row="1" Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <!-- 2: traka pozicija grupe (N2b-1) -->
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
+                    Background="{ThemeResource LayerFillColorDefaultBrush}">
+          <Button Command="{x:Bind ViewModel.Nesting.CloseSheetCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE72B;" FontSize="14" />
+              <TextBlock Text="Natrag" />
+            </StackPanel>
+          </Button>
+          <AppBarSeparator />
+          <TextBlock Text="Lim" VerticalAlignment="Center"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+          <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetTitle, Mode=OneWay}"
+                     VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+
+          <!-- N2b-2: uklanjanje mora biti vidljivo i nedvosmisleno. Desni klik je zauzet panom, a tipka
+               Delete traži fokus na canvasu — gumb radi uvijek i kaže na što djeluje. -->
+          <AppBarSeparator />
+          <Button Click="OnRemovePlacementClick"
+                  IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}"
+                  ToolTipService.ToolTip="Ukloni odabrane komade s lima (Delete)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE74D;" FontSize="14" />
+              <!-- N2d: natpis nosi brojku od dva komada naviše, da se prije klika vidi koliko ih nestaje. -->
+              <TextBlock Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
+                             Context="{x:Bind NestingSheetHost}" ShowReference="False" />
+
+        <!-- Pozicije GRUPE otvorenog lima. Ne sve pozicije tog materijala i debljine — dvije grupe koje se
+             razlikuju samo po stroju dijele zalihu, ali ne i lim. -->
+        <controls:SheetPartStrip Grid.Row="2" MaxHeight="140" />
       </Grid>
     </Grid>
 

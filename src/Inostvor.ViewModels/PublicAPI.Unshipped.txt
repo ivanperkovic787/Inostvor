@@ -299,7 +299,7 @@ Inostvor.ViewModels.ProjectSession.Mutate(System.Func<Inostvor.Core.Model.Projec
 Inostvor.ViewModels.ProjectSession.Dispose() -> void
 Inostvor.ViewModels.ProjectViewModel.NewProject() -> void
 *REMOVED*Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline, Inostvor.Core.Abstractions.IToolpathGenerator! toolpathGenerator, Inostvor.Core.Abstractions.IManufacturingReviewer! reviewer, Inostvor.Core.Abstractions.ILeadDiagnostics! leadDiagnostics, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger) -> void
-Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ProjectSession! session, Inostvor.ViewModels.ISelectionService! selection, Inostvor.Core.Abstractions.IPartProcessor! partProcessor, Inostvor.Core.Abstractions.IMessageService! messages, Inostvor.Core.Abstractions.IMarkerDxfExporter! markerExporter, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger, Inostvor.ViewModels.IImportClassificationDialog? importDialog = null, Inostvor.Core.Abstractions.IBaseToolpathCache? baseToolpaths = null, Inostvor.Core.Abstractions.ISinglePartPicker? singlePartPicker = null, Inostvor.Core.Abstractions.IGCodeViewer? gcodeViewer = null) -> void
+Inostvor.ViewModels.MainViewModel.MainViewModel(Inostvor.Core.Abstractions.IUndoService! undoService, Inostvor.Core.Abstractions.IDxfImporter! importer, Inostvor.Core.Abstractions.IFilePickerService! filePicker, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, Inostvor.ViewModels.ProjectViewModel! project, Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ProjectSession! session, Inostvor.ViewModels.ISelectionService! selection, Inostvor.Core.Abstractions.IPartProcessor! partProcessor, Inostvor.Core.Abstractions.IMessageService! messages, Inostvor.Core.Abstractions.IMarkerDxfExporter! markerExporter, Microsoft.Extensions.Logging.ILogger<Inostvor.ViewModels.MainViewModel!>! logger, Inostvor.ViewModels.IImportClassificationDialog? importDialog = null, Inostvor.Core.Abstractions.IBaseToolpathCache? baseToolpaths = null, Inostvor.Core.Abstractions.ISinglePartPicker? singlePartPicker = null, Inostvor.Core.Abstractions.IGCodeViewer? gcodeViewer = null, Inostvor.ViewModels.ISheetDialog? sheetDialog = null) -> void
 *REMOVED*Inostvor.ViewModels.ProjectViewModel.SaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, string! path, Inostvor.Core.Model.Project.ToolpathCache? cache) -> System.Threading.Tasks.Task!
 *REMOVED*Inostvor.ViewModels.ProjectViewModel.AutoSaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, Inostvor.Core.Model.Project.ToolpathCache? cache) -> System.Threading.Tasks.Task!
 Inostvor.ViewModels.ProjectViewModel.SaveAsync(Inostvor.Core.Model.Project.ProjectDocument! document, string! path, Inostvor.Core.Model.Project.ToolpathCache? cache, Inostvor.Core.Model.Project.PartToolpathCache? partToolpaths = null, Inostvor.Core.Abstractions.BaseToolpathCacheSnapshot? baseToolpaths = null) -> System.Threading.Tasks.Task!
@@ -551,12 +551,13 @@ Inostvor.ViewModels.WorkspaceMode.Job = 0 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.SinglePart = 1 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.WorkspaceMode.Nesting = 2 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.MainViewModel.IsNestingMode.get -> bool
+Inostvor.ViewModels.MainViewModel.HasParts.get -> bool
 Inostvor.ViewModels.MainViewModel.Nesting.get -> Inostvor.ViewModels.NestingViewModel!
 Inostvor.ViewModels.NestingViewModel
 Inostvor.ViewModels.NestingViewModel.Groups.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingGroupViewModel!>!
 Inostvor.ViewModels.NestingViewModel.HasGroups.get -> bool
 Inostvor.ViewModels.NestingViewModel.HasUnclassified.get -> bool
-Inostvor.ViewModels.NestingViewModel.NestingViewModel(Inostvor.ViewModels.JobViewModel! job) -> void
+Inostvor.ViewModels.NestingViewModel.NestingViewModel(Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ISheetDialog? sheetDialog = null) -> void
 Inostvor.ViewModels.NestingViewModel.Refresh() -> void
 Inostvor.ViewModels.NestingViewModel.Sheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.Core.Model.Project.SheetStock!>!
 Inostvor.ViewModels.NestingViewModel.Summary.get -> string!
@@ -577,6 +578,99 @@ Inostvor.ViewModels.NestingPartViewModel.NestingPartViewModel() -> void
 Inostvor.ViewModels.NestingPartViewModel.QuantityLabel.get -> string!
 Inostvor.ViewModels.NestingPartViewModel.Reason.get -> string!
 Inostvor.ViewModels.NestingPartViewModel.Reason.init -> void
+Inostvor.ViewModels.NestingPartViewModel.HasGeometry.get -> bool
+Inostvor.ViewModels.NestingPartViewModel.FootprintAreaMm2.get -> double
+Inostvor.ViewModels.NestingGroupViewModel.Material.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.ThicknessMm.get -> double
+Inostvor.ViewModels.NestingGroupViewModel.Sheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>!
+Inostvor.ViewModels.NestingGroupViewModel.Sheets.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.RequiredAreaM2.get -> double
+Inostvor.ViewModels.NestingGroupViewModel.RequiredAreaLabel.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.PartsWithoutGeometry.get -> int
+Inostvor.ViewModels.NestingGroupViewModel.GeometryNote.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.AvailableAreaM2.get -> double
+Inostvor.ViewModels.NestingGroupViewModel.AvailableAreaLabel.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.HasUnlimitedSheet.get -> bool
+Inostvor.ViewModels.NestingGroupViewModel.HasSheets.get -> bool
+Inostvor.ViewModels.NestingGroupViewModel.SheetPieces.get -> int
+Inostvor.ViewModels.NestingGroupViewModel.SharingGroups.get -> int
+Inostvor.ViewModels.NestingGroupViewModel.SharingGroups.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.SharedNote.get -> string!
+Inostvor.ViewModels.NestingViewModel.HasOpenSheet.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenSheet.get -> Inostvor.Core.Model.Project.NestedSheet?
+Inostvor.ViewModels.NestingViewModel.OpenSheet.set -> void
+Inostvor.ViewModels.NestingViewModel.OpenSheetTitle.get -> string!
+Inostvor.ViewModels.NestingGroupViewModel.Key.get -> Inostvor.Core.Model.Project.ManufacturingGroupKey!
+Inostvor.ViewModels.NestingGroupViewModel.Key.init -> void
+Inostvor.ViewModels.NestingViewModel.OpenSheetGroupKey.get -> Inostvor.Core.Model.Project.ManufacturingGroupKey?
+Inostvor.ViewModels.NestingViewModel.OpenSheetParts.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.SheetStripItemViewModel!>!
+Inostvor.ViewModels.NestingViewModel.OpenSheetPlacements.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.PlacedPartViewModel!>!
+Inostvor.ViewModels.NestingViewModel.SelectedPlacementId.get -> System.Guid?
+Inostvor.ViewModels.NestingViewModel.SelectedPlacementIds.get -> System.Collections.Generic.IReadOnlySet<System.Guid>!
+Inostvor.ViewModels.NestingViewModel.SelectedPlacementCount.get -> int
+Inostvor.ViewModels.NestingViewModel.RemoveSelectionLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.HasSelectedPlacement.get -> bool
+Inostvor.ViewModels.NestingViewModel.PlaceOnOpenSheet(Inostvor.ViewModels.SheetStripItemViewModel! item) -> void
+Inostvor.ViewModels.NestingViewModel.RemoveSelectedPlacement() -> void
+Inostvor.ViewModels.NestingViewModel.BeginDrag(Inostvor.Kernel.Primitives.Point2 world, double edgeTolerance = 0, double bandThreshold = 0) -> bool
+Inostvor.ViewModels.NestingViewModel.DragTo(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.NestingViewModel.EndDrag() -> void
+Inostvor.ViewModels.NestingViewModel.EndDrag(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.NestingViewModel.SelectionBand.get -> Inostvor.ViewModels.SelectionBandState?
+Inostvor.ViewModels.SelectionBandState
+Inostvor.ViewModels.SelectionBandState.SelectionBandState(Inostvor.Kernel.Primitives.Aabb Bounds, bool IsCrossing) -> void
+Inostvor.ViewModels.SelectionBandState.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.ViewModels.SelectionBandState.Bounds.init -> void
+Inostvor.ViewModels.SelectionBandState.IsCrossing.get -> bool
+Inostvor.ViewModels.SelectionBandState.IsCrossing.init -> void
+Inostvor.ViewModels.NestingViewModel.PlacementsChanged -> System.EventHandler?
+Inostvor.ViewModels.ViewportViewModel.SetSceneKeepingView(Inostvor.Rendering.Scene.RenderScene! scene) -> void
+Inostvor.ViewModels.ICanvasPointerHandler
+Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world) -> bool
+Inostvor.ViewModels.ICanvasPointerHandler.PointerMoved(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.ICanvasPointerHandler.PointerReleased(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.ICanvasPointerHandler.DeleteRequested() -> void
+Inostvor.ViewModels.PlacedPartViewModel
+Inostvor.ViewModels.PlacedPartViewModel.PlacedPartViewModel() -> void
+Inostvor.ViewModels.PlacedPartViewModel.Placement.get -> Inostvor.Core.Model.Project.Placement!
+Inostvor.ViewModels.PlacedPartViewModel.Placement.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.Item.get -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.PlacedPartViewModel.Item.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.HasCollision.get -> bool
+Inostvor.ViewModels.PlacedPartViewModel.HasCollision.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.get -> bool
+Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.HasProblem.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenSheetFor(Inostvor.ViewModels.NestingGroupViewModel! group, Inostvor.Core.Model.Project.SheetStock! stock) -> void
+Inostvor.ViewModels.SheetStripItemViewModel
+Inostvor.ViewModels.SheetStripItemViewModel.SheetStripItemViewModel() -> void
+Inostvor.ViewModels.SheetStripItemViewModel.Item.get -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.SheetStripItemViewModel.Item.init -> void
+Inostvor.ViewModels.SheetStripItemViewModel.Required.get -> int
+Inostvor.ViewModels.SheetStripItemViewModel.Required.init -> void
+Inostvor.ViewModels.SheetStripItemViewModel.Placed.get -> int
+Inostvor.ViewModels.SheetStripItemViewModel.Placed.init -> void
+Inostvor.ViewModels.SheetStripItemViewModel.CountLabel.get -> string!
+Inostvor.ViewModels.SheetStripItemViewModel.IsComplete.get -> bool
+Inostvor.ViewModels.JobViewModel.NestingLayout.get -> Inostvor.Core.Model.Project.NestingLayout?
+Inostvor.ViewModels.JobViewModel.NestingLayout.set -> void
+Inostvor.ViewModels.JobViewModel.NestingLayoutChanged -> System.EventHandler?
+Inostvor.ViewModels.ISheetDialog
+Inostvor.ViewModels.ISheetDialog.AskAsync(string! material, double thicknessMm) -> System.Threading.Tasks.Task<Inostvor.ViewModels.SheetDefinition?>!
+Inostvor.ViewModels.ISheetDialog.EditAsync(Inostvor.Core.Model.Project.SheetStock! current) -> System.Threading.Tasks.Task<Inostvor.ViewModels.SheetDefinition?>!
+Inostvor.ViewModels.NestingViewModel.ApplySheetProperties(Inostvor.ViewModels.SheetDefinition! definition) -> void
+Inostvor.ViewModels.NestingViewModel.IsSheetSelected.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenSheetBounds.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.ViewModels.NestingViewModel.OpenSheetStock.get -> Inostvor.Core.Model.Project.SheetStock?
+Inostvor.ViewModels.NestingViewModel.SheetPropertiesRequested -> System.EventHandler?
+Inostvor.ViewModels.SinglePartViewModel.Sheet.get -> Inostvor.Core.Model.Project.SheetStock?
+Inostvor.ViewModels.SheetDefinition
+Inostvor.ViewModels.SheetDefinition.Width.get -> double
+Inostvor.ViewModels.SheetDefinition.Width.init -> void
+Inostvor.ViewModels.SheetDefinition.Height.get -> double
+Inostvor.ViewModels.SheetDefinition.Height.init -> void
+Inostvor.ViewModels.SheetDefinition.Quantity.get -> int
+Inostvor.ViewModels.SheetDefinition.Quantity.init -> void
 Inostvor.ViewModels.MainViewModel.WorkspaceMode.get -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.MainViewModel.WorkspaceMode.set -> void
 Inostvor.ViewModels.MainViewModel.IsJobMode.get -> bool

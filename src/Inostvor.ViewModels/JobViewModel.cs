@@ -84,8 +84,38 @@ public sealed partial class JobViewModel : ObservableObject
     /// <summary>Pozicije posla — čvor "Pozicije" u Project Exploreru.</summary>
     public ObservableCollection<PartItemViewModel> Parts { get; } = [];
 
-    /// <summary>Raspoloživi limovi — čvor "Limovi". Add-sheet UI dolazi s nesting inkrementom.</summary>
+    /// <summary>Raspoloživi limovi (zaliha) — čvor „Limovi". Dodaju se u Nesting modu (N2a).</summary>
     public ObservableCollection<SheetStock> Sheets { get; } = [];
+
+    private NestingLayout? _nestingLayout;
+
+    /// <summary>
+    /// Nesting raspored (ADR-011) — KORISNIČKA ODLUKA koja se sprema s projektom, ne cache.
+    ///
+    /// Namjerno NIJE <c>ObservableCollection</c> ni <c>[ObservableProperty]</c>: raspored je nepromjenjivi
+    /// zapis koji se zamjenjuje u cjelini, pa je jedan „promijenio se" signal točniji od praćenja stavki.
+    /// Postavljanje okida <see cref="NestingLayoutChanged"/>; <c>LoadDocument</c> ga zaobilazi (učitavanje
+    /// nije izmjena). Reobrada se NE pokreće — raspored ne mijenja nijedan CAM-ulaz dijela.
+    /// </summary>
+    public NestingLayout? NestingLayout
+    {
+        get => _nestingLayout;
+        set
+        {
+            if (!ReferenceEquals(_nestingLayout, value))
+            {
+                _nestingLayout = value;
+                NestingLayoutChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Raspored je izmijenjen. Sluša ga <c>MainViewModel</c> da označi projekt prljavim — kao i kod zalihe
+    /// limova, ovo ne prolazi kroz <c>Reprocessed</c>, pa bez vlastitog signala promjena ne bi bila
+    /// zabilježena i tiho bi se izgubila pri zatvaranju.
+    /// </summary>
+    public event EventHandler? NestingLayoutChanged;
 
     /// <summary>Živi DXF izvori posla (za razrješavanje geometrije odabranog dijela na canvasu).</summary>
     public IReadOnlyList<ProjectDxfSource> DxfSources => _dxfSources;
@@ -361,6 +391,7 @@ public sealed partial class JobViewModel : ObservableObject
             DxfSources = sources,
             Parts = Parts.Select(p => p.Part).ToList(),
             Sheets = Sheets.ToList(),
+            NestingLayout = NestingLayout,
         };
     }
 
@@ -385,6 +416,11 @@ public sealed partial class JobViewModel : ObservableObject
         {
             Sheets.Add(sheet);
         }
+
+        // N2b-1: bez ovoga je raspored bio MRTVO POLJE — `ProjectDocument.NestingLayout` je postojao, ali ga
+        // `ToDocument()` nije pisao ni `LoadDocument()` čitao, pa bi se svaki raspored tiho izgubio pri
+        // spremanju. Ne okida `NestingLayoutChanged`: učitavanje nije korisnikova izmjena.
+        _nestingLayout = document.NestingLayout;
 
         SelectedPart = Parts.Count > 0 ? Parts[0] : null;
         Reprocess();
