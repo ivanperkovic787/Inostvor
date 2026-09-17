@@ -271,6 +271,17 @@ Inostvor.Core.Model.Project.NestedSheet.Utilization.init -> void
 Inostvor.Core.Model.Project.NestedSheet.Width.get -> double
 Inostvor.Core.Model.Project.NestedSheet.Width.init -> void
 Inostvor.Core.Model.Project.NestedSheetSize
+Inostvor.Core.Model.Project.StockConsumption
+Inostvor.Core.Model.Project.StockUsage
+Inostvor.Core.Model.Project.StockUsage.StockUsage(System.Guid StockId, int Materialized, int Available) -> void
+Inostvor.Core.Model.Project.StockUsage.StockId.get -> System.Guid
+Inostvor.Core.Model.Project.StockUsage.StockId.init -> void
+Inostvor.Core.Model.Project.StockUsage.Materialized.get -> int
+Inostvor.Core.Model.Project.StockUsage.Materialized.init -> void
+Inostvor.Core.Model.Project.StockUsage.Available.get -> int
+Inostvor.Core.Model.Project.StockUsage.Available.init -> void
+Inostvor.Core.Model.Project.StockUsage.IsUnlimited.get -> bool
+Inostvor.Core.Model.Project.StockUsage.IsOverConsumed.get -> bool
 Inostvor.Core.Model.Project.NestingLayout
 Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.get -> System.Guid
 Inostvor.Core.Model.Project.NestingLayout.NestingProfileId.init -> void
@@ -698,6 +709,8 @@ static Inostvor.Core.Services.SinglePartFingerprint.GCode(string! sheetProgramFi
 static Inostvor.Core.Services.SinglePartFingerprint.SheetProgram(string! partToolpathFingerprint, Inostvor.Core.Model.Project.Placement! placement) -> string!
 static Inostvor.Core.Services.SinglePartFingerprint.ToolpathValidity(string! sheetProgramFingerprint, string! material, int pipelineVersion) -> string!
 Inostvor.Core.Services.SinglePartLayoutFactory
+static Inostvor.Core.Model.Project.StockConsumption.Evaluate(Inostvor.Core.Model.Project.NestingLayout? layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.StockUsage!>!
+static Inostvor.Core.Model.Project.StockConsumption.For(System.Guid stockId, Inostvor.Core.Model.Project.NestingLayout? layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock) -> Inostvor.Core.Model.Project.StockUsage?
 static Inostvor.Core.Model.Project.NestedSheetSize.Resolve(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock) -> (double Width, double Height)?
 static Inostvor.Core.Services.SinglePartLayoutFactory.Create(System.Guid partId, Inostvor.Kernel.Primitives.Aabb rotatedBounds, double rotationDegrees, double marginMm, Inostvor.Core.Model.Project.SheetStock? sheet) -> Inostvor.Core.Model.Project.NestingLayout!
 static Inostvor.Core.Services.SinglePartLayoutFactory.FitsOnSheet(Inostvor.Core.Model.Project.NestingLayout! layout) -> bool

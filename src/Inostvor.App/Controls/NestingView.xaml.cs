@@ -71,12 +71,18 @@ public sealed class NestingTile : INotifyPropertyChanged
 /// </summary>
 public sealed class NestingSheetChip
 {
-    public NestingSheetChip(int groupIndex, Guid stockId, string label)
+    public NestingSheetChip(int groupIndex, Guid stockId, string label, bool isOverConsumed)
     {
         GroupIndex = groupIndex;
         StockId = stockId;
         Label = label;
+        IsOverConsumed = isOverConsumed;
     }
+
+    /// <summary>A1: raspored traži više limova ove zalihe nego što ih ima. Čip to nosi kao diskretan znak.</summary>
+    public bool IsOverConsumed { get; }
+
+    public Visibility WarningVisibility => IsOverConsumed ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// Iz KOJE grupe je lim kliknut. Varijanta A: lim se otvara u kontekstu grupe, jer isti fizički lim iz
@@ -94,7 +100,8 @@ public sealed class NestingGroupTile
 {
     public NestingGroupTile(
         int groupId, string title, string total, string requiredArea, string availableArea, string sharedNote,
-        string geometryNote, IReadOnlyList<NestingSheetChip> sheets, IReadOnlyList<NestingTile> parts)
+        string geometryNote, string stockWarning,
+        IReadOnlyList<NestingSheetChip> sheets, IReadOnlyList<NestingTile> parts)
     {
         Sheets = sheets;
         SharedNote = sharedNote;
@@ -104,8 +111,18 @@ public sealed class NestingGroupTile
         RequiredArea = requiredArea;
         AvailableArea = availableArea;
         GeometryNote = geometryNote;
+        StockWarning = stockWarning;
         Parts = parts;
     }
+
+    /// <summary>
+    /// A1: „Raspored traži 3 lima, na zalihi 1" — prazno kad je zaliha dostatna. Stoji uz „Zaliha …", jer
+    /// ondje operater i odlučuje hoće li dodati lim ili maknuti komade.
+    /// </summary>
+    public string StockWarning { get; }
+
+    public Visibility StockWarningVisibility
+        => StockWarning.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// Indeks grupe u <c>NestingViewModel.Groups</c>. Pločica NE drži referencu na ViewModel grupe — popis se
@@ -188,6 +205,10 @@ public sealed partial class NestingView : UserControl
         for (var i = 0; i < _main.Nesting.Groups.Count; i++)
         {
             var group = _main.Nesting.Groups[i];
+
+            // A1: prekoračenje po ZALIHI dolazi iz istog izračuna koji nosi i grupa — čip ga samo pokazuje.
+            var over = group.StockUsage.Where(u => u.IsOverConsumed).Select(u => u.StockId).ToHashSet();
+
             Groups.Add(new NestingGroupTile(
                 i,
                 group.Title,
@@ -196,8 +217,9 @@ public sealed partial class NestingView : UserControl
                 group.AvailableAreaLabel,
                 group.SharedNote,
                 group.GeometryNote,
+                group.StockWarning,
                 [.. group.Sheets.Select(s => new NestingSheetChip(
-                    i, s.Id, SheetFormat.Detail(s.Width, s.Height, s.Quantity)))],
+                    i, s.Id, SheetFormat.Detail(s.Width, s.Height, s.Quantity), over.Contains(s.Id)))],
                 [.. group.Parts.Select(Tile)]));
         }
 

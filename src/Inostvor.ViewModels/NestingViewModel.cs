@@ -155,6 +155,41 @@ public sealed class NestingGroupViewModel
     /// </summary>
     public required IReadOnlyList<SheetStock> Sheets { get; init; }
 
+    /// <summary>
+    /// A1: potrošnja zaliha OVE grupe, izvedena kroz <see cref="StockConsumption"/> — isti izračun koji čita i
+    /// Manufacturing Report. Prazno kad grupa nema limova.
+    /// </summary>
+    public required IReadOnlyList<StockUsage> StockUsage { get; init; }
+
+    /// <summary>
+    /// Raspored traži više limova nego što ih zaliha ima. NALAZ, ne greška: ništa nije obrisano, blokirano ni
+    /// preuređeno — operater sam odlučuje hoće li dodati limove ili maknuti komade.
+    ///
+    /// Grupa je označena ako je BILO KOJA njezina zaliha prekoračena. Zaliha je zajednička s drugim strojnim
+    /// grupama (<see cref="SharedNote"/>), pa prekoračenje može doći i od lima otvorenog u susjednoj grupi —
+    /// to je i razlog zašto se broji po zalihi, a ne po grupi.
+    /// </summary>
+    public bool HasStockWarning => StockUsage.Any(u => u.IsOverConsumed);
+
+    /// <summary>Prazno kad je zaliha dostatna; inače „Raspored traži 3, na zalihi 1".</summary>
+    public string StockWarning
+    {
+        get
+        {
+            var over = StockUsage.Where(u => u.IsOverConsumed).ToList();
+            if (over.Count == 0)
+            {
+                return "";
+            }
+
+            var required = over.Sum(u => u.Materialized);
+            var available = over.Sum(u => u.Available);
+
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Raspored traži {required} {CroatianPlural.Of(required, "lim", "lima", "limova")}, na zalihi {available}");
+        }
+    }
+
     /// <summary>Procjena potrebne površine. [m²] Vidi napomenu na tipu — orijentacija, ne odluka.</summary>
     public double RequiredAreaM2 => Parts.Sum(p => p.FootprintAreaMm2) / 1_000_000.0;
 
@@ -303,16 +338,25 @@ public sealed partial class NestingViewModel : ObservableObject
             .GroupBy(g => (g.Key.Material, g.Key.ThicknessMm))
             .ToDictionary(g => g.Key, g => g.Count());
 
+        // A1: potrošnja se računa JEDNOM po obnovi, iz jedinog autoriteta, pa se dijeli grupama. Da svaka
+        // grupa broji sama, dvije grupe koje dijele istu zalihu mogle bi se raziću u odgovoru o njoj.
+        var usage = StockConsumption.Evaluate(_job.NestingLayout, [.. _job.Sheets])
+            .ToDictionary(u => u.StockId);
+
         Groups.Clear();
         foreach (var group in grouping.Groups)
         {
+            var groupSheets = MatchingSheets(group.Key);
             Groups.Add(new NestingGroupViewModel
             {
                 Title = ManufacturingGrouping.DisplayName(group),
                 TotalQuantity = group.TotalQuantity,
                 Key = group.Key,
                 SharingGroups = sharing[(group.Key.Material, group.Key.ThicknessMm)] - 1,
-                Sheets = MatchingSheets(group.Key),
+                Sheets = groupSheets,
+                StockUsage = [.. groupSheets
+                    .Where(s => usage.ContainsKey(s.Id))
+                    .Select(s => usage[s.Id])],
                 Parts = [.. group.Parts
                     .Where(p => items.ContainsKey(p.Id))
                     .Select(p => new NestingPartViewModel { Item = items[p.Id] })],
@@ -1107,19 +1151,19 @@ public sealed partial class NestingViewModel : ObservableObject
     /// zapisi se spajaju i količine zbrajaju — isto pravilo kao pri dodavanju. Preživi ZATEČENI zapis, jer na
     /// njega mogu pokazivati već materijalizirani limovi u rasporedu.
     /// </summary>
-    public void ApplySheetProperties(SheetDefinition definition)
+    public SheetPropertiesOutcome ApplySheetProperties(SheetDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
         if (OpenSheetStock is not { } current)
         {
-            return;
+            return SheetPropertiesOutcome.NotApplied;
         }
 
         var index = _job.Sheets.IndexOf(current);
         if (index < 0)
         {
-            return;
+            return SheetPropertiesOutcome.NotApplied;
         }
 
         var twinIndex = _job.Sheets.ToList().FindIndex(s =>
@@ -1131,16 +1175,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (twinIndex >= 0)
         {
-            var twin = _job.Sheets[twinIndex];
-            var merged = twin.Quantity <= 0 || definition.Quantity <= 0 ? 0 : twin.Quantity + definition.Quantity;
-
-            _job.Sheets[twinIndex] = twin with { Quantity = merged };
-            _job.Sheets.RemoveAt(index);
-
-            // Otvoreni lim je pokazivao na zapis koji više ne postoji — prebaci ga na preživjeli.
-            MoveOpenSheetToStock(twin.Id);
-            NotifyOpenSheetChanged();
-            return;
+            return MergeStock(current, index, _job.Sheets[twinIndex], twinIndex, definition);
         }
 
         _job.Sheets[index] = current with
@@ -1152,6 +1187,103 @@ public sealed partial class NestingViewModel : ObservableObject
 
         Refresh();
         NotifyOpenSheetChanged();
+        return SheetPropertiesOutcome.Applied;
+    }
+
+    /// <summary>
+    /// N2c correction: spajanje zalihe <paramref name="current"/> u <paramref name="twin"/>.
+    ///
+    /// INVARIJANTA KOJU OVO ČUVA: par <c>(SheetStockId, MachineId)</c> je jedinstven među limovima rasporeda, a
+    /// svaki <c>SheetStockId</c> postoji među zalihama.
+    ///
+    /// BUG KOJI JE OVO ZAMIJENILO (izmjereno u stvarnom projektu: 2 duplikata, 4 lima bez zalihe): prijašnja
+    /// izvedba brisala je zalihu A, a prespajala SAMO otvoreni lim. Zalihu A može koristiti VIŠE limova — po
+    /// jedan za svaki stroj — pa su ostali ostajali pokazivati na zapis kojeg više nema. A prespojeni lim
+    /// mogao je na zalihi B zateći lim istog stroja i time udvostručiti par.
+    ///
+    /// CHECK-BEFORE-MUTATE: prvo se provjere SVI parovi, pa se tek onda išta mijenja. Da se provjeravalo usput,
+    /// odbijanje bi zateklo pola posla napravljenog — a upravo je netaknuto stanje ono što ovdje štitimo.
+    /// </summary>
+    private SheetPropertiesOutcome MergeStock(
+        SheetStock current, int index, SheetStock twin, int twinIndex, SheetDefinition definition)
+    {
+        var layout = _job.NestingLayout;
+        var sheetsOfA = (layout?.Sheets ?? []).Where(s => s.SheetStockId == current.Id).ToList();
+        var sheetsOfB = (layout?.Sheets ?? []).Where(s => s.SheetStockId == twin.Id).ToList();
+
+        // ---- 1. PROVJERA, bez ijedne izmjene -----------------------------------------------------------
+        foreach (var a in sheetsOfA)
+        {
+            var b = sheetsOfB.FirstOrDefault(s => s.MachineId == a.MachineId);
+            if (b is not null && a.Placements.Count > 0 && b.Placements.Count > 0)
+            {
+                // Oba lima istog stroja nose komade. Spojiti ih značilo bi spojiti dva rasporeda (nove
+                // kolizije) ili zadržati dva lima s istim parom (razbijena invarijanta). Ni jedno se ne smije
+                // dogoditi bez odluke operatera — pa se ne mijenja NIŠTA.
+                return SheetPropertiesOutcome.RejectedSheetsInUse;
+            }
+        }
+
+        // ---- 2. IZMJENA, tek kad je provjera prošla ----------------------------------------------------
+        if (layout is not null)
+        {
+            var removed = new HashSet<Guid>();
+            var repointed = new Dictionary<Guid, NestedSheet>();
+
+            foreach (var a in sheetsOfA)
+            {
+                var b = sheetsOfB.FirstOrDefault(s => s.MachineId == a.MachineId);
+                if (b is null)
+                {
+                    repointed[a.Id] = a with { SheetStockId = twin.Id };   // nema para → samo prespoji
+                    continue;
+                }
+
+                // Par istog stroja, najviše jedan s komadima (provjera iznad): PRAZAN odlazi, PUN ostaje.
+                if (a.Placements.Count > 0)
+                {
+                    removed.Add(b.Id);
+                    repointed[a.Id] = a with { SheetStockId = twin.Id };
+                }
+                else
+                {
+                    removed.Add(a.Id);   // a je prazan (b prazan ili pun) → b ostaje kakav jest
+                }
+            }
+
+            _job.NestingLayout = layout with
+            {
+                Sheets =
+                [
+                    .. layout.Sheets
+                        .Where(s => !removed.Contains(s.Id))
+                        .Select(s => repointed.TryGetValue(s.Id, out var moved) ? moved : s),
+                ],
+            };
+
+            // Otvoreni lim je mogao biti prespojen ILI uklonjen — u drugom slučaju preuzima ga preživjeli
+            // lim istog stroja, jer operater i dalje gleda isti fizički lim.
+            if (OpenSheet is { } open)
+            {
+                OpenSheet = repointed.TryGetValue(open.Id, out var movedOpen)
+                    ? movedOpen
+                    : removed.Contains(open.Id)
+                        ? sheetsOfB.FirstOrDefault(s => s.MachineId == open.MachineId)
+                        : open;
+            }
+        }
+
+        // Quantity 0 = neograničeno; spojeno s bilo čim ostaje neograničeno (nema većeg od beskonačnog).
+        var mergedQuantity = twin.Quantity <= 0 || definition.Quantity <= 0
+            ? 0
+            : twin.Quantity + definition.Quantity;
+
+        _job.Sheets[twinIndex] = twin with { Quantity = mergedQuantity };
+        _job.Sheets.RemoveAt(index);
+
+        Refresh();
+        NotifyOpenSheetChanged();
+        return SheetPropertiesOutcome.Merged;
     }
 
     /// <summary>
@@ -1165,24 +1297,6 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(OpenSheetBounds));
         OnPropertyChanged(nameof(OpenSheetStock));
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>Prebaci otvoreni lim na drugu zalihu (nakon spajanja) i osvježi izvedeno stanje.</summary>
-    private void MoveOpenSheetToStock(Guid stockId)
-    {
-        if (OpenSheet is not { } open || _job.NestingLayout is not { } layout)
-        {
-            return;
-        }
-
-        var moved = open with { SheetStockId = stockId };
-        _job.NestingLayout = layout with
-        {
-            Sheets = [.. layout.Sheets.Select(s => s.Id == moved.Id ? moved : s)],
-        };
-
-        OpenSheet = moved;
-        Refresh();
     }
 
     /// <summary>
@@ -1208,6 +1322,7 @@ public sealed partial class NestingViewModel : ObservableObject
         var existing = layout.Sheets.FirstOrDefault(
             s => s.SheetStockId == stock.Id && s.MachineId == group.Key.MachineId);
 
+        var materialized = existing is null;
         if (existing is null)
         {
             // N2c, odluka A1: dimenzije se NE kopiraju — autoritet je zaliha, a kopija bi bila drugi izvor
@@ -1224,6 +1339,16 @@ public sealed partial class NestingViewModel : ObservableObject
         OpenSheetGroupKey = group.Key;
         OpenSheet = existing;
         SetSelection(null);
+
+        // A1: NOVI lim mijenja potrošnju zalihe, a ona živi u grupama — koje su nepromjenjive i obnavljaju se
+        // samo u Refresh(). Bez ovoga bi upozorenje o prekoračenju stiglo tek na sljedeću nepovezanu promjenu.
+        // Materijalizacija je rijetka (samo prvo otvaranje lima u toj grupi), pa puna obnova nije trošak.
+        if (materialized)
+        {
+            Refresh();
+            return;
+        }
+
         RebuildStrip();
         RebuildPlacements();
     }

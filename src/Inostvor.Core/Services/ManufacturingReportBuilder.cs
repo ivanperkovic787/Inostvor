@@ -204,6 +204,11 @@ public sealed class SheetUtilizationContributor : IReportContributor
         var utilization = totalArea > 0.0 ? placedArea / totalArea : 0.0;
         var unplaced = layout.Unplaced.Sum(u => u.Quantity);
 
+        // A1: potrošnja zalihe dolazi iz ISTOG izračuna koji čita i sučelje. Da se ovdje brojilo zasebno,
+        // zaglavlje grupe i izvještaj mogli bi tvrditi različito o istoj zalihi — a izvještaj je zadnja
+        // kontrolna točka prije rezanja.
+        var over = StockConsumption.Evaluate(layout, stock).Where(u => u.IsOverConsumed).ToList();
+
         var lines = new List<ReportLine>
         {
             new("Limova", layout.Sheets.Count.ToString(CultureInfo.InvariantCulture)),
@@ -214,21 +219,39 @@ public sealed class SheetUtilizationContributor : IReportContributor
 
         var contribution = new ReportContribution { Sections = [new ReportSection { Title = "Nesting", Lines = lines }] };
 
-        return unplaced > 0
-            ? contribution with
-            {
-                Warnings =
-                [
-                    new ManufacturingFinding(
-                        ValidationSeverity.Warning,
-                        "NESTING_UNPLACED",
-                        FormattableString.Invariant($"{unplaced} komada nije stalo ni na jedan lim."),
-                        -1,
-                        null,
-                        []),
-                ],
-            }
-            : contribution;
+        var warnings = new List<ManufacturingFinding>();
+
+        if (unplaced > 0)
+        {
+            warnings.Add(new ManufacturingFinding(
+                ValidationSeverity.Warning,
+                "NESTING_UNPLACED",
+                FormattableString.Invariant($"{unplaced} komada nije stalo ni na jedan lim."),
+                -1,
+                null,
+                []));
+        }
+
+        foreach (var usage in over)
+        {
+            var sheet = stock.First(s => s.Id == usage.StockId);
+
+            // NAMJERNO jedan interpolirani niz, bez spajanja s `+`: konkatenacija bi ga pretvorila u obični
+            // `string` i `FormattableString.Invariant` više ne bi imao odgovarajuće preopterećenje.
+            var opis = FormattableString.Invariant(
+                $"{sheet.Material} {sheet.ThicknessMm:0.#} mm {sheet.Width:0.#} × {sheet.Height:0.#} mm");
+
+            warnings.Add(new ManufacturingFinding(
+                ValidationSeverity.Warning,
+                "NESTING_STOCK_OVER",
+                FormattableString.Invariant(
+                    $"Raspored traži {usage.Materialized} limova {opis}, a na zalihi ih je {usage.Available}."),
+                -1,
+                null,
+                []));
+        }
+
+        return warnings.Count > 0 ? contribution with { Warnings = warnings } : contribution;
     }
 
     private static string Pct(double ratio) => (ratio * 100.0).ToString("0", CultureInfo.InvariantCulture);

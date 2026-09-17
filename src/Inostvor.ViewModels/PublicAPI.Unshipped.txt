@@ -584,6 +584,10 @@ Inostvor.ViewModels.NestingGroupViewModel.Material.get -> string!
 Inostvor.ViewModels.NestingGroupViewModel.ThicknessMm.get -> double
 Inostvor.ViewModels.NestingGroupViewModel.Sheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>!
 Inostvor.ViewModels.NestingGroupViewModel.Sheets.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.StockUsage.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.StockUsage!>!
+Inostvor.ViewModels.NestingGroupViewModel.StockUsage.init -> void
+Inostvor.ViewModels.NestingGroupViewModel.HasStockWarning.get -> bool
+Inostvor.ViewModels.NestingGroupViewModel.StockWarning.get -> string!
 Inostvor.ViewModels.NestingGroupViewModel.RequiredAreaM2.get -> double
 Inostvor.ViewModels.NestingGroupViewModel.RequiredAreaLabel.get -> string!
 Inostvor.ViewModels.NestingGroupViewModel.PartsWithoutGeometry.get -> int
@@ -658,7 +662,12 @@ Inostvor.ViewModels.JobViewModel.NestingLayoutChanged -> System.EventHandler?
 Inostvor.ViewModels.ISheetDialog
 Inostvor.ViewModels.ISheetDialog.AskAsync(string! material, double thicknessMm) -> System.Threading.Tasks.Task<Inostvor.ViewModels.SheetDefinition?>!
 Inostvor.ViewModels.ISheetDialog.EditAsync(Inostvor.Core.Model.Project.SheetStock! current) -> System.Threading.Tasks.Task<Inostvor.ViewModels.SheetDefinition?>!
-Inostvor.ViewModels.NestingViewModel.ApplySheetProperties(Inostvor.ViewModels.SheetDefinition! definition) -> void
+Inostvor.ViewModels.NestingViewModel.ApplySheetProperties(Inostvor.ViewModels.SheetDefinition! definition) -> Inostvor.ViewModels.SheetPropertiesOutcome
+Inostvor.ViewModels.SheetPropertiesOutcome
+Inostvor.ViewModels.SheetPropertiesOutcome.NotApplied = 0 -> Inostvor.ViewModels.SheetPropertiesOutcome
+Inostvor.ViewModels.SheetPropertiesOutcome.Applied = 1 -> Inostvor.ViewModels.SheetPropertiesOutcome
+Inostvor.ViewModels.SheetPropertiesOutcome.Merged = 2 -> Inostvor.ViewModels.SheetPropertiesOutcome
+Inostvor.ViewModels.SheetPropertiesOutcome.RejectedSheetsInUse = 3 -> Inostvor.ViewModels.SheetPropertiesOutcome
 Inostvor.ViewModels.NestingViewModel.IsSheetSelected.get -> bool
 Inostvor.ViewModels.NestingViewModel.OpenSheetBounds.get -> Inostvor.Kernel.Primitives.Aabb?
 Inostvor.ViewModels.NestingViewModel.OpenSheetStock.get -> Inostvor.Core.Model.Project.SheetStock?

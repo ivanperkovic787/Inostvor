@@ -287,9 +287,19 @@ public sealed partial class MainWindow : Window
 
             var dialog = App.Services.GetRequiredService<ISheetDialog>();
             var definition = await dialog.EditAsync(stock);
-            if (definition is not null)
+            if (definition is null)
             {
-                ViewModel.Nesting.ApplySheetProperties(definition);
+                return;
+            }
+
+            // N2c correction: spajanje se odbija kad obje zalihe imaju lim ISTOG stroja s komadima. ViewModel
+            // vraća razlog, App ga izriče — tekst je jedino što ovdje pripada prezentaciji.
+            if (ViewModel.Nesting.ApplySheetProperties(definition) == SheetPropertiesOutcome.RejectedSheetsInUse)
+            {
+                await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>().ShowAsync(
+                    "Spajanje nije moguće",
+                    "Obje zalihe imaju lim istog stroja s postavljenim komadima. Ništa nije promijenjeno — "
+                    + "isprazni jedan od ta dva lima, pa ponovi.");
             }
         }
         catch (Exception ex)

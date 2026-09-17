@@ -18,6 +18,32 @@ public sealed record SheetDefinition
 }
 
 /// <summary>
+/// N2c correction: ishod primjene svojstava lima.
+///
+/// Povratna VRIJEDNOST, a ne event: odluka je time testabilna bez ijednog mocka, a tekst poruke ostaje u App
+/// sloju. ViewModel i dalje ne zna za prozore.
+/// </summary>
+public enum SheetPropertiesOutcome
+{
+    /// <summary>Ništa nije primijenjeno (nema otvorenog lima ili zaliha više ne postoji).</summary>
+    NotApplied,
+
+    /// <summary>Dimenzije i količina zapisane u zalihu, bez spajanja.</summary>
+    Applied,
+
+    /// <summary>Zaliha je spojena s postojećom istih dimenzija; limovi su prespojeni na preživjelu.</summary>
+    Merged,
+
+    /// <summary>
+    /// Spajanje ODBIJENO: obje zalihe imaju lim ISTOG stroja s postavljenim komadima. Spojiti ih značilo bi
+    /// ili spojiti dva rasporeda (nove kolizije), ili zadržati dva lima s istim <c>(SheetStockId, MachineId)</c>
+    /// (razbijena invarijanta). Ni jedno ni drugo ne smije se dogoditi bez odluke operatera, pa se ne mijenja
+    /// NIŠTA — stanje ostaje točno kakvo je bilo.
+    /// </summary>
+    RejectedSheetsInUse,
+}
+
+/// <summary>
 /// Dijalog za dodavanje lima. App implementacija prikaže <c>ContentDialog</c> i vrati unos, ILI <c>null</c>
 /// ako je operater odustao. Isti obrazac kao <see cref="IImportClassificationDialog"/> — ViewModel ne zna
 /// ništa o prozorima.

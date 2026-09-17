@@ -522,7 +522,10 @@ uz rub trajno zaklonila jedini način da se lim otvori.
 Promjena vrijedi za **svu količinu** te zalihe — mijenja se sirovina, ne pojedini komad lima. Ako nove
 dimenzije već postoje kao zaseban zapis istog materijala i debljine, zapisi se **spajaju** i količine zbrajaju
 (isto pravilo kao pri dodavanju). Preživi **zatečeni** zapis, jer na njega već mogu pokazivati materijalizirani
-limovi u rasporedu; otvoreni lim se prebacuje na preživjeli (`MoveOpenSheetToStock`).
+limovi u rasporedu; limovi se prebacuju na preživjeli.
+
+> **Ispravljeno kasnije** — vidi „N2c correction": prva izvedba prebacivala je samo OTVORENI lim, što je
+> ostavljalo siročad i moglo udvostručiti par `(SheetStockId, MachineId)`.
 
 U svojstvima su samo `Width`, `Height`, `Quantity`. Materijal i debljina su **prikaz**: oni određuju kojoj
 grupi lim pripada, pa bi njihova izmjena bila premještanje lima u drugu grupu, a ne promjena dimenzije.
@@ -648,6 +651,119 @@ pa Ivan ga ovdje prvi put traži kao stvarnu potrebu. Ne radi se u N2d — bilje
 undo/redo nad rasporedom je vlastiti mehanizam (što je jedinica poništavanja, kako se slaže s postojećim
 Undo/Redo posla), a ne dodatak gesti.
 
+### A1 — potrošnja zalihe (2026-09-17)
+
+Nalaz otvoren još u N2b-1: dvije strojne grupe mogu iz zalihe s `Quantity = 1` materijalizirati dva lima, i
+nitko to ne prebroji. Raspored je mogao tvrditi da režeš limove kojih nemaš — a to bi se u N4 pretvorilo u
+G-kod za nepostojeći materijal.
+
+#### Jedan autoritet
+
+`StockConsumption.Evaluate(layout, stock)` → `StockUsage(StockId, Materialized, Available)`. Sučelje i
+Manufacturing Report čitaju **isti** rezultat; da svatko broji za sebe, zaglavlje grupe i izvještaj mogli bi
+reći različitu stvar o istoj zalihi — a izvještaj je zadnja kontrolna točka prije rezanja.
+
+Rezultat se **ne sprema**. Izvodi se iz `NestingLayout` + `SheetStock` pri svakoj obnovi, iz istog razloga
+zbog kojeg dimenzije lima više ne stoje u `NestedSheet` (N2c) ni gabarit u `Placement` (N2b-2): treći broj koji
+bilježi ono što se već zna iz druga dva prije ili kasnije zastari.
+
+#### Pravila (Ivan, zaključano)
+
+| | |
+|---|---|
+| `Quantity = 0` | **neograničeno**, ne „nema zalihe" — ne može se prekoračiti |
+| prekoračenje | **Warning**, nikad iznimka ni zabrana otvaranja |
+| lim bez zalihe (obrisana) | **zasebno** nevaljano stanje (N2c), ne miješa se s prekoračenjem |
+| virtualni okvir (`Guid.Empty`) | nije zaliha, ne troši ništa |
+| smanjenje `Quantity` ispod materijaliziranog | ništa se ne briše, ne premješta i ne popravlja — posljedica se izvede i pokaže |
+
+**Nema tihog fallbacka** tipa „ako nema zalihe, samo napravi još jedan lim". Materijalizacija se ne zaustavlja
+niti se sama ispravlja — samo postaje vidljivo da je raspored iznad raspoložive zalihe.
+
+#### Gdje se vidi
+
+Zaglavlje grupe uz „Zaliha …" (ondje operater odlučuje) i `NESTING_STOCK_OVER` u Manufacturing Reportu (ondje
+se lovi prije rezanja). Na čipu lima stoji i znak za tu konkretnu zalihu. **Ne** u naslovu otvorenog lima —
+ondje je prekasno.
+
+Grupa je označena ako je **bilo koja** njezina zaliha prekoračena. Zaliha nema stroj, pa je zajednička s
+drugim grupama (`SharedNote`) i prekoračenje može doći od lima otvorenog u susjednoj grupi — zato se broji po
+zalihi, a ne po grupi.
+
+#### Što nije dirano
+
+`ShelfNestingStrategy` već poštuje `Quantity` u vlastitoj petlji, ali **nije wire-an** (N5). Namjerno ostaje
+kakav jest, uz komentar koji upućuje na `StockConsumption`: mijenjati kod koji se ne izvršava znači riskirati
+bez ijednog testa koji bi to primijetio. **Spajanje te dvije grane na isti izračun ide s N5.**
+
+### N2c correction — merge ne smije razbiti invarijantu (2026-09-17)
+
+A1 je otkrio nešto što nije bilo u potrošnji: zaglavlje je pokazivalo „Raspored traži 4 lima" uz **tri** grupe.
+Mjerenje spremljenog projekta (13 limova) dalo je stvarni uzrok:
+
+```
+Duplicirani (SheetStockId, MachineId) parovi: 2
+Limovi čija zaliha NE postoji (siročad):      4
+```
+
+#### Korijen — jedan propust, dvije posljedice
+
+Merge u `ApplySheetProperties` brisao je zalihu A i prespajao **samo otvoreni lim**. Ali zalihu A koristi po
+jedan lim za **svaki stroj**. Ostali su ostajali pokazivati na zapis kojeg više nema → **siročad**. A
+prespojeni lim mogao je na zalihi B zateći lim istog stroja → **duplikat**.
+
+Invarijanta koja je time padala i koju sada štitimo:
+
+> Par **`(SheetStockId, MachineId)` je jedinstven** među limovima rasporeda, a svaki `SheetStockId` postoji
+> među zalihama (ili je `Guid.Empty` = virtualni okvir).
+
+#### Ugovor (Ivan, zaključano)
+
+**CHECK-BEFORE-MUTATE.** Prvo se provjere SVI parovi, pa se tek onda išta mijenja. Da se provjeravalo usput,
+odbijanje bi zateklo pola posla napravljenog — a netaknuto stanje je upravo ono što se štiti.
+
+| A | B (isti stroj) | Ishod |
+|---|---|---|
+| prazan | prazan | ukloni A, ostaje B |
+| pun | prazan | ukloni B, **prespoji A** (komadi ostaju) |
+| prazan | pun | ukloni A, ostaje B |
+| **pun** | **pun** | **merge odbijen — ništa se ne dira** |
+
+Lim zalihe A **bez para** na B se jednostavno prespaja. To je ono što je prije nedostajalo.
+
+Odbijanje se vraća kao `SheetPropertiesOutcome.RejectedSheetsInUse` — **povratna vrijednost, ne event**: odluka
+je time testabilna bez ijednog mocka, a tekst poruke ostaje u App sloju (postojeći `IMessageService`).
+
+#### Zatečena šteta se NE migrira
+
+Stari projekti sa siročadima i duplikatima ostaju kakvi jesu. Razlika prema `BoundingBox`-u iz N2b-2, koji se
+sam izliječio: ondje je bila **čisto izvedena geometrija**, ovdje je **raspored s korisničkim odlukama**.
+Automatsko brisanje lima ili spajanje placementa pri učitavanju moglo bi obrisati komade koje je operater sam
+postavio. Popravak je **preventivan**, ne retroaktivan.
+
+`StockConsumption` se ne dira. Siročad već ne broji (to je zasebno stanje), duplikate broji — i to je točno,
+jer oni stvarno postoje u rasporedu.
+
+#### Izmjereno
+
+Build: 0 warning, 0 error. Testovi: **1626 prošlo, 0 palo** → **+7** (svih sedam slučajeva iz ugovora).
+Nijedan zatečeni test nije pao: `Uredivanje_NaPostojeceDimenzije_SpajaZalihe` i dalje vrijedi, samo sada
+prolazi kroz novi put.
+
+`MoveOpenSheetToStock` je **obrisan**, ne popravljen. Bio je uzrok po samoj svojoj definiciji — znao je samo
+za otvoreni lim, a problem je bio u svim ostalima.
+
+#### Izmjereno (2026-09-17)
+
+Build: 0 warning, 0 error. Testovi: **1619 prošlo, 0 palo** (Core 371 · Kernel 131 · Post 25 ·
+Import.NetDxf 38 · Geometry 80 · Cam 210 · Rendering 40 · ViewModels 620 · Integration 38 · Data 66).
+Prije A1: 1603 → **+16** (8 za sam izračun, 2 za izvještaj, 6 za sučelje). **Nijedan zatečeni test nije
+trebalo mijenjati** — potrošnja je nov, izveden podatak i ne mijenja nijedan postojeći ugovor.
+
+Zamka koja se ponovila drugi put u istom danu: `FormattableString.Invariant($"…" + $"…")` ne prevodi se —
+spajanje s `+` pretvara interpolirani niz u obični `string` i preopterećenje s handlerom nestane. Isti uzrok
+kao raniji CS1620 kod `string.Create`. Formatiranje se izdvaja u zasebnu varijablu, nikad se ne lijepi.
+
 ### Redoslijed inkremenata (Ivan, 2026-09-14)
 
 | | Sadržaj |
@@ -656,8 +772,8 @@ Undo/Redo posla), a ne dodatak gesti.
 | **N2a** | procjena potrebne površine + dodavanje limova u zalihu **(napravljeno)** |
 | **N2b-1** | lim kao svjetlija ploha na canvasu + persistencija `NestingLayout` **(napravljeno)** |
 | **N2b-2** | **ručni** placement (hit-test, drag, kolizije vizualno) **(napravljeno)** |
-| **N2c** | svojstva lima: klik na rub → dimenzije; popravak `NestedSheet` ↔ `SheetStock` |
-| **N2d** | višestruki odabir (gumeni okvir: Window + Crossing) + pomicanje skupine |
+| **N2c** | svojstva lima: klik na rub → dimenzije; popravak `NestedSheet` ↔ `SheetStock` **(napravljeno)** |
+| **N2d** | višestruki odabir (gumeni okvir: Window + Crossing) + pomicanje skupine **(napravljeno)** |
 | **N3** | redoslijed rezanja na razini lima |
 | **N4** | `SheetProgram` → G-kod za cijeli lim |
 | **N5** | automatsko slaganje |

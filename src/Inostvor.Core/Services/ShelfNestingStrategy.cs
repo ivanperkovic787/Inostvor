@@ -30,6 +30,10 @@ public sealed class ShelfNestingStrategy : INestingStrategy
 
         foreach (var stock in input.Sheets)
         {
+            // A1 (bilješka za N5): ovaj uvjet je DRUGA izvedba istog pravila koje sada živi u
+            // `StockConsumption`. Namjerno se ne spaja sada — ova grana nije wire-ana, pa bi izmjena mijenjala
+            // kod koji se ne izvršava i koji nijedan test ne bi uhvatio. Spajanje ide s N5, kad se strategija
+            // stvarno uključi.
             var made = 0;
             while (remaining.Count > 0 && (stock.Quantity <= 0 || made < stock.Quantity))
             {

@@ -117,6 +117,52 @@ public sealed class ManufacturingReportTests
         report.Status.ShouldBe(ReadinessStatus.ReadyWithWarnings);
     }
 
+    /// <summary>
+    /// A1: izvještaj je zadnja kontrolna točka prije rezanja, pa prekoračena zaliha mora ovdje izaći kao
+    /// upozorenje — i to iz ISTOG izračuna koji sučelje koristi u zaglavlju grupe.
+    /// </summary>
+    [Fact]
+    public void Nesting_RasporedIznadZalihe_DajeUpozorenje()
+    {
+        var stock = new SheetStock { Material = "S235", ThicknessMm = 5.0, Width = 100.0, Height = 100.0, Quantity = 1 };
+        var layout = new NestingLayout
+        {
+            Sheets =
+            [
+                new NestedSheet { SheetStockId = stock.Id, MachineId = Guid.NewGuid() },
+                new NestedSheet { SheetStockId = stock.Id, MachineId = Guid.NewGuid() },
+            ],
+        };
+        var builder = new ManufacturingReportBuilder([new SheetUtilizationContributor()]);
+
+        var report = builder.Build(new ReportContext
+        {
+            Scope = ReportScope.Job,
+            Nesting = layout,
+            Project = new ProjectDocument { Name = "Posao", Sheets = [stock] },
+        });
+
+        report.Warnings.ShouldContain(f => f.Code == "NESTING_STOCK_OVER");
+        report.Status.ShouldBe(ReadinessStatus.ReadyWithWarnings);
+    }
+
+    [Fact]
+    public void Nesting_ZalihaJeDostatna_NemaUpozorenjaOZalihi()
+    {
+        var stock = new SheetStock { Material = "S235", ThicknessMm = 5.0, Width = 100.0, Height = 100.0, Quantity = 2 };
+        var layout = new NestingLayout { Sheets = [new NestedSheet { SheetStockId = stock.Id }] };
+        var builder = new ManufacturingReportBuilder([new SheetUtilizationContributor()]);
+
+        var report = builder.Build(new ReportContext
+        {
+            Scope = ReportScope.Job,
+            Nesting = layout,
+            Project = new ProjectDocument { Name = "Posao", Sheets = [stock] },
+        });
+
+        report.Warnings.ShouldNotContain(f => f.Code == "NESTING_STOCK_OVER");
+    }
+
     [Fact]
     public void Nesting_BezRasporeda_NemaSekcije()
     {
