@@ -292,6 +292,13 @@ public sealed class SceneRenderer : IDisposable
                 {
                     DrawGroupOutline(canvas, camera, group.Contours, outline, group.OutlineWidth);
                 }
+
+                // Unutarnji obris IDE POSLIJE vanjskog, po istoj putanji: tanja linija preko deblje daje
+                // dvostruki obrub, pa se odabir vidi i na komadu koji je već crven zbog problema.
+                if (group.InnerOutlineColor is { } inner)
+                {
+                    DrawGroupOutline(canvas, camera, group.Contours, inner, group.InnerOutlineWidth);
+                }
             }
         }
 

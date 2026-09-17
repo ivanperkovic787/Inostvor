@@ -1,2 +1,5 @@
 #nullable enable
 Inostvor.Kernel.Spatial.AabbTree<T>.Build(System.Collections.Generic.IReadOnlyList<(Inostvor.Kernel.Primitives.Aabb Box, T Item)>! items) -> void
+Inostvor.Kernel.PointInPolygon
+const Inostvor.Kernel.PointInPolygon.HitTestChordTolerance = 0.05 -> double
+static Inostvor.Kernel.PointInPolygon.Contains(Inostvor.Kernel.Primitives.Polyline2! polyline, Inostvor.Kernel.Primitives.Point2 point, double chordTolerance = 0.05) -> bool

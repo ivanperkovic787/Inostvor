@@ -124,9 +124,29 @@ public sealed record SceneSegment(Contour Contour, int SegmentIndex, ISegment Se
 /// neprozirna na svakom pozivnom mjestu radi čistoće koju nitko ne koristi.
 /// </summary>
 /// <param name="OutlineColor">
-/// Naglašen VANJSKI obris grupe, ili <c>null</c> bez naglaska. N2b-2 ovime pokazuje odabir i problem —
-/// ispuna pritom OSTAJE boja pozicije, jer je ista boja u popisu, u traci i na limu dogovoreno pravilo.
+/// Naglašen VANJSKI obris grupe, ili <c>null</c> bez naglaska. N2b-2 ovime pokazuje PROBLEM (sudar / izvan
+/// lima) — ispuna pritom OSTAJE boja pozicije, jer je ista boja u popisu, u traci i na limu dogovoreno
+/// pravilo.
 /// </param>
+/// <param name="InnerOutlineColor">
+/// DRUGI, tanji obris nacrtan PREKO vanjskog, ili <c>null</c>.
+///
+/// NALAZ IZ N2d SMOKEA (Ivan): „kad je part izvan lima ili se preklapa, kontura je crvena, pa kad se
+/// selektira samo malo promijeni intenzitet te se teško primijeti da je selektirana."
+///
+/// Uzrok je bio u N2b-2: problem i odabir su DVA NEZAVISNA stanja, a oba su bila gurnuta u JEDAN kanal —
+/// boju obrisa. Kad su istovremena, problem je po pravilu pobjeđivao i odabir je ostajao vidljiv samo kao
+/// razlika u debljini (2.5 px prema 3.5 px), što se na ekranu ne razaznaje. Dva obrisa daju svakom stanju
+/// svoj kanal: VANJSKI nosi problem, UNUTARNJI odabir. Ispuna se i dalje ne dira.
+/// </param>
+public sealed record SceneFillGroup(
+    IReadOnlyList<Contour> Contours,
+    SkiaSharp.SKColor Color,
+    SkiaSharp.SKColor? OutlineColor = null,
+    float OutlineWidth = 3.0f,
+    SkiaSharp.SKColor? InnerOutlineColor = null,
+    float InnerOutlineWidth = 1.5f);
+
 /// <summary>
 /// Nesting N2d: okvir selekcije u svjetskim koordinatama.
 /// </summary>
@@ -136,9 +156,3 @@ public sealed record SceneSegment(Contour Contour, int SegmentIndex, ISegment Se
 /// operater ne zna što će uhvatiti — zato Crossing crtamo ISPREKIDANO, a Window punom linijom.
 /// </param>
 public sealed record SceneSelectionRect(Aabb Bounds, bool IsCrossing);
-
-public sealed record SceneFillGroup(
-    IReadOnlyList<Contour> Contours,
-    SkiaSharp.SKColor Color,
-    SkiaSharp.SKColor? OutlineColor = null,
-    float OutlineWidth = 3.0f);

@@ -41,7 +41,11 @@ Inostvor.Rendering.Scene.RenderScene.Sheet.init -> void
 Inostvor.Rendering.Scene.RenderScene.FillGroups.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneFillGroup!>!
 Inostvor.Rendering.Scene.RenderScene.FillGroups.init -> void
 Inostvor.Rendering.Scene.SceneFillGroup
-Inostvor.Rendering.Scene.SceneFillGroup.SceneFillGroup(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, SkiaSharp.SKColor Color, SkiaSharp.SKColor? OutlineColor = null, float OutlineWidth = 3) -> void
+Inostvor.Rendering.Scene.SceneFillGroup.SceneFillGroup(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! Contours, SkiaSharp.SKColor Color, SkiaSharp.SKColor? OutlineColor = null, float OutlineWidth = 3, SkiaSharp.SKColor? InnerOutlineColor = null, float InnerOutlineWidth = 1.5) -> void
+Inostvor.Rendering.Scene.SceneFillGroup.InnerOutlineColor.get -> SkiaSharp.SKColor?
+Inostvor.Rendering.Scene.SceneFillGroup.InnerOutlineColor.init -> void
+Inostvor.Rendering.Scene.SceneFillGroup.InnerOutlineWidth.get -> float
+Inostvor.Rendering.Scene.SceneFillGroup.InnerOutlineWidth.init -> void
 Inostvor.Rendering.Scene.SceneFillGroup.OutlineColor.get -> SkiaSharp.SKColor?
 Inostvor.Rendering.Scene.SceneFillGroup.OutlineColor.init -> void
 Inostvor.Rendering.Scene.SceneFillGroup.OutlineWidth.get -> float

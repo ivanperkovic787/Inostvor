@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Services;
+using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.ViewModels;
@@ -807,8 +808,12 @@ public sealed partial class NestingViewModel : ObservableObject
     /// Je li točka na METALU komada: unutar vanjske konture i izvan rupa.
     ///
     /// Even-odd preko vanjskih kontura i rupa — isto pravilo kojim <c>SceneRenderer</c> ispunjava komad, pa
-    /// se pogađa točno ono što je nacrtano. Lukovi se uzimaju preko krajnjih točaka segmenata (tetiva);
-    /// odstupanje je najviše sagitta segmenta, što je za pogađanje mišem daleko ispod praga primjetnog.
+    /// se pogađa točno ono što je nacrtano.
+    ///
+    /// ISPRAVLJENO (nalaz „Xbox se ne da uhvatiti"): raniji komentar je tvrdio da je tetiva umjesto luka
+    /// „daleko ispod praga primjetnog". Mjerenje ga je oborilo — na tom dijelu tetiva odstupa do 8.95 mm, oko
+    /// 14 % njegove veličine, a puni krug se sveo na točku i za hit-test nije postojao. Sada ide preko
+    /// <see cref="PointInPolygon"/>, koji lukove tessellira.
     /// </summary>
     private static bool HitsMetal(PlacedPartViewModel placed, Point2 world)
     {
@@ -824,7 +829,9 @@ public sealed partial class NestingViewModel : ObservableObject
             }
 
             closed++;
-            if (ContainsPoint(contour, transform, world))
+
+            // Kontura se transformira na lim JEDNOM, pa se testira — ista transformacija kojom se i crta.
+            if (PointInPolygon.Contains(transform.Apply(contour).Polyline, world))
             {
                 inside = !inside; // EVEN-ODD
             }
@@ -864,30 +871,6 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         return bounds;
-    }
-
-    /// <summary>Ray casting nad krajnjim točkama segmenata konture, u koordinatama lima.</summary>
-    private static bool ContainsPoint(Contour contour, PlacementTransform transform, Point2 point)
-    {
-        var inside = false;
-
-        for (var i = 0; i < contour.Polyline.Count; i++)
-        {
-            var segment = contour.Polyline[i];
-            var a = transform.Apply(segment.StartPoint);
-            var b = transform.Apply(segment.EndPoint);
-
-            if ((a.Y > point.Y) != (b.Y > point.Y))
-            {
-                var x = a.X + ((point.Y - a.Y) / (b.Y - a.Y) * (b.X - a.X));
-                if (point.X < x)
-                {
-                    inside = !inside;
-                }
-            }
-        }
-
-        return inside;
     }
 
     /// <summary>

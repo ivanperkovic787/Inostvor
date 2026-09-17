@@ -764,6 +764,91 @@ Zamka koja se ponovila drugi put u istom danu: `FormattableString.Invariant($"�
 spajanje s `+` pretvara interpolirani niz u obični `string` i preopterećenje s handlerom nestane. Isti uzrok
 kao raniji CS1620 kod `string.Create`. Formatiranje se izdvaja u zasebnu varijablu, nikad se ne lijepi.
 
+### Vizualni popravak: odabir na problematičnom komadu (2026-09-17)
+
+**Nalaz (Ivan, iz N2d smokea):** „ako je part izvan lima ili se preklapa s drugim, kontura je crvena, pa kad
+se selektira samo malo promijeni intenzitet te se teško primijeti da je selektirana."
+
+**Uzrok je odluka iz N2b-2**: problem i odabir su **dva nezavisna stanja**, a oba su bila gurnuta u **jedan
+kanal** — boju obrisa, uz pravilo „problem je jači signal". Kad su istovremena, crveno je pobjeđivalo i odabir
+je ostajao vidljiv samo kao razlika u debljini (2.5 px prema 3.5 px), koja se na ekranu ne razaznaje.
+
+**Rješenje (odluka B):** `SceneFillGroup` dobiva **drugi, tanji obris** (`InnerOutlineColor`), nacrtan preko
+vanjskog po istoj putanji. Svako stanje dobiva svoj kanal:
+
+| Stanje | Vanjski obris | Unutarnji obris |
+|---|---|---|
+| uredan | — | — |
+| odabran | svijetli 3.5 px | — |
+| problem | crveni 2.5 px | — |
+| **problem + odabran** | **crveni 4.0 px** | **svijetli 1.5 px** |
+
+Ispuna se i dalje **ne dira** — ona je identitet pozicije i to pravilo stoji od N2b-2.
+
+Pouka koja se ponavlja: **dva nezavisna stanja ne smiju dijeliti jedan vizualni kanal.** Prioritet („problem je
+jači") rješava sukob samo prividno — jedno stanje jednostavno nestane.
+
+### Bugfix: hit-test je gađao TETIVE, ne lukove (2026-09-17)
+
+**Nalaz (Ivan):** „ova se pozicija ne da micati… klik hvata na više mjesta, nema pravila, klik klik dok ne
+nabodeš." Dio: Xbox logo (`DXFPAR0104`), ⌀ 64.8 mm.
+
+#### Uzrok
+
+`ContainsPoint` je radio ray casting nad **krajnjim točkama segmenata**. Vlastiti komentar je to i pisao, uz
+tvrdnju da je odstupanje „daleko ispod praga primjetnog". **Mjerenje je tu tvrdnju oborilo:**
+
+```
+Najveće odstupanje tetive od luka:   8.95 mm   (14 % veličine dijela)
+Puni krug r = 32.38:  Start == End → tetiva duljine 0 → zraka ga NIKAD ne presijeca
+```
+
+Taj logo je **isključivo** lukovi i krugovi — nijedna ravna linija. Vanjski obris za hit-test **nije
+postojao**, a X od dvanaest lukova bio je izobličen mnogokut od tetiva. Otud dojam nasumičnosti: ponegdje se
+tetiva i luk slučajno poklope.
+
+**Crtanje je cijelo vrijeme bilo točno** jer `SceneRenderer` ide kroz `DisplayTessellation`. Hit-test nije.
+Dva različita prikaza iste geometrije — crtalo se jedno, pogađalo drugo.
+
+Isti uzrok objašnjava i zašto **lubanja** nikad nije bila sasvim u redu: ona ima 1655 linija i 33 luka, pa
+uglavnom pogađa i griješi baš oko lukova. U N2b-2 smo popravili zastarjeli `BoundingBox` i simptom se povukao
+dovoljno da izgleda riješeno — nije bio.
+
+#### Rješenje (odluke Ivana)
+
+`Kernel.PointInPolygon.Contains(polyline, point, chordTolerance)` — even-odd nad geometrijom u kojoj su lukovi
+**tesselirani** postojećom `Tessellation.TessellateArc`. Druga izvedba tessellacije se ne piše.
+
+| Odluka | |
+|---|---|
+| Tolerancija | **fiksna 0.05 mm** — pogađanje geometrije je geometrijsko pitanje, ne vizualno; isti klik na istoj geometriji uvijek daje isti odgovor, bez obzira na zum |
+| Mjesto | **Kernel**, uz `Tessellation` — nije nesting-specifično i ne smije ovisiti o View/App sloju |
+| Opseg | općenito ispravno za `LINE`, `ARC` i `CIRCLE` — **bez posebnog slučaja za Xbox** |
+
+Nisu dirani: `DrawnBounds` (koristi `segment.Bounds`, što je za luk već točan AABB), renderer, AABB kolizija.
+
+#### Potvrđeno u aplikaciji (Ivan, 2026-09-17)
+
+Xbox se hvata **jednim klikom** na prsten sa svake strane i u sredini slova X. Dvostruki obris radi.
+
+**Bilješka o testu koji je pritom pao:** regresijski razred u `Inostvor.Integration.Tests` tvrdio je da
+sredina X-a nije metal, jer even-odd nad konturama iz `IntegrationChain` ondje daje paran broj presjeka. U
+aplikaciji je metal. Razlika je u SKUPU kontura: `HitsMetal` radi nad
+`PartItemViewModel.PreviewScene.Contours`, a test nad rezultatom `IntegrationChain`-a — to nije ista lista.
+Tvrdnja o sredini zato NIJE pinana; ostalo je zapisano kao otvoreno pitanje uz test, jer bi pinanje fiksiralo
+pogrešan skup. Pokriveno je ono što je izmjereno: prsten je pogodiv sa svake strane, izvan logotipa nema
+metala.
+
+#### Pouka
+
+**Komentar koji tvrdi da je aproksimacija „ispod praga primjetnog" je hipoteza, ne mjerenje.** Ovaj je stajao u
+kodu od N2b-2 i sam sebe opravdavao dok ga brojka nije oborila — 8.95 mm naspram „ispod praga".
+
+Druga, skuplja: pri traženju ovog uzroka tri su puta zaredom donesena zaključka iz SLIKE umjesto iz mjerenja
+(„u sredini se krakovi spajaju", „filtar je kriv", „pravilo ispune se razilazi"). Svaki je bio uvjerljiv i
+svaki pogrešan. Jedan korisnikov klik razriješio ih je sva tri. **Kad postoji način da se stvar vidi u
+aplikaciji, on ide PRIJE trećeg zaključka, ne poslije.**
+
 ### Redoslijed inkremenata (Ivan, 2026-09-14)
 
 | | Sadržaj |

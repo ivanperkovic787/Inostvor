@@ -33,6 +33,9 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     private const float SelectedOutlineWidth = 3.5f;
     private const float ProblemOutlineWidth = 2.5f;
 
+    /// <summary>Unutarnji obris odabira kad je komad ujedno i problematičan — tanji, da crveno ostane vidljivo.</summary>
+    private const float SelectedInnerOutlineWidth = 1.5f;
+
     private readonly NestingViewModel _nesting;
 
     public NestingSheetHost(NestingViewModel nesting)
@@ -134,13 +137,25 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             var isSelected = _nesting.SelectedPlacementIds.Contains(placed.Placement.Id);
             var fill = PartColor.For(placed.Item.Part.Id);
 
-            // Stanje nosi OBRIS: crveno = problem, svijetlo i deblje = odabrano. Problem je jači signal.
+            // N2d nalaz (Ivan): problem i odabir su DVA NEZAVISNA stanja i moraju imati DVA kanala. Dok su
+            // dijelila boju obrisa, crveno je gutalo bijelo — odabrani crveni komad razlikovao se od
+            // neodabranog samo debljinom linije, što se na ekranu ne razaznaje.
+            //
+            // Sada: VANJSKI obris nosi problem, UNUTARNJI (tanji, preko njega) nosi odabir. Komad koji je i
+            // problematičan i odabran dobiva crveni obrub s bijelom linijom unutra — oba stanja čitljiva
+            // istovremeno. Ispuna se i dalje ne dira: ona je identitet pozicije.
             SKColor? outline = placed.HasProblem ? ProblemOutline
                 : isSelected ? SelectedOutline
                 : null;
 
+            var outlineWidth = placed.HasProblem
+                ? (isSelected ? ProblemOutlineWidth + 1.5f : ProblemOutlineWidth)  // deblji, da bijelo stane unutra
+                : SelectedOutlineWidth;
+
+            SKColor? innerOutline = placed.HasProblem && isSelected ? SelectedOutline : null;
+
             groups.Add(new SceneFillGroup(
-                placedContours, fill, outline, isSelected ? SelectedOutlineWidth : ProblemOutlineWidth));
+                placedContours, fill, outline, outlineWidth, innerOutline, SelectedInnerOutlineWidth));
 
             if (placed.HasProblem)
             {
