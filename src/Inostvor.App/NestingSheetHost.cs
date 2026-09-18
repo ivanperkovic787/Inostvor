@@ -155,7 +155,9 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             SKColor? innerOutline = placed.HasProblem && isSelected ? SelectedOutline : null;
 
             groups.Add(new SceneFillGroup(
-                placedContours, fill, outline, outlineWidth, innerOutline, SelectedInnerOutlineWidth));
+                placedContours, fill, outline, outlineWidth, innerOutline, SelectedInnerOutlineWidth,
+                // N3: redni broj rezanja. Host ga samo prenosi — izveden je iz poretka u rasporedu.
+                Label: placed.CutOrder.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
             if (placed.HasProblem)
             {

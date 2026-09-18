@@ -111,6 +111,55 @@ public sealed class ProjectStoreTests : IDisposable
             .ShouldNotBeNull().KerfWidth.ShouldBe(2.2);
     }
 
+    /// <summary>
+    /// N3: REDOSLIJED placementa je autoritet redoslijeda rezanja, pa mora preživjeti Save/Open TOČNO takav
+    /// kakav jest.
+    ///
+    /// Zašto zaseban test: svi dotadašnji round-trip testovi imali su JEDAN placement, pa bi promjena poretka
+    /// prošla neprimijećeno. To je rupa koju je pronašao inventar N3, a ne neuspjeli test.
+    /// </summary>
+    [Fact]
+    public async Task RoundTrip_RedoslijedPlacementa_Ocuvan()
+    {
+        var dxf = WriteFakeDxf("order.dxf");
+        var sheetId = Guid.NewGuid();
+        var partId = Guid.NewGuid();
+
+        Placement At(double x) => new()
+        {
+            PartId = partId,
+            SheetId = sheetId,
+            Position = new Point2(x, 0),
+            BoundingBox = new Aabb(x, 0, x + 10, 10),
+        };
+
+        // Namjerno NE po X koordinati: da se vidi da se čuva zadani poredak, a ne neki izvedeni.
+        var first = At(300);
+        var second = At(100);
+        var third = At(200);
+
+        var doc = Document(dxf) with
+        {
+            NestingLayout = new NestingLayout
+            {
+                Sheets =
+                [
+                    new NestedSheet { Id = sheetId, SheetStockId = Guid.NewGuid(), Placements = [first, second, third] },
+                ],
+            },
+        };
+
+        var path = Path.Combine(_dir, "order.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.NestingLayout!.Sheets.ShouldHaveSingleItem().Placements
+            .Select(p => p.Id)
+            .ShouldBe(new[] { first.Id, second.Id, third.Id });
+    }
+
     [Fact]
     public async Task RoundTrip_NestingLayout_PersistiranKaoOdluka()
     {

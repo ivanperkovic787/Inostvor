@@ -345,6 +345,31 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // N3: PageUp/PageDown mijenjaju redoslijed rezanja odabranih komada. Isti obrazac kao Delete —
+        // uvjet je STANJE aplikacije, ne fokus, jer `SkiaCanvas` fokus nema zajamčen. Komande same znaju
+        // smiju li se izvršiti (granice), pa se ovdje ne ponavlja provjera.
+        if (e.Key is Windows.System.VirtualKey.PageUp or Windows.System.VirtualKey.PageDown
+            && ViewModel.IsNestingMode
+            && ViewModel.Nesting.HasOpenSheet
+            && !IsTextInputFocused())
+        {
+            // USKLAĐENO S GUMBIMA (odluka Ivana): gore = KASNIJE (veći redni broj). Gumb i tipka su ista
+            // naredba i operater ih ne bira po mentalnom modelu nego po tome što mu je bliže ruci — pa ne
+            // smiju raditi suprotno. Prvotno je PageUp išao „prema početku popisa"; strelica na canvasu
+            // neizbježno asocira na smjer po limu, i ta je slika pobijedila.
+            var order = e.Key == Windows.System.VirtualKey.PageUp
+                ? ViewModel.Nesting.MoveSelectionBackwardCommand
+                : ViewModel.Nesting.MoveSelectionForwardCommand;
+
+            if (order.CanExecute(null))
+            {
+                order.Execute(null);
+            }
+
+            e.Handled = true;   // i kad je na granici: tipka pripada limu, ne skrolanju ispod njega
+            return;
+        }
+
         if (e.Key is not (Windows.System.VirtualKey.Z or Windows.System.VirtualKey.Y) || !IsControlDown())
         {
             return;

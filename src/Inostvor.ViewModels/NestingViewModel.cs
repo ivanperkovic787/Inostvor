@@ -90,6 +90,14 @@ public sealed class PlacedPartViewModel
     /// <summary>Gabarit nije cijeli unutar lima.</summary>
     public required bool IsOutsideSheet { get; init; }
 
+    /// <summary>
+    /// N3: redni broj rezanja na ovom limu, <c>1..N</c>. IZVEDEN iz položaja u <c>NestedSheet.Placements</c> —
+    /// ta lista JE autoritet redoslijeda, pa se broj nigdje ne sprema. Dodavanje <c>Placement.Order</c> bi
+    /// značilo drugi izvor iste istine, a to je greška koju je ovaj projekt već platio dvaput (kopirane
+    /// dimenzije lima u N2c, zastarjeli gabarit u N2b-2).
+    /// </summary>
+    public required int CutOrder { get; init; }
+
     public bool HasProblem => HasCollision || IsOutsideSheet;
 }
 
@@ -578,6 +586,9 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSelectedPlacement));
         OnPropertyChanged(nameof(SelectedPlacementCount));
         OnPropertyChanged(nameof(RemoveSelectionLabel));
+
+        // N3: može li se pomaknuti ovisi o TOME ŠTO je odabrano, pa granice moraju pratiti selekciju.
+        NotifyOrderChanged();
     }
 
     /// <summary>
@@ -648,6 +659,120 @@ public sealed partial class NestingViewModel : ObservableObject
             countsChanged: true);
 
         SetSelection(null);
+    }
+
+    // ---- N3: redoslijed rezanja među komadima na limu ------------------------------------------------
+
+    /// <summary>Može li se selekcija pomaknuti prema RANIJEM rezanju (manji redni broj).</summary>
+    public bool CanMoveSelectionForward => CanMove(-1);
+
+    /// <summary>Može li se selekcija pomaknuti prema KASNIJEM rezanju (veći redni broj).</summary>
+    public bool CanMoveSelectionBackward => CanMove(1);
+
+    /// <summary>N3: pomakni odabrane komade jedno mjesto RANIJE u redoslijedu rezanja.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveSelectionForward))]
+    private void MoveSelectionForward() => MoveSelection(-1);
+
+    /// <summary>N3: pomakni odabrane komade jedno mjesto KASNIJE u redoslijedu rezanja.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveSelectionBackward))]
+    private void MoveSelectionBackward() => MoveSelection(1);
+
+    /// <summary>
+    /// Smije li se pomak izvesti. ATOMARNO: ako bi BILO KOJI odabrani komad prešao granicu, ne miče se
+    /// nijedan. Djelomičan pomak bi tiho promijenio međusobni poredak odabranih — a upravo je njegova
+    /// očuvanost ono što ovu gestu čini predvidivom.
+    /// </summary>
+    private bool CanMove(int direction)
+    {
+        if (_selected.Count == 0 || OpenSheet is not { } sheet)
+        {
+            return false;
+        }
+
+        var indices = SelectedIndices(sheet);
+        if (indices.Count == 0)
+        {
+            return false;
+        }
+
+        var target = direction < 0 ? indices[0] - 1 : indices[^1] + 1;
+        return target >= 0 && target < sheet.Placements.Count;
+    }
+
+    /// <summary>
+    /// MODEL 1 — stabilan pomak po elementu (odluka Ivana). Svaki odabrani komad ide TOČNO JEDNO mjesto;
+    /// međusobni poredak odabranih ostaje; neodabrani popunjavaju ostatak u svom poretku.
+    ///
+    /// Zašto ne „skupi pa pomakni": taj model bi kod nesusjednog odabira na PRVI klik odnio komad za dva
+    /// mjesta i ne bi bio poništiv vlastitom suprotnošću. Budući da N3 namjerno NEMA undo (redoslijed se
+    /// mijenja kao i svaka druga radnja na limu), reverzibilnost geste je jedina zaštita operatera:
+    /// „naprijed" mora uvijek poništiti „natrag".
+    ///
+    /// Primjer: <c>A B C D</c>, odabrani {A, C} → natrag → <c>B A D C</c> → naprijed → <c>A B C D</c>.
+    /// </summary>
+    private void MoveSelection(int direction)
+    {
+        if (!CanMove(direction) || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var placements = sheet.Placements;
+        var moved = new Placement?[placements.Count];
+
+        // 1. Odabrani sjedaju na svoja nova mjesta. Obilazak ide od kraja kad se pomiče prema kraju, da
+        //    zauzimanje mjesta ne pregazi susjeda iz iste selekcije.
+        var indices = SelectedIndices(sheet);
+        var order = direction < 0 ? indices : Enumerable.Reverse(indices).ToList();
+        foreach (var index in order)
+        {
+            moved[index + direction] = placements[index];
+        }
+
+        // 2. Neodabrani popunjavaju preostala mjesta, u svom zatečenom poretku.
+        var free = 0;
+        foreach (var placement in placements)
+        {
+            if (_selected.Contains(placement.Id))
+            {
+                continue;
+            }
+
+            while (moved[free] is not null)
+            {
+                free++;
+            }
+
+            moved[free] = placement;
+        }
+
+        // Redoslijed NE mijenja broj postavljenih komada → traka se ne dira.
+        ReplaceSheet(layout, sheet with { Placements = [.. moved.Select(p => p!)] }, countsChanged: false);
+        NotifyOrderChanged();
+    }
+
+    /// <summary>Položaji odabranih komada u <c>Placements</c>, uzlazno. Prazno ako odabir nije na ovom limu.</summary>
+    private List<int> SelectedIndices(NestedSheet sheet)
+    {
+        var indices = new List<int>(_selected.Count);
+        for (var i = 0; i < sheet.Placements.Count; i++)
+        {
+            if (_selected.Contains(sheet.Placements[i].Id))
+            {
+                indices.Add(i);
+            }
+        }
+
+        return indices;
+    }
+
+    /// <summary>Granice pomaka ovise o selekciji I o poretku, pa se javljaju nakon promjene bilo čega od toga.</summary>
+    private void NotifyOrderChanged()
+    {
+        OnPropertyChanged(nameof(CanMoveSelectionForward));
+        OnPropertyChanged(nameof(CanMoveSelectionBackward));
+        MoveSelectionForwardCommand.NotifyCanExecuteChanged();
+        MoveSelectionBackwardCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -749,8 +874,9 @@ public sealed partial class NestingViewModel : ObservableObject
             corrected.Add((drawn is { } box ? placement with { BoundingBox = box } : placement, item));
         }
 
-        foreach (var (placement, item) in corrected)
+        for (var i = 0; i < corrected.Count; i++)
         {
+            var (placement, item) = corrected[i];
             var collides = corrected.Any(
                 other => other.Placement.Id != placement.Id
                     && other.Placement.BoundingBox.Intersects(placement.BoundingBox));
@@ -762,6 +888,10 @@ public sealed partial class NestingViewModel : ObservableObject
                 HasCollision = collides,
                 // Bez razriješene plohe (zaliha obrisana) ne tvrdimo ništa o izlasku — nema s čime usporediti.
                 IsOutsideSheet = sheetBox is { } b && !b.Contains(placement.BoundingBox),
+
+                // N3: redni broj rezanja = položaj u listi + 1. `corrected` čuva poredak `sheet.Placements`,
+                // pa je prikaz uvijek u koraku s autoritetom.
+                CutOrder = i + 1,
             });
         }
 

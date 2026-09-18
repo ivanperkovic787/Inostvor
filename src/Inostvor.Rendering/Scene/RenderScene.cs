@@ -139,13 +139,20 @@ public sealed record SceneSegment(Contour Contour, int SegmentIndex, ISegment Se
 /// razlika u debljini (2.5 px prema 3.5 px), što se na ekranu ne razaznaje. Dva obrisa daju svakom stanju
 /// svoj kanal: VANJSKI nosi problem, UNUTARNJI odabir. Ispuna se i dalje ne dira.
 /// </param>
+/// <param name="Label">
+/// Kratak natpis u težištu grupe, ili <c>null</c>. Nesting N3 ovime prikazuje REDNI BROJ REZANJA.
+///
+/// Broj je izveden iz položaja u <c>NestedSheet.Placements</c> — scena ga samo prenosi i ne zna odakle
+/// dolazi, pa isti mehanizam kasnije može nositi bilo koju kratku oznaku.
+/// </param>
 public sealed record SceneFillGroup(
     IReadOnlyList<Contour> Contours,
     SkiaSharp.SKColor Color,
     SkiaSharp.SKColor? OutlineColor = null,
     float OutlineWidth = 3.0f,
     SkiaSharp.SKColor? InnerOutlineColor = null,
-    float InnerOutlineWidth = 1.5f);
+    float InnerOutlineWidth = 1.5f,
+    string? Label = null);
 
 /// <summary>
 /// Nesting N2d: okvir selekcije u svjetskim koordinatama.

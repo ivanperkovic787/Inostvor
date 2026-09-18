@@ -345,6 +345,20 @@
 
           <!-- N2b-2: uklanjanje mora biti vidljivo i nedvosmisleno. Desni klik je zauzet panom, a tipka
                Delete traži fokus na canvasu — gumb radi uvijek i kaže na što djeluje. -->
+          <!-- N3: redoslijed rezanja među komadima. Autoritet je poredak u NestedSheet.Placements; ovi gumbi
+               ga mijenjaju za jedno mjesto. Brojevi na komadima su izvedeni iz istog poretka. -->
+          <AppBarSeparator />
+          <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica neizbježno
+               asocira na smjer po limu, a ne na položaj u popisu — pa se drži fizičke slike: gore = dalje. -->
+          <Button Command="{x:Bind ViewModel.Nesting.MoveSelectionBackwardCommand}"
+                  ToolTipService.ToolTip="Reži kasnije — veći redni broj">
+            <FontIcon Glyph="&#xE74A;" FontSize="14" />
+          </Button>
+          <Button Command="{x:Bind ViewModel.Nesting.MoveSelectionForwardCommand}"
+                  ToolTipService.ToolTip="Reži ranije — manji redni broj">
+            <FontIcon Glyph="&#xE74B;" FontSize="14" />
+          </Button>
+
           <AppBarSeparator />
           <Button Click="OnRemovePlacementClick"
                   IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}"

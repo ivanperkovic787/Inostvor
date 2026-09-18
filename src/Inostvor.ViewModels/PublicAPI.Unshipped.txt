@@ -613,6 +613,8 @@ Inostvor.ViewModels.NestingViewModel.SelectedPlacementId.get -> System.Guid?
 Inostvor.ViewModels.NestingViewModel.SelectedPlacementIds.get -> System.Collections.Generic.IReadOnlySet<System.Guid>!
 Inostvor.ViewModels.NestingViewModel.SelectedPlacementCount.get -> int
 Inostvor.ViewModels.NestingViewModel.RemoveSelectionLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.CanMoveSelectionForward.get -> bool
+Inostvor.ViewModels.NestingViewModel.CanMoveSelectionBackward.get -> bool
 Inostvor.ViewModels.NestingViewModel.HasSelectedPlacement.get -> bool
 Inostvor.ViewModels.NestingViewModel.PlaceOnOpenSheet(Inostvor.ViewModels.SheetStripItemViewModel! item) -> void
 Inostvor.ViewModels.NestingViewModel.RemoveSelectedPlacement() -> void
@@ -644,6 +646,8 @@ Inostvor.ViewModels.PlacedPartViewModel.HasCollision.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.HasCollision.init -> void
 Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.CutOrder.get -> int
+Inostvor.ViewModels.PlacedPartViewModel.CutOrder.init -> void
 Inostvor.ViewModels.PlacedPartViewModel.HasProblem.get -> bool
 Inostvor.ViewModels.NestingViewModel.OpenSheetFor(Inostvor.ViewModels.NestingGroupViewModel! group, Inostvor.Core.Model.Project.SheetStock! stock) -> void
 Inostvor.ViewModels.SheetStripItemViewModel

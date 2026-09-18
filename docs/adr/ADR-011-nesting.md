@@ -827,9 +827,14 @@ dovoljno da izgleda riješeno — nije bio.
 
 Nisu dirani: `DrawnBounds` (koristi `segment.Bounds`, što je za luk već točan AABB), renderer, AABB kolizija.
 
-#### Potvrđeno u aplikaciji (Ivan, 2026-09-17)
+#### Izmjereno i potvrđeno (2026-09-17)
 
-Xbox se hvata **jednim klikom** na prsten sa svake strane i u sredini slova X. Dvostruki obris radi.
+Build: 0 warning, 0 error. Testovi: **1649 prošlo, 0 palo** → **+23** (11 u Kernelu po vrstama segmenata,
+12 regresijskih nad stvarnim `DXFPAR0104`). Nijedan zatečeni test nije pao — `LINE` ponašanje je ostalo
+identično, što je i bio uvjet.
+
+U aplikaciji: Xbox se hvata **jednim klikom** na prsten sa svake strane i u sredini slova X. Dvostruki obris
+radi — komad koji viri s lima, kad se označi, nosi crveni obrub s bijelom linijom unutra.
 
 **Bilješka o testu koji je pritom pao:** regresijski razred u `Inostvor.Integration.Tests` tvrdio je da
 sredina X-a nije metal, jer even-odd nad konturama iz `IntegrationChain` ondje daje paran broj presjeka. U
@@ -848,6 +853,70 @@ Druga, skuplja: pri traženju ovog uzroka tri su puta zaredom donesena zaključk
 („u sredini se krakovi spajaju", „filtar je kriv", „pravilo ispune se razilazi"). Svaki je bio uvjerljiv i
 svaki pogrešan. Jedan korisnikov klik razriješio ih je sva tri. **Kad postoji način da se stvar vidi u
 aplikaciji, on ide PRIJE trećeg zaključka, ne poslije.**
+
+### N3 — redoslijed rezanja među komadima na limu (2026-09-18)
+
+#### Nalaz iz inventara
+
+Redoslijed rezanja **već je postojao** — kao poredak liste `NestedSheet.Placements`, koju
+`SheetProgramComposer` prolazi bez sortiranja. Ali nitko ga nije **odlučivao**: nastajao je kao redoslijed
+kojim je operater klikao pločice u traci. Dva operatera s identičnim rasporedom dobila bi različit G-kod.
+
+#### Odluka: autoritet ostaje lista, dodaje se kontrola
+
+**`NestedSheet.Placements` je autoritet. `Placement.Order` se NE uvodi** — polje bi duplo zapisivalo ono što
+lista već nosi, a to je greška koju je projekt platio dvaput (kopirane dimenzije lima u N2c, zastarjeli
+gabarit u N2b-2). Redni broj koji operater vidi **izveden** je iz položaja u listi.
+
+#### Model 1 — stabilan pomak po elementu
+
+Svaki odabrani komad pomiče se **točno jedno mjesto**; međusobni poredak odabranih ostaje; neodabrani
+popunjavaju ostatak u svom poretku. **Atomarno**: ako bi bilo koji prešao granicu, ne miče se nijedan.
+
+```
+A B C D,  odabrani {A, C}   →  natrag  →  B A D C  →  naprijed  →  A B C D
+```
+
+Razmatran je i „skupi pa pomakni" (blok se prvo komprimira). Odbijen jer bi kod nesusjednog odabira na prvi
+klik odnio komad za dva mjesta i **ne bi bio poništiv vlastitom suprotnošću**. Budući da N3 namjerno nema
+undo, reverzibilnost geste je jedina zaštita operatera.
+
+**Nalaz iz pisanja testova:** nesusjedni odabir u aplikaciji **trenutno nije moguć** — rubber-band je jedini
+način višestrukog odabira (N2d), a okvir od prvog do trećeg komada nužno obuhvaća i drugi. Model 1 i Model 2
+razlikuju se, dakle, samo u slučaju koji operater danas ne može proizvesti. Model 1 svejedno vrijedi i
+pokriven je, pa je ponašanje definirano prije nego Ctrl-klik jednom dođe.
+
+#### Undo: namjerno NE u N3
+
+`UndoCoordinator` snima isključivo na `JobViewModel.Reprocessed`, a `ReplaceSheet` (pomak, brisanje,
+postavljanje) ga ne okida. **Nijedna placement operacija danas nije undoable.** Uvesti undo samo za redoslijed
+značilo bi da je pomicanje komada i dalje nepovratno — nedosljedno. Undo/redo placementa ostaje zaseban nalaz
+koji to rješava **za sve operacije odjednom**.
+
+#### Smjer: gore = KASNIJE (Ivan, nakon smokea)
+
+Prva izvedba slijedila je logiku popisa: ↑ = prema vrhu = manji redni broj. Smoke je pokazao da na canvasu
+strelica neizbježno asocira na **smjer po limu**, ne na položaj u popisu. Odluka: **↑ = veći redni broj
+(kasnije)**.
+
+Posljedica koja se morala riješiti odmah: tipka `PageUp` je prvotno bila zaključana kao „prema početku
+popisa", pa bi gumb i tipka radili suprotno. **Usklađeni su** — gumb i tipka su ista naredba, a operater ih ne
+bira po mentalnom modelu nego po tome što mu je bliže ruci.
+
+#### Izmjereno (2026-09-18)
+
+Build: 0 warning, 0 error. Testovi: **1664 prošlo, 0 palo** → **+15** (13 za redoslijed, 1 round-trip poretka,
+1 guard prema `SheetProgramComposer`u). Nijedan zatečeni test nije pao.
+
+Potvrđeno u aplikaciji: brojevi 1..N na komadima, pomak jednog i bloka, granice ugašene, `Save/Open` čuva
+poredak, povlačenje po limu ga ne dira.
+
+#### Rupe koje je inventar pronašao, a nisu bile kvarovi
+
+Nijedan zatečeni test nije provjeravao poredak s **više** placementa: svi round-trip testovi imali su jedan.
+Dodana su dva guarda — round-trip s tri placementa, i provjera da `SheetProgramComposer` predaje operacije
+točno u poretku `Placements`. Taj drugi je jedina veza N3 i N4: da ondje ikad uđe sortiranje, korisnikova
+odluka ne bi stigla do stroja.
 
 ### Redoslijed inkremenata (Ivan, 2026-09-14)
 
