@@ -39,6 +39,42 @@ public sealed class RenderSceneTests
         scene.SegmentCount.ShouldBe(5);
     }
 
+    /// <summary>
+    /// Korak B: gabarit reza je PRIJENOS, ne izračun — scena ga nosi takav kakav je dobila i ne dira ga.
+    /// </summary>
+    [Fact]
+    public void CutBounds_ScenaGaSamoPrenosi()
+    {
+        var cut = new Aabb(-15, 20, 115, 80);
+
+        var scene = new RenderScene([], []) { CutBounds = cut };
+
+        scene.CutBounds.ShouldBe(cut);
+    }
+
+    /// <summary>
+    /// Gabarit reza NE ULAZI u <c>Bounds</c>. Bounds hrani Zoom Extents, a gabarit je izveden iz iste
+    /// geometrije koja je već u sceni — da ulazi, pogled bi se preslagivao na svaku promjenu rasporeda, što je
+    /// bolest koju je N2b-2 već jednom liječio.
+    /// </summary>
+    [Fact]
+    public void CutBounds_NeUlaziUBounds()
+    {
+        var bezGabarita = Scene().Bounds;
+
+        var sGabaritom = new RenderScene(Scene().Contours, [])
+        {
+            CutBounds = new Aabb(-5000, -5000, 5000, 5000),   // daleko izvan scene
+        };
+
+        sGabaritom.Bounds.ShouldBe(bezGabarita);
+    }
+
+    /// <summary>Bez putanje nema gabarita — prazna scena ne izmišlja okvir.</summary>
+    [Fact]
+    public void CutBounds_PoZadanomNemaGabarita()
+        => Scene().CutBounds.ShouldBeNull();
+
     [Fact]
     public void QueryVisible_VracaSamoSegmenteUProzoru()
     {

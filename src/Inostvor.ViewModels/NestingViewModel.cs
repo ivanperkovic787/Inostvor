@@ -784,6 +784,19 @@ public sealed partial class NestingViewModel : ObservableObject
     public ToolpathProgram? SheetToolpath { get; private set; }
 
     /// <summary>
+    /// Korak B: gabarit STVARNOG REZA trenutnog rasporeda — pravokutnik koji obuhvaća probode, leadove i
+    /// rezne poteze svih postavljenih komada. Redovito je veći od gabarita kontura, jer leadovi izlaze izvan
+    /// obrisa; brzi hodovi u njega NE ulaze (vidi <see cref="SheetToolpathBuilder.CutBounds"/>).
+    ///
+    /// NIJE „minimalni potreban lim" — to je zasebno pitanje. Ovdje stoji samo izmjereni trag.
+    ///
+    /// Izveden iz <see cref="SheetToolpath"/> i dijeli mu cijeli životni vijek: računa se u istom koraku,
+    /// gasi se zajedno s njim, i ne preračunava se usred povlačenja. Namjerno bez zasebnog cachea —
+    /// postojeći mehanizam izvedenog stanja ga već nosi.
+    /// </summary>
+    public Aabb? SheetCutBounds { get; private set; }
+
+    /// <summary>
     /// Preračunaj putanju lima. Zove se SAMO nakon potvrđene promjene rasporeda — nikad iz petlje pomaka miša
     /// (vidi <see cref="RebuildPlacements"/>).
     /// </summary>
@@ -792,11 +805,13 @@ public sealed partial class NestingViewModel : ObservableObject
         if (OpenSheet is not { } sheet || _composer is null || _sheetReadiness is not { Ready: true })
         {
             SheetToolpath = null;
+            SheetCutBounds = null;
             return;
         }
 
         var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
         SheetToolpath = programs.Count == 1 ? SheetToolpathBuilder.Flatten(programs[0]) : null;
+        SheetCutBounds = SheetToolpathBuilder.CutBounds(SheetToolpath);
     }
 
     /// <summary>Rezultati obrade svih pozicija posla — ulaz za composer (bira po <c>PartId</c>).</summary>
@@ -1220,6 +1235,7 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             RecomputeSheetGCodeReadiness();
             SheetToolpath = null;
+            SheetCutBounds = null;        // B: gabarit reza dijeli životni vijek s putanjom
             PlacementsChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -1876,6 +1892,7 @@ public sealed partial class NestingViewModel : ObservableObject
         _dragOrigins.Clear();
         RecomputeSheetGCodeReadiness();   // N4: zatvaranje gasi i naredbu, inače bi ostala omogućena bez lima
         SheetToolpath = null;             // N4b: nema lima, nema putanje
+        SheetCutBounds = null;            // B: ni gabarita reza
     }
 
     /// <summary>

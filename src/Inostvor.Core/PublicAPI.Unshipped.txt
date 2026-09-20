@@ -867,3 +867,4 @@ Inostvor.Core.Services.SheetCutOrderStrategyProvider
 Inostvor.Core.Services.SheetCutOrderStrategyProvider.SheetCutOrderStrategyProvider(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>! strategies) -> void
 Inostvor.Core.Services.SheetCutOrderStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>!
 Inostvor.Core.Services.SheetCutOrderStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetCutOrderStrategy!
+static Inostvor.Core.Services.SheetToolpathBuilder.CutBounds(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> Inostvor.Kernel.Primitives.Aabb?

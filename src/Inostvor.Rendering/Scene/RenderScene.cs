@@ -62,6 +62,20 @@ public sealed class RenderScene
     public Aabb? Sheet { get; init; }
 
     /// <summary>
+    /// Korak B: gabarit STVARNOG REZA — pravokutnik oko svega što baklja odradi s upaljenim lukom (probodi,
+    /// leadovi, rezni potezi), ili <c>null</c> kad na limu nema putanje.
+    ///
+    /// ODVOJEN OD <see cref="Sheet"/> I OD REFERENCE: lim je materijal, referenca je nul-točka i okvir
+    /// materijala, a ovo je trag proizvodnje. Tri različite stvari koje se lako pobrkaju u jednu, pa svaka
+    /// ima svoj kanal.
+    ///
+    /// NE ULAZI U <see cref="Bounds"/>: izveden je iz kontura koje su ionako u sceni, pa Zoom Extents ne bi
+    /// dobio ništa novo — a leadovi koji izlaze izvan obrisa pokriveni su time što <see cref="Sheet"/> već
+    /// drži kadar. Scena ga samo prenosi i ne zna kako je izračunat.
+    /// </summary>
+    public Aabb? CutBounds { get; init; }
+
+    /// <summary>
     /// Nesting N2b-2: ispuna po GRUPAMA, svaka sa svojom bojom — jedna grupa po postavljenoj poziciji na limu.
     /// Prazno (zadano) = jedna ispuna za cijelu scenu, kao dosad.
     ///

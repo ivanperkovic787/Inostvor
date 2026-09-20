@@ -64,3 +64,5 @@ Inostvor.Rendering.Scene.SceneSelectionRect.Bounds.get -> Inostvor.Kernel.Primit
 Inostvor.Rendering.Scene.SceneSelectionRect.Bounds.init -> void
 Inostvor.Rendering.Scene.SceneSelectionRect.IsCrossing.get -> bool
 Inostvor.Rendering.Scene.SceneSelectionRect.IsCrossing.init -> void
+Inostvor.Rendering.Scene.RenderScene.CutBounds.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.Rendering.Scene.RenderScene.CutBounds.init -> void

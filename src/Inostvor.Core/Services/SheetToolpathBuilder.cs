@@ -152,6 +152,49 @@ public static class SheetToolpathBuilder
                 statistics.PierceCount));
     }
 
+    /// <summary>
+    /// Korak B: GABARIT STVARNOG REZA — pravokutnik koji obuhvaća sve što baklja odradi s upaljenim lukom.
+    ///
+    /// ŠTO ULAZI: probodi i sve geometrije poteza (<c>lead-in</c>, rez, overcut, <c>lead-out</c>) — dakle sve
+    /// iz sekvenci. Gabarit je zato redovito VEĆI od gabarita kontura: leadovi i overcut po definiciji izlaze
+    /// izvan obrisa dijela. Upravo je to razlog zašto se ne računa iz kontura.
+    ///
+    /// ŠTO NE ULAZI:
+    ///   • BRZI HODOVI — baklja je ugašena i prelijeće lim; vodeći hod kreće iz (0,0), pa bi njegovo
+    ///     uključivanje svaki gabarit razvuklo do nul-točke i učinilo ga bezvrijednim.
+    ///   • KERF — put je osovina reza. Stvarna širina zahvata je ±pola kerfa oko nje, ali toolpath tu
+    ///     informaciju ne nosi geometrijski i ovdje se NE izmišlja.
+    ///   • BILO KAKVA SIGURNOSNA MARGINA.
+    ///
+    /// OVO NIJE „minimalni potreban lim". To je zasebno pitanje koje traži i odnos prema rubu materijala,
+    /// nul-točki i pravilima zalihe; ovdje stoji samo izmjereni trag trenutnog rasporeda.
+    ///
+    /// <c>null</c> kad nema nijedne sekvence — prazan lim NE dobiva izmišljen gabarit.
+    /// </summary>
+    public static Aabb? CutBounds(ToolpathProgram? program)
+    {
+        if (program is null || program.Sequences.Count == 0)
+        {
+            return null;
+        }
+
+        Aabb? bounds = null;
+        foreach (var sequence in program.Sequences)
+        {
+            // Probod je fizička rupa u limu, dakle dio traga. U praksi leži na početku lead-ina pa ništa ne
+            // mijenja; kad sekvenca nema poteza, on je jedino što o njoj znamo.
+            var pierce = Aabb.FromCorners(sequence.PiercePoint, sequence.PiercePoint);
+            bounds = bounds is null ? pierce : bounds.Value.Union(pierce);
+
+            foreach (var move in sequence.Moves)
+            {
+                bounds = bounds.Value.Union(move.Geometry.Bounds);
+            }
+        }
+
+        return bounds;
+    }
+
     /// <summary>Zajednički izračun — sprječava da se isti niz spljošti i ulanča dvaput po pozivu.</summary>
     private static SheetStatistics Aggregate(
         IReadOnlyList<ISheetOperation> operations,

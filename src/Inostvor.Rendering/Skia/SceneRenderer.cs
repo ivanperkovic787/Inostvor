@@ -38,6 +38,26 @@ public sealed class SceneRenderer : IDisposable
         IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = SheetEdgeColor,
     };
 
+    /// <summary>
+    /// Korak B: gabarit stvarnog reza. Crtkani zeleni okvir + natpis s mjerom.
+    ///
+    /// Namjerno NE liči na referencu lima (puna bijela crta s osima): to su dvije različite tvrdnje —
+    /// „ovoliko materijala imam" i „ovoliko ga trošim" — pa ih operater mora razlikovati na prvi pogled.
+    /// Crtkano jer okvir ne postoji fizički; zeleno jer se ta boja u sceni ne koristi ni za što drugo.
+    /// </summary>
+    private static readonly SKColor CutBoundsColor = new(0x7C, 0xE0, 0x7C);
+
+    private readonly SKPaint _cutBoundsStroke = new()
+    {
+        IsAntialias = true,
+        Style = SKPaintStyle.Stroke,
+        StrokeWidth = 1.5f,
+        Color = CutBoundsColor,
+        PathEffect = SKPathEffect.CreateDash([8f, 6f], 0f),
+    };
+
+    private readonly SKPaint _cutBoundsText = new() { IsAntialias = true, Color = CutBoundsColor };
+
     /// <summary>N2b-2: naglašen vanjski obris postavljenog komada (odabran / s problemom).</summary>
     private readonly SKPaint _groupOutline = new()
     {
@@ -347,6 +367,13 @@ public sealed class SceneRenderer : IDisposable
                 _layers.HasFlag(ViewportLayers.Leads), _layers.HasFlag(ViewportLayers.Rules));
         }
 
+        // Korak B: gabarit stvarnog reza. Gejtan je sa `Toolpath` sloj jer JEST svojstvo putanje — tko ugasi
+        // putanju, ugasio je i njezin gabarit. Scena ga nosi gotovog; renderer ga ne računa.
+        if (_layers.HasFlag(ViewportLayers.Toolpath) && scene.CutBounds is { } cut)
+        {
+            DrawCutBounds(canvas, camera, cut);
+        }
+
         // ADR-023 Faza B: preview markeri (pierce/start + smjer) — samo kad putanja postoji.
         if (_layers.HasFlag(ViewportLayers.Markers) && toolpath is not null)
         {
@@ -464,6 +491,29 @@ public sealed class SceneRenderer : IDisposable
 
         canvas.DrawRect(rect, _sheetFill);
         canvas.DrawRect(rect, _sheetEdge);
+    }
+
+    /// <summary>
+    /// Korak B: okvir gabarita reza + mjera ISPOD donjeg brida.
+    ///
+    /// Natpis ide dolje jer referenca lima svoj već piše iznad gornjeg brida (ADR-020) — da su oba gore,
+    /// preklapali bi se na limu koji je rasporedom gotovo popunjen, i operater ne bi znao koja je mjera čija.
+    /// </summary>
+    private void DrawCutBounds(SKCanvas canvas, Camera2D camera, Aabb cut)
+    {
+        var topLeft = camera.WorldToScreen(new Point2(cut.MinX, cut.MaxY));
+        var bottomRight = camera.WorldToScreen(new Point2(cut.MaxX, cut.MinY));
+
+        canvas.DrawRect(
+            new SKRect((float)topLeft.X, (float)topLeft.Y, (float)bottomRight.X, (float)bottomRight.Y),
+            _cutBoundsStroke);
+
+        // CIJELI MILIMETRI (odluka Ivana). Desetinka je ovdje lažna preciznost: gabarit ne nosi kerf ni
+        // toleranciju stroja, pa „546.2" sugerira točnost koju mjera nema. Lim zadržava svoje formatiranje
+        // (ADR-020) — ono je dimenzija sirovine, ne izvedena mjera.
+        var label = FormattableString.Invariant($"rez {cut.Width:0} × {cut.Height:0} mm");
+        canvas.DrawText(
+            label, (float)topLeft.X + 2f, (float)bottomRight.Y + 14f, SKTextAlign.Left, _dimFont, _cutBoundsText);
     }
 
     private void DrawFill(SKCanvas canvas, Camera2D camera, RenderScene scene)
@@ -830,6 +880,8 @@ public sealed class SceneRenderer : IDisposable
         _fill.Dispose();
         _sheetFill.Dispose();
         _sheetEdge.Dispose();
+        _cutBoundsStroke.Dispose();
+        _cutBoundsText.Dispose();
         _groupOutline.Dispose();
         _stroke.Dispose();
         _highlightStroke.Dispose();

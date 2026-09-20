@@ -139,7 +139,20 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         }
 
         HudName = _nesting.OpenSheetTitle;
-        HudFootprint = FormattableString.Invariant($"{sheetBounds.Width:0.#} × {sheetBounds.Height:0.#} mm");
+
+        // Korak B: uz dimenziju LIMA stoji i gabarit STVARNOG REZA — dvije mjere na istom mjestu, jer se
+        // čitaju jedna uz drugu („ovoliko imam / ovoliko trošim"). Gabarit nestaje kad putanje nema.
+        //
+        // To NIJE minimalni potreban lim: ne zna za rub materijala, nul-točku ni pravila zalihe. Zato i piše
+        // „rez", a ne „potrebno".
+        var sheetFootprint =
+            FormattableString.Invariant($"{sheetBounds.Width:0.#} × {sheetBounds.Height:0.#} mm");
+
+        // Gabarit reza ide na CIJELE milimetre: desetinka bi tvrdila preciznost koju mjera nema (nema kerfa
+        // ni tolerancije stroja). Dimenzija lima zadržava svoj format — ona je podatak o sirovini.
+        HudFootprint = _nesting.SheetCutBounds is { } cut
+            ? FormattableString.Invariant($"{sheetFootprint} · rez {cut.Width:0} × {cut.Height:0} mm")
+            : sheetFootprint;
 
         // N2b-2: postavljeni komadi. Svaki je vlastita grupa ispune, pa nosi SVOJU boju — istu koju ima u
         // popisu grupa i u traci (`PartColor`). Problematičan komad (sudar / izvan lima) dobiva crvenkastu
@@ -206,6 +219,10 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         {
             Sheet = sheetBounds,
             FillGroups = groups,
+
+            // Korak B: gabarit STVARNOG REZA. Host ga ne računa — dolazi gotov iz ViewModela, izveden iz iste
+            // putanje koja se crta, pa se okvir i putanja ne mogu razići.
+            CutBounds = _nesting.SheetCutBounds,
             SelectionRect = _nesting.SelectionBand is { } band
                 ? new SceneSelectionRect(band.Bounds, band.IsCrossing)
                 : null,
