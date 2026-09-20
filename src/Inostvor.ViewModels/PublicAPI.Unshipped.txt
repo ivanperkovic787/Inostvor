@@ -708,3 +708,9 @@ Inostvor.ViewModels.NestingViewModel.AppliedCutOrderStrategyId.get -> string!
 Inostvor.ViewModels.NestingViewModel.ApplyCutOrderStrategy(string! strategyId) -> void
 Inostvor.ViewModels.NestingViewModel.ApplyCutOrderCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SheetCutBounds.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.ViewModels.NestingViewModel.CanOrientSelection.get -> bool
+Inostvor.ViewModels.NestingViewModel.RotateSelectionLeftCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.RotateSelectionRightCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.RotateSelectionHalfTurnCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.MirrorSelectionHorizontalCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.MirrorSelectionVerticalCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

@@ -1016,6 +1016,76 @@ public sealed partial class NestingViewModel : ObservableObject
         return ends;
     }
 
+    // ---- A2.1: orijentacija postavljenog komada (rotacija i zrcaljenje) ------------------------------
+
+    /// <summary>Ima li što rotirati/zrcaliti — barem jedan odabran komad na otvorenom limu.</summary>
+    public bool CanOrientSelection => _selected.Count > 0 && OpenSheet is not null;
+
+    /// <summary>A2.1: zakreni odabrane komade 90° ULIJEVO (suprotno od kazaljke).</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void RotateSelectionLeft() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 90));
+
+    /// <summary>A2.1: zakreni odabrane komade 90° UDESNO.</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void RotateSelectionRight() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, -90));
+
+    /// <summary>A2.1: okreni odabrane komade za 180°.</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void RotateSelectionHalfTurn() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 180));
+
+    /// <summary>A2.1: zrcali odabrane komade VODORAVNO (toggle prema nezrcaljenom).</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void MirrorSelectionHorizontal()
+        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Horizontal));
+
+    /// <summary>A2.1: zrcali odabrane komade OKOMITO (toggle prema nezrcaljenom).</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void MirrorSelectionVertical()
+        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Vertical));
+
+    /// <summary>
+    /// Primijeni promjenu orijentacije na SVE odabrane komade — svaki oko SVOG središta (odluka Ivana).
+    ///
+    /// Nema „pivota grupe": razmaci i raspored selekcije ostaju kakvi jesu, a svaki komad se zavrti na svom
+    /// mjestu. To je i ono što operater vidi kod Lanteka, i ne traži nikakav novi geometrijski pojam.
+    ///
+    /// REDOSLIJED SE NE DIRA. Lista se prolazi u zatečenom poretku i vraća jednako duga, pa N3 redni brojevi i
+    /// <c>CutOrderStrategyId</c> ostaju netaknuti — rotacija je promjena GEOMETRIJE, ne odluke o redoslijedu.
+    ///
+    /// Sve u JEDNOM <see cref="ReplaceSheet"/>: jedan klik = jedan korak povijesti, jedna obnova scene, jedno
+    /// preračunavanje putanje.
+    /// </summary>
+    private void OrientSelection(Func<Placement, IReadOnlyList<Contour>, Placement> change)
+    {
+        if (_selected.Count == 0 || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var updated = new List<Placement>(sheet.Placements.Count);
+        var touched = false;
+
+        foreach (var placement in sheet.Placements)
+        {
+            if (_selected.Contains(placement.Id) && items.TryGetValue(placement.PartId, out var item))
+            {
+                updated.Add(change(placement, item.PreviewScene.Contours));
+                touched = true;
+                continue;
+            }
+
+            updated.Add(placement);
+        }
+
+        if (!touched)
+        {
+            return;   // selekcija nije na ovom limu (ili su dijelovi u međuvremenu obrisani)
+        }
+
+        ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false);
+    }
+
     // ---- N3: redoslijed rezanja među komadima na limu ------------------------------------------------
 
     /// <summary>Može li se selekcija pomaknuti prema RANIJEM rezanju (manji redni broj).</summary>
@@ -1141,6 +1211,14 @@ public sealed partial class NestingViewModel : ObservableObject
         MoveSelectionForwardCommand.NotifyCanExecuteChanged();
         MoveSelectionBackwardCommand.NotifyCanExecuteChanged();
         ApplyCutOrderCommand.NotifyCanExecuteChanged();   // N4c: traži barem dva komada na limu
+
+        // A2.1: orijentacija traži odabran komad, pa prati isti signal kao i pomak po redoslijedu.
+        OnPropertyChanged(nameof(CanOrientSelection));
+        RotateSelectionLeftCommand.NotifyCanExecuteChanged();
+        RotateSelectionRightCommand.NotifyCanExecuteChanged();
+        RotateSelectionHalfTurnCommand.NotifyCanExecuteChanged();
+        MirrorSelectionHorizontalCommand.NotifyCanExecuteChanged();
+        MirrorSelectionVerticalCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -1390,23 +1468,13 @@ public sealed partial class NestingViewModel : ObservableObject
     /// transformacija kojima se komad i crta, pa okvir po definiciji stoji ondje gdje i crtež.
     ///
     /// <c>null</c> kad dio nema geometrije; tada ostaje zatečeni okvir iz rasporeda.
+    ///
+    /// A2.1: izračun je preseljen u <see cref="PlacementOrientation.Bounds"/> jer ga sada treba i naredba
+    /// rotacije (za kompenzaciju središta). Dvije kopije iste mjere razišle bi se prvom izmjenom, a onda bi
+    /// gabarit za pogađanje mišem i gabarit za rotaciju govorili različito o istom komadu.
     /// </summary>
     private static Aabb? DrawnBounds(PartItemViewModel item, Placement placement)
-    {
-        var transform = new PlacementTransform(placement);
-        Aabb? bounds = null;
-
-        foreach (var contour in item.PreviewScene.Contours)
-        {
-            for (var i = 0; i < contour.Polyline.Count; i++)
-            {
-                var segment = transform.Apply(contour.Polyline[i]).Bounds;
-                bounds = bounds is null ? segment : bounds.Value.Union(segment);
-            }
-        }
-
-        return bounds;
-    }
+        => PlacementOrientation.Bounds(placement, item.PreviewScene.Contours);
 
     /// <summary>
     /// N2b-2: pritisak lijeve tipke. DVOSTUPANJSKA gesta (odluka Ivana nakon prvog smokea):

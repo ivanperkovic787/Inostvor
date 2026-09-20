@@ -868,3 +868,7 @@ Inostvor.Core.Services.SheetCutOrderStrategyProvider.SheetCutOrderStrategyProvid
 Inostvor.Core.Services.SheetCutOrderStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>!
 Inostvor.Core.Services.SheetCutOrderStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetCutOrderStrategy!
 static Inostvor.Core.Services.SheetToolpathBuilder.CutBounds(Inostvor.Core.Model.Toolpath.ToolpathProgram? program) -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.Core.Services.PlacementOrientation
+static Inostvor.Core.Services.PlacementOrientation.Bounds(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Kernel.Primitives.Aabb?
+static Inostvor.Core.Services.PlacementOrientation.Rotate(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, double deltaDegrees) -> Inostvor.Core.Model.Project.Placement!
+static Inostvor.Core.Services.PlacementOrientation.ToggleMirror(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, Inostvor.Core.Model.Project.MirrorMode axis) -> Inostvor.Core.Model.Project.Placement!

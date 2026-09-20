@@ -359,6 +359,32 @@
             <FontIcon Glyph="&#xE74B;" FontSize="14" />
           </Button>
 
+          <!-- A2.1: orijentacija odabranih komada. Komad se vrti NA MJESTU — središte gabarita ostaje gdje
+               jest, pa raspored ne odleti. Redoslijed rezanja se pritom ne dira. -->
+          <AppBarSeparator />
+          <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i Redo,
+               pa su u prvoj verziji čitane kao poništavanje. Ostatak grupe je ionako tekstualni (180°, ⇔, ⇕). -->
+          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionLeftCommand}"
+                  ToolTipService.ToolTip="Zakreni 90° ulijevo">
+            <TextBlock Text="↺ 90°" FontSize="13" />
+          </Button>
+          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionRightCommand}"
+                  ToolTipService.ToolTip="Zakreni 90° udesno">
+            <TextBlock Text="↻ 90°" FontSize="13" />
+          </Button>
+          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionHalfTurnCommand}"
+                  ToolTipService.ToolTip="Okreni za 180°">
+            <TextBlock Text="180°" FontSize="12" />
+          </Button>
+          <Button Command="{x:Bind ViewModel.Nesting.MirrorSelectionHorizontalCommand}"
+                  ToolTipService.ToolTip="Zrcali vodoravno (ponovni klik vraća)">
+            <TextBlock Text="⇔" FontSize="14" />
+          </Button>
+          <Button Command="{x:Bind ViewModel.Nesting.MirrorSelectionVerticalCommand}"
+                  ToolTipService.ToolTip="Zrcali okomito (ponovni klik vraća)">
+            <TextBlock Text="⇕" FontSize="14" />
+          </Button>
+
           <AppBarSeparator />
           <Button Click="OnRemovePlacementClick"
                   IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}"
