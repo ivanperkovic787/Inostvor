@@ -108,11 +108,17 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         }
 
         // Brzi pomaci: ishodište stroja → pierce 1 → … (geometrija nepromijenjena pravilima).
+        //
+        // N4c: generator zna samo za JEDAN dio, pa je prvi hod vodeći, a svi ostali su prijelazi unutar dijela.
+        // `BetweenParts` ovdje ne postoji — granice komada zna tek `SheetToolpathBuilder` na razini lima.
         var rapids = new List<RapidMove>(ruled.Count);
         var position = new Point2(0, 0);
         foreach (var sequence in ruled)
         {
-            rapids.Add(new RapidMove(position, sequence.PiercePoint));
+            rapids.Add(new RapidMove(position, sequence.PiercePoint)
+            {
+                Kind = rapids.Count == 0 ? RapidKind.Leading : RapidKind.WithinPart,
+            });
             position = sequence.EndPoint;
         }
 

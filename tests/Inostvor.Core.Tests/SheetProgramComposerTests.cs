@@ -20,13 +20,38 @@ public sealed class SheetProgramComposerTests
         public ToolpathProgram Transform(ToolpathProgram program, Placement placement) => program;
     }
 
-    private static PartResult Result(Guid partId, ToolpathStatistics stats)
+    /// <summary>
+    /// N4b: dio se opisuje STVARNIM sekvencama, ne deklariranom statistikom.
+    ///
+    /// Prije je fixture gradio program s praznim <c>Sequences</c> i ručno upisanim <c>ToolpathStatistics</c>, pa
+    /// je test mjerio zbrajanje deklariranih brojki. Otkad statistika lima dolazi iz stvarnog lanca po limu
+    /// (<c>SheetToolpathBuilder</c>), takav bi fixture tvrdio 300 mm reza nad programom koji ne reže ništa.
+    /// Brojke u testovima ostaju iste — samo sada doista proizlaze iz geometrije.
+    /// </summary>
+    private static PartResult Result(Guid partId, params (double PierceX, double EndX)[] cuts)
         => new()
         {
             PartId = partId,
             Validation = new ValidationReport([]),
-            Toolpaths = [new PartToolpath { Program = new ToolpathProgram([], [], TechnologySettings.Default, stats) }],
+            Toolpaths =
+            [
+                new PartToolpath
+                {
+                    Program = new ToolpathProgram(
+                        [.. cuts.Select((c, i) => Cut(i + 1, c.PierceX, c.EndX))],
+                        [.. cuts.Select(c => new RapidMove(new Point2(0, 0), new Point2(c.PierceX, 0)))],
+                        TechnologySettings.Default,
+                        new ToolpathStatistics(0, 0, 0, 0, 0, cuts.Length)),
+                },
+            ],
         };
+
+    private static CutSequence Cut(int id, double pierceX, double endX)
+    {
+        var pierce = new Point2(pierceX, 0);
+        return new CutSequence(id, pierce,
+            [new CutMove(new LineSeg(pierce, new Point2(endX, 0)), MoveKind.Cut, 3000.0)]);
+    }
 
     private static (NestingLayout Layout, Placement A, Placement B) LayoutOf(Guid partA, Guid partB)
     {
@@ -48,8 +73,8 @@ public sealed class SheetProgramComposerTests
         var (layout, a, b) = LayoutOf(partA, partB);
         var parts = new[]
         {
-            Result(partA, new ToolpathStatistics(100.0, 10.0, 8.0, 1.0, 0.6, 1)),
-            Result(partB, new ToolpathStatistics(200.0, 20.0, 16.0, 2.0, 0.6, 2)),
+            Result(partA, (0.0, 100.0)),                      // 1 rez od 100 mm
+            Result(partB, (200.0, 300.0), (400.0, 500.0)),    // 2 reza po 100 mm
         };
 
         var sp = new SheetProgramComposer(new IdentityTransform()).Compose(layout, parts).ShouldHaveSingleItem();
@@ -57,9 +82,13 @@ public sealed class SheetProgramComposerTests
         sp.SheetId.ShouldBe(layout.Sheets[0].Id);
         sp.Placements.Count.ShouldBe(2);
         sp.Operations.Count.ShouldBe(2);
-        sp.Statistics.CutLength.ShouldBe(300.0);      // 100 + 200
+        sp.Statistics.CutLength.ShouldBe(300.0);      // 100 + 2 × 100
         sp.Statistics.PierceCount.ShouldBe(3);         // 1 + 2
         sp.Statistics.OperationCount.ShouldBe(2);
+
+        // N4b: brzi hod je STVARNI lanac po limu — (0,0)→0, pa 100→200, pa 300→400 = 200 mm. Zbrajanje
+        // lokalnih rapida dijelova dalo bi nešto drugo, jer oni kreću iz ishodišta svakog dijela.
+        sp.Statistics.RapidLength.ShouldBe(200.0, 1e-9);
 
         var ops = sp.Operations.Cast<PlacementOperation>().ToList();
         ops[0].PlacementId.ShouldBe(a.Id);
@@ -72,12 +101,13 @@ public sealed class SheetProgramComposerTests
         var partA = Guid.NewGuid();
         var partB = Guid.NewGuid();
         var (layout, a, b) = LayoutOf(partA, partB);
-        var sa = new ToolpathStatistics(100.0, 10.0, 8.0, 1.0, 0.6, 1);
-        var sb = new ToolpathStatistics(200.0, 20.0, 16.0, 2.0, 0.6, 2);
         var composer = new SheetProgramComposer(new IdentityTransform());
 
-        var r1 = composer.Compose(layout, [Result(partA, sa), Result(partB, sb)]);
-        var r2 = composer.Compose(layout, [Result(partB, sb), Result(partA, sa)]); // obrnut redoslijed
+        PartResult A() => Result(partA, (0.0, 100.0));
+        PartResult B() => Result(partB, (200.0, 300.0), (400.0, 500.0));
+
+        var r1 = composer.Compose(layout, [A(), B()]);
+        var r2 = composer.Compose(layout, [B(), A()]); // obrnut redoslijed ULAZA, ne placementa
 
         var ops1 = r1[0].Operations.Cast<PlacementOperation>().Select(o => o.PlacementId).ToList();
         var ops2 = r2[0].Operations.Cast<PlacementOperation>().Select(o => o.PlacementId).ToList();

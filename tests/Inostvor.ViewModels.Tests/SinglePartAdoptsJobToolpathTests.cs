@@ -139,7 +139,12 @@ public sealed class SinglePartAdoptsJobToolpathTests
         var vm = Vm(PartWithTechnology(profile), profile, SharedProcessor());
 
         vm.ToolpathStatusText.ShouldBe("Putanja spremna");
-        vm.PierceCount.ShouldBe(0);          // statistika dolazi iz preuzetog programa, ne iz praznog stanja
+        // Statistika dolazi iz preuzetog programa, ne iz praznog stanja.
+        //
+        // N4b: broj probijanja se sada BROJI iz sekvenci, a ne čita iz deklarirane `ToolpathStatistics`. Ovaj
+        // fixture nosi jednu sekvencu uz statistiku koja tvrdi nulu — pa je do N4b test mjerio tu deklaraciju,
+        // a sada mjeri stvarnost. U aplikaciji razlike nema: `ToolpathGenerator` uvijek upiše broj sekvenci.
+        vm.PierceCount.ShouldBe(1);
         vm.EstimatedTime.ShouldNotBeEmpty(); // popunjena → panel prikazuje sažetak umjesto „Kreiraj putanju"
     }
 

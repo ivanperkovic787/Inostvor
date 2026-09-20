@@ -52,29 +52,20 @@ public sealed class SheetProgramComposer : ISheetProgramComposer
                 SheetId = sheet.Id,
                 Placements = sheet.Placements,
                 Operations = operations,
-                Statistics = Aggregate(operations),
+
+                // N4b: statistika iz STVARNOG lanca po limu, ne zbroj po-operacijskih statistika.
+                //
+                // Zbrajanje je brojalo lokalne brze pomake svakog dijela — a oni kreću iz ishodišta TOG dijela,
+                // pa su na limu izmišljeni: stroj ondje nikad nije bio. Istodobno nijedan stvarni prijelaz s
+                // komada na komad nije bio uračunat. Mjereno na stvarnom limu (14 komada, 288 sekvenci):
+                // nedostajalo je 3 479.8 mm, odnosno 21.8 % brzog hoda.
+                //
+                // Post ovu statistiku ispisuje u zaglavlje programa, pa je to bila i brojka koju operater čita.
+                // `SheetToolpathBuilder` je JEDINO mjesto s tim izračunom — dijeli ga s putanjom na ekranu.
+                Statistics = SheetToolpathBuilder.Aggregate(operations),
             });
         }
 
         return programs;
-    }
-
-    private static SheetStatistics Aggregate(List<ISheetOperation> operations)
-    {
-        double cut = 0.0, rapid = 0.0, cutTime = 0.0, rapidTime = 0.0, pierceTime = 0.0;
-        var pierces = 0;
-
-        foreach (var op in operations)
-        {
-            var s = op.Toolpath.Statistics;
-            cut += s.CutLength;
-            rapid += s.RapidLength;
-            cutTime += s.CutTimeSeconds;
-            rapidTime += s.RapidTimeSeconds;
-            pierceTime += s.PierceTimeSeconds;
-            pierces += s.PierceCount;
-        }
-
-        return new SheetStatistics(cut, rapid, cutTime, rapidTime, pierceTime, pierces, operations.Count);
     }
 }

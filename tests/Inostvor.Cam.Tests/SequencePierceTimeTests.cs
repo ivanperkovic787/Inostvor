@@ -60,6 +60,23 @@ public sealed class SequencePierceTimeTests
         program.Sequences.ShouldAllBe(s => s.PierceTime == 2.5);
     }
 
+    /// <summary>
+    /// N4c: generator zna samo za jedan dio, pa označava vodeći hod i prijelaze unutar dijela.
+    /// <c>BetweenParts</c> ovdje ne smije postojati — granice komada zna tek <c>SheetToolpathBuilder</c>.
+    /// </summary>
+    [Fact]
+    public void Generator_OznacavaVodeciHodIPrijelazeUnutarDijela()
+    {
+        var contours = Contours(("0", SquareLines(0, 0, 100)), ("0", [FullCircle(50, 50, 10)]));
+
+        var program = Generator().Generate(contours, TechnologySettings.Default with { KerfWidth = 2.0 });
+
+        program.Rapids.Count.ShouldBe(2);
+        program.Rapids[0].Kind.ShouldBe(RapidKind.Leading);
+        program.Rapids[1].Kind.ShouldBe(RapidKind.WithinPart);
+        program.Rapids.ShouldNotContain(r => r.Kind == RapidKind.BetweenParts);
+    }
+
     /// <summary>Statistika je ZBROJ po sekvenci; za jednu tehnologiju to je isti broj kao `N × PierceTime`.</summary>
     [Fact]
     public void Generator_Statistika_ZbrajaPoSekvenci()

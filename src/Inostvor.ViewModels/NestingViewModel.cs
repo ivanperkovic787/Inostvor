@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
@@ -763,6 +764,36 @@ public sealed partial class NestingViewModel : ObservableObject
         return PostProcessorResolver.Resolve(_postCatalog, machine)?.Generate(programs[0]);
     }
 
+    /// <summary>
+    /// N4b: STVARNA PUTANJA OTVORENOG LIMA — vodeći hod iz (0,0) lima, pa probod/lead-in/rez/lead-out svakog
+    /// komada redom, s prijelazima između njih. Obični <see cref="ToolpathProgram"/>, jer ga renderer i
+    /// simulacija već znaju čitati.
+    ///
+    /// IZVEDENO STANJE, NE IZVOR ISTINE: autoritet ostaje <c>NestedSheet.Placements</c>. Ne sprema se u projekt
+    /// i ne ulazi u undo — regenerira se iz rasporeda nakon svake POTVRĐENE promjene.
+    ///
+    /// <c>null</c> dok lim nije otvoren, dok nije spreman za G-kod, ili kad composer nije dostupan (headless).
+    /// Vezanje uz gate je svjesno: tako se putanja crta točno onda kad je i moguće izrezati je, a
+    /// <c>Compose</c> ne može baciti na placementu bez rezultata.
+    /// </summary>
+    public ToolpathProgram? SheetToolpath { get; private set; }
+
+    /// <summary>
+    /// Preračunaj putanju lima. Zove se SAMO nakon potvrđene promjene rasporeda — nikad iz petlje pomaka miša
+    /// (vidi <see cref="RebuildPlacements"/>).
+    /// </summary>
+    private void RebuildSheetToolpath()
+    {
+        if (OpenSheet is not { } sheet || _composer is null || _sheetReadiness is not { Ready: true })
+        {
+            SheetToolpath = null;
+            return;
+        }
+
+        var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
+        SheetToolpath = programs.Count == 1 ? SheetToolpathBuilder.Flatten(programs[0]) : null;
+    }
+
     /// <summary>Rezultati obrade svih pozicija posla — ulaz za composer (bira po <c>PartId</c>).</summary>
     private List<PartResult> CollectResults()
     {
@@ -996,7 +1027,13 @@ public sealed partial class NestingViewModel : ObservableObject
     /// ponovno renderira SVAKU sličicu kroz Skiju. Desetak sličica po pomaku mišem je toliko posla da se
     /// gubi i sam pomak.
     /// </param>
-    private void ReplaceSheet(NestingLayout layout, NestedSheet updated, bool countsChanged)
+    /// <param name="commitPath">
+    /// N4b: je li ovo POTVRĐENA promjena rasporeda (pa se putanja lima preračunava), ili samo vizualni korak
+    /// unutar geste. Jedini pozivatelj s <c>false</c> je <see cref="DragTo"/> — ondje stiže jedna poruka po
+    /// pomaku miša, a spljoštenje stotina sekvenci na svaku od njih vratilo bi trzanje koje je N2d riješio.
+    /// Putanja tijekom povlačenja ostaje zamrznuta i osvježi se na otpuštanju.
+    /// </param>
+    private void ReplaceSheet(NestingLayout layout, NestedSheet updated, bool countsChanged, bool commitPath = true)
     {
         _job.NestingLayout = layout with
         {
@@ -1010,7 +1047,7 @@ public sealed partial class NestingViewModel : ObservableObject
             RebuildStrip();
         }
 
-        RebuildPlacements();
+        RebuildPlacements(commitPath);
     }
 
     /// <summary>
@@ -1026,13 +1063,17 @@ public sealed partial class NestingViewModel : ObservableObject
     /// Izvedeno stanje komada na limu: gabariti, sudari i izlazak izvan lima. Računa se iz rasporeda pri
     /// svakoj promjeni — NE sprema se, jer je čista posljedica pozicija.
     /// </summary>
-    private void RebuildPlacements()
+    /// <param name="rebuildPath">
+    /// N4b: preračunati i putanju lima. <c>false</c> samo unutar geste povlačenja — vidi <see cref="ReplaceSheet"/>.
+    /// </param>
+    private void RebuildPlacements(bool rebuildPath = true)
     {
         OpenSheetPlacements.Clear();
 
         if (OpenSheet is not { } sheet)
         {
             RecomputeSheetGCodeReadiness();
+            SheetToolpath = null;
             PlacementsChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -1086,6 +1127,12 @@ public sealed partial class NestingViewModel : ObservableObject
         // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
         // za rasporedom ni za klasifikacijom.
         RecomputeSheetGCodeReadiness();
+
+        // N4b: putanja PRIJE obavijesti, da host u jednoj obnovi scene dobije i komade i putanju.
+        if (rebuildPath)
+        {
+            RebuildSheetToolpath();
+        }
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1318,7 +1365,9 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         // Pomicanje NE mijenja broj postavljenih komada → traka se ne dira (vidi ReplaceSheet).
-        ReplaceSheet(layout, sheet with { Placements = moved }, countsChanged: false);
+        // N4b: `commitPath: false` — ovo je vizualni korak geste, ne potvrđena promjena. Putanja lima ostaje
+        // zamrznuta do otpuštanja (vidi EndDrag); inače bi se stotine sekvenci spljoštavale na svaki pomak miša.
+        ReplaceSheet(layout, sheet with { Placements = moved }, countsChanged: false, commitPath: false);
     }
 
     /// <summary>
@@ -1344,6 +1393,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (wasDragging)
         {
+            // N4b: OVDJE je pomak potvrđen — pozicije su zapisane u raspored, pa se putanja lima preračunava
+            // jednom, na kraju geste. Tijekom povlačenja je bila zamrznuta (vidi DragTo).
+            RebuildPlacements();
             return; // pomicala se grupa — odabir se ne dira
         }
 
@@ -1670,6 +1722,7 @@ public sealed partial class NestingViewModel : ObservableObject
         _dragging = false;
         _dragOrigins.Clear();
         RecomputeSheetGCodeReadiness();   // N4: zatvaranje gasi i naredbu, inače bi ostala omogućena bez lima
+        SheetToolpath = null;             // N4b: nema lima, nema putanje
     }
 
     /// <summary>

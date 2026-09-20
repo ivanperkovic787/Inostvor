@@ -806,3 +806,14 @@ Inostvor.Core.Model.Toolpath.CutSequence.PierceTime.get -> double
 Inostvor.Core.Model.Toolpath.CutSequence.PierceTime.init -> void
 *REMOVED*const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 10 -> int
 const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 11 -> int
+Inostvor.Core.Services.SheetToolpathBuilder
+static Inostvor.Core.Services.SheetToolpathBuilder.FlattenSequences(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetOperation!>! operations) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>!
+static Inostvor.Core.Services.SheetToolpathBuilder.ChainRapids(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.CutSequence!>! sequences, System.Collections.Generic.IReadOnlySet<int>? partStartIndices = null) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Toolpath.RapidMove!>!
+static Inostvor.Core.Services.SheetToolpathBuilder.Aggregate(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetOperation!>! operations) -> Inostvor.Core.Abstractions.SheetStatistics!
+static Inostvor.Core.Services.SheetToolpathBuilder.Flatten(Inostvor.Core.Abstractions.SheetProgram! sheet) -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
+Inostvor.Core.Model.Toolpath.RapidKind
+Inostvor.Core.Model.Toolpath.RapidKind.WithinPart = 0 -> Inostvor.Core.Model.Toolpath.RapidKind
+Inostvor.Core.Model.Toolpath.RapidKind.Leading = 1 -> Inostvor.Core.Model.Toolpath.RapidKind
+Inostvor.Core.Model.Toolpath.RapidKind.BetweenParts = 2 -> Inostvor.Core.Model.Toolpath.RapidKind
+Inostvor.Core.Model.Toolpath.RapidMove.Kind.get -> Inostvor.Core.Model.Toolpath.RapidKind
+Inostvor.Core.Model.Toolpath.RapidMove.Kind.init -> void

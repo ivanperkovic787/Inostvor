@@ -88,6 +88,21 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
     };
 
+    /// <summary>
+    /// N4c: prijelaz S KOMADA NA KOMAD. Jedini brzi hod koji operater može skratiti mijenjanjem redoslijeda
+    /// (N3), pa mora biti prepoznatljiv na prvi pogled — na limu s 288 sekvenci utapao bi se među prijelazima
+    /// unutar komada, kojih je desetak puta više.
+    /// </summary>
+    private static readonly SKColor BetweenPartsRapidColor = new(0x4F, 0xC3, 0xF7); // cijan
+
+    private readonly SKPaint _betweenPartsRapidStroke = new()
+    {
+        // Deblja (2.0) i s DULJIM crticama (12/6 umjesto 6/4): razlikuje se i po boji i po ritmu, pa se vidi
+        // i kad crta prelazi preko obojenih komada gdje sama boja gubi kontrast.
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.0f, Color = BetweenPartsRapidColor,
+        PathEffect = SKPathEffect.CreateDash([12f, 6f], 0f),
+    };
+
     private readonly SKPaint _toolpathStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f };
 
     // ADR-040 A-6: diskretan jantarni „halo" ispod reznog segmenta pogođenog Path Rule-om — prigušen i
@@ -600,14 +615,21 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads, bool drawRules)
     {
-        // Indeks 0 je vodeći hod iz nul-točke (ToolpathGenerator kreće od (0,0)); ostali su prijelazi
-        // između kontura. Razlikuju se samo bojom — vidi FirstRapidColor.
-        for (var i = 0; i < toolpath.Rapids.Count; i++)
+        // N4c: olovka se bira po ZNAČENJU poteza (RapidKind), ne po položaju u listi. Prije je vodeći hod bio
+        // „indeks 0" — pretpostavka koja je vrijedila samo dok je program opisivao jedan dio. Sada program
+        // može opisivati cijeli lim, gdje postoji i treća vrsta: prijelaz s komada na komad.
+        foreach (var rapidMove in toolpath.Rapids)
         {
-            var rapidMove = toolpath.Rapids[i];
             var a = camera.WorldToScreen(rapidMove.From);
             var b = camera.WorldToScreen(rapidMove.To);
-            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, i == 0 ? _firstRapidStroke : _rapidStroke);
+            var paint = rapidMove.Kind switch
+            {
+                RapidKind.Leading => _firstRapidStroke,
+                RapidKind.BetweenParts => _betweenPartsRapidStroke,
+                _ => _rapidStroke,
+            };
+
+            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, paint);
         }
 
         // Nalaz 9.2: širina pojasa je u SVJETSKIM jedinicama — kerf [mm] × mjerilo kamere. Zato se mijenja
@@ -808,6 +830,7 @@ public sealed class SceneRenderer : IDisposable
         _markerStroke.Dispose();
         _rapidStroke.Dispose();
         _firstRapidStroke.Dispose();
+        _betweenPartsRapidStroke.Dispose();
         _toolpathStroke.Dispose();
         _ruleHalo.Dispose();
         _torchFill.Dispose();

@@ -35,10 +35,37 @@ public sealed record CutMove(ISegment Geometry, MoveKind Kind, double FeedRate)
     public PathRuleTag? Rule { get; init; }
 }
 
+/// <summary>
+/// N4c: ŠTO je ovaj brzi hod u programu. Nije svojstvo geometrije nego značenja — ista crta od točke do
+/// točke znači različite stvari operateru.
+/// </summary>
+public enum RapidKind
+{
+    /// <summary>Prijelaz između kontura ISTOG komada. Najčešći slučaj, pa je i default.</summary>
+    WithinPart = 0,
+
+    /// <summary>Vodeći hod iz nul-točke do prvog proboda — odakle baklja kreće.</summary>
+    Leading = 1,
+
+    /// <summary>
+    /// Prijelaz s jednog komada na drugi na limu. Jedini brzi hod koji operater može skratiti mijenjanjem
+    /// redoslijeda (N3), pa ga se isplati vidjeti odvojeno.
+    /// </summary>
+    BetweenParts = 2,
+}
+
 /// <summary>Brzi pomak (torch ugašen) — eksplicitno u programu radi simulacije.</summary>
 public sealed record RapidMove(Point2 From, Point2 To)
 {
     public double Length => From.DistanceTo(To);
+
+    /// <summary>
+    /// N4c: vrsta brzog hoda. Init-svojstvo s defaultom (isti obrazac kao <see cref="CutMove.Rule"/> i
+    /// <see cref="CutSequence.PierceTime"/>) — postojeći <c>new RapidMove(from, to)</c> ostaju nepromijenjeni.
+    ///
+    /// SAMO PRIKAZ. Ne utječe na G-kod, statistiku ni simulaciju; postprocesor ga ne čita.
+    /// </summary>
+    public RapidKind Kind { get; init; } = RapidKind.WithinPart;
 }
 
 /// <summary>

@@ -15,8 +15,7 @@ namespace Inostvor.App;
 /// Nesting N2b-1: prezentacijski <see cref="ICanvasHost"/> za JEDAN lim. Prikazuje praznu plohu lima kroz
 /// isti reusable <c>CanvasView</c> koji koriste Job i Single Part — nema drugog canvasa ni drugog renderera.
 ///
-/// OPSEG N2b-1: lim i ništa više. Nema putanje (<see cref="LastToolpath"/> je uvijek <c>null</c>), nema
-/// simulacije, nema pozicija na limu. Slaganje dolazi u N2b-2 i tada se ovdje dodaju placed konture.
+/// N4b: host crta i STVARNU PUTANJU lima (<see cref="LastToolpath"/>) — od nul-točke lima do zadnjeg reza.
 ///
 /// Lim ide u <see cref="RenderScene.Sheet"/>, NE kao kontura. U Single Partu je lim dosad bio pravokutna
 /// kontura ubačena u scenu, pa se crtao linijom kao i rez — a lim je podloga. Zbog toga i `Bounds` scene
@@ -72,8 +71,16 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// <summary>Bez programa → transport skriven. N2b-1 nema što simulirati.</summary>
     public SimulationViewModel Simulation { get; } = new();
 
-    /// <summary>N2b-1 ne crta putanju. Ostaje <c>null</c> dok slaganje ne dođe u N2b-2.</summary>
-    public ToolpathProgram? LastToolpath => null;
+    /// <summary>
+    /// N4b: STVARNA PUTANJA CIJELOG LIMA — vodeći hod iz (0,0) lima, pa probod, lead-in, rez i lead-out svakog
+    /// komada redom, s prijelazima između njih. Renderer i simulacija dobivaju običan <c>ToolpathProgram</c>,
+    /// pa ih nije trebalo mijenjati: sloj <c>Toolpath</c> crta rapide, <c>Leads</c> leadove, <c>Markers</c>
+    /// probode, a <c>SimulationEngine</c> vozi baklju kroz cijeli lim.
+    ///
+    /// <c>null</c> dok lim nije otvoren ili nije spreman za G-kod. Tijekom povlačenja komada ostaje ZAMRZNUT
+    /// (ViewModel ga preračunava tek na otpuštanju), pa gesta ostaje glatka.
+    /// </summary>
+    public ToolpathProgram? LastToolpath => _nesting.SheetToolpath;
 
     public IReadOnlyList<RuleLegendItem> RuleLegend => [];
 

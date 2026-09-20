@@ -699,3 +699,4 @@ Inostvor.ViewModels.NestingViewModel.ExportSheetGCodeBlockedReason.get -> string
 Inostvor.ViewModels.NestingViewModel.ExportSheetGCodeBlockedReason.set -> void
 Inostvor.ViewModels.NestingViewModel.ExportSheetGCodeCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.PreviewSheetGCodeCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.SheetToolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
