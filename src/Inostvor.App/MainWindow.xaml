@@ -401,8 +401,10 @@
           </Button>
         </StackPanel>
 
+        <!-- ShowReference: do sada je bio False, pa se na limu nije vidjela ni nul-točka ni njegov okvir —
+             iako prvi brzi hod kreće upravo iz te točke. Host daje override s okvirom STVARNOG lima. -->
         <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
-                             Context="{x:Bind NestingSheetHost}" ShowReference="False" />
+                             Context="{x:Bind NestingSheetHost}" ShowReference="True" />
 
         <!-- Pozicije GRUPE otvorenog lima. Ne sve pozicije tog materijala i debljine — dvije grupe koje se
              razlikuju samo po stroju dijele zalihu, ali ne i lim. -->

@@ -86,8 +86,24 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
 
     public bool HasRuleLegend => false;
 
-    /// <summary>Lim nije dio — nema nul-točke ni footprinta pozicije, pa nema ni override reference.</summary>
-    public ReferenceFrame? Reference => null;
+    /// <summary>
+    /// Referenca na limu: okvir STVARNOG LIMA + njegova nul-točka.
+    ///
+    /// Zašto override, a ne default: bez njega renderer crta okvir oko <c>scene.Bounds</c>, a to je gabarit
+    /// POSTAVLJENIH KOMADA — okvir bi se stezao i širio sa svakim pomaknutim komadom i ne bi opisivao ništa
+    /// stvarno. Lim je ono na što se nul-točka odnosi i što stroj vidi.
+    ///
+    /// Dimenzije dolaze iz <c>OpenSheetBounds</c>, koji ih razrješava kroz <c>NestedSheetSize.Resolve</c> —
+    /// dakle iz ZALIHE za pravi lim, iz upisanih vrijednosti za virtualni radni okvir, i <c>null</c> kad je
+    /// zaliha obrisana. Ovdje se ta semantika samo prenosi; host je ne tumači i ne dopunjuje.
+    ///
+    /// <see cref="ReferenceFrame.Origin"/> je (0,0) lima — ista točka iz koje <c>SheetToolpathBuilder</c>
+    /// pušta prvi brzi hod. Do sada se taj hod vidio, a točka iz koje kreće nije; ovo je izjednačava.
+    /// Nul-točka ovdje NIJE izbor — nema sidara ni pomaka, samo prikaz onoga što već vrijedi.
+    /// </summary>
+    public ReferenceFrame? Reference => _nesting.OpenSheetBounds is { } sheetBounds
+        ? new ReferenceFrame(sheetBounds, Point2.Origin)
+        : null;
 
     private string _hudName = string.Empty;
     public string HudName
