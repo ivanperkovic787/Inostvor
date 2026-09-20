@@ -256,6 +256,81 @@ public sealed class PlacementOrientationTests
         mirrored.RotationDegrees.ShouldBe(90.0, Tol);
     }
 
+    // ---- A2.2: premještanje na koordinate ------------------------------------------------------------
+
+    /// <summary>
+    /// JEZGRA A2.2: upisane koordinate su DONJI LIJEVI KUT gabarita, ne <c>Position</c>. Na fixteru čija
+    /// geometrija leži na 500 mm od ishodišta ta razlika iznosi upravo tih 500 mm.
+    /// </summary>
+    [Fact]
+    public void MoveTo_PostavljaKutGabarita_NePosition()
+    {
+        var contours = FarRectangle();
+
+        var moved = PlacementOrientation.MoveTo(At(0, 0), contours, new Point2(100, 50));
+
+        var bounds = PlacementOrientation.Bounds(moved, contours)!.Value;
+        bounds.MinX.ShouldBe(100.0, Tol);
+        bounds.MinY.ShouldBe(50.0, Tol);
+
+        // `Position` je pomaknut ZA RAZLIKU, ne postavljen na (100,50) — geometrija je 500 mm od ishodišta.
+        moved.Position.X.ShouldBe(-400.0, Tol);
+        moved.Position.Y.ShouldBe(-250.0, Tol);
+    }
+
+    [Fact]
+    public void MoveTo_NeDiraVelicinuNiOrijentaciju()
+    {
+        var contours = FarRectangle();
+        var rotated = PlacementOrientation.Rotate(At(0, 0), contours, 90);
+        var prije = PlacementOrientation.Bounds(rotated, contours)!.Value;
+
+        var moved = PlacementOrientation.MoveTo(rotated, contours, new Point2(0, 0));
+
+        var poslije = PlacementOrientation.Bounds(moved, contours)!.Value;
+        poslije.Width.ShouldBe(prije.Width, Tol);
+        poslije.Height.ShouldBe(prije.Height, Tol);
+        moved.RotationDegrees.ShouldBe(rotated.RotationDegrees, Tol);
+        moved.Mirror.ShouldBe(rotated.Mirror);
+    }
+
+    /// <summary>Radi i na rotiranom komadu: kut se mjeri na STVARNOM gabaritu, ne na izvornom.</summary>
+    [Fact]
+    public void MoveTo_RadiNakonRotacije()
+    {
+        var contours = FarRectangle();
+        var rotated = PlacementOrientation.Rotate(At(123, 456), contours, 90);
+
+        var moved = PlacementOrientation.MoveTo(rotated, contours, new Point2(10, 20));
+
+        var bounds = PlacementOrientation.Bounds(moved, contours)!.Value;
+        bounds.MinX.ShouldBe(10.0, Tol);
+        bounds.MinY.ShouldBe(20.0, Tol);
+    }
+
+    [Fact]
+    public void MoveTo_PrimaNegativneKoordinate()
+    {
+        var contours = FarRectangle();
+
+        var moved = PlacementOrientation.MoveTo(At(0, 0), contours, new Point2(-30, -40));
+
+        var bounds = PlacementOrientation.Bounds(moved, contours)!.Value;
+        bounds.MinX.ShouldBe(-30.0, Tol);
+        bounds.MinY.ShouldBe(-40.0, Tol);
+    }
+
+    /// <summary>Bez geometrije nema se što poravnati — placement ostaje doslovno nepromijenjen.</summary>
+    [Fact]
+    public void MoveTo_BezGeometrije_NePomice()
+    {
+        var placement = At(10, 20);
+
+        var moved = PlacementOrientation.MoveTo(placement, [], new Point2(999, 999));
+
+        ShouldBeAt(moved.Position, placement.Position);
+    }
+
     // ---- Granica prema modelu ------------------------------------------------------------------------
 
     /// <summary>

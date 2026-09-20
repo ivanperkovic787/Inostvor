@@ -1086,6 +1086,75 @@ public sealed partial class NestingViewModel : ObservableObject
         ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false);
     }
 
+    // ---- A2.2: numerički unos pozicije --------------------------------------------------------------
+
+    /// <summary>
+    /// A2.2: koordinate DONJEG LIJEVOG KUTA gabarita odabranog komada (odluka Ivana).
+    ///
+    /// Namjerno NE <c>Placement.Position</c>: to je translacija ishodišta DIJELA, koje kod DXF-a zna ležati
+    /// daleko izvan geometrije — operater bi upisao 100 i vidio komad na 600. Kut gabarita je ono što se mjeri
+    /// na limu.
+    ///
+    /// Tekst, ne broj: polje mora primiti i „-5" i „5,5" i prazno, kao u Single Partu. Parsira se u naredbi.
+    /// </summary>
+    [ObservableProperty]
+    private string _positionXText = "";
+
+    /// <inheritdoc cref="PositionXText"/>
+    [ObservableProperty]
+    private string _positionYText = "";
+
+    /// <summary>
+    /// Unos pozicije traži TOČNO JEDAN odabran komad: jedna koordinata za više komada nema značenje, a
+    /// „premjesti sve na isto mjesto" bi ih naslagalo jedan na drugi.
+    /// </summary>
+    public bool CanApplyPosition => _selected.Count == 1 && OpenSheet is not null;
+
+    /// <summary>A2.2: premjesti odabrani komad tako da mu kut gabarita padne na upisane koordinate.</summary>
+    [RelayCommand(CanExecute = nameof(CanApplyPosition))]
+    private void ApplyPosition()
+    {
+        if (!TryParseCoordinate(PositionXText, out var x) || !TryParseCoordinate(PositionYText, out var y))
+        {
+            RefreshPositionText();   // neispravan unos → vrati prikaz na stvarno stanje, bez pomaka
+            return;
+        }
+
+        OrientSelection((p, c) => PlacementOrientation.MoveTo(p, c, new Point2(x, y)));
+    }
+
+    /// <summary>
+    /// Osvježi polja iz stvarnog stanja. Zove se pri svakoj promjeni selekcije i rasporeda, pa prikaz ne može
+    /// zaostati za onim što je na limu — uključujući i nakon rotacije, koja kut gabarita pomiče.
+    /// </summary>
+    private void RefreshPositionText()
+    {
+        if (_selected.Count != 1
+            || OpenSheetPlacements.FirstOrDefault(p => _selected.Contains(p.Placement.Id)) is not { } placed)
+        {
+            PositionXText = "";
+            PositionYText = "";
+            return;
+        }
+
+        var box = placed.Placement.BoundingBox;
+        PositionXText = box.MinX.ToString("0.###", CultureInfo.InvariantCulture);
+        PositionYText = box.MinY.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Prima „-5", „5.5" i „5,5"; prazno polje NIJE 0 nego neispravan unos — za razliku od Single Parta, gdje
+    /// prazno znači „bez pomaka". Ovdje je koordinata apsolutna, pa prazno ne znači ništa smisleno.
+    /// </summary>
+    private static bool TryParseCoordinate(string? text, out double value)
+    {
+        value = 0.0;
+        return !string.IsNullOrWhiteSpace(text)
+            && double.TryParse(
+                text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value);
+    }
+
     // ---- N3: redoslijed rezanja među komadima na limu ------------------------------------------------
 
     /// <summary>Može li se selekcija pomaknuti prema RANIJEM rezanju (manji redni broj).</summary>
@@ -1219,6 +1288,11 @@ public sealed partial class NestingViewModel : ObservableObject
         RotateSelectionHalfTurnCommand.NotifyCanExecuteChanged();
         MirrorSelectionHorizontalCommand.NotifyCanExecuteChanged();
         MirrorSelectionVerticalCommand.NotifyCanExecuteChanged();
+
+        // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
+        OnPropertyChanged(nameof(CanApplyPosition));
+        ApplyPositionCommand.NotifyCanExecuteChanged();
+        RefreshPositionText();
     }
 
     /// <summary>
@@ -1377,6 +1451,10 @@ public sealed partial class NestingViewModel : ObservableObject
         // N4c: naredba traži barem dva komada; oznaka strategije prati stanje lima.
         ApplyCutOrderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+
+        // A2.2: gabarit se upravo preračunao, pa i prikazane koordinate moraju. Bez ovoga bi polja nakon
+        // rotacije ili povlačenja pokazivala mjesto na kojem komad više nije.
+        RefreshPositionText();
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }

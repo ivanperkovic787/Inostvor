@@ -714,3 +714,9 @@ Inostvor.ViewModels.NestingViewModel.RotateSelectionRightCommand.get -> Communit
 Inostvor.ViewModels.NestingViewModel.RotateSelectionHalfTurnCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.MirrorSelectionHorizontalCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.MirrorSelectionVerticalCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.PositionXText.get -> string!
+Inostvor.ViewModels.NestingViewModel.PositionXText.set -> void
+Inostvor.ViewModels.NestingViewModel.PositionYText.get -> string!
+Inostvor.ViewModels.NestingViewModel.PositionYText.set -> void
+Inostvor.ViewModels.NestingViewModel.CanApplyPosition.get -> bool
+Inostvor.ViewModels.NestingViewModel.ApplyPositionCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

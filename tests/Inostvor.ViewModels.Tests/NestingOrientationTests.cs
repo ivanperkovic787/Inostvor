@@ -1,3 +1,4 @@
+using System.Globalization;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Import;
@@ -372,6 +373,141 @@ public sealed class NestingOrientationTests
         var poslije = nesting.SheetCutBounds!.Value;
         poslije.Width.ShouldBe(prije.Height, 1e-6);
         poslije.Height.ShouldBe(prije.Width, 1e-6);
+    }
+
+    // ---- A2.2: numerički unos pozicije ---------------------------------------------------------------
+
+    [Fact]
+    public void BezJednogOdabranog_UnosPozicijeOnemogucen()
+    {
+        var nesting = WithParts(3);
+
+        nesting.CanApplyPosition.ShouldBeFalse();          // ništa odabrano
+        nesting.PositionXText.ShouldBe("");
+
+        SelectByBand(nesting, new Aabb(-50, -50, 700, 150));
+
+        nesting.SelectedPlacementIds.Count.ShouldBe(3);
+        nesting.CanApplyPosition.ShouldBeFalse();          // troje odabranih — jedna koordinata nema značenje
+    }
+
+    /// <summary>Polja pokazuju STVARNI kut gabarita, ne `Position` (koji je ovdje 500 mm drugdje).</summary>
+    [Fact]
+    public void OdabirJednog_PoljaPokazujuKutGabarita()
+    {
+        var nesting = WithParts(1);
+
+        Select(nesting, 0);
+
+        nesting.CanApplyPosition.ShouldBeTrue();
+        var box = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+        nesting.PositionXText.ShouldBe(box.MinX.ToString("0.###", CultureInfo.InvariantCulture));
+        nesting.PositionYText.ShouldBe(box.MinY.ToString("0.###", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void UnosPozicije_PremjestaKomad()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+
+        nesting.PositionXText = "250";
+        nesting.PositionYText = "175";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        var box = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+        box.MinX.ShouldBe(250.0, Tol);
+        box.MinY.ShouldBe(175.0, Tol);
+    }
+
+    /// <summary>Zarez i točka su isti decimalni znak — operater ne mora paziti na raspored tipkovnice.</summary>
+    [Fact]
+    public void UnosPozicije_PrimaZarezITocku()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+
+        nesting.PositionXText = "12,5";
+        nesting.PositionYText = "7.25";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        var box = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+        box.MinX.ShouldBe(12.5, Tol);
+        box.MinY.ShouldBe(7.25, Tol);
+    }
+
+    [Fact]
+    public void UnosPozicije_PrimaNegativne()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+
+        nesting.PositionXText = "-40";
+        nesting.PositionYText = "-15";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        var box = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+        box.MinX.ShouldBe(-40.0, Tol);
+        box.MinY.ShouldBe(-15.0, Tol);
+    }
+
+    /// <summary>Neispravan unos NE pomiče komad i vraća prikaz na stvarno stanje — bez tihog nul-pomaka.</summary>
+    [Fact]
+    public void NeispravanUnos_NePomiceIVracaPrikaz()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+        var prije = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+
+        nesting.PositionXText = "abc";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        nesting.OpenSheetPlacements[0].Placement.BoundingBox.ShouldBe(prije);
+        nesting.PositionXText.ShouldBe(prije.MinX.ToString("0.###", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Prazno polje nije 0 (za razliku od Single Parta) — apsolutna koordinata mora biti upisana.</summary>
+    [Fact]
+    public void PraznoPolje_NePomice()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+        var prije = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+
+        nesting.PositionYText = "";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        nesting.OpenSheetPlacements[0].Placement.BoundingBox.ShouldBe(prije);
+    }
+
+    /// <summary>Rotacija pomiče kut gabarita, pa polja moraju pokazati novo stanje bez novog odabira.</summary>
+    [Fact]
+    public void RotacijaOsvjezavaPolja()
+    {
+        var nesting = WithParts(1);
+        Select(nesting, 0);
+        var prije = nesting.PositionYText;
+
+        nesting.RotateSelectionLeftCommand.Execute(null);
+
+        var box = nesting.OpenSheetPlacements[0].Placement.BoundingBox;
+        nesting.PositionYText.ShouldBe(box.MinY.ToString("0.###", CultureInfo.InvariantCulture));
+        nesting.PositionYText.ShouldNotBe(prije);
+    }
+
+    [Fact]
+    public void UnosPozicije_NeDiraRedoslijed()
+    {
+        var nesting = WithParts(3);
+        Select(nesting, 1);
+        var idPrije = nesting.OpenSheet.ShouldNotBeNull().Placements.Select(p => p.Id).ToList();
+
+        nesting.PositionXText = "800";
+        nesting.PositionYText = "800";
+        nesting.ApplyPositionCommand.Execute(null);
+
+        nesting.OpenSheet.ShouldNotBeNull().Placements.Select(p => p.Id).ShouldBe(idPrije);
+        nesting.OpenSheetPlacements.Select(p => p.CutOrder).ShouldBe([1, 2, 3]);
     }
 
     /// <summary>

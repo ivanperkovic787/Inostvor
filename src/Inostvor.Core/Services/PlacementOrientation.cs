@@ -84,6 +84,36 @@ public static class PlacementOrientation
     }
 
     /// <summary>
+    /// A2.2: premjesti komad tako da mu DONJI LIJEVI KUT gabarita padne na <paramref name="corner"/>.
+    ///
+    /// <para>Zašto kut, a ne <c>Position</c> (odluka Ivana): <c>Position</c> je translacija ishodišta DIJELA, a
+    /// ono kod DXF-a zna ležati daleko izvan same geometrije. Upisati „X = 100" i vidjeti komad na 600 mm bilo
+    /// bi neupotrebljivo. Kut gabarita je ono što se mjeri na stvarnom limu.</para>
+    ///
+    /// <para>Orijentacija se NE dira — ovo je čista translacija. Bez geometrije nema se što poravnati, pa se
+    /// placement vraća nepromijenjen: izmišljen pomak bio bi gori od nikakvog.</para>
+    /// </summary>
+    public static Placement MoveTo(Placement placement, IReadOnlyList<Contour> contours, Point2 corner)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+
+        if (Bounds(placement, contours) is not { } bounds)
+        {
+            return placement;
+        }
+
+        var dx = corner.X - bounds.MinX;
+        var dy = corner.Y - bounds.MinY;
+
+        return placement with
+        {
+            Position = new Point2(placement.Position.X + dx, placement.Position.Y + dy),
+            BoundingBox = new Aabb(
+                bounds.MinX + dx, bounds.MinY + dy, bounds.MaxX + dx, bounds.MaxY + dy),
+        };
+    }
+
+    /// <summary>
     /// Pomakni <paramref name="changed"/> tako da mu središte gabarita padne ondje gdje je bilo prije promjene.
     ///
     /// Bez geometrije (jedna od dviju mjera je <c>null</c>) nema se što kompenzirati — promjena se vraća takva

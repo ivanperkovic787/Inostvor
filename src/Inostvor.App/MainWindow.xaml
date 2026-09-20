@@ -385,6 +385,26 @@
             <TextBlock Text="⇕" FontSize="14" />
           </Button>
 
+          <!-- A2.2: koordinate DONJEG LIJEVOG KUTA odabranog komada. Polja pokazuju stvarno stanje i prate
+               svaku promjenu rasporeda; upis + Enter (ili gumb) premješta komad. Traži točno jedan odabran. -->
+          <AppBarSeparator />
+          <TextBlock Text="X" VerticalAlignment="Center" FontSize="12"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBox Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+                   KeyDown="OnPositionKeyDown"
+                   Width="70" VerticalAlignment="Center" />
+          <TextBlock Text="Y" VerticalAlignment="Center" FontSize="12"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBox Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+                   KeyDown="OnPositionKeyDown"
+                   Width="70" VerticalAlignment="Center" />
+          <Button Command="{x:Bind ViewModel.Nesting.ApplyPositionCommand}"
+                  ToolTipService.ToolTip="Premjesti odabrani komad na upisane koordinate (Enter)">
+            <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+          </Button>
+
           <AppBarSeparator />
           <Button Click="OnRemovePlacementClick"
                   IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}"

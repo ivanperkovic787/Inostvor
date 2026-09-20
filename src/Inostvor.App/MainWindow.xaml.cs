@@ -270,6 +270,24 @@ public sealed partial class MainWindow : Window
         => ViewModel.Nesting.RemoveSelectedPlacement();
 
     /// <summary>
+    /// A2.2: Enter u polju koordinate premješta komad — isti obrazac kao u Single Partu, gdje se upisani kut i
+    /// koordinate potvrđuju tipkom, ne samo gumbom. Bez toga se nakon tipkanja mora tražiti miš.
+    /// </summary>
+    private void OnPositionKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (ViewModel.Nesting.ApplyPositionCommand.CanExecute(null))
+        {
+            ViewModel.Nesting.ApplyPositionCommand.Execute(null);
+        }
+    }
+
+    /// <summary>
     /// N2c: svojstva lima (klik na rub). Uređuju se ZALIHA — širina, visina i količina — pa promjena vrijedi
     /// za svaki lim te zalihe. Materijal i debljina se samo prikazuju: oni određuju kojoj grupi lim pripada.
     ///
