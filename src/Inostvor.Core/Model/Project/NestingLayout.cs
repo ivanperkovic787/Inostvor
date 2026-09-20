@@ -45,7 +45,26 @@ public sealed record NestedSheet
     /// <inheritdoc cref="Width"/>
     public double Height { get; init; }
 
+    /// <summary>
+    /// STVARNI REDOSLIJED REZANJA (N3) — jedini autoritet. Sprema se točno ovakav kakav jest i pri učitavanju
+    /// se NE sortira ni po čemu.
+    /// </summary>
     public IReadOnlyList<Placement> Placements { get; init; } = [];
+
+    /// <summary>
+    /// N4c: TRAG zadnje primijenjene strategije redoslijeda — čisti podatak za sučelje, NIKAD autoritet.
+    ///
+    /// Stvarni red je i ostaje <see cref="Placements"/>. Strategija se NE izvršava pri učitavanju projekta:
+    /// da se izvršava, promjena algoritma ili geometrije tiho bi promijenila red koji je operater već vidio i
+    /// odobrio. Zato se red materijalizira u trenutku primjene, a ovdje ostaje samo ime onoga što ga je
+    /// proizvelo.
+    ///
+    /// Ručni pomak (N3 ↑/↓) vraća ovo na <c>manual</c>, jer oznaka mora opisivati STANJE liste, a ne povijest
+    /// klikova — inače bi pisalo „Cik-cak" nad redom koji to više nije.
+    ///
+    /// Prazno = stariji zapis ili nikad primijenjena strategija; čita se kao <c>manual</c>.
+    /// </summary>
+    public string CutOrderStrategyId { get; init; } = "";
 
     /// <summary>Iskorištenost lima [0..1] — udio površine pokriven dijelovima.</summary>
     public double Utilization { get; init; }

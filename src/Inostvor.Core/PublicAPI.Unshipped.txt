@@ -817,3 +817,53 @@ Inostvor.Core.Model.Toolpath.RapidKind.Leading = 1 -> Inostvor.Core.Model.Toolpa
 Inostvor.Core.Model.Toolpath.RapidKind.BetweenParts = 2 -> Inostvor.Core.Model.Toolpath.RapidKind
 Inostvor.Core.Model.Toolpath.RapidMove.Kind.get -> Inostvor.Core.Model.Toolpath.RapidKind
 Inostvor.Core.Model.Toolpath.RapidMove.Kind.init -> void
+Inostvor.Core.Abstractions.PlacementPathEnds
+Inostvor.Core.Abstractions.PlacementPathEnds.PlacementPathEnds(Inostvor.Kernel.Primitives.Point2 Entry, Inostvor.Kernel.Primitives.Point2 Exit) -> void
+Inostvor.Core.Abstractions.PlacementPathEnds.Entry.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Abstractions.PlacementPathEnds.Entry.init -> void
+Inostvor.Core.Abstractions.PlacementPathEnds.Exit.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Abstractions.PlacementPathEnds.Exit.init -> void
+Inostvor.Core.Abstractions.SheetCutOrderInput
+Inostvor.Core.Abstractions.SheetCutOrderInput.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetCutOrderInput.Placements.init -> void
+Inostvor.Core.Abstractions.SheetCutOrderInput.Bounds.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, Inostvor.Kernel.Primitives.Aabb>!
+Inostvor.Core.Abstractions.SheetCutOrderInput.Bounds.init -> void
+Inostvor.Core.Abstractions.SheetCutOrderInput.PathEnds.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, Inostvor.Core.Abstractions.PlacementPathEnds!>!
+Inostvor.Core.Abstractions.SheetCutOrderInput.PathEnds.init -> void
+Inostvor.Core.Abstractions.ISheetCutOrderStrategy
+Inostvor.Core.Abstractions.ISheetCutOrderStrategy.Id.get -> string!
+Inostvor.Core.Abstractions.ISheetCutOrderStrategy.DisplayName.get -> string!
+Inostvor.Core.Abstractions.ISheetCutOrderStrategy.Order(Inostvor.Core.Abstractions.SheetCutOrderInput! input) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.ISheetCutOrderStrategyProvider
+Inostvor.Core.Abstractions.ISheetCutOrderStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>!
+Inostvor.Core.Abstractions.ISheetCutOrderStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetCutOrderStrategy!
+Inostvor.Core.Model.Project.NestedSheet.CutOrderStrategyId.get -> string!
+Inostvor.Core.Model.Project.NestedSheet.CutOrderStrategyId.init -> void
+Inostvor.Core.Services.ManualSheetCutOrderStrategy
+Inostvor.Core.Services.ManualSheetCutOrderStrategy.ManualSheetCutOrderStrategy() -> void
+Inostvor.Core.Services.ManualSheetCutOrderStrategy.Id.get -> string!
+Inostvor.Core.Services.ManualSheetCutOrderStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.ManualSheetCutOrderStrategy.Order(Inostvor.Core.Abstractions.SheetCutOrderInput! input) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+const Inostvor.Core.Services.ManualSheetCutOrderStrategy.StrategyId = "manual" -> string!
+Inostvor.Core.Services.RowByRowSheetCutOrderStrategy
+Inostvor.Core.Services.RowByRowSheetCutOrderStrategy.RowByRowSheetCutOrderStrategy() -> void
+Inostvor.Core.Services.RowByRowSheetCutOrderStrategy.Id.get -> string!
+Inostvor.Core.Services.RowByRowSheetCutOrderStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.RowByRowSheetCutOrderStrategy.Order(Inostvor.Core.Abstractions.SheetCutOrderInput! input) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+const Inostvor.Core.Services.RowByRowSheetCutOrderStrategy.StrategyId = "row-by-row" -> string!
+Inostvor.Core.Services.ZigZagSheetCutOrderStrategy
+Inostvor.Core.Services.ZigZagSheetCutOrderStrategy.ZigZagSheetCutOrderStrategy() -> void
+Inostvor.Core.Services.ZigZagSheetCutOrderStrategy.Id.get -> string!
+Inostvor.Core.Services.ZigZagSheetCutOrderStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.ZigZagSheetCutOrderStrategy.Order(Inostvor.Core.Abstractions.SheetCutOrderInput! input) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+const Inostvor.Core.Services.ZigZagSheetCutOrderStrategy.StrategyId = "zig-zag" -> string!
+Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy
+Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy.NearestNeighborSheetCutOrderStrategy() -> void
+Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy.Id.get -> string!
+Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy.Order(Inostvor.Core.Abstractions.SheetCutOrderInput! input) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+const Inostvor.Core.Services.NearestNeighborSheetCutOrderStrategy.StrategyId = "nearest-neighbor" -> string!
+Inostvor.Core.Services.SheetCutOrderStrategyProvider
+Inostvor.Core.Services.SheetCutOrderStrategyProvider.SheetCutOrderStrategyProvider(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>! strategies) -> void
+Inostvor.Core.Services.SheetCutOrderStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetCutOrderStrategy!>!
+Inostvor.Core.Services.SheetCutOrderStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetCutOrderStrategy!

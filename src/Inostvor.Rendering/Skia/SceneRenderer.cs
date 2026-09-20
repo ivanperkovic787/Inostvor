@@ -174,12 +174,20 @@ public sealed class SceneRenderer : IDisposable
         IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x7A, 0xC6, 0xFF, 0x22),
     };
 
-    // N3: redni broj rezanja na komadu. Podloga je poluprozirno tamna jer ispod natpisa može biti bilo koja
-    // boja pozicije — bez nje bi broj nestajao na svijetlima.
-    private readonly SKPaint _labelPaint = new() { IsAntialias = true, Color = new SKColor(0xFF, 0xFF, 0xFF) };
+    // N3: redni broj rezanja na komadu.
+    //
+    // MAGENTA, i to namjerno: to je jedina boja koje u sceni nema nigdje drugdje. Dvije prethodne nisu radile
+    // iz istog razloga — bile su boja koja u sceni već nešto znači:
+    //   bijela  = geometrija (DXF) i strelice smjera → broj je tonuo u njih,
+    //   jantarna ≈ narančasta reza, koja okružuje svaki komad → broj se stapao s vlastitim obrubom.
+    // Podloga je NEPROZIRNA; dok je propuštala (alpha 0xC0), boja pozicije se miješala u natpis.
+    //
+    // Bijela ostaje rezervirana za geometriju — ako strelice smjera jednom dobiju vlastitu boju, magenta je
+    // već zauzeta i ne treba je dirati.
+    private readonly SKPaint _labelPaint = new() { IsAntialias = true, Color = new SKColor(0xFF, 0x2F, 0xD0) };
     private readonly SKPaint _labelBackdrop = new()
     {
-        IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x10, 0x10, 0x10, 0xC0),
+        IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x10, 0x10, 0x10),
     };
 
     private readonly SKFont _labelFont = new() { Size = 19f, Embolden = true };
@@ -479,8 +487,8 @@ public sealed class SceneRenderer : IDisposable
     /// N3: redni broj rezanja u SREDIŠTU gabarita grupe.
     ///
     /// Veličina je FIKSNA u pikselima, ne u milimetrima: oznaka je čitljiva podjednako na zumiranom i
-    /// odzumljenom pogledu, kao i mjerna traka i HUD. Tamna podloga iza broja jer ispod njega može stajati
-    /// bilo koja boja pozicije — bez nje bi natpis nestajao na svijetlim komadima.
+    /// odzumljenom pogledu, kao i mjerna traka i HUD. Podloga iza broja je NEPROZIRNA — dok je propuštala
+    /// boju pozicije, natpis se gubio na zelenim i plavim komadima.
     /// </summary>
     private void DrawGroupLabel(
         SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, string label)

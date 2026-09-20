@@ -222,6 +222,96 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTrip_CutOrderStrategyId_IRedPrezive()
+    {
+        // N4c: red rezanja je MATERIJALIZIRAN u Placements i sprema se točno takav. Oznaka strategije putuje
+        // uz njega kao trag za sučelje — ali red se pri učitavanju NE preračunava iz nje.
+        var dxf = WriteFakeDxf("n4c.dxf");
+        var sheetId = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+
+        Placement At(Guid partId, double x) => new()
+        {
+            PartId = partId,
+            SheetId = sheetId,
+            Position = new Point2(x, 0),
+            BoundingBox = new Aabb(x, 0, x + 100, 100),
+        };
+
+        var doc = Document(dxf) with
+        {
+            NestingLayout = new NestingLayout
+            {
+                Sheets =
+                [
+                    new NestedSheet
+                    {
+                        Id = sheetId,
+                        SheetStockId = Guid.NewGuid(),
+                        CutOrderStrategyId = "zig-zag",
+
+                        // NAMJERNO nije sortirano po X: da učitavanje ikad presloži red, ovo bi ispalo rastuće.
+                        Placements = [At(third, 500), At(first, 0), At(second, 250)],
+                    },
+                ],
+            },
+        };
+        var path = Path.Combine(_dir, "n4c.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        sheet.CutOrderStrategyId.ShouldBe("zig-zag");
+        sheet.Placements.Select(p => p.PartId).ShouldBe([third, first, second]);
+        sheet.Placements.Select(p => p.Position.X).ShouldBe([500.0, 0.0, 250.0]);
+    }
+
+    [Fact]
+    public async Task StariProjekt_BezCutOrderStrategyId_UcitaPrazno()
+    {
+        // Kompatibilnost unatrag: raspored spremljen prije N4c nema to polje. Mora se učitati bez greške, s
+        // praznom oznakom (koju sučelje čita kao „ručni redoslijed") i NETAKNUTIM redom.
+        var path = Path.Combine(_dir, "bez_strategije.ino");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            await using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            {
+                await w.WriteAsync("""{ "formatVersion": 2 }""");
+            }
+
+            await using (var w = new StreamWriter(zip.CreateEntry("project.json").Open()))
+            {
+                await w.WriteAsync("""
+                    {
+                      "Name": "Stari raspored",
+                      "NestingLayout": {
+                        "Sheets": [
+                          {
+                            "SheetStockId": "11111111-1111-1111-1111-111111111111",
+                            "Placements": [
+                              { "PartId": "22222222-2222-2222-2222-222222222222", "SheetId": "33333333-3333-3333-3333-333333333333", "Position": { "X": 500, "Y": 0 } },
+                              { "PartId": "44444444-4444-4444-4444-444444444444", "SheetId": "33333333-3333-3333-3333-333333333333", "Position": { "X": 0, "Y": 0 } }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                    """);
+            }
+        }
+
+        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+
+        var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        sheet.CutOrderStrategyId.ShouldBe("");
+        sheet.Placements.Select(p => p.Position.X).ShouldBe([500.0, 0.0]);
+    }
+
+    [Fact]
     public async Task RoundTrip_PartRotationDegrees_Ocuvana()
     {
         // ADR-035 (P2): orijentacija pripreme Single Part dijela putuje s projektom (Save→Load).

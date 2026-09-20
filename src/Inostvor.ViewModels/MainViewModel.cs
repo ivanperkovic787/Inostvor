@@ -987,7 +987,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         ISinglePartPicker? singlePartPicker = null,
         IGCodeViewer? gcodeViewer = null,
         ISheetDialog? sheetDialog = null,   // N2a: dodavanje lima u Nestingu
-        ISheetProgramComposer? sheetComposer = null)   // N4: G-kod za cijeli lim; null = Nesting bez izvoza
+        ISheetProgramComposer? sheetComposer = null,   // N4: G-kod za cijeli lim; null = Nesting bez izvoza
+        ISheetCutOrderStrategyProvider? sheetCutOrder = null)   // N4c: strategije redoslijeda komada
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -1025,7 +1026,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // N4: dobiva ISTE servise kojima Job već izvozi G-kod (katalog postprocesora, spremanje, pregled), plus
         // composer lima. Naziv projekta ide kao funkcija jer se mijenja kroz Novi/Otvori, a VM živi cijelu sesiju.
         Nesting = new NestingViewModel(
-            _job, sheetDialog, sheetComposer, postCatalog, fileSave, gcodeViewer, () => _session.Document.Name);
+            _job, sheetDialog, sheetComposer, postCatalog, fileSave, gcodeViewer,
+            () => _session.Document.Name, sheetCutOrder);
 
         _undoService.StateChanged += (_, _) =>
         {

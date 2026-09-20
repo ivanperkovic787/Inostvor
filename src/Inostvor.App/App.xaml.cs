@@ -99,6 +99,14 @@ public partial class App : Application
         builder.Services.AddSingleton<INestingService, NestingService>();
         builder.Services.AddSingleton<IToolpathTransformService, ToolpathTransformService>();
         builder.Services.AddSingleton<ISheetProgramComposer, SheetProgramComposer>();
+
+        // N4c: redoslijed rezanja KOMADA na limu. Isti obrazac kao contour-level strategije (kolekcija +
+        // provider s fallbackom), ali zaseban ugovor — onaj radi nad CutSequence, ovaj nad Placement.
+        builder.Services.AddSingleton<ISheetCutOrderStrategy, ManualSheetCutOrderStrategy>();
+        builder.Services.AddSingleton<ISheetCutOrderStrategy, RowByRowSheetCutOrderStrategy>();
+        builder.Services.AddSingleton<ISheetCutOrderStrategy, ZigZagSheetCutOrderStrategy>();
+        builder.Services.AddSingleton<ISheetCutOrderStrategy, NearestNeighborSheetCutOrderStrategy>();
+        builder.Services.AddSingleton<ISheetCutOrderStrategyProvider, SheetCutOrderStrategyProvider>();
         builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
         builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
         builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();

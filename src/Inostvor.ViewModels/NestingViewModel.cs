@@ -306,6 +306,9 @@ public sealed partial class NestingViewModel : ObservableObject
     private readonly IGCodeViewer? _gcodeViewer;
     private readonly Func<string> _jobName;
 
+    /// <summary>N4c: strategije redoslijeda komada. <c>null</c> = birač se ne nudi (headless).</summary>
+    private readonly ISheetCutOrderStrategyProvider? _cutOrder;
+
     public NestingViewModel(
         JobViewModel job,
         ISheetDialog? sheetDialog = null,
@@ -313,7 +316,8 @@ public sealed partial class NestingViewModel : ObservableObject
         IPostProcessorCatalog? postCatalog = null,
         IFileSaveService? fileSave = null,
         IGCodeViewer? gcodeViewer = null,
-        Func<string>? jobName = null)
+        Func<string>? jobName = null,
+        ISheetCutOrderStrategyProvider? cutOrder = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         _job = job;
@@ -323,6 +327,7 @@ public sealed partial class NestingViewModel : ObservableObject
         _fileSave = fileSave;
         _gcodeViewer = gcodeViewer;
         _jobName = jobName ?? (() => "");
+        _cutOrder = cutOrder;
 
         _job.Reprocessed += (_, _) => Refresh();          // promjena klasifikacije bilo gdje
         _job.Parts.CollectionChanged += (_, _) => Refresh(); // uvoz/brisanje pozicije
@@ -879,6 +884,123 @@ public sealed partial class NestingViewModel : ObservableObject
         PreviewSheetGCodeCommand.NotifyCanExecuteChanged();
     }
 
+    // ---- N4c: strategije redoslijeda rezanja komada --------------------------------------------------
+
+    /// <summary>Ponuda za birač. Prazno kad provider nije dostupan (headless).</summary>
+    public IReadOnlyList<ISheetCutOrderStrategy> CutOrderStrategies => _cutOrder?.Strategies ?? [];
+
+    public bool HasCutOrderStrategies => CutOrderStrategies.Count > 0;
+
+    /// <summary>
+    /// Strategija odabrana u biraču. Odabir sam po sebi NIŠTA ne mijenja — red se prekraja tek naredbom
+    /// (<see cref="ApplyCutOrderCommand"/>). Tako operater vidi što bira prije nego izgubi svoj raspored.
+    /// </summary>
+    [ObservableProperty]
+    private string _selectedCutOrderStrategyId = ManualSheetCutOrderStrategy.StrategyId;
+
+    /// <summary>Strategija kojom je NASTAO trenutni red otvorenog lima. Prazno → <c>manual</c>.</summary>
+    public string AppliedCutOrderStrategyId
+        => OpenSheet is { } sheet && sheet.CutOrderStrategyId.Length > 0
+            ? sheet.CutOrderStrategyId
+            : ManualSheetCutOrderStrategy.StrategyId;
+
+    private bool CanApplyCutOrder()
+        => _cutOrder is not null && OpenSheet is { Placements.Count: > 1 };
+
+    /// <summary>
+    /// N4c: primijeni odabranu strategiju na otvoreni lim.
+    ///
+    /// EKSPLICITNA NAREDBA, ne automatizam: raspored je operaterov rad i ne smije se prekrojiti sam od sebe
+    /// dok slaže komade. Sve se događa u JEDNOM <see cref="ReplaceSheet"/> — dakle jedan korak povijesti,
+    /// jedna obnova scene, jedno preračunavanje putanje.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanApplyCutOrder))]
+    private void ApplyCutOrder() => ApplyCutOrderStrategy(SelectedCutOrderStrategyId);
+
+    /// <summary>Primjena po Id-u — javno radi testova i budućih pozivatelja (npr. kontekstni izbornik).</summary>
+    public void ApplyCutOrderStrategy(string strategyId)
+    {
+        if (_cutOrder is null || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var strategy = _cutOrder.Resolve(strategyId);
+        var ordered = strategy.Order(BuildCutOrderInput(sheet));
+
+        // Obrana u dubinu: strategija smije samo PRESLOŽITI. Da vrati drukčiji skup, tiho bismo izgubili ili
+        // udvostručili komad — pa se tada ne mijenja ništa.
+        if (ordered.Count != sheet.Placements.Count
+            || !ordered.Select(p => p.Id).ToHashSet().SetEquals(sheet.Placements.Select(p => p.Id)))
+        {
+            return;
+        }
+
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = [.. ordered], CutOrderStrategyId = strategy.Id },
+            countsChanged: false);
+
+        NotifyOrderChanged();
+        OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+    }
+
+    /// <summary>
+    /// Ulaz za strategiju: SVJEŽI gabariti i, kad je putanja dostupna, stvarne ulazne/izlazne točke.
+    ///
+    /// Gabariti se uzimaju iz <see cref="OpenSheetPlacements"/> jer su ondje preračunati iz kontura;
+    /// <c>Placement.BoundingBox</c> u modelu zna biti zastario (N2d nalaz) i namjerno se ne čita.
+    /// </summary>
+    private SheetCutOrderInput BuildCutOrderInput(NestedSheet sheet)
+    {
+        var bounds = new Dictionary<Guid, Aabb>(OpenSheetPlacements.Count);
+        foreach (var placed in OpenSheetPlacements)
+        {
+            bounds[placed.Placement.Id] = placed.Placement.BoundingBox;
+        }
+
+        return new SheetCutOrderInput
+        {
+            Placements = sheet.Placements,
+            Bounds = bounds,
+            PathEnds = BuildPathEnds(sheet),
+        };
+    }
+
+    /// <summary>
+    /// Stvarne ulazne/izlazne točke po komadu, iz VEĆ TRANSFORMIRANIH sekvenci (<c>SheetProgram</c>).
+    ///
+    /// Prazno kad lim nije spreman za G-kod: <c>Compose</c> tada ne može dati sekvence (baca na placementu bez
+    /// rezultata), pa `nearest-neighbor` radije ostavlja red nepromijenjen nego da ga složi po izmišljenim
+    /// točkama.
+    /// </summary>
+    private Dictionary<Guid, PlacementPathEnds> BuildPathEnds(NestedSheet sheet)
+    {
+        var ends = new Dictionary<Guid, PlacementPathEnds>();
+        if (_composer is null || _sheetReadiness is not { Ready: true })
+        {
+            return ends;
+        }
+
+        var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
+        if (programs.Count != 1)
+        {
+            return ends;
+        }
+
+        foreach (var operation in programs[0].Operations.OfType<PlacementOperation>())
+        {
+            var sequences = operation.Toolpath.Sequences;
+            if (sequences.Count > 0)
+            {
+                ends[operation.PlacementId] =
+                    new PlacementPathEnds(sequences[0].PiercePoint, sequences[^1].EndPoint);
+            }
+        }
+
+        return ends;
+    }
+
     // ---- N3: redoslijed rezanja među komadima na limu ------------------------------------------------
 
     /// <summary>Može li se selekcija pomaknuti prema RANIJEM rezanju (manji redni broj).</summary>
@@ -965,8 +1087,20 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         // Redoslijed NE mijenja broj postavljenih komada → traka se ne dira.
-        ReplaceSheet(layout, sheet with { Placements = [.. moved.Select(p => p!)] }, countsChanged: false);
+        //
+        // N4c: ručni pomak poništava oznaku strategije. Red više nije ono što je strategija proizvela, pa bi
+        // natpis „Cik-cak" nad njim bio netočan — oznaka opisuje STANJE liste, ne povijest klikova.
+        ReplaceSheet(
+            layout,
+            sheet with
+            {
+                Placements = [.. moved.Select(p => p!)],
+                CutOrderStrategyId = ManualSheetCutOrderStrategy.StrategyId,
+            },
+            countsChanged: false);
+
         NotifyOrderChanged();
+        OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
     }
 
     /// <summary>Položaji odabranih komada u <c>Placements</c>, uzlazno. Prazno ako odabir nije na ovom limu.</summary>
@@ -991,6 +1125,7 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanMoveSelectionBackward));
         MoveSelectionForwardCommand.NotifyCanExecuteChanged();
         MoveSelectionBackwardCommand.NotifyCanExecuteChanged();
+        ApplyCutOrderCommand.NotifyCanExecuteChanged();   // N4c: traži barem dva komada na limu
     }
 
     /// <summary>
@@ -1048,6 +1183,17 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         RebuildPlacements(commitPath);
+
+        // N4c: JEDAN korak povijesti po POTVRĐENOJ promjeni rasporeda.
+        //
+        // `UndoCoordinator` snima cijeli dokument na `Reprocessed` i `EditedWithoutReprocess`, ali NE na
+        // `NestingLayoutChanged` — zato placementi dosad nisu bili poništivi. Signal se šalje samo kad je
+        // promjena potvrđena: `DragTo` šalje `commitPath: false` i stoga ne stvara stotine koraka po gesti,
+        // a `EndDrag` javi jednom kad je pomak gotov.
+        if (commitPath)
+        {
+            _job.NotifyEditedWithoutReprocess();
+        }
     }
 
     /// <summary>
@@ -1133,6 +1279,10 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             RebuildSheetToolpath();
         }
+
+        // N4c: naredba traži barem dva komada; oznaka strategije prati stanje lima.
+        ApplyCutOrderCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1396,6 +1546,9 @@ public sealed partial class NestingViewModel : ObservableObject
             // N4b: OVDJE je pomak potvrđen — pozicije su zapisane u raspored, pa se putanja lima preračunava
             // jednom, na kraju geste. Tijekom povlačenja je bila zamrznuta (vidi DragTo).
             RebuildPlacements();
+
+            // N4c: i JEDAN korak povijesti za cijelu gestu. `DragTo` ga namjerno ne šalje.
+            _job.NotifyEditedWithoutReprocess();
             return; // pomicala se grupa — odabir se ne dira
         }
 
