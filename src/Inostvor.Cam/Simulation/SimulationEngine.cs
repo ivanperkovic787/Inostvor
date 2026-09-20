@@ -51,7 +51,10 @@ public sealed class SimulationEngine
             time += rapidDuration;
             rapid += rapidDuration;
 
-            var pierceDuration = program.Technology.PierceTime;
+            // T2: trajanje probijanja dolazi IZ SEKVENCE, ne iz jedne globalne tehnologije programa. Na limu
+            // sekvence različitih dijelova smiju imati različita vremena; `program.Technology.PierceTime` bi
+            // tada bio podatak prvog komada nalijepljen na sve ostale.
+            var pierceDuration = sequence.PierceTime;
             _steps.Add(new Step(StepKind.Pierce, time, pierceDuration, si, -1,
                 sequence.PiercePoint, sequence.PiercePoint, null, new TimeBreakdown(cut, rapid, pierce)));
             time += pierceDuration;

@@ -32,8 +32,7 @@ public static class PausePlanner
         }
 
         var intervalSeconds = policy.IntervalMinutes * 60.0;
-        var pierceSeconds = program.Technology.PierceTime;
-        var rapidRate = program.Technology.RapidRate; // mm/min
+        var rapidRate = program.Technology.RapidRate; // mm/min — opisuje PRIJELAZ, ostaje na razini programa
 
         var pauses = new List<int>();
         var accumulated = 0.0;
@@ -45,7 +44,9 @@ public static class PausePlanner
                 accumulated += RapidSeconds(program.Rapids[i], rapidRate);
             }
 
-            accumulated += pierceSeconds;
+            // T2: pierce vrijeme PO SEKVENCI — inače bi planer nakon N4b lančanja ostao skriveni drugi izvor
+            // istine koji svakoj sekvenci lima pripisuje vrijeme prvog komada.
+            accumulated += program.Sequences[i].PierceTime;
             foreach (var move in program.Sequences[i].Moves)
             {
                 accumulated += move.Duration;

@@ -20,6 +20,27 @@ public static class GCodeNaming
         return string.Join('-', parts);
     }
 
+    /// <summary>
+    /// N4: prijedlog naziva za G-kod CIJELOG LIMA — <c>JOB-STROJ-MATERIJAL-DEBLJINA-LIMn-DATUM</c>.
+    ///
+    /// Lim nema vlastito ime i NEĆE ga dobiti samo zbog naziva datoteke: sve sastavnice su postojeći podaci
+    /// (naziv projekta, snapshot stroja, zaliha), a <paramref name="ordinal"/> je IZVEDEN redni broj lima
+    /// unutar istog stroja. Redni broj je prikazna vrijednost, ne trajni identitet — naziv je ionako uređiv
+    /// (ADR-032: autoritet naziva je operater).
+    /// </summary>
+    public static string SuggestSheet(
+        string jobName, string machineName, string material, double thicknessMm, int ordinal, DateTime dateUtc)
+    {
+        var parts = new List<string>(6);
+        AddIfPresent(parts, jobName);
+        AddIfPresent(parts, machineName);
+        AddIfPresent(parts, material);
+        AddIfPresent(parts, thicknessMm > 0.0 ? thicknessMm.ToString("0.#", CultureInfo.InvariantCulture) + "mm" : "");
+        AddIfPresent(parts, "Lim" + ordinal.ToString(CultureInfo.InvariantCulture));
+        parts.Add(dateUtc.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+        return string.Join('-', parts);
+    }
+
     private static void AddIfPresent(List<string> parts, string? value)
     {
         var clean = Clean(value);

@@ -641,6 +641,13 @@ public sealed partial class PartItemViewModel : ObservableObject
 
     public bool HasResult => _result is not null;
 
+    /// <summary>
+    /// N4: rezultat obrade ove pozicije, za komponiranje lima (<c>ISheetProgramComposer</c>) i za gate.
+    /// <c>internal</c> jer je ulaz u CAM lanac, ne prikazni podatak — UI i dalje čita izvedena svojstva.
+    /// Osvježava se na svakoj reobradi (<see cref="SetResult"/>), pa ne može zastarjeti.
+    /// </summary>
+    internal PartResult? Result => _result;
+
     /// <summary>Faza životnog ciklusa (ADR-016) — IZVEDENA preko <see cref="IPartStageResolver"/>.</summary>
     public PartStage Stage => _stageResolver.Resolve(_part, _result);
 

@@ -783,3 +783,26 @@ Inostvor.Core.Services.PlacementTransform.PlacementTransform(Inostvor.Core.Model
 Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Kernel.Primitives.Point2 p) -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Kernel.Primitives.ISegment! segment) -> Inostvor.Kernel.Primitives.ISegment!
 Inostvor.Core.Services.PlacementTransform.Apply(Inostvor.Core.Model.Geometry.Contour! contour) -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Core.Model.Machines.MachineProduction
+static Inostvor.Core.Model.Machines.MachineProduction.AreEquivalent(Inostvor.Core.Model.Machines.MachineProfile? a, Inostvor.Core.Model.Machines.MachineProfile? b) -> bool
+static Inostvor.Core.Services.GCodeNaming.SuggestSheet(string! jobName, string! machineName, string! material, double thicknessMm, int ordinal, System.DateTime dateUtc) -> string!
+Inostvor.Core.Services.SheetGCodeReadinessInput
+Inostvor.Core.Services.SheetGCodeReadinessInput.Sheet.get -> Inostvor.Core.Model.Project.NestedSheet!
+Inostvor.Core.Services.SheetGCodeReadinessInput.Sheet.init -> void
+Inostvor.Core.Services.SheetGCodeReadinessInput.Parts.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, Inostvor.Core.Model.Project.Part!>!
+Inostvor.Core.Services.SheetGCodeReadinessInput.Parts.init -> void
+Inostvor.Core.Services.SheetGCodeReadinessInput.Results.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, Inostvor.Core.Abstractions.PartResult!>!
+Inostvor.Core.Services.SheetGCodeReadinessInput.Results.init -> void
+Inostvor.Core.Services.SheetGCodeReadiness
+Inostvor.Core.Services.SheetGCodeReadiness.Ready.get -> bool
+Inostvor.Core.Services.SheetGCodeReadiness.Ready.init -> void
+Inostvor.Core.Services.SheetGCodeReadiness.BlockedReason.get -> string!
+Inostvor.Core.Services.SheetGCodeReadiness.BlockedReason.init -> void
+Inostvor.Core.Services.SheetGCodeReadiness.Machine.get -> Inostvor.Core.Model.Machines.MachineProfile?
+Inostvor.Core.Services.SheetGCodeReadiness.Machine.init -> void
+Inostvor.Core.Services.SheetGCodeReadinessEvaluator
+static Inostvor.Core.Services.SheetGCodeReadinessEvaluator.Evaluate(Inostvor.Core.Services.SheetGCodeReadinessInput! input) -> Inostvor.Core.Services.SheetGCodeReadiness!
+Inostvor.Core.Model.Toolpath.CutSequence.PierceTime.get -> double
+Inostvor.Core.Model.Toolpath.CutSequence.PierceTime.init -> void
+*REMOVED*const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 10 -> int
+const Inostvor.Core.Model.Project.CacheKey.PipelineVersion = 11 -> int

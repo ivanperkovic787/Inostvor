@@ -848,13 +848,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
             return null;
         }
 
-        var plugin = _postCatalog.Find(_part.Machine.PostProcessorId);
-        if (plugin is null)
+        // N4: zajedničko razrješenje postprocesora iz snapshota stroja (PostProcessorResolver).
+        var post = PostProcessorResolver.Resolve(_postCatalog, _part.Machine);
+        if (post is null)
         {
             return null;
         }
-
-        var post = plugin.Create(plugin.DefaultDialect, _part.Machine);
 
         // ADR-027 pauza (M0) kroz POSTOJEĆI postprocesorski put — bez ručnog dodavanja teksta u G-kod.
         // Single Part je 1/1/1: jedina operacija = finalni postavljeni toolpath. Kad je pauza uključena,

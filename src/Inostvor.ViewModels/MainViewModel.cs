@@ -634,14 +634,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return null;
         }
 
-        var plugin = _postCatalog.Find(machine.PostProcessorId);
-        if (plugin is null)
+        // N4: razrješenje postprocesora iz snapshota stroja je zajedničko svim modovima (PostProcessorResolver).
+        var post = PostProcessorResolver.Resolve(_postCatalog, machine);
+        if (post is null)
         {
             _logger.LogError("Postprocesor '{Id}' nije registriran.", machine.PostProcessorId);
             return null;
         }
 
-        var post = plugin.Create(plugin.DefaultDialect, machine);
         var result = post.Generate(LastToolpath!, CurrentPausePolicy); // ADR-027: pauza na sigurnim točkama
 
         foreach (var warning in result.Warnings)
@@ -986,7 +986,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         IBaseToolpathCache? baseToolpaths = null,
         ISinglePartPicker? singlePartPicker = null,
         IGCodeViewer? gcodeViewer = null,
-        ISheetDialog? sheetDialog = null)   // N2a: dodavanje lima u Nestingu
+        ISheetDialog? sheetDialog = null,   // N2a: dodavanje lima u Nestingu
+        ISheetProgramComposer? sheetComposer = null)   // N4: G-kod za cijeli lim; null = Nesting bez izvoza
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -1021,7 +1022,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _gcodeViewer = gcodeViewer;           // 10.6: null u testovima — pregled je tada no-op
 
         // Nesting N1: gradi se OVDJE jer treba _job; sluša njegov Reprocessed, pa se sam osvježava.
-        Nesting = new NestingViewModel(_job, sheetDialog);
+        // N4: dobiva ISTE servise kojima Job već izvozi G-kod (katalog postprocesora, spremanje, pregled), plus
+        // composer lima. Naziv projekta ide kao funkcija jer se mijenja kroz Novi/Otvori, a VM živi cijelu sesiju.
+        Nesting = new NestingViewModel(
+            _job, sheetDialog, sheetComposer, postCatalog, fileSave, gcodeViewer, () => _session.Document.Name);
 
         _undoService.StateChanged += (_, _) =>
         {

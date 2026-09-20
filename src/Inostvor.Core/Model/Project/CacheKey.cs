@@ -18,7 +18,12 @@ public static class CacheKey
     /// </summary>
     // v10: nalaz 7.4 (A) — u Single Partu bez lima nula DIJELA je nula PROGRAMA. Placement više ne normalizira
     //      dio po bounding boxu, pa se odabrana nul-točka doista prenosi u koordinate izlaza. MIJENJA G-kod.
-    public const int PipelineVersion = 10;
+    // v11: T2 — `CutSequence` nosi vlastiti `PierceTime`. G-kod se NE mijenja, ali mijenja se SEMANTIKA
+    //      cacheiranog `ToolpathProgram`-a: spremljene sekvence iz v10 nemaju to polje, pa bi im deserijalizacija
+    //      dala default umjesto stvarne tehnologije — tiho krivo vrijeme u simulaciji i planiranju pauza.
+    //      Bump je jedini način da takav zapis nikad ne uđe u runtime; migracija se namjerno ne uvodi (cache
+    //      nije izvor istine, putanja se preračuna).
+    public const int PipelineVersion = 11;
 
     /// <summary>SHA-256 datoteke (hex, mala slova).</summary>
     public static string HashFile(string path)

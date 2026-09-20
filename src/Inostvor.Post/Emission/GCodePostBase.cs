@@ -76,7 +76,13 @@ internal class GCodePostBase : IPostProcessor
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
 
-        // Lim (nesting) zasad bez operaterske pauze (ADR-027 pokriva pojedinačni dio; lim dolazi kasnije).
+        // Lim se emitira BEZ operaterske pauze i to je odluka, ne privremeno stanje (N4).
+        //
+        // ADR-027 definira M0 nad JEDNIM dijelom: interval se broji po sekvencama toga dijela. Na limu je
+        // prirodna jedinica dvojbena (sekvenca? komad?), a odgovor mijenja i kada stroj stane i koliko puta —
+        // dakle fizičko ponašanje. Sheet-level pauza zato traži vlastitu odluku i NIJE dio N4.
+        //
+        // Do tada: prazan skup znači „nikad ne umeći M0", pa je izlaz za lim bit-identičan onome prije N4.
         var noPause = new HashSet<int>();
         var index = 0;
         foreach (var operation in sheet.Operations)

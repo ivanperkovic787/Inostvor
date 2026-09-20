@@ -22,13 +22,24 @@ public sealed class PausePlannerTests
         return new CutSequence(id, new Point2(0, 0), [move]);
     }
 
-    /// <summary>Program s jednakim rapidom (u sekundama) prije svake sekvence i zadanim pierce vremenom.</summary>
+    /// <summary>
+    /// Program s jednakim rapidom (u sekundama) prije svake sekvence i zadanim pierce vremenom.
+    ///
+    /// T2: pierce vrijeme se upisuje U SEKVENCE, jer je ondje sada autoritet za trajanje probijanja —
+    /// <c>ToolpathProgram.Technology.PierceTime</c> planer više ne čita. Postavlja se i na tehnologiju, da
+    /// program ostane konzistentan sam sa sobom.
+    ///
+    /// Bez ovog upisa fixture bi tvrdio jedno, a mjerio drugo: sekvence građene pozicijskim konstruktorom
+    /// dobivaju DEFAULT zapisa (0.6 s), pa bi `Program(0.0, …)` — koji u ovim testovima znači „bez proboda" —
+    /// zapravo nosio 0.6 s po sekvenci.
+    /// </summary>
     private static ToolpathProgram Program(double pierceSeconds, double rapidSecondsEach, params CutSequence[] sequences)
     {
-        var rapids = sequences.Select(_ => new RapidMove(new Point2(0, 0), new Point2(rapidSecondsEach, 0))).ToList();
+        var timed = sequences.Select(s => s with { PierceTime = pierceSeconds }).ToList();
+        var rapids = timed.Select(_ => new RapidMove(new Point2(0, 0), new Point2(rapidSecondsEach, 0))).ToList();
         var technology = TechnologySettings.Default with { PierceTime = pierceSeconds, RapidRate = UnitRate };
-        return new ToolpathProgram(sequences, rapids, technology,
-            new ToolpathStatistics(0, 0, 0, 0, 0, sequences.Length));
+        return new ToolpathProgram(timed, rapids, technology,
+            new ToolpathStatistics(0, 0, 0, 0, 0, timed.Count));
     }
 
     private static PausePolicy Every(double minutes) => new() { Enabled = true, IntervalMinutes = minutes };

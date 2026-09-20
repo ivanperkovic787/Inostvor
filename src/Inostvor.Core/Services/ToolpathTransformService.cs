@@ -18,12 +18,16 @@ public sealed class ToolpathTransformService : IToolpathTransformService
 
         var t = new PlacementTransform(placement);
 
+        // T2: `with` i na SEKVENCI, ne samo na potezu. Prije je ovdje stajao POZICIJSKI konstruktor, pa bi
+        // svako novo init-svojstvo (PierceTime i sva buduća) nestalo TIHO — kod se uredno kompajlira, a podatak
+        // se izgubi. `with` kopira sve što nije izrijekom navedeno, pa ta klasa kvara ovdje više ne postoji.
         var sequences = program.Sequences
-            .Select(seq => new CutSequence(
-                seq.SourceContourId,
-                t.Apply(seq.PiercePoint),
-                // `with` čuva ADITIVNI PathRuleTag (ADR-040 A-6) — izometrija ne dira pravila, samo geometriju.
-                seq.Moves.Select(m => m with { Geometry = t.Apply(m.Geometry) }).ToList()))
+            .Select(seq => seq with
+            {
+                PiercePoint = t.Apply(seq.PiercePoint),
+                // `with` čuva i ADITIVNI PathRuleTag (ADR-040 A-6) — izometrija ne dira pravila, samo geometriju.
+                Moves = seq.Moves.Select(m => m with { Geometry = t.Apply(m.Geometry) }).ToList(),
+            })
             .ToList();
 
         var rapids = program.Rapids

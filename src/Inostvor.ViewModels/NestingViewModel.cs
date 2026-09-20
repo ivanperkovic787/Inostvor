@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Services;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
+using Inostvor.Sdk.Post;
 
 namespace Inostvor.ViewModels;
 
@@ -295,11 +297,31 @@ public sealed partial class NestingViewModel : ObservableObject
     private readonly JobViewModel _job;
     private readonly ISheetDialog? _sheetDialog;   // N2a; null = nema UI za dodavanje (testovi, headless)
 
-    public NestingViewModel(JobViewModel job, ISheetDialog? sheetDialog = null)
+    // N4: put od lima do G-koda. Svi su neobavezni — bez njih gate i dalje radi i daje razlog, samo se ne može
+    // generirati. Tako headless testovi i dalje grade VM s jednim argumentom.
+    private readonly ISheetProgramComposer? _composer;
+    private readonly IPostProcessorCatalog? _postCatalog;
+    private readonly IFileSaveService? _fileSave;
+    private readonly IGCodeViewer? _gcodeViewer;
+    private readonly Func<string> _jobName;
+
+    public NestingViewModel(
+        JobViewModel job,
+        ISheetDialog? sheetDialog = null,
+        ISheetProgramComposer? composer = null,
+        IPostProcessorCatalog? postCatalog = null,
+        IFileSaveService? fileSave = null,
+        IGCodeViewer? gcodeViewer = null,
+        Func<string>? jobName = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         _job = job;
         _sheetDialog = sheetDialog;
+        _composer = composer;
+        _postCatalog = postCatalog;
+        _fileSave = fileSave;
+        _gcodeViewer = gcodeViewer;
+        _jobName = jobName ?? (() => "");
 
         _job.Reprocessed += (_, _) => Refresh();          // promjena klasifikacije bilo gdje
         _job.Parts.CollectionChanged += (_, _) => Refresh(); // uvoz/brisanje pozicije
@@ -661,6 +683,171 @@ public sealed partial class NestingViewModel : ObservableObject
         SetSelection(null);
     }
 
+    // ---- N4: G-kod za CIJELI LIM ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Ishod gatea za OTVORENI lim. <c>null</c> dok lim nije otvoren. Računa se na svakoj obnovi izvedenog
+    /// stanja komada, dakle na istom mjestu gdje se već računaju sudari i izlazak izvan lima.
+    /// </summary>
+    private SheetGCodeReadiness? _sheetReadiness;
+
+    /// <summary>
+    /// Zašto se G-kod lima ne može generirati — konkretno, po poziciji. Prazno kad se može ili kad lim nije
+    /// otvoren. Gumb je tada onemogućen, a ovo stoji u njegovom tooltipu: nedostupna naredba bez razloga je
+    /// isto što i tiha greška.
+    /// </summary>
+    [ObservableProperty]
+    private string _exportSheetGCodeBlockedReason = "";
+
+    private bool SheetReady => _sheetReadiness is { Ready: true } && _composer is not null && _postCatalog is not null;
+
+    private bool CanExportSheetGCode() => SheetReady && _fileSave is not null;
+
+    private bool CanPreviewSheetGCode() => SheetReady && _gcodeViewer is not null;
+
+    /// <summary>Izvoz G-koda cijelog lima u datoteku. Gate je prošao prije nego što se komanda uopće omogući.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportSheetGCode))]
+    private async Task ExportSheetGCodeAsync()
+    {
+        if (TryGenerateSheetGCode() is not { } result)
+        {
+            return;
+        }
+
+        await _fileSave!
+            .SaveTextAsync(SuggestSheetGCodeFileName(), result.FileExtension, result.GCode)
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>Pregled istog G-koda u vanjskom editoru. ISTI gate kao izvoz — ne vidi se ono što se ne smije izvesti.</summary>
+    [RelayCommand(CanExecute = nameof(CanPreviewSheetGCode))]
+    private async Task PreviewSheetGCodeAsync()
+    {
+        if (TryGenerateSheetGCode() is not { } result)
+        {
+            return;
+        }
+
+        await _gcodeViewer!
+            .OpenAsync(SuggestSheetGCodeFileName(), result.FileExtension, result.GCode)
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// JEDINA generacija G-koda lima; dijele je izvoz i pregled (isti razlog kao u Job modu — dvije kopije
+    /// bi se prvom izmjenom razišle).
+    ///
+    /// Stroj dolazi iz gatea, a gate ga je uzeo iz <c>Part.Machine</c> snapshota — biblioteka strojeva se
+    /// nigdje na ovom putu ne čita (nalaz 10.8).
+    ///
+    /// Bez <c>PausePolicy</c>: sheet-level M0 nije dio N4 (vidi <c>GCodePostBase.Generate(SheetProgram)</c>).
+    /// </summary>
+    private PostResult? TryGenerateSheetGCode()
+    {
+        if (_sheetReadiness is not { Ready: true, Machine: { } machine }
+            || OpenSheet is not { } sheet
+            || _composer is null
+            || _postCatalog is null)
+        {
+            return null;
+        }
+
+        // Komponira se SAMO otvoreni lim: composer radi nad rasporedom, pa mu se preda raspored od jednog lima
+        // umjesto da se gradi i odbacuje program za svaki drugi lim u projektu.
+        var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
+        if (programs.Count != 1)
+        {
+            return null;
+        }
+
+        return PostProcessorResolver.Resolve(_postCatalog, machine)?.Generate(programs[0]);
+    }
+
+    /// <summary>Rezultati obrade svih pozicija posla — ulaz za composer (bira po <c>PartId</c>).</summary>
+    private List<PartResult> CollectResults()
+    {
+        var results = new List<PartResult>(_job.Parts.Count);
+        foreach (var item in _job.Parts)
+        {
+            if (item.Result is { } result)
+            {
+                results.Add(result);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Naziv datoteke za lim. Lim nema ime i ne dobiva ga — sastavnice su projekt, snapshot stroja, zaliha i
+    /// IZVEDENI redni broj lima unutar istog stroja.
+    /// </summary>
+    private string SuggestSheetGCodeFileName()
+    {
+        var stock = OpenSheetStock;
+        return GCodeNaming.SuggestSheet(
+            _jobName(),
+            _sheetReadiness?.Machine?.Name ?? "",
+            stock?.Material ?? "",
+            stock?.ThicknessMm ?? 0.0,
+            OpenSheetOrdinal(),
+            DateTime.UtcNow);
+    }
+
+    /// <summary>Koji je po redu otvoreni lim među limovima ISTOG stroja. 1-baziran; bez lima ili rasporeda → 1.</summary>
+    private int OpenSheetOrdinal()
+    {
+        if (OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return 1;
+        }
+
+        var index = layout.Sheets
+            .Where(s => s.MachineId == sheet.MachineId)
+            .ToList()
+            .FindIndex(s => s.Id == sheet.Id);
+
+        return index < 0 ? 1 : index + 1;
+    }
+
+    /// <summary>
+    /// Preračunaj gate za otvoreni lim. Zove se iz <see cref="RebuildPlacements"/> (svaka promjena na limu) i
+    /// iz <see cref="CloseSheet"/> — dakle iz istih čvorova kroz koje već prolazi svako izvedeno stanje.
+    /// </summary>
+    private void RecomputeSheetGCodeReadiness()
+    {
+        if (OpenSheet is not { } sheet)
+        {
+            _sheetReadiness = null;
+            ExportSheetGCodeBlockedReason = "";
+        }
+        else
+        {
+            var parts = new Dictionary<Guid, Part>();
+            var results = new Dictionary<Guid, PartResult>();
+            foreach (var item in _job.Parts)
+            {
+                parts[item.Part.Id] = item.Part;
+                if (item.Result is { } result)
+                {
+                    results[item.Part.Id] = result;
+                }
+            }
+
+            _sheetReadiness = SheetGCodeReadinessEvaluator.Evaluate(new SheetGCodeReadinessInput
+            {
+                Sheet = sheet,
+                Parts = parts,
+                Results = results,
+            });
+
+            ExportSheetGCodeBlockedReason = _sheetReadiness.Ready ? "" : _sheetReadiness.BlockedReason;
+        }
+
+        ExportSheetGCodeCommand.NotifyCanExecuteChanged();
+        PreviewSheetGCodeCommand.NotifyCanExecuteChanged();
+    }
+
     // ---- N3: redoslijed rezanja među komadima na limu ------------------------------------------------
 
     /// <summary>Može li se selekcija pomaknuti prema RANIJEM rezanju (manji redni broj).</summary>
@@ -845,6 +1032,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (OpenSheet is not { } sheet)
         {
+            RecomputeSheetGCodeReadiness();
             PlacementsChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -894,6 +1082,10 @@ public sealed partial class NestingViewModel : ObservableObject
                 CutOrder = i + 1,
             });
         }
+
+        // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
+        // za rasporedom ni za klasifikacijom.
+        RecomputeSheetGCodeReadiness();
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1477,6 +1669,7 @@ public sealed partial class NestingViewModel : ObservableObject
         SetSelection(null);
         _dragging = false;
         _dragOrigins.Clear();
+        RecomputeSheetGCodeReadiness();   // N4: zatvaranje gasi i naredbu, inače bi ostala omogućena bez lima
     }
 
     /// <summary>

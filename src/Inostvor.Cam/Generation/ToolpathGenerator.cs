@@ -139,7 +139,12 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
             }
 
             var openMoves = openPath.Select(s => new CutMove(s, MoveKind.Cut, technology.FeedRate)).ToList();
-            return new CutSequence(contour.Id, openPath[0].StartPoint, openMoves);
+
+            // T2: pierce vrijeme se EKSPLICITNO upisuje iz tehnologije, nikad ne ostaje na defaultu zapisa.
+            return new CutSequence(contour.Id, openPath[0].StartPoint, openMoves)
+            {
+                PierceTime = technology.PierceTime,
+            };
         }
 
         // Zatvorena: LeadPlacer traži NAJBOLJU valjanu poziciju/oblik leada (pretraga
@@ -163,7 +168,9 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         moves.AddRange(placement.LeadOut);
 
         var piercePoint = placement.LeadIn.Count > 0 ? placement.LeadIn[0].Geometry.StartPoint : path[0].StartPoint;
-        return new CutSequence(contour.Id, piercePoint, moves);
+
+        // T2: kao i kod otvorene konture — eksplicitan upis, bez oslanjanja na default zapisa.
+        return new CutSequence(contour.Id, piercePoint, moves) { PierceTime = technology.PierceTime };
     }
 
     private static double KerfFor(Contour contour, TechnologySettings technology)
@@ -193,7 +200,9 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
         var rapidLength = rapids.Sum(r => r.Length);
         var cutTime = sequences.SelectMany(s => s.Moves).Sum(m => m.Duration);
         var rapidTime = technology.RapidRate > 0 ? rapidLength / technology.RapidRate * 60.0 : 0.0;
-        var pierceTime = sequences.Count * technology.PierceTime;
+        // T2: zbroj PO SEKVENCI, ne `broj × globalna tehnologija`. Za jednu tehnologiju je to isti broj
+        // (algebarski identitet), ali izraz sada preživi program čije sekvence nose različita vremena.
+        var pierceTime = sequences.Sum(s => s.PierceTime);
 
         return new ToolpathStatistics(cutLength, rapidLength, cutTime, rapidTime, pierceTime, sequences.Count);
     }

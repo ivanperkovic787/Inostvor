@@ -53,6 +53,26 @@ public sealed record CutSequence(
     public Point2 EndPoint => Moves.Count > 0 ? Moves[^1].Geometry.EndPoint : PiercePoint;
 
     public double CutLength => Moves.Sum(m => m.Length);
+
+    /// <summary>
+    /// T2: trajanje probijanja OVE sekvence [s] — IZVEDENI IZVRŠNI SNAPSHOT tehnologije, točno kao što je
+    /// <see cref="CutMove.FeedRate"/> snapshot <c>TechnologySettings.FeedRate</c>. Autoritet ostaje
+    /// <c>TechnologySettings</c> na dijelu; ovdje stoji što stroj mora napraviti NA TOJ sekvenci.
+    ///
+    /// ZAŠTO: lim nosi sekvence više dijelova koji smiju imati RAZLIČITE tehnologije (grupa je
+    /// Stroj+Materijal+Debljina, a <c>TechnologyProfileLookup</c> po tom ključu vraća više profila). Kad se lim
+    /// spljošti u jedan <see cref="ToolpathProgram"/>, jedna globalna <c>Technology</c> više ne može opisati
+    /// svaki pierce — pa bi „uzmi prvu" bio lažan podatak u vremenu simulacije i planiranju pauza.
+    ///
+    /// PISAC JE SAMO <c>ToolpathGenerator</c>. Nitko iz ovoga ne smije zaključivati o tehnologiji dijela.
+    /// Zastarjeti ne može: <c>CacheKey.CanonicalTechnology</c> već sadrži <c>pierce=</c>, pa promjena
+    /// tehnologije mijenja otisak → putanja se preračuna.
+    ///
+    /// DEFAULT NIJE ZA DESERIJALIZACIJU. Stari cache se ne učitava (bump <c>CacheKey.PipelineVersion</c>),
+    /// pa default postoji isključivo zato da ~35 postojećih <c>new CutSequence(id, p, moves)</c> u testovima
+    /// ostanu nepromijenjeni — isti obrazac kao <see cref="CutMove.Rule"/> (init-svojstvo, NE ctor-param).
+    /// </summary>
+    public double PierceTime { get; init; } = 0.6;
 }
 
 /// <summary>Sažeta statistika programa — izračunata jednom, bez parsiranja G-koda.</summary>

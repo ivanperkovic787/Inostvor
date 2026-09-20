@@ -65,8 +65,12 @@ public sealed class PathRulePreviewTests
     ///
     /// v9 → v10 (nalaz 7.4): u Single Partu bez lima nula DIJELA postala je nula PROGRAMA — placement više ne
     /// normalizira dio po bounding boxu. Mijenja koordinate G-koda, dakle stari cachevi se moraju odbaciti.
+    ///
+    /// v10 → v11 (T2): <c>CutSequence</c> nosi vlastiti <c>PierceTime</c>. G-kod je NEPROMIJENJEN, ali sekvenca
+    /// spremljena u v10 to polje nema — deserijalizacija bi joj dala default umjesto stvarne tehnologije, pa bi
+    /// simulacija i planiranje pauza tiho računali krivo vrijeme. Bump je jedini način da takav zapis ne uđe.
     /// </summary>
     [Fact]
-    public void PipelineVersion_JeDeset()
-        => CacheKey.PipelineVersion.ShouldBe(10);
+    public void PipelineVersion_JeJedanaest()
+        => CacheKey.PipelineVersion.ShouldBe(11);
 }

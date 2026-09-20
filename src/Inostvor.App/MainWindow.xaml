@@ -369,6 +369,18 @@
               <TextBlock Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}" />
             </StackPanel>
           </Button>
+
+          <!-- N4: G-kod za CIJELI lim. Gate je sve-ili-ništa (SheetGCodeReadinessEvaluator), pa je gumb ili
+               omogućen ili nosi konkretan razlog u tooltipu — nikad „nije moguće" bez objašnjenja. -->
+          <AppBarSeparator />
+          <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
+                  ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}"
+                  Style="{ThemeResource AccentButtonStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <FontIcon Glyph="&#xE7B8;" FontSize="14" />
+              <TextBlock Text="Generiraj G-code" />
+            </StackPanel>
+          </Button>
         </StackPanel>
 
         <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
