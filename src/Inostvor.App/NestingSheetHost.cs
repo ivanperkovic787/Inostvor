@@ -97,12 +97,14 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// dakle iz ZALIHE za pravi lim, iz upisanih vrijednosti za virtualni radni okvir, i <c>null</c> kad je
     /// zaliha obrisana. Ovdje se ta semantika samo prenosi; host je ne tumači i ne dopunjuje.
     ///
-    /// <see cref="ReferenceFrame.Origin"/> je (0,0) lima — ista točka iz koje <c>SheetToolpathBuilder</c>
-    /// pušta prvi brzi hod. Do sada se taj hod vidio, a točka iz koje kreće nije; ovo je izjednačava.
-    /// Nul-točka ovdje NIJE izbor — nema sidara ni pomaka, samo prikaz onoga što već vrijedi.
+    /// <see cref="ReferenceFrame.Origin"/> je NUL-TOČKA LIMA (C) — točka koju stroj vidi kao X0 Y0. Dok je
+    /// u ishodištu, to je ujedno i mjesto iz kojeg <c>SheetToolpathBuilder</c> pušta prvi brzi hod.
+    ///
+    /// Okvir i nul-točka su NEOVISNI: pomicanje nule pomiče križ, ali ne i okvir lima — lim fizički stoji
+    /// gdje je stajao, mijenja se samo odakle se njegove koordinate broje prema stroju.
     /// </summary>
     public ReferenceFrame? Reference => _nesting.OpenSheetBounds is { } sheetBounds
-        ? new ReferenceFrame(sheetBounds, Point2.Origin)
+        ? new ReferenceFrame(sheetBounds, _nesting.SheetWorkOrigin ?? Point2.Origin)
         : null;
 
     private string _hudName = string.Empty;

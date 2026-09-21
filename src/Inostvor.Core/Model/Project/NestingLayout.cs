@@ -1,3 +1,5 @@
+using Inostvor.Kernel.Primitives;
+
 namespace Inostvor.Core.Model.Project;
 
 /// <summary>Dio (i koliko komada) koji nije stao ni na jedan lim.</summary>
@@ -65,6 +67,28 @@ public sealed record NestedSheet
     /// Prazno = stariji zapis ili nikad primijenjena strategija; čita se kao <c>manual</c>.
     /// </summary>
     public string CutOrderStrategyId { get; init; } = "";
+
+    /// <summary>
+    /// C: NUL-TOČKA LIMA — točka u koordinatama lima koju stroj vidi kao <c>X0 Y0</c>.
+    ///
+    /// <para><b>Nije transformacija geometrije.</b> Cijeli nesting model — <see cref="Placements"/>, redoslijed,
+    /// putanja, gabarit reza, koordinate u sučelju — ostaje u KOORDINATAMA LIMA i ne mrda. Jedino se pri
+    /// emisiji od svake apsolutne XY oduzme ova točka:</para>
+    /// <code>
+    /// X_stroj = X_lim − WorkOrigin.X
+    /// Y_stroj = Y_lim − WorkOrigin.Y
+    /// </code>
+    ///
+    /// <para>Zato promjena nul-točke NE dira otisak, cache ni izvedeno stanje — mijenja se samo tekst
+    /// programa. To je i razlog zašto ovo NIJE isti mehanizam kao <c>Part.OriginOffset</c> u Single Partu:
+    /// ondje nula pomiče ULAZNU geometriju prije CAM-a i po definiciji traži reobradu.</para>
+    ///
+    /// <para>Bez <c>G92</c> i <c>G54</c>: program izlazi u koordinatama u kojima je nula stvarno (0,0), pa ne
+    /// ovisi o tome podržava li kontroler radne offsete ni o tome što je operater ostavio u njegovoj tablici.</para>
+    ///
+    /// <para>Pripada LIMU, ne zalihi: isti komad lima iz zalihe može u dva rasporeda imati različitu nulu.</para>
+    /// </summary>
+    public Point2 WorkOrigin { get; init; } = Point2.Origin;
 
     /// <summary>Iskorištenost lima [0..1] — udio površine pokriven dijelovima.</summary>
     public double Utilization { get; init; }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Inostvor.ViewModels;
 
@@ -268,6 +269,49 @@ public sealed partial class MainWindow : Window
     /// <summary>N2b-2: ukloni odabrani komad s lima. Isto što i Delete nad canvasom, ali uvijek dostupno.</summary>
     private void OnRemovePlacementClick(object sender, RoutedEventArgs e)
         => ViewModel.Nesting.RemoveSelectedPlacement();
+
+    /// <summary>
+    /// C: sidro nul-točke lima. `Tag` nosi ime <c>OriginAnchor</c> člana — isti obrazac kao 9-pozicijski
+    /// birač u Single Partu, pa se ne uvodi drugi način prijenosa istog podatka.
+    /// </summary>
+    private void OnWorkOriginAnchorClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string name }
+            && Enum.TryParse<Inostvor.Core.Services.OriginAnchor>(name, out var anchor))
+        {
+            ViewModel.Nesting.SetWorkOriginAnchor(anchor);
+        }
+    }
+
+    /// <summary>
+    /// Raster 3×3 nul-točke: „◉" za aktivno sidro, „○" za ostala.
+    ///
+    /// <para>Single Part isti prikaz dobiva kroz <c>OriginAnchorGlyphConverter</c> u svojim resursima. Ovdje to
+    /// NE IDE: <c>MainWindow</c> je <c>Window</c>, a <c>Window</c> u WinUI 3 nije <c>FrameworkElement</c>, pa
+    /// generirani <c>x:Bind</c> kod ne može postaviti korijen za traženje <c>StaticResource</c> konvertera
+    /// (<c>SetConverterLookupRoot</c> prima <c>FrameworkElement</c>). Zato x:Bind FUNKCIJA — isti izlaz, isti
+    /// vizualni jezik, bez konvertera; identičan obrazac kao <see cref="BoolToVisibility"/> ispod.</para>
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public string AnchorGlyph(Inostvor.Core.Services.OriginAnchor? selected, string anchor)
+        => string.Equals(selected?.ToString(), anchor, StringComparison.Ordinal) ? "◉" : "○";
+
+    /// <summary>
+    /// Desni KLIK na limu (bez povlačenja — pan je i dalje na desnom POVLAČENJU). Izbornik se otvara samo kad
+    /// je pogođen komad: <c>PrepareContextMenu</c> to javi i usput pripremi selekciju, a ako nije pogođeno
+    /// ništa, desni klik prođe bez ikakvog traga — kao i dosad.
+    /// </summary>
+    private void OnSheetContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
+    {
+        if (!ViewModel.Nesting.PrepareContextMenu(e.World))
+        {
+            return;
+        }
+
+        PlacementFlyout.ShowAt(NestingSheetCanvas, new FlyoutShowOptions { Position = e.Position });
+    }
 
     /// <summary>
     /// A2.2: Enter u polju koordinate premješta komad — isti obrazac kao u Single Partu, gdje se upisani kut i

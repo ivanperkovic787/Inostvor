@@ -1,5 +1,6 @@
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Core.Abstractions;
 
@@ -47,6 +48,15 @@ public sealed record SheetProgram
     public IReadOnlyList<Placement> Placements { get; init; } = [];
 
     public IReadOnlyList<ISheetOperation> Operations { get; init; } = [];
+
+    /// <summary>
+    /// C: SNAPSHOT nul-točke lima (<c>NestedSheet.WorkOrigin</c>) — jedini podatak koji post treba da bi
+    /// koordinate izrazio u sustavu stroja.
+    ///
+    /// SAMO ZA EMISIJU. <see cref="Operations"/> i <see cref="Statistics"/> su i ostaju u koordinatama LIMA;
+    /// ova točka ih ne dira. Promjena nule mijenja isključivo tekst G-koda.
+    /// </summary>
+    public Point2 WorkOrigin { get; init; } = Point2.Origin;
 
     public required SheetStatistics Statistics { get; init; }
 }

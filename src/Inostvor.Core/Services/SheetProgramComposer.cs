@@ -53,6 +53,10 @@ public sealed class SheetProgramComposer : ISheetProgramComposer
                 Placements = sheet.Placements,
                 Operations = operations,
 
+                // C: nul-točka se SAMO PRENOSI iz rasporeda. Composer je ne tumači i ne primjenjuje —
+                // operacije ostaju u koordinatama lima, a pomak radi tek post pri emisiji.
+                WorkOrigin = sheet.WorkOrigin,
+
                 // N4b: statistika iz STVARNOG lanca po limu, ne zbroj po-operacijskih statistika.
                 //
                 // Zbrajanje je brojalo lokalne brze pomake svakog dijela — a oni kreću iz ishodišta TOG dijela,

@@ -271,6 +271,68 @@ public sealed class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RoundTrip_WorkOrigin_Prezivi()
+    {
+        // C: nul-točka lima je korisnička odluka o tome gdje je X0 Y0 na fizičkom limu — mora se vratiti
+        // točno takva, jer o njoj ovisi svaki G-kod generiran iz tog rasporeda.
+        var dxf = WriteFakeDxf("nula.dxf");
+        var doc = Document(dxf) with
+        {
+            NestingLayout = new NestingLayout
+            {
+                Sheets =
+                [
+                    new NestedSheet
+                    {
+                        SheetStockId = Guid.NewGuid(),
+                        WorkOrigin = new Point2(250, 300),
+                    },
+                ],
+            },
+        };
+        var path = Path.Combine(_dir, "nula.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        sheet.WorkOrigin.X.ShouldBe(250.0);
+        sheet.WorkOrigin.Y.ShouldBe(300.0);
+    }
+
+    [Fact]
+    public async Task StariProjekt_BezWorkOrigin_UcitaIshodiste()
+    {
+        // Kompatibilnost unatrag: raspored spremljen prije C nema to polje. Nula tada pada na kut lima —
+        // isto ponašanje koje je i vrijedilo, pa stari projekti daju isti G-kod kao i dosad.
+        var path = Path.Combine(_dir, "bez_nule.ino");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            await using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            {
+                await w.WriteAsync("""{ "formatVersion": 2 }""");
+            }
+
+            await using (var w = new StreamWriter(zip.CreateEntry("project.json").Open()))
+            {
+                await w.WriteAsync("""
+                    {
+                      "Name": "Stari raspored",
+                      "NestingLayout": {
+                        "Sheets": [ { "SheetStockId": "11111111-1111-1111-1111-111111111111" } ]
+                      }
+                    }
+                    """);
+            }
+        }
+
+        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+
+        loaded.NestingLayout!.Sheets.ShouldHaveSingleItem().WorkOrigin.ShouldBe(Point2.Origin);
+    }
+
+    [Fact]
     public async Task StariProjekt_BezCutOrderStrategyId_UcitaPrazno()
     {
         // Kompatibilnost unatrag: raspored spremljen prije N4c nema to polje. Mora se učitati bez greške, s

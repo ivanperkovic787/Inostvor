@@ -40,6 +40,15 @@ internal class GCodePostBase : IPostProcessor
     private string? _lastMotionCode;
     private double? _lastFeed;
 
+    /// <summary>
+    /// C: nul-točka lima — točka koju stroj vidi kao <c>X0 Y0</c>. Postavlja se na ulazu u svaki
+    /// <c>Generate</c>, kao i ostalo stanje emisije, pa ne može procuriti između poziva.
+    ///
+    /// <c>(0,0)</c> za Single Part (<c>Generate(ToolpathProgram)</c>): ondje je nul-točka VEĆ ugrađena u
+    /// geometriju kroz <c>Part.OriginOffset</c>, pa bi drugi pomak bio dvostruko računanje.
+    /// </summary>
+    private Point2 _workOrigin = Point2.Origin;
+
     public PostResult Generate(ToolpathProgram program) => Generate(program, PausePolicy.Disabled);
 
     public PostResult Generate(ToolpathProgram program, PausePolicy pausePolicy)
@@ -55,6 +64,7 @@ internal class GCodePostBase : IPostProcessor
         var warnings = new List<string>();
         _lastMotionCode = null;
         _lastFeed = null;
+        _workOrigin = Point2.Origin;   // C: Single Part nosi nulu u geometriji, ne u emisiji
 
         var count = program.Sequences.Count;
         EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
@@ -72,6 +82,7 @@ internal class GCodePostBase : IPostProcessor
         var warnings = new List<string>();
         _lastMotionCode = null;
         _lastFeed = null;
+        _workOrigin = sheet.WorkOrigin;   // C: jedino mjesto gdje lim → stroj pomak stupa na snagu
 
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
@@ -182,7 +193,7 @@ internal class GCodePostBase : IPostProcessor
     {
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.SafeZ))}"));
         b.Line(FormattableString.Invariant(
-            $"{Dialect.RapidCode} X{b.Number(U(sequence.PiercePoint.X))} Y{b.Number(U(sequence.PiercePoint.Y))}"));
+            $"{Dialect.RapidCode} X{b.Number(X(sequence.PiercePoint.X))} Y{b.Number(Y(sequence.PiercePoint.Y))}"));
         _lastMotionCode = Dialect.RapidCode;
     }
 
@@ -237,8 +248,8 @@ internal class GCodePostBase : IPostProcessor
                     words.Add(code);
                 }
 
-                words.Add("X" + b.Number(U(line.EndPoint.X)));
-                words.Add("Y" + b.Number(U(line.EndPoint.Y)));
+                words.Add("X" + b.Number(X(line.EndPoint.X)));
+                words.Add("Y" + b.Number(Y(line.EndPoint.Y)));
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));
                 _lastMotionCode = code;
@@ -251,8 +262,8 @@ internal class GCodePostBase : IPostProcessor
                 var words = new List<string>
                 {
                     code,
-                    "X" + b.Number(U(arc.EndPoint.X)),
-                    "Y" + b.Number(U(arc.EndPoint.Y)),
+                    "X" + b.Number(X(arc.EndPoint.X)),
+                    "Y" + b.Number(Y(arc.EndPoint.Y)),
                     "I" + b.Number(U(arc.Center.X - arc.StartPoint.X)),
                     "J" + b.Number(U(arc.Center.Y - arc.StartPoint.Y)),
                 };
@@ -277,6 +288,17 @@ internal class GCodePostBase : IPostProcessor
     /// <summary>Pretvorba jedinica: mm → dijalekt (inch: /25.4).</summary>
     protected double U(double millimeters)
         => Dialect.Units == UnitsMode.Inches ? millimeters / 25.4 : millimeters;
+
+    /// <summary>
+    /// C: APSOLUTNA X u sustavu stroja — koordinata lima umanjena za nul-točku, pa pretvorena u jedinice.
+    ///
+    /// Redoslijed je bitan: pomak se radi u milimetrima, a tek onda ide pretvorba. Obrnuto bi značilo
+    /// oduzimanje milimetara od inča.
+    /// </summary>
+    protected double X(double sheetMillimeters) => U(sheetMillimeters - _workOrigin.X);
+
+    /// <inheritdoc cref="X"/>
+    protected double Y(double sheetMillimeters) => U(sheetMillimeters - _workOrigin.Y);
 
     private string Substitute(string template, int sequenceCount, double cutLength, double totalTimeSeconds)
         => template

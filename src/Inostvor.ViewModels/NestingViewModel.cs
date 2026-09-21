@@ -1086,6 +1086,106 @@ public sealed partial class NestingViewModel : ObservableObject
         ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false);
     }
 
+    // ---- C: nul-točka lima ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// C: nul-točka otvorenog lima — točka koju stroj vidi kao <c>X0 Y0</c>. <c>null</c> kad lim nije otvoren.
+    ///
+    /// Cijeli nesting model ostaje u koordinatama lima; ova točka djeluje ISKLJUČIVO pri emisiji G-koda.
+    /// </summary>
+    public Point2? SheetWorkOrigin => OpenSheet?.WorkOrigin;
+
+    /// <summary>Ponuda sidara — 9 pozicija na okviru lima. Prazno kad lim nije otvoren.</summary>
+    public IReadOnlyList<OriginAnchor> WorkOriginAnchors => HasOpenSheet ? AllAnchors : [];
+
+    private static readonly OriginAnchor[] AllAnchors = Enum.GetValues<OriginAnchor>();
+
+    public bool CanSetWorkOrigin => OpenSheet is not null && OpenSheetBounds is not null;
+
+    /// <summary>
+    /// C: postavi nul-točku na jedno od 9 sidara STVARNOG okvira lima.
+    ///
+    /// Okvir je lim (<see cref="OpenSheetBounds"/>), ne gabarit reza: nul-točka opisuje gdje operater
+    /// postavlja X0/Y0 na fizičkom komadu lima, a ne koliko ga raspored troši.
+    ///
+    /// Jedan poziv = jedan <see cref="ReplaceSheet"/> = jedan korak povijesti. Putanja, gabarit reza,
+    /// redoslijed i pozicije se NE mijenjaju — mijenja se samo ono što izlazi prema stroju.
+    /// </summary>
+    public void SetWorkOriginAnchor(OriginAnchor anchor)
+    {
+        if (OpenSheet is not { } sheet
+            || _job.NestingLayout is not { } layout
+            || OpenSheetBounds is not { } bounds)
+        {
+            return;
+        }
+
+        ApplyWorkOrigin(layout, sheet, OriginAnchorService.AnchorPoint(bounds, anchor));
+    }
+
+    /// <summary>C: vrati nul-točku u donji lijevi kut lima — ishodište u kojem je lim i nacrtan.</summary>
+    [RelayCommand(CanExecute = nameof(CanSetWorkOrigin))]
+    private void ResetWorkOrigin()
+    {
+        if (OpenSheet is { } sheet && _job.NestingLayout is { } layout)
+        {
+            ApplyWorkOrigin(layout, sheet, Point2.Origin);
+        }
+    }
+
+    private void ApplyWorkOrigin(NestingLayout layout, NestedSheet sheet, Point2 origin)
+    {
+        if (sheet.WorkOrigin == origin)
+        {
+            return;   // ista točka → nema promjene, nema koraka povijesti
+        }
+
+        // `countsChanged: false` — broj komada se ne dira. Putanja se preračunava jer prolazi kroz
+        // `RebuildPlacements`, ali REZULTAT joj je identičan: nul-točka ne ulazi ni u jedan njezin ulaz.
+        ReplaceSheet(layout, sheet with { WorkOrigin = origin }, countsChanged: false);
+        OnPropertyChanged(nameof(SheetWorkOrigin));
+        OnPropertyChanged(nameof(WorkOriginLabel));
+        OnPropertyChanged(nameof(SelectedWorkOriginAnchor));
+    }
+
+    /// <summary>
+    /// KOJE je sidro trenutno aktivno, ili <c>null</c> ako nula ne leži ni na jednom (npr. ručno upisana
+    /// koordinata, ili lim nije otvoren).
+    ///
+    /// Postoji zbog rastera 3×3 u sučelju: tekstualni izbornik nije morao znati što je odabrano, mreža mora —
+    /// inače operater vidi devet jednakih točaka i nijednu oznaku gdje mu je nula.
+    ///
+    /// Usporedba ide preko <see cref="OriginAnchorService.AnchorPoint"/>, dakle po ISTOJ funkciji kojom je
+    /// točka i postavljena. Zato ovdje nema tolerancije: vrijednost je nastala tom funkcijom ili nije.
+    /// </summary>
+    public OriginAnchor? SelectedWorkOriginAnchor
+    {
+        get
+        {
+            if (SheetWorkOrigin is not { } origin || OpenSheetBounds is not { } bounds)
+            {
+                return null;
+            }
+
+            foreach (var anchor in AllAnchors)
+            {
+                if (OriginAnchorService.AnchorPoint(bounds, anchor) == origin)
+                {
+                    return anchor;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Gdje je nula, za prikaz. „Kut lima" kad je u ishodištu.</summary>
+    public string WorkOriginLabel => SheetWorkOrigin is { } o
+        ? o == Point2.Origin
+            ? "Kut lima"
+            : FormattableString.Invariant($"{o.X:0.#}, {o.Y:0.#}")
+        : "";
+
     // ---- A2.2: numerički unos pozicije --------------------------------------------------------------
 
     /// <summary>
@@ -1293,6 +1393,11 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanApplyPosition));
         ApplyPositionCommand.NotifyCanExecuteChanged();
         RefreshPositionText();
+
+        // C: nul-točka ovisi samo o tome je li lim otvoren, ali prati isti signal radi jednog mjesta obnove.
+        OnPropertyChanged(nameof(CanSetWorkOrigin));
+        OnPropertyChanged(nameof(WorkOriginAnchors));
+        ResetWorkOriginCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -1455,6 +1560,14 @@ public sealed partial class NestingViewModel : ObservableObject
         // A2.2: gabarit se upravo preračunao, pa i prikazane koordinate moraju. Bez ovoga bi polja nakon
         // rotacije ili povlačenja pokazivala mjesto na kojem komad više nije.
         RefreshPositionText();
+
+        // C: nul-točka se mijenja s limom (otvaranje, zatvaranje, promjena zalihe), pa prati istu obnovu.
+        OnPropertyChanged(nameof(SheetWorkOrigin));
+        OnPropertyChanged(nameof(WorkOriginLabel));
+        OnPropertyChanged(nameof(SelectedWorkOriginAnchor));
+        OnPropertyChanged(nameof(CanSetWorkOrigin));
+        OnPropertyChanged(nameof(WorkOriginAnchors));
+        ResetWorkOriginCommand.NotifyCanExecuteChanged();
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1740,6 +1853,33 @@ public sealed partial class NestingViewModel : ObservableObject
 
         var hit = HitTest(world);
         SetSelection(hit is null ? null : [hit.Id]);
+    }
+
+    /// <summary>
+    /// Desni klik na komad: pripremi selekciju za kontekstni izbornik i javi smije li se izbornik otvoriti.
+    ///
+    /// <para>Pravilo je ono na koje je operater navikao svugdje drugdje: ako je pogođeni komad VEĆ u selekciji,
+    /// selekcija se NE dira. Bez toga bi desni klik na jedan od pet odabranih komada tiho sveo naredbu na taj
+    /// jedan — i „Zakreni 90°" bi zavrtjelo jedan umjesto pet, bez ikakve poruke da se selekcija promijenila.</para>
+    ///
+    /// <para><c>false</c> = kliknuto je na prazno; pozivatelj tada NE otvara izbornik, nego pušta desnu tipku
+    /// njezinoj dosadašnjoj ulozi (pan). Rub lima se ovdje NE obrađuje: on nema operacija u ovom izborniku,
+    /// pa bi selekcija lima samo ugasila komad koji je operater imao odabran.</para>
+    /// </summary>
+    public bool PrepareContextMenu(Point2 world)
+    {
+        if (HitTest(world) is not { } hit)
+        {
+            return false;
+        }
+
+        if (!_selected.Contains(hit.Id))
+        {
+            SetSheetSelected(false);
+            SetSelection([hit.Id]);
+        }
+
+        return true;
     }
 
     /// <summary>

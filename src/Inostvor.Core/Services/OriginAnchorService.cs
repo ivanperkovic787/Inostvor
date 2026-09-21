@@ -51,7 +51,15 @@ public static class OriginAnchorService
     public static Point2 FromDelta(Point2 currentOrigin, double rotationDegrees, double dx, double dy)
         => Add(currentOrigin, Unrotate(new Point2(dx, dy), rotationDegrees));
 
-    private static Point2 AnchorPoint(Aabb b, OriginAnchor anchor)
+    /// <summary>
+    /// Sidro na okviru: kut, sredina brida ili središte. Čista funkcija nad <see cref="Aabb"/>, bez ikakve
+    /// rotacije.
+    ///
+    /// C: koristi je i nul-točka LIMA — ondje je okvir sam lim, koji se ne rotira, pa je ovo jedino što joj
+    /// od ovog servisa treba (<c>FromAnchor</c>/<c>FromDelta</c> nose <c>R(−θ)</c> za rotirani dio i limu ne
+    /// trebaju).
+    /// </summary>
+    public static Point2 AnchorPoint(Aabb b, OriginAnchor anchor)
     {
         var x = anchor switch
         {

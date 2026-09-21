@@ -329,115 +329,190 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
-                    Background="{ThemeResource LayerFillColorDefaultBrush}">
-          <Button Command="{x:Bind ViewModel.Nesting.CloseSheetCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE72B;" FontSize="14" />
-              <TextBlock Text="Natrag" />
+        <!-- OPERACIJE NAD KOMADOM. Bile su osam gumba na traci; sada su ovdje, uz komad na koji djeluju.
+             Otvara ih DESNI KLIK na komad (`OnSheetContextMenuRequested`); desni klik na prazno i desno
+             POVLAČENJE bilo gdje i dalje paniraju — izbornik ne otima gestu koja je već zauzeta.
+             `AttachedFlyout` je ovdje samo domaćin da flyout ima ime; prikazuje se izričito iz koda. -->
+        <FlyoutBase.AttachedFlyout>
+          <MenuFlyout x:Name="PlacementFlyout">
+            <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i
+                 Redo, pa su u prvoj verziji čitane kao poništavanje (nalaz Ivana). -->
+            <MenuFlyoutItem Text="Zakreni 90° ulijevo"
+                            Command="{x:Bind ViewModel.Nesting.RotateSelectionLeftCommand}" />
+            <MenuFlyoutItem Text="Zakreni 90° udesno"
+                            Command="{x:Bind ViewModel.Nesting.RotateSelectionRightCommand}" />
+            <MenuFlyoutItem Text="Okreni za 180°"
+                            Command="{x:Bind ViewModel.Nesting.RotateSelectionHalfTurnCommand}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Zrcali vodoravno"
+                            Command="{x:Bind ViewModel.Nesting.MirrorSelectionHorizontalCommand}" />
+            <MenuFlyoutItem Text="Zrcali okomito"
+                            Command="{x:Bind ViewModel.Nesting.MirrorSelectionVerticalCommand}" />
+            <MenuFlyoutSeparator />
+            <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica
+                 neizbježno asocira na smjer po limu, pa se drži fizičke slike: gore = dalje. -->
+            <MenuFlyoutItem Text="Reži kasnije"
+                            Command="{x:Bind ViewModel.Nesting.MoveSelectionBackwardCommand}">
+              <MenuFlyoutItem.Icon>
+                <FontIcon Glyph="&#xE74A;" />
+              </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Reži ranije"
+                            Command="{x:Bind ViewModel.Nesting.MoveSelectionForwardCommand}">
+              <MenuFlyoutItem.Icon>
+                <FontIcon Glyph="&#xE74B;" />
+              </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <!-- N2d: natpis nosi brojku od dva komada naviše, da se prije klika vidi koliko ih nestaje. -->
+            <MenuFlyoutItem Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}"
+                            Click="OnRemovePlacementClick">
+              <MenuFlyoutItem.Icon>
+                <FontIcon Glyph="&#xE74D;" />
+              </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+          </MenuFlyout>
+        </FlyoutBase.AttachedFlyout>
+
+        <!-- RASPORED TRAKE: isti obrazac kao Job traka (nalaz 10.7) — lijevi `*` stupac skrola, desni `Auto`
+             drži primarnu akciju. Prije je ovo bio jedan StackPanel koji se na rubu prozora REZAO, pa je
+             „Generiraj G-code" jednostavno nestao s ekrana (nalaz Ivana, snimka 600×600 lima). -->
+        <Grid Grid.Row="0" Padding="8,6" Background="{ThemeResource LayerFillColorDefaultBrush}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <ScrollViewer Grid.Column="0"
+                        HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Command="{x:Bind ViewModel.Nesting.CloseSheetCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                  <TextBlock Text="Natrag" />
+                </StackPanel>
+              </Button>
+              <AppBarSeparator />
+              <TextBlock Text="Lim" VerticalAlignment="Center"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+              <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetTitle, Mode=OneWay}"
+                         VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+
+              <!-- OPERACIJE NAD KOMADOM SU S TRAKE UKLONJENE (odluka Ivana) i žive isključivo u kontekstnom
+                   izborniku desnog klika: rotacije, zrcaljenja, redoslijed i uklanjanje. Traka je nosila osam
+                   gumba koji svi traže odabran komad — a odabir se radi na canvasu, gdje je i izbornik.
+                   NE VRAĆATI ih na traku: tu granu izbornika se dalje puni (fine rotacije, poravnanja). -->
+
+              <!-- A2.2: koordinate DONJEG LIJEVOG KUTA odabranog komada. Ostaju na traci jer su POLJA — pokazuju
+                   stvarno stanje i prate svaku promjenu rasporeda; u izborniku koji se zatvara nakon klika ne bi
+                   imala gdje stajati. -->
+              <AppBarSeparator />
+              <TextBlock Text="X" VerticalAlignment="Center" FontSize="12"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBox Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+                       KeyDown="OnPositionKeyDown"
+                       Width="70" VerticalAlignment="Center" />
+              <TextBlock Text="Y" VerticalAlignment="Center" FontSize="12"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBox Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+                       KeyDown="OnPositionKeyDown"
+                       Width="70" VerticalAlignment="Center" />
+              <Button Command="{x:Bind ViewModel.Nesting.ApplyPositionCommand}"
+                      ToolTipService.ToolTip="Premjesti odabrani komad na upisane koordinate (Enter)">
+                <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+              </Button>
+
+              <!-- C: NUL-TOČKA LIMA — točka koju stroj vidi kao X0 Y0. Raspored, putanja i sve koordinate u
+                   sučelju ostaju u koordinatama lima; mijenja se samo ono što izlazi u G-kod. -->
+              <AppBarSeparator />
+              <TextBlock Text="Nula" VerticalAlignment="Center" FontSize="12"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
+                              ToolTipService.ToolTip="Postavi nul-točku lima (X0 Y0 za stroj)">
+                <TextBlock Text="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}" FontSize="12" />
+                <DropDownButton.Flyout>
+                  <!-- RASTER 3×3, isti vizualni jezik kao Single Part (◉ = aktivno sidro, ○ = ostala).
+                       Tekstualni popis od devet redaka nije pokazivao GDJE je nula, a devet imena („Sredina
+                       lijevo"…) traži čitanje ondje gdje mreža pokazuje položaj izravno. Raster je UNUTAR
+                       flyouta — širinu trake ne dira.
+
+                       Obični `Flyout`, ne `MenuFlyout`: MenuFlyout prima samo stavke izbornika, a ovo je mreža. -->
+                  <Flyout Placement="Bottom">
+                    <Grid HorizontalAlignment="Left">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Button Grid.Row="0" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-lijevo"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="0" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-sredina"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopCenter'), Mode=OneWay}" />
+                      <Button Grid.Row="0" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopRight'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="MiddleLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-lijevo"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="Center" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Središte"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'Center'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="MiddleRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleRight'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-lijevo (kut lima)"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-sredina"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomCenter'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomRight'), Mode=OneWay}" />
+                    </Grid>
+                  </Flyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+              <Button Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
+                      ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima">
+                <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+              </Button>
+
+              <!-- N4c: strategija redoslijeda rezanja KOMADA. Odabir sam ništa ne mijenja — red se prekraja tek
+                   naredbom, jer je raspored operaterov rad i ne smije nestati jednim promašenim klikom. -->
+              <AppBarSeparator />
+              <ComboBox ItemsSource="{x:Bind ViewModel.Nesting.CutOrderStrategies}"
+                        SelectedValue="{x:Bind ViewModel.Nesting.SelectedCutOrderStrategyId, Mode=TwoWay}"
+                        SelectedValuePath="Id" DisplayMemberPath="DisplayName"
+                        MinWidth="160" VerticalAlignment="Center"
+                        Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}"
+                        ToolTipService.ToolTip="Redoslijed rezanja komada na limu" />
+              <Button Command="{x:Bind ViewModel.Nesting.ApplyCutOrderCommand}"
+                      Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}"
+                      ToolTipService.ToolTip="Presloži redoslijed rezanja prema odabranoj strategiji">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE8CB;" FontSize="14" />
+                  <TextBlock Text="Presloži" />
+                </StackPanel>
+              </Button>
             </StackPanel>
-          </Button>
-          <AppBarSeparator />
-          <TextBlock Text="Lim" VerticalAlignment="Center"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
-          <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetTitle, Mode=OneWay}"
-                     VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+          </ScrollViewer>
 
-          <!-- N2b-2: uklanjanje mora biti vidljivo i nedvosmisleno. Desni klik je zauzet panom, a tipka
-               Delete traži fokus na canvasu — gumb radi uvijek i kaže na što djeluje. -->
-          <!-- N3: redoslijed rezanja među komadima. Autoritet je poredak u NestedSheet.Placements; ovi gumbi
-               ga mijenjaju za jedno mjesto. Brojevi na komadima su izvedeni iz istog poretka. -->
-          <AppBarSeparator />
-          <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica neizbježno
-               asocira na smjer po limu, a ne na položaj u popisu — pa se drži fizičke slike: gore = dalje. -->
-          <Button Command="{x:Bind ViewModel.Nesting.MoveSelectionBackwardCommand}"
-                  ToolTipService.ToolTip="Reži kasnije — veći redni broj">
-            <FontIcon Glyph="&#xE74A;" FontSize="14" />
-          </Button>
-          <Button Command="{x:Bind ViewModel.Nesting.MoveSelectionForwardCommand}"
-                  ToolTipService.ToolTip="Reži ranije — manji redni broj">
-            <FontIcon Glyph="&#xE74B;" FontSize="14" />
-          </Button>
-
-          <!-- A2.1: orijentacija odabranih komada. Komad se vrti NA MJESTU — središte gabarita ostaje gdje
-               jest, pa raspored ne odleti. Redoslijed rezanja se pritom ne dira. -->
-          <AppBarSeparator />
-          <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i Redo,
-               pa su u prvoj verziji čitane kao poništavanje. Ostatak grupe je ionako tekstualni (180°, ⇔, ⇕). -->
-          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionLeftCommand}"
-                  ToolTipService.ToolTip="Zakreni 90° ulijevo">
-            <TextBlock Text="↺ 90°" FontSize="13" />
-          </Button>
-          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionRightCommand}"
-                  ToolTipService.ToolTip="Zakreni 90° udesno">
-            <TextBlock Text="↻ 90°" FontSize="13" />
-          </Button>
-          <Button Command="{x:Bind ViewModel.Nesting.RotateSelectionHalfTurnCommand}"
-                  ToolTipService.ToolTip="Okreni za 180°">
-            <TextBlock Text="180°" FontSize="12" />
-          </Button>
-          <Button Command="{x:Bind ViewModel.Nesting.MirrorSelectionHorizontalCommand}"
-                  ToolTipService.ToolTip="Zrcali vodoravno (ponovni klik vraća)">
-            <TextBlock Text="⇔" FontSize="14" />
-          </Button>
-          <Button Command="{x:Bind ViewModel.Nesting.MirrorSelectionVerticalCommand}"
-                  ToolTipService.ToolTip="Zrcali okomito (ponovni klik vraća)">
-            <TextBlock Text="⇕" FontSize="14" />
-          </Button>
-
-          <!-- A2.2: koordinate DONJEG LIJEVOG KUTA odabranog komada. Polja pokazuju stvarno stanje i prate
-               svaku promjenu rasporeda; upis + Enter (ili gumb) premješta komad. Traži točno jedan odabran. -->
-          <AppBarSeparator />
-          <TextBlock Text="X" VerticalAlignment="Center" FontSize="12"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <TextBox Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                   IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
-                   KeyDown="OnPositionKeyDown"
-                   Width="70" VerticalAlignment="Center" />
-          <TextBlock Text="Y" VerticalAlignment="Center" FontSize="12"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <TextBox Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                   IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
-                   KeyDown="OnPositionKeyDown"
-                   Width="70" VerticalAlignment="Center" />
-          <Button Command="{x:Bind ViewModel.Nesting.ApplyPositionCommand}"
-                  ToolTipService.ToolTip="Premjesti odabrani komad na upisane koordinate (Enter)">
-            <FontIcon Glyph="&#xE8A7;" FontSize="14" />
-          </Button>
-
-          <AppBarSeparator />
-          <Button Click="OnRemovePlacementClick"
-                  IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}"
-                  ToolTipService.ToolTip="Ukloni odabrane komade s lima (Delete)">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE74D;" FontSize="14" />
-              <!-- N2d: natpis nosi brojku od dva komada naviše, da se prije klika vidi koliko ih nestaje. -->
-              <TextBlock Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}" />
-            </StackPanel>
-          </Button>
-
-          <!-- N4c: strategija redoslijeda rezanja KOMADA. Odabir sam ništa ne mijenja — red se prekraja tek
-               naredbom, jer je raspored operaterov rad i ne smije nestati jednim promašenim klikom. -->
-          <AppBarSeparator />
-          <ComboBox ItemsSource="{x:Bind ViewModel.Nesting.CutOrderStrategies}"
-                    SelectedValue="{x:Bind ViewModel.Nesting.SelectedCutOrderStrategyId, Mode=TwoWay}"
-                    SelectedValuePath="Id" DisplayMemberPath="DisplayName"
-                    MinWidth="160" VerticalAlignment="Center"
-                    Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}"
-                    ToolTipService.ToolTip="Redoslijed rezanja komada na limu" />
-          <Button Command="{x:Bind ViewModel.Nesting.ApplyCutOrderCommand}"
-                  Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}"
-                  ToolTipService.ToolTip="Presloži redoslijed rezanja prema odabranoj strategiji">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE8CB;" FontSize="14" />
-              <TextBlock Text="Presloži" />
-            </StackPanel>
-          </Button>
-
-          <!-- N4: G-kod za CIJELI lim. Gate je sve-ili-ništa (SheetGCodeReadinessEvaluator), pa je gumb ili
-               omogućen ili nosi konkretan razlog u tooltipu — nikad „nije moguće" bez objašnjenja. -->
-          <AppBarSeparator />
-          <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
+          <!-- N4: G-kod za CIJELI lim. FIKSIRAN DESNO i izvan skrolanja — primarna akcija ne smije ovisiti o
+               širini prozora. Gate je sve-ili-ništa (SheetGCodeReadinessEvaluator), pa je gumb ili omogućen ili
+               nosi konkretan razlog u tooltipu — nikad „nije moguće" bez objašnjenja. -->
+          <Button Grid.Column="1" Margin="10,0,0,0"
+                  Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
                   ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}"
                   Style="{ThemeResource AccentButtonStyle}">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -445,12 +520,13 @@
               <TextBlock Text="Generiraj G-code" />
             </StackPanel>
           </Button>
-        </StackPanel>
+        </Grid>
 
         <!-- ShowReference: do sada je bio False, pa se na limu nije vidjela ni nul-točka ni njegov okvir —
              iako prvi brzi hod kreće upravo iz te točke. Host daje override s okvirom STVARNOG lima. -->
         <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
-                             Context="{x:Bind NestingSheetHost}" ShowReference="True" />
+                             Context="{x:Bind NestingSheetHost}" ShowReference="True"
+                             ContextMenuRequested="OnSheetContextMenuRequested" />
 
         <!-- Pozicije GRUPE otvorenog lima. Ne sve pozicije tog materijala i debljine — dvije grupe koje se
              razlikuju samo po stroju dijele zalihu, ali ne i lim. -->

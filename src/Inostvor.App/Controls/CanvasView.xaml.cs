@@ -28,6 +28,15 @@ public sealed partial class CanvasView : UserControl
     // zna da se nešto vuče — bez toga poruke o pomaku ne bi stizale i okvir se ne bi mogao razvući.
     private bool _isCanvasGesture;
     private Windows.Foundation.Point _lastPointerPosition;
+
+    // Desna tipka nosi DVIJE geste: povlačenje = pan (kako je oduvijek bilo), klik bez pomaka = kontekstni
+    // izbornik. Razlučuju se tek na otpuštanju, po ukupnom pomaku od točke pritiska — na pritisku se još ne
+    // zna koja je gesta, pa pan mora krenuti odmah da se ne izgubi prvi milimetar vuče.
+    private bool _panWasRight;
+    private Windows.Foundation.Point _panStart;
+
+    /// <summary>Prag klik/povlačenje u DIP-ovima. Ruka na mišu titra par piksela i pri običnom kliku.</summary>
+    private const double ClickSlopDip = 4.0;
     private double _dpiScale = 1.0; // Skia crta u fizičkim pikselima, pointer eventi su u DIP-ovima
     private bool _fitPending;        // uklopi scenu na sljedećem crtanju (kad canvas ima STVARNU veličinu)
 
@@ -247,6 +256,8 @@ public sealed partial class CanvasView : UserControl
         if (point.Properties.IsMiddleButtonPressed || point.Properties.IsRightButtonPressed)
         {
             _isPanning = true;
+            _panWasRight = point.Properties.IsRightButtonPressed;
+            _panStart = point.Position;
             _lastPointerPosition = point.Position;
             Canvas.CapturePointer(e.Pointer);
             e.Handled = true;
@@ -314,8 +325,28 @@ public sealed partial class CanvasView : UserControl
             _isPanning = false;
             Canvas.ReleasePointerCapture(e.Pointer);
             e.Handled = true;
+
+            var position = e.GetCurrentPoint(Canvas).Position;
+            var dx = position.X - _panStart.X;
+            var dy = position.Y - _panStart.Y;
+            if (_panWasRight
+                && (dx * dx) + (dy * dy) <= ClickSlopDip * ClickSlopDip
+                && Context is { } menuCtx)
+            {
+                ContextMenuRequested?.Invoke(
+                    this, new CanvasContextMenuEventArgs(ToWorld(menuCtx, position), position));
+            }
+
+            _panWasRight = false;
         }
     }
+
+    /// <summary>
+    /// Desni KLIK (bez povlačenja) na canvasu. Namjerno CLR događaj, a ne metoda na <c>ICanvasPointerHandler</c>:
+    /// izbornik je XAML i pripada prozoru koji već drži komande, a <see cref="CanvasView"/> ostaje neutralan —
+    /// Job i Single Part se ne pretplaćuju, pa se za njih doslovno ništa ne mijenja.
+    /// </summary>
+    public event EventHandler<CanvasContextMenuEventArgs>? ContextMenuRequested;
 
     private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -339,4 +370,23 @@ public sealed partial class CanvasView : UserControl
         => value ? Visibility.Visible : Visibility.Collapsed;
 
     private Point2 ToPixels(Windows.Foundation.Point dip) => new(dip.X * _dpiScale, dip.Y * _dpiScale);
+}
+
+/// <summary>
+/// Gdje je operater desno kliknuo: u koordinatama modela (mm) za pogađanje komada, i u DIP-ovima canvasa
+/// za smještanje izbornika. Oba su potrebna — izbornik se otvara na pikselu, a pogađa se u milimetrima.
+/// </summary>
+public sealed class CanvasContextMenuEventArgs : EventArgs
+{
+    public CanvasContextMenuEventArgs(Point2 world, Windows.Foundation.Point position)
+    {
+        World = world;
+        Position = position;
+    }
+
+    /// <summary>Točka u koordinatama modela [mm].</summary>
+    public Point2 World { get; }
+
+    /// <summary>Točka u DIP-ovima, relativno na canvas — za <c>FlyoutShowOptions.Position</c>.</summary>
+    public Windows.Foundation.Point Position { get; }
 }
