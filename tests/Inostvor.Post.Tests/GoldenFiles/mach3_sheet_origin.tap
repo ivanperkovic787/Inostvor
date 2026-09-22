@@ -1,0 +1,57 @@
+( Inostvor - Mach3 - Golden Probe Plasma )
+( Sekvenci: 4 | Rez: 0 mm | Vrijeme: 0 s )
+G21 G90
+
+(Sekvenca 1/4 - kontura #7)
+G00 Z10
+G00 X-40 Y-10
+M31
+G00 Z3.8
+M03
+G04 P0.6
+G00 Z1.5
+G01 X-40 Y-5 F3000
+X10 Y-5
+X10 Y45
+X15 Y45
+M05
+
+(Sekvenca 2/4 - kontura #9)
+G00 Z10
+G00 X50 Y-25
+M31
+G00 Z3.8
+M03
+G04 P0.6
+G00 Z1.5
+G03 X50 Y-5 I0 J10 F3000
+M05
+
+(Sekvenca 3/4 - kontura #7)
+G00 Z10
+G00 X-40 Y-10
+M31
+G00 Z3.8
+M03
+G04 P0.6
+G00 Z1.5
+G01 X-40 Y-5 F3000
+X10 Y-5
+X10 Y45
+X15 Y45
+M05
+
+(Sekvenca 4/4 - kontura #9)
+G00 Z10
+G00 X50 Y-25
+M31
+G00 Z3.8
+M03
+G04 P0.6
+G00 Z1.5
+G03 X50 Y-5 I0 J10 F3000
+M05
+
+G00 Z10
+M05
+M30

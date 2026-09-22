@@ -1,0 +1,44 @@
+( Inostvor - Mach3 - Golden Probe Plasma )
+( Sekvenci: 3 | Rez: 0 mm | Vrijeme: 0 s )
+G21 G90
+
+(Sekvenca 1/3 - kontura #7)
+G00 Z10
+G00 X0 Y0
+M31
+G00 Z3.8
+M03
+G04 P0
+G00 Z1.5
+G01 X180 Y0 F60
+M05
+
+(Sekvenca 2/3 - kontura #9)
+G00 Z10
+G00 X0 Y0
+M31
+G00 Z3.8
+M03
+G04 P0
+G00 Z1.5
+G01 X180 Y0 F60
+M05
+
+G00 Z10
+(PAUZA nakon sekvence 2/3 - provjera zraka / potrosnog dijela; nastavak: Cycle Start)
+M0
+
+(Sekvenca 3/3 - kontura #11)
+G00 Z10
+G00 X0 Y0
+M31
+G00 Z3.8
+M03
+G04 P0
+G00 Z1.5
+G01 X180 Y0 F60
+M05
+
+G00 Z10
+M05
+M30
