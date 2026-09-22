@@ -297,6 +297,19 @@
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
         <TextBlock Text="{x:Bind ViewModel.Nesting.Summary, Mode=OneWay}"
                    VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+
+        <AppBarSeparator />
+        <!-- ↶ ↷ SU I OVDJE (odluka Ivana). Gornja traka s njima skrivena je u Nesting modu
+             (Visibility vezan na IsJobMode), pa je Undo dosad bio dostupan samo preko Ctrl+Z — a sve
+             poništive radnje nad limom rade se upravo ovdje. Tooltip imenuje radnju iz stvarne povijesti. -->
+        <Button Command="{x:Bind ViewModel.UndoCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
+          <FontIcon Glyph="&#xE10E;" FontSize="14" />
+        </Button>
+        <Button Command="{x:Bind ViewModel.RedoCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}">
+          <FontIcon Glyph="&#xE10D;" FontSize="14" />
+        </Button>
       </StackPanel>
 
       <!-- N2b-1 (varijanta A): popis grupa i canvas lima su ALTERNATIVE, ne susjedi. Slaganje traži prostor,
@@ -435,6 +448,17 @@
               <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetTitle, Mode=OneWay}"
                          VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
 
+              <AppBarSeparator />
+              <!-- Vidi komentar uz ↶ ↷ na traci popisa grupa. -->
+              <Button Command="{x:Bind ViewModel.UndoCommand}"
+                      ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
+                <FontIcon Glyph="&#xE10E;" FontSize="14" />
+              </Button>
+              <Button Command="{x:Bind ViewModel.RedoCommand}"
+                      ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}">
+                <FontIcon Glyph="&#xE10D;" FontSize="14" />
+              </Button>
+
               <!-- OPERACIJE NAD KOMADOM SU S TRAKE UKLONJENE (odluka Ivana) i žive isključivo u kontekstnom
                    izborniku desnog klika: rotacije, zrcaljenja, redoslijed i uklanjanje. Traka je nosila osam
                    gumba koji svi traže odabran komad — a odabir se radi na canvasu, gdje je i izbornik.
@@ -477,8 +501,9 @@
 
                        Obični `Flyout`, ne `MenuFlyout`: MenuFlyout prima samo stavke izbornika, a ovo je mreža. -->
                   <Flyout Placement="Bottom">
-                    <Grid HorizontalAlignment="Left">
-                      <Grid.RowDefinitions>
+                    <StackPanel MinWidth="130">
+                      <Grid HorizontalAlignment="Left">
+                        <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -515,14 +540,24 @@
                       <Button Grid.Row="2" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
                               Tag="BottomRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-desno"
                               Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomRight'), Mode=OneWay}" />
-                    </Grid>
+                      </Grid>
+
+                      <Border Height="1" Margin="2,8,2,6"
+                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                      <!-- RESET JE OVDJE, NE U TRACI (nalaz Ivana). Kao zaseban gumb sa zavinutom strelicom
+                           bio je gotovo nerazlučiv od ↶ Undo — operater ga je pritiskao misleći da poništava
+                           zadnju radnju, a on vraća nul-točku. Ovdje je uz sidra kojima i pripada, s tekstom
+                           umjesto glifa, i traka gubi strelicu koja je zbunjivala. -->
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              Background="Transparent" BorderThickness="0" Padding="8,6"
+                              Content="Vrati na kut lima"
+                              Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
+                              ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima" />
+                    </StackPanel>
                   </Flyout>
                 </DropDownButton.Flyout>
               </DropDownButton>
-              <Button Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
-                      ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima">
-                <FontIcon Glyph="&#xE7A7;" FontSize="14" />
-              </Button>
 
               <!-- N4c: strategija redoslijeda rezanja KOMADA. Odabir sam ništa ne mijenja — red se prekraja tek
                    naredbom, jer je raspored operaterov rad i ne smije nestati jednim promašenim klikom. -->

@@ -195,8 +195,22 @@ probnim posmakom. Tiho, bez greške.
 **Zaključak:** korak nije samo redak teksta — **korak ima nuspojavu na stanje emittera**. Nasljeđivanje to ne
 modelira, deklarativni model mora.
 
-§3 se time NE briše (built-in plugini ostaju kao registracija i zadani dijalekt), ali tvrdnja da se
-nasljeđivanje sekvence zadržava **prestaje vrijediti** od inkrementa 042-2.
+### 13.1 Kako se §3 tretira (odluka Ivana)
+
+Izvorni tekst §3 se **NE briše i ne prepravlja**. Odluka ima povijest i mora se vidjeti što je u svoje
+vrijeme bilo prihvaćeno — tiho mijenjanje stare odluke skriva zašto je promijenjena.
+
+Zapisuje se ovako:
+
+1. **§3 je bila tadašnja arhitektonska odluka** i bila je razumna s obzirom na ono što se tada znalo.
+2. **Inventar u sklopu 042-1 naknadno je pokazao konkretan tehnički nedostatak**, mjeren u kodu, a ne
+   izveden iz preferencije.
+3. **Nasljeđivanje kroz `GCodePostBase` može overrideati sekvencu, ali izvedeni post ne može korektno
+   održavati privatno stanje emittera** (`_lastFeed`, `_lastMotionCode`). To nije pitanje discipline
+   programera nego dosega jezika: polja su `private` i izvedeni razred im ne može pristupiti.
+4. **EC300 je konkretan dokaz** — override je sekvencu prepisao i reset modalnog posmaka nestao je tiho.
+5. **Od inkrementa 042-2 nadalje ta se odluka smatra ZAMIJENJENOM** deklarativnim modelom iz §14.
+   Built-in plugini ostaju kao registracija, id i zadani dijalekt; nestaje samo nasljeđivanje SEKVENCE.
 
 ## 14. Odluka 042-1 (ACCEPTED) — `PostSequence` model, bez promjene izlaza
 
@@ -229,10 +243,30 @@ budućeg THC-a. `OperatorPause` (ADR-027) je vlastita podsekvenca i mora ostati 
 **`EmitMove` OSTAJE motor kretanja i NIJE korak.** Lukovi (I/J), modalni kodovi i feed-on-change ostaju kod.
 `CutMotion` je korak koji kaže *kada* se reže, a ne *kako* se emitira potez.
 
-Isto vrijedi za petlje: **višeprolazno rezanje (router) pripada putanji, ne sekvenci.** Toolpath generira N
-prolaza sa svojim Z-dubinama; post emitira što dobije. Time sekvenca ostaje RAVNA i za router.
+Isto vrijedi za petlje: **višeprolazno rezanje (router) pripada putanji, ne sekvenci** (zaključano,
+odluka Ivana). Razlog nije samo router — time se dobiva čista podjela slojeva:
 
-Te dvije granice zajedno drže `PostSequence` na razini podatka umjesto da postane programski jezik.
+```
+Geometry
+   |
+Technology
+   |
+Toolpath
+   +-- prolaz 1 @ Z...
+   +-- prolaz 2 @ Z...
+   +-- prolaz N @ Z...
+        |
+PostSequence
+        |
+G-kod
+```
+
+**Postprocesor ne odlučuje koliko se puta nešto reže.** Dobiva konkretan `CutMotion` koji treba emitirati.
+Time `PostSequence` ostaje **sekvenca jedne operacije**, a ne **interpreter CAM strategije** — bez petlji,
+bez grananja po prolazima, bez mini-jezika.
+
+Te dvije granice — `EmitMove` kao motor kretanja i prolazi u putanji — zajedno drže `PostSequence` na razini
+podatka.
 
 ### 14.2 Zaključan opseg 042-1
 
