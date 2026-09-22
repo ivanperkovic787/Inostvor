@@ -1,5 +1,6 @@
 using System.Globalization;
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Review;
 using Inostvor.Core.Model.Validation;
@@ -255,4 +256,75 @@ public sealed class SheetUtilizationContributor : IReportContributor
     }
 
     private static string Pct(double ratio) => (ratio * 100.0).ToString("0", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// E2 — PLUTAJUĆA GLAVA BEZ TOUCH-OFFA.
+///
+/// <para>Migracija (<see cref="MachineProfileMigration"/>) popravlja profile koji već postoje, ali ne može
+/// pomoći stroju koji korisnik napravi sutra. Ovo je zato prava brana: provjerava se STANJE KOJE ULAZI U
+/// EMISIJU, svaki put, neovisno o tome odakle je profil došao.</para>
+///
+/// <para>Uvjet je čisto pitanje o stroju: ako profil TVRDI da ima plutajuću glavu, a nema makro kojim bi je
+/// spustio na lim, program izlazi bez touch-offa. Visine proboda i reza tada su mjerene od PRETPOSTAVLJENE
+/// nule — na uvijenom limu to je razlika između proboda i zabijanja glave u materijal.</para>
+///
+/// <para>Namjerno <c>Warning</c>, ne <c>Error</c>: postoje kontroleri koji touch-off rade vlastitim ciklusom
+/// izvan G-koda, pa blokada izvoza ne bi bila istinita. Poruka zato kaže i ŠTO nedostaje i KAKVA JE POSLJEDICA,
+/// da operater može odlučiti umjesto da pogađa.</para>
+/// </summary>
+public sealed class FloatingHeadProbeContributor : IReportContributor
+{
+    /// <summary>Stabilan kod nalaza — po njemu ga sučelje grupira i prepoznaje.</summary>
+    public const string Code = "FLOATING_HEAD_NO_PROBE";
+
+    public ReportContribution Contribute(ReportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Job is null)
+        {
+            return new ReportContribution();
+        }
+
+        // Po STROJU, ne po poziciji: deset pozicija na istom stroju je jedan te isti propust, pa bi deset
+        // identičnih nalaza samo zatrpalo popis. Grupiranje po Id-u, jer se ime smije ponavljati.
+        var offenders = context.Job.Parts
+            .Select(p => p.Part.Machine)
+            .OfType<MachineProfile>()
+            .Where(m => m.Has(MachineCapability.FloatingHead) && m.ProbeMacro.Length == 0)
+            .GroupBy(m => m.Id)
+            .Select(g => g.First())
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (offenders.Count == 0)
+        {
+            return new ReportContribution();
+        }
+
+        var warnings = offenders
+            .Select(m => new ManufacturingFinding(
+                ValidationSeverity.Warning,
+                Code,
+                // JEDAN interpolirani niz: spajanje s `+` daje običan string, a `Invariant` traži
+                // `FormattableString`. Poruka nosi i propust i posljedicu — kod nalaza sam ne govori ništa.
+                FormattableString.Invariant($"Stroj {m.Name}: plutajuća glava bez definirane probe makro naredbe. Generirani G-kod neće sadržavati touch-off, pa se visine proboda i reza računaju od pretpostavljene nule."),
+                -1,
+                null,
+                []))
+            .ToList();
+
+        return new ReportContribution
+        {
+            Warnings = warnings,
+            Sections =
+            [
+                new ReportSection
+                {
+                    Title = "Touch-off",
+                    Lines = [.. offenders.Select(m => new ReportLine(m.Name, "bez probe makroa"))],
+                },
+            ],
+        };
+    }
 }

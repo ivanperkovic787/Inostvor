@@ -329,9 +329,33 @@ public sealed partial class NestingViewModel : ObservableObject
         _jobName = jobName ?? (() => "");
         _cutOrder = cutOrder;
 
+        // `Reprocessed` se javlja NAKON što je `LoadDocument` gotov, pa je on nositelj završne obnove i ne
+        // gejta se. Kolekcijske obavijesti se gejtaju: tijekom učitavanja opisuju međustanje, ne stvarnost.
         _job.Reprocessed += (_, _) => Refresh();          // promjena klasifikacije bilo gdje
-        _job.Parts.CollectionChanged += (_, _) => Refresh(); // uvoz/brisanje pozicije
-        _job.Sheets.CollectionChanged += (_, _) => Refresh();
+        _job.Parts.CollectionChanged += (_, _) => RefreshUnlessLoading(); // uvoz/brisanje pozicije
+        _job.Sheets.CollectionChanged += (_, _) => RefreshUnlessLoading();
+
+        Refresh();
+    }
+
+    /// <summary>
+    /// Obnova SAMO nad cjelovitim stanjem posla.
+    ///
+    /// <para>Izmjereni kvar: <c>LoadDocument</c> kreće s <c>Parts.Clear()</c>, pa je prva obavijest koja stigne
+    /// „posao nema nijednu poziciju". <see cref="Refresh"/> bi tada izgradio NULA grupa, zaključio da je grupa
+    /// otvorenog lima nestala i pozvao <c>CloseSheet()</c>. Kasnije obavijesti vrate grupe, ali lim više nitko
+    /// ne otvara — pa je svaki Undo/Redo nad otvorenim limom završavao na popisu grupa.</para>
+    ///
+    /// <para>Ovdje se NE izmišlja pravilo tipa „prazne pozicije ne zatvaraju lim": prazan posao i posao u
+    /// prekrajanju dvije su različite stvari i <see cref="Refresh"/> ih ne smije brkati. Razlikuje ih
+    /// <see cref="JobViewModel.IsLoadingDocument"/>, koji zna je li riječ o stvarnom stanju ili o međukoraku.</para>
+    /// </summary>
+    private void RefreshUnlessLoading()
+    {
+        if (_job.IsLoadingDocument)
+        {
+            return;
+        }
 
         Refresh();
     }
@@ -426,7 +450,11 @@ public sealed partial class NestingViewModel : ObservableObject
         // Otvoreni lim mora postojati u AKTUALNOM rasporedu, a njegova grupa u aktualnoj klasifikaciji.
         // Nakon otvaranja drugog projekta, ili nakon promjene stroja/materijala/debljine pozicija, jedno od
         // toga može nestati — canvas tada ne smije ostati na limu bez pokrića.
-        var sheetGone = OpenSheet is { } open && _job.NestingLayout?.Sheets.Any(s => s.Id == open.Id) != true;
+        var current = OpenSheet is { } open
+            ? _job.NestingLayout?.Sheets.FirstOrDefault(s => s.Id == open.Id)
+            : null;
+
+        var sheetGone = OpenSheet is not null && current is null;
         var groupGone = OpenSheetGroupKey is { } key && !Groups.Any(g => g.Key == key);
 
         if (sheetGone || groupGone)
@@ -435,6 +463,18 @@ public sealed partial class NestingViewModel : ObservableObject
         }
         else
         {
+            // BUG (nalaz Ivana: „undo ne radi kod zakretanja i zrcaljenja"). `OpenSheet` je KOPIJA lima koju
+            // VM drži sam. Uređivanje je konzistentno jer `ReplaceSheet` piše i u raspored i u ovu kopiju, ali
+            // Undo/Redo vraća SAMO raspored (`ApplyDocumentCore → LoadDocument`). Ovdje se dotad provjeravalo
+            // samo POSTOJI li lim tog Id-a — a postojao je, Undo ga ne briše nego mu mijenja sadržaj. Provjera
+            // je prolazila i canvas je nastavio crtati zastarjelu kopiju: rotacija, zrcaljenje, pomak,
+            // redoslijed i nul-točka ostajali su na ekranu iako su u dokumentu već vraćeni.
+            //
+            // Zato se kopija OVDJE ponovno uzima iz rasporeda, koji je jedini autoritet. Pri običnom
+            // uređivanju je to bez učinka: `NestedSheet` je record (strukturna jednakost), pa `OpenSheet`
+            // dobiva jednaku vrijednost i `[ObservableProperty]` ne okida ništa.
+            OpenSheet = current;
+
             // Klasifikacija/količine su se možda promijenile → osvježi brojke u traci i stanje na limu.
             RebuildStrip();
             RebuildPlacements();
@@ -664,7 +704,11 @@ public sealed partial class NestingViewModel : ObservableObject
         // NAMJERNO bez automatskog odabira: pravilo „prvi klik označi, drugi vuče" mora vrijediti UVIJEK.
         // Da se postavljeni komad sam označi, prvi klik na njega odmah bi ga povukao, pa bi ista gesta
         // ponekad označavala a ponekad pomicala — upravo ono što je i bio problem.
-        ReplaceSheet(layout, sheet with { Placements = [.. sheet.Placements, placement] }, countsChanged: true);
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = [.. sheet.Placements, placement] },
+            countsChanged: true,
+            description: FormattableString.Invariant($"Postavljanje pozicije {item.Item.Part.Name}"));
     }
 
     /// <summary>
@@ -684,7 +728,10 @@ public sealed partial class NestingViewModel : ObservableObject
         ReplaceSheet(
             layout,
             sheet with { Placements = [.. sheet.Placements.Where(p => !_selected.Contains(p.Id))] },
-            countsChanged: true);
+            countsChanged: true,
+            description: _selected.Count > 1
+                ? FormattableString.Invariant($"Uklanjanje {_selected.Count} s lima")
+                : "Uklanjanje s lima");
 
         SetSelection(null);
     }
@@ -954,7 +1001,8 @@ public sealed partial class NestingViewModel : ObservableObject
         ReplaceSheet(
             layout,
             sheet with { Placements = [.. ordered], CutOrderStrategyId = strategy.Id },
-            countsChanged: false);
+            countsChanged: false,
+            description: FormattableString.Invariant($"Preslagivanje: {strategy.DisplayName}"));
 
         NotifyOrderChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
@@ -1023,25 +1071,28 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>A2.1: zakreni odabrane komade 90° ULIJEVO (suprotno od kazaljke).</summary>
     [RelayCommand(CanExecute = nameof(CanOrientSelection))]
-    private void RotateSelectionLeft() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 90));
+    private void RotateSelectionLeft()
+        => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 90), "Zakretanje 90° ulijevo");
 
     /// <summary>A2.1: zakreni odabrane komade 90° UDESNO.</summary>
     [RelayCommand(CanExecute = nameof(CanOrientSelection))]
-    private void RotateSelectionRight() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, -90));
+    private void RotateSelectionRight()
+        => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, -90), "Zakretanje 90° udesno");
 
     /// <summary>A2.1: okreni odabrane komade za 180°.</summary>
     [RelayCommand(CanExecute = nameof(CanOrientSelection))]
-    private void RotateSelectionHalfTurn() => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 180));
+    private void RotateSelectionHalfTurn()
+        => OrientSelection((p, c) => PlacementOrientation.Rotate(p, c, 180), "Okretanje za 180°");
 
     /// <summary>A2.1: zrcali odabrane komade VODORAVNO (toggle prema nezrcaljenom).</summary>
     [RelayCommand(CanExecute = nameof(CanOrientSelection))]
     private void MirrorSelectionHorizontal()
-        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Horizontal));
+        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Horizontal), "Zrcaljenje vodoravno");
 
     /// <summary>A2.1: zrcali odabrane komade OKOMITO (toggle prema nezrcaljenom).</summary>
     [RelayCommand(CanExecute = nameof(CanOrientSelection))]
     private void MirrorSelectionVertical()
-        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Vertical));
+        => OrientSelection((p, c) => PlacementOrientation.ToggleMirror(p, c, MirrorMode.Vertical), "Zrcaljenje okomito");
 
     /// <summary>
     /// Primijeni promjenu orijentacije na SVE odabrane komade — svaki oko SVOG središta (odluka Ivana).
@@ -1055,7 +1106,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// Sve u JEDNOM <see cref="ReplaceSheet"/>: jedan klik = jedan korak povijesti, jedna obnova scene, jedno
     /// preračunavanje putanje.
     /// </summary>
-    private void OrientSelection(Func<Placement, IReadOnlyList<Contour>, Placement> change)
+    private void OrientSelection(Func<Placement, IReadOnlyList<Contour>, Placement> change, string description)
     {
         if (_selected.Count == 0 || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
         {
@@ -1083,7 +1134,7 @@ public sealed partial class NestingViewModel : ObservableObject
             return;   // selekcija nije na ovom limu (ili su dijelovi u međuvremenu obrisani)
         }
 
-        ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false);
+        ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false, description: description);
     }
 
     // ---- C: nul-točka lima ---------------------------------------------------------------------------
@@ -1142,7 +1193,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // `countsChanged: false` — broj komada se ne dira. Putanja se preračunava jer prolazi kroz
         // `RebuildPlacements`, ali REZULTAT joj je identičan: nul-točka ne ulazi ni u jedan njezin ulaz.
-        ReplaceSheet(layout, sheet with { WorkOrigin = origin }, countsChanged: false);
+        ReplaceSheet(layout, sheet with { WorkOrigin = origin }, countsChanged: false, description: "Nul-točka lima");
         OnPropertyChanged(nameof(SheetWorkOrigin));
         OnPropertyChanged(nameof(WorkOriginLabel));
         OnPropertyChanged(nameof(SelectedWorkOriginAnchor));
@@ -1179,10 +1230,17 @@ public sealed partial class NestingViewModel : ObservableObject
         }
     }
 
-    /// <summary>Gdje je nula, za prikaz. „Kut lima" kad je u ishodištu.</summary>
+    /// <summary>
+    /// Gdje je nula, za prikaz.
+    ///
+    /// <para>U ishodištu piše „Default (donji lijevi kut)", a ne puka „0, 0" ni raniji „Kut lima" (odluka
+    /// Ivana): operater treba vidjeti da je to ZATEČENO stanje koje nije birao, i istodobno GDJE ta nula
+    /// fizički leži. „Kut lima" je govorio drugo bez prvog — izgledalo je kao ravnopravan izbor među devet
+    /// sidara, iako je riječ o polaznoj vrijednosti.</para>
+    /// </summary>
     public string WorkOriginLabel => SheetWorkOrigin is { } o
         ? o == Point2.Origin
-            ? "Kut lima"
+            ? "Default (donji lijevi kut)"
             : FormattableString.Invariant($"{o.X:0.#}, {o.Y:0.#}")
         : "";
 
@@ -1220,7 +1278,7 @@ public sealed partial class NestingViewModel : ObservableObject
             return;
         }
 
-        OrientSelection((p, c) => PlacementOrientation.MoveTo(p, c, new Point2(x, y)));
+        OrientSelection((p, c) => PlacementOrientation.MoveTo(p, c, new Point2(x, y)), "Pomak pozicije");
     }
 
     /// <summary>
@@ -1351,7 +1409,8 @@ public sealed partial class NestingViewModel : ObservableObject
                 Placements = [.. moved.Select(p => p!)],
                 CutOrderStrategyId = ManualSheetCutOrderStrategy.StrategyId,
             },
-            countsChanged: false);
+            countsChanged: false,
+            description: direction > 0 ? "Reži kasnije" : "Reži ranije");
 
         NotifyOrderChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
@@ -1440,7 +1499,13 @@ public sealed partial class NestingViewModel : ObservableObject
     /// pomaku miša, a spljoštenje stotina sekvenci na svaku od njih vratilo bi trzanje koje je N2d riješio.
     /// Putanja tijekom povlačenja ostaje zamrznuta i osvježi se na otpuštanju.
     /// </param>
-    private void ReplaceSheet(NestingLayout layout, NestedSheet updated, bool countsChanged, bool commitPath = true)
+    /// <param name="description">
+    /// IME KORISNIČKE GESTE za tooltip nad ↶ („Zakretanje 90° ulijevo"…). Nastaje NA MJESTU GESTE, ne ovdje
+    /// (odluka Ivana): jedna gesta zna mijenjati više stvari odjednom, a `ReplaceSheet` vidi samo rezultat —
+    /// iz njega se namjera ne da rekonstruirati. Ovdje se opis samo prenosi.
+    /// </param>
+    private void ReplaceSheet(
+        NestingLayout layout, NestedSheet updated, bool countsChanged, string description, bool commitPath = true)
     {
         _job.NestingLayout = layout with
         {
@@ -1464,7 +1529,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // a `EndDrag` javi jednom kad je pomak gotov.
         if (commitPath)
         {
-            _job.NotifyEditedWithoutReprocess();
+            _job.NotifyEditedWithoutReprocess(description);
         }
     }
 
@@ -1792,7 +1857,9 @@ public sealed partial class NestingViewModel : ObservableObject
         // Pomicanje NE mijenja broj postavljenih komada → traka se ne dira (vidi ReplaceSheet).
         // N4b: `commitPath: false` — ovo je vizualni korak geste, ne potvrđena promjena. Putanja lima ostaje
         // zamrznuta do otpuštanja (vidi EndDrag); inače bi se stotine sekvenci spljoštavale na svaki pomak miša.
-        ReplaceSheet(layout, sheet with { Placements = moved }, countsChanged: false, commitPath: false);
+        ReplaceSheet(
+            layout, sheet with { Placements = moved },
+            countsChanged: false, description: "Pomak pozicije", commitPath: false);
     }
 
     /// <summary>

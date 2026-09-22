@@ -149,4 +149,32 @@ public sealed class PostArchitectureTests
             .ShouldBeLessThan(gcode.IndexOf("kontura #9", StringComparison.Ordinal));
         program.Sequences[0].SourceContourId.ShouldBe(7); // ulaz netaknut (record immutability)
     }
+
+    // ---- E1: ugrađeni profil je izvor iz kojeg migracija dopunjuje -----------------------------------
+
+    /// <summary>
+    /// Plutajuća glava BEZ probe makroa je besmislen profil: glava se ne bi imala čime spustiti na lim.
+    /// Ovaj test čuva IZVOR iz kojeg <c>MachineProfileMigration</c> dopunjuje korisničke profile — ako
+    /// ugrađeni izgubi M31, migracija tiho prestane raditi, a G-kod izađe bez touch-offa.
+    ///
+    /// Doseg je namjerno ograničen na ugrađene profile: oni su kod. Korisnički profil živi u bazi i
+    /// nijedan test ga ne doseže — njega čuva nalaz FLOATING_HEAD_NO_PROBE.
+    /// </summary>
+    [Fact]
+    public void UgradeniProfilSPlutajucomGlavom_ImaProbeMakro()
+    {
+        var floating = BuiltInMachineProfiles.All
+            .Where(m => m.Has(MachineCapability.FloatingHead))
+            .ToList();
+
+        floating.ShouldNotBeEmpty();   // ako ih nema, test iznad ništa ne dokazuje
+        foreach (var profile in floating)
+        {
+            profile.ProbeMacro.ShouldNotBeNullOrWhiteSpace();
+        }
+    }
+
+    [Fact]
+    public void Uc300EthPlasma_ImaM31()
+        => BuiltInMachineProfiles.Uc300EthPlasma.ProbeMacro.ShouldBe("M31");
 }

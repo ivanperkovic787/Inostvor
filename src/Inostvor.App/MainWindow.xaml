@@ -7,6 +7,17 @@
     xmlns:controls="using:Inostvor.App.Controls">
 
   <Grid KeyDown="OnRootKeyDown">
+    <Grid.Resources>
+      <!-- Stavka kontekstnog izbornika nad limom: obični Button (jer `Flyout` ostaje otvoren na klik), ali
+           ravan i rastegnut, s tekstom lijevo — da niz gumba čita kao izbornik, a ne kao paleta gumba. -->
+      <Style x:Key="PlacementMenuButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="12,7" />
+      </Style>
+    </Grid.Resources>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
@@ -149,10 +160,12 @@
         </StackPanel>
       </Button>
       <AppBarSeparator />
-      <Button Command="{x:Bind ViewModel.UndoCommand}" ToolTipService.ToolTip="Poništi (Ctrl+Z)">
+      <Button Command="{x:Bind ViewModel.UndoCommand}"
+              ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
       </Button>
-      <Button Command="{x:Bind ViewModel.RedoCommand}" ToolTipService.ToolTip="Ponovi (Ctrl+Y)">
+      <Button Command="{x:Bind ViewModel.RedoCommand}"
+              ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}">
         <FontIcon Glyph="&#xE7A6;" FontSize="14" />
       </Button>
       </StackPanel>
@@ -334,44 +347,67 @@
              POVLAČENJE bilo gdje i dalje paniraju — izbornik ne otima gestu koja je već zauzeta.
              `AttachedFlyout` je ovdje samo domaćin da flyout ima ime; prikazuje se izričito iz koda. -->
         <FlyoutBase.AttachedFlyout>
-          <MenuFlyout x:Name="PlacementFlyout">
-            <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i
-                 Redo, pa su u prvoj verziji čitane kao poništavanje (nalaz Ivana). -->
-            <MenuFlyoutItem Text="Zakreni 90° ulijevo"
-                            Command="{x:Bind ViewModel.Nesting.RotateSelectionLeftCommand}" />
-            <MenuFlyoutItem Text="Zakreni 90° udesno"
-                            Command="{x:Bind ViewModel.Nesting.RotateSelectionRightCommand}" />
-            <MenuFlyoutItem Text="Okreni za 180°"
-                            Command="{x:Bind ViewModel.Nesting.RotateSelectionHalfTurnCommand}" />
-            <MenuFlyoutSeparator />
-            <MenuFlyoutItem Text="Zrcali vodoravno"
-                            Command="{x:Bind ViewModel.Nesting.MirrorSelectionHorizontalCommand}" />
-            <MenuFlyoutItem Text="Zrcali okomito"
-                            Command="{x:Bind ViewModel.Nesting.MirrorSelectionVerticalCommand}" />
-            <MenuFlyoutSeparator />
-            <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica
-                 neizbježno asocira na smjer po limu, pa se drži fizičke slike: gore = dalje. -->
-            <MenuFlyoutItem Text="Reži kasnije"
-                            Command="{x:Bind ViewModel.Nesting.MoveSelectionBackwardCommand}">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE74A;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-            <MenuFlyoutItem Text="Reži ranije"
-                            Command="{x:Bind ViewModel.Nesting.MoveSelectionForwardCommand}">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE74B;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-            <MenuFlyoutSeparator />
-            <!-- N2d: natpis nosi brojku od dva komada naviše, da se prije klika vidi koliko ih nestaje. -->
-            <MenuFlyoutItem Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}"
-                            Click="OnRemovePlacementClick">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE74D;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-          </MenuFlyout>
+          <!-- OBIČAN `Flyout`, NE `MenuFlyout` (nalaz Ivana: „nakon klikanja, prozor nestane").
+               `MenuFlyoutItem` se po definiciji zatvara na klik — a ovdje se naredbe lančaju: zakreni pa
+               zakreni, pa zrcali, pa pomakni u redoslijedu. Zatvaranje nakon svake značilo bi novi desni klik
+               za svaki korak. `Flyout` s gumbima ostaje otvoren i gasi se klikom sa strane (light-dismiss),
+               kao paleta alata. Cijena: nema navigacije tipkovnicom kakvu MenuFlyout ima — svjesno. -->
+          <Flyout x:Name="PlacementFlyout" Placement="BottomEdgeAlignedRight">
+            <StackPanel MinWidth="210" Spacing="1">
+              <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i
+                   Redo, pa su u prvoj verziji čitane kao poništavanje (nalaz Ivana). -->
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.RotateSelectionLeftCommand}"
+                      Content="Zakreni 90° ulijevo" />
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.RotateSelectionRightCommand}"
+                      Content="Zakreni 90° udesno" />
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.RotateSelectionHalfTurnCommand}"
+                      Content="Okreni za 180°" />
+
+              <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.MirrorSelectionHorizontalCommand}"
+                      Content="Zrcali vodoravno" />
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.MirrorSelectionVerticalCommand}"
+                      Content="Zrcali okomito" />
+
+              <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+              <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica
+                   neizbježno asocira na smjer po limu, pa se drži fizičke slike: gore = dalje. -->
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.MoveSelectionBackwardCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                  <TextBlock Text="Reži kasnije" />
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.MoveSelectionForwardCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon Glyph="&#xE74B;" FontSize="14" />
+                  <TextBlock Text="Reži ranije" />
+                </StackPanel>
+              </Button>
+
+              <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+              <!-- N2d: natpis nosi brojku od dva komada naviše, da se prije klika vidi koliko ih nestaje.
+                   Uklanjanje je jedina naredba nakon koje selekcija nestaje, pa ponavljanje nema smisla —
+                   ali izbornik se svejedno ne zatvara sam, da pravilo bude jedno za sve stavke. -->
+              <Button Style="{StaticResource PlacementMenuButton}" Click="OnRemovePlacementClick"
+                      IsEnabled="{x:Bind ViewModel.Nesting.HasSelectedPlacement, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                  <TextBlock Text="{x:Bind ViewModel.Nesting.RemoveSelectionLabel, Mode=OneWay}" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Flyout>
         </FlyoutBase.AttachedFlyout>
 
         <!-- RASPORED TRAKE: isti obrazac kao Job traka (nalaz 10.7) — lijevi `*` stupac skrola, desni `Auto`
@@ -428,7 +464,7 @@
               <!-- C: NUL-TOČKA LIMA — točka koju stroj vidi kao X0 Y0. Raspored, putanja i sve koordinate u
                    sučelju ostaju u koordinatama lima; mijenja se samo ono što izlazi u G-kod. -->
               <AppBarSeparator />
-              <TextBlock Text="Nula" VerticalAlignment="Center" FontSize="12"
+              <TextBlock Text="Nul-točka" VerticalAlignment="Center" FontSize="12"
                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
               <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
                               ToolTipService.ToolTip="Postavi nul-točku lima (X0 Y0 za stroj)">

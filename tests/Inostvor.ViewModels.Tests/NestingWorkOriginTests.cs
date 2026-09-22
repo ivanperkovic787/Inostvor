@@ -141,13 +141,20 @@ public sealed class NestingWorkOriginTests
 
     // ---- Osnovno -------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// UGOVOR NATPISA JE PROMIJENJEN (odluka Ivana): „Kut lima" → „Default (donji lijevi kut)".
+    ///
+    /// Test nije prepravljen da bi prošao, nego zato što se promijenilo ono što natpis treba reći: da je nula
+    /// u ZATEČENOM stanju koje operater nije birao, i gdje to fizički jest. Tvrdnja iza testa — „nedirnut lim
+    /// ima nulu u ishodištu i to se vidi" — ostaje ista.
+    /// </summary>
     [Fact]
     public void OtvoreniLim_NulaJeUKutu()
     {
         var nesting = WithParts(1);
 
         nesting.SheetWorkOrigin.ShouldBe(Point2.Origin);
-        nesting.WorkOriginLabel.ShouldBe("Kut lima");
+        nesting.WorkOriginLabel.ShouldBe("Default (donji lijevi kut)");
         nesting.CanSetWorkOrigin.ShouldBeTrue();
     }
 
@@ -197,7 +204,7 @@ public sealed class NestingWorkOriginTests
         nesting.ResetWorkOriginCommand.Execute(null);
 
         nesting.SheetWorkOrigin.ShouldBe(Point2.Origin);
-        nesting.WorkOriginLabel.ShouldBe("Kut lima");
+        nesting.WorkOriginLabel.ShouldBe("Default (donji lijevi kut)"); // vidi OtvoreniLim_NulaJeUKutu
     }
 
     // ---- JEZGRA: što se NE mijenja -------------------------------------------------------------------

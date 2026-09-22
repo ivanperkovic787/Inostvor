@@ -168,11 +168,18 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([4f, 3f], 0f),
     };
 
-    private readonly SKPaint _originXStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = OriginXColor };
-    private readonly SKPaint _originYStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = OriginYColor };
+    // NUL-TOČKA I MJERE SU 2× VEĆE (odluka Ivana, nalaz iz stvarnog rasporeda): na limu 600×600 s četrnaest
+    // pozicija križ nul-točke se gubio među putanjama, a mjere lima i gabarita reza bile su nečitljive.
+    // Sve je u PIKSELIMA i ne skalira se zumom, pa je jedina poluga sama veličina.
+    private readonly SKPaint _originXStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3.2f, Color = OriginXColor };
+    private readonly SKPaint _originYStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3.2f, Color = OriginYColor };
     private readonly SKPaint _originDot = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = OriginXColor };
+
+    /// <summary>Ispuna vrha Y+ strelice. X+ koristi <see cref="_originDot"/> — ista boja, ista uloga.</summary>
+    private readonly SKPaint _originYFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = OriginYColor };
+
     private readonly SKPaint _dimTextPaint = new() { IsAntialias = true, Color = DimTextColor };
-    private readonly SKFont _dimFont = new() { Size = 13f };
+    private readonly SKFont _dimFont = new() { Size = 20f };
 
     // N2d: okvir selekcije (rubber-band). Window = PUNA linija, Crossing = ISPREKIDANA — CAD konvencija, i
     // jedini način da operater tijekom povlačenja zna hoće li uhvatiti i ono što okvir samo dodiruje.
@@ -460,18 +467,48 @@ public sealed class SceneRenderer : IDisposable
                 (float)(bottomRight.X - topLeft.X), (float)(bottomRight.Y - topLeft.Y)),
             _footprintStroke);
 
-        // Dimenzije iznad gornjeg brida.
+        // Dimenzije iznad gornjeg brida. Odmak prati veličinu fonta — inače bi veći natpis sjeo na sam brid.
         var label = FormattableString.Invariant($"{bounds.Width:0.#} × {bounds.Height:0.#} mm");
-        canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 6f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+        canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 8f, SKTextAlign.Left, _dimFont, _dimTextPaint);
 
         // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
         // U Single Partu „0,0" = nul-točka dijela na svojoj placed poziciji (reference.Origin), inače svjetska nula.
         var origin = camera.WorldToScreen(originPoint);
-        const float axis = 26f;
-        canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X + axis, (float)origin.Y, _originXStroke);
-        canvas.DrawLine((float)origin.X, (float)origin.Y, (float)origin.X, (float)origin.Y - axis, _originYStroke);
-        canvas.DrawCircle((float)origin.X, (float)origin.Y, 2.5f, _originDot);
-        canvas.DrawText("0,0", (float)origin.X + 6f, (float)origin.Y + 14f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+        var ox = (float)origin.X;
+        var oy = (float)origin.Y;
+        const float axis = 52f;   // 2× (vidi komentar uz _originXStroke)
+        canvas.DrawLine(ox, oy, ox + axis, oy, _originXStroke);
+        canvas.DrawLine(ox, oy, ox, oy - axis, _originYStroke);
+        canvas.DrawCircle(ox, oy, 5f, _originDot);
+
+        // STRELICE NA VRHOVIMA OSI (odluka Ivana): bez njih su dva jednaka kraka, pa se iz same slike ne vidi
+        // koji je X a koji Y — boja to govori tek onome tko konvenciju već zna. Vrh pokriva kraj linije.
+        DrawAxisHead(canvas, ox + axis, oy, dx: -1f, dy: 0f, _originDot);   // X+ → desno
+        DrawAxisHead(canvas, ox, oy - axis, dx: 0f, dy: 1f, _originYFill);  // Y+ → gore (zaslonski Y je obrnut)
+
+        // Natpis ide DESNO-DOLJE od križa, izvan obje osi: X+ je desno, Y+ gore, pa je taj kvadrant prazan.
+        canvas.DrawText("0,0", ox + 10f, oy + 20f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+    }
+
+    /// <summary>
+    /// Trokutasti vrh osi u točki (<paramref name="tipX"/>, <paramref name="tipY"/>). <c>dx</c>/<c>dy</c> je
+    /// jedinični vektor PREMA BAZI (dakle suprotno od smjera osi), pa jedna metoda pokriva oba kraka.
+    /// </summary>
+    private static void DrawAxisHead(SKCanvas canvas, float tipX, float tipY, float dx, float dy, SKPaint fill)
+    {
+        const float head = 10f;  // duljina vrha
+        const float wing = 5f;   // poluširina baze
+
+        var baseX = tipX + (dx * head);
+        var baseY = tipY + (dy * head);
+
+        // Okomica na smjer osi — normala (−dy, dx).
+        using var path = new SKPath();
+        path.MoveTo(tipX, tipY);
+        path.LineTo(baseX - (dy * wing), baseY + (dx * wing));
+        path.LineTo(baseX + (dy * wing), baseY - (dx * wing));
+        path.Close();
+        canvas.DrawPath(path, fill);
     }
 
     /// <summary>
@@ -513,7 +550,7 @@ public sealed class SceneRenderer : IDisposable
         // (ADR-020) — ono je dimenzija sirovine, ne izvedena mjera.
         var label = FormattableString.Invariant($"rez {cut.Width:0} × {cut.Height:0} mm");
         canvas.DrawText(
-            label, (float)topLeft.X + 2f, (float)bottomRight.Y + 14f, SKTextAlign.Left, _dimFont, _cutBoundsText);
+            label, (float)topLeft.X + 2f, (float)bottomRight.Y + 20f, SKTextAlign.Left, _dimFont, _cutBoundsText);
     }
 
     private void DrawFill(SKCanvas canvas, Camera2D camera, RenderScene scene)
@@ -904,6 +941,7 @@ public sealed class SceneRenderer : IDisposable
         _originXStroke.Dispose();
         _originYStroke.Dispose();
         _originDot.Dispose();
+        _originYFill.Dispose();
         _dimTextPaint.Dispose();
         _dimFont.Dispose();
         _bandWindowStroke.Dispose();

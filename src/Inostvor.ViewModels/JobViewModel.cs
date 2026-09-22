@@ -396,33 +396,66 @@ public sealed partial class JobViewModel : ObservableObject
     }
 
     /// <summary>Učitava dijelove/limove iz dokumenta (nakon reotvaranja) i reobrađuje posao.</summary>
+    /// <summary>
+    /// ATOMARNOST UČITAVANJA: <c>true</c> dok <see cref="LoadDocument"/> prekraja kolekcije.
+    ///
+    /// <para>Postoji zbog izmjerenog kvara (nalaz Ivana: „undo ne radi kod zakretanja i zrcaljenja").
+    /// <c>LoadDocument</c> kreće s <c>Parts.Clear()</c>, a <c>ObservableCollection</c> to odmah javi. U tom
+    /// trenu promatrač vidi posao BEZ IJEDNE POZICIJE — stanje koje nikad nije bilo stvarno. <c>NestingViewModel</c>
+    /// je na tu obavijest obnavljao grupe, dobio ih nula i zatvorio otvoreni lim; kasnije obnove su grupe vratile,
+    /// ali lim je ostao zatvoren. Posljedica: svaki Undo/Redo nad otvorenim limom izbacio bi operatera na popis
+    /// grupa i ništa ne bi izgledalo poništeno.</para>
+    ///
+    /// <para>Invarijanta koju ovo uspostavlja: izvana se vidi STARI dokument, pa NOVI — nikad međukorak.
+    /// Promatrači koji ovise o cjelovitom stanju čitaju ovu zastavicu i preskaču obnovu; završnu obnovu im
+    /// donosi <see cref="Reprocessed"/>, koji se javlja NAKON što je učitavanje gotovo.</para>
+    ///
+    /// <para>Danas je čita samo <c>NestingViewModel</c> — jedini promatrač kojem je međustanje bilo štetno.
+    /// Ostali (Explorer, galerija, oznaka prljavosti) namjerno ostaju nepromijenjeni: njima je međuobnova
+    /// suvišan rad, ali ne i pogrešno ponašanje, a mijenjanje toga je zaseban zahvat.</para>
+    /// </summary>
+    public bool IsLoadingDocument { get; private set; }
+
     public void LoadDocument(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         document = Inostvor.Core.Services.PartMachineMigration.Apply(document); // ADR-033: stari projekt → Part.Machine iz Document.Machine
-        ProjectName = document.Name;
 
-        _dxfSources.Clear();
-        _dxfSources.AddRange(document.DxfSources);
-
-        Parts.Clear();
-        foreach (var part in document.Parts)
+        IsLoadingDocument = true;
+        try
         {
-            Parts.Add(NewItem(part));
+            ProjectName = document.Name;
+
+            _dxfSources.Clear();
+            _dxfSources.AddRange(document.DxfSources);
+
+            Parts.Clear();
+            foreach (var part in document.Parts)
+            {
+                Parts.Add(NewItem(part));
+            }
+
+            Sheets.Clear();
+            foreach (var sheet in document.Sheets)
+            {
+                Sheets.Add(sheet);
+            }
+
+            // N2b-1: bez ovoga je raspored bio MRTVO POLJE — `ProjectDocument.NestingLayout` je postojao, ali ga
+            // `ToDocument()` nije pisao ni `LoadDocument()` čitao, pa bi se svaki raspored tiho izgubio pri
+            // spremanju. Ne okida `NestingLayoutChanged`: učitavanje nije korisnikova izmjena.
+            _nestingLayout = document.NestingLayout;
+
+            SelectedPart = Parts.Count > 0 ? Parts[0] : null;
+        }
+        finally
+        {
+            // `finally`, ne obična dodjela: iznimka usred prekrajanja ne smije ostaviti posao trajno
+            // „u učitavanju" — inače bi svaka sljedeća promjena tiho prestala osvježavati sučelje.
+            IsLoadingDocument = false;
         }
 
-        Sheets.Clear();
-        foreach (var sheet in document.Sheets)
-        {
-            Sheets.Add(sheet);
-        }
-
-        // N2b-1: bez ovoga je raspored bio MRTVO POLJE — `ProjectDocument.NestingLayout` je postojao, ali ga
-        // `ToDocument()` nije pisao ni `LoadDocument()` čitao, pa bi se svaki raspored tiho izgubio pri
-        // spremanju. Ne okida `NestingLayoutChanged`: učitavanje nije korisnikova izmjena.
-        _nestingLayout = document.NestingLayout;
-
-        SelectedPart = Parts.Count > 0 ? Parts[0] : null;
+        // IZVAN zastavice i NAMJERNO zadnje: dokument je sada cjelovit, pa `Reprocessed` nosi završnu obnovu.
         Reprocess();
     }
 
@@ -445,7 +478,31 @@ public sealed partial class JobViewModel : ObservableObject
     public event EventHandler? EditedWithoutReprocess;
 
     /// <summary>Javlja izmjenu dokumenta koja ne traži reobradu (vidi <see cref="EditedWithoutReprocess"/>).</summary>
-    internal void NotifyEditedWithoutReprocess() => EditedWithoutReprocess?.Invoke(this, EventArgs.Empty);
+    internal void NotifyEditedWithoutReprocess(string? description = null)
+    {
+        _pendingEditDescription = description;
+        EditedWithoutReprocess?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// IME KORISNIČKE GESTE za sljedeći korak povijesti („Zakretanje 90° ulijevo", „Uklanjanje 3 s lima"…).
+    ///
+    /// <para>Postoji zato što <c>UndoCoordinator</c> snima GENERIČKI — na signal „nešto se promijenilo" — pa
+    /// po prirodi ne zna ŠTO je operater učinio. Bez ovoga svaki korak nosi isti natpis „Izmjena projekta",
+    /// a tooltip nad ↶ ne može reći što će se poništiti.</para>
+    ///
+    /// <para>Prenosi se poljem, a ne argumentom događaja, da <c>EditedWithoutReprocess</c> ostane
+    /// <c>EventHandler</c> kakav jest — mijenjanje njegova potpisa diralo bi javni ugovor zbog čistog
+    /// prikaza. Vrijednost se POTROŠI pri čitanju, pa ne može procuriti u sljedeći, nepovezani korak.</para>
+    /// </summary>
+    private string? _pendingEditDescription;
+
+    internal string? ConsumePendingEditDescription()
+    {
+        var description = _pendingEditDescription;
+        _pendingEditDescription = null;
+        return description;
+    }
 
     public void Reprocess()
     {

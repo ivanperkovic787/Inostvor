@@ -29,11 +29,24 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// <summary>Odabran komad — svijetao, deblji obris: „ovo ćeš pomaknuti ili ukloniti".</summary>
     private static readonly SKColor SelectedOutline = new(0xFF, 0xFF, 0xFF);
 
-    private const float SelectedOutlineWidth = 3.5f;
-    private const float ProblemOutlineWidth = 2.5f;
+    /// <summary>
+    /// OREOL ODABIRA (nalaz Ivana: „označeni komad je stvarno teško razlikovat").
+    ///
+    /// <para>Uzrok nije bio kontrast nego POKLAPANJE: rezna putanja leži TOČNO na vanjskoj konturi i crta se
+    /// preko nje, pa je bijeli obris od 3.5 px ostajao skriven ispod crvene linije. Deblja bijela linija sama
+    /// ne pomaže — i nju bi crvena prekrila po sredini.</para>
+    ///
+    /// <para>Zato širok POLUPROZIRAN pojas koji viri s OBJE strane rezne putanje, pa se vidi i ondje gdje je
+    /// putanja pokriva. Poluprozirno namjerno: puna bijela te širine ugasila bi geometriju ispod sebe.</para>
+    /// </summary>
+    private static readonly SKColor SelectedGlow = new(0xFF, 0xFF, 0xFF, 0x66);
 
-    /// <summary>Unutarnji obris odabira kad je komad ujedno i problematičan — tanji, da crveno ostane vidljivo.</summary>
-    private const float SelectedInnerOutlineWidth = 1.5f;
+    private const float SelectedGlowWidth = 9.0f;
+
+    /// <summary>Oštra bijela jezgra po istoj putanji — daje rub oreolu, da ne izgleda kao mrlja.</summary>
+    private const float SelectedCoreWidth = 3.5f;
+
+    private const float ProblemOutlineWidth = 2.5f;
 
     private readonly NestingViewModel _nesting;
 
@@ -182,18 +195,36 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             // Sada: VANJSKI obris nosi problem, UNUTARNJI (tanji, preko njega) nosi odabir. Komad koji je i
             // problematičan i odabran dobiva crveni obrub s bijelom linijom unutra — oba stanja čitljiva
             // istovremeno. Ispuna se i dalje ne dira: ona je identitet pozicije.
-            SKColor? outline = placed.HasProblem ? ProblemOutline
-                : isSelected ? SelectedOutline
-                : null;
+            // Renderer crta VANJSKI pa UNUTARNJI obris po istoj putanji, pa je unutarnji uvijek vidljiv kao
+            // jezgra unutar vanjskog. Ta dva prolaza ovdje nose različit teret ovisno o stanju:
+            //   problem          → crveno izvana (odabir, ako ga ima, dolazi kao bijela jezgra)
+            //   samo odabir      → široki bijeli OREOL izvana + oštra bijela jezgra (vidi SelectedGlow)
+            //   ništa            → bez obrisa
+            SKColor? outline;
+            float outlineWidth;
+            SKColor? innerOutline;
 
-            var outlineWidth = placed.HasProblem
-                ? (isSelected ? ProblemOutlineWidth + 1.5f : ProblemOutlineWidth)  // deblji, da bijelo stane unutra
-                : SelectedOutlineWidth;
-
-            SKColor? innerOutline = placed.HasProblem && isSelected ? SelectedOutline : null;
+            if (placed.HasProblem)
+            {
+                outline = ProblemOutline;
+                outlineWidth = isSelected ? ProblemOutlineWidth + 3.0f : ProblemOutlineWidth; // da bijelo stane unutra
+                innerOutline = isSelected ? SelectedOutline : null;
+            }
+            else if (isSelected)
+            {
+                outline = SelectedGlow;
+                outlineWidth = SelectedGlowWidth;
+                innerOutline = SelectedOutline;
+            }
+            else
+            {
+                outline = null;
+                outlineWidth = 0f;
+                innerOutline = null;
+            }
 
             groups.Add(new SceneFillGroup(
-                placedContours, fill, outline, outlineWidth, innerOutline, SelectedInnerOutlineWidth,
+                placedContours, fill, outline, outlineWidth, innerOutline, SelectedCoreWidth,
                 // N3: redni broj rezanja. Host ga samo prenosi — izveden je iz poretka u rasporedu.
                 Label: placed.CutOrder.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 

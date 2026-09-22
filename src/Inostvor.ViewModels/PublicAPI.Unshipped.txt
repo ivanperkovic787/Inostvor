@@ -728,3 +728,6 @@ Inostvor.ViewModels.NestingViewModel.SetWorkOriginAnchor(Inostvor.Core.Services.
 Inostvor.ViewModels.NestingViewModel.ResetWorkOriginCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SelectedWorkOriginAnchor.get -> Inostvor.Core.Services.OriginAnchor?
 Inostvor.ViewModels.NestingViewModel.PrepareContextMenu(Inostvor.Kernel.Primitives.Point2 world) -> bool
+Inostvor.ViewModels.JobViewModel.IsLoadingDocument.get -> bool
+Inostvor.ViewModels.MainViewModel.UndoTooltip.get -> string!
+Inostvor.ViewModels.MainViewModel.RedoTooltip.get -> string!

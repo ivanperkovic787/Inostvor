@@ -16,9 +16,20 @@ namespace Inostvor.ViewModels;
 public sealed class UndoCoordinator
 {
     private readonly IUndoService _undo;
+    private readonly JobViewModel _job;
     private readonly ProjectSession _session;
     private readonly Func<ProjectDocument> _capture;
     private readonly Action<ProjectDocument> _apply;
+
+    /// <summary>
+    /// Ime geste za korak koji se upravo sprema. Preuzima se iz <see cref="JobViewModel"/> čim signal stigne —
+    /// i kad se korak NE stvara — jer bi inače ime jedne geste završilo na sljedećoj, nepovezanoj.
+    /// Preživljava <see cref="Transaction"/>: ondje signal stiže usred batcha, a korak nastaje tek na kraju.
+    /// </summary>
+    private string? _pendingDescription;
+
+    /// <summary>Natpis koraka kojem gesta nije dala ime (Job/Single Part izmjene — vidi ADR-045 nastavak).</summary>
+    private const string GenericDescription = "Izmjena projekta";
 
     /// <summary>
     /// Nalaz 10.2b — REDNI BROJ zadnjeg primijenjenog koraka, ne indeks u stogu. Raste guranjem i Redoom,
@@ -66,6 +77,7 @@ public sealed class UndoCoordinator
         ArgumentNullException.ThrowIfNull(apply);
 
         _undo = undo;
+        _job = job;
         _session = session;
         _capture = capture;
         _apply = apply;
@@ -134,6 +146,7 @@ public sealed class UndoCoordinator
     public void Reset()
     {
         _undo.Clear();
+        _pendingDescription = null;
         _last = _capture();
 
         // 10.2b: nakon Open/New pozivatelj odmah zove MarkClean(), pa je polazna pozicija ujedno spremljena.
@@ -173,15 +186,27 @@ public sealed class UndoCoordinator
 
     private void OnReprocessed()
     {
-        if (_restoring || _batching)
+        // Ime geste se preuzima PRVO i uvijek — i kad korak ne nastaje. Da se preuzima tek pri stvaranju
+        // koraka, ime potisnute izmjene (restore, međukorak batcha) ostalo bi u Jobu i sjelo na sljedeću,
+        // posve nepovezanu gestu. `??=` čuva prvo ime unutar `Transaction`, gdje korak nastaje tek na kraju.
+        _pendingDescription = _job.ConsumePendingEditDescription() ?? _pendingDescription;
+
+        if (_restoring)
         {
+            _pendingDescription = null;   // restore nije izmjena; njegovo ime ne smije preživjeti
             return;
+        }
+
+        if (_batching)
+        {
+            return;   // završni snapshot transakcije uzima zapamćeno ime
         }
 
         var after = _capture();
         if (_last is null)
         {
             _last = after; // prva reobrada u životu VM-a: nema „prije", samo polazna točka
+            _pendingDescription = null;
             return;
         }
 
@@ -192,8 +217,11 @@ public sealed class UndoCoordinator
             _savePoint = null;
         }
 
+        var description = _pendingDescription ?? GenericDescription;
+        _pendingDescription = null;
+
         _undo.Execute(new DocumentSnapshotCommand(
-            "Izmjena projekta", _last, after, Restore, alreadyApplied: true));
+            description, _last, after, Restore, alreadyApplied: true));
         _position++;
         _last = after;
     }

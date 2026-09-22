@@ -878,3 +878,10 @@ Inostvor.Core.Model.Project.NestedSheet.WorkOrigin.init -> void
 Inostvor.Core.Abstractions.SheetProgram.WorkOrigin.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Core.Abstractions.SheetProgram.WorkOrigin.init -> void
 static Inostvor.Core.Services.OriginAnchorService.AnchorPoint(Inostvor.Kernel.Primitives.Aabb b, Inostvor.Core.Services.OriginAnchor anchor) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Services.MachineProfileMigration
+static Inostvor.Core.Services.MachineProfileMigration.Fill(Inostvor.Core.Model.Machines.MachineProfile! existing, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! builtIns) -> Inostvor.Core.Model.Machines.MachineProfile!
+static Inostvor.Core.Services.MachineProfileMigration.FillAll(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! profiles, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! builtIns) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>!
+Inostvor.Core.Services.FloatingHeadProbeContributor
+Inostvor.Core.Services.FloatingHeadProbeContributor.FloatingHeadProbeContributor() -> void
+Inostvor.Core.Services.FloatingHeadProbeContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+const Inostvor.Core.Services.FloatingHeadProbeContributor.Code = "FLOATING_HEAD_NO_PROBE" -> string!

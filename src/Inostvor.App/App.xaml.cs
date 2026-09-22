@@ -110,6 +110,7 @@ public partial class App : Application
         builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
         builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
         builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();
+        builder.Services.AddSingleton<IReportContributor, FloatingHeadProbeContributor>();
         builder.Services.AddSingleton<IManufacturingReportBuilder, ManufacturingReportBuilder>();
 
         // M8 (ADR-005): projekt = .ino (jedina istina rada); SQLite = aplikacijska razina.
@@ -209,6 +210,21 @@ public partial class App : Application
                 logger.LogInformation("Biblioteka strojeva inicijalizirana ({Count} ugrađenih profila).",
                     BuiltInMachineProfiles.All.Count);
             }
+        }
+
+        // E1: biblioteka se puni ugrađenim profilima SAMO na prvom startu, pa postojeća instalacija nosi
+        // snimku od dana instalacije. Poboljšanja ugrađenih profila (npr. `ProbeMacro = "M31"` za plutajuću
+        // glavu) do nje inače nikad ne stignu — a program tada tiho izlazi bez touch-offa. Dopuna je
+        // idempotentna i NE prepisuje korisničke vrijednosti; sprema se samo ono što se doista promijenilo.
+        var filled = MachineProfileMigration.FillAll(machines.GetAll(), BuiltInMachineProfiles.All);
+        foreach (var profile in filled)
+        {
+            machines.Save(profile);
+        }
+
+        if (filled.Count > 0 && logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Dopunjeno profila strojeva iz ugrađenih predložaka: {Count}.", filled.Count);
         }
 
         // Jednokratno čišćenje: EC300 kontroler je povučen (loše iskustvo) — ukloni ga i iz

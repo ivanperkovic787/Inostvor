@@ -1033,6 +1033,12 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         {
             UndoCommand.NotifyCanExecuteChanged();
             RedoCommand.NotifyCanExecuteChanged();
+
+            // Natpisi se moraju osvježiti ISTIM signalom kojim se mijenja i dostupnost gumba: nakon Undoa
+            // na vrhu stoga je već sljedeći korak, pa bi zadržani natpis opisivao nešto što je upravo
+            // poništeno — gore od praznog, jer izgleda točno.
+            OnPropertyChanged(nameof(UndoTooltip));
+            OnPropertyChanged(nameof(RedoTooltip));
         };
 
         // Dodavanje/brisanje dijela u Exploreru → projekt je „prljav" (ADR-013 rev.2 §2).
@@ -1421,6 +1427,26 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         StatusText = FormattableString.Invariant($"Učitano: {Path.GetFileName(path)}");
         return true;
     }
+
+    /// <summary>
+    /// Tooltip nad ↶: ŠTO će se poništiti, ne samo da se može poništiti.
+    ///
+    /// <para>Opis dolazi iz <see cref="IUndoService.UndoDescription"/>, dakle iz stvarnog koraka na vrhu
+    /// povijesti — ne sastavlja se ovdje iz nečega drugog. To je namjerno (odluka Ivana): da ga ViewModel
+    /// izvodi sam, mogao bi ostati točan i kad povijest nosi generički natpis, pa bi test bio zelen nad
+    /// prikazom koji ne odgovara sadržaju povijesti.</para>
+    ///
+    /// <para>Prazna povijest → sam prečac; gumb je tada ionako zasivljen.</para>
+    /// </summary>
+    public string UndoTooltip => Describe("Poništi", _undoService.UndoDescription, "Ctrl+Z");
+
+    /// <inheritdoc cref="UndoTooltip"/>
+    public string RedoTooltip => Describe("Ponovi", _undoService.RedoDescription, "Ctrl+Y");
+
+    private static string Describe(string verb, string? description, string shortcut)
+        => string.IsNullOrWhiteSpace(description)
+            ? FormattableString.Invariant($"{verb} ({shortcut})")
+            : FormattableString.Invariant($"{verb}: {description} ({shortcut})");
 
     private bool CanUndo() => _undoService.CanUndo;
 

@@ -1155,4 +1155,34 @@ public sealed class MainViewModelTests : IDisposable
         vm.IsJobMode.ShouldBeTrue();
         await _singlePartPicker.DidNotReceive().PickAsync(Arg.Any<IReadOnlyList<Part>>(), Arg.Any<string>());
     }
+
+    // ---- Tooltip nad ↶ / ↷ -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Tooltip mora doći IZ POVIJESTI, ne iz nečega što ViewModel izvede sam (odluka Ivana). Zato se ovdje
+    /// mijenja `UndoDescription` NA SERVISU i provjerava da ga natpis doista prenosi — da test ne može ostati
+    /// zelen nad lijepim tekstom dok povijest nosi nešto drugo.
+    /// </summary>
+    [Fact]
+    public void Tooltip_PrenosiOpisIzPovijesti()
+    {
+        var vm = Create();
+        _undo.UndoDescription.Returns("Zakretanje 90° ulijevo");
+        _undo.RedoDescription.Returns("Nul-točka lima");
+
+        vm.UndoTooltip.ShouldBe("Poništi: Zakretanje 90° ulijevo (Ctrl+Z)");
+        vm.RedoTooltip.ShouldBe("Ponovi: Nul-točka lima (Ctrl+Y)");
+    }
+
+    /// <summary>Prazna povijest → sam prečac; gumb je tada ionako zasivljen, pa dvotočka bez sadržaja zbunjuje.</summary>
+    [Fact]
+    public void Tooltip_BezPovijesti_SamoPrecac()
+    {
+        var vm = Create();
+        _undo.UndoDescription.Returns((string?)null);
+        _undo.RedoDescription.Returns((string?)null);
+
+        vm.UndoTooltip.ShouldBe("Poništi (Ctrl+Z)");
+        vm.RedoTooltip.ShouldBe("Ponovi (Ctrl+Y)");
+    }
 }
