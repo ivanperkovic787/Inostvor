@@ -1,6 +1,6 @@
 # ADR-042 — Postprocessor Architecture (deklarativni + korisnički postprocesori)
 
-**Status:** PROPOSED (budući) — zaključava ARHITEKTONSKU GRANICU sada, da se CAM kasnije ne prepravlja. NE implementira se dok Single Part / tekući posao ne završe. Nadograđuje ADR-004 (postprocesori kao plugini), ADR-009 (cut-chart ≠ stroj), ADR-034 (stroj ≠ tehnologija). Prije implementacije: zaseban akceptirajući pregled + inkrementalni plan.
+**Status:** PROPOSED (budući) za §1–§11; **inkrement 042-1 ACCEPTED 2026-09-22** (vidi §12). — zaključava ARHITEKTONSKU GRANICU sada, da se CAM kasnije ne prepravlja. NE implementira se dok Single Part / tekući posao ne završe. Nadograđuje ADR-004 (postprocesori kao plugini), ADR-009 (cut-chart ≠ stroj), ADR-034 (stroj ≠ tehnologija). Prije implementacije: zaseban akceptirajući pregled + inkrementalni plan.
 **Datum:** 2026-08-24
 **Kontekst:** Operater bira STROJ, a Inostvor mora sam znati koji postprocesor i parametri daju G-kod prilagođen tom kontroleru. Već imamo plugin model (`IPostProcessorPlugin`), dijalekt (`GCodeDialect`), dijeljenu bazu (`GCodePostBase`) i EC300 kao „Mach3 dijalekt + specifična pierce sekvenca". Ovaj ADR proširuje to na: (a) jasnu dvorazinsku podjelu kontroler/stroj, (b) KORISNIČKI definirane postprocesore bez diranja izvornog koda, (c) SheetCam kao REFERENCU ponašanja (ne runtime). Rasprava vođena izvan koda (vlasnik projekta); ovdje se fiksira odluka.
 
@@ -134,3 +134,183 @@ Zaključava granicu i pojmove; NE implementira motor, format ni wizard. Ne dira 
 | Registry | `IPostProcessorCatalog` (Plugins, Find) |
 
 Prednost nad SheetCamom: korisnik sam radi postprocesor za bilo koji kontroler bez diranja izvornog koda.
+
+
+---
+
+# Dopuna 2026-09-22 — inventar emisije i odluka za inkrement 042-1
+
+Sve ispod nastalo je iz **inventara postojećeg koda**, ne iz dizajna na papiru. Povod: G-kod za plazmu s
+plutajućom glavom izlazio je bez `M31` touch-offa (vidi §16.3). Traženje uzroka otvorilo je emisijski sloj i
+pokazalo da §3 ovog ADR-a počiva na mehanizmu koji je **dokazano nepotpun**.
+
+## 12. Nalaz: sekvenca je ČETVRTI pojam, a nedostaje
+
+ADR danas poznaje tri pojma: **Controller/Dialect**, **Machine Profile**, **Technology**. Inventar je pokazao
+da postoji i četvrti, koji nigdje nije modeliran — **redoslijed operacija stroja**.
+
+Stvarna kostur-sekvenca u `GCodePostBase`:
+
+```
+EmitProgramStart      HeaderLines (dijalekt) -> G21/G20 G90
+po sekvenci:
+  EmitRapidToPierce   G00 Z{SafeZ}                   <- profil
+                      G00 X.. Y..                     <- putanja
+  EmitPierceSequence  [ProbeMacro]                    <- profil, ako nije prazan
+                      G00 Z{PierceHeight}             <- tehnologija
+                      TorchOnCode                     <- dijalekt
+                      G04 P{PierceTime}               <- tehnologija
+                      G00 Z{CutHeight}                <- tehnologija
+  EmitMove x n        G01/G02/G03                     <- putanja
+  EmitCutEnd          TorchOffCode                    <- dijalekt
+  [EmitOperatorPause] G00 Z{SafeZ} + komentar + M0    <- ADR-027
+EmitProgramEnd        G00 Z{SafeZ} + FooterLines
+```
+
+**Razlika između svih postojećih postprocesora je točno jedna linija:** EC300 ubacuje `G04 P0.3` nakon
+paljenja luka. Dva plugina, jedna razlika.
+
+## 13. ISPRAVAK §3 — nasljeđivanje ne može održati stanje emittera
+
+§3 propisuje nasljeđivanje (`Ec300Post : GCodePostBase`, override `EmitPierceSequence`) i kaže da se
+„zadržava". Inventar je pokazao da taj mehanizam **ne može biti ispravan**, neovisno o disciplini programera.
+
+Baza nakon probe makroa radi i nešto što se **ne vidi u izlazu**:
+
+```csharp
+if (Profile.ProbeMacro.Length > 0)
+{
+    b.Line(Profile.ProbeMacro);
+    _lastFeed = null;   // UCCNC nakon G31 zadrzi probni feed -> F se MORA ponovno emitirati
+}
+```
+
+`Ec300Post` je sekvencu prepisao i taj redak **izgubio**. I nije ga mogao zadržati: `_lastFeed` i
+`_lastMotionCode` su **`private`** u bazi. Produžna točka dopušta zamjenu sekvence, ali ne i održavanje
+stanja koje ta sekvenca mora održavati.
+
+Posljedica (latentna, EC300 je povučen): prvi rezni potez nakon sondiranja izašao bi **bez `F`**, dakle
+probnim posmakom. Tiho, bez greške.
+
+**Zaključak:** korak nije samo redak teksta — **korak ima nuspojavu na stanje emittera**. Nasljeđivanje to ne
+modelira, deklarativni model mora.
+
+§3 se time NE briše (built-in plugini ostaju kao registracija i zadani dijalekt), ali tvrdnja da se
+nasljeđivanje sekvence zadržava **prestaje vrijediti** od inkrementa 042-2.
+
+## 14. Odluka 042-1 (ACCEPTED) — `PostSequence` model, bez promjene izlaza
+
+**Uvodi se:**
+
+- `PostSequence` — uređen popis koraka.
+- **Tip koraka** — zatvoren, poznat skup. Iz inventara nužni: `RapidToSafeZ`, `RapidXY`, `Probe`,
+  `MoveToPierceHeight`, `TorchOn`, `Dwell`, `MoveToCutHeight`, **`CutMotion`**, `TorchOff`,
+  **`OperatorPause`**, `ProgramEnd`.
+- **Vezivanje parametra** — svaki parametar ima izvor, jer ih ima četiri:
+
+  | izvor | primjeri |
+  |---|---|
+  | `MachineProfile` | `SafeZ`, `ProbeMacro` |
+  | `TechnologySettings` | `PierceHeight`, `CutHeight`, `PierceTime` |
+  | `GCodeDialect` | `TorchOnCode`, `RapidCode`, `PauseCode` |
+  | literal u sekvenci | EC300-ovih `0.3` |
+
+  Bez literala EC300 nije izraziv — a on je jedini stvarni primjer razlike koji imamo.
+
+- **Nuspojave kao deklaracija** — `ResetsModalFeed`, `ResetsModalMotion`. Vidi §13; bez toga model
+  reproducira upravo onaj kvar zbog kojeg nastaje.
+
+**`CutMotion` i `OperatorPause` moraju biti EKSPLICITNI koraci.** `CutMotion` je danas implicitan (uvijek
+nakon proboda); bez njega se ne može izraziti `ThcOn` prije reza i `ThcOff` poslije, što je cijela svrha
+budućeg THC-a. `OperatorPause` (ADR-027) je vlastita podsekvenca i mora ostati izraziva.
+
+### 14.1 Granica koja sprječava mini-jezik
+
+**`EmitMove` OSTAJE motor kretanja i NIJE korak.** Lukovi (I/J), modalni kodovi i feed-on-change ostaju kod.
+`CutMotion` je korak koji kaže *kada* se reže, a ne *kako* se emitira potez.
+
+Isto vrijedi za petlje: **višeprolazno rezanje (router) pripada putanji, ne sekvenci.** Toolpath generira N
+prolaza sa svojim Z-dubinama; post emitira što dobije. Time sekvenca ostaje RAVNA i za router.
+
+Te dvije granice zajedno drže `PostSequence` na razini podatka umjesto da postane programski jezik.
+
+### 14.2 Zaključan opseg 042-1
+
+Radi se: model, motor, prijevod postojeće bazne sekvence u deklarativni oblik, zlatni testovi. Postojeći
+proceduralni emitter ostaje kao referentna implementacija tijekom migracije.
+
+**NE radi se:** wizard, editor, EC300 kao podatak, THC, `WaitArcOk`, Masso, ESSI, kerf u kontroleru.
+Oni služe kao **testovi granica arhitekture**, ne kao opseg.
+
+### 14.3 Zlatni test
+
+Za isti `MachineProfile` + `TechnologySettings` + `GCodeDialect` + `ToolpathProgram`:
+
+```
+stara proceduralna sekvenca == nova deklarativna sekvenca     BAJT-ZA-BAJT
+```
+
+Ne „isti G-kod po smislu" nego doslovno isti izlaz. Presedan: ADR-045 A-8.2a (engine switch preko
+`PathRuleConverter`, bajt-identičan G-kod) — isti potez, isti razlog, dokazano izvediv u ovom repou.
+
+## 15. Pravilo: nema sekvence, nema G-koda
+
+> **Stroj bez definirane i testirane sekvence ne smije generirati G-kod.** Popunjen dijalekt nije dovoljan.
+
+Provedba ide kroz postojeći `SheetGCodeReadinessEvaluator`, koji već gejta izvoz po stroju. To je jača
+zaštita od provjere „postoji li dijalekt", i izravno sprječava obrazac iz §16.
+
+## 16. Nalazi inventara koji traže zasebne popravke
+
+**16.1 — I/J konvencija nedostaje u `GCodeDialect` (rupa SADA).**
+`EmitMove` emitira `I`/`J` **uvijek inkrementalno** (`arc.Center - arc.StartPoint`), a `G90.1`/`G91.1` se ne
+emitira nigdje. Mach3 ima tu postavku i može biti podešen na **apsolutne** I/J — tada Inostvorovi lukovi
+izlaze tiho krivi. §5.8 to spominje kao pitanje čarobnjaka, ali polje u dijalektu **ne postoji**.
+Ulazi u dijalekt zajedno s 042-1.
+
+**16.2 — Puni krug u jednom bloku.** `ArcFitter.TryFitFullCircle` ih svjesno stvara i nitko ih ne dijeli.
+UCCNC i Mach3 to prihvaćaju; dio kontrolera traži dva polukruga. Svojstvo dijalekta, zaseban inkrement.
+
+**16.3 — Obrazac „polje bez učinka".** Isti kvar pronađen tri puta:
+
+| polje | stanje |
+|---|---|
+| `MachineProfile.ProbeMacro` | postoji, emitira se — ali sučelje nema polje za unos; popravljeno migracijom + nalazom `FLOATING_HEAD_NO_PROBE` |
+| `TechnologySettings.ThcEnabled` | postoji, ima prekidač u sučelju, **nigdje se ne čita**; komentar uz njega tvrdi suprotno |
+| `MachineCapability.Thc` | postoji, **nigdje se ne čita** |
+
+Pravilo iz §15 postoji upravo zato da ovaj obrazac prestane.
+
+## 17. Zabilježene arhitektonske osi IZVAN opsega
+
+Burny (industrijski kontroler za rezanje oblika) pokazao je dvije granice koje čarobnjak ne može prijeći:
+
+**17.1 — ESSI nije G-kod.** Burny uz EIA-274 podržava i ESSI, stari numerički format bez G/M riječi i bez
+X/Y adresa kakve `GCodeDialect` pretpostavlja. ESSI se **ne može** izraziti kao dijalekt, koliko god polja
+dodali — traži zaseban emitter paralelan `GCodePostBase`-u. Svjesno odgođeno.
+
+**17.2 — Kerf u kontroleru je CAM odluka, ne postprocesorska.** Burny radi vlastitu kerf kompenzaciju i
+očekuje NOMINALNU konturu uz `G41`/`G42`. Inostvor danas kerf primjenjuje u CAM-u
+(`ToolpathGenerator.cs:183`) i `G41`/`G42` ne emitira nigdje. Na takvom kontroleru program bi bio
+kompenziran DVAPUT — komad promašen za puni kerf, bez ijedne poruke.
+
+To **ne proturječi §1** (post ne dira geometriju), nego pokazuje da uz §1 postoji os koju §1 ne pokriva:
+
+```
+KerfCompensation:   CAM (danas, jedino)   |   Controller (G41/G42 + D)
+```
+
+Ta os seže u putanju, prikaz kerfa, `KerfTopologyReviewer` i leadove. **Zaseban ADR**, ne dio 042.
+
+## 18. Redoslijed inkremenata
+
+| inkrement | sadržaj | status |
+|---|---|---|
+| **042-1** | `PostSequence` model + motor + migracija bazne sekvence + zlatni testovi + I/J u dijalekt | **ACCEPTED**, sljedeći |
+| 042-2 | EC300 kao PODATAK — dokaz da model nosi stvarnu razliku; usput vraća izgubljeni `_lastFeed` | planirano |
+| 042-3 | Gate iz §15 — nema sekvence, nema G-koda | planirano |
+| 042-4 | Čarobnjak i editor sekvence (§5) | planirano |
+| 042-5 | `WaitArcOk`, `ThcOn`, `ThcOff` — kad dođe hardver | čeka hardver |
+
+Redoslijed je bitan: 042-1 ne mijenja izlaz i zato je siguran temelj; 042-2 je prvi koji ga stvarno
+provjerava; sve ostalo stoji na njima.
