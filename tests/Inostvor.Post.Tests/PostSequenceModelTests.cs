@@ -35,7 +35,9 @@ public sealed class PostSequenceModelTests
             {
                 Kind = PostStepKind.RapidMove,
                 Parameters = [From(PostParameterSource.MachineProfile, "SafeZ")],
-                Effects = PostStepEffects.ResetsModalMotion,
+
+                // BEZ ResetsModalMotion, iako brzi hod mijenja motion kod: emitirani G00 sam sebe
+                // knjiži. Deklaracije su rezervirane za posljedice koje se u tekstu NE VIDE.
             },
             new PostSequenceStep
             {
