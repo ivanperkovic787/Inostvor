@@ -102,10 +102,10 @@ public sealed class PierceSequenceMigrationTests
 
     /// <summary>
     /// EC300 i dalje NE obnavlja posmak (ADR-042 §13) — jer to njegova sekvenca ne deklarira, a motor
-    /// ne pogađa. Popravak je 042-2 i tada se ovaj test mijenja svjesno, uz komentar.
+    /// ne pogađa. EC300 je zamrznut (§13.3), pa popravka nema — tvrdnja opisuje trajno stanje, ne privremeno.
     /// </summary>
     [Fact]
-    public void Ec300_JosUvijekNeObnavljaPosmak()
+    public void Ec300_NeObnavljaPosmak_ZamrznutoStanje()
     {
         var lines = Ec300(ProbingPlasma);
 
@@ -119,12 +119,11 @@ public sealed class PierceSequenceMigrationTests
     /// umetnuti <c>G04 P0.3</c>, ostaje TOČNO JEDNA razlika u cijelom programu.
     ///
     /// <para>I ta jedna razlika je §13: EC300 ne obnavlja posmak, pa luk druge sekvence ostaje bez
-    /// <c>F</c>. Dakle nije stvar prijevoda nego zatečenog kvara — i kad ga 042-2 popravi, ovaj će test
-    /// pasti. To je namjera: tada se razlika svodi na nulu i tvrdnja se mijenja u „nema razlike osim
-    /// jednog koraka".</para>
+    /// <c>F</c>. Dakle nije stvar prijevoda nego zatečenog kvara. EC300 je zamrznut (§13.3) pa popravka nema;
+    /// da ga ima, bio bi jedna deklaracija u podatku i razlika bi se svela na sam dodatni korak.</para>
     /// </summary>
     [Fact]
-    public void RazlikaKontrolera_JeJedanKorakIJedanNepopravljeniKvar()
+    public void RazlikaKontrolera_JedanKorakIJedanKvar()
     {
         var mach3 = Mach3(ProbingPlasma).Skip(1).ToList();                             // bez zaglavlja
         var ec300 = Ec300(ProbingPlasma).Skip(1).Where(l => l != "G04 P0.3").ToList();  // bez dodatnog dwella

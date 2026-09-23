@@ -18,7 +18,7 @@ namespace Inostvor.Post.Tests;
 /// što §4 izričito zabranjuje.</para>
 ///
 /// <para>Sekvence niže su DOKAZNI PRIMJERCI, napisani u testu. Prave definicije (bazna, pa EC300)
-/// nastaju tek u 042-1f odnosno 042-2 — ovdje bi bile prerano zaključana odluka.</para>
+/// nastaju tek u 042-1f — ovdje bi bile prerano zaključana odluka.</para>
 /// </summary>
 public sealed class PostSequenceModelTests
 {

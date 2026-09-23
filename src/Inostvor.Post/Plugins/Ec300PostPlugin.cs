@@ -9,6 +9,17 @@ namespace Inostvor.Post.Plugins;
 /// dodatni G04 P0.3 nakon paljenja luka (stabilizacija prije glavnog dwella;
 /// EC300 firmware nema pouzdan G31, touch-off ide kroz ProbeMacro profila).
 /// OBIČAN plugin — ista pravila kao svi budući kontroleri.
+///
+/// <para><b>ZAMRZNUT (2026-09-23).</b> Hardver je povučen iz pogona, pa nijedna tvrdnja o ponašanju ovog
+/// kontrolera više nije provjerljiva. Sekvenca se zato NE MIJENJA — ni da se „popravi". Konkretno,
+/// <c>Probe</c> namjerno nema <see cref="PostStepEffects.ResetsModalFeed"/>: da UCCNC nakon G31 zadržava
+/// probni posmak utvrđeno je na UC300ETH-u (vidi ADR-042 §13), a EC300 je drugi firmware koji, po vlastitoj
+/// dokumentaciji, G31 nema pouzdan. Dodati deklaraciju „jer je vjerojatno" značilo bi izmisliti ponašanje
+/// stroja iz koda — upravo ono što ADR-042 sprječava.</para>
+///
+/// <para>Zadržan je jer u zlatnoj mreži igra ulogu DRUGOG kontrolera: dokazuje da <c>PostSequence</c> nosi
+/// stvarnu razliku između dva stroja (§12), a ta uloga ne traži hardver. Referentni kontroler za sve
+/// nove odluke je UC300ETH (CNCdrive / UCCNC), jedini u pogonu.</para>
 /// </summary>
 internal sealed class Ec300PostPlugin : IPostProcessorPlugin
 {
@@ -41,7 +52,8 @@ internal sealed class Ec300PostPlugin : IPostProcessorPlugin
         ///
         /// <para><b>NAMJERNO BEZ <c>ResetsModalFeed</c> na <c>Probe</c>.</b> To je kvar iz ADR-042 §13,
         /// a ne propust ovog prijevoda: EC300 danas ne obnavlja posmak nakon sondiranja. 042-1f mora
-        /// biti bajt-identičan, pa se zatečeno ponašanje prevodi kakvo jest. Popravak je 042-2 i tada
+        /// biti bajt-identičan, pa se zatečeno ponašanje prevodi kakvo jest. Popravak je OTKAZAN (§13.3 — nema
+        /// hardvera, nema provjere); da se izvodi,
         /// se ovdje dodaje JEDNA deklaracija, bez ijedne druge izmjene — upravo to je poanta cijelog
         /// lanca: ispravak kontrolerskog ponašanja postaje promjena podatka.</para>
         ///

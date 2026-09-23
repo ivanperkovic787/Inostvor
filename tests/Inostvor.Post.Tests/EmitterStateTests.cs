@@ -17,8 +17,9 @@ namespace Inostvor.Post.Tests;
 /// pa sama po sebi ne kaže je li modalnost i dalje ispravna — zato su tvrdnje ovdje izrečene izravno.</para>
 ///
 /// <para>Ono što se NIJE promijenilo i ne smije se ovdje „usput popraviti": EC300 i dalje NE resetira
-/// posmak nakon probe makroa. To je nalaz iz ADR-042 §13 i pripada 042-2. Test
-/// <see cref="Ec300_JosUvijekNeResetiraPosmak_NalazIzParagrafa13"/> ga drži vidljivim, da popravak ne
+/// posmak nakon probe makroa. To je nalaz iz ADR-042 §13; popravak je otkazan jer je EC300 zamrznut
+/// (§13.3). Test
+/// <see cref="Ec300_NeResetiraPosmak_ZamrznutoStanje"/> ga drži vidljivim, da popravak ne
 /// prođe slučajno i neprimijećeno unutar nekog drugog inkrementa.</para>
 /// </summary>
 public sealed class EmitterStateTests
@@ -123,11 +124,12 @@ public sealed class EmitterStateTests
 
     /// <summary>
     /// ADR-042 §13, NEPOPRAVLJENO STANJE: EC300 nadjačava pierce sekvencu i pritom ne dira posmak, pa
-    /// nakon probe makroa prvi rez ide brzinom sondiranja. Popravak je 042-2 i tada ovaj test mijenja
-    /// tvrdnju — namjerno, uz komentar. Do tada stoji ovdje da kvar ne bude nevidljiv.
+    /// nakon probe makroa prvi rez ide brzinom sondiranja. EC300 je zamrznut (§13.3) pa se to NE popravlja —
+    /// bez hardvera tvrdnja o tom kontroleru nije provjerljiva. Test stoji da kvar ne bude nevidljiv i da
+    /// se stanje ne promijeni slučajno.
     /// </summary>
     [Fact]
-    public void Ec300_JosUvijekNeResetiraPosmak_NalazIzParagrafa13()
+    public void Ec300_NeResetiraPosmak_ZamrznutoStanje()
     {
         var plugin = new Ec300PostPlugin();
         var lines = Lines(plugin.Create(plugin.DefaultDialect, ProbingPlasma)

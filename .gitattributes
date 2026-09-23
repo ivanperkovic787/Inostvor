@@ -1,3 +1,12 @@
 # Normaliziraj kraj retka: Git auto-detektira tekst i drži ga CRLF na checkoutu (Windows radni tok).
 # Rješava EOL churn i miješane dijelove; binarni fajlovi se auto-detektiraju i ostaju netaknuti.
 * text=auto eol=crlf
+
+# IZNIMKA: zlatne datoteke su BAJT-REFERENCA emitera, ne izvorni kod.
+#
+# GCodeBuilder emitira iskljucivo "\n" (fiksno, neovisno o OS-u), a golden test usporeduje sadrzaj
+# datoteke s tim izlazom znak po znak. Uz pravilo iznad git bi ih na svakom checkoutu pretvorio u CRLF
+# i testovi bi pali na svjezem klonu — sto se i dogodilo 2026-09-23, nakon povratka s detached HEAD-a.
+#
+# "-text" znaci: nikad ne diraj zavrsetke redaka, ni pri checkoutu ni pri commitu.
+tests/Inostvor.Post.Tests/GoldenFiles/*.tap -text

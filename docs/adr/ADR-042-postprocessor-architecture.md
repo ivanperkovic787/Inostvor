@@ -196,6 +196,33 @@ probnim posmakom. Tiho, bez greške.
 **Zaključak:** korak nije samo redak teksta — **korak ima nuspojavu na stanje emittera**. Nasljeđivanje to ne
 modelira, deklarativni model mora.
 
+**13.2 POTVRDA nuspojave (2026-09-23) — iz stvarnog makroa, ne iz dokumentacije.**
+Tvrdnja „sondiranje ostavlja probni posmak" dosad je bila izvedena iz opisa UCCNC-a. Operaterov vlastiti
+`M31` makro za UC300ETH sadrži:
+
+```
+exec.Code("G31 Z-30 F200");   // probe
+exec.Code("G92 Z-6.1");       // offset plutajuće glave → radna nula
+exec.Code("G00 Z0");          // površina lima
+```
+
+`G31 … F200` je običan potez s posmakom, pa modalni `F` nakon makroa doista iznosi 200 mm/min. Prvi rezni
+potez zato MORA ponovno emitirati `F`. Bazna sekvenca to deklarira (`ResetsModalFeed`), a `mach3_probe.tap`
+mjeri — dakle za UC300ETH je ispravno od 042-1f nadalje.
+
+Makro usput objašnjava i **zašto post emitira `M31`, a ne `G31`**: sam `G31` samo stane na okidanju senzora
+i ne dira radnu nulu. Touch-off nastaje tek iz `G92` s hodom sklopke (6.1 mm) i spuštanja na površinu. Taj
+je offset **svojstvo glave**, a `MachineProfile` ga nema — pa je makro jedino mjesto gdje stroj već zna
+svoju vrijednost. Emitiranje `G31` izravno tražilo bi novo polje profila i pretpostavku o semantici
+kontrolera; makro je ispravniji granični rez.
+
+**13.3 EC300 ZAMRZNUT, referentni kontroler je UC300ETH (2026-09-23).**
+EC300 hardver je povučen iz pogona. Kvar opisan u §13 pogađao je ISKLJUČIVO njega — UC300ETH ide kroz
+`inostvor.post.mach3`, čija bazna sekvenca nuspojavu deklarira. Popravak EC300-a zato NIJE izveden: bez
+hardvera nijedna tvrdnja o tom kontroleru nije provjerljiva, a nagađanje je upravo ono što ovaj ADR
+zabranjuje. Plugin ostaje nepromijenjen i i dalje služi kao drugi kontroler u zlatnoj mreži (§12).
+Sve nove odluke referiraju UC300ETH.
+
 ### 13.1 Kako se §3 tretira (odluka Ivana)
 
 Izvorni tekst §3 se **NE briše i ne prepravlja**. Odluka ima povijest i mora se vidjeti što je u svoje
@@ -312,8 +339,9 @@ Dvije odluke koje su nastale tijekom izvedbe, a nisu bile u §14:
   u `PostStepEffects` rezervirane su za posljedice koje se u tekstu NE VIDE, poput reseta posmaka.
 
 **Mjera postignutog:** uklone li se zaglavlje i EC300-ov dodatni `G04 P0.3`, između programa dvaju
-kontrolera ostaje TOČNO JEDNA razlika u cijelom izlazu — i ta jedna je nepopravljeni kvar iz §13. Kad ga
-042-2 popravi, popravak je dodavanje jedne deklaracije u podatak, bez ijednog retka logike.
+kontrolera ostaje TOČNO JEDNA razlika u cijelom izlazu — i ta jedna je kvar iz §13. Popravak bi bio
+dodavanje JEDNE deklaracije u podatak, bez ijednog retka logike; da je ostvariv u jednom potezu, to je i
+dokaz da model nosi ono što treba. Ne izvodi se jer je EC300 zamrznut (§13.3) i tvrdnja nije provjerljiva.
 
 ## 15. Pravilo: nema sekvence, nema G-koda
 
@@ -429,7 +457,7 @@ Ta os seže u putanju, prikaz kerfa, `KerfTopologyReviewer` i leadove. **Zaseban
 | inkrement | sadržaj | status |
 |---|---|---|
 | **042-1** | `PostSequence` model + motor + migracija bazne sekvence + zlatni testovi + I/J u dijalekt | **ZATVOREN 2026-09-23** (1a–1f, §14.3a) |
-| 042-2 | EC300 kao PODATAK — dokaz da model nosi stvarnu razliku; usput vraća izgubljeni `_lastFeed` | planirano |
+| ~~042-2~~ | ~~EC300 kao PODATAK; vraća izgubljeni `_lastFeed`~~ | **OTKAZAN** — EC300 zamrznut (§13.3); model je dokazan u 042-1f, a popravak nije provjerljiv bez hardvera |
 | 042-3 | Gate iz §15 — nema sekvence, nema G-koda | planirano |
 | 042-4 | Čarobnjak i editor sekvence (§5) | planirano |
 | 042-5 | `WaitArcOk`, `ThcOn`, `ThcOff` — kad dođe hardver | čeka hardver |
