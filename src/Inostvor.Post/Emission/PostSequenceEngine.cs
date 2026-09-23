@@ -91,8 +91,17 @@ internal static class PostSequenceEngine
         // FAZA 2 — emisija. Od ovdje nadalje ništa ne može zakazati zbog podataka.
         for (var i = 0; i < sequence.Steps.Count; i++)
         {
-            EmitStep(sequence.Steps[i], resolved[i], context, builder, state, cutMotion);
-            ApplyEffects(sequence.Steps[i].Effects, state);
+            // KORAK KOJI SE NIJE DOGODIO NEMA POSLJEDICA. Jedini takav danas je Probe s praznim
+            // makroom: stroj bez sonde ne sondira, pa ne može ni zaprljati posmak. Da se nuspojava
+            // primijenila bezuvjetno, profil bez sonde dobio bi suvišan F i mach3_basic.tap bi se
+            // pomaknuo — dakle ovo nije stilska sitnica nego razlika u izlazu.
+            //
+            // Ovo NIJE zaključivanje o stanju: motor i dalje ne zna zašto korak nešto radi, samo
+            // primjenjuje deklaraciju onoga što se stvarno izvelo.
+            if (EmitStep(sequence.Steps[i], resolved[i], context, builder, state, cutMotion))
+            {
+                ApplyEffects(sequence.Steps[i].Effects, state);
+            }
         }
 
         return SequenceEmitResult.Ok;
@@ -209,7 +218,8 @@ internal static class PostSequenceEngine
 
     // ---- Emisija -------------------------------------------------------------------------------------
 
-    private static void EmitStep(
+    /// <summary>Vraća je li se korak doista izveo; preskočen korak ne nosi svoje nuspojave.</summary>
+    private static bool EmitStep(
         PostSequenceStep step, List<ResolvedValue> values, EmitContext context,
         GCodeBuilder b, EmitterState state, Action? cutMotion)
     {
@@ -229,11 +239,12 @@ internal static class PostSequenceEngine
             case PostStepKind.Probe:
                 // Prazan makro znači „stroj nema sondu" — korak se ne emitira, ali NIJE greška.
                 // Greška je neriješen parametar, a ne prazna vrijednost koja je legitimno stanje.
-                if (values[0].Text is { Length: > 0 } macro)
+                if (values[0].Text is not { Length: > 0 } macro)
                 {
-                    b.Line(macro);
+                    return false;
                 }
 
+                b.Line(macro);
                 break;
 
             case PostStepKind.MoveToPierceHeight:
@@ -274,8 +285,10 @@ internal static class PostSequenceEngine
 
             default:
                 // Nedostupno: nepoznata vrsta je odbijena u fazi razrješavanja.
-                break;
+                return false;
         }
+
+        return true;
     }
 
     private static void RapidZ(GCodeBuilder b, EmitterState state, GCodeDialect dialect, double millimeters)

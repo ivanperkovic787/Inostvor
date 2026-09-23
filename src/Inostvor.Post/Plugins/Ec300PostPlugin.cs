@@ -1,5 +1,4 @@
 using Inostvor.Core.Model.Machines;
-using Inostvor.Core.Model.Toolpath;
 using Inostvor.Post.Emission;
 using Inostvor.Sdk.Post;
 
@@ -35,18 +34,53 @@ internal sealed class Ec300PostPlugin : IPostProcessorPlugin
 
     private sealed class Ec300Post(GCodeDialect dialect, MachineProfile profile) : GCodePostBase(dialect, profile)
     {
-        protected override void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
+        /// <summary>
+        /// 042-1f — PRVI DOKAZ IZRAZIVOSTI: EC300 se od osnovne sekvence razlikuje u JEDNOM koraku
+        /// (dodatni <c>G04 P0.3</c> za stabilizaciju luka). Sada je to doista jedan korak više, a ne
+        /// prepisan cijeli postupak — što je bio jedini raspoloživ način dok je sekvenca bila metoda.
+        ///
+        /// <para><b>NAMJERNO BEZ <c>ResetsModalFeed</c> na <c>Probe</c>.</b> To je kvar iz ADR-042 §13,
+        /// a ne propust ovog prijevoda: EC300 danas ne obnavlja posmak nakon sondiranja. 042-1f mora
+        /// biti bajt-identičan, pa se zatečeno ponašanje prevodi kakvo jest. Popravak je 042-2 i tada
+        /// se ovdje dodaje JEDNA deklaracija, bez ijedne druge izmjene — upravo to je poanta cijelog
+        /// lanca: ispravak kontrolerskog ponašanja postaje promjena podatka.</para>
+        ///
+        /// <para>0.3 je literal jer nije ni svojstvo stroja ni tehnologije — postoji samo ovdje.</para>
+        /// </summary>
+        private static readonly PostSequence Ec300PierceSequence = new()
         {
-            if (Profile.ProbeMacro.Length > 0)
-            {
-                b.Line(Profile.ProbeMacro);
-            }
+            Name = "Probod (EC300)",
+            Steps =
+            [
+                new PostSequenceStep
+                {
+                    Kind = PostStepKind.Probe,
+                    Parameters = [Bind(PostParameterSource.MachineProfile, "ProbeMacro")],
+                },
+                new PostSequenceStep
+                {
+                    Kind = PostStepKind.MoveToPierceHeight,
+                    Parameters = [Bind(PostParameterSource.Technology, "PierceHeight")],
+                },
+                new PostSequenceStep
+                {
+                    Kind = PostStepKind.TorchOn,
+                    Parameters = [Bind(PostParameterSource.Dialect, "TorchOnCode")],
+                },
+                new PostSequenceStep { Kind = PostStepKind.Dwell, Parameters = [Literal(0.3)] },
+                new PostSequenceStep
+                {
+                    Kind = PostStepKind.Dwell,
+                    Parameters = [Bind(PostParameterSource.Technology, "PierceTime")],
+                },
+                new PostSequenceStep
+                {
+                    Kind = PostStepKind.MoveToCutHeight,
+                    Parameters = [Bind(PostParameterSource.Technology, "CutHeight")],
+                },
+            ],
+        };
 
-            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.PierceHeight))}"));
-            b.Line(Dialect.TorchOnCode);
-            b.Line("G04 P0.3");
-            b.Line(FormattableString.Invariant($"G04 P{b.Number(technology.PierceTime)}"));
-            b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.CutHeight))}"));
-        }
+        protected override PostSequence PierceSequence => Ec300PierceSequence;
     }
 }

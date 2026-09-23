@@ -5,8 +5,25 @@ using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Sdk.Post;
 
-/// <summary>Rezultat postprocesiranja: tekst G-koda + metapodaci.</summary>
-public sealed record PostResult(string GCode, string FileExtension, IReadOnlyList<string> Warnings);
+/// <summary>
+/// Rezultat postprocesiranja: tekst G-koda + metapodaci.
+///
+/// <para><b>Razlika koju treba poštovati (042-1f):</b> <see cref="Warnings"/> znači „program postoji,
+/// ali pogledaj ovo"; <see cref="Errors"/> znači „program NIJE proizvodno valjan". Uz greške je
+/// <see cref="GCode"/> prazan — namjerno, jer je djelomičan program opasniji od nikakvog.</para>
+/// </summary>
+public sealed record PostResult(string GCode, string FileExtension, IReadOnlyList<string> Warnings)
+{
+    /// <summary>
+    /// Razlozi zbog kojih se program NE SMIJE predati stroju — npr. sekvenca traži vrijednost koja ne
+    /// postoji.
+    ///
+    /// <para>Nisu iznimke jer od 042-4 sekvenca postaje korisnički PODATAK: neispravna konfiguracija je
+    /// očekivano stanje koje treba prijaviti, a ne kvar programa. Iznimka ostaje rezervirana za ono što
+    /// u ispravnom radu ne može nastupiti.</para>
+    /// </summary>
+    public IReadOnlyList<string> Errors { get; init; } = [];
+}
 
 /// <summary>
 /// Postprocesor: FORMATIRA gotov ToolpathProgram u G-kod. STROGA GRANICA

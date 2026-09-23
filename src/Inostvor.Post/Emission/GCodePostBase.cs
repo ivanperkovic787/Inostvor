@@ -44,6 +44,12 @@ internal class GCodePostBase : IPostProcessor
     /// </summary>
     protected EmitterState State { get; } = new();
 
+    /// <summary>
+    /// Greške tekuće emisije (042-1f). Odvojene od upozorenja jer znače da program NIJE proizvodno
+    /// valjan; prazni se na ulazu u svaki <c>Generate</c>, kao i modalno stanje.
+    /// </summary>
+    private readonly List<string> _errors = [];
+
     public PostResult Generate(ToolpathProgram program) => Generate(program, PausePolicy.Disabled);
 
     public PostResult Generate(ToolpathProgram program, PausePolicy pausePolicy)
@@ -60,13 +66,14 @@ internal class GCodePostBase : IPostProcessor
         CollectDialectWarnings(warnings);
         // C: Single Part nosi nul-točku u geometriji, ne u emisiji — zato Origin.
         State.Reset(Point2.Origin);
+        _errors.Clear();
 
         var count = program.Sequences.Count;
         EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
         EmitBody(builder, program.Sequences, program.Technology, 0, count, pauseAfter);
         EmitProgramEnd(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
 
-        return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
+        return Result(builder, warnings);
     }
 
     public PostResult Generate(SheetProgram sheet)
@@ -78,6 +85,7 @@ internal class GCodePostBase : IPostProcessor
         CollectDialectWarnings(warnings);
         // C: jedino mjesto gdje pomak lim → stroj stupa na snagu.
         State.Reset(sheet.WorkOrigin);
+        _errors.Clear();
 
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
@@ -100,8 +108,17 @@ internal class GCodePostBase : IPostProcessor
 
         EmitProgramEnd(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
 
-        return new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
+        return Result(builder, warnings);
     }
+
+    /// <summary>
+    /// Sastavljanje rezultata. Uz greške G-kod izlazi PRAZAN, i to je odluka, ne posljedica: djelomičan
+    /// program je opasniji od nikakvog jer izgleda upotrebljivo, a nema definiran kraj reza.
+    /// </summary>
+    private PostResult Result(GCodeBuilder builder, List<string> warnings)
+        => _errors.Count > 0
+            ? new PostResult("", Dialect.FileExtension, warnings) { Errors = [.. _errors] }
+            : new PostResult(builder.ToString(), Dialect.FileExtension, warnings);
 
     /// <summary>Jezgra emisije: niz sekvenci uz zadanu tehnologiju (visine/dwell). Dijeli ju dio i lim.</summary>
     private void EmitBody(
@@ -213,25 +230,83 @@ internal class GCodePostBase : IPostProcessor
         State.LastMotionCode = Dialect.RapidCode;
     }
 
-    /// <summary>Kontrolerska sekvenca probijanja — hook za nadjačavanje (EC300, laser M-kodovi…).</summary>
-    protected virtual void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
+    /// <summary>
+    /// 042-1f: KONTROLERSKA SEKVENCA PROBIJANJA KAO PODATAK.
+    ///
+    /// <para>Dosad je ovo bila <c>virtual</c> metoda, pa je kontroler koji se razlikuje u jednom retku
+    /// morao prepisati cijeli postupak — i pritom tiho izgubiti ono što u njemu nije vidio (ADR-042 §13).
+    /// Sada se nadjačava OVAJ PODATAK, a postupak je jedan jedini, u motoru.</para>
+    ///
+    /// <para><c>Probe</c> je izričito označen s <see cref="PostStepEffects.ResetsModalFeed"/>. Motor iz
+    /// same vrste koraka ne zaključuje ništa: bez ove deklaracije posmak se ne bi resetirao (o tome
+    /// postoji i test). UCCNC nakon izlaska iz G31 zadržava probni posmak, pa bi izostanak ponovnog
+    /// <c>F</c> značio da stroj prvi rez vozi brzinom sondiranja.</para>
+    /// </summary>
+    protected virtual PostSequence PierceSequence => BasePierceSequence;
+
+    private static readonly PostSequence BasePierceSequence = new()
     {
-        if (Profile.ProbeMacro.Length > 0)
+        Name = "Probod (osnovni)",
+        Steps =
+        [
+            new PostSequenceStep
+            {
+                Kind = PostStepKind.Probe,
+                Parameters = [Bind(PostParameterSource.MachineProfile, "ProbeMacro")],
+                Effects = PostStepEffects.ResetsModalFeed,
+            },
+            new PostSequenceStep
+            {
+                Kind = PostStepKind.MoveToPierceHeight,
+                Parameters = [Bind(PostParameterSource.Technology, "PierceHeight")],
+            },
+            new PostSequenceStep
+            {
+                Kind = PostStepKind.TorchOn,
+                Parameters = [Bind(PostParameterSource.Dialect, "TorchOnCode")],
+            },
+            new PostSequenceStep
+            {
+                Kind = PostStepKind.Dwell,
+                Parameters = [Bind(PostParameterSource.Technology, "PierceTime")],
+            },
+            new PostSequenceStep
+            {
+                Kind = PostStepKind.MoveToCutHeight,
+                Parameters = [Bind(PostParameterSource.Technology, "CutHeight")],
+            },
+        ],
+    };
+
+    protected static PostParameter Bind(PostParameterSource source, string path)
+        => new() { Source = source, Path = path };
+
+    protected static PostParameter Literal(double value)
+        => new() { Source = PostParameterSource.Literal, Number = value };
+
+    /// <summary>
+    /// Izvede <see cref="PierceSequence"/> kroz jedini motor. Greške razrješavanja NE prekidaju emisiju
+    /// ovdje, nego se skupljaju i na kraju pretvaraju u <c>PostResult.Errors</c> uz prazan G-kod —
+    /// korisnik tako vidi sve pogreške sekvence odjednom, a ne prvu pa opet prvu.
+    /// </summary>
+    private void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
+    {
+        var result = PostSequenceEngine.Emit(
+            PierceSequence,
+            new EmitContext
+            {
+                Profile = Profile,
+                Technology = technology,
+                Dialect = Dialect,
+                PiercePoint = sequence.PiercePoint,
+            },
+            b,
+            State);
+
+        if (!result.Succeeded)
         {
-            b.Line(Profile.ProbeMacro);
-
-            // ProbeMacro (npr. M31 → G31 probing) MIJENJA aktivni feed u kontroleru:
-            // UCCNC nakon izlaska iz G31 zadržava probni feed. Zato feed stanje
-            // proglašavamo "prljavim" — prvi rezni potez ove sekvence mora PONOVNO
-            // emitirati F. Bez ProbeMacroa modalni feed ostaje netaknut (golden).
-            State.LastFeed = null;
+            _errors.AddRange(result.Errors);
         }
-
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.PierceHeight))}"));
-        b.Line(Dialect.TorchOnCode);
-        b.Line(FormattableString.Invariant($"G04 P{b.Number(technology.PierceTime)}"));
-        b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.CutHeight))}"));
-        State.LastMotionCode = Dialect.RapidCode;
     }
 
     /// <summary>Kraj reza — hook (gašenje luka/vretena/lasera).</summary>

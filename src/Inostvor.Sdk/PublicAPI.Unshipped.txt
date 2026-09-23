@@ -10,6 +10,8 @@ Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.get -> Inostvor.Sdk.Post.ArcCenterM
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.init -> void
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.get -> string!
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.init -> void
+Inostvor.Sdk.Post.PostResult.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.Post.PostResult.Errors.init -> void
 Inostvor.Sdk.Post.PostStepKind
 Inostvor.Sdk.Post.PostStepKind.RapidMove = 0 -> Inostvor.Sdk.Post.PostStepKind
 Inostvor.Sdk.Post.PostStepKind.Probe = 1 -> Inostvor.Sdk.Post.PostStepKind
