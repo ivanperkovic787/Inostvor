@@ -62,6 +62,7 @@ internal class GCodePostBase : IPostProcessor
 
         var builder = new GCodeBuilder(Dialect);
         var warnings = new List<string>();
+        CollectDialectWarnings(warnings);
         _lastMotionCode = null;
         _lastFeed = null;
         _workOrigin = Point2.Origin;   // C: Single Part nosi nulu u geometriji, ne u emisiji
@@ -80,6 +81,7 @@ internal class GCodePostBase : IPostProcessor
 
         var builder = new GCodeBuilder(Dialect);
         var warnings = new List<string>();
+        CollectDialectWarnings(warnings);
         _lastMotionCode = null;
         _lastFeed = null;
         _workOrigin = sheet.WorkOrigin;   // C: jedino mjesto gdje lim → stroj pomak stupa na snagu
@@ -164,6 +166,27 @@ internal class GCodePostBase : IPostProcessor
 
         var units = Dialect.Units == UnitsMode.Millimeters ? "G21" : "G20";
         b.Line(units + " G90");
+
+        // Režim središta luka se OBJAVLJUJE jednom, uz ostale modalne postavke. Prazno = ne emitiraj
+        // ništa; za Incremental je to ispravno jer je takav i default kontrolera, pa postojeći dijalekti
+        // daju bajt-identičan izlaz kao prije 042-1b.
+        if (Dialect.ArcCenterModeCode.Length > 0)
+        {
+            b.Line(Dialect.ArcCenterModeCode);
+        }
+    }
+
+    /// <summary>
+    /// Proturječja u dijalektu koja se NE smiju tiho propustiti. Ne bacaju iznimku (dijalekt je podatak,
+    /// ne ponašanje) — izlaze kao upozorenje uz rezultat, prije nego program ode na stroj.
+    /// </summary>
+    private void CollectDialectWarnings(List<string> warnings)
+    {
+        if (Dialect.ArcCenterMode == ArcCenterMode.Absolute && Dialect.ArcCenterModeCode.Length == 0)
+        {
+            warnings.Add(FormattableString.Invariant(
+                $"Dijalekt {Dialect.Name} emitira apsolutne I/J koordinate sredista luka, ali nema definiranu modalnu naredbu (G90.1). Kontroler ce ih procitati kao inkrementalne pomake i luk ce biti pogresan."));
+        }
     }
 
     /// <summary>
@@ -264,8 +287,15 @@ internal class GCodePostBase : IPostProcessor
                     code,
                     "X" + b.Number(X(arc.EndPoint.X)),
                     "Y" + b.Number(Y(arc.EndPoint.Y)),
-                    "I" + b.Number(U(arc.Center.X - arc.StartPoint.X)),
-                    "J" + b.Number(U(arc.Center.Y - arc.StartPoint.Y)),
+                    // Inkrementalno: I/J su VEKTOR (razlika dviju točaka), pa nul-točka lima na njih ne
+                    // djeluje — pomak ishodišta se pokrati. Apsolutno: I/J su POLOŽAJ središta, dakle
+                    // ista koordinata kao X/Y i mora proći kroz istu pretvorbu u sustav stroja.
+                    "I" + b.Number(Dialect.ArcCenterMode == ArcCenterMode.Absolute
+                        ? X(arc.Center.X)
+                        : U(arc.Center.X - arc.StartPoint.X)),
+                    "J" + b.Number(Dialect.ArcCenterMode == ArcCenterMode.Absolute
+                        ? Y(arc.Center.Y)
+                        : U(arc.Center.Y - arc.StartPoint.Y)),
                 };
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));

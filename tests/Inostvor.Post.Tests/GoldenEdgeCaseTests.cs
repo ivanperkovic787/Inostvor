@@ -85,11 +85,16 @@ public sealed class GoldenEdgeCaseTests
             .ShouldBe(GoldenFileLocator.Read("mach3_sheet_origin.tap"));
 
     /// <summary>
-    /// <c>I</c>/<c>J</c> su RELATIVNI vektori — nul-točka ih po definiciji ne smije dirati. Tvrdnja je
-    /// zaključana i u integracijskim testovima koraka C, ali ovdje čuva baš emitter, koji 042-1f prepisuje.
+    /// U INKREMENTALNOM režimu (današnji default) <c>I</c>/<c>J</c> su vektor od početka luka do središta,
+    /// pa se pomak ishodišta pokrati i nul-točka ih ne smije dirati.
+    ///
+    /// <para>042-1b: ime je namjerno suženo. Dok je postojao samo jedan režim, „nul-točka ne dira I/J" je
+    /// izgledalo kao opće pravilo emittera — ono to nije, nego posljedica IZBORA režima. U apsolutnom
+    /// režimu vrijedi točno suprotno (vidi <see cref="Apsolutni_IJ_PratiNulTocku"/>), pa bi stara,
+    /// neograničena tvrdnja bila kriva na pola dijalekata.</para>
     /// </summary>
     [Fact]
-    public void NulTocka_NeDiraIJ()
+    public void Inkrementalni_IJ_NeOvisiONulTocki()
     {
         // SAMO I/J riječi iz lučnih redaka. Cijeli redak ne valja usporediti: X/Y se s nul-točkom
         // mijenjaju po definiciji, pa bi test padao upravo kad radi ono što treba.
@@ -105,6 +110,65 @@ public sealed class GoldenEdgeCaseTests
 
         bez.ShouldNotBeEmpty();   // fixture doista ima luk
         sNulom.ShouldBe(bez);
+    }
+
+    // ---- Rub 4: apsolutno središte luka (042-1b) -----------------------------------------------------
+
+    /// <summary>Mach3 dijalekt prebačen u apsolutni režim — jedina razlika prema <c>Post()</c>.</summary>
+    private static IPostProcessor AbsolutePost(string modeCode = "G90.1")
+    {
+        var plugin = new Mach3PostPlugin();
+        return plugin.Create(
+            plugin.DefaultDialect with { ArcCenterMode = ArcCenterMode.Absolute, ArcCenterModeCode = modeCode },
+            ProbingPlasma);
+    }
+
+    /// <summary>
+    /// Apsolutni režim: <c>I</c>/<c>J</c> su koordinate središta (100, 10), ne više vektor (0, 10).
+    /// Modalna naredba stoji u zaglavlju, odmah iza <c>G21 G90</c>.
+    /// </summary>
+    [Fact]
+    public void ApsolutniLuk_GoldenFile_BajtIdentican()
+        => AbsolutePost().Generate(GoldenTestProgram.Build()).GCode
+            .ShouldBe(GoldenFileLocator.Read("mach3_abs_arc.tap"));
+
+    /// <summary>
+    /// ZRCALNA tvrdnja inkrementalnoj: kad je središte APSOLUTNA koordinata, ono je položaj kao X/Y i
+    /// nul-točka lima MORA ući u njega. Ovo je jača provjera od traženja niza <c>G90.1</c> u izlazu —
+    /// mjeri značenje koordinata, a ne to je li naredba emitirana.
+    /// </summary>
+    [Fact]
+    public void Apsolutni_IJ_PratiNulTocku()
+    {
+        static string Arc(string gcode) =>
+            gcode.Split('\n').Select(l => l.TrimEnd('\r'))
+                 .First(l => l.StartsWith("G03 ", StringComparison.Ordinal));
+
+        // Središte luka je (100, 10); nul-točka (50, 25) → I 50, J -15.
+        Arc(AbsolutePost().Generate(Sheet(Point2.Origin)).GCode).ShouldContain("I100 J10");
+        Arc(AbsolutePost().Generate(Sheet(new Point2(50, 25))).GCode).ShouldContain("I50 J-15");
+    }
+
+    /// <summary>
+    /// Apsolutni režim BEZ modalne naredbe je proturječje: kontroler ostaje u inkrementalnom defaultu i
+    /// čita koordinate središta kao pomake — luk odleti, a baklja je upaljena. G-kod se svejedno generira
+    /// (dijalekt je podatak, ne validator), ali NE SMIJE proći tiho.
+    /// </summary>
+    [Fact]
+    public void ApsolutniBezModalneNaredbe_DajeUpozorenje()
+    {
+        var result = AbsolutePost(modeCode: "").Generate(GoldenTestProgram.Build());
+
+        result.GCode.ShouldNotBeEmpty();                     // nema tvrdog bloka — program postoji
+        result.Warnings.ShouldHaveSingleItem().ShouldContain("G90.1");
+    }
+
+    /// <summary>Ispravno konfiguriran dijalekt nema što prijaviti — inače bi upozorenje postalo šum.</summary>
+    [Fact]
+    public void IspravnaKonfiguracija_BezUpozorenja()
+    {
+        AbsolutePost().Generate(GoldenTestProgram.Build()).Warnings.ShouldBeEmpty();
+        Post().Generate(GoldenTestProgram.Build()).Warnings.ShouldBeEmpty();
     }
 
     private static SheetProgram Sheet(Point2 workOrigin) => new()

@@ -3,3 +3,10 @@ Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Abstractions.SheetProgra
 Inostvor.Sdk.Post.IPostProcessor.Generate(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, Inostvor.Core.Model.Project.PausePolicy! pausePolicy) -> Inostvor.Sdk.Post.PostResult!
 Inostvor.Sdk.Post.GCodeDialect.PauseCode.get -> string!
 Inostvor.Sdk.Post.GCodeDialect.PauseCode.init -> void
+Inostvor.Sdk.Post.ArcCenterMode
+Inostvor.Sdk.Post.ArcCenterMode.Absolute = 1 -> Inostvor.Sdk.Post.ArcCenterMode
+Inostvor.Sdk.Post.ArcCenterMode.Incremental = 0 -> Inostvor.Sdk.Post.ArcCenterMode
+Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.get -> Inostvor.Sdk.Post.ArcCenterMode
+Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.init -> void
+Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.get -> string!
+Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.init -> void
