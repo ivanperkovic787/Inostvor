@@ -1,0 +1,196 @@
+using Inostvor.Core.Model.Machines;
+using Inostvor.Core.Model.Toolpath;
+using Inostvor.Kernel.Primitives;
+using Inostvor.Post.Emission;
+using Inostvor.Post.Plugins;
+using Inostvor.Sdk.Post;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.Post.Tests;
+
+/// <summary>
+/// 042-1c — modalno stanje izvučeno iz privatnih polja u <see cref="EmitterState"/>.
+///
+/// <para>Refaktor NE SMIJE promijeniti nijedan bajt izlaza; to čuva šest zlatnih datoteka. Ovi testovi
+/// čuvaju nešto drugo: da stanje i dalje ZNAČI isto. Zlatna datoteka pada i kad se pokvari formatiranje,
+/// pa sama po sebi ne kaže je li modalnost i dalje ispravna — zato su tvrdnje ovdje izrečene izravno.</para>
+///
+/// <para>Ono što se NIJE promijenilo i ne smije se ovdje „usput popraviti": EC300 i dalje NE resetira
+/// posmak nakon probe makroa. To je nalaz iz ADR-042 §13 i pripada 042-2. Test
+/// <see cref="Ec300_JosUvijekNeResetiraPosmak_NalazIzParagrafa13"/> ga drži vidljivim, da popravak ne
+/// prođe slučajno i neprimijećeno unutar nekog drugog inkrementa.</para>
+/// </summary>
+public sealed class EmitterStateTests
+{
+    private static readonly MachineProfile ProbingPlasma = new()
+    {
+        Name = "Golden Probe Plasma",
+        PostProcessorId = "inostvor.post.mach3",
+        ProbeMacro = "M31",
+        SafeZ = 10.0,
+    };
+
+    private static readonly MachineProfile PlainPlasma = new()
+    {
+        Name = "Plain Plasma",
+        PostProcessorId = "inostvor.post.mach3",
+        SafeZ = 10.0,
+    };
+
+    private static List<string> Lines(string gcode)
+        => [.. gcode.Split('\n').Select(l => l.TrimEnd('\r'))];
+
+    private static List<string> Emit(MachineProfile profile)
+    {
+        var plugin = new Mach3PostPlugin();
+        return Lines(plugin.Create(plugin.DefaultDialect, profile).Generate(GoldenTestProgram.Build()).GCode);
+    }
+
+    // ---- Početno stanje ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Stanje nastaje prazno: nema „zadnjeg" motion koda ni posmaka, a nul-točka je ishodište. Da je
+    /// ijedno od toga imalo početnu vrijednost, prvi bi redak programa mogao izostaviti nešto što stroj
+    /// još ne zna.
+    /// </summary>
+    [Fact]
+    public void NovoStanje_JePrazno()
+    {
+        var state = new EmitterState();
+
+        state.LastMotionCode.ShouldBeNull();
+        state.LastFeed.ShouldBeNull();
+        state.WorkOrigin.ShouldBe(Point2.Origin);
+    }
+
+    /// <summary>Reset je jedina točka nastanka stanja — mora obrisati SVE, ne samo nul-točku.</summary>
+    [Fact]
+    public void Reset_BriseModalnoStanjeIPostavljaNulTocku()
+    {
+        var state = new EmitterState { LastMotionCode = "G01", LastFeed = 3000.0 };
+
+        state.Reset(new Point2(50, 25));
+
+        state.LastMotionCode.ShouldBeNull();
+        state.LastFeed.ShouldBeNull();
+        state.WorkOrigin.ShouldBe(new Point2(50, 25));
+    }
+
+    /// <summary>
+    /// Dvije uzastopne emisije istim postprocesorom moraju dati identičan izlaz. Da stanje preživi poziv,
+    /// druga bi emisija izostavila modalne riječi koje kontroler u novom programu nema odakle znati.
+    /// </summary>
+    [Fact]
+    public void DvijeEmisije_IstimPostom_DajuIstiIzlaz()
+    {
+        var plugin = new Mach3PostPlugin();
+        var post = plugin.Create(plugin.DefaultDialect, ProbingPlasma);
+
+        var prva = post.Generate(GoldenTestProgram.Build()).GCode;
+        var druga = post.Generate(GoldenTestProgram.Build()).GCode;
+
+        druga.ShouldBe(prva);
+    }
+
+    // ---- LastFeed ------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// JEZGRA §13: probe makro čini posmak prljavim, pa ga svaka sekvenca mora ponovno objaviti. Ovdje
+    /// se traži i to da <c>F</c> stoji na PRVOM REZNOM POTEZU sekvence — ne bilo gdje u njoj.
+    /// </summary>
+    [Fact]
+    public void ProbeMacro_PosmakSeObjavljujeNaPrvomReznomPotezu()
+    {
+        var lines = Emit(ProbingPlasma);
+
+        var prviPotezi = lines
+            .Where(l => l.StartsWith("G01 ", StringComparison.Ordinal)
+                     || l.StartsWith("G03 ", StringComparison.Ordinal))
+            .ToList();
+
+        prviPotezi.Count.ShouldBe(2);                                              // po jedan u svakoj sekvenci
+        prviPotezi.ShouldAllBe(l => l.EndsWith("F3000", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Bez probe makroa posmak ostaje modalan — druga sekvenca NE ponavlja <c>F</c>. Ovo je naličje
+    /// gornjeg testa: da je reset bezuvjetan, ovaj bi pao i <c>mach3_basic.tap</c> s njim.
+    /// </summary>
+    [Fact]
+    public void BezProbeMacroa_PosmakOstajeModalan()
+        => Emit(PlainPlasma).Count(l => l.Contains("F3000", StringComparison.Ordinal)).ShouldBe(1);
+
+    /// <summary>
+    /// ADR-042 §13, NEPOPRAVLJENO STANJE: EC300 nadjačava pierce sekvencu i pritom ne dira posmak, pa
+    /// nakon probe makroa prvi rez ide brzinom sondiranja. Popravak je 042-2 i tada ovaj test mijenja
+    /// tvrdnju — namjerno, uz komentar. Do tada stoji ovdje da kvar ne bude nevidljiv.
+    /// </summary>
+    [Fact]
+    public void Ec300_JosUvijekNeResetiraPosmak_NalazIzParagrafa13()
+    {
+        var plugin = new Ec300PostPlugin();
+        var lines = Lines(plugin.Create(plugin.DefaultDialect, ProbingPlasma)
+            .Generate(GoldenTestProgram.Build()).GCode);
+
+        lines.Count(l => l == "M31").ShouldBe(2);                                    // probe se emitira
+        lines.Count(l => l.Contains("F3000", StringComparison.Ordinal)).ShouldBe(1); // a posmak se NE obnavlja
+    }
+
+    // ---- LastMotionCode ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Modalni motion kod: unutar sekvence <c>G01</c> stoji samo na prvom potezu, a sljedeći su goli
+    /// <c>X Y</c>. Fixture ima tri uzastopna linearna poteza u prvoj sekvenci.
+    /// </summary>
+    [Fact]
+    public void ModalniMotionKod_NePonavljaSeUnutarSekvence()
+    {
+        var lines = Emit(ProbingPlasma);
+
+        lines.Count(l => l.StartsWith("G01 ", StringComparison.Ordinal)).ShouldBe(1);
+        lines.Count(l => l.StartsWith("X60 ", StringComparison.Ordinal)).ShouldBe(2);   // bez koda
+    }
+
+    /// <summary>
+    /// Brzi hod do proboda postavlja motion kod na <c>G00</c>, pa ga prvi rezni potez sljedeće sekvence
+    /// mora ponovno emitirati. Inače bi kontroler nastavio rezati u brzom hodu.
+    /// </summary>
+    [Fact]
+    public void NakonBrzogHoda_RezniPotezPonovnoEmitiraKod()
+    {
+        var lines = Emit(ProbingPlasma);
+
+        // Druga sekvenca počinje lukom; G03 je ionako drugi kod, pa se traži i sam redoslijed:
+        // zadnji G00 prije njega dolazi iz pierce sekvence, dakle kod se doista promijenio.
+        var luk = lines.FindIndex(l => l.StartsWith("G03 ", StringComparison.Ordinal));
+        luk.ShouldBeGreaterThan(0);
+        lines[luk - 1].ShouldStartWith("G00 Z");
+    }
+
+    /// <summary>
+    /// Nul-točka živi u istom stanju, pa i ona mora nestati između emisija. Isti postprocesor prvo
+    /// emitira lim s pomakom, zatim dio — dio ne smije naslijediti tuđu nulu.
+    /// </summary>
+    [Fact]
+    public void NulTocka_NePreziviSljedecuEmisiju()
+    {
+        var plugin = new Mach3PostPlugin();
+        var post = plugin.Create(plugin.DefaultDialect, ProbingPlasma);
+
+        post.Generate(new Inostvor.Core.Abstractions.SheetProgram
+        {
+            SheetId = Guid.NewGuid(),
+            WorkOrigin = new Point2(50, 25),
+            Operations = [new Inostvor.Core.Abstractions.PlacementOperation
+            {
+                PlacementId = Guid.NewGuid(),
+                Toolpath = GoldenTestProgram.Build(),
+            }],
+            Statistics = new Inostvor.Core.Abstractions.SheetStatistics(0, 0, 0, 0, 0, 0, 1),
+        });
+
+        Lines(post.Generate(GoldenTestProgram.Build()).GCode)
+            .ShouldContain("G00 X10 Y15");   // neponišteno ishodište, ne X-40 Y-10
+    }
+}

@@ -37,17 +37,12 @@ internal class GCodePostBase : IPostProcessor
 
     protected MachineProfile Profile { get; }
 
-    private string? _lastMotionCode;
-    private double? _lastFeed;
-
     /// <summary>
-    /// C: nul-točka lima — točka koju stroj vidi kao <c>X0 Y0</c>. Postavlja se na ulazu u svaki
-    /// <c>Generate</c>, kao i ostalo stanje emisije, pa ne može procuriti između poziva.
-    ///
-    /// <c>(0,0)</c> za Single Part (<c>Generate(ToolpathProgram)</c>): ondje je nul-točka VEĆ ugrađena u
-    /// geometriju kroz <c>Part.OriginOffset</c>, pa bi drugi pomak bio dvostruko računanje.
+    /// 042-1c: modalno stanje emisije. <c>protected</c> namjerno — postprocesor koji nadjača sekvencu
+    /// mora ga moći održavati (ADR-042 §13); dok je bilo privatno, EC300 ga nije mogao ni vidjeti.
+    /// Postavlja se na ulazu u svaki <c>Generate</c>, pa ne može procuriti između poziva.
     /// </summary>
-    private Point2 _workOrigin = Point2.Origin;
+    protected EmitterState State { get; } = new();
 
     public PostResult Generate(ToolpathProgram program) => Generate(program, PausePolicy.Disabled);
 
@@ -63,9 +58,8 @@ internal class GCodePostBase : IPostProcessor
         var builder = new GCodeBuilder(Dialect);
         var warnings = new List<string>();
         CollectDialectWarnings(warnings);
-        _lastMotionCode = null;
-        _lastFeed = null;
-        _workOrigin = Point2.Origin;   // C: Single Part nosi nulu u geometriji, ne u emisiji
+        // C: Single Part nosi nul-točku u geometriji, ne u emisiji — zato Origin.
+        State.Reset(Point2.Origin);
 
         var count = program.Sequences.Count;
         EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
@@ -82,9 +76,8 @@ internal class GCodePostBase : IPostProcessor
         var builder = new GCodeBuilder(Dialect);
         var warnings = new List<string>();
         CollectDialectWarnings(warnings);
-        _lastMotionCode = null;
-        _lastFeed = null;
-        _workOrigin = sheet.WorkOrigin;   // C: jedino mjesto gdje lim → stroj pomak stupa na snagu
+        // C: jedino mjesto gdje pomak lim → stroj stupa na snagu.
+        State.Reset(sheet.WorkOrigin);
 
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
@@ -153,7 +146,7 @@ internal class GCodePostBase : IPostProcessor
         b.Comment(FormattableString.Invariant(
             $"PAUZA nakon sekvence {afterSequenceIndex + 1}/{total} - provjera zraka / potrosnog dijela; nastavak: Cycle Start"));
         b.Line(Dialect.PauseCode);
-        _lastMotionCode = Dialect.RapidCode;
+        State.LastMotionCode = Dialect.RapidCode;
     }
 
     /// <summary>Zaglavlje (deklarativno, sa supstitucijom) + modovi (G21/G20, G90).</summary>
@@ -217,7 +210,7 @@ internal class GCodePostBase : IPostProcessor
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.SafeZ))}"));
         b.Line(FormattableString.Invariant(
             $"{Dialect.RapidCode} X{b.Number(X(sequence.PiercePoint.X))} Y{b.Number(Y(sequence.PiercePoint.Y))}"));
-        _lastMotionCode = Dialect.RapidCode;
+        State.LastMotionCode = Dialect.RapidCode;
     }
 
     /// <summary>Kontrolerska sekvenca probijanja — hook za nadjačavanje (EC300, laser M-kodovi…).</summary>
@@ -231,14 +224,14 @@ internal class GCodePostBase : IPostProcessor
             // UCCNC nakon izlaska iz G31 zadržava probni feed. Zato feed stanje
             // proglašavamo "prljavim" — prvi rezni potez ove sekvence mora PONOVNO
             // emitirati F. Bez ProbeMacroa modalni feed ostaje netaknut (golden).
-            _lastFeed = null;
+            State.LastFeed = null;
         }
 
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.PierceHeight))}"));
         b.Line(Dialect.TorchOnCode);
         b.Line(FormattableString.Invariant($"G04 P{b.Number(technology.PierceTime)}"));
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(technology.CutHeight))}"));
-        _lastMotionCode = Dialect.RapidCode;
+        State.LastMotionCode = Dialect.RapidCode;
     }
 
     /// <summary>Kraj reza — hook (gašenje luka/vretena/lasera).</summary>
@@ -264,7 +257,7 @@ internal class GCodePostBase : IPostProcessor
             case LineSeg line:
             {
                 var code = Dialect.LinearCode;
-                var emitCode = !Dialect.ModalMotionCodes || _lastMotionCode != code;
+                var emitCode = !Dialect.ModalMotionCodes || State.LastMotionCode != code;
                 var words = new List<string>();
                 if (emitCode)
                 {
@@ -275,7 +268,7 @@ internal class GCodePostBase : IPostProcessor
                 words.Add("Y" + b.Number(Y(line.EndPoint.Y)));
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));
-                _lastMotionCode = code;
+                State.LastMotionCode = code;
                 break;
             }
 
@@ -299,7 +292,7 @@ internal class GCodePostBase : IPostProcessor
                 };
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));
-                _lastMotionCode = code;
+                State.LastMotionCode = code;
                 break;
             }
         }
@@ -308,10 +301,10 @@ internal class GCodePostBase : IPostProcessor
     private void AppendFeed(GCodeBuilder b, List<string> words, double feedMmMin)
     {
         var feed = U(feedMmMin);
-        if (!Dialect.EmitFeedOnlyOnChange || _lastFeed != feed)
+        if (!Dialect.EmitFeedOnlyOnChange || State.LastFeed != feed)
         {
             words.Add("F" + b.Number(feed));
-            _lastFeed = feed;
+            State.LastFeed = feed;
         }
     }
 
@@ -325,10 +318,10 @@ internal class GCodePostBase : IPostProcessor
     /// Redoslijed je bitan: pomak se radi u milimetrima, a tek onda ide pretvorba. Obrnuto bi značilo
     /// oduzimanje milimetara od inča.
     /// </summary>
-    protected double X(double sheetMillimeters) => U(sheetMillimeters - _workOrigin.X);
+    protected double X(double sheetMillimeters) => U(sheetMillimeters - State.WorkOrigin.X);
 
     /// <inheritdoc cref="X"/>
-    protected double Y(double sheetMillimeters) => U(sheetMillimeters - _workOrigin.Y);
+    protected double Y(double sheetMillimeters) => U(sheetMillimeters - State.WorkOrigin.Y);
 
     private string Substitute(string template, int sequenceCount, double cutLength, double totalTimeSeconds)
         => template

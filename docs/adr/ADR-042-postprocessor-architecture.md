@@ -302,6 +302,40 @@ emitira nigdje. Mach3 ima tu postavku i može biti podešen na **apsolutne** I/J
 izlaze tiho krivi. §5.8 to spominje kao pitanje čarobnjaka, ali polje u dijalektu **ne postoji**.
 Ulazi u dijalekt zajedno s 042-1.
 
+**16.1a — RAZRJEŠENJE nalaza 16.1 (042-1b, ACCEPTED 2026-09-23).**
+Nalaz iznad ostaje zapisan kao stanje zatečeno pri inventaru; ovime je zatvoren.
+
+- `ArcCenterMode { Incremental, Absolute }` postoji u `GCodeDialect`.
+- `Incremental` je **default** i doslovno je dosadašnje ponašanje — I/J su vektor `centar − početak`.
+- `Absolute` emitira **koordinate središta**, koje su položaj kao X/Y, pa kroz njih ide i `WorkOrigin`
+  lima. To je jedina semantička razlika i ujedno ono što testovi mjere:
+  `Inkrementalni_IJ_NeOvisiONulTocki` naspram `Apsolutni_IJ_PratiNulTocku`.
+- `ArcCenterModeCode` (npr. `G90.1`) emitira se **jednom**, odmah iza jedinica i načina pozicioniranja.
+  Prazno znači „ne emitiraj ništa" i ispravno je za `Incremental`, jer je to i default kontrolera.
+- `Absolute` s **praznim** `ArcCenterModeCode` je proturječje: kontroler ostaje u inkrementalnom režimu i
+  čita apsolutne koordinate kao pomake. Post u tom slučaju vraća **upozorenje** u `PostResult.Warnings`,
+  **ne iznimku**, i G-kod svejedno nastaje.
+- Razlog za upozorenje umjesto iznimke: `GCodeDialect` ostaje **čisti podatak bez validacijskog ponašanja**
+  (preduvjet budućeg editora iz §4), `PostResult.Warnings` je za to već postojeći kanal, a budući
+  wizard/editor smije istu situaciju prikazati kao tvrdu konfiguracijsku grešku bez promjene modela.
+- Tvrdi blok **nije** uveden; odluka o njemu ostaje otvorena za readiness/gate (§15), ako se pokaže da
+  editor uopće može proizvesti takvu konfiguraciju.
+- Nijedan ugrađeni dijalekt ne koristi `Absolute`, pa je **postojeći izlaz nepromijenjen** — svih pet
+  zlatnih datoteka iz 042-1a ostalo je bajt-identično, a apsolutni režim ima svoju (`mach3_abs_arc.tap`).
+
+**16.1b — OTVORENA STAVKA 042-W1: `PostResult.Warnings` nema dovršen put do korisnika.**
+Do 042-1b taj je popis uvijek bio prazan, pa nikad nije provjereno prikazuje li ga sučelje. Lanac je:
+
+```
+post → upozorenje nastane → PostResult.Warnings → ??? → korisnik
+```
+
+Ako zadnja karika nije spojena, upozorenje tehnički postoji, a korisnik ga ne vidi — što je isti obrazac
+„polje bez učinka" iz 16.3, samo na razini rezultata umjesto postavke. Danas nije aktivno jer nijedan
+ugrađeni dijalekt ne može proizvesti upozorenje, ali **mora biti zatvoreno prije nego wizard/editor
+(042-4) počne proizvoditi konfiguracije koje ga aktiviraju.** Vodi se kao zasebna stavka 042-W1, izvan
+lanca 1a–1f.
+
 **16.2 — Puni krug u jednom bloku.** `ArcFitter.TryFitFullCircle` ih svjesno stvara i nitko ih ne dijeli.
 UCCNC i Mach3 to prihvaćaju; dio kontrolera traži dva polukruga. Svojstvo dijalekta, zaseban inkrement.
 
