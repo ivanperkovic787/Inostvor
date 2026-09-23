@@ -10,3 +10,44 @@ Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.get -> Inostvor.Sdk.Post.ArcCenterM
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterMode.init -> void
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.get -> string!
 Inostvor.Sdk.Post.GCodeDialect.ArcCenterModeCode.init -> void
+Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.RapidMove = 0 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.Probe = 1 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.MoveToPierceHeight = 2 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.TorchOn = 3 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.Dwell = 4 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.MoveToCutHeight = 5 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.CutMotion = 6 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.TorchOff = 7 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.OperatorPause = 8 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostStepKind.EndProgram = 9 -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostParameterSource.MachineProfile = 0 -> Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostParameterSource.Technology = 1 -> Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostParameterSource.Dialect = 2 -> Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostParameterSource.Literal = 3 -> Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostStepEffects
+Inostvor.Sdk.Post.PostStepEffects.None = 0 -> Inostvor.Sdk.Post.PostStepEffects
+Inostvor.Sdk.Post.PostStepEffects.ResetsModalFeed = 1 -> Inostvor.Sdk.Post.PostStepEffects
+Inostvor.Sdk.Post.PostStepEffects.ResetsModalMotion = 2 -> Inostvor.Sdk.Post.PostStepEffects
+Inostvor.Sdk.Post.PostParameter
+Inostvor.Sdk.Post.PostParameter.Source.get -> Inostvor.Sdk.Post.PostParameterSource
+Inostvor.Sdk.Post.PostParameter.Source.init -> void
+Inostvor.Sdk.Post.PostParameter.Path.get -> string!
+Inostvor.Sdk.Post.PostParameter.Path.init -> void
+Inostvor.Sdk.Post.PostParameter.Number.get -> double?
+Inostvor.Sdk.Post.PostParameter.Number.init -> void
+Inostvor.Sdk.Post.PostParameter.Text.get -> string?
+Inostvor.Sdk.Post.PostParameter.Text.init -> void
+Inostvor.Sdk.Post.PostSequenceStep
+Inostvor.Sdk.Post.PostSequenceStep.Kind.get -> Inostvor.Sdk.Post.PostStepKind
+Inostvor.Sdk.Post.PostSequenceStep.Kind.init -> void
+Inostvor.Sdk.Post.PostSequenceStep.Parameters.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Sdk.Post.PostParameter!>!
+Inostvor.Sdk.Post.PostSequenceStep.Parameters.init -> void
+Inostvor.Sdk.Post.PostSequenceStep.Effects.get -> Inostvor.Sdk.Post.PostStepEffects
+Inostvor.Sdk.Post.PostSequenceStep.Effects.init -> void
+Inostvor.Sdk.Post.PostSequence
+Inostvor.Sdk.Post.PostSequence.Name.get -> string!
+Inostvor.Sdk.Post.PostSequence.Name.init -> void
+Inostvor.Sdk.Post.PostSequence.Steps.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Sdk.Post.PostSequenceStep!>!
+Inostvor.Sdk.Post.PostSequence.Steps.init -> void
