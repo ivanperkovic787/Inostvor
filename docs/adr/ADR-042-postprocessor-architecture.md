@@ -1,6 +1,7 @@
 # ADR-042 — Postprocessor Architecture (deklarativni + korisnički postprocesori)
 
-**Status:** PROPOSED (budući) za §1–§11; **inkrement 042-1 ACCEPTED 2026-09-22** (vidi §12). — zaključava ARHITEKTONSKU GRANICU sada, da se CAM kasnije ne prepravlja. NE implementira se dok Single Part / tekući posao ne završe. Nadograđuje ADR-004 (postprocesori kao plugini), ADR-009 (cut-chart ≠ stroj), ADR-034 (stroj ≠ tehnologija). Prije implementacije: zaseban akceptirajući pregled + inkrementalni plan.
+**Status:** PROPOSED (budući) za §1–§11; **inkrement 042-1 ZATVOREN 2026-09-23** — lanac 1a–1f izveden,
+zlatni test §14.3 ispunjen (vidi §12, §14.3a). Sljedeći je 042-2. — zaključava ARHITEKTONSKU GRANICU sada, da se CAM kasnije ne prepravlja. NE implementira se dok Single Part / tekući posao ne završe. Nadograđuje ADR-004 (postprocesori kao plugini), ADR-009 (cut-chart ≠ stroj), ADR-034 (stroj ≠ tehnologija). Prije implementacije: zaseban akceptirajući pregled + inkrementalni plan.
 **Datum:** 2026-08-24
 **Kontekst:** Operater bira STROJ, a Inostvor mora sam znati koji postprocesor i parametri daju G-kod prilagođen tom kontroleru. Već imamo plugin model (`IPostProcessorPlugin`), dijalekt (`GCodeDialect`), dijeljenu bazu (`GCodePostBase`) i EC300 kao „Mach3 dijalekt + specifična pierce sekvenca". Ovaj ADR proširuje to na: (a) jasnu dvorazinsku podjelu kontroler/stroj, (b) KORISNIČKI definirane postprocesore bez diranja izvornog koda, (c) SheetCam kao REFERENCU ponašanja (ne runtime). Rasprava vođena izvan koda (vlasnik projekta); ovdje se fiksira odluka.
 
@@ -287,6 +288,33 @@ stara proceduralna sekvenca == nova deklarativna sekvenca     BAJT-ZA-BAJT
 Ne „isti G-kod po smislu" nego doslovno isti izlaz. Presedan: ADR-045 A-8.2a (engine switch preko
 `PathRuleConverter`, bajt-identičan G-kod) — isti potez, isti razlog, dokazano izvediv u ovom repou.
 
+### 14.3a ISPUNJENO — lanac 042-1 zatvoren (2026-09-23)
+
+`GCodePostBase` od 042-1f izvodi sekvencu probijanja kroz `PostSequenceEngine`. Zahtjev iz §14.3 je
+ispunjen: svih šest zlatnih datoteka ostalo je bajt-identično, uz 2004 zelena testa.
+
+| inkrement | sadržaj |
+|---|---|
+| **042-1a** | zlatna mreža proširena na `ProbeMacro`, nul-točku lima i operatersku pauzu — mjerilo PRIJE promjene |
+| **042-1b** | `ArcCenterMode` + `ArcCenterModeCode` u dijalekt (vidi §16.1a) |
+| **042-1c** | `EmitterState` izvučen iz privatnih polja — stanje koje nasljednik može održavati |
+| **042-1d** | `PostSequence` / `PostSequenceStep` / `PostParameter` kao čisti podatak u `Inostvor.Sdk.Post` |
+| **042-1e** | `PostSequenceEngine` — razrješavanje bez rezervnih vrijednosti, stanje samo po deklaraciji |
+| **042-1f** | produkcijski post prelazi na motor; EC300 razlika postaje podatak; `PostResult.Errors` |
+
+Dvije odluke koje su nastale tijekom izvedbe, a nisu bile u §14:
+
+- **Korak koji se nije dogodio nema posljedica.** `Probe` s praznim `ProbeMacro` ne emitira ništa i zato
+  ne primjenjuje ni svoj `ResetsModalFeed`. Bez toga bi stroj bez sonde dobio suvišan `F` i
+  `mach3_basic.tap` bi se pomaknuo. Nije zaključivanje o značenju koraka — motor i dalje ne zna zašto
+  korak postoji, samo primjenjuje deklaraciju onoga što se stvarno izvelo.
+- **Knjiženje nije zaključivanje.** Kad motor ispiše redak s motion kodom, zapamti TAJ kod. Deklaracije
+  u `PostStepEffects` rezervirane su za posljedice koje se u tekstu NE VIDE, poput reseta posmaka.
+
+**Mjera postignutog:** uklone li se zaglavlje i EC300-ov dodatni `G04 P0.3`, između programa dvaju
+kontrolera ostaje TOČNO JEDNA razlika u cijelom izlazu — i ta jedna je nepopravljeni kvar iz §13. Kad ga
+042-2 popravi, popravak je dodavanje jedne deklaracije u podatak, bez ijednog retka logike.
+
 ## 15. Pravilo: nema sekvence, nema G-koda
 
 > **Stroj bez definirane i testirane sekvence ne smije generirati G-kod.** Popunjen dijalekt nije dovoljan.
@@ -349,6 +377,32 @@ UCCNC i Mach3 to prihvaćaju; dio kontrolera traži dva polukruga. Svojstvo dija
 
 Pravilo iz §15 postoji upravo zato da ovaj obrazac prestane.
 
+**16.4 — IZVAN OPSEGA 042: spremljena putanja naspram preračunate.**
+Zapaženo pri stvarnom smoke testu 042-1f i ovdje zabilježeno samo zato da se ne izgubi; **istražuje se
+kroz ADR-006/014/035, ne kroz 042.**
+
+Isti projekt kroz build `3d99e62` i kroz HEAD dao je tri koordinate koje se razlikuju za 0.001 mm.
+Utvrđeno mjerenjem:
+
+- Projekt (`cache/toolpath.json`) sadrži točku `{ x: 90.747, y: 9.9525 }`. Kao `double` je
+  `9.95250000000000057`, dakle IZNAD sredine, pa `Math.Round(…, 3)` daje **9.953** — izlaz starog builda.
+- `cache/base-toolpaths.json` za isti oblik nosi `9.9524248154139`, što daje **9.952** — izlaz HEAD-a.
+- Dakle HEAD u ovom slučaju **ne emitira spremljenu vrijednost**, nego vrijednost iz preračuna.
+
+Što je time ISKLJUČENO kao uzrok: emisija (blok proboda je bajt-identičan u svim mjerenjima, a razlike
+su isključivo u reznim potezima), korak C (`WorkOrigin` je u projektu točno `{0,0}`, pa je `U(v − 0)`
+egzaktno), path rules (nijedan commit u prozoru ne dira `Inostvor.Cam`, a podaci su bili isti), te ključ
+cachea i `PipelineVersion` (nedirnuti). Izlaz je pritom determinističan — tri uzastopna generiranja dala
+su isti bajt.
+
+Što NIJE utvrđeno i ne smije se zapisati kao činjenica: **zašto** do preračuna dolazi. Dokazano je samo
+da spremljena vrijednost nije upotrijebljena; je li cache odbijen, nevažeći, zaobiđen ili se putanja
+namjerno obnavlja — otvoreno je pitanje.
+
+Posljedica koja stavku čini vrijednom pažnje neovisno o iznosu: isti projekt može dati dva različita
+programa ovisno o tome je li putanja pročitana ili preračunata. Danas je razlika jedan korak zapisa
+(0.001 mm, oko 1/1500 širine reza) i fizički bezopasna; mehanizam nije.
+
 ## 17. Zabilježene arhitektonske osi IZVAN opsega
 
 Burny (industrijski kontroler za rezanje oblika) pokazao je dvije granice koje čarobnjak ne može prijeći:
@@ -374,7 +428,7 @@ Ta os seže u putanju, prikaz kerfa, `KerfTopologyReviewer` i leadove. **Zaseban
 
 | inkrement | sadržaj | status |
 |---|---|---|
-| **042-1** | `PostSequence` model + motor + migracija bazne sekvence + zlatni testovi + I/J u dijalekt | **ACCEPTED**, sljedeći |
+| **042-1** | `PostSequence` model + motor + migracija bazne sekvence + zlatni testovi + I/J u dijalekt | **ZATVOREN 2026-09-23** (1a–1f, §14.3a) |
 | 042-2 | EC300 kao PODATAK — dokaz da model nosi stvarnu razliku; usput vraća izgubljeni `_lastFeed` | planirano |
 | 042-3 | Gate iz §15 — nema sekvence, nema G-koda | planirano |
 | 042-4 | Čarobnjak i editor sekvence (§5) | planirano |
