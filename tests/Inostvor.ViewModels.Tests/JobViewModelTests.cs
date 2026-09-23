@@ -787,7 +787,7 @@ public sealed class JobViewModelTests
         var b = vm.AddShapePart(RingId);
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel([], selection);
-        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection);
+        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SetSelection([a.Part, b.Part]);
 
@@ -801,7 +801,7 @@ public sealed class JobViewModelTests
         var a = vm.AddShapePart(RingId);
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel([], selection);
-        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection);
+        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SetSelection([a.Part]);
 
@@ -816,7 +816,7 @@ public sealed class JobViewModelTests
         var b = vm.AddShapePart(RingId);
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel([], selection);
-        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection);
+        var panel = new Inostvor.ViewModels.Workspace.PropertiesPanelViewModel(explorer, vm, selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SetSelection([a.Part, b.Part]);
         panel.Content.ShouldBeOfType<SelectionPropertiesViewModel>();

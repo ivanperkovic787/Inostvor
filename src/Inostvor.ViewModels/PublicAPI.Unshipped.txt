@@ -731,3 +731,13 @@ Inostvor.ViewModels.NestingViewModel.PrepareContextMenu(Inostvor.Kernel.Primitiv
 Inostvor.ViewModels.JobViewModel.IsLoadingDocument.get -> bool
 Inostvor.ViewModels.MainViewModel.UndoTooltip.get -> string!
 Inostvor.ViewModels.MainViewModel.RedoTooltip.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel
+Inostvor.ViewModels.MachineProfileEditorViewModel.MachineProfileEditorViewModel(Inostvor.Core.Model.Machines.MachineProfile! profile, Inostvor.Core.Abstractions.IMachineProfileRepository! repository) -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.Profile.get -> Inostvor.Core.Model.Machines.MachineProfile!
+Inostvor.ViewModels.MachineProfileEditorViewModel.Name.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.Manufacturer.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.PostProcessorId.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.IsDirty.get -> bool
+Inostvor.ViewModels.MachineProfileEditorViewModel.SaveCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

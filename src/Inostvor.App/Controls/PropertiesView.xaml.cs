@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels;
 
@@ -72,6 +74,14 @@ public sealed partial class PropertiesView : UserControl
             }
         }
 
-        return ViewModel.SelectedProperties;
+        // E1b-0: profil stroja ide kroz edit-buffer (na `init` svojstva se ne može vezati TwoWay).
+        //
+        // NAPOMENA O UDVAJANJU: identična odluka stoji i u `PropertiesPanelViewModel.Resolve()`. Panel VM
+        // je testiran, ali ga ovaj pogled NE koristi — sam razrješava sadržaj. Zato se svaka promjena
+        // mora napraviti na oba mjesta dok se udvajanje ne ukloni (zasebna stavka); prvi put je i
+        // otkriveno tako što su testovi bili zeleni, a sučelje nepromijenjeno.
+        return ViewModel.SelectedProperties is MachineProfile machine
+            ? new MachineProfileEditorViewModel(machine, App.Services.GetRequiredService<IMachineProfileRepository>())
+            : ViewModel.SelectedProperties;
     }
 }

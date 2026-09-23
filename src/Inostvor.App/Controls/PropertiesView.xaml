@@ -202,7 +202,10 @@
     </DataTemplate>
 
     <!-- PROFIL STROJA -->
-    <DataTemplate x:Key="MachineTemplate" x:DataType="mach:MachineProfile">
+    <!--
+      E1b-0: jedino ProbeMacro je uredivo. Ostalo ostaje prikaz — puni editor stroja je zaseban posao.
+    -->
+    <DataTemplate x:Key="MachineTemplate" x:DataType="vm:MachineProfileEditorViewModel">
       <StackPanel Spacing="6" Padding="12">
         <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14" />
         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -213,6 +216,22 @@
           <TextBlock FontSize="12" Text="Postprocesor:" />
           <TextBlock FontSize="12" Text="{x:Bind PostProcessorId}" />
         </StackPanel>
+
+        <TextBox
+            Margin="0,8,0,0"
+            Header="Probe makro (touch-off)"
+            PlaceholderText="npr. M31 — prazno znači bez touch-offa"
+            Text="{x:Bind ProbeMacro, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock
+            FontSize="11"
+            Opacity="0.7"
+            TextWrapping="Wrap"
+            Text="Naredba se emitira prije spuštanja na visinu proboda. Mijenja samo biblioteku strojeva; postojeći projekti zadržavaju svoj zapis stroja." />
+
+        <Button
+            Margin="0,4,0,0"
+            Content="Spremi"
+            Command="{x:Bind SaveCommand}" />
       </StackPanel>
     </DataTemplate>
 

@@ -92,7 +92,7 @@ public sealed class ExplorerSelectedNodeTests
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
             [new FakeProvider([new FakeNode("DXFPAR0102", stari, "svojstva starog")])], selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SelectItem(stari);
         panel.Content.ShouldBe("svojstva starog");
@@ -114,7 +114,7 @@ public sealed class ExplorerSelectedNodeTests
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
             [new FakeProvider([new FakeNode("A", part, "svojstva A")])], selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SelectItem(part);
         panel.Content.ShouldBe("svojstva A");
@@ -136,7 +136,7 @@ public sealed class ExplorerSelectedNodeTests
         var explorer = new ProjectExplorerViewModel(
             [new FakeProvider([new FakeNode("A", a, "svojstva A"), new FakeNode("B", b, "svojstva B")])],
             selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SelectItem(a);
         panel.Content.ShouldBe("svojstva A");
@@ -156,7 +156,7 @@ public sealed class ExplorerSelectedNodeTests
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
             [new FakeProvider([sekcija, new FakeNode("A", part, "svojstva A")])], selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         explorer.SelectedNode = sekcija; // isto kao TreeView.SelectedItem na klik
 
@@ -178,7 +178,7 @@ public sealed class ExplorerSelectedNodeTests
 
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel([new FakeProvider([sekcija])], selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SelectItem(part);
         panel.Content.ShouldBe("svojstva DXFPAR10");
@@ -199,7 +199,7 @@ public sealed class ExplorerSelectedNodeTests
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel(
             [new FakeProvider([new FakeNode("A", part, "stari VM")])], selection);
-        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection);
+        var panel = new PropertiesPanelViewModel(explorer, EmptyJob(), selection, Substitute.For<IMachineProfileRepository>());
 
         selection.SelectItem(part);
         panel.Content.ShouldBe("stari VM");

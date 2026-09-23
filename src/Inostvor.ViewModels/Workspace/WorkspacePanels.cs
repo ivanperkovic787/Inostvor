@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels.Workspace;
@@ -64,22 +66,27 @@ internal sealed class PropertiesPanelProvider : IWorkspacePanelProvider
     private readonly ProjectExplorerViewModel _explorer;
     private readonly JobViewModel _job;
     private readonly ISelectionService _selection;
+    private readonly IMachineProfileRepository _machines;
 
-    public PropertiesPanelProvider(ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection)
+    public PropertiesPanelProvider(
+        ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection,
+        IMachineProfileRepository machines)
     {
         ArgumentNullException.ThrowIfNull(explorer);
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(machines);
         _explorer = explorer;
         _job = job;
         _selection = selection;
+        _machines = machines;
     }
 
     public int Order => 10;
 
     public string Title => "Properties";
 
-    public object CreatePanel() => new PropertiesPanelViewModel(_explorer, _job, _selection);
+    public object CreatePanel() => new PropertiesPanelViewModel(_explorer, _job, _selection, _machines);
 }
 
 /// <summary>
@@ -92,15 +99,20 @@ public sealed partial class PropertiesPanelViewModel : ObservableObject
     private readonly ProjectExplorerViewModel _explorer;
     private readonly JobViewModel _job;
     private readonly ISelectionService _selection;
+    private readonly IMachineProfileRepository _machines;
 
-    internal PropertiesPanelViewModel(ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection)
+    internal PropertiesPanelViewModel(
+        ProjectExplorerViewModel explorer, JobViewModel job, ISelectionService selection,
+        IMachineProfileRepository machines)
     {
         ArgumentNullException.ThrowIfNull(explorer);
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(machines);
         _explorer = explorer;
         _job = job;
         _selection = selection;
+        _machines = machines;
         _explorer.PropertyChanged += OnExplorerChanged;
         _selection.Changed += (_, _) => Recompute();
         Recompute();
@@ -128,7 +140,12 @@ public sealed partial class PropertiesPanelViewModel : ObservableObject
             }
         }
 
-        return _explorer.SelectedProperties;
+        // E1b-0: profil stroja se ne izlaže kao goli record nego kroz edit-buffer, jer se na `init`
+        // svojstva ne može vezati TwoWay. Omotava se OVDJE, a ne u Exploreru, da Explorer ostane
+        // neutralan model stabla (ADR-013) i ne zna za biblioteku.
+        return _explorer.SelectedProperties is MachineProfile machine
+            ? new MachineProfileEditorViewModel(machine, _machines)
+            : _explorer.SelectedProperties;
     }
 
     private void OnExplorerChanged(object? sender, PropertyChangedEventArgs e)

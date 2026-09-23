@@ -36,7 +36,7 @@ public sealed partial class PropertiesTemplateSelector : DataTemplateSelector
         PartItemViewModel => PartTemplate,
         SheetStock => SheetTemplate,
         TechnologyEntry => TechnologyTemplate,
-        MachineProfile => MachineTemplate,
+        MachineProfileEditorViewModel => MachineTemplate,   // E1b-0: edit-buffer, ne goli record
         ManufacturingReport => ReportTemplate,
         _ => EmptyTemplate,
     };

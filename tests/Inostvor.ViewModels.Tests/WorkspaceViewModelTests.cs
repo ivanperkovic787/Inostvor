@@ -82,7 +82,7 @@ public sealed class WorkspaceViewModelTests
         var node = new FakeNode(props);
         var selection = new SelectionService();
         var explorer = new ProjectExplorerViewModel([new FakeNodeProvider(node)], selection);
-        var panel = (PropertiesPanelViewModel)new PropertiesPanelProvider(explorer, MinimalJob(), selection).CreatePanel();
+        var panel = (PropertiesPanelViewModel)new PropertiesPanelProvider(explorer, MinimalJob(), selection, Substitute.For<IMachineProfileRepository>()).CreatePanel();
 
         explorer.SelectedNode = node;
 
