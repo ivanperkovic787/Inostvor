@@ -1,0 +1,239 @@
+# ADR-046 — Granica jezgra ↔ postprocesor (izvedena iz mjerenja)
+
+**Status:** ACCEPTED 2026-09-26. Ugovor izveden iz inventara stvarnih postprocesora, ne iz dizajnerske
+hipoteze. Nadopunjuje ADR-042 (arhitektura postprocesora), ADR-040/045 (path rules), ADR-027 (operaterska
+pauza), ADR-012 (operacije na limu). Ne mijenja nijednu njihovu zaključanu odluku.
+**Datum:** 2026-09-26
+**Kontekst:** ADR-042 je postavio `PostSequence` kao četvrti pojam i u lancu 042-1a…1f ga doveo u
+produkciju, ali granica „što odlučuje jezgra, a što postprocesor" dotad je bila izvedena iz razmatranja, a
+ne iz podataka. Nabavljen je korpus od **428 SheetCAM postprocesora** (`.scpost`, Lua), od čega **228 za
+plazmu**, pa je granica ispitana mjerenjem.
+
+---
+
+## 1. Metoda i njezine granice
+
+Postupak je bio dvostupanjski i to je bitno za težinu zaključaka:
+
+1. **Strojna klasifikacija** svih 428 postova po trinaest osi (`inventar_postprocesora.csv`,
+   `inventar_plazma.csv`). Rezultat je inventar za određivanje opsega — **ne normativna činjenica**.
+2. **Ručno čitanje Lua koda** reprezentativnih postova po svakoj semantičkoj grani. Tek to je dokaz.
+
+Drugi korak je bio nužan: heuristika je **dvaput pogriješila**, i obje su greške ispravljene tek čitanjem
+koda (§5.1). Nijedna tvrdnja u ovom ADR-u ne počiva isključivo na brojanju pojavnica.
+
+---
+
+## 2. ODLUKA
+
+> **Kad je odluka određena semantikom procesa ili toolpatha, jezgra je vlasnik te odluke; postprocesor je
+> vlasnik njezine konkretne G-code reprezentacije.**
+
+Formulacija je namjerno uska. NE tvrdi se da „sve procesne odluke pripadaju jezgri" — tvrdi se samo ono
+što je izmjereno na šest ispitanih značajki. Značajka koja nije ispitana nije ovime riješena (§6).
+
+Praktično:
+
+```
+Geometrija → Toolpath → (odluka jezgre) → semantički korak → Post → G-kod
+                                                              └─ bira kodiranje
+```
+
+---
+
+## 3. Mjerni nalazi po granama
+
+### 3.1 Dwell (pauza)
+
+Zatečeni model `G04 P{sekunde}` sadržavao je **tri nezavisne pretpostavke** i nijedna nije univerzalna:
+
+| post | zapis | što ruši |
+|---|---|---|
+| Flashcut | `G04 X{t}` | riječ nije `P` |
+| Adtech HC6500 | `G04 L{t}` | riječ nije `P` |
+| Esab vision | `G04 F{t × 10}` | jedinica je **desetinka** |
+| Saf Plasmatome | `G4 F{t × 1000}` | milisekunde; uz to `G4` umjesto `G04` |
+| Zinser | `G04 {t}S` | oznaka dolazi **iza** broja |
+| Quickstep | `G04 sec={t}` | oznaka je **tekst**, ne slovo |
+| EaziCNC | `G04 S{t}`, modalno | `G04` je modalan |
+
+Raspodjela (228 plazma postova): `G04 P` 132, `G04 F` 14, `G4 P` 14, `G04 X` 9, `G04 L` 2, ostalo
+nejasno; sekunde 166, milisekunde 13.
+
+**Jezgra:** koliko pauza traje (fizičko vrijeme).
+**Post:** kod, oznaka, položaj oznake, faktor skale, modalnost.
+
+Napomena koja nije razriješena: `Saf Plasmatome` koristi `F` za predgrijavanje i probod, ali `P` za
+završnu pauzu. Bez priručnika za taj kontroler ne može se reći je li to njegova osobitost ili greška u
+postu, pa se ne pretpostavlja da je „jedan dwell po dijalektu" nužno dovoljan.
+
+### 3.2 Touch-off i njegova kadenca
+
+Sedam različitih izvedbi iste fizičke radnje — ponovnog postavljanja Z nule:
+
+```
+G31 → G92                 (A Eagle, PremierPlasma, Wright)
+G38.2 → G38.4 → G92 …     (FireControl: dvostruko sondiranje + kompenzacija zračnosti, šest redaka)
+G28.1 → G92 → G0 → G92    (MP1000-THC, Dyna6KTHC, Sentrol2, ez-scribe5)
+G79 → G92                 (Beamicon)
+G29 → G92                 (EaziCNC, kao string u konfiguraciji)
+M31                       (UCCNC — makro, sve ostalo u kontroleru)
+M3000 → Z{switchoffset}   (TeknoThc)
+```
+
+Iz toga slijedi da touch-off **nije naredba nego podsekvenca**; `MachineProfile.ProbeMacro` može opisati
+samo jedan od sedam slučajeva. `G92` je jedini zajednički element, ali u različitim kontekstima i s
+različitim brojem uzastopnih nuliranja, pa se ne apstrahira.
+
+**Kadenca.** Od **62** posta koji akumuliraju prijeđenu duljinu, **svi** je koriste isključivo za
+re-referenciranje Z — nijedan ni za što drugo. Akumulacija ide po svakom potezu, uključujući lukove:
+
+```lua
+dist = dist + radius * math.abs(arcAngle)   -- UCCNC, MASSO, EaziCNC
+```
+
+To je `r × |Δφ|`, veličina koju **`CutMove.Length` već nosi prije emisije**. Dakle kadenca je u jezgri
+izračunljiva bez da post ikad vidi gibanje.
+
+Vlasništvo se pritom **ne izvodi iz SheetCAM-a** (ondje je sve u postu) nego iz **vlastitog presedana**:
+ADR-027 je periodičnu operatersku pauzu postavio kao odluku jezgre (`PausePlanner`), a post emitira samo
+blok na zadanim indeksima. Touch-off kadenca je isti oblik s drugim okidačem (duljina umjesto vremena).
+Držati je u postu značilo bi da dvije radnje iste prirode imaju dva vlasnika.
+
+**Semantički korak nije puki „sondiraj".** `Mach4 Swiftcut` pokazuje da grana „prag nije dosegnut" nije
+prazna:
+
+```lua
+if(dist >= refDistance) then DoReference(true)
+else  post.Text(" G00") … post.Text(" Z#100")   -- obnovi spremljenu Z
+end
+```
+
+Post mora moći emitirati nešto i kad referenciranja nema. Korak se zato ne imenuje prije nego mu se
+definira semantika.
+
+**Referenciranje troši vrijeme.** `TeknoThc`: `delay = delay + refdelay`. SheetCAM to broji; naš
+`ToolpathStatistics.TotalTimeSeconds` ne. Zabilježeno kao posljedica (§5.3), ne kao dio ove odluke.
+
+### 3.3 Lukovi
+
+| vlasnik | što |
+|---|---|
+| **jezgra** | je li potez luk; početak, kraj, centar, smjer; duljina `r × \|Δφ\|` |
+| **CAM** | `minArcSize` — prag ispod kojeg luk postaje pravac (geometrijska tolerancija) |
+| **post** | `G02`/`G03`; I/J relativno ili apsolutno; formatiranje; modalna riječ ako je treba |
+
+`UCCNC` i `GRBL` računaju I/J identično — `(arcCentreX - currentX)`, inkrementalno. `Esab vision` piše
+apsolutne centre (inkrementalna varijanta stoji zakomentirana u izvoru). **Naša dva načina
+(`ArcCenterMode`) pokrivaju sve viđeno; treći ne postoji.**
+
+### 3.4 THC
+
+**Odluka je geometrijska i već postoji u našoj jezgri.** `MASSO Plasma (with THC)`:
+
+```lua
+if (radius < slowRadius) and (math.abs(arcAngle) > 0.5) then
+   feed = (radius / slowRadius) * feedRate   -- ograničeno na slowPercent
+   ThcOff()
+else
+   feed = feedRate
+   ThcOn()
+end
+```
+
+**Isti uvjet upravlja i posmakom i THC-om.** Odluku „mali radijus → uspori" jezgra već donosi kroz
+`PathRuleProcessor` (ADR-040/045).
+
+Od 93 posta koji spominju THC, samo **19** ga doista odlučuje iz geometrije; preostalih 74 ga spominju u
+opisu jer ga **vodi kontroler sam**. Mehanizmi emisije su međusobno nespojivi: `M666`/`M667`, `M1100`,
+`#130=0` (makro varijabla), `M205`/`M206`, `H0`/`H1` (FireControl — nije M-kod), `M7`/`M9`.
+
+### 3.5 Marker
+
+**Svih 90** postova koji ga spominju granaju po `toolClass`:
+
+```
+MarkerTool 224 · FlameTool 68 · PlasmaTool 50 · DrillTool 23 · MillTool 4 · ScriberTool 2
+```
+
+SheetCAM **isporučuje vrstu alata postu**; post ne odlučuje hoće li se markirati, nego kojim kodom. Vrsta
+alata je dakle uzvodna semantika operacije.
+
+---
+
+## 4. Dva nalaza koja se izričito zaključavaju
+
+**4.1 THC ne dobiva vlastiti sustav odlučivanja.** `ThcOff`/`ThcOn` nije nova samostalna geometrijska
+odluka. U ispitanim postovima izvedena je iz **istog** uvjeta koji već upravlja usporavanjem, pa se u
+našoj arhitekturi veže uz **postojeći rule engine** kao dodatni učinak pravila. Uvođenje zasebnog THC
+decision enginea bilo bi udvajanje odluke koja već postoji.
+
+Treće stanje — „kontroler vodi THC sam" — ima isti oblik kao `TouchOffMode.None`: odluka postoji i glasi
+*ne radi ništa*.
+
+**4.2 Marker nije sposobnost dijalekta.** `toolClass` je semantika operacije odlučena uzvodno; post je
+prevodi u konkretne kodove. Marker zato **ne pripada `GCodeDialect`** nego bliže produžnoj točki
+`ISheetOperation` (ADR-012) i pojmu vrste alata.
+
+---
+
+## 5. Posljedice za postojeći kod
+
+### 5.1 Ispravci tvrdnji nastalih tijekom istraživanja
+
+Obje su nastale iz heuristike i obje su opovrgnute čitanjem koda. Zapisane su jer je način na koji su
+nastale poučniji od samog ishoda.
+
+**`ARC_SEGMENTS` ne znači segmentiranje lukova.** Svih 24 posta koji tu zastavicu imaju **ipak emitiraju
+prave lukove** kroz `OnArc` s `G02`/`G03` i I/J. Raniji zaključak da „22 posta pretvaraju lukove u
+segmente" bio je izveden iz naziva zastavice. **Apstrakcija `ArcOutput = NativeArc | Segmented` nema
+uporišta u materijalu i ne uvodi se.** Stvarne poluge su `minArcSize` (222 posta) i `bigArcs` (162), i
+obje su geometrijske, ne dijalektne.
+
+**`ArcCenterMode.Absolute` ne implicira postojanje modalne naredbe.** `Esab vision` piše apsolutne centre
+i **nigdje ne emitira `G90.1`** — taj ih kontroler očekuje nativno. Upozorenje uvedeno u 042-1b
+(`Absolute` + prazan `ArcCenterModeCode`) vrijedi za Mach3/UCCNC obitelj, ali **nije opće pravilo** i za
+ESAB-ov oblik profila planulo bi lažno. Nije opasno (upozorenje, ne greška, G-kod izlazi), ali je šum na
+krivom mjestu. `ArcCenterModeCode` je **jedan mogući postupak** postizanja željene interpretacije centra,
+a ne definicija samog načina — validacija se zato ne smije izvoditi iz `Absolute ⇒ mora postojati kod`.
+
+### 5.2 Potvrđeno kao ispravno
+
+- `ArcCenterMode` s dvije vrijednosti pokriva sve viđeno (042-1b).
+- `PostSequence` kao opis **jedne operacije**, uz gibanje u `EmitMove` (ADR-042 §14.1) — kadenca je
+  izračunljiva u jezgri, pa post ne mora postati interpreter putanje.
+- `MachineProfile.TouchOff` kao mali sigurnosni model **stanja stroja** (E1b-2), odvojen od izvedbe.
+  `Macro` je pritom najrjeđi oblik u korpusu (3 od 61), što potvrđuje da model izvedbe pripada postu.
+- Postprocesor = upravljački program, `MachineProfile` = fizički stroj (ADR-042 §16.1c). Korpus miješa
+  softver (Mach3, UCCNC, LinuxCNC, GRBL, MASSO) s imenima strojeva i kontrolera (Burny, ESAB, Hypertherm,
+  Starfire) — 95 od 228 postova nije bilo moguće pouzdano svrstati. **Naše pravilo je čišće od izvornog
+  materijala**, pa preslikavanje SheetCAM postova na `PostProcessorId` neće biti 1:1.
+
+### 5.3 Otvoreno (ne rješava se ovim ADR-om)
+
+| stavka | nalaz |
+|---|---|
+| `dwell` model | `G04 P{s}` ne pokriva ~40 od 228 postova; treba kod + oznaka + položaj + faktor |
+| kadenca sondiranja | mi sondiramo prije svakog proboda; 54 posta koriste prag u mm, 15 svaki probod |
+| vrijeme sondiranja | ne ulazi u `TotalTimeSeconds`; na limu s 288 proboda to je red veličine 50 min |
+| `ThcEnabled`, `MachineCapability.Thc` | deklarirani, nigdje se ne čitaju (ADR-042 §16.3) — sada je poznato što bi čitanje značilo |
+| `inostvor.post.uccnc` | ne postoji; UCCNC danas ide kroz Mach3 dijalekt i `G91.1` nikad ne izlazi |
+
+---
+
+## 6. Opseg
+
+Ispitano i ovime riješeno: **dwell, touch-off, kadenca touch-offa, lukovi, THC, marker.**
+
+Sve ostalo što se pojavljuje u korpusu — bušenje, višeprolazni router, kompenzacija zračnosti, pre-pierce,
+kerf na strani kontrolera, ESSI, rotacijske osi — **nije ispitano i nije riješeno**. Pravilo iz §2 za njih
+je hipoteza dok se ne izmjeri, jednako kao što je za ovih šest bila prije mjerenja.
+
+---
+
+## Prilog: podloga
+
+- `C:\Dev\sheetcam_postprocesori\` — 428 `.scpost`, od toga 228 u `Plazma/`
+- `inventar_postprocesora.csv`, `inventar_plazma.csv` — strojna klasifikacija po 13 osi
+- `sheetcam_postprocesori_plazma.csv` — ranija klasifikacija s izvornim `OnAbout` opisima
+- `inostvor-postprocesori/` — `CAROBNJAK.md` i devet ugrađenih JSON profila (prijedlog s 25.9.)
