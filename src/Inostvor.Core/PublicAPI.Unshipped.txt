@@ -892,3 +892,11 @@ Inostvor.Core.Model.Machines.TouchOffMode.None = 1 -> Inostvor.Core.Model.Machin
 Inostvor.Core.Model.Machines.TouchOffMode.Macro = 2 -> Inostvor.Core.Model.Machines.TouchOffMode
 Inostvor.Core.Model.Machines.MachineProfile.TouchOff.get -> Inostvor.Core.Model.Machines.TouchOffMode
 Inostvor.Core.Model.Machines.MachineProfile.TouchOff.init -> void
+Inostvor.Core.Services.MachineProfileState
+Inostvor.Core.Services.MachineProfileState.Current = 0 -> Inostvor.Core.Services.MachineProfileState
+Inostvor.Core.Services.MachineProfileState.Stale = 1 -> Inostvor.Core.Services.MachineProfileState
+Inostvor.Core.Services.MachineProfileState.Unknown = 2 -> Inostvor.Core.Services.MachineProfileState
+Inostvor.Core.Services.MachineApplication
+static Inostvor.Core.Services.MachineApplication.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> Inostvor.Core.Services.MachineProfileState?
+static Inostvor.Core.Services.MachineApplication.Resolve(Inostvor.Core.Model.Machines.MachineProfile? snapshot, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> Inostvor.Core.Services.MachineProfileState?
+static Inostvor.Core.Services.MachineApplication.IsStale(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> bool
