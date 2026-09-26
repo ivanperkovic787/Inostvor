@@ -419,6 +419,9 @@ public sealed partial class PartItemViewModel : ObservableObject
         Edit(_part with { Machine = value }); // ADR-033: klasifikacija; može učiniti tehnologiju nekompatibilnom (G2)
         OnPropertyChanged(nameof(MachineName));
         OnPropertyChanged(nameof(MachineId));
+
+        // E1b-3: odabir stroja iz biblioteke daje svjež snimak, pa upozorenje mora nestati odmah.
+        RefreshMachineState();
     }
 
     /// <summary>
@@ -504,6 +507,42 @@ public sealed partial class PartItemViewModel : ObservableObject
         }
 
         RaiseTechnologyChoicesChanged();
+    }
+
+    /// <summary>
+    /// E1b-3: odnos SNIMKA stroja u projektu prema biblioteci — <c>null</c> ako dio nema stroj.
+    ///
+    /// <para>Snimak je autoritet projekta (ADR-031/033) i ne mijenja se sam; ovdje se samo ČITA stanje.
+    /// Izračun je u jezgri (<see cref="MachineApplication.Resolve(Part, IReadOnlyList{MachineProfile})"/>),
+    /// a izvor biblioteke je isti <c>machinesProvider</c> koji već puni birač strojeva — bez nove
+    /// infrastrukture.</para>
+    /// </summary>
+    public MachineProfileState? MachineState => MachineApplication.Resolve(_part, AvailableMachines);
+
+    /// <summary>
+    /// Profil postoji u biblioteci, ali se razlikuje od snimka — npr. netko je stroju upisao probe makro
+    /// NAKON što je dio klasificiran. Dio se ne mijenja sam, pa mu to treba reći.
+    /// </summary>
+    public bool IsMachineStale => MachineState == MachineProfileState.Stale;
+
+    /// <summary>
+    /// Snimak nosi stroj kojega u biblioteci više nema. NAMJERNO odvojeno od
+    /// <see cref="IsMachineStale"/>: ondje se nudi primjena aktualnog profila, ovdje toga nema — treba
+    /// odabrati postojeći stroj.
+    /// </summary>
+    public bool IsMachineUnknown => MachineState == MachineProfileState.Unknown;
+
+    /// <summary>
+    /// ADR-045 A-8.3.6e, isti obrazac za biblioteku STROJEVA: ponovno pročitaj izvedeno stanje kad se
+    /// biblioteka promijeni u drugom panelu. Bez ovoga getter se nikad ne pročita ponovno, pa upozorenje
+    /// ostane nevidljivo do promjene selekcije — a upravo se to dogodi nakon upisa probe makroa (E1b-0).
+    /// </summary>
+    internal void RefreshMachineState()
+    {
+        OnPropertyChanged(nameof(AvailableMachines));
+        OnPropertyChanged(nameof(MachineState));
+        OnPropertyChanged(nameof(IsMachineStale));
+        OnPropertyChanged(nameof(IsMachineUnknown));
     }
 
     /// <summary>Primjenjuje tehnologiju iz biblioteke: kopira parametre + materijal/debljinu u dio.</summary>

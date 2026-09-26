@@ -190,6 +190,31 @@ stari JOB:  Document.Machine = Everlast
 
 **Odluka (obaveznost stroja pri uvozu):** ako biblioteka strojeva ima **bar jedan** profil → **stroj je obavezan** za `UVEZI`; bez odabranog stroja dijalog blokira uvoz uz „⚠ Odaberi stroj prije uvoza". Razlog: ADR-033 postoji da Single Part više NE zahtijeva Properties; dopuštanje uvoza bez stroja vratilo bi stražnja vrata prema starom toku (uvezi → idi u Properties). **Iznimka:** ako je biblioteka strojeva **potpuno prazna** → dopušta se uvoz bez stroja (`Part.Machine = null`) — to je legitimno stanje konfiguracije, ne preskakanje klasifikacije; korisnik stroj postavi kad ga kreira.
 
+### 10.1 NALAZ (E1b-3, 2026-09-26) — učitavanje projekta ipak materijalizira default stroj
+
+Gornja tvrdnja „nema tihe pretpostavke stroja i nema fallbacka na `Document.Machine`" **ne vrijedi na putu učitavanja projekta.** Utvrđeno čitanjem koda, povodom pada testa `DioBezStroja_NemaStanja`:
+
+- `JobViewModel.LoadDocument` bezuvjetno pokreće `PartMachineMigration.Apply`.
+- Ta migracija svakom dijelu kojemu je `Machine is null` upisuje `part with { Machine = document.Machine }`.
+- `ProjectDocument.Machine` **nije nullable** — ima default `new MachineProfile { Name = "Nepoznat stroj", … }`.
+
+Dakle dio učitan kroz `LoadDocument` **nikada** nema `Machine == null`; dobije snimak „Nepoznat stroj". Iznimka iz §191 (prazna biblioteka → `Part.Machine = null`) preživi uvoz, ali **ne preživi prvo spremanje i otvaranje projekta**.
+
+**Posljedica na E1b-3 (prikaz stanja snimka):** taj snimak nije ni u jednoj biblioteci, pa `MachineApplication.Resolve` vraća `Unknown`. Time dva semantički različita slučaja završavaju u istom stanju i dobivaju istu poruku sučelja:
+
+| stvarni slučaj | stanje | poruka koju korisnik vidi |
+|---|---|---|
+| nikad klasificiran | `Unknown` | „Stroj iz projekta više ne postoji u biblioteci." |
+| klasificiran, profil poslije obrisan | `Unknown` | ista |
+
+Za prvi slučaj poruka **laže o uzroku** — stroj nikad nije ni bio odabran, nije nestao.
+
+**Odluka: zasad se NE popravlja.** `MachineApplication.Resolve` je ispravan (`MachineApplicationTests.BezStroja_NemaStanja` je zelen za `Machine == null`); netočna je bila pretpostavka da se do tog stanja dolazi ovim putem. Model stanja (`Current`/`Stale`/`Unknown`) iz E1b-1 ostaje nepromijenjen — četvrto stanje (`Unclassified`) nije uvedeno jer bi proširilo E1b-3 i otvorilo zaključanu odluku.
+
+**Uvjet za svakoga tko ovo bude dirao:** identitet default profila „Nepoznat stroj" **NIJE utvrđen**. Ne pretpostavljati da mu je `Id` stabilan između instanci ili round-tripa. Prvi korak svakog popravka je utvrditi taj identitet i popisati sva mjesta koja se na njega oslanjaju — tek onda mijenjati ponašanje.
+
+Ugovor kakav danas jest zaključan je testom `MachineStateDisplayTests.DioBezStroja_MigracijaMuDaSnimak_PaJeUnknown`.
+
 ---
 
 ## 11. UX i 2–3 klika

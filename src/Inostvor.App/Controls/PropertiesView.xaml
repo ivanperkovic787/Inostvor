@@ -77,6 +77,20 @@
                   ItemsSource="{x:Bind AvailableMachines, Mode=OneWay}"
                   SelectedValue="{x:Bind MachineId, Mode=TwoWay}" />
 
+        <!--
+          E1b-3: stroj je SNIMAK u projektu (ADR-031/033) — promjena u biblioteci ne stiže sama do dijela.
+          Dvije poruke jer su i popravci različiti: kod Stale postoji profil koji se primjenjuje (gumb dolazi
+          u E1b-4), kod Unknown ga nema pa treba odabrati stroj iz popisa iznad.
+        -->
+        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"
+                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                   Visibility="{x:Bind IsMachineStale, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                   Text="Stroj u biblioteci je promijenjen nakon klasifikacije. Dio i dalje reže po staroj snimci." />
+        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"
+                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                   Visibility="{x:Bind IsMachineUnknown, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                   Text="Stroj iz projekta više ne postoji u biblioteci. Odaberi postojeći stroj iz popisa." />
+
         <TextBlock Text="Tehnologija" Style="{ThemeResource CaptionTextBlockStyle}" />
         <!-- ADR-025: dodijeli tehnologiju dijelu → putanja + markeri + faza „Spremno za rez" -->
         <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Odaberi tehnologiju…"

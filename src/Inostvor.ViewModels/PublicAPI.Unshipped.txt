@@ -741,3 +741,7 @@ Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.IsDirty.get -> bool
 Inostvor.ViewModels.MachineProfileEditorViewModel.SaveCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.PartItemViewModel.MachineState.get -> Inostvor.Core.Services.MachineProfileState?
+Inostvor.ViewModels.PartItemViewModel.IsMachineStale.get -> bool
+Inostvor.ViewModels.PartItemViewModel.IsMachineUnknown.get -> bool
+Inostvor.ViewModels.JobViewModel.MachineLibraryChanged -> System.EventHandler?

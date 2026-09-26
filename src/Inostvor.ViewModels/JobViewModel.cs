@@ -61,6 +61,14 @@ public sealed partial class JobViewModel : ObservableObject
         // pa upozorenje „Primijeni ponovno" ostane nevidljivo do promjene selekcije. Pretplata je JEDNA, na razini
         // posla — ne po dijelu, pa nema curenja kad se dijelovi rekreiraju pri otvaranju projekta.
         _technologies.Changed += OnTechnologyLibraryChanged;
+
+        // E1b-3, isti razlog kao gore, samo za biblioteku STROJEVA: `IsMachineStale` je izveden iz nje, a
+        // mijenja se u DRUGOM panelu (upis probe makroa u Properties). Bez ove pretplate upozorenje ostane
+        // nevidljivo do promjene selekcije. `_machines` je opcionalan (testovi ga ne moraju dati).
+        if (_machines is not null)
+        {
+            _machines.Changed += OnMachineLibraryChanged;
+        }
     }
 
     /// <summary>
@@ -79,6 +87,23 @@ public sealed partial class JobViewModel : ObservableObject
         }
 
         TechnologyLibraryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// E1b-3: biblioteka STROJEVA se promijenila (npr. upisan probe makro u Properties). Kao i kod
+    /// tehnologije — zaseban događaj, ne <see cref="Reprocessed"/>: mijenja se samo izvedena zastarjelost
+    /// snimka, ne rezultat obrade. Projekt se pritom NE dira (ADR-031/033).
+    /// </summary>
+    public event EventHandler? MachineLibraryChanged;
+
+    private void OnMachineLibraryChanged(object? sender, EventArgs e)
+    {
+        foreach (var part in Parts)
+        {
+            part.RefreshMachineState();
+        }
+
+        MachineLibraryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Pozicije posla — čvor "Pozicije" u Project Exploreru.</summary>
