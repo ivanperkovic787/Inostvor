@@ -86,6 +86,15 @@
                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
                    Visibility="{x:Bind IsMachineStale, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                    Text="Stroj u biblioteci je promijenjen nakon klasifikacije. Dio i dalje reže po staroj snimci." />
+        <!--
+          E1b-4: preuzimanje profila je IZRIČITA odluka. Vidljivost i CanExecute oba prate IsMachineStale —
+          kod Unknown naredba je neizvediva jer profila nema, a ne zato što je gumb sakriven.
+        -->
+        <Button Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                Content="Primijeni trenutni profil"
+                Command="{x:Bind ApplyMachineProfileCommand}"
+                Visibility="{x:Bind IsMachineStale, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                ToolTipService.ToolTip="Prepiši snimku stroja na dijelu aktualnim profilom iz biblioteke (npr. nakon upisa probe makroa). Poništivo s Ctrl+Z." />
         <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"
                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
                    Visibility="{x:Bind IsMachineUnknown, Mode=OneWay, Converter={StaticResource BoolToVis}}"

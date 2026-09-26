@@ -744,4 +744,5 @@ Inostvor.ViewModels.MachineProfileEditorViewModel.SaveCommand.get -> CommunityTo
 Inostvor.ViewModels.PartItemViewModel.MachineState.get -> Inostvor.Core.Services.MachineProfileState?
 Inostvor.ViewModels.PartItemViewModel.IsMachineStale.get -> bool
 Inostvor.ViewModels.PartItemViewModel.IsMachineUnknown.get -> bool
+Inostvor.ViewModels.PartItemViewModel.ApplyMachineProfileCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.JobViewModel.MachineLibraryChanged -> System.EventHandler?

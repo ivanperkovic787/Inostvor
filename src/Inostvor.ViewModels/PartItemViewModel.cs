@@ -543,7 +543,40 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(MachineState));
         OnPropertyChanged(nameof(IsMachineStale));
         OnPropertyChanged(nameof(IsMachineUnknown));
+
+        // E1b-4: CanExecute je izveden iz IsMachineStale, a to se ovdje upravo promijenilo. Bez ovoga bi
+        // gumb ostao zasivljen nakon promjene biblioteke — isti razred kvara kao i sam prikaz.
+        ApplyMachineProfileCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>
+    /// E1b-4: preuzmi AKTUALNI profil iz biblioteke u snimak dijela. Izričita korisnikova odluka —
+    /// snimak je autoritet projekta (ADR-031/033) i nikad se ne osvježava sam.
+    ///
+    /// <para>Namjerno NE uvodi vlastiti mehanizam zapisa ni vlastitu undo naredbu: upis ide kroz postojeći
+    /// <see cref="Machine"/> setter → <c>Edit</c> → <c>_onEdit</c> → <c>Reprocess</c>, a
+    /// <c>UndoCoordinator</c> na taj signal snima dokument i time nastaje TOČNO JEDAN korak povijesti.
+    /// Undo vraća prethodni snimak, pa se <see cref="MachineProfileState.Stale"/> ponovno pojavi.</para>
+    ///
+    /// <para><c>CanExecute</c> je <see cref="IsMachineStale"/>, dakle <b>false za</b>
+    /// <see cref="MachineProfileState.Unknown"/>: ondje nema profila koji bi se primijenio, pa je to
+    /// poslovno pravilo naredbe, a ne stvar vidljivosti gumba.</para>
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsMachineStale))]
+    private void ApplyMachineProfile()
+    {
+        if (CurrentMachineProfile() is { } profile)
+        {
+            Machine = profile;
+        }
+    }
+
+    // Profil iz biblioteke po Id-u SNIMKA. Ne rekonstruira se i ne traži po imenu (ADR-006: Id je stabilan,
+    // ime nije) — primjenjuje se baš ona instanca koju je usporedba proglasila različitom.
+    private MachineProfile? CurrentMachineProfile()
+        => _part.Machine is { } snapshot
+            ? AvailableMachines.FirstOrDefault(m => m.Id == snapshot.Id)
+            : null;
 
     /// <summary>Primjenjuje tehnologiju iz biblioteke: kopira parametre + materijal/debljinu u dio.</summary>
     internal void ApplyTechnology(TechnologyEntry entry)
