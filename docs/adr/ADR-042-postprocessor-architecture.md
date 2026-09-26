@@ -392,6 +392,58 @@ ugrađeni dijalekt ne može proizvesti upozorenje, ali **mora biti zatvoreno pri
 (042-4) počne proizvoditi konfiguracije koje ga aktiviraju.** Vodi se kao zasebna stavka 042-W1, izvan
 lanca 1a–1f.
 
+**16.1c — PRAVILO IMENOVANJA: upravljački program ≠ stroj (2026-09-26).**
+Pregled deset SheetCAM postova (`.scpost`) pokazao je da se postprocesori imenuju po **upravljačkom
+programu** — UCCNC, Mach3, Mach4, MASSO, EaziCNC — a ne po kontroleru. Isti UC300ETH radi pod UCCNC-om,
+isti Mach3 pogoni razne kontrolere. Kod nas je `PostProcessorId` već imenovan po softveru
+(`inostvor.post.mach3`), ali su profili strojeva imenovani po hardveru (`UC300ETH Plasma`), a
+`inostvor.post.ec300` miješa oboje.
+
+Pravilo od sada: **postprocesor = upravljački program; `MachineProfile` = fizički stroj.**
+`inostvor.post.ec300` je naslijeđena iznimka i zamrznut je (§13.3).
+
+Posljedica koju treba zatvoriti: **`inostvor.post.uccnc` ne postoji**, pa se UCCNC danas reže kroz Mach3
+dijalekt. Radi, jer UCCNC prihvaća taj podskup, ali ime laže i `G91.1` nikad ne izlazi — iako ga UCCNC,
+Mach3 i Mach4 SheetCAM postovi **izričito emitiraju**. To je ujedno vanjska potvrda odluke iz §16.1a.
+
+**16.1d — TOUCH-OFF: stroj kaže DA LI, postprocesor kaže KAKO (2026-09-26, E1b-2).**
+Isti postovi pokazuju četiri različite izvedbe iste stvari:
+
+| izvedba | gdje |
+|---|---|
+| `G31 Z-100 F500` + `G92 Z{switchoffset}` | Mach3 flame with THC |
+| `G38.2 Z-60 F{refFeed}` + `G92 Z0.0` | MASSO Plasma (with THC) |
+| `G29 Z0` + `G92 Z0` (`refCode`) | EaziCNC plasma with THC |
+| makro (`M31`) | UC300ETH / UCCNC |
+| ničega | UCCNC/Mach3/Mach4 plasma, MASSO bez THC-a, EaziCNC bez THC-a |
+
+Zato `MachineProfile.TouchOff` (`NotSet`/`None`/`Macro`) opisuje **je li odluka donesena**, a ne način
+zapisa. Enum se NIKAD ne smije proširiti članovima tipa `UCCNC_M31` — to bi hardver ponovno vezalo uz
+upravljački program, upravo ono što §16.1c zabranjuje. Inline izvedbe (`G31`, `G38.2`, `G29`) dolaze kao
+koraci `PostSequence`, u postprocesoru.
+
+Dvije činjenice koje iz toga slijede, obje suprotne ranijim pretpostavkama:
+
+- **`switchoffset` je parametar POSTA, ne stroja.** Mach3 flame post ga drži kao vlastitu varijablu — to
+  je onih 6.1 mm iz operaterova `M31` makroa. Ranija tvrdnja da „offset pripada makrou jer ga
+  `MachineProfile` nema" opisivala je naše stanje, ne pravilo struke. Post-specifični parametri ne smiju
+  se gurati u `MachineProfile`.
+- **THC i touch-off nisu ista stvar.** EaziCNC post ima i `ThcOn`/`ThcOff` i zaseban `refCode`. Zato
+  `MachineCapability.FloatingHead` ni THC nisu kriterij za nalaz o touch-offu.
+
+**16.1e — OTVORENO: sondiranje po prijeđenoj udaljenosti (`refDistance`).**
+UCCNC i EaziCNC postovi ne referenciraju prije svakog proboda nego tek kad se baklja od zadnjeg
+referenciranja pomakne ≥ 250 mm (`refDistance`). Inostvor sondira **svaki put**. Pri ~11 s po sondiranju
+(spust sa `SafeZ` 30 uz 6.1 mm hoda sklopke pri F200) to je na limu s 288 proboda preko 50 minuta, od čega
+je najveći dio nepotreban. Uz to, to vrijeme ne ulazi u `ToolpathStatistics.TotalTimeSeconds`, pa je i
+procjena trajanja podcijenjena. Zasebna stavka — strategija sondiranja, ne E1b.
+
+**16.1f — OTVORENO: sekcija „Upozorenja" ne prikazuje sva upozorenja.**
+Gradi je `JobWarningsContributor` iz `jp.Result.Review`, dakle isključivo iz nalaza PO POZICIJI. Nalazi
+drugih doprinositelja (touch-off, i prije njega plutajuća glava) ulaze u `ReportContribution.Warnings` i
+utječu na ukupan status, ali u tu listu ne dolaze — vide se samo kroz vlastitu sekciju. Ponašanje je
+zatečeno, nije regresija, ali naslov obmanjuje: popis izgleda potpun, a nije.
+
 **16.2 — Puni krug u jednom bloku.** `ArcFitter.TryFitFullCircle` ih svjesno stvara i nitko ih ne dijeli.
 UCCNC i Mach3 to prihvaćaju; dio kontrolera traži dva polukruga. Svojstvo dijalekta, zaseban inkrement.
 
