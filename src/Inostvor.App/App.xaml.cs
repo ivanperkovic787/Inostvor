@@ -110,7 +110,7 @@ public partial class App : Application
         builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
         builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
         builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();
-        builder.Services.AddSingleton<IReportContributor, FloatingHeadProbeContributor>();
+        builder.Services.AddSingleton<IReportContributor, TouchOffContributor>();
         builder.Services.AddSingleton<IManufacturingReportBuilder, ManufacturingReportBuilder>();
 
         // M8 (ADR-005): projekt = .ino (jedina istina rada); SQLite = aplikacijska razina.

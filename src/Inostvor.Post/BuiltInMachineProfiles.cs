@@ -16,6 +16,9 @@ public static class BuiltInMachineProfiles
         Name = "Mach3 Plasma",
         PostProcessorId = "inostvor.post.mach3",
         Process = CutProcess.Plasma,
+
+        // E1b-2: opći predložak bez sonde — odluka JE donesena, pa nema upozorenja.
+        TouchOff = TouchOffMode.None,
     };
 
     public static MachineProfile Mach3Router { get; } = new()
@@ -24,6 +27,7 @@ public static class BuiltInMachineProfiles
         PostProcessorId = "inostvor.post.mach3",
         Process = CutProcess.Router,
         SafeZ = 20.0,
+        TouchOff = TouchOffMode.None,
         DefaultTechnology = TechnologySettings.Default with
         {
             Process = CutProcess.Router,
@@ -47,6 +51,9 @@ public static class BuiltInMachineProfiles
         Process = CutProcess.Plasma,
         TableWidth = 900,
         TableHeight = 1200,
+
+        // Nema ProbeMacro i hardver je povučen — deklarirano kao bez touch-offa.
+        TouchOff = TouchOffMode.None,
     };
 
     /// <summary>
@@ -64,6 +71,10 @@ public static class BuiltInMachineProfiles
         PostProcessorId = "inostvor.post.mach3", // čisti Mach3 dijalekt — nije poseban post!
         Process = CutProcess.Plasma,
         Capabilities = [MachineCapability.FloatingHead], // plutajuća glava, bez THC-a
+
+        // E1b-2: touch-off je ODREĐEN i izvodi se makroom. Sposobnost FloatingHead je opis stroja i
+        // NIJE kriterij za nalaz — postoje plazme s plutajućom glavom koje kontroler referencira sam.
+        TouchOff = TouchOffMode.Macro,
         ProbeMacro = "M31",
     };
 

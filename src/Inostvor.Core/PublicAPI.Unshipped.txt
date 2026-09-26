@@ -881,7 +881,14 @@ static Inostvor.Core.Services.OriginAnchorService.AnchorPoint(Inostvor.Kernel.Pr
 Inostvor.Core.Services.MachineProfileMigration
 static Inostvor.Core.Services.MachineProfileMigration.Fill(Inostvor.Core.Model.Machines.MachineProfile! existing, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! builtIns) -> Inostvor.Core.Model.Machines.MachineProfile!
 static Inostvor.Core.Services.MachineProfileMigration.FillAll(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! profiles, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! builtIns) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>!
-Inostvor.Core.Services.FloatingHeadProbeContributor
-Inostvor.Core.Services.FloatingHeadProbeContributor.FloatingHeadProbeContributor() -> void
-Inostvor.Core.Services.FloatingHeadProbeContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
-const Inostvor.Core.Services.FloatingHeadProbeContributor.Code = "FLOATING_HEAD_NO_PROBE" -> string!
+Inostvor.Core.Services.TouchOffContributor
+Inostvor.Core.Services.TouchOffContributor.TouchOffContributor() -> void
+Inostvor.Core.Services.TouchOffContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
+const Inostvor.Core.Services.TouchOffContributor.NotSetCode = "TOUCH_OFF_NOT_SET" -> string!
+const Inostvor.Core.Services.TouchOffContributor.MacroMissingCode = "TOUCH_OFF_MACRO_MISSING" -> string!
+Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.Core.Model.Machines.TouchOffMode.NotSet = 0 -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.Core.Model.Machines.TouchOffMode.None = 1 -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.Core.Model.Machines.TouchOffMode.Macro = 2 -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.Core.Model.Machines.MachineProfile.TouchOff.get -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.Core.Model.Machines.MachineProfile.TouchOff.init -> void

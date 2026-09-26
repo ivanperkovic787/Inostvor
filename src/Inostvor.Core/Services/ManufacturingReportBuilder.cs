@@ -259,24 +259,31 @@ public sealed class SheetUtilizationContributor : IReportContributor
 }
 
 /// <summary>
-/// E2 — PLUTAJUĆA GLAVA BEZ TOUCH-OFFA.
+/// E1b-2 — TOUCH-OFF NIJE ODREĐEN ILI JE NEPOTPUN.
 ///
-/// <para>Migracija (<see cref="MachineProfileMigration"/>) popravlja profile koji već postoje, ali ne može
-/// pomoći stroju koji korisnik napravi sutra. Ovo je zato prava brana: provjerava se STANJE KOJE ULAZI U
-/// EMISIJU, svaki put, neovisno o tome odakle je profil došao.</para>
+/// <para><b>Što je zamijenjeno i zašto:</b> raniji nalaz (<c>FLOATING_HEAD_NO_PROBE</c>) tražio je
+/// „ima FloatingHead, a nema makro". Taj je uvjet promašivao upravo profil zbog kojeg je nastao —
+/// zatečeni <c>UC300ETH Plasma</c> nema deklariranu nijednu sposobnost, pa je brana šutjela dok je stroj
+/// rezao bez sondiranja. Proširiti ga na „svaka plazma bez makroa" nije bilo moguće jer prazan makro
+/// jednako znači i „stroj nema sondu", što je legitimno (vidi SheetCAM postove bez referenciranja).</para>
 ///
-/// <para>Uvjet je čisto pitanje o stroju: ako profil TVRDI da ima plutajuću glavu, a nema makro kojim bi je
-/// spustio na lim, program izlazi bez touch-offa. Visine proboda i reza tada su mjerene od PRETPOSTAVLJENE
-/// nule — na uvijenom limu to je razlika između proboda i zabijanja glave u materijal.</para>
+/// <para><b>Zato se sada čita DEKLARACIJA</b>, <see cref="MachineProfile.TouchOff"/>, koja razlikuje tri
+/// stanja: odluka nije donesena, odluke nema jer touch-offa nema, i odluka postoji ali joj nedostaje
+/// naredba. Prva i treća su nalaz, druga nije.</para>
 ///
-/// <para>Namjerno <c>Warning</c>, ne <c>Error</c>: postoje kontroleri koji touch-off rade vlastitim ciklusom
-/// izvan G-koda, pa blokada izvoza ne bi bila istinita. Poruka zato kaže i ŠTO nedostaje i KAKVA JE POSLJEDICA,
-/// da operater može odlučiti umjesto da pogađa.</para>
+/// <para><b>Sposobnosti stroja nisu kriterij.</b> Plutajuća glava i THC su odvojene stvari (EaziCNC post
+/// ima oboje, neovisno), a postoje plazme s plutajućom glavom koje kontroler referencira sam.</para>
+///
+/// <para>Namjerno <c>Warning</c>, ne <c>Error</c>: kontroler može raditi touch-off vlastitim ciklusom
+/// izvan G-koda, pa blokada izvoza ne bi bila istinita. Poruka nosi i propust i posljedicu.</para>
 /// </summary>
-public sealed class FloatingHeadProbeContributor : IReportContributor
+public sealed class TouchOffContributor : IReportContributor
 {
-    /// <summary>Stabilan kod nalaza — po njemu ga sučelje grupira i prepoznaje.</summary>
-    public const string Code = "FLOATING_HEAD_NO_PROBE";
+    /// <summary>Profil je stariji od izričite odluke o touch-offu — treba ga odrediti.</summary>
+    public const string NotSetCode = "TOUCH_OFF_NOT_SET";
+
+    /// <summary>Deklarirano je sondiranje makroom, a makro je prazan — nepotpuna konfiguracija.</summary>
+    public const string MacroMissingCode = "TOUCH_OFF_MACRO_MISSING";
 
     public ReportContribution Contribute(ReportContext context)
     {
@@ -288,43 +295,57 @@ public sealed class FloatingHeadProbeContributor : IReportContributor
 
         // Po STROJU, ne po poziciji: deset pozicija na istom stroju je jedan te isti propust, pa bi deset
         // identičnih nalaza samo zatrpalo popis. Grupiranje po Id-u, jer se ime smije ponavljati.
-        var offenders = context.Job.Parts
+        var machines = context.Job.Parts
             .Select(p => p.Part.Machine)
             .OfType<MachineProfile>()
-            .Where(m => m.Has(MachineCapability.FloatingHead) && m.ProbeMacro.Length == 0)
             .GroupBy(m => m.Id)
             .Select(g => g.First())
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .ToList();
 
-        if (offenders.Count == 0)
+        var warnings = new List<ManufacturingFinding>();
+        var lines = new List<ReportLine>();
+
+        foreach (var machine in machines)
+        {
+            var (code, opis, poruka) = Ocijeni(machine);
+            if (code is null)
+            {
+                continue;
+            }
+
+            warnings.Add(new ManufacturingFinding(ValidationSeverity.Warning, code, poruka, -1, null, []));
+            lines.Add(new ReportLine(machine.Name, opis));
+        }
+
+        if (warnings.Count == 0)
         {
             return new ReportContribution();
         }
 
-        var warnings = offenders
-            .Select(m => new ManufacturingFinding(
-                ValidationSeverity.Warning,
-                Code,
-                // JEDAN interpolirani niz: spajanje s `+` daje običan string, a `Invariant` traži
-                // `FormattableString`. Poruka nosi i propust i posljedicu — kod nalaza sam ne govori ništa.
-                FormattableString.Invariant($"Stroj {m.Name}: plutajuća glava bez definirane probe makro naredbe. Generirani G-kod neće sadržavati touch-off, pa se visine proboda i reza računaju od pretpostavljene nule."),
-                -1,
-                null,
-                []))
-            .ToList();
-
         return new ReportContribution
         {
             Warnings = warnings,
-            Sections =
-            [
-                new ReportSection
-                {
-                    Title = "Touch-off",
-                    Lines = [.. offenders.Select(m => new ReportLine(m.Name, "bez probe makroa"))],
-                },
-            ],
+            Sections = [new ReportSection { Title = "Touch-off", Lines = lines }],
         };
     }
+
+    /// <summary>Kod nalaza, kratki opis za izvještaj i poruka; <c>null</c> kod kad je sve u redu.</summary>
+    private static (string? Code, string Opis, string Poruka) Ocijeni(MachineProfile machine) => machine.TouchOff switch
+    {
+        TouchOffMode.None => (null, "", ""),
+
+        TouchOffMode.Macro when machine.ProbeMacro.Length > 0 => (null, "", ""),
+
+        TouchOffMode.Macro => (
+            MacroMissingCode,
+            "makro nije upisan",
+            FormattableString.Invariant($"Stroj {machine.Name}: deklarirano je sondiranje makroom, ali naredba nije upisana. G-kod izlazi bez touch-offa, pa se visine proboda i reza racunaju od pretpostavljene nule.")),
+
+        // NotSet i svaka buduca nepoznata vrijednost: odluka nije donesena.
+        _ => (
+            NotSetCode,
+            "nije određen",
+            FormattableString.Invariant($"Stroj {machine.Name}: touch-off nije određen. Ako stroj ima plutajucu glavu ili sondu, upisi probe makro; ako nema, oznaci da touch-offa nema. Do tada se visine racunaju od pretpostavljene nule.")),
+    };
 }

@@ -1,3 +1,4 @@
+using Dapper;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Machines;
@@ -40,6 +41,51 @@ public sealed class SqliteRepositoryTests : IDisposable
         loaded.Has(MachineCapability.Thc).ShouldBeTrue();
         loaded.ProbeMacro.ShouldBe("M101");
         loaded.DefaultTechnology.KerfWidth.ShouldBe(1.4);
+    }
+
+    /// <summary>
+    /// E1b-2: JEDINI mehanizam migracije za <c>TouchOff</c>.
+    ///
+    /// <para>Zapis spremljen prije postojanja polja nema to svojstvo u JSON-u, pa ga deserijalizacija
+    /// postavlja na <c>default</c>. Zato <see cref="TouchOffMode.NotSet"/> MORA biti 0 — bez toga bi
+    /// stotine zatečenih profila i projektnih snimaka tiho dobile neku drugu tvrdnju o stroju.</para>
+    ///
+    /// <para>Zapis se ovdje ubacuje izravno u tablicu, bez <c>MachineProfile</c> objekta, jer je to
+    /// jedini način da se doista napiše JSON BEZ tog svojstva.</para>
+    /// </summary>
+    [Fact]
+    public void MachineProfile_StariZapisBezTouchOffa_UcitavaSeKaoNotSet()
+    {
+        var id = Guid.NewGuid();
+        var legacyJson = FormattableString.Invariant(
+            $$"""{"Id":"{{id:D}}","Name":"UC300ETH Plasma","PostProcessorId":"inostvor.post.mach3","ProbeMacro":""}""");
+
+        _db.Connection.Execute(
+            "INSERT INTO machine_profiles (id, name, format, json) VALUES (@Id, @Name, 2, @Json)",
+            new { Id = id.ToString("D"), Name = "UC300ETH Plasma", Json = legacyJson });
+
+        var loaded = new MachineProfileRepository(_db).GetAll().ShouldHaveSingleItem();
+
+        loaded.TouchOff.ShouldBe(TouchOffMode.NotSet);
+        loaded.ProbeMacro.ShouldBeEmpty();
+    }
+
+    /// <summary>Nova vrijednost preživljava round-trip — inače deklaracija ne bi bila trajna.</summary>
+    [Fact]
+    public void MachineProfile_TouchOff_PrezivljavaRoundTrip()
+    {
+        var repo = new MachineProfileRepository(_db);
+        var profile = new MachineProfile
+        {
+            Name = "S makroom",
+            PostProcessorId = "inostvor.post.mach3",
+            TouchOff = TouchOffMode.Macro,
+            ProbeMacro = "M31",
+        };
+
+        repo.Save(profile);
+
+        repo.GetAll().ShouldHaveSingleItem().TouchOff.ShouldBe(TouchOffMode.Macro);
     }
 
     [Fact]
