@@ -1,0 +1,87 @@
+using Inostvor.Core.Model.Project;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Core.Abstractions;
+
+/// <summary>
+/// N1: parametri iz kojih nastaje nesting geometrija. Dio ključa determinizma — isti dio uz iste
+/// parametre mora dati isti poligon.
+/// </summary>
+public sealed record NestingGeometryOptions
+{
+    /// <summary>
+    /// Razmak između dva SUSJEDNA komada. [mm]
+    ///
+    /// <para><b>Semantika je UKUPAN razmak, ne margina po strani.</b> Tako je već definirano u
+    /// <c>ShelfNestingStrategy</c> (<c>cursorX += w + spacing</c>) i zaključano njezinim testovima.
+    /// Posljedica za offset: poligon se napuhuje za <b>polovicu</b> ove vrijednosti, pa dodir dvaju
+    /// napuhanih poligona znači točno ovaj razmak između stvarnih kontura. Napuhivanje punom
+    /// vrijednošću dalo bi sustavno dvostruko veći razmak.</para>
+    /// </summary>
+    public double SpacingBetweenPartsMm { get; init; }
+
+    /// <summary>
+    /// Najveće dopušteno odstupanje tetive od luka pri tesselaciji. [mm]
+    ///
+    /// <para>Određuje i točnost i brzinu kasnijeg NFP-a: sitnija tolerancija daje više točaka, dakle
+    /// precizniji, ali sporiji nesting. 0.05 mm je red veličine ispod širine reza plazme, pa je za
+    /// slaganje komada bogato dovoljno.</para>
+    /// </summary>
+    public double TessellationToleranceMm { get; init; } = 0.05;
+}
+
+/// <summary>
+/// N1: vanjski obris jednog dijela, pripremljen za nesting — tessellirani zatvoreni poligon u
+/// milimetrima, već odmaknut za polovicu nesting razmaka.
+///
+/// <para><b>Nije <c>Contour</c>:</b> lukovi su razriješeni u tetive, jer algoritmi slaganja (NFP,
+/// provjera preklapanja) rade nad poligonima. Zadržati lukove ovdje značilo bi da svaki potrošač
+/// tessellira sam, svaki sa svojom tolerancijom.</para>
+///
+/// <para><b>Ne ulazi u <c>NestingPart</c>.</b> <c>NestingInput</c> opisuje PROBLEM slaganja i ne smije
+/// nositi potencijalno veliku geometriju po dijelu; geometrija se dobavlja zasebno, po potrebi, i
+/// kasnije se može keširati po <c>PartId</c> + parametrima.</para>
+/// </summary>
+public sealed record NestingPolygon
+{
+    public required Guid PartId { get; init; }
+
+    /// <summary>
+    /// Točke obrisa, CCW, BEZ ponovljene zadnje točke (zatvorenost je implicitna).
+    ///
+    /// <para>Redoslijed je deterministički: prsten počinje leksikografski najmanjom točkom (X pa Y).
+    /// Bez toga isti ulaz može dati isti oblik s drukčijom početnom točkom — a raspored se sprema u
+    /// projekt, pa bi isti posao dvaput dao različit lim.</para>
+    /// </summary>
+    public required IReadOnlyList<Point2> Outline { get; init; }
+
+    /// <summary>Okvir <see cref="Outline"/> — broad-phase prije skupe provjere po konturi.</summary>
+    public required Aabb Bounds { get; init; }
+}
+
+/// <summary>
+/// N1 — JEDINI izvor ulazne geometrije za nesting.
+///
+/// <para><b>Zašto zaseban ugovor, a ne <c>IKerfOffsetService</c>:</b> kerf je kompenzacija širine reza
+/// (kuda ide baklja), a nesting razmak je razdvajanje komada. Da dijele put, promjena tehnologije tiho
+/// bi mijenjala raspored na limu. Ovdje kerf NE ulazi ni u jednom obliku.</para>
+///
+/// <para><b>Gdje se implementira:</b> ovo je ugovor u jezgri; implementacija živi ondje gdje smije
+/// stajati Clipper (<c>Inostvor.Cam</c>, uz <c>ClipperAdapter</c>). Jezgra ostaje bez znanja o
+/// geometrijskoj biblioteci — isti obrazac koji već vrijedi za <c>IKerfOffsetService</c>.</para>
+/// </summary>
+public interface INestingGeometryService
+{
+    /// <summary>
+    /// Vanjski obris dijela spreman za slaganje; <c>null</c> kad se ne može pouzdano odrediti.
+    ///
+    /// <para><b>Kada vraća <c>null</c>:</b> dio bez geometrije, dio bez ijedne zatvorene vanjske konture,
+    /// ili dio s VIŠE vanjskih kontura (više tijela). Zadnji slučaj je namjerno odbijen umjesto da se
+    /// uzme najveće tijelo: tiho ispuštanje jednog tijela značilo bi da se komadi na limu preklapaju.
+    /// Pozivatelj tada ostaje na okviru, što je lošije slaganje ali nije neispravno.</para>
+    /// </summary>
+    NestingPolygon? Resolve(
+        Part part,
+        IReadOnlyList<ProjectDxfSource> dxfSources,
+        NestingGeometryOptions options);
+}

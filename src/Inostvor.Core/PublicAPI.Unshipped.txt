@@ -905,3 +905,17 @@ Inostvor.Core.Services.MachineApplication
 static Inostvor.Core.Services.MachineApplication.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> Inostvor.Core.Services.MachineProfileState?
 static Inostvor.Core.Services.MachineApplication.Resolve(Inostvor.Core.Model.Machines.MachineProfile? snapshot, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> Inostvor.Core.Services.MachineProfileState?
 static Inostvor.Core.Services.MachineApplication.IsStale(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Machines.MachineProfile!>! library) -> bool
+Inostvor.Core.Abstractions.NestingGeometryOptions
+Inostvor.Core.Abstractions.NestingGeometryOptions.SpacingBetweenPartsMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryOptions.SpacingBetweenPartsMm.init -> void
+Inostvor.Core.Abstractions.NestingGeometryOptions.TessellationToleranceMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryOptions.TessellationToleranceMm.init -> void
+Inostvor.Core.Abstractions.NestingPolygon
+Inostvor.Core.Abstractions.NestingPolygon.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.NestingPolygon.PartId.init -> void
+Inostvor.Core.Abstractions.NestingPolygon.Outline.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Core.Abstractions.NestingPolygon.Outline.init -> void
+Inostvor.Core.Abstractions.NestingPolygon.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Abstractions.NestingPolygon.Bounds.init -> void
+Inostvor.Core.Abstractions.INestingGeometryService
+Inostvor.Core.Abstractions.INestingGeometryService.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?

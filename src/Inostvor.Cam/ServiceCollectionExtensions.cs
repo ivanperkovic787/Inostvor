@@ -1,5 +1,6 @@
 using Inostvor.Cam.Fitting;
 using Inostvor.Cam.Generation;
+using Inostvor.Cam.Nesting;
 using Inostvor.Cam.Offset;
 using Inostvor.Cam.Review;
 using Inostvor.Core.Abstractions;
@@ -19,6 +20,11 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IKerfOffsetService, KerfOffsetService>();
+
+        // N1: ulazna geometrija nestinga. Odvojena od kerfa namjerno — kerf je kompenzacija reza,
+        // nesting razmak je razdvajanje komada; dijeljenje puta značilo bi da tehnologija tiho
+        // mijenja raspored na limu.
+        services.AddSingleton<INestingGeometryService, NestingGeometryService>();
         services.AddSingleton<IArcFitter, ArcFitter>();
         services.AddSingleton<IOvercutService, OvercutService>();
 
