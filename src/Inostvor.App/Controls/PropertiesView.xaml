@@ -230,11 +230,11 @@
     -->
     <DataTemplate x:Key="MachineTemplate" x:DataType="vm:MachineProfileEditorViewModel">
       <StackPanel Spacing="6" Padding="12">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-          <TextBlock FontSize="12" Text="Proizvođač:" />
-          <TextBlock FontSize="12" Text="{x:Bind Manufacturer}" />
-        </StackPanel>
-
+        <!--
+          Proizvođač se NE prikazuje: nije uređiv u ovom editoru, a prazna oznaka izgleda kao
+          nedovršeno polje. Tko ga treba, upiše ga u naziv. Svojstvo ostaje na modelu i na view-modelu —
+          skriven je samo prikaz.
+        -->
         <TextBox
             Header="Naziv"
             Text="{x:Bind Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
