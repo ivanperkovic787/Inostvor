@@ -11,6 +11,18 @@ namespace Inostvor.ViewModels;
 public sealed record TouchOffOption(TouchOffMode Value, string Label);
 
 /// <summary>
+/// Jedna stavka birača postprocesora: stabilan <paramref name="Id"/> koji se sprema + naziv platforme
+/// koji operater vidi.
+///
+/// <para>Postoji zato što je birač dosad nudio GOLE Id nizove, pa je u sučelju pisalo
+/// <c>inostvor.post.mach3</c>. Identitet posta označava ciljnu upravljačku platformu (UCCNC, Mach3,
+/// LinuxCNC…), a to je ime koje operater prepoznaje; interni Id nije za njega.</para>
+/// </summary>
+/// <param name="Id">Vrijednost koja se sprema u <c>MachineProfile.PostProcessorId</c>.</param>
+/// <param name="DisplayName">Naziv platforme u biraču; čista prezentacija.</param>
+public sealed record PostProcessorOption(string Id, string DisplayName);
+
+/// <summary>
 /// Editor profila stroja — <c>Name</c>, <c>PostProcessorId</c>, <c>SafeZ</c>, <c>ProbeMacro</c>,
 /// <c>TouchOff</c>.
 ///
@@ -44,7 +56,7 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
     private readonly IMachineProfileRepository _repository;
     private MachineProfile _profile;
 
-    /// <param name="postProcessorIds">
+    /// <param name="postProcessors">
     /// Ponuda za birač; <c>null</c> ili prazno → samo trenutna vrijednost profila. Namjerno opcionalno:
     /// jedan od dva pozivatelja (<see cref="Workspace.PropertiesPanelViewModel"/>) nema katalog postova, a
     /// provlačenje kataloga kroz njega diralo bi ugovor koji je ovaj inkrement obvezao ne dirati. Bez
@@ -53,7 +65,7 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
     public MachineProfileEditorViewModel(
         MachineProfile profile,
         IMachineProfileRepository repository,
-        IReadOnlyList<string>? postProcessorIds = null)
+        IReadOnlyList<PostProcessorOption>? postProcessors = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(repository);
@@ -68,11 +80,12 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
 
         // Trenutni post mora biti na popisu i kad ga katalog ne poznaje (npr. profil nosi Id posta koji
         // je u međuvremenu uklonjen) — inače bi ComboBox ostao bez odabira i TwoWay bi upisao prazno.
-        AvailablePostProcessorIds = postProcessorIds is { Count: > 0 }
-            ? (postProcessorIds.Contains(profile.PostProcessorId)
-                ? postProcessorIds
-                : [profile.PostProcessorId, .. postProcessorIds])
-            : [profile.PostProcessorId];
+        // Nepoznatom se kao naziv pokazuje sam Id: bolje ružno nego lažno.
+        AvailablePostProcessors = postProcessors is { Count: > 0 }
+            ? (postProcessors.Any(p => string.Equals(p.Id, profile.PostProcessorId, StringComparison.Ordinal))
+                ? postProcessors
+                : [new PostProcessorOption(profile.PostProcessorId, profile.PostProcessorId), .. postProcessors])
+            : [new PostProcessorOption(profile.PostProcessorId, profile.PostProcessorId)];
     }
 
     /// <summary>Spremljeni profil — izvor read-only prikaza i osnova za sljedeće spremanje.</summary>
@@ -81,7 +94,7 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
     /// <summary>Nije uredivo u ovom inkrementu; prikazuje se da se stroj prepozna.</summary>
     public string Manufacturer => _profile.Manufacturer;
 
-    public IReadOnlyList<string> AvailablePostProcessorIds { get; }
+    public IReadOnlyList<PostProcessorOption> AvailablePostProcessors { get; }
 
     /// <summary>
     /// Ponuda za birač touch-offa. Vezanje ide na <see cref="TouchOffOption.Value"/>, pa je oznaka čisto

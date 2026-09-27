@@ -116,10 +116,49 @@ public sealed class PostArchitectureTests
         gcode.ShouldNotContain("Z3.8");    // stara (default) pierce visina se ne koristi
     }
 
+    /// <summary>
+    /// PROMJENA ODLUKE (2026-09-27). Raniji test <c>Uc300Eth_JeMach3Profil_NePosebanPost</c> tvrdio je
+    /// <c>inostvor.post.mach3</c> i bio je ispravan o JEZIKU — UCCNC i Mach3 emitiraju isto, što je i
+    /// izmjereno u <c>SheetCamRepro</c> eksperimentu.
+    ///
+    /// <para>Ali identitet postprocesora ne označava jezik nego CILJNU PLATFORMU koju operater vozi.
+    /// Stroj s UC300ETH-om i UCCNC-om ne smije u profilu pisati „Mach3". Zato je stari test zamijenjen,
+    /// a ne popravljen: mijenja se odluka, ne implementacija.</para>
+    /// </summary>
     [Fact]
-    public void Uc300Eth_JeMach3Profil_NePosebanPost()
+    public void Uc300Eth_JeUccncProfil()
+        => BuiltInMachineProfiles.Uc300EthPlasma.PostProcessorId.ShouldBe("inostvor.post.uccnc");
+
+    /// <summary>
+    /// Druga polovica iste odluke: vlastiti identitet NE znači vlastita implementacija. Dok se ne dokaže
+    /// stvarna razlika, UCCNC i Mach3 daju isti G-kod — osim naziva u zaglavlju, koji je i smisao
+    /// odvojenog identiteta.
+    /// </summary>
+    [Fact]
+    public void Uccnc_DijeliEmitterSMach3_RazlikaJeSamoZaglavlje()
     {
-        BuiltInMachineProfiles.Uc300EthPlasma.PostProcessorId.ShouldBe("inostvor.post.mach3");
+        var program = GoldenTestProgram.Build();
+        var profile = BuiltInMachineProfiles.Uc300EthPlasma;
+
+        var mach3 = new Mach3PostPlugin();
+        var uccnc = new UccncPostPlugin();
+
+        var a = mach3.Create(mach3.DefaultDialect, profile).Generate(program).GCode;
+        var b = uccnc.Create(uccnc.DefaultDialect, profile).Generate(program).GCode;
+
+        a.ShouldNotBe(b);                       // zaglavlje nosi naziv posta
+        Bez(a).ShouldBe(Bez(b));                // sve ostalo je znak po znak isto
+
+        static string Bez(string gcode) => string.Join('\n',
+            gcode.Split('\n').Where(l => !l.StartsWith("( Inostvor", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Katalog_NudiUccncPodVlastitimNazivom()
+    {
+        var catalog = new PostProcessorCatalog([new Mach3PostPlugin(), new UccncPostPlugin(), new Ec300PostPlugin()]);
+
+        catalog.Find("inostvor.post.uccnc")!.DisplayName.ShouldBe("UCCNC Plasma");
     }
 
     [Fact]

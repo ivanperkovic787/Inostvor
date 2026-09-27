@@ -241,9 +241,11 @@
 
         <ComboBox
             HorizontalAlignment="Stretch"
-            Header="Postprocesor"
-            ItemsSource="{x:Bind AvailablePostProcessorIds}"
-            SelectedItem="{x:Bind SelectedPostProcessorId, Mode=TwoWay}" />
+            Header="Upravljački sustav"
+            ItemsSource="{x:Bind AvailablePostProcessors}"
+            DisplayMemberPath="DisplayName"
+            SelectedValuePath="Id"
+            SelectedValue="{x:Bind SelectedPostProcessorId, Mode=TwoWay}" />
 
         <NumberBox
             Header="Sigurni Z (mm)"

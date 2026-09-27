@@ -1029,13 +1029,19 @@ public sealed class MainViewModelTests : IDisposable
     [Fact]
     public void DefaultProfil_JeUc300EthUccncFloatingHead()
     {
-        // Ivanov stroj: UC300ETH + UCCNC, floating head. Mach3 dijalekt + M31 touch-off
-        // makro prije svakog probijanja. Promjena defaulta je svjesna odluka, ne slučajnost.
+        // Ivanov stroj: UC300ETH + UCCNC, floating head, M31 touch-off makro prije svakog probijanja.
+        // Promjena defaulta je svjesna odluka, ne slučajnost.
+        //
+        // PROMJENA ODLUKE (2026-09-27): post je prebačen s `inostvor.post.mach3` na `inostvor.post.uccnc`.
+        // Raniji komentar „Mach3 dijalekt" bio je točan i ostaje točan — UCCNC emitira isto, što je
+        // izmjereno u SheetCamRepro eksperimentu. Ali identitet posta označava ciljnu PLATFORMU, ne jezik,
+        // pa profil za UC300ETH+UCCNC ne smije nositi Mach3. Isti ispravak stoji i u
+        // `PostArchitectureTests.Uc300Eth_JeUccncProfil`.
         var vm = Create();
 
         vm.ActiveMachine.ShouldBeSameAs(Inostvor.Post.BuiltInMachineProfiles.Uc300EthPlasma);
         vm.ActiveMachine.ProbeMacro.ShouldBe("M31");
-        vm.ActiveMachine.PostProcessorId.ShouldBe("inostvor.post.mach3");
+        vm.ActiveMachine.PostProcessorId.ShouldBe("inostvor.post.uccnc");
     }
 
     [Fact]

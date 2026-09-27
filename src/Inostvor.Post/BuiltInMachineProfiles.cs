@@ -58,8 +58,15 @@ public static class BuiltInMachineProfiles
 
     /// <summary>
     /// UC300ETH kontroler + UCCNC softver, plazma s FLOATING HEADOM (bez THC-a).
-    /// UCCNC govori Mach3-kompatibilan dijalekt za emitirani podskup — nije
-    /// poseban post (ADR-004). Touch-off prije SVAKOG probijanja radi M31 makro
+    ///
+    /// <para><b>PROMJENA ODLUKE (2026-09-27):</b> profil je prebačen s <c>inostvor.post.mach3</c> na
+    /// <c>inostvor.post.uccnc</c>. Ranija odluka („UCCNC govori Mach3 dijalekt, dakle nije poseban post")
+    /// bila je točna o JEZIKU, ali je identitet postprocesora vezala uz pogrešnu stvar. Identitet
+    /// označava ciljnu upravljačku platformu koju korisnik vozi; da dijele emitter, vidi se u
+    /// <see cref="Plugins.UccncPostPlugin"/> — i dalje je <c>GCodePostBase</c>, bez ijedne razlike u
+    /// sekvenci.</para>
+    ///
+    /// <para>Touch-off prije SVAKOG probijanja radi M31 makro
     /// u UCCNC-u: spusti glavu do okidanja prekidača, postavi Z0 uz kompenzaciju
     /// hoda prekidača (switch offset). Sadržaj makroa je odgovornost UCCNC
     /// konfiguracije — G-kod samo poziva makro, strojno specifična sekvenca
@@ -68,7 +75,7 @@ public static class BuiltInMachineProfiles
     public static MachineProfile Uc300EthPlasma { get; } = new()
     {
         Name = "UC300ETH / UCCNC Plasma (floating head)",
-        PostProcessorId = "inostvor.post.mach3", // čisti Mach3 dijalekt — nije poseban post!
+        PostProcessorId = "inostvor.post.uccnc", // ciljna platforma; emitter je i dalje isti kao Mach3
         Process = CutProcess.Plasma,
         Capabilities = [MachineCapability.FloatingHead], // plutajuća glava, bez THC-a
 

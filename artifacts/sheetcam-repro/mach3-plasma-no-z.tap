@@ -1,0 +1,23 @@
+ (Filename: inostvor-experiment)
+ (Post processor: Mach3 plasma no Z.scpost)
+ (Date: 2026-09-27)
+ G21 (Units: Metric)
+ G53 G90 G91.1 G40
+ F1
+ S500
+ (Operation: Kontura 7)
+ G00 X10.0000 Y15.0000
+ M03
+ G04 P0.6
+ G01 Y20.0000 F3000.0
+ X60.0000
+ Y70.0000
+ X65.0000
+ M05
+ (Operation: Kontura 9)
+ G00 X100.0000 Y0.0000
+ M03
+ G04 P0.6
+ G02 X100.0000 Y20.0000 I0.0000 J10.0000
+ M05
+ M05 M30

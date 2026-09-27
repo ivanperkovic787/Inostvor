@@ -16,6 +16,9 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IPostProcessorPlugin, Mach3PostPlugin>();
+        // Vlastiti identitet, ista implementacija kao Mach3 — identitet označava ciljnu platformu, ne
+        // jezik kontrolera. Razdvaja se tek kad se dokaže stvarna razlika (vidi UccncPostPlugin).
+        services.AddSingleton<IPostProcessorPlugin, UccncPostPlugin>();
         services.AddSingleton<IPostProcessorPlugin, Ec300PostPlugin>();
         services.AddSingleton<IPostProcessorCatalog, PostProcessorCatalog>();
 

@@ -46,9 +46,15 @@ public sealed class MachineProfileEditorFieldsTests
         SafeZ = 30.0,
     };
 
+    /// <summary>
+    /// Ponuda birača više nisu goli Id nizovi nego <see cref="PostProcessorOption"/> parovi — sučelje je
+    /// dotad prikazivalo `inostvor.post.mach3`. Ovdje se naziv izvodi iz Id-a jer test ne ovisi o
+    /// katalogu; u aplikaciji dolazi iz <c>IPostProcessorPlugin.DisplayName</c>.
+    /// </summary>
     private static MachineProfileEditorViewModel Editor(
         MachineProfile profile, IMachineProfileRepository repository, params string[] posts)
-        => new(profile, repository, posts.Length > 0 ? posts : null);
+        => new(profile, repository,
+            posts.Length > 0 ? [.. posts.Select(p => new PostProcessorOption(p, p))] : null);
 
     // ---- Početno stanje ------------------------------------------------------------------------------
 
@@ -88,14 +94,29 @@ public sealed class MachineProfileEditorFieldsTests
     {
         var editor = Editor(Legacy(), new FakeRepository(), "inostvor.post.ec300");
 
-        editor.AvailablePostProcessorIds.ShouldContain("inostvor.post.mach3");
-        editor.AvailablePostProcessorIds.ShouldContain("inostvor.post.ec300");
+        editor.AvailablePostProcessors.Select(p => p.Id).ShouldContain("inostvor.post.mach3");
+        editor.AvailablePostProcessors.Select(p => p.Id).ShouldContain("inostvor.post.ec300");
     }
 
     [Fact]
     public void BezPonude_PopisJeTrenutniPost()
-        => Editor(Legacy(), new FakeRepository()).AvailablePostProcessorIds
-            .ShouldBe(["inostvor.post.mach3"]);
+        => Editor(Legacy(), new FakeRepository()).AvailablePostProcessors
+            .Select(p => p.Id).ShouldBe(["inostvor.post.mach3"]);
+
+    /// <summary>
+    /// Birač mora nuditi NAZIV platforme, a spremati Id. Prije ovoga je u sučelju doslovno pisalo
+    /// `inostvor.post.mach3`.
+    /// </summary>
+    [Fact]
+    public void PonudaNosiNazivIId()
+    {
+        var editor = new MachineProfileEditorViewModel(
+            Legacy(), new FakeRepository(),
+            [new PostProcessorOption("inostvor.post.uccnc", "UCCNC Plasma")]);
+
+        var uccnc = editor.AvailablePostProcessors.Single(p => p.Id == "inostvor.post.uccnc");
+        uccnc.DisplayName.ShouldBe("UCCNC Plasma");
+    }
 
     // ---- Spremanje -----------------------------------------------------------------------------------
 

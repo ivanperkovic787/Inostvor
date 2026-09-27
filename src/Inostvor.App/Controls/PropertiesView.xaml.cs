@@ -85,7 +85,9 @@ public sealed partial class PropertiesView : UserControl
             ? new MachineProfileEditorViewModel(
                 machine,
                 App.Services.GetRequiredService<IMachineProfileRepository>(),
-                App.Services.GetRequiredService<IPostProcessorCatalog>().Plugins.Select(p => p.Id).ToList())
+                App.Services.GetRequiredService<IPostProcessorCatalog>().Plugins
+                    .Select(p => new PostProcessorOption(p.Id, p.DisplayName))
+                    .ToList())
             : ViewModel.SelectedProperties;
     }
 }
