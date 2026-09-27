@@ -277,8 +277,55 @@ zapisa (`M31`, inline `G31`/`G92`/`G28.1`, ili nešto treće).
 ### 5.4.3 Granica
 
 Planer odlučuje **kada**, post odlučuje **kako**. Ovaj odjeljak ne propisuje nijednu G-code riječ i ne
-pretpostavlja da je referenca jedan redak — inline oblik (`G31` → `G92` → `G28.1`) danas nije izraziv u
-`PostSequence` modelu i vodi se kao **zasebna, još otvorena stavka**.
+pretpostavlja da je referenca jedan redak. Kako se zapisuje — makroom ili inline slijedom — riješeno je
+u §5.5.
+
+---
+
+## 5.5 Višeredni `Probe` — ODLUČENO I IMPLEMENTIRANO
+
+Do sada je `PostStepKind.Probe` imao ugovor „jedan parametar → jedan redak", pa se sondiranje moglo
+izraziti samo kao makro (`M31`). Kontroleri koji touch-off pišu inline (`G31` → `G92` → `G28.1`) u taj
+ugovor nisu stali.
+
+### 5.5.1 Ugovor
+
+1. `Probe` prima **1..N tekstualnih parametara**. Jedini je korak s promjenjivim brojem; svi ostali i
+   dalje traže točan broj, i to je namjerna iznimka, ne opuštanje modela.
+2. Svaki parametar se emitira kao **zaseban redak**, redoslijedom deklaracije.
+3. Sve je to **jedna semantička operacija**. `PostStepEffects` ostaju na razini koraka i primjenjuju se
+   **jednom**, nakon uspješne emisije.
+4. **Per-command efekti nisu potrebni** i namjerno ih nema. Naš emitter drži modalnim samo posmak i
+   motion kod, a koordinate uvijek ispisuje eksplicitno — pa `G92` nema što pokvariti. Jedino `G31` dira
+   modalno stanje, a koja je od naredbi to uzrokovala, emitteru je svejedno jer se efekti primjenjuju
+   tek na kraju koraka.
+5. Prazan tekst i dalje znači „stroj nema sondu": korak se ne izvodi i **ne nosi svoje nuspojave**
+   (pravilo „korak koji se nije dogodio nema posljedica", 042-1f). Kod više parametara prazni se
+   preskaču, a korak se smatra izvedenim ako je izašao **bar jedan** redak — inače bi jedan prazan
+   literal tiho ukinuo reset posmaka nakon stvarnog sondiranja.
+6. `Probe` **bez ijednog** parametra je neispravna sekvenca, ne prazna sonda.
+7. Motor ne parsira, ne formatira i ne prepoznaje te retke. `G31` mu je jednako nepoznat kao `M31` ili
+   `M03` — to su vrijednosti, ne logika. Zaključano testom koji kroz isti korak emitira izmišljene
+   naredbe.
+8. **Brojke su dio reprezentacije posta.** Dubina i posmak sondiranja te hod sklopke ulaze kao dio
+   literala (`"G31 Z-50 F1000"`). Stroj kojemu trebaju druge vrijednosti zasad dobiva **drugu sekvencu**.
+
+### 5.5.2 Što se NIJE promijenilo
+
+`PostStepKind`, `PostStepEffects`, `PostParameter` i `MachineProfile` ostali su netaknuti. Jedan parametar
+je poseban slučaj raspona 1..N, pa je izlaz svih postojećih postova **bajt-identičan** — što čuva šest
+golden datoteka.
+
+**`MachineProfile` se NIJE proširio** poljima tipa `ProbeDepthMm` / `ProbeFeedRate` / `SwitchOffsetMm`.
+To bi iz jednog konkretnog problema otvorilo nov model konfiguracije stroja bez dokaza da je potreban.
+ADR-042 §13.2 bilježi da hod sklopke nema mjesto u profilu; ta odluka ostaje na snazi.
+
+### 5.5.3 Status uporabe
+
+Mehanizam je **generički i trenutno neiskorišten**: nijedan proizvodni post ne deklarira višeredni
+`Probe`. Referentni stroj (UC300ETH / UCCNC) koristi `M31` i to je izmjereno ispravno — iz postojanja
+ovog mehanizma **ne slijedi** da UCCNC treba inline touch-off. Mehanizam čeka kontroler koji makro
+nema, ako takav uđe u Inostvor.
 
 ---
 
