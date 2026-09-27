@@ -103,6 +103,21 @@ public sealed record MachineProfile : IIdentifiable
     /// </summary>
     public string ProbeMacro { get; init; } = "";
 
+    /// <summary>
+    /// ADR-046 §5.3: koliko baklja smije prijeći između dva referenciranja visine. [mm]
+    ///
+    /// <para><c>0</c> = referenca prije SVAKOG proboda; to je zatečeno ponašanje i zato default.
+    /// <c>&gt; 0</c> = referenca tek kad je prag prijeđen, s tim da prvi probod uvijek referencira.</para>
+    ///
+    /// <para><b>Zašto na stroju:</b> koliko se lim izvitoperi i koliko glava odluta ovisi o stolu i
+    /// plutajućoj glavi, ne o upravljačkom programu ni o cut-chartu. U SheetCAM postovima je to varijabla
+    /// POSTA samo zato što ondje pojam profila stroja ne postoji.</para>
+    ///
+    /// <para>Odluku donosi <see cref="Services.ReferencePlanner"/>; kako se referenca zapisuje u G-kod
+    /// ostaje postu (<see cref="ProbeMacro"/> ili inline slijed).</para>
+    /// </summary>
+    public double ReferenceDistanceMm { get; init; }
+
     /// <summary>Otvorena vreća strojno specifičnih parametara za sekvence u kodu.</summary>
     public IReadOnlyDictionary<string, string> Extra { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);

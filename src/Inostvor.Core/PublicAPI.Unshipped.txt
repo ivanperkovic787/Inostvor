@@ -892,6 +892,11 @@ Inostvor.Core.Model.Machines.TouchOffMode.None = 1 -> Inostvor.Core.Model.Machin
 Inostvor.Core.Model.Machines.TouchOffMode.Macro = 2 -> Inostvor.Core.Model.Machines.TouchOffMode
 Inostvor.Core.Model.Machines.MachineProfile.TouchOff.get -> Inostvor.Core.Model.Machines.TouchOffMode
 Inostvor.Core.Model.Machines.MachineProfile.TouchOff.init -> void
+Inostvor.Core.Model.Machines.MachineProfile.ReferenceDistanceMm.get -> double
+Inostvor.Core.Model.Machines.MachineProfile.ReferenceDistanceMm.init -> void
+Inostvor.Core.Services.ReferencePlanner
+static Inostvor.Core.Services.ReferencePlanner.PlanReferences(Inostvor.Core.Model.Toolpath.ToolpathProgram! program, double referenceDistanceMm) -> System.Collections.Generic.IReadOnlyList<int>!
+static Inostvor.Core.Services.ReferencePlanner.PlanReferences(Inostvor.Core.Abstractions.SheetProgram! sheet, double referenceDistanceMm) -> System.Collections.Generic.IReadOnlyList<int>!
 Inostvor.Core.Services.MachineProfileState
 Inostvor.Core.Services.MachineProfileState.Current = 0 -> Inostvor.Core.Services.MachineProfileState
 Inostvor.Core.Services.MachineProfileState.Stale = 1 -> Inostvor.Core.Services.MachineProfileState
