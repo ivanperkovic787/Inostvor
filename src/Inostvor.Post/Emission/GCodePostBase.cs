@@ -68,9 +68,13 @@ internal class GCodePostBase : IPostProcessor
         State.Reset(Point2.Origin);
         _errors.Clear();
 
+        // ADR-046 §5.4: kadenca re-referenciranja je odluka jezgre; post samo pita gdje.
+        // Prag 0 (default) → svaka sekvenca, što je zatečeno ponašanje.
+        var references = ReferencePlanner.PlanReferences(program, Profile.ReferenceDistanceMm).ToHashSet();
+
         var count = program.Sequences.Count;
         EmitProgramStart(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
-        EmitBody(builder, program.Sequences, program.Technology, 0, count, pauseAfter);
+        EmitBody(builder, program.Sequences, program.Technology, 0, count, pauseAfter, references);
         EmitProgramEnd(builder, count, program.Statistics.CutLength, program.Statistics.TotalTimeSeconds);
 
         return Result(builder, warnings);
@@ -87,6 +91,10 @@ internal class GCodePostBase : IPostProcessor
         State.Reset(sheet.WorkOrigin);
         _errors.Clear();
 
+        // ADR-046 §5.4: brojač je KONTINUIRAN kroz cijeli lim — teče i preko prijelaza između komada.
+        // Zato jedan plan za cijeli SheetProgram s globalnim indeksima, a ne plan po operaciji.
+        var references = ReferencePlanner.PlanReferences(sheet, Profile.ReferenceDistanceMm).ToHashSet();
+
         var total = sheet.Operations.Sum(op => op.Toolpath.Sequences.Count);
         EmitProgramStart(builder, total, sheet.Statistics.CutLength, sheet.Statistics.TotalTimeSeconds);
 
@@ -102,7 +110,7 @@ internal class GCodePostBase : IPostProcessor
         foreach (var operation in sheet.Operations)
         {
             var program = operation.Toolpath;
-            EmitBody(builder, program.Sequences, program.Technology, index, total, noPause);
+            EmitBody(builder, program.Sequences, program.Technology, index, total, noPause, references);
             index += program.Sequences.Count;
         }
 
@@ -123,7 +131,7 @@ internal class GCodePostBase : IPostProcessor
     /// <summary>Jezgra emisije: niz sekvenci uz zadanu tehnologiju (visine/dwell). Dijeli ju dio i lim.</summary>
     private void EmitBody(
         GCodeBuilder builder, IReadOnlyList<CutSequence> sequences, TechnologySettings technology,
-        int startIndex, int total, HashSet<int> pauseAfterGlobalIndex)
+        int startIndex, int total, HashSet<int> pauseAfterGlobalIndex, HashSet<int> referenceAtGlobalIndex)
     {
         for (var i = 0; i < sequences.Count; i++)
         {
@@ -133,7 +141,8 @@ internal class GCodePostBase : IPostProcessor
                 $"Sekvenca {startIndex + i + 1}/{total} - kontura #{sequence.SourceContourId}"));
 
             EmitRapidToPierce(builder, sequence);
-            EmitPierceSequence(builder, technology, sequence);
+            EmitPierceSequence(
+                builder, technology, sequence, referenceAtGlobalIndex.Contains(startIndex + i));
 
             foreach (var move in sequence.Moves)
             {
@@ -289,7 +298,12 @@ internal class GCodePostBase : IPostProcessor
     /// ovdje, nego se skupljaju i na kraju pretvaraju u <c>PostResult.Errors</c> uz prazan G-kod —
     /// korisnik tako vidi sve pogreške sekvence odjednom, a ne prvu pa opet prvu.
     /// </summary>
-    private void EmitPierceSequence(GCodeBuilder b, TechnologySettings technology, CutSequence sequence)
+    /// <param name="referenceActive">
+    /// ADR-046 §5.4: treba li OVA sekvenca referencirati visinu. Odluku je donijela jezgra
+    /// (<see cref="ReferencePlanner"/>); ovdje se samo prosljeđuje motoru kao podatak emisije.
+    /// </param>
+    private void EmitPierceSequence(
+        GCodeBuilder b, TechnologySettings technology, CutSequence sequence, bool referenceActive)
     {
         var result = PostSequenceEngine.Emit(
             PierceSequence,
@@ -299,6 +313,7 @@ internal class GCodePostBase : IPostProcessor
                 Technology = technology,
                 Dialect = Dialect,
                 PiercePoint = sequence.PiercePoint,
+                ReferenceActive = referenceActive,
             },
             b,
             State);

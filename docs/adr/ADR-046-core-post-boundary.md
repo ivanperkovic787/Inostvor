@@ -211,13 +211,74 @@ a ne definicija samog načina — validacija se zato ne smije izvoditi iz `Absol
 
 ### 5.3 Otvoreno (ne rješava se ovim ADR-om)
 
+> **Dopuna 2026-09-27.** Dvije stavke iz ove tablice su u međuvremenu riješene i precrtane su; obrazloženja
+> su u §5.4 (kadenca) odnosno u `UccncPostPlugin` (identitet posta). Ostale su i dalje otvorene.
+
 | stavka | nalaz |
 |---|---|
 | `dwell` model | `G04 P{s}` ne pokriva ~40 od 228 postova; treba kod + oznaka + položaj + faktor |
-| kadenca sondiranja | mi sondiramo prije svakog proboda; 54 posta koriste prag u mm, 15 svaki probod |
+| ~~kadenca sondiranja~~ | **RIJEŠENO — vidi §5.4.** Ovdje je stajalo „mi sondiramo prije svakog proboda; 54 posta koriste prag u mm". Broj 54 nastao je iz šireg kriterija; preciznim čitanjem (prisutnost `refDistance` varijable) izmjereno je **43**. |
 | vrijeme sondiranja | ne ulazi u `TotalTimeSeconds`; na limu s 288 proboda to je red veličine 50 min |
 | `ThcEnabled`, `MachineCapability.Thc` | deklarirani, nigdje se ne čitaju (ADR-042 §16.3) — sada je poznato što bi čitanje značilo |
-| `inostvor.post.uccnc` | ne postoji; UCCNC danas ide kroz Mach3 dijalekt i `G91.1` nikad ne izlazi |
+| ~~`inostvor.post.uccnc`~~ | **RIJEŠENO (2026-09-27).** Post postoji kao zaseban IDENTITET uz dijeljeni emitter: identitet označava ciljnu upravljačku platformu, ne G-code jezik. Mjerenje koje je do toga dovelo je u `artifacts/sheetcam-repro/ANALIZA-A-E.md`. |
+
+---
+
+## 5.4 Kadenca re-referenciranja visine — ODLUČENO
+
+Zamjenjuje stavku „kadenca sondiranja" iz §5.3. Odluka je donesena nakon mjerenja korpusa i kontroliranog
+eksperimenta s pet postova; implementirana je kao `ReferencePlanner` (R-1), bez ijedne promjene G-koda.
+
+### 5.4.1 Mjerenje
+
+43 posta nose prag u milimetrima. Od njih:
+
+| što | koliko |
+|---|---|
+| akumulira u brzom hodu (`OnRapid`) | 43 / 43 |
+| akumulira u reznom potezu (`OnMove`) | 43 / 43 |
+| akumulira duljinu luka (`OnArc`) | 40 / 43 |
+| resetira brojač u trenutku emisije reference (`OnPenDown`) | 40 / 43 |
+| izlaže prag korisniku (`post.DefineVariable`) | 37 / 43 |
+
+Pragovi: 75 mm (15 postova), 250 (10), **0** (6), 25 (2), 200 (2), te 300/500/100/50/20/1 po jedan.
+Svi inicijaliziraju brojač na vrijednost koja prag odmah prekoračuje, čime prvi probod uvijek referencira.
+
+### 5.4.2 Odluka
+
+Kadenca je **procesna odluka jezgre**, u skladu s temeljnom tvrdnjom ovog ADR-a (§2): određena je
+semantikom toolpatha — koliko je baklja prešla — pa je jezgra njezin vlasnik. Post ostaje vlasnik
+zapisa (`M31`, inline `G31`/`G92`/`G28.1`, ili nešto treće).
+
+**Zaključano:**
+
+1. Kadenca se mjeri u **milimetrima prijeđenog puta**, ne u vremenu i ne u broju proboda.
+2. Brojač je **kontinuiran kroz cijeli `SheetProgram`**, uključujući brze prijelaze između komada. Nema
+   resetiranja na dio, operaciju ni konturu.
+3. **Prag je svojstvo stroja** (`MachineProfile.ReferenceDistanceMm`), ne tehnologije ni posta. Koliko se
+   lim izvitoperi i koliko glava odluta ovisi o stolu i plutajućoj glavi. U SheetCAM postovima je prag
+   varijabla posta samo zato što ondje pojam profila stroja ne postoji.
+4. U akumulator ulaze **brzi hod i rezni potezi**. Hod se računa iz lanca sekvenci
+   (prethodni `EndPoint` → sljedeći `PiercePoint`), jer je to ono što emitter doista emitira —
+   `ToolpathProgram.Rapids` se u emisiji ne čita.
+5. **Duljina luka se računa.** Ovo je **naša semantička odluka, ne korpusni nalaz**: 3 od 43 posta luk ne
+   broje, a `CutMove.Length` nam ga daje. Izostaviti ga značilo bi preslikati tuđe ograničenje.
+6. Z se ne broji.
+7. Odluka se donosi **prije proboda**; nakon emitirane reference brojač ide na 0.
+8. **Prvi probod uvijek referencira**, neovisno o pragu.
+9. **`ReferenceDistanceMm = 0` je zatečeno ponašanje** — referenca prije svakog proboda, točno ono što
+   `PostStepKind.Probe` danas radi bezuvjetno. Zato je to i default, i zato uvođenje modela ne mijenja
+   nijedan postojeći program.
+10. Planer **ne mijenja `ToolpathProgram`**. Plan je popis indeksa izvan programa — kao kod
+    `PausePlanner` (ADR-027) i iz istog razloga: putanja se kešira i fingerprintira (ADR-014/035), pa bi
+    upisivanje strojne politike u nju značilo da isti dio na dva stroja daje dva različita keširana
+    toolpatha.
+
+### 5.4.3 Granica
+
+Planer odlučuje **kada**, post odlučuje **kako**. Ovaj odjeljak ne propisuje nijednu G-code riječ i ne
+pretpostavlja da je referenca jedan redak — inline oblik (`G31` → `G92` → `G28.1`) danas nije izraziv u
+`PostSequence` modelu i vodi se kao **zasebna, još otvorena stavka**.
 
 ---
 

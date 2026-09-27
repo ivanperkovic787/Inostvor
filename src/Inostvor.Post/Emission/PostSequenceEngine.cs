@@ -21,6 +21,20 @@ internal sealed record EmitContext
     public int SequenceIndex { get; init; }
 
     public int TotalSequences { get; init; } = 1;
+
+    /// <summary>
+    /// ADR-046 §5.4: treba li OVA sekvenca referencirati visinu, prema
+    /// <see cref="Inostvor.Core.Services.ReferencePlanner"/>.
+    ///
+    /// <para>Odluka dolazi IZVANA, kao podatak tekuće emisije — motor je ne računa i ne zna za
+    /// prijeđeni put. Sam <see cref="PostStepKind.Probe"/> korak ostaje u sekvenci; mijenja se samo
+    /// hoće li se izvesti. Time se čuva razlika „sekvenca ima deklariran Probe" naspram „Probe se u
+    /// ovom probodu dogodio", koja bi se izgubila da se korak filtrira prije motora.</para>
+    ///
+    /// <para><c>true</c> je default jer je to zatečeno ponašanje (prag 0 = referenca pri svakom
+    /// probodu), pa svi postojeći pozivi ostaju nepromijenjeni.</para>
+    /// </summary>
+    public bool ReferenceActive { get; init; } = true;
 }
 
 /// <summary>
@@ -237,6 +251,15 @@ internal static class PostSequenceEngine
                 break;
 
             case PostStepKind.Probe:
+                // ADR-046 §5.4: plan kaže da u OVOM probodu nema referenciranja. Korak ostaje u
+                // sekvenci kao deklaracija; ne izvodi se, pa po pravilu „korak koji se nije dogodio
+                // nema posljedica" ne nosi ni ResetsModalFeed. To je namjerno: stroj nije sondirao,
+                // pa nije ni zaprljao posmak, i sljedeći rez nastavlja s modalnim F.
+                if (!context.ReferenceActive)
+                {
+                    return false;
+                }
+
                 // Prazan makro znači „stroj nema sondu" — korak se ne emitira, ali NIJE greška.
                 // Greška je neriješen parametar, a ne prazna vrijednost koja je legitimno stanje.
                 if (values[0].Text is not { Length: > 0 } macro)
