@@ -732,11 +732,30 @@ Inostvor.ViewModels.JobViewModel.IsLoadingDocument.get -> bool
 Inostvor.ViewModels.MainViewModel.UndoTooltip.get -> string!
 Inostvor.ViewModels.MainViewModel.RedoTooltip.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel
-Inostvor.ViewModels.MachineProfileEditorViewModel.MachineProfileEditorViewModel(Inostvor.Core.Model.Machines.MachineProfile! profile, Inostvor.Core.Abstractions.IMachineProfileRepository! repository) -> void
+*REMOVED*Inostvor.ViewModels.MachineProfileEditorViewModel.MachineProfileEditorViewModel(Inostvor.Core.Model.Machines.MachineProfile! profile, Inostvor.Core.Abstractions.IMachineProfileRepository! repository) -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.MachineProfileEditorViewModel(Inostvor.Core.Model.Machines.MachineProfile! profile, Inostvor.Core.Abstractions.IMachineProfileRepository! repository, System.Collections.Generic.IReadOnlyList<string!>? postProcessorIds = null) -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.Profile.get -> Inostvor.Core.Model.Machines.MachineProfile!
 Inostvor.ViewModels.MachineProfileEditorViewModel.Name.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.Name.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.Manufacturer.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel.PostProcessorId.get -> string!
+Inostvor.ViewModels.MachineProfileEditorViewModel.PostProcessorId.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.SafeZ.get -> double
+Inostvor.ViewModels.MachineProfileEditorViewModel.SafeZ.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.TouchOff.get -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.ViewModels.MachineProfileEditorViewModel.TouchOff.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.SelectedTouchOff.get -> Inostvor.ViewModels.TouchOffOption?
+Inostvor.ViewModels.MachineProfileEditorViewModel.SelectedTouchOff.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.SelectedPostProcessorId.get -> string?
+Inostvor.ViewModels.MachineProfileEditorViewModel.SelectedPostProcessorId.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.TouchOffModes.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.TouchOffOption!>!
+Inostvor.ViewModels.TouchOffOption
+Inostvor.ViewModels.TouchOffOption.TouchOffOption(Inostvor.Core.Model.Machines.TouchOffMode Value, string! Label) -> void
+Inostvor.ViewModels.TouchOffOption.Value.get -> Inostvor.Core.Model.Machines.TouchOffMode
+Inostvor.ViewModels.TouchOffOption.Value.init -> void
+Inostvor.ViewModels.TouchOffOption.Label.get -> string!
+Inostvor.ViewModels.TouchOffOption.Label.init -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.AvailablePostProcessorIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel.ProbeMacro.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.IsDirty.get -> bool

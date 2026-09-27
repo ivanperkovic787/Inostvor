@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
+using Inostvor.Sdk.Post;
 using Inostvor.ViewModels;
 
 namespace Inostvor.App.Controls;
@@ -81,7 +82,10 @@ public sealed partial class PropertiesView : UserControl
         // mora napraviti na oba mjesta dok se udvajanje ne ukloni (zasebna stavka); prvi put je i
         // otkriveno tako što su testovi bili zeleni, a sučelje nepromijenjeno.
         return ViewModel.SelectedProperties is MachineProfile machine
-            ? new MachineProfileEditorViewModel(machine, App.Services.GetRequiredService<IMachineProfileRepository>())
+            ? new MachineProfileEditorViewModel(
+                machine,
+                App.Services.GetRequiredService<IMachineProfileRepository>(),
+                App.Services.GetRequiredService<IPostProcessorCatalog>().Plugins.Select(p => p.Id).ToList())
             : ViewModel.SelectedProperties;
     }
 }
