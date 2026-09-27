@@ -76,6 +76,32 @@ public sealed class MachineApplicationTests
     public void PromijenjenProbeMacro_JeStale()
         => State(Profile(), Profile() with { ProbeMacro = "M31" }).ShouldBe(MachineProfileState.Stale);
 
+    /// <summary>
+    /// ADR-046 §5.4: prag re-referenciranja mijenja BROJ sondiranja u programu, dakle je dio proizvodnog
+    /// identiteta stroja.
+    ///
+    /// <para>Provjerava se SIMETRIČNO, u oba smjera. Razlog: <c>0</c> nije „nepostavljeno" nego valjana
+    /// vrijednost sa značenjem „prije svakog proboda". Kad bi se tretirao kao odsutnost, prijelaz
+    /// <c>250 → 0</c> tiho bi prošao kao „ništa se nije promijenilo", a to je promjena koja brojku
+    /// sondiranja vraća na najveću moguću.</para>
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 250.0)]
+    [InlineData(250.0, 0.0)]
+    [InlineData(250.0, 75.0)]
+    public void PromijenjenPragReference_JeStale(double snimak, double biblioteka)
+        => State(Profile() with { ReferenceDistanceMm = snimak },
+                 Profile() with { ReferenceDistanceMm = biblioteka })
+            .ShouldBe(MachineProfileState.Stale);
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(250.0)]
+    public void IstiPragReference_OstajeCurrent(double prag)
+        => State(Profile() with { ReferenceDistanceMm = prag },
+                 Profile() with { ReferenceDistanceMm = prag })
+            .ShouldBe(MachineProfileState.Current);
+
     [Fact]
     public void PromijenjenNaziv_JeStale()
         => State(Profile(), Profile() with { Name = "UC300ETH / UCCNC Plasma (floating head)" })

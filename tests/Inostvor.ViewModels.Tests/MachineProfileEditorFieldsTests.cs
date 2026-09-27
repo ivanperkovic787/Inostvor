@@ -158,6 +158,40 @@ public sealed class MachineProfileEditorFieldsTests
     }
 
     /// <summary>
+    /// ADR-046 §5.4: prag re-referenciranja je uređiv i sprema se. Ovo je jedini put kojim korisnik može
+    /// doći do ponašanja koje R-1/R-2 opisuju — prije ovoga je polje postojalo, ali ga nitko nije mogao
+    /// postaviti.
+    /// </summary>
+    [Fact]
+    public void PragReference_SeSpremaSaProfilom()
+    {
+        var repository = new FakeRepository();
+        var editor = Editor(Legacy(), repository);
+
+        editor.ReferenceDistanceMm.ShouldBe(0.0);   // zatečeno stanje
+        editor.ReferenceDistanceMm = 250.0;
+        editor.IsDirty.ShouldBeTrue();
+
+        editor.SaveCommand.Execute(null);
+
+        repository.GetAll()[0].ReferenceDistanceMm.ShouldBe(250.0);
+        editor.IsDirty.ShouldBeFalse();
+    }
+
+    /// <summary>Negativan prag i NaN nemaju značenje; unos se odbija kao i kod SafeZ-a.</summary>
+    [Theory]
+    [InlineData(-1.0)]
+    [InlineData(double.NaN)]
+    public void NevaljanPragReference_NeMozeSeSpremiti(double prag)
+    {
+        var editor = Editor(Legacy(), new FakeRepository());
+
+        editor.ReferenceDistanceMm = prag;
+
+        editor.SaveCommand.CanExecute(null).ShouldBeFalse();
+    }
+
+    /// <summary>
     /// ODLUKA, ne previd: <c>Macro</c> bez makroa SE SMIJE spremiti. Nepotpunu konfiguraciju prijavljuje
     /// <c>TouchOffContributor</c> kodom <c>TOUCH_OFF_MACRO_MISSING</c>; editor nije validator.
     /// </summary>

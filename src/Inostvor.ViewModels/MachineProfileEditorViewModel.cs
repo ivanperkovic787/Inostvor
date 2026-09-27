@@ -75,6 +75,7 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
         _name = profile.Name;
         _postProcessorId = profile.PostProcessorId;
         _safeZ = profile.SafeZ;
+        _referenceDistanceMm = profile.ReferenceDistanceMm;
         _probeMacro = profile.ProbeMacro;
         _touchOff = profile.TouchOff;
 
@@ -127,6 +128,17 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsDirty))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     private double _safeZ;
+
+    /// <summary>
+    /// ADR-046 §5.4: koliko baklja smije prijeći između dva referenciranja visine. [mm]
+    ///
+    /// <para><c>0</c> = referenca prije svakog proboda (zatečeno ponašanje). Veća vrijednost znači
+    /// rjeđe sondiranje, uz pravilo da prvi probod uvijek referencira.</para>
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDirty))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private double _referenceDistanceMm;
 
     /// <summary>
     /// Naredba touch-offa, npr. <c>M31</c>. Prazno znači da se ne emitira ništa.
@@ -207,12 +219,15 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
         => !string.IsNullOrWhiteSpace(Name)
            && !string.IsNullOrWhiteSpace(PostProcessorId)
            && double.IsFinite(SafeZ)
-           && SafeZ >= 0.0;
+           && SafeZ >= 0.0
+           && double.IsFinite(ReferenceDistanceMm)
+           && ReferenceDistanceMm >= 0.0;
 
     private bool HasChanges
         => !string.Equals(Name.Trim(), _profile.Name, StringComparison.Ordinal)
            || !string.Equals(PostProcessorId, _profile.PostProcessorId, StringComparison.Ordinal)
            || !SafeZ.Equals(_profile.SafeZ)
+           || !ReferenceDistanceMm.Equals(_profile.ReferenceDistanceMm)
            || !string.Equals(ProbeMacro.Trim(), _profile.ProbeMacro, StringComparison.Ordinal)
            || TouchOff != _profile.TouchOff;
 
@@ -226,6 +241,7 @@ public sealed partial class MachineProfileEditorViewModel : ObservableObject
             Name = Name.Trim(),
             PostProcessorId = PostProcessorId,
             SafeZ = SafeZ,
+            ReferenceDistanceMm = ReferenceDistanceMm,
             ProbeMacro = ProbeMacro.Trim(),
             TouchOff = TouchOff,
         };

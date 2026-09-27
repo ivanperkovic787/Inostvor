@@ -18,7 +18,8 @@ namespace Inostvor.Core.Model.Machines;
 ///   <item><c>PostProcessorId</c> — bira dodatak (prije nego postprocesor uopće nastane),</item>
 ///   <item><c>SafeZ</c> — `G0 Z` na tri mjesta u <c>GCodePostBase</c>,</item>
 ///   <item><c>ProbeMacro</c> — linija probe prije probijanja (base + EC300),</item>
-///   <item><c>Name</c> — token `{MACHINE}` u zaglavlju programa.</item>
+///   <item><c>Name</c> — token `{MACHINE}` u zaglavlju programa,</item>
+///   <item><c>ReferenceDistanceMm</c> — koliko se puta sonda emitira (ADR-046 §5.4).</item>
 /// </list>
 /// Sve ostalo (<c>Capabilities</c>, <c>Process</c>, <c>DefaultTechnology</c>, <c>TableWidth/Height</c>,
 /// <c>Manufacturer</c>, <c>Extra</c>) postprocesor NE čita: <c>MachineProfile.Has(...)</c> u cijelom izvoru
@@ -46,6 +47,7 @@ public static class MachineProduction
         // svaka razlika stvaran drift biblioteke, a ne numerički šum.
         return a.Id == b.Id
             && a.SafeZ.Equals(b.SafeZ)
+            && a.ReferenceDistanceMm.Equals(b.ReferenceDistanceMm)
             && string.Equals(a.PostProcessorId, b.PostProcessorId, StringComparison.Ordinal)
             && string.Equals(a.ProbeMacro, b.ProbeMacro, StringComparison.Ordinal)
             && string.Equals(a.Name, b.Name, StringComparison.Ordinal);

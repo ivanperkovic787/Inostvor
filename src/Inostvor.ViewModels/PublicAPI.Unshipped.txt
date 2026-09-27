@@ -748,6 +748,8 @@ Inostvor.ViewModels.MachineProfileEditorViewModel.PostProcessorId.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel.PostProcessorId.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.SafeZ.get -> double
 Inostvor.ViewModels.MachineProfileEditorViewModel.SafeZ.set -> void
+Inostvor.ViewModels.MachineProfileEditorViewModel.ReferenceDistanceMm.get -> double
+Inostvor.ViewModels.MachineProfileEditorViewModel.ReferenceDistanceMm.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.TouchOff.get -> Inostvor.Core.Model.Machines.TouchOffMode
 Inostvor.ViewModels.MachineProfileEditorViewModel.TouchOff.set -> void
 Inostvor.ViewModels.MachineProfileEditorViewModel.SelectedTouchOff.get -> Inostvor.ViewModels.TouchOffOption?
