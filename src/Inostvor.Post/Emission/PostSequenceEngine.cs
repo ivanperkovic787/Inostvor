@@ -150,10 +150,20 @@ internal static class PostSequenceEngine
             return [];
         }
 
-        if (step.Parameters.Count != expected)
+        // ADR-046 §5.5: Probe je JEDINI korak s promjenjivim brojem parametara — jedna semantička
+        // operacija koja se zapisuje s 1..N redaka. Ostali koraci ostaju strogo fiksni; varijabilnost
+        // je iznimka s razlogom, ne opće pravilo.
+        var countOk = step.Kind == PostStepKind.Probe
+            ? step.Parameters.Count >= 1
+            : step.Parameters.Count == expected;
+
+        if (!countOk)
         {
-            errors.Add(FormattableString.Invariant(
-                $"Korak {step.Kind} trazi {expected} parametara, a ima {step.Parameters.Count}."));
+            errors.Add(step.Kind == PostStepKind.Probe
+                ? FormattableString.Invariant(
+                    $"Korak {step.Kind} trazi najmanje 1 parametar, a ima {step.Parameters.Count}.")
+                : FormattableString.Invariant(
+                    $"Korak {step.Kind} trazi {expected} parametara, a ima {step.Parameters.Count}."));
             return [];
         }
 
@@ -218,7 +228,7 @@ internal static class PostSequenceEngine
     private static int ExpectedParameterCount(PostStepKind kind) => kind switch
     {
         PostStepKind.RapidMove => 1,            // sigurna visina
-        PostStepKind.Probe => 1,                // makro
+        PostStepKind.Probe => 1,                // NAJMANJE 1 (§5.5): makro ili inline slijed redaka
         PostStepKind.MoveToPierceHeight => 1,
         PostStepKind.TorchOn => 1,
         PostStepKind.Dwell => 1,
@@ -260,14 +270,29 @@ internal static class PostSequenceEngine
                     return false;
                 }
 
-                // Prazan makro znači „stroj nema sondu" — korak se ne emitira, ali NIJE greška.
+                // ADR-046 §5.5: JEDNA semantička operacija, 1..N konkretnih redaka. Jedan redak je
+                // makro (`M31`), tri su inline slijed (`G31` → `G92` → `G28.1`). Motor ne zna što ti
+                // redci znače — isto kao što ne zna što znači `M03`; oni su vrijednosti, ne logika.
+                //
+                // Prazan tekst znači „stroj nema sondu" — korak se ne emitira, ali NIJE greška.
                 // Greška je neriješen parametar, a ne prazna vrijednost koja je legitimno stanje.
-                if (values[0].Text is not { Length: > 0 } macro)
+                // Kod više parametara prazni se preskaču: korak se smatra izvedenim ako je izašao
+                // BAR JEDAN redak, pa djelomično popunjena sekvenca ne gubi svoje nuspojave.
+                var probed = false;
+                foreach (var value in values)
+                {
+                    if (value.Text is { Length: > 0 } line)
+                    {
+                        b.Line(line);
+                        probed = true;
+                    }
+                }
+
+                if (!probed)
                 {
                     return false;
                 }
 
-                b.Line(macro);
                 break;
 
             case PostStepKind.MoveToPierceHeight:

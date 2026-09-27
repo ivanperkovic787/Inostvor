@@ -18,6 +18,13 @@ public enum PostStepKind
     /// <summary>
     /// Sondiranje visine lima (plutajuća glava). Nosi nuspojavu
     /// <see cref="PostStepEffects.ResetsModalFeed"/> — vidi ADR-042 §13.
+    ///
+    /// <para><b>ADR-046 §5.5:</b> jedini korak koji prima <b>1..N</b> tekstualnih parametara. Jedan je
+    /// makro (<c>M31</c>), a više njih je inline slijed (<c>G31</c> → <c>G92</c> → <c>G28.1</c>) —
+    /// i jedno i drugo je JEDNA semantička operacija, pa se nuspojave primjenjuju jednom, za cijeli
+    /// korak. Brojke u tim redcima (dubina i posmak sondiranja, hod sklopke) dio su reprezentacije
+    /// posta; motor ih ne parsira ni ne formatira. Stroj kojemu trebaju druge vrijednosti zasad dobiva
+    /// drugu sekvencu — <c>MachineProfile</c> se zbog toga NE širi dok ne postoji stvaran zahtjev.</para>
     /// </summary>
     Probe = 1,
 
