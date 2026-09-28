@@ -53,4 +53,84 @@ internal static class ClipperAdapter
 
         return result;
     }
+
+    // =================================================================================================
+    // N2 SPIKE. Ispod je isključivo za eksperiment „može li MinkowskiDiff biti temelj NFP-a".
+    //
+    // Namjerno NIJE dio nijednog proizvodnog puta i nitko ga ne poziva osim spike testova. Stoji ovdje,
+    // a ne u testnom projektu, jer je ovo jedina datoteka koja smije vidjeti Clipper (zaglavlje gore).
+    // Ako spike završi ishodom B (Minkowski nije dovoljan), ovo se briše bez posljedica.
+    // =================================================================================================
+
+    /// <summary>
+    /// SPIKE: sirovi <c>Clipper.MinkowskiDiff</c>, bez ikakve interpretacije.
+    ///
+    /// <para>Redoslijed argumenata se NE tumači ovdje — koji poredak daje upotrebljiv NFP predmet je
+    /// mjerenja, ne pretpostavke. Zato metoda samo prosljeđuje i vraća sve prstenove kakve Clipper dade,
+    /// uključujući orijentaciju.</para>
+    /// </summary>
+    public static List<List<Point2>> MinkowskiDiff(IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path)
+    {
+        var solution = Clipper.MinkowskiDiff(ToPath(pattern), ToPath(path), true);
+        return FromPaths(solution);
+    }
+
+    /// <summary>
+    /// SPIKE: presjecaju li se dva zatvorena prstena — NEOVISNA istina za usporedbu s NFP-om.
+    ///
+    /// <para>Mjeri se površina presjeka, a ne dodir: dva poligona koja dijele samo rub imaju presjek
+    /// površine 0. Time dodir ostaje zaseban slučaj, kako spike i traži.</para>
+    /// </summary>
+    public static double IntersectionArea(IReadOnlyList<Point2> a, IReadOnlyList<Point2> b)
+    {
+        var solution = Clipper.Intersect([ToPath(a)], [ToPath(b)], FillRule.NonZero);
+
+        var area = 0.0;
+        foreach (var path in solution)
+        {
+            area += Math.Abs(Clipper.Area(path));
+        }
+
+        return area / (Scale * Scale);
+    }
+
+    /// <summary>SPIKE: je li točka unutar prstena. Vraća Clipperov trojni ishod kao znak.</summary>
+    public static int PointInPolygon(IReadOnlyList<Point2> ring, Point2 point)
+    {
+        var p = new Point64((long)Math.Round(point.X * Scale), (long)Math.Round(point.Y * Scale));
+        return Clipper.PointInPolygon(p, ToPath(ring)) switch
+        {
+            PointInPolygonResult.IsInside => 1,
+            PointInPolygonResult.IsOn => 0,
+            _ => -1,
+        };
+    }
+
+    private static Path64 ToPath(IReadOnlyList<Point2> ring)
+    {
+        var path = new Path64(ring.Count);
+        foreach (var p in ring)
+        {
+            path.Add(new Point64((long)Math.Round(p.X * Scale), (long)Math.Round(p.Y * Scale)));
+        }
+
+        return path;
+    }
+
+    private static List<List<Point2>> FromPaths(Paths64 paths)
+    {
+        var result = new List<List<Point2>>(paths.Count);
+        foreach (var path in paths)
+        {
+            var ring = new List<Point2>(path.Count);
+            foreach (var p in path)
+            {
+                ring.Add(new Point2(p.X / Scale, p.Y / Scale));
+            }
+
+            result.Add(ring);
+        }
+
+        return result;
+    }
 }

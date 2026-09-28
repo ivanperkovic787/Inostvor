@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -70 180 180" width="700">
+<g transform="translate(0,40) scale(1,-1)">
+<polygon points="0,-60 80,-60 100,-60 100,-30 100,0 100,30 40,30 30,30 30,100 0,100 -30,100 -60,100 -60,80 -60,0 -60,-20 -20,-20 -20,-60" fill="none" stroke="#c060ff" stroke-width="1.5" />
+<polygon points="0,0 100,0 100,30 30,30 30,100 0,100" fill="#60a0ff40" stroke="#60a0ff" stroke-width="1" />
+<polygon points="0,0 60,0 60,20 20,20 20,60 0,60" fill="#ff808040" stroke="#ff8080" stroke-width="1" />
+</g></svg>
