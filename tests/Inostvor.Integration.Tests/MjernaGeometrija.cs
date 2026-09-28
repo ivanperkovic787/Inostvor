@@ -59,6 +59,86 @@ internal static class MjernaGeometrija
         return max;
     }
 
+    /// <summary>Sijeku li se dvije dužine (pravo presijecanje, uključujući dodir).</summary>
+    public static bool Sijeku(Point2 a1, Point2 a2, Point2 b1, Point2 b2)
+    {
+        static double Cross(Point2 o, Point2 p, Point2 q)
+            => ((p.X - o.X) * (q.Y - o.Y)) - ((p.Y - o.Y) * (q.X - o.X));
+
+        var d1 = Cross(b1, b2, a1);
+        var d2 = Cross(b1, b2, a2);
+        var d3 = Cross(a1, a2, b1);
+        var d4 = Cross(a1, a2, b2);
+
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+            && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    }
+
+    /// <summary>
+    /// Najmanja udaljenost između GRANICA dvaju zatvorenih prstenova.
+    ///
+    /// <para>Ako se bilo koje dvije dužine presijecaju, udaljenost je 0. Inače je minimum uzet po
+    /// četiri „vrh do dužine" kombinacije po paru — što je za dužine koje se ne sijeku egzaktno.</para>
+    ///
+    /// <para>O(n·m), bez indeksa. Namjerno: ovo je mjerni kod i mora biti očito ispravan, a ne brz.</para>
+    /// </summary>
+    public static double NajmanjaUdaljenost(List<Point2> a, List<Point2> b)
+    {
+        var najmanja = double.PositiveInfinity;
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            var a1 = a[i];
+            var a2 = a[(i + 1) % a.Count];
+
+            for (var j = 0; j < b.Count; j++)
+            {
+                var b1 = b[j];
+                var b2 = b[(j + 1) % b.Count];
+
+                if (Sijeku(a1, a2, b1, b2))
+                {
+                    return 0.0;
+                }
+
+                var d = Math.Min(
+                    Math.Min(DoDuzine(a1, b1, b2), DoDuzine(a2, b1, b2)),
+                    Math.Min(DoDuzine(b1, a1, a2), DoDuzine(b2, a1, a2)));
+
+                if (d < najmanja)
+                {
+                    najmanja = d;
+                }
+            }
+        }
+
+        return najmanja;
+    }
+
+    /// <summary>Prsten pomaknut za vektor — novi popis, izvorni se ne dira.</summary>
+    public static List<Point2> Pomak(List<Point2> prsten, Point2 t)
+    {
+        var rezultat = new List<Point2>(prsten.Count);
+        foreach (var p in prsten)
+        {
+            rezultat.Add(new Point2(p.X + t.X, p.Y + t.Y));
+        }
+
+        return rezultat;
+    }
+
+    /// <summary>Orijentira prsten na CCW (potreban za unutrašnju normalu brida).</summary>
+    public static List<Point2> NaCcw(List<Point2> prsten)
+    {
+        var kopija = new List<Point2>(prsten);
+        if (Povrsina(kopija) < 0.0)
+        {
+            kopija.Reverse();
+        }
+
+        return kopija;
+    }
+
     /// <summary>Shoelace; pozitivno = CCW.</summary>
     public static double Povrsina(List<Point2> prsten)
     {

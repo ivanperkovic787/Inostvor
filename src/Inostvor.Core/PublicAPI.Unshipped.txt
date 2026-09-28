@@ -944,3 +944,48 @@ Inostvor.Core.Abstractions.NfpRegion.Bounds.init -> void
 Inostvor.Core.Abstractions.NfpRegion.Forbids(Inostvor.Kernel.Primitives.Point2 translation) -> bool
 Inostvor.Core.Abstractions.INestingCollisionService
 Inostvor.Core.Abstractions.INestingCollisionService.GetForbiddenTranslations(Inostvor.Core.Abstractions.NestingPolygon! stationary, Inostvor.Core.Abstractions.NestingPolygon! moving) -> Inostvor.Core.Abstractions.NfpRegion!
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.SheetArrangeOrientationKey() -> void
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.SheetArrangeOrientationKey(System.Guid PlacementId, double RotationDegrees) -> void
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.PlacementId.get -> System.Guid
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.PlacementId.init -> void
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.RotationDegrees.get -> double
+Inostvor.Core.Abstractions.SheetArrangeOrientationKey.RotationDegrees.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput
+Inostvor.Core.Abstractions.SheetArrangeInput.UsableSheetBounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Abstractions.SheetArrangeInput.UsableSheetBounds.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.SpacingBetweenPartsMm.get -> double
+Inostvor.Core.Abstractions.SheetArrangeInput.SpacingBetweenPartsMm.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.AllowedRotationsDegrees.get -> System.Collections.Generic.IReadOnlyList<double>!
+Inostvor.Core.Abstractions.SheetArrangeInput.AllowedRotationsDegrees.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetArrangeInput.Placements.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.OrientedBounds.get -> System.Collections.Generic.IReadOnlyDictionary<Inostvor.Core.Abstractions.SheetArrangeOrientationKey, Inostvor.Kernel.Primitives.Aabb>!
+Inostvor.Core.Abstractions.SheetArrangeInput.OrientedBounds.init -> void
+Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeOutcome.Success = 0 -> Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeOutcome.NoChange = 1 -> Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeOutcome.PieceDoesNotFit = 2 -> Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeOutcome.CannotArrangeAll = 3 -> Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeResult
+Inostvor.Core.Abstractions.SheetArrangeResult.Outcome.get -> Inostvor.Core.Abstractions.SheetArrangeOutcome
+Inostvor.Core.Abstractions.SheetArrangeResult.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetArrangeResult.FailedPlacementId.get -> System.Guid?
+static Inostvor.Core.Abstractions.SheetArrangeResult.Success(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>! placements) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+static Inostvor.Core.Abstractions.SheetArrangeResult.NoChange() -> Inostvor.Core.Abstractions.SheetArrangeResult!
+static Inostvor.Core.Abstractions.SheetArrangeResult.PieceDoesNotFit(System.Guid placementId) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+static Inostvor.Core.Abstractions.SheetArrangeResult.CannotArrangeAll() -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.Success = 0 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.NoChange = 1 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidSheet = 2 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.PieceDoesNotFit = 3 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.CannotArrangeAll = 4 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.StrategyContractViolation = 5 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.ISheetArrangeStrategy
+Inostvor.Core.Abstractions.ISheetArrangeStrategy.Id.get -> string!
+Inostvor.Core.Abstractions.ISheetArrangeStrategy.DisplayName.get -> string!
+Inostvor.Core.Abstractions.ISheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider
+Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>!
+Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetArrangeStrategy!
