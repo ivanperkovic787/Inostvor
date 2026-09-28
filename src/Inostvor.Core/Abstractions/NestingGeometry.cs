@@ -47,6 +47,14 @@ public sealed record NestingPolygon
     public required Guid PartId { get; init; }
 
     /// <summary>
+    /// N4: deterministički identitet OVE geometrije — sve o čemu ovisi njezin oblik.
+    ///
+    /// <para>Nosi ga sama geometrija, a ne pozivatelj, da ključ i poligon ne mogu razići. Na njemu se
+    /// keširaju NFP rezultati, koji ovise o paru geometrija — ne o paru dijelova.</para>
+    /// </summary>
+    public required NestingGeometryKey Key { get; init; }
+
+    /// <summary>
     /// Točke obrisa, CCW, BEZ ponovljene zadnje točke (zatvorenost je implicitna).
     ///
     /// <para>Redoslijed je deterministički: prsten počinje leksikografski najmanjom točkom (X pa Y).

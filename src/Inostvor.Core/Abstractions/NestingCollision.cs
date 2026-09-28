@@ -1,0 +1,85 @@
+using Inostvor.Kernel;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Core.Abstractions;
+
+/// <summary>
+/// N4: deterministički identitet JEDNE nesting geometrije — sve o čemu ona ovisi, i ništa više.
+///
+/// <para><b>Zašto postoji:</b> NFP se keširа po PARU geometrija, a ne po paru dijelova. Isti dio s
+/// drugom tolerancijom, drugim razmakom ili drugom rotacijom je druga geometrija i traži drugi NFP.
+/// Ključ koji bi nosio samo <c>PartId</c> tiho bi vraćao pogrešan NFP čim se promijeni bilo što od
+/// toga.</para>
+///
+/// <para><b>Rotacija je u ključu iako je danas uvijek 0.</b> N1 ne rotira, ali NFP po rotaciji je prva
+/// stvar koju N5 treba; da rotacija nije u ključu, uvođenje rotacija značilo bi tihi promašaj keša.
+/// Zapisati je sada stoji ništa.</para>
+/// </summary>
+/// <param name="PartId">Dio iz kojega je geometrija izvedena.</param>
+/// <param name="RotationDegrees">Kut pod kojim je obris uzet. N1 uvijek 0.</param>
+/// <param name="SpacingMm">Nesting razmak iz kojega je izveden offset (pola vrijednosti, ADR N1).</param>
+/// <param name="ToleranceMm">Tolerancija tesselacije — mijenja broj točaka, dakle i sam poligon.</param>
+public readonly record struct NestingGeometryKey(
+    Guid PartId,
+    double RotationDegrees,
+    double SpacingMm,
+    double ToleranceMm);
+
+/// <summary>
+/// N4: područje ZABRANJENIH TRANSLACIJA pomičnog dijela u odnosu na nepomični.
+///
+/// <para>Nije samo odgovor „sudaraju se ili ne" za jednu translaciju — to je cijeli skup translacija
+/// pri kojima se dijelovi preklapaju. Upravo je to vrijednost NFP-a za nester: jednom izračunata
+/// geometrija opisuje sve zabranjene položaje, pa pretraga ne mora ispitivati poziciju po poziciju
+/// skupim booleovim presjekom.</para>
+///
+/// <para><b>Čita se kao POPUNJEN vanjski obris</b> (N3): <c>MinkowskiDiff</c> vraća i unutarnju rupu
+/// koja odgovara translacijama „B je u cijelosti unutar A" — a to jest kolizija, pa se rupa namjerno
+/// zanemaruje. Vrijedi dok su obrisi jednostruko povezani, što N1 jamči jer vraća samo vanjsku
+/// konturu.</para>
+/// </summary>
+public sealed record NfpRegion
+{
+    public required NestingGeometryKey Stationary { get; init; }
+
+    public required NestingGeometryKey Moving { get; init; }
+
+    /// <summary>Vanjski obris zabranjenog područja, u koordinatnom sustavu translacije pomičnog dijela.</summary>
+    public required IReadOnlyList<Point2> Outline { get; init; }
+
+    public required Aabb Bounds { get; init; }
+
+    /// <summary>
+    /// Sudaraju li se dijelovi ako se pomični postavi na <paramref name="translation"/>.
+    ///
+    /// <para><b>Dodir nije kolizija</b> (N3.4) — razmak već nosi <c>SpacingBetweenParts</c>, pa dodir
+    /// napuhanih obrisa znači pun razmak između stvarnih kontura. Točke točno NA granici su numerički
+    /// neodređene (<see cref="MathUtil.PointInPolygon"/> ih ne definira); u praksi ih nema jer
+    /// kandidat-pozicije dolaze iz geometrije, a ne s ruba.</para>
+    ///
+    /// <para><b>Prvo okvir.</b> Velika većina upita pada izvan okvira, a taj je test nekoliko usporedbi
+    /// umjesto prolaska kroz stotine točaka.</para>
+    /// </summary>
+    public bool Forbids(Point2 translation)
+        => Bounds.Contains(translation) && MathUtil.PointInPolygon(Outline, translation);
+}
+
+/// <summary>
+/// N4: izračun područja zabranjenih translacija za par nesting geometrija.
+///
+/// <para><b>Što NIJE:</b> ovo nije nester. Ne bira pozicije, ne zna za lim, rotacije ni redoslijed —
+/// odgovara na jedno pitanje i pamti odgovor.</para>
+///
+/// <para>Implementacija smije keširati po paru ključeva; keš je vezan uz životni vijek servisa i ne
+/// sprema se u projekt (N4.2 — trajni keš je zasebna, kasnija odluka).</para>
+/// </summary>
+public interface INestingCollisionService
+{
+    /// <summary>
+    /// Zabranjene translacije pomičnog dijela oko nepomičnog.
+    ///
+    /// <para>Poredak argumenata je ZAKLJUČAN i nije simetričan: mijenjanje mjesta daje zrcaljeno
+    /// područje. Nepomični je onaj koji već leži na limu.</para>
+    /// </summary>
+    NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving);
+}

@@ -919,3 +919,28 @@ Inostvor.Core.Abstractions.NestingPolygon.Bounds.get -> Inostvor.Kernel.Primitiv
 Inostvor.Core.Abstractions.NestingPolygon.Bounds.init -> void
 Inostvor.Core.Abstractions.INestingGeometryService
 Inostvor.Core.Abstractions.INestingGeometryService.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?
+Inostvor.Core.Abstractions.NestingPolygon.Key.get -> Inostvor.Core.Abstractions.NestingGeometryKey
+Inostvor.Core.Abstractions.NestingPolygon.Key.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey
+Inostvor.Core.Abstractions.NestingGeometryKey.NestingGeometryKey() -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.NestingGeometryKey(System.Guid PartId, double RotationDegrees, double SpacingMm, double ToleranceMm) -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.NestingGeometryKey.PartId.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.RotationDegrees.get -> double
+Inostvor.Core.Abstractions.NestingGeometryKey.RotationDegrees.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.SpacingMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryKey.SpacingMm.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.ToleranceMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryKey.ToleranceMm.init -> void
+Inostvor.Core.Abstractions.NfpRegion
+Inostvor.Core.Abstractions.NfpRegion.Stationary.get -> Inostvor.Core.Abstractions.NestingGeometryKey
+Inostvor.Core.Abstractions.NfpRegion.Stationary.init -> void
+Inostvor.Core.Abstractions.NfpRegion.Moving.get -> Inostvor.Core.Abstractions.NestingGeometryKey
+Inostvor.Core.Abstractions.NfpRegion.Moving.init -> void
+Inostvor.Core.Abstractions.NfpRegion.Outline.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Core.Abstractions.NfpRegion.Outline.init -> void
+Inostvor.Core.Abstractions.NfpRegion.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Abstractions.NfpRegion.Bounds.init -> void
+Inostvor.Core.Abstractions.NfpRegion.Forbids(Inostvor.Kernel.Primitives.Point2 translation) -> bool
+Inostvor.Core.Abstractions.INestingCollisionService
+Inostvor.Core.Abstractions.INestingCollisionService.GetForbiddenTranslations(Inostvor.Core.Abstractions.NestingPolygon! stationary, Inostvor.Core.Abstractions.NestingPolygon! moving) -> Inostvor.Core.Abstractions.NfpRegion!

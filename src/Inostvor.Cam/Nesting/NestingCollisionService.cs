@@ -1,0 +1,111 @@
+using System.Collections.Concurrent;
+using Inostvor.Cam.Offset;
+using Inostvor.Core.Abstractions;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Cam.Nesting;
+
+/// <summary>
+/// N4: <see cref="INestingCollisionService"/> nad <c>Clipper2.MinkowskiDiff</c>.
+///
+/// <para><b>Poredak je zaključan</b> (N2/N3): uzorak je POMIČNI dio, staza je NEPOMIČNI. Rezultat je u
+/// koordinatnom sustavu translacije pomičnog dijela, pa se translacija ispituje izravno, bez pomaka
+/// referentne točke.</para>
+///
+/// <para><b>Uzima se vanjski prsten i čita kao popunjen</b> (N3.1): drugi prsten koji Clipper vraća je
+/// rupa koja odgovara translacijama „pomični je u cijelosti unutar nepomičnog" — a to jest kolizija.
+/// Zanemarivanje rupe je odluka s razlogom, ne posljedica `TakeLargest` navike.</para>
+///
+/// <para><b>Keš je po PARU KLJUČEVA, ne po paru dijelova</b> (N4.2), i živi koliko i instanca servisa.
+/// Trajni keš u projektu namjerno NE postoji — dok se ne izmjeri isplati li se, i dok ne bude jasno što
+/// ga poništava.</para>
+///
+/// <para>Živi u <c>Inostvor.Cam</c> jer je to jedini projekt koji smije vidjeti Clipper. Sama PROVJERA
+/// (<c>NfpRegion.Forbids</c>) Clipper ne treba — ona je u jezgri, nad <c>MathUtil.PointInPolygon</c>.</para>
+/// </summary>
+internal sealed class NestingCollisionService : INestingCollisionService
+{
+    private readonly ConcurrentDictionary<(NestingGeometryKey Stationary, NestingGeometryKey Moving), NfpRegion> _cache
+        = new();
+
+    /// <summary>Koliko je puta odgovor došao iz keša — mjerni podatak za N4.3, ne dio ugovora.</summary>
+    internal int CacheHits { get; private set; }
+
+    internal int CacheMisses { get; private set; }
+
+    public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+    {
+        ArgumentNullException.ThrowIfNull(stationary);
+        ArgumentNullException.ThrowIfNull(moving);
+
+        var key = (stationary.Key, moving.Key);
+        if (_cache.TryGetValue(key, out var cached))
+        {
+            CacheHits++;
+            return cached;
+        }
+
+        CacheMisses++;
+        var region = Compute(stationary, moving);
+        _cache[key] = region;
+        return region;
+    }
+
+    private static NfpRegion Compute(NestingPolygon stationary, NestingPolygon moving)
+    {
+        var rings = ClipperAdapter.MinkowskiDiff(moving.Outline, stationary.Outline);
+        if (rings.Count == 0)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"MinkowskiDiff nije vratio nijedan prsten za par {stationary.PartId} / {moving.PartId}."));
+        }
+
+        var outer = Outer(rings);
+
+        return new NfpRegion
+        {
+            Stationary = stationary.Key,
+            Moving = moving.Key,
+            Outline = outer,
+            Bounds = Aabb.FromPoints(outer),
+        };
+    }
+
+    /// <summary>
+    /// Vanjski prsten = onaj najveće APSOLUTNE površine.
+    ///
+    /// <para>Ne bira se po orijentaciji iako je u svim mjerenjima vanjski bio CCW, a rupa CW: površina
+    /// je izravna definicija „vanjskog", a orijentacija je konvencija biblioteke koja se može promijeniti
+    /// između verzija.</para>
+    /// </summary>
+    private static List<Point2> Outer(List<List<Point2>> rings)
+    {
+        var best = rings[0];
+        var bestArea = double.NegativeInfinity;
+
+        foreach (var ring in rings)
+        {
+            var area = Math.Abs(SignedArea(ring));
+            if (area > bestArea)
+            {
+                bestArea = area;
+                best = ring;
+            }
+        }
+
+        return best;
+    }
+
+    private static double SignedArea(List<Point2> ring)
+    {
+        var sum = 0.0;
+        for (var i = 0; i < ring.Count; i++)
+        {
+            var p = ring[i];
+            var q = ring[(i + 1) % ring.Count];
+            sum += (p.X * q.Y) - (q.X * p.Y);
+        }
+
+        return sum / 2.0;
+    }
+}

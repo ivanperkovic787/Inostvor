@@ -22,8 +22,16 @@ internal static class ClipperAdapter
     /// <summary>
     /// Offset zatvorenog prstena za signed deltu (mm; + širi, − skuplja CCW prsten).
     /// Ulaz mora biti CCW. Izlaz: mm točke, SVAKI prsten CCW, nenormaliziran.
+    ///
+    /// <para><paramref name="arcToleranceMm"/> = 0 znači Clipperovu zadanu vrijednost i ide STARIM
+    /// putem (<c>Clipper.InflatePaths</c>), pa se ponašanje svih dosadašnjih pozivatelja ne mijenja.
+    /// Vrijednost &gt; 0 postavlja odstupanje zaobljenog spoja eksplicitno — `JoinType.Round` inače
+    /// generira mnogo točaka, što je za nesting (offset = razmak/2) mjerljiv trošak.</para>
     /// </summary>
-    public static List<List<Point2>> InflateClosed(IReadOnlyList<Point2> ccwRing, double deltaMm)
+    public static List<List<Point2>> InflateClosed(
+        IReadOnlyList<Point2> ccwRing,
+        double deltaMm,
+        double arcToleranceMm = 0.0)
     {
         var path = new Path64(ccwRing.Count);
         foreach (var p in ccwRing)
@@ -31,7 +39,19 @@ internal static class ClipperAdapter
             path.Add(new Point64((long)Math.Round(p.X * Scale), (long)Math.Round(p.Y * Scale)));
         }
 
-        var solution = Clipper.InflatePaths([path], deltaMm * Scale, JoinType.Round, EndType.Polygon);
+        Paths64 solution;
+        if (arcToleranceMm > 0.0)
+        {
+            // ArcTolerance je u koordinatnim jedinicama, dakle µm (ADR-001).
+            var offset = new ClipperOffset { ArcTolerance = arcToleranceMm * Scale };
+            offset.AddPath(path, JoinType.Round, EndType.Polygon);
+            solution = [];
+            offset.Execute(deltaMm * Scale, solution);
+        }
+        else
+        {
+            solution = Clipper.InflatePaths([path], deltaMm * Scale, JoinType.Round, EndType.Polygon);
+        }
 
         var result = new List<List<Point2>>(solution.Count);
         foreach (var solved in solution)

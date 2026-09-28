@@ -25,6 +25,11 @@ public static class ServiceCollectionExtensions
         // nesting razmak je razdvajanje komada; dijeljenje puta značilo bi da tehnologija tiho
         // mijenja raspored na limu.
         services.AddSingleton<INestingGeometryService, NestingGeometryService>();
+
+        // N4: NFP kao područje zabranjenih translacija. Keš je u instanci, pa registracija kao
+        // singleton znači da traje koliko i aplikacija — svjesno, jer ključ nosi sve o čemu rezultat
+        // ovisi, pa zastarjeti ne može.
+        services.AddSingleton<INestingCollisionService, NestingCollisionService>();
         services.AddSingleton<IArcFitter, ArcFitter>();
         services.AddSingleton<IOvercutService, OvercutService>();
 
