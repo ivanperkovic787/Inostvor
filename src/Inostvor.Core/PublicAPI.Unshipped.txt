@@ -989,3 +989,13 @@ Inostvor.Core.Abstractions.ISheetArrangeStrategy.Arrange(Inostvor.Core.Abstracti
 Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider
 Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>!
 Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetArrangeStrategy!
+Inostvor.Core.Services.RowSheetArrangeStrategy
+Inostvor.Core.Services.RowSheetArrangeStrategy.RowSheetArrangeStrategy() -> void
+Inostvor.Core.Services.RowSheetArrangeStrategy.Id.get -> string!
+Inostvor.Core.Services.RowSheetArrangeStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.RowSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+const Inostvor.Core.Services.RowSheetArrangeStrategy.StrategyId = "inostvor.arrange.rows" -> string!
+Inostvor.Core.Services.SheetArrangeStrategyProvider
+Inostvor.Core.Services.SheetArrangeStrategyProvider.SheetArrangeStrategyProvider(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>! strategies) -> void
+Inostvor.Core.Services.SheetArrangeStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>!
+Inostvor.Core.Services.SheetArrangeStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetArrangeStrategy!

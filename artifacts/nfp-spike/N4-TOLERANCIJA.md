@@ -88,10 +88,10 @@ prema najslabijoj, pa ako se opet objesi, u tablici već stoji dokle se stiglo.
 
 | ε [mm] | točaka | NFP [ms] | NFP/s | van [mm] | konkavno [mm] |
 |---|---|---|---|---|---|
-| 1.00 | 72 | 914.73 | 1 | 0.999 | 0.997 |
-| 0.50 | 98 | 1976.93 | 1 | 0.446 | 0.408 |
-| 0.20 | 156 | 4853.27 | 0 | 0.186 | 0.199 |
-| 0.10 | 206 | 8601.11 | 0 | 0.099 | 0.1 |
+| 1.00 | 72 | 862.63 | 1 | 0.999 | 0.997 |
+| 0.50 | 98 | 1876.36 | 1 | 0.446 | 0.408 |
+| 0.20 | 156 | 4533.85 | 0 | 0.186 | 0.199 |
+| 0.10 | 206 | 7980.93 | 0 | 0.099 | 0.1 |
 
 > **Zaključak se NE donosi ovdje.** Brzina iz odjeljka 4 ne smije sama proglasiti
 > Douglas-Peucker rješenjem: ako ε koja daje upotrebljivu brzinu istovremeno zatvara

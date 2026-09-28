@@ -11,19 +11,19 @@ Konfiguracija: bez debuggera, 12 jezgri, .NET 9.0.17.
 
 | dio | točaka | vrijeme [ms] |
 |---|---|---|
-| 1.dxf | 56 | 3.91 |
-| sub_93x51.dxf | 100 | 20.17 |
-| fi55.dxf | 106 | 3.16 |
-| LUBANJA_VW_200x190.dxf | 886 | 68.83 |
+| 1.dxf | 56 | 3.18 |
+| sub_93x51.dxf | 100 | 20.2 |
+| fi55.dxf | 106 | 3.09 |
+| LUBANJA_VW_200x190.dxf | 886 | 97.97 |
 
 ## 2. NFP po paru
 
 | par | A+B točaka | NFP točaka | prvi [ms] | iz keša [µs] | NFP/s | Forbids [µs] |
 |---|---|---|---|---|---|---|
-| 1.dxf ÷ 1.dxf | 56+56 | 112 | 120.1 | 0.978 | 8 | 1.48 |
-| sub_93x51.dxf ÷ fi55.dxf | 100+106 | 222 | 387.05 | 0.476 | 3 | 0.727 |
-| fi55.dxf ÷ fi55.dxf | 106+106 | 248 | 798.56 | 0.253 | 1 | 1.69 |
-| LUBANJA_VW_200x190.dxf ÷ sub_93x51.dxf | 886+100 | 872 | 4890.25 | 0.123 | 0 | 4.679 |
+| 1.dxf ÷ 1.dxf | 56+56 | 112 | 147.53 | 0.818 | 7 | 0.572 |
+| sub_93x51.dxf ÷ fi55.dxf | 100+106 | 222 | 472.77 | 0.439 | 2 | 2.212 |
+| fi55.dxf ÷ fi55.dxf | 106+106 | 248 | 841.01 | 0.219 | 1 | 1.671 |
+| LUBANJA_VW_200x190.dxf ÷ sub_93x51.dxf | 886+100 | 872 | 4795.41 | 0.114 | 0 | 4.224 |
 
 ## 3. Krivulja skaliranja — trošak po broju točaka
 
@@ -33,11 +33,11 @@ tijekom pretrage ili obris prvo treba pojednostaviti.
 
 | točaka po obrisu | parova/s | jedan NFP [ms] | NFP točaka |
 |---|---|---|---|
-| 16 | 1262 | 0.79 | 33 |
-| 32 | 203 | 4.93 | 74 |
-| 64 | 39 | 25.61 | 147 |
-| 128 | 5 | 196.78 | 308 |
-| 256 | 1 | 1271.38 | 623 |
+| 16 | 1417 | 0.71 | 33 |
+| 32 | 84 | 11.92 | 74 |
+| 64 | 40 | 25.27 | 147 |
+| 128 | 5 | 182.35 | 308 |
+| 256 | 1 | 1349.48 | 623 |
 
 **Mjereno i prekinuto:** `LUBANJA ÷ LUBANJA` (886 + 886 točaka) nije završio ni nakon
 **122 sekunde**. Pri toleranciji 0.05 mm taj dio daje 886 točaka obrisa — dakle stvarni
@@ -51,9 +51,9 @@ Udvostručenje broja točaka poskupljuje izračun **~8×**, dakle trošak ide po
 
 | kutova | NFP izračuna | ukupno [ms] |
 |---|---|---|
-| 2 | 2 | 232.87 |
-| 4 | 4 | 380.47 |
-| 8 | 8 | 836.23 |
+| 2 | 2 | 214.38 |
+| 4 | 4 | 345.35 |
+| 8 | 8 | 836.46 |
 
 ## 5. Simulacija lima — N parova bez keša naspram s kešem
 
@@ -63,6 +63,6 @@ keš po ključu svodi to na broj RAZLIČITIH parova geometrija.
 
 | dijelova | različitih oblika | izračuna bez keša | izračuna s kešem | vrijeme [ms] |
 |---|---|---|---|---|
-| 10 | 3 | 45 | 9 | 1178.09 |
-| 50 | 3 | 1225 | 9 | 1153.63 |
-| 100 | 3 | 4950 | 9 | 1150.9 |
+| 10 | 3 | 45 | 9 | 1177.26 |
+| 50 | 3 | 1225 | 9 | 1163.47 |
+| 100 | 3 | 4950 | 9 | 1138.02 |

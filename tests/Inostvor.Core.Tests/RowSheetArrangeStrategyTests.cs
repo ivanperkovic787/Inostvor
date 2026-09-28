@@ -1,0 +1,383 @@
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.Core.Tests;
+
+/// <summary>
+/// N5.2a — ugovor raspoređivača po redovima, TEST-FIRST.
+///
+/// <para>Svi testovi izlaze izravno iz zaključanog ugovora
+/// (docs/design/N5-2-AUTOMATSKI-RASPORED.md, docs/design/N5-2-ARRANGE-INPUT.md, inventar N5.2a).
+/// Nijedan ne opisuje izvedbu — opisuju što izvedba smije i ne smije.</para>
+///
+/// <para><b>Geometrija dijela NAMJERNO ne počinje u (0,0)</b>, i to s RAZLIČITIM pomakom za 0° i 90°.
+/// Bez toga bi test prošao i izvedbi koja tretira <c>Position</c> kao kut gabarita — upravo grešku
+/// koju <c>ShelfNestingStrategy</c> ima, a ručni smještaj ju je već morao popravljati.</para>
+/// </summary>
+public sealed class RowSheetArrangeStrategyTests
+{
+    private const double Spacing = 5.0;
+
+    // Pomaci lokalne geometrije. Različiti po orijentaciji i jedan negativan — da se ne može
+    // slučajno pogoditi pretpostavkom „min je nenegativan".
+    private const double Min0X = 17.0;
+    private const double Min0Y = 23.0;
+    private const double Min90X = -41.0;
+    private const double Min90Y = 5.0;
+
+    private static readonly double[] Rot0 = [0.0];
+    private static readonly double[] Rot0Then90 = [0.0, 90.0];
+    private static readonly double[] Rot90Then0 = [90.0, 0.0];
+
+    private static RowSheetArrangeStrategy Strategija() => new();
+
+    // ---- Ugovor: ishodi -----------------------------------------------------------------------------
+
+    [Fact]
+    public void SviStanu_VracaSuccess()
+    {
+        var input = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(40, 30), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        rezultat.Placements.Count.ShouldBe(2);
+        rezultat.FailedPlacementId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void KomadNeStaneNiSam_PieceDoesNotFit_STocnimId()
+    {
+        // 200 × 10 na limu 100 × 50: pri 0° preširok, pri 90° previsok.
+        var input = Ulaz(Lim(100, 50), Rot0Then90, (new Dio(20, 20), 0.0), (new Dio(200, 10), 0.0));
+        var problematican = input.Placements[1].Id;
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.PieceDoesNotFit);
+        rezultat.FailedPlacementId.ShouldBe(problematican);
+    }
+
+    [Fact]
+    public void SviPojedinacnoStanu_AliNeZajedno_CannotArrangeAll()
+    {
+        // Tri komada 60 × 60 na limu 100 × 100: svaki stane sam, nijedna dva ne stanu jedan uz drugi.
+        var input = Ulaz(Lim(100, 100), Rot0, (new Dio(60, 60), 0.0), (new Dio(60, 60), 0.0), (new Dio(60, 60), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.CannotArrangeAll);
+        rezultat.FailedPlacementId.ShouldBeNull("uzrok je kolektivan — jedan krivac bio bi izmišljen");
+    }
+
+    [Fact]
+    public void Neuspjeh_NeVracaDjelomicanRaspored()
+    {
+        var input = Ulaz(Lim(100, 50), Rot0, (new Dio(20, 20), 0.0), (new Dio(200, 10), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldNotBe(SheetArrangeOutcome.Success);
+        rezultat.Placements.ShouldBeEmpty("all-or-nothing: djelomičan raspored nije blaža varijanta nego greška");
+    }
+
+    [Fact]
+    public void PonovnoPokretanje_NadVlastitimRezultatom_NoChange()
+    {
+        var prvi = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(50, 20), 0.0));
+
+        var jedan = Strategija().Arrange(prvi);
+        jedan.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        // Isti ulaz, ali s već razmještenim placementima — raspored je već optimalan za ovu heuristiku.
+        var drugi = prvi with { Placements = jedan.Placements };
+
+        Strategija().Arrange(drugi).Outcome.ShouldBe(SheetArrangeOutcome.NoChange);
+    }
+
+    // ---- Ugovor: identitet i redoslijed -------------------------------------------------------------
+
+    [Fact]
+    public void IdentitetniMultiset_JeOcuvan()
+    {
+        var input = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(50, 20), 0.0), (new Dio(20, 60), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Placements.Count.ShouldBe(input.Placements.Count);
+        rezultat.Placements.Select(p => p.Id).ToHashSet()
+            .SetEquals(input.Placements.Select(p => p.Id)).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// NALAZ 1 iz inventara: FFD poredak je samo heuristika, a izlazna lista je autoritet redoslijeda
+    /// rezanja. Ulaz je zato namjerno u OBRNUTOM poretku od FFD prioriteta.
+    /// </summary>
+    [Fact]
+    public void IzlazniRedoslijed_JeORIGINALNI_NeFfd()
+    {
+        // Rastuće po veličini = točno obrnuto od FFD (maxSide ↓).
+        var input = Ulaz(
+            Lim(400, 300), Rot0,
+            (new Dio(20, 10), 0.0),
+            (new Dio(60, 30), 0.0),
+            (new Dio(120, 40), 0.0));
+
+        var ocekivani = input.Placements.Select(p => p.Id).ToList();
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        rezultat.Placements.Select(p => p.Id).ShouldBe(
+            ocekivani,
+            "raspoređivanje ne smije tiho prekrojiti redoslijed rezanja");
+    }
+
+    [Fact]
+    public void PoljaIzvanDopustenih_OstajuNetaknuta()
+    {
+        var input = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0));
+        var prije = input.Placements[0];
+
+        var poslije = Strategija().Arrange(input).Placements[0];
+
+        poslije.Id.ShouldBe(prije.Id);
+        poslije.PartId.ShouldBe(prije.PartId);
+        poslije.SheetId.ShouldBe(prije.SheetId);
+        poslije.Status.ShouldBe(prije.Status);
+        poslije.LockedByUser.ShouldBe(prije.LockedByUser);
+    }
+
+    // ---- Ugovor: geometrija -------------------------------------------------------------------------
+
+    /// <summary>
+    /// §6 ugovora: <c>Position = željeniKut − OrientedBounds.Min</c>. Provjerava se posredno i
+    /// najstrože — gabarit u koordinatama lima mora se poklopiti s onim što izvedba tvrdi.
+    /// </summary>
+    [Fact]
+    public void Position_JeIzvedenIzOrientedBoundsMin()
+    {
+        var input = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0));
+
+        var p = Strategija().Arrange(input).Placements[0];
+        var lokalni = input.OrientedBounds[new SheetArrangeOrientationKey(p.Id, p.RotationDegrees)];
+
+        // Prvi komad u prvom redu ide u donji lijevi kut korisne plohe.
+        var kut = new Point2(input.UsableSheetBounds.MinX, input.UsableSheetBounds.MinY);
+
+        p.Position.X.ShouldBe(kut.X - lokalni.MinX, 1e-9);
+        p.Position.Y.ShouldBe(kut.Y - lokalni.MinY, 1e-9);
+    }
+
+    [Fact]
+    public void SviKomadi_OstajuUnutarUsableSheetBounds()
+    {
+        var input = Ulaz(
+            Lim(200, 150), Rot0,
+            (new Dio(80, 40), 0.0), (new Dio(80, 40), 0.0), (new Dio(80, 40), 0.0), (new Dio(80, 40), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        foreach (var box in Okviri(input, rezultat))
+        {
+            input.UsableSheetBounds.Contains(box).ShouldBeTrue(
+                FormattableString.Invariant($"komad izvan korisne plohe: {box.MinX}..{box.MaxX} × {box.MinY}..{box.MaxY}"));
+        }
+    }
+
+    [Fact]
+    public void MedjusobniRazmak_ZadovoljavaEuklidskuFormulu()
+    {
+        var input = Ulaz(
+            Lim(200, 150), Rot0,
+            (new Dio(60, 40), 0.0), (new Dio(60, 40), 0.0), (new Dio(60, 25), 0.0), (new Dio(30, 30), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        var okviri = Okviri(input, rezultat).ToList();
+        for (var i = 0; i < okviri.Count; i++)
+        {
+            for (var j = i + 1; j < okviri.Count; j++)
+            {
+                Udaljenost(okviri[i], okviri[j]).ShouldBeGreaterThanOrEqualTo(
+                    Spacing - 1e-9,
+                    FormattableString.Invariant($"okviri {i} i {j} su bliže od {Spacing} mm"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Novi red ide iznad SVEGA postavljenog, ne samo iznad zadnjeg komada. Lim je namjerno uzak, pa
+    /// se red mora prelomiti, a visine su različite — upravo slučaj u kojem se redovi preklapaju ako
+    /// se gleda samo zadnji.
+    /// </summary>
+    [Fact]
+    public void RazliciteVisine_NoviRedIznadSvihPostavljenih()
+    {
+        var input = Ulaz(
+            Lim(150, 300), Rot0,
+            (new Dio(60, 80), 0.0), (new Dio(60, 10), 0.0), (new Dio(60, 70), 0.0), (new Dio(60, 20), 0.0));
+
+        var rezultat = Strategija().Arrange(input);
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        var okviri = Okviri(input, rezultat).ToList();
+        for (var i = 0; i < okviri.Count; i++)
+        {
+            for (var j = i + 1; j < okviri.Count; j++)
+            {
+                Udaljenost(okviri[i], okviri[j]).ShouldBeGreaterThanOrEqualTo(Spacing - 1e-9);
+            }
+        }
+    }
+
+    // ---- Ugovor: rotacije ---------------------------------------------------------------------------
+
+    [Fact]
+    public void Rotacija_SamoIzDopustenogSkupa_IakoJePostojeca180()
+    {
+        // Zatečeno stanje je 180°, profil dopušta samo 0 i 90 → 180 ne smije preživjeti.
+        var input = Ulaz(Lim(300, 200), Rot0Then90, (new Dio(40, 30), 180.0));
+
+        var rezultat = Strategija().Arrange(input);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        Rot0Then90.ShouldContain(rezultat.Placements[0].RotationDegrees);
+    }
+
+    [Fact]
+    public void Rotacije_SeIspitujuTOCNOredomIzProfila()
+    {
+        // Komad stane i nezakrenut i zakrenut; odlučuje isključivo poredak u profilu.
+        var prvi = Ulaz(Lim(300, 200), Rot0Then90, (new Dio(40, 30), 0.0));
+        var drugi = Ulaz(Lim(300, 200), Rot90Then0, (new Dio(40, 30), 0.0));
+
+        Strategija().Arrange(prvi).Placements[0].RotationDegrees.ShouldBe(0.0);
+        Strategija().Arrange(drugi).Placements[0].RotationDegrees.ShouldBe(90.0);
+    }
+
+    // ---- Ugovor: determinizam -----------------------------------------------------------------------
+
+    [Fact]
+    public void FfdRazlaz_JeDeterministickiPoPlacementId()
+    {
+        // Dva identična komada: razlikuju se SAMO po Id-u, pa poredak slaganja odlučuje tie-break.
+        var maliId = new Guid("11111111-1111-1111-1111-111111111111");
+        var velikiId = new Guid("22222222-2222-2222-2222-222222222222");
+
+        var a = Ulaz(Lim(300, 100), Rot0, (new Dio(40, 30), 0.0, maliId), (new Dio(40, 30), 0.0, velikiId));
+        var b = Ulaz(Lim(300, 100), Rot0, (new Dio(40, 30), 0.0, velikiId), (new Dio(40, 30), 0.0, maliId));
+
+        var izA = Strategija().Arrange(a).Placements.ToDictionary(p => p.Id, p => p.Position);
+        var izB = Strategija().Arrange(b).Placements.ToDictionary(p => p.Id, p => p.Position);
+
+        // Isti komad dobiva isto mjesto bez obzira na poredak u ulaznoj listi.
+        izA[maliId].ShouldBe(izB[maliId]);
+        izA[velikiId].ShouldBe(izB[velikiId]);
+        izA[maliId].ShouldNotBe(izA[velikiId]);
+    }
+
+    [Fact]
+    public void DvaPokretanja_DajuIdenticanRezultat()
+    {
+        var input = Ulaz(Lim(200, 150), Rot0Then90, (new Dio(60, 40), 0.0), (new Dio(30, 70), 0.0), (new Dio(50, 50), 0.0));
+
+        var prvi = Strategija().Arrange(input);
+        var drugi = Strategija().Arrange(input);
+
+        prvi.Outcome.ShouldBe(drugi.Outcome);
+        prvi.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees))
+            .ShouldBe(drugi.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees)));
+    }
+
+    // ---- Graditelji ---------------------------------------------------------------------------------
+
+    private readonly record struct Dio(double Sirina, double Visina);
+
+    private static Aabb Lim(double w, double h) => new(0.0, 0.0, w, h);
+
+    /// <summary>Lokalni gabarit uz <c>Position = 0</c>; 90° zamjenjuje stranice i ima drugi pomak.</summary>
+    private static Aabb Lokalni(Dio dio, double rotacija)
+        => rotacija == 0.0 || rotacija == 180.0
+            ? new Aabb(Min0X, Min0Y, Min0X + dio.Sirina, Min0Y + dio.Visina)
+            : new Aabb(Min90X, Min90Y, Min90X + dio.Visina, Min90Y + dio.Sirina);
+
+    private static SheetArrangeInput Ulaz(
+        Aabb korisnaPloha,
+        double[] rotacije,
+        params (Dio Dio, double Rotacija, Guid? Id)[] komadi)
+    {
+        var sheetId = Guid.NewGuid();
+        var placements = new List<Placement>(komadi.Length);
+        var bounds = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+
+        foreach (var (dio, rotacija, id) in komadi)
+        {
+            var placement = new Placement
+            {
+                Id = id ?? Guid.NewGuid(),
+                PartId = Guid.NewGuid(),
+                SheetId = sheetId,
+                Position = new Point2(0.0, 0.0),
+                RotationDegrees = rotacija,
+                Mirror = MirrorMode.None,
+                BoundingBox = new Aabb(0.0, 0.0, 1.0, 1.0),
+                Status = PlacementStatus.Placed,
+            };
+
+            placements.Add(placement);
+
+            // Ugovor: unos za SVAKU dopuštenu rotaciju. Zatečena rotacija nije nužno dopuštena, pa se
+            // NE dodaje — inače test ne bi hvatao normalizaciju na dopušteni skup.
+            foreach (var r in rotacije)
+            {
+                bounds[new SheetArrangeOrientationKey(placement.Id, r)] = Lokalni(dio, r);
+            }
+        }
+
+        return new SheetArrangeInput
+        {
+            UsableSheetBounds = korisnaPloha,
+            SpacingBetweenPartsMm = Spacing,
+            AllowedRotationsDegrees = rotacije,
+            Placements = placements,
+            OrientedBounds = bounds,
+        };
+    }
+
+    private static SheetArrangeInput Ulaz(
+        Aabb korisnaPloha,
+        double[] rotacije,
+        params (Dio Dio, double Rotacija)[] komadi)
+        => Ulaz(korisnaPloha, rotacije, [.. komadi.Select(k => (k.Dio, k.Rotacija, (Guid?)null))]);
+
+    /// <summary>Gabarit u koordinatama lima = lokalni gabarit + <c>Position</c>.</summary>
+    private static IEnumerable<Aabb> Okviri(SheetArrangeInput input, SheetArrangeResult rezultat)
+    {
+        foreach (var p in rezultat.Placements)
+        {
+            var lokalni = input.OrientedBounds[new SheetArrangeOrientationKey(p.Id, p.RotationDegrees)];
+            yield return new Aabb(
+                lokalni.MinX + p.Position.X,
+                lokalni.MinY + p.Position.Y,
+                lokalni.MaxX + p.Position.X,
+                lokalni.MaxY + p.Position.Y);
+        }
+    }
+
+    /// <summary>Euklidska udaljenost između dva osno poravnana okvira (0 kad se preklapaju).</summary>
+    private static double Udaljenost(Aabb a, Aabb b)
+    {
+        var gapX = Math.Max(a.MinX - b.MaxX, b.MinX - a.MaxX);
+        var gapY = Math.Max(a.MinY - b.MaxY, b.MinY - a.MaxY);
+        var dx = Math.Max(gapX, 0.0);
+        var dy = Math.Max(gapY, 0.0);
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+}
