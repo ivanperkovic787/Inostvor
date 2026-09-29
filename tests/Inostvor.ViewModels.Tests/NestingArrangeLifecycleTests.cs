@@ -149,6 +149,37 @@ public sealed class NestingArrangeLifecycleTests
         ReferenceEquals(job.NestingLayout, nakonUndo).ShouldBeTrue("raspored se nakon Undo ne smije prepisati");
     }
 
+    /// <summary>
+    /// REGRESIJA: `OpenSheet` i raspored drže RAZLIČITE reference ISTOG sadržaja.
+    ///
+    /// <para>Stanje je stvarno moguće: `[ObservableProperty]` ne zamijeni `OpenSheet` kad je nova vrijednost
+    /// strukturno jednaka, pa VM kopija može zaostati za rasporedom po referenci, ne po sadržaju. Da se
+    /// snimka uzima iz `OpenSheet`, a provjera radi nad rasporedom, ovaj bi slučaj dao lažni `Stale` — i
+    /// raspored se nikad ne bi upisao, bez ikakve stvarne promjene.</para>
+    ///
+    /// <para>Preduvjet se izričito provjerava, da test ne prođe prazno ako se ponašanje VM kopije promijeni.</para>
+    /// </summary>
+    [Fact]
+    public async Task RazlicitaReferencaIstiSadrzaj_NijeZastarjelo()
+    {
+        var (job, nesting) = Build(new RowSheetArrangeStrategy(), komada: 2, postaviti: 2);
+
+        // Raspored dobiva NOVE objekte limova istog sadržaja (`with { }` uvijek stvara nov zapis).
+        var layout = job.NestingLayout!;
+        job.NestingLayout = layout with { Sheets = [.. layout.Sheets.Select(s => s with { })] };
+
+        var uRasporedu = job.NestingLayout.Sheets.Single(s => s.Id == nesting.OpenSheet!.Id);
+        ReferenceEquals(nesting.OpenSheet, uRasporedu).ShouldBeFalse("preduvjet: različite reference");
+        nesting.OpenSheet.ShouldBe(uRasporedu, "preduvjet: isti sadržaj");
+
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success, "nije se ništa promijenilo — ne smije biti Stale");
+        promjena.ShouldBe(1);
+    }
+
     // ---- Zadržana strategija (samo test) --------------------------------------------------------------
 
     /// <summary>

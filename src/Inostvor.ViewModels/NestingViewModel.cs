@@ -1141,8 +1141,20 @@ public sealed partial class NestingViewModel : ObservableObject
         // popravio lim, ponovno pokrenuo, dobio `NoChange` — i gledao staru grešku kao da još vrijedi.
         ArrangeStatus = "";
 
-        if (_arrange is null || OpenSheet is not { } sheet || _job.NestingLayout is null
-            || sheet.Placements.Count == 0)
+        if (_arrange is null || OpenSheet is not { } open || _job.NestingLayout is not { } layout)
+        {
+            return (SheetArrangeOperationOutcome.NoChange, null);
+        }
+
+        // SNIMKA IZ RASPOREDA, ne iz `OpenSheet`.
+        //
+        // Commit i provjera zastarjelosti čitaju raspored, pa i snimka mora doći odande — isti autoritet na
+        // oba kraja. `OpenSheet` je VM kopija koju `[ObservableProperty]` NE zamijeni kad je nova vrijednost
+        // strukturno jednaka, pa smije držati stariju referencu istog sadržaja. Snimka iz nje bi tada na kraju
+        // pala na `ReferenceEquals` iako se ništa nije promijenilo — lažni `Stale` na svakom pokretanju.
+        // `OpenSheet` ovdje služi samo da kaže KOJI je lim otvoren.
+        var sheet = layout.Sheets.FirstOrDefault(s => s.Id == open.Id);
+        if (sheet is null || sheet.Placements.Count == 0)
         {
             return (SheetArrangeOperationOutcome.NoChange, null);
         }
