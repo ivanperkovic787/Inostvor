@@ -7,8 +7,8 @@ iz N4 i nije predmet ovog mjerenja.
 
 | par | NFP vrhovi | IFP vrhovi | presjeci | sirovi kandidati | jedinstveni | prihvatljivi | NFP [ms] | generiranje [ms] | validacija [ms] |
 |---|---|---|---|---|---|---|---|---|---|
-| LUBANJA ÷ LUBANJA (DP 0.05 + arc 0.10) | 610 | 4 | 2 | 616 | 616 | 75 | 55656.06 | 3.16 | 8.6 |
-| sub_93x51 ÷ fi55 | 222 | 4 | 2 | 228 | 226 | 41 | 126.38 | 0.22 | 1.4 |
+| LUBANJA ÷ LUBANJA (DP 0.05 + arc 0.10) | 610 | 4 | 2 | 616 | 616 | 75 | 60266.63 | 1.08 | 7.2 |
+| sub_93x51 ÷ fi55 | 222 | 4 | 2 | 228 | 226 | 41 | 131.52 | 0.19 | 1.47 |
 
 ## OGRANIČENJE SPIKEA
 
