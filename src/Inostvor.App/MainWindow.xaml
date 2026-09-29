@@ -588,9 +588,13 @@
                 </StackPanel>
               </Button>
 
-              <!-- Ishod zadnjeg rasporeda. Prazno = nema što reći, pa se tekst tada ne vidi. -->
+              <!-- Ishod zadnjeg rasporeda. Prazno = nema što reći, pa se tekst tada ne vidi.
+                   BEZ MaxWidth i BEZ Wrap: u vodoravnom StackPanelu unutar ScrollViewera prelamanje
+                   ne radi nego REŽE, pa je poruka bila odsječena na pola rečenice. Traka se ionako
+                   horizontalno skrola, a cijeli tekst stoji i u tooltipu za uže prozore. -->
               <TextBlock Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
-                         VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="320"
+                         VerticalAlignment="Center" TextWrapping="NoWrap"
+                         ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
                          Style="{ThemeResource CaptionTextBlockStyle}"
                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
