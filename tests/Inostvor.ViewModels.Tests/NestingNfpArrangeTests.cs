@@ -63,10 +63,15 @@ public sealed class NestingNfpArrangeTests
         nesting.IsArranging.ShouldBeFalse();
     }
 
-    // ---- 3. Neriješen dio — privremeni S7 -------------------------------------------------------------
+    // ---- 3. Neriješen dio — S7 → InvalidGeometry -------------------------------------------------------
 
+    /// <summary>
+    /// SVJESNO PROMIJENJENO (N5.4 4.4c): privremena <c>NotSupportedException</c> zamijenjena je ishodom
+    /// <see cref="SheetArrangeOperationOutcome.InvalidGeometry"/>. Ostale tvrdnje nepromijenjene: nema NFP
+    /// parova, pretrage, izmjene rasporeda ni koraka povijesti.
+    /// </summary>
     [Fact]
-    public async Task NerijesenDio_S7_BezParovaBezPretrageBezIzmjene()
+    public async Task NerijesenDio_InvalidGeometry_BezParovaBezPretrageBezIzmjene()
     {
         using var strategija = new NfpStrategija();
         var (job, nesting, kolizija) = Build(strategija, bezObrisa: true);
@@ -74,16 +79,35 @@ public sealed class NestingNfpArrangeTests
         var promjena = 0;
         job.NestingLayoutChanged += (_, _) => promjena++;
 
-        var ex = await Should.ThrowAsync<NotSupportedException>(
-            () => nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok));
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.InvalidGeometry);
 
-        ex.Message.ShouldContain("S7");
         kolizija.Poziva.ShouldBe(0);
         strategija.Poziva.ShouldBe(0);
         promjena.ShouldBe(0);
         Polozaji(nesting).ShouldBe(prije);
         nesting.IsArranging.ShouldBeFalse();
-        nesting.ArrangeStatus.ShouldBeEmpty();
+        nesting.ArrangeStatus.ShouldContain("nema valjan vanjski obris");
+    }
+
+    /// <summary>
+    /// Dio s VIŠE tijela ne završava u <c>InvalidGeometry</c>: dobiva okvirnu varijantu i raspored se
+    /// normalno upisuje (S7: „ostaje na okviru — lošije, ali ispravno").
+    /// </summary>
+    [Fact]
+    public async Task DioPoOkviru_NijeInvalidGeometry_NormalanCommit()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, kolizija) = Build(strategija, poOkviru: true);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        strategija.Poziva.ShouldBe(1);
+        kolizija.Poziva.ShouldBe(4);
+        promjena.ShouldBe(1);
     }
 
     // ---- 4. Zastarjelost geometrije (2a) --------------------------------------------------------------
@@ -259,7 +283,7 @@ public sealed class NestingNfpArrangeTests
         public void Dispose() => _vrata.Dispose();
     }
 
-    private sealed class LaznaGeometrija(bool bezObrisa) : INestingGeometryService
+    private sealed class LaznaGeometrija(bool bezObrisa, bool poOkviru = false) : INestingGeometryService
     {
         public NestingPolygon? Resolve(Part part, IReadOnlyList<ProjectDxfSource> dxfSources, NestingGeometryOptions options)
             => throw new InvalidOperationException("Producent ne smije ponovno uvoziti geometriju.");
@@ -273,7 +297,7 @@ public sealed class NestingNfpArrangeTests
 
             var kut = ((rotationDegrees % 360.0) + 360.0) % 360.0;
             Point2[] obris = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
-            return NestingOutlineResult.Outline(new NestingPolygon
+            var poligon = new NestingPolygon
             {
                 PartId = partId,
                 Outline = obris,
@@ -283,7 +307,9 @@ public sealed class NestingNfpArrangeTests
                     kut,
                     options.SpacingBetweenPartsMm,
                     options.TessellationToleranceMm),
-            });
+            };
+
+            return poOkviru ? NestingOutlineResult.BoundingFrame(poligon) : NestingOutlineResult.Outline(poligon);
         }
     }
 
@@ -409,6 +435,7 @@ public sealed class NestingNfpArrangeTests
         ISheetArrangeStrategy strategija,
         IDispatcherService? dispatcher = null,
         bool bezObrisa = false,
+        bool poOkviru = false,
         bool zadrziKoliziju = false,
         bool bezProducenta = false)
     {
@@ -460,7 +487,7 @@ public sealed class NestingNfpArrangeTests
         job.LoadDocument(new ProjectDocument { Name = "T", Parts = [part], Sheets = [stock] });
 
         var kolizija = new LaznaKolizija(zadrziKoliziju);
-        var producent = bezProducenta ? null : new PreparedNfpSetBuilder(new LaznaGeometrija(bezObrisa), kolizija);
+        var producent = bezProducenta ? null : new PreparedNfpSetBuilder(new LaznaGeometrija(bezObrisa, poOkviru), kolizija);
 
         var nesting = new NestingViewModel(
             job,

@@ -1067,3 +1067,4 @@ Inostvor.Core.Abstractions.NestingOutlineResult.Polygon.get -> Inostvor.Core.Abs
 static Inostvor.Core.Abstractions.NestingOutlineResult.Unresolved.get -> Inostvor.Core.Abstractions.NestingOutlineResult!
 static Inostvor.Core.Abstractions.NestingOutlineResult.Outline(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 static Inostvor.Core.Abstractions.NestingOutlineResult.BoundingFrame(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidGeometry = 8 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome

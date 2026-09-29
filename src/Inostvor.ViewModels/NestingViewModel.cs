@@ -1091,7 +1091,7 @@ public sealed partial class NestingViewModel : ObservableObject
     ///
     /// <para><b>N5.4 NFP put</b> (<see cref="INfpSheetArrangeStrategy"/>): u istom <c>Task.Run</c>
     /// <c>ResolveVariants → PreparePairs → EnsureCompatible → Arrange(input, prepared)</c>. Terminalni
-    /// redoslijed: Cancelled → Stale (lim) → Stale (geometrija, 2a) → S7 → commit.</para>
+    /// redoslijed: Cancelled → Stale (lim) → Stale (geometrija, 2a) → InvalidGeometry (S7) → commit.</para>
     /// </summary>
     public async Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
     {
@@ -1188,14 +1188,12 @@ public sealed partial class NestingViewModel : ObservableObject
             return SheetArrangeOperationOutcome.Stale;
         }
 
-        // 4. S7 — PRIVREMENO. Neriješen dio: nije bilo NFP parova, pretrage ni izmjene rasporeda. Ovo NIJE
-        //    poslovni ishod i ne predstavlja se kao konačna poruka. S7 mora biti odlučen prije N5.4 koraka
-        //    4.4, da pravi NFP raspoređivač nikad ne mora znati za ovaj mehanizam.
+        // 4. S7 — dio bez valjane geometrijske osnove (0 vanjskih kontura ili degeneriran obris). Nije bilo
+        //    NFP parova, pretrage ni izmjene rasporeda. Dio s više tijela ovdje NE stiže — on ide po okviru.
         if (rad.Nerijeseno is { } nerijeseno)
         {
-            ArrangeStatus = "";
-            throw new NotSupportedException(FormattableString.Invariant(
-                $"S7: ishod za dio bez jednoznačnog NFP obrisa nije odlučen ({nerijeseno.UnresolvedPartIds.Count} dijelova)."));
+            ArrangeStatus = OpisNevaljaneGeometrije(plan.Lim, nerijeseno);
+            return SheetArrangeOperationOutcome.InvalidGeometry;
         }
 
         // 5. Commit.
@@ -1212,6 +1210,24 @@ public sealed partial class NestingViewModel : ObservableObject
     }
 
     // ---- N5.4: NFP priprema, faze i napredak -------------------------------------------------------------
+
+    /// <summary>
+    /// Status za <see cref="SheetArrangeOperationOutcome.InvalidGeometry"/>: PRVI placement (u poretku lima)
+    /// čiji dio nema valjan obris, plus broj ostalih takvih placementa. Model se ne širi — dovoljno je da
+    /// operater zna koju poziciju pogledati.
+    /// </summary>
+    private static string OpisNevaljaneGeometrije(NestedSheet lim, NfpVariantResolution razrjesenje)
+    {
+        var nerijeseni = razrjesenje.UnresolvedPartIds.ToHashSet();
+        var pogodjeni = lim.Placements.Where(p => nerijeseni.Contains(p.PartId)).ToList();
+        var prvi = pogodjeni[0];
+
+        return pogodjeni.Count == 1
+            ? FormattableString.Invariant(
+                $"Pozicija {prvi.Id}: dio nema valjan vanjski obris za raspored. Lim nije promijenjen.")
+            : FormattableString.Invariant(
+                $"Pozicija {prvi.Id} i još {pogodjeni.Count - 1}: dio nema valjan vanjski obris za raspored. Lim nije promijenjen.");
+    }
 
     /// <summary>Faza rada automatskog rasporeda. Samo UI dretva je piše.</summary>
     private enum FazaRasporeda
@@ -1230,8 +1246,8 @@ public sealed partial class NestingViewModel : ObservableObject
     private bool _prekidZatrazen;
 
     /// <summary>
-    /// Ishod pozadinskog rada: ili rezultat raspoređivača, ili nepotpuno razrješenje (S7, bez ijednog NFP
-    /// para). Nikad oboje.
+    /// Ishod pozadinskog rada: ili rezultat raspoređivača, ili nepotpuno razrješenje (S7 →
+    /// <see cref="SheetArrangeOperationOutcome.InvalidGeometry"/>, bez ijednog NFP para). Nikad oboje.
     /// </summary>
     private sealed record RadRasporeda(SheetArrangeResult? Rezultat, NfpVariantResolution? Nerijeseno)
     {

@@ -249,6 +249,18 @@ public enum SheetArrangeOperationOutcome
     /// položaji bi se prepisali. Zato postoji zasebna provjera i zaseban ishod.</para>
     /// </summary>
     Stale = 7,
+
+    /// <summary>
+    /// N5.4 (S7): dio na limu nema valjanu geometrijsku osnovu za NFP raspored — nijednu vanjsku konturu,
+    /// ili je njegov obris degeneriran. Raspored nije promijenjen, korak povijesti nije nastao.
+    ///
+    /// <para><b>Nije <see cref="PieceDoesNotFit"/>:</b> dio možda savršeno stane na lim; nema valjane
+    /// geometrije za ovu operaciju. Dio s VIŠE tijela ovdje ne završava — on se slaže po okviru.</para>
+    ///
+    /// <para>Proizvodi ga isključivo operacija (nakon pripreme varijanti, prije NFP parova), nikad
+    /// raspoređivač — pa nije član <see cref="SheetArrangeOutcome"/>.</para>
+    /// </summary>
+    InvalidGeometry = 8,
 }
 
 /// <summary>
