@@ -312,6 +312,18 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>N5.2b: raspoređivač otvorenog lima. <c>null</c> → naredba je nedostupna.</summary>
     private readonly ISheetArrangeStrategyProvider? _arrange;
 
+    /// <summary>
+    /// N5.4: producent NFP skupa. Koristi se SAMO kad je razriješena <see cref="INfpSheetArrangeStrategy"/>;
+    /// Row ga ne vidi. <c>null</c> uz NFP strategiju je nedosljedna DI konfiguracija (iznimka).
+    /// </summary>
+    private readonly PreparedNfpSetBuilder? _nfpBuilder;
+
+    /// <summary>
+    /// N5.4: prebacivanje napretka i poruke prekida na UI dretvu. <c>null</c> (headless, stari testovi) →
+    /// napredak se ne javlja; terminalni status ionako postavlja VM nakon <c>await</c>, na UI dretvi.
+    /// </summary>
+    private readonly IDispatcherService? _dispatcher;
+
     public NestingViewModel(
         JobViewModel job,
         ISheetDialog? sheetDialog = null,
@@ -321,11 +333,15 @@ public sealed partial class NestingViewModel : ObservableObject
         IGCodeViewer? gcodeViewer = null,
         Func<string>? jobName = null,
         ISheetCutOrderStrategyProvider? cutOrder = null,
-        ISheetArrangeStrategyProvider? arrange = null)
+        ISheetArrangeStrategyProvider? arrange = null,
+        PreparedNfpSetBuilder? nfpBuilder = null,
+        IDispatcherService? dispatcher = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         _job = job;
         _arrange = arrange;
+        _nfpBuilder = nfpBuilder;
+        _dispatcher = dispatcher;
         _sheetDialog = sheetDialog;
         _composer = composer;
         _postCatalog = postCatalog;
@@ -1048,6 +1064,14 @@ public sealed partial class NestingViewModel : ObservableObject
             return rani;
         }
 
+        // N5.4 (S3): NFP strategija se NIKAD ne izvršava bez pripremljenog skupa. Sinkroni put nema
+        // pripremu, pa je za nju pogrešan put u kodu — ne korisničko stanje (naredba koristi async).
+        if (plan.Strategija is INfpSheetArrangeStrategy)
+        {
+            throw new InvalidOperationException(
+                "NFP raspoređivač traži asinkroni tok s pripremom (ArrangeOpenSheetAsync); sinkroni put ga ne podržava.");
+        }
+
         return PredajRaspored(plan, plan.Strategija.Arrange(plan.Ulaz));
     }
 
@@ -1061,9 +1085,13 @@ public sealed partial class NestingViewModel : ObservableObject
     ///   →  inače  →  isti commit kao sinkrona varijanta
     /// </code>
     ///
-    /// <para><b>Ograničenje ovog koraka, izgovoreno:</b> <see cref="ISheetArrangeStrategy"/> nema token, pa
-    /// prekid ODBACUJE rezultat, ali NE PREKIDA rad raspoređivača. Za gabaritni raspoređivač to je
-    /// nebitno (milisekunde). Za NFP token mora ići do mjesta dugog rada — to je zaseban korak.</para>
+    /// <para><b>Ograničenje, izgovoreno:</b> <see cref="ISheetArrangeStrategy"/> nema token, pa prekid
+    /// tijekom PRETRAGE odbacuje rezultat, ali ne prekida rad raspoređivača. Dugi rad je NFP priprema, i
+    /// ona token ima (između parova).</para>
+    ///
+    /// <para><b>N5.4 NFP put</b> (<see cref="INfpSheetArrangeStrategy"/>): u istom <c>Task.Run</c>
+    /// <c>ResolveVariants → PreparePairs → EnsureCompatible → Arrange(input, prepared)</c>. Terminalni
+    /// redoslijed: Cancelled → Stale (lim) → Stale (geometrija, 2a) → S7 → commit.</para>
     /// </summary>
     public async Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
     {
@@ -1073,34 +1101,72 @@ public sealed partial class NestingViewModel : ObservableObject
             return rani;
         }
 
-        IsArranging = true;
-        ArrangeStatus = "Raspoređivanje u tijeku…";
+        var nfp = plan.Strategija as INfpSheetArrangeStrategy;
+        if (nfp is not null && _nfpBuilder is null)
+        {
+            throw new InvalidOperationException(
+                "Razriješen je NFP raspoređivač, a producent NFP skupa nije registriran (nedosljedna DI konfiguracija).");
+        }
 
-        SheetArrangeResult rezultat;
+        // Nova operacija: sve odgođene poruke prethodne (napredak, prekid) od sada su zastarjele.
+        var generacija = ++_generacija;
+        _prekidZatrazen = false;
+        IsArranging = true;
+
+        if (nfp is null)
+        {
+            _faza = FazaRasporeda.Trazenje;
+            ArrangeStatus = "Raspoređivanje u tijeku…";
+        }
+        else
+        {
+            _faza = FazaRasporeda.PripremaNfp;
+            ArrangeStatus = "Priprema geometrije…";
+        }
+
+        // Poruka prekida samo za NFP: tamo prekid čeka kraj tekućeg para. Row tekst ostaje kakav je bio.
+        using var registracija = nfp is null
+            ? default
+            : cancellationToken.Register(() => NaUiDretvi(() => OznaciPrekid(generacija)));
+
+        RadRasporeda rad;
         try
         {
-            rezultat = await Task
-                .Run(() => plan.Strategija.Arrange(plan.Ulaz), cancellationToken)
+            rad = await Task
+                .Run(
+                    () => nfp is null
+                        ? RadRasporeda.Gotov(plan.Strategija.Arrange(plan.Ulaz))
+                        : PripremiIRasporedi(nfp, plan, generacija, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
-            // Prekid PRIJE nego što je raspoređivač uopće krenuo.
-            IsArranging = false;
+            // Prekid PRIJE starta, ili TIJEKOM NFP pripreme (token se provjerava između parova, pa se
+            // tekući MinkowskiDiff dovrši prije prekida).
+            ZavrsiRad();
             ArrangeStatus = "Raspoređivanje je prekinuto. Lim nije promijenjen.";
             return SheetArrangeOperationOutcome.Cancelled;
         }
+        catch (Exception)
+        {
+            // Greška ugovora (strategija, provjere) — ne guta se, ali naredba ne smije ostati „u tijeku".
+            ZavrsiRad();
+            throw;
+        }
 
-        IsArranging = false;
+        // TERMINALNI TRENUTAK — točno jedan, na UI dretvi. PRVO faza u mirovanje: od sada je svaki
+        // zakašnjeli izvještaj napretka ili poruka prekida odbačena zaštitom generacije i faze.
+        ZavrsiRad();
 
-        // Prekid TIJEKOM rada: raspoređivač ga nije vidio (nema token), pa se rezultat odbacuje ovdje.
+        // 1. Prekid tijekom rada: strategija ga ne vidi (nema token), pa se rezultat odbacuje ovdje.
         if (cancellationToken.IsCancellationRequested)
         {
             ArrangeStatus = "Raspoređivanje je prekinuto. Lim nije promijenjen.";
             return SheetArrangeOperationOutcome.Cancelled;
         }
 
-        // ZASTARJELOST — provjera protiv RASPOREDA, ne protiv `OpenSheet`.
+        // 2. ZASTARJELOST LIMA — provjera protiv RASPOREDA, ne protiv `OpenSheet`.
         //
         // `OpenSheet` je kopija koju VM drži sam i koja se osvježava lancem LoadDocument → Reprocessed →
         // Refresh; taj je lanac već jednom pukao (nalaz „undo ne radi kod zakretanja i zrcaljenja"). Raspored
@@ -1113,7 +1179,27 @@ public sealed partial class NestingViewModel : ObservableObject
             return SheetArrangeOperationOutcome.Stale;
         }
 
-        var ishod = PredajRaspored(plan, rezultat);
+        // 3. ZASTARJELOST GEOMETRIJE (N5.4, odluka 2a) — za Row i NFP jednako. Otkazivanje ne pokriva
+        //    promjenu podataka: operater ne mora ništa prekinuti, a može promijeniti dimenziju dijela.
+        //    Ima prednost pred S7, jer je i zaključak „neriješeno" mogao nastati nad starom geometrijom.
+        if (KontureSuPromijenjene(plan))
+        {
+            ArrangeStatus = "Geometrija dijela promijenjena je tijekom raspoređivanja. Rezultat je odbačen.";
+            return SheetArrangeOperationOutcome.Stale;
+        }
+
+        // 4. S7 — PRIVREMENO. Neriješen dio: nije bilo NFP parova, pretrage ni izmjene rasporeda. Ovo NIJE
+        //    poslovni ishod i ne predstavlja se kao konačna poruka. S7 mora biti odlučen prije N5.4 koraka
+        //    4.4, da pravi NFP raspoređivač nikad ne mora znati za ovaj mehanizam.
+        if (rad.Nerijeseno is { } nerijeseno)
+        {
+            ArrangeStatus = "";
+            throw new NotSupportedException(FormattableString.Invariant(
+                $"S7: ishod za dio bez jednoznačnog NFP obrisa nije odlučen ({nerijeseno.UnresolvedPartIds.Count} dijelova)."));
+        }
+
+        // 5. Commit.
+        var ishod = PredajRaspored(plan, rad.Rezultat!);
 
         // `NoChange` ne piše poruku (zaključano u N5.2) — ali ovdje mora maknuti privremeni tekst
         // „u tijeku", inače bi ostao visjeti kao da operacija još traje.
@@ -1125,8 +1211,160 @@ public sealed partial class NestingViewModel : ObservableObject
         return ishod;
     }
 
+    // ---- N5.4: NFP priprema, faze i napredak -------------------------------------------------------------
+
+    /// <summary>Faza rada automatskog rasporeda. Samo UI dretva je piše.</summary>
+    private enum FazaRasporeda
+    {
+        Mirovanje,
+        PripremaNfp,
+        Trazenje,
+    }
+
+    private FazaRasporeda _faza = FazaRasporeda.Mirovanje;
+
+    /// <summary>Generacija operacije — poruke starije generacije se ignoriraju.</summary>
+    private int _generacija;
+
+    /// <summary>Operater je zatražio prekid u tekućoj generaciji — napredak više ne smije prepisati tu poruku.</summary>
+    private bool _prekidZatrazen;
+
+    /// <summary>
+    /// Ishod pozadinskog rada: ili rezultat raspoređivača, ili nepotpuno razrješenje (S7, bez ijednog NFP
+    /// para). Nikad oboje.
+    /// </summary>
+    private sealed record RadRasporeda(SheetArrangeResult? Rezultat, NfpVariantResolution? Nerijeseno)
+    {
+        public static RadRasporeda Gotov(SheetArrangeResult rezultat) => new(rezultat, null);
+
+        public static RadRasporeda NijeRijeseno(NfpVariantResolution razrjesenje) => new(null, razrjesenje);
+    }
+
+    /// <summary>
+    /// POZADINSKA DRETVA — NFP put (dizajn spajanja §6.2):
+    /// <c>ResolveVariants → (nepotpuno: S7) → PreparePairs → VM EnsureCompatible → Arrange(input, prepared)</c>.
+    ///
+    /// <para>Čita samo nepromjenjivi plan. UI stanje dira isključivo kroz dispatcher, uz zaštitu
+    /// generacije i faze; bez dispatchera ga ne dira.</para>
+    /// </summary>
+    private RadRasporeda PripremiIRasporedi(
+        INfpSheetArrangeStrategy strategija,
+        PlanRasporeda plan,
+        int generacija,
+        CancellationToken cancellationToken)
+    {
+        var producent = _nfpBuilder!;
+        var ulaz = new NfpPreparationInput
+        {
+            Parts = [.. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value })],
+            RotationsDegrees = plan.Ulaz.AllowedRotationsDegrees,
+            Options = plan.Opcije,
+        };
+
+        var razrjesenje = producent.ResolveVariants(ulaz, cancellationToken);
+        if (!razrjesenje.IsComplete)
+        {
+            return RadRasporeda.NijeRijeseno(razrjesenje);   // 0 NFP parova
+        }
+
+        var napredak = _dispatcher is null ? null : new NapredakPripreme(this, generacija);
+        var skup = producent.PreparePairs(razrjesenje, napredak, cancellationToken);
+
+        // Izričit VM korak (§3.2): tolerancija je poznata samo orkestraciji. Obrambena provjera.
+        skup.EnsureCompatible(plan.Opcije);
+
+        // S pozadinske dretve UI se dira SAMO kroz dispatcher; bez njega (headless) faza se ne javlja.
+        _dispatcher?.Enqueue(() => UdjiUTrazenje(generacija));
+        return RadRasporeda.Gotov(strategija.Arrange(plan.Ulaz, skup));
+    }
+
+    /// <summary>Izvještaji producenta idu na UI dretvu; primjenjuju se samo za tekuću generaciju i fazu.</summary>
+    private sealed class NapredakPripreme(NestingViewModel vm, int generacija) : IProgress<NfpPreparationProgress>
+    {
+        public void Report(NfpPreparationProgress value)
+            => vm._dispatcher!.Enqueue(() => vm.PrikaziNapredak(generacija, value));
+    }
+
+    private void PrikaziNapredak(int generacija, NfpPreparationProgress napredak)
+    {
+        if (generacija != _generacija || _faza != FazaRasporeda.PripremaNfp || _prekidZatrazen)
+        {
+            return;
+        }
+
+        ArrangeStatus = FormattableString.Invariant(
+            $"Priprema geometrije: {napredak.Done} / {napredak.Total} parova");
+    }
+
+    private void UdjiUTrazenje(int generacija)
+    {
+        if (generacija != _generacija || _faza != FazaRasporeda.PripremaNfp)
+        {
+            return;
+        }
+
+        _faza = FazaRasporeda.Trazenje;
+        ArrangeStatus = _prekidZatrazen ? "Prekidam…" : "Traženje rasporeda…";
+    }
+
+    private void OznaciPrekid(int generacija)
+    {
+        if (generacija != _generacija || _faza == FazaRasporeda.Mirovanje)
+        {
+            return;
+        }
+
+        _prekidZatrazen = true;
+        ArrangeStatus = _faza == FazaRasporeda.PripremaNfp ? "Prekidam nakon trenutnog para…" : "Prekidam…";
+    }
+
+    /// <summary>Kraj rada: faza u mirovanje PRIJE terminalnog statusa, da zakašnjele poruke ne prođu.</summary>
+    private void ZavrsiRad()
+    {
+        _faza = FazaRasporeda.Mirovanje;
+        IsArranging = false;
+    }
+
+    /// <summary>
+    /// Za pozive koji dolaze s dretve koja pokreće prekid (naredba „Prekini" — UI dretva). Bez dispatchera
+    /// izvršava se odmah.
+    /// </summary>
+    private void NaUiDretvi(Action akcija)
+    {
+        if (_dispatcher is null)
+        {
+            akcija();
+            return;
+        }
+
+        _dispatcher.Enqueue(akcija);
+    }
+
+    /// <summary>
+    /// N5.4 (2a): je li se geometrija ijednog dijela na limu promijenila od snimke. Referentno, kao i lim:
+    /// nepromijenjen dio iz keša zadržava istu listu kontura, a svaka ponovna obrada daje novu.
+    /// </summary>
+    private bool KontureSuPromijenjene(PlanRasporeda plan)
+    {
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        foreach (var (partId, konture) in plan.Konture)
+        {
+            if (!items.TryGetValue(partId, out var item) || !ReferenceEquals(item.PreviewScene.Contours, konture))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Sve što raspoređivaču treba, sastavljeno na UI dretvi i nepromjenjivo nakon toga.</summary>
-    private sealed record PlanRasporeda(NestedSheet Lim, ISheetArrangeStrategy Strategija, SheetArrangeInput Ulaz);
+    private sealed record PlanRasporeda(
+        NestedSheet Lim,
+        ISheetArrangeStrategy Strategija,
+        SheetArrangeInput Ulaz,
+        NestingGeometryOptions Opcije,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture);
 
     /// <summary>
     /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
@@ -1185,6 +1423,10 @@ public sealed partial class NestingViewModel : ObservableObject
         var items = _job.Parts.ToDictionary(p => p.Part.Id);
         var bounds = new Dictionary<SheetArrangeOrientationKey, Aabb>(sheet.Placements.Count * rotations.Count);
 
+        // N5.4 (2a): referenca kontura svakog dijela na limu. ISTA mapa ide NFP producentu i provjeri
+        // zastarjelosti — ono što se računa je točno ono što se na kraju uspoređuje.
+        var konture = new Dictionary<Guid, IReadOnlyList<Contour>>();
+
         foreach (var placement in sheet.Placements)
         {
             if (!items.TryGetValue(placement.PartId, out var item))
@@ -1197,6 +1439,8 @@ public sealed partial class NestingViewModel : ObservableObject
                     $"Pozicija {placement.Id} nema geometriju (dio je obrisan iz posla).");
                 return (SheetArrangeOperationOutcome.PieceDoesNotFit, null);
             }
+
+            konture.TryAdd(placement.PartId, item.PreviewScene.Contours);
 
             foreach (var rotation in rotations)
             {
@@ -1217,16 +1461,25 @@ public sealed partial class NestingViewModel : ObservableObject
         var strategija = _arrange
             .Resolve(profile.Settings.TryGetValue(ArrangeStrategySettingKey, out var id) ? id : string.Empty);
 
+        var razmak = Math.Max(0.0, profile.SpacingBetweenParts);
         var ulaz = new SheetArrangeInput
         {
             UsableSheetBounds = usable,
-            SpacingBetweenPartsMm = Math.Max(0.0, profile.SpacingBetweenParts),
+            SpacingBetweenPartsMm = razmak,
             AllowedRotationsDegrees = rotations,
             Placements = sheet.Placements,
             OrientedBounds = bounds,
         };
 
-        return (SheetArrangeOperationOutcome.NoChange, new PlanRasporeda(sheet, strategija, ulaz));
+        // N5.4 (S2): opcije geometrije IZRIČITO — razmak iz istog izraza kao ulaz, tolerancija iz jedinog
+        // imenovanog izvora. Producent ništa ne nagađa; VM ih provjerava nad pripremljenim skupom.
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+
+        return (SheetArrangeOperationOutcome.NoChange, new PlanRasporeda(sheet, strategija, ulaz, opcije, konture));
     }
 
     /// <summary>

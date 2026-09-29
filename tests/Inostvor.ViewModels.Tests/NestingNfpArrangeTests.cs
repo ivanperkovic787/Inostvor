@@ -1,0 +1,477 @@
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Import;
+using Inostvor.Core.Model.Machines;
+using Inostvor.Core.Model.Project;
+using Inostvor.Core.Model.Review;
+using Inostvor.Core.Model.Validation;
+using Inostvor.Core.Services;
+using Inostvor.Geometry.Contours;
+using Inostvor.Kernel.Primitives;
+using NSubstitute;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.ViewModels.Tests;
+
+/// <summary>
+/// N5.4 korak 4.3 — VM tok za NFP raspoređivač: DI, plan, faze, napredak, zastarjelost geometrije (2a),
+/// sinkroni put (S3) i privremeni S7 mehanizam.
+///
+/// <para>Stvarna NFP pretraga NE postoji (korak 4.4). Testna NFP strategija provjerava ugovor
+/// (<see cref="NfpArrangeContract"/>) i rezultat daje PRAVI gabaritni raspoređivač, pa uspješan slučaj
+/// prolazi isti commit kao u produkciji. Producent je stvaran, nad lažnom geometrijom i kolizijom.</para>
+/// </summary>
+public sealed class NestingNfpArrangeTests
+{
+    private static readonly MachineProfile Plazma =
+        new() { Name = "Plazma", PostProcessorId = "inostvor.post.uccnc" };
+
+    private static readonly TimeSpan Rok = TimeSpan.FromSeconds(10);
+
+    // ---- 1. Sinkroni put (S3) ------------------------------------------------------------------------
+
+    [Fact]
+    public void SinkroniPut_NfpStrategija_Baca()
+    {
+        using var strategija = new NfpStrategija();
+        var (_, nesting, _) = Build(strategija);
+
+        Should.Throw<InvalidOperationException>(() => nesting.ArrangeOpenSheet());
+        strategija.Poziva.ShouldBe(0);
+    }
+
+    // ---- 2. Uspjeh ------------------------------------------------------------------------------------
+
+    /// <summary>Jedan dio × [0°, 90°] = 2 varijante → 4 para. Skup nosi parametre plana; jedan commit.</summary>
+    [Fact]
+    public async Task NfpUspjeh_JedanArrangeSaSkupom_JedanCommit()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, kolizija) = Build(strategija);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        strategija.Poziva.ShouldBe(1);
+        strategija.ZadnjiSkup!.SpacingMm.ShouldBe(job.NestingProfile.SpacingBetweenParts);
+        strategija.ZadnjiSkup.ToleranceMm.ShouldBe(NestingGeometryOptions.DefaultTessellationToleranceMm);
+        kolizija.Poziva.ShouldBe(4);
+        promjena.ShouldBe(1);
+        nesting.IsArranging.ShouldBeFalse();
+    }
+
+    // ---- 3. Neriješen dio — privremeni S7 -------------------------------------------------------------
+
+    [Fact]
+    public async Task NerijesenDio_S7_BezParovaBezPretrageBezIzmjene()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, kolizija) = Build(strategija, bezObrisa: true);
+        var prije = Polozaji(nesting);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        var ex = await Should.ThrowAsync<NotSupportedException>(
+            () => nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok));
+
+        ex.Message.ShouldContain("S7");
+        kolizija.Poziva.ShouldBe(0);
+        strategija.Poziva.ShouldBe(0);
+        promjena.ShouldBe(0);
+        Polozaji(nesting).ShouldBe(prije);
+        nesting.IsArranging.ShouldBeFalse();
+        nesting.ArrangeStatus.ShouldBeEmpty();
+    }
+
+    // ---- 4. Zastarjelost geometrije (2a) --------------------------------------------------------------
+
+    /// <summary>Ponovna obrada dijela usred NFP rada daje nove konture → Stale, bez upisa.</summary>
+    [Fact]
+    public async Task NfpKonturePromijenjeneTijekomRada_Stale()
+    {
+        using var strategija = new NfpStrategija { Zadrzi = true };
+        var (job, nesting, _) = Build(strategija);
+        var prije = Polozaji(nesting);
+
+        var zadatak = nesting.ArrangeOpenSheetAsync(CancellationToken.None);
+        await strategija.Krenula.Task.WaitAsync(Rok);
+
+        job.Reprocess();   // lažni procesor daje NOVU listu kontura
+        strategija.Pusti();
+
+        (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Stale);
+        nesting.ArrangeStatus.ShouldContain("Geometrija");
+        Polozaji(nesting).ShouldBe(prije);
+    }
+
+    /// <summary>Ista zaštita vrijedi i za Row — 2a je invarijanta životnog ciklusa, ne NFP posebnost.</summary>
+    [Fact]
+    public async Task RowKonturePromijenjeneTijekomRada_Stale()
+    {
+        using var strategija = new ZadrzanaRow();
+        var (job, nesting, _) = Build(strategija);
+        var prije = Polozaji(nesting);
+
+        var zadatak = nesting.ArrangeOpenSheetAsync(CancellationToken.None);
+        await strategija.Krenula.Task.WaitAsync(Rok);
+
+        job.Reprocess();
+        strategija.Pusti();
+
+        (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Stale);
+        nesting.ArrangeStatus.ShouldContain("Geometrija");
+        Polozaji(nesting).ShouldBe(prije);
+    }
+
+    // ---- 5. Zakašnjeli napredak --------------------------------------------------------------------------
+
+    /// <summary>
+    /// Dispatcher koji poruke samo stavlja u red: sve izvještaje napretka i prijelaz faze primijeni tek NAKON
+    /// terminalnog statusa. Zaštita generacije i faze mora ih sve odbaciti.
+    /// </summary>
+    [Fact]
+    public async Task ZakasnjeliNapredak_NePrepisujeTerminalniStatus()
+    {
+        using var strategija = new NfpStrategija();
+        var red = new RedDispatcher();
+        var (_, nesting, _) = Build(strategija, dispatcher: red);
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+        var terminalni = nesting.ArrangeStatus;
+        red.Cekaju.ShouldBeGreaterThan(0, "preduvjet: postoje zakašnjele poruke");
+
+        red.Isprazni();
+
+        nesting.ArrangeStatus.ShouldBe(terminalni);
+    }
+
+    // ---- 6. Prekid tijekom parova -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Prekid dok traje prvi par: poruka „nakon trenutnog para", tekući par se dovrši, drugi ne krene.
+    /// </summary>
+    [Fact]
+    public async Task PrekidTijekomParova_Cancelled_TekuciParSeDovrsi()
+    {
+        using var strategija = new NfpStrategija();
+        using var cts = new CancellationTokenSource();
+        var (job, nesting, kolizija) = Build(strategija, dispatcher: new SinkroniDispatcher(), zadrziKoliziju: true);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        var zadatak = nesting.ArrangeOpenSheetAsync(cts.Token);
+        await kolizija.Krenula.Task.WaitAsync(Rok);
+
+        await cts.CancelAsync();
+        nesting.ArrangeStatus.ShouldBe("Prekidam nakon trenutnog para…");
+        kolizija.Pusti();
+
+        (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Cancelled);
+        kolizija.Poziva.ShouldBe(1);
+        strategija.Poziva.ShouldBe(0);
+        promjena.ShouldBe(0);
+        nesting.IsArranging.ShouldBeFalse();
+    }
+
+    // ---- 7. DI ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task NfpStrategijaBezProducenta_Baca()
+    {
+        using var strategija = new NfpStrategija();
+        var (_, nesting, _) = Build(strategija, bezProducenta: true);
+
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok));
+        strategija.Poziva.ShouldBe(0);
+    }
+
+    // ---- Testni dvojnici ----------------------------------------------------------------------------------
+
+    /// <summary>NFP strategija: provjerava ugovor, pamti skup, rezultat daje pravi Row. Može se zadržati.</summary>
+    private sealed class NfpStrategija : INfpSheetArrangeStrategy, IDisposable
+    {
+        private readonly RowSheetArrangeStrategy _row = new();
+        private readonly ManualResetEventSlim _vrata = new(false);
+
+        public bool Zadrzi { get; init; }
+
+        public int Poziva { get; private set; }
+
+        public PreparedNfpSet? ZadnjiSkup { get; private set; }
+
+        public TaskCompletionSource Krenula { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string Id => "test.nfp";
+
+        public string DisplayName => "Testni NFP";
+
+        public SheetArrangeResult Arrange(SheetArrangeInput input)
+            => throw new InvalidOperationException("NFP strategija se ne smije zvati bez pripremljenog skupa.");
+
+        public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
+        {
+            NfpArrangeContract.EnsureValid(input, prepared);
+            Poziva++;
+            ZadnjiSkup = prepared;
+            Krenula.TrySetResult();
+            if (Zadrzi && !_vrata.Wait(Rok))
+            {
+                throw new TimeoutException("Test nije pustio strategiju.");
+            }
+
+            return _row.Arrange(input);
+        }
+
+        public void Pusti() => _vrata.Set();
+
+        public void Dispose() => _vrata.Dispose();
+    }
+
+    private sealed class ZadrzanaRow : ISheetArrangeStrategy, IDisposable
+    {
+        private readonly RowSheetArrangeStrategy _row = new();
+        private readonly ManualResetEventSlim _vrata = new(false);
+
+        public TaskCompletionSource Krenula { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string Id => "test.zadrzana-row";
+
+        public string DisplayName => "Zadržani Row";
+
+        public SheetArrangeResult Arrange(SheetArrangeInput input)
+        {
+            Krenula.TrySetResult();
+            if (!_vrata.Wait(Rok))
+            {
+                throw new TimeoutException("Test nije pustio strategiju.");
+            }
+
+            return _row.Arrange(input);
+        }
+
+        public void Pusti() => _vrata.Set();
+
+        public void Dispose() => _vrata.Dispose();
+    }
+
+    private sealed class LaznaGeometrija(bool bezObrisa) : INestingGeometryService
+    {
+        public NestingPolygon? Resolve(Part part, IReadOnlyList<ProjectDxfSource> dxfSources, NestingGeometryOptions options)
+            => throw new InvalidOperationException("Producent ne smije ponovno uvoziti geometriju.");
+
+        public NestingPolygon? FromContours(Guid partId, IReadOnlyList<Contour> contours, double rotationDegrees, NestingGeometryOptions options)
+        {
+            if (bezObrisa)
+            {
+                return null;
+            }
+
+            var kut = ((rotationDegrees % 360.0) + 360.0) % 360.0;
+            Point2[] obris = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
+            return new NestingPolygon
+            {
+                PartId = partId,
+                Outline = obris,
+                Bounds = Aabb.FromPoints(obris),
+                Key = new NestingGeometryKey(
+                    new NestingGeometryFingerprint(FormattableString.Invariant($"{partId}")),
+                    kut,
+                    options.SpacingBetweenPartsMm,
+                    options.TessellationToleranceMm),
+            };
+        }
+    }
+
+    /// <summary>Kolizija: broji pozive; može zadržati PRVI par dok ga test ne pusti.</summary>
+    private sealed class LaznaKolizija(bool zadrzi) : INestingCollisionService, IDisposable
+    {
+        private readonly ManualResetEventSlim _vrata = new(false);
+        private int _poziva;
+
+        public int Poziva => Volatile.Read(ref _poziva);
+
+        public TaskCompletionSource Krenula { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+        {
+            if (Interlocked.Increment(ref _poziva) == 1 && zadrzi)
+            {
+                Krenula.TrySetResult();
+                if (!_vrata.Wait(Rok))
+                {
+                    throw new TimeoutException("Test nije pustio koliziju.");
+                }
+            }
+
+            Point2[] obris = [new(-10, -10), new(10, -10), new(10, 10), new(-10, 10)];
+            return new NfpRegion
+            {
+                Stationary = stationary.Key,
+                Moving = moving.Key,
+                Outline = obris,
+                Bounds = Aabb.FromPoints(obris),
+            };
+        }
+
+        public void Pusti() => _vrata.Set();
+
+        public void Dispose() => _vrata.Dispose();
+    }
+
+    /// <summary>Izvršava odmah, na pozivajućoj dretvi.</summary>
+    private sealed class SinkroniDispatcher : IDispatcherService
+    {
+        public bool HasThreadAccess => true;
+
+        public void Enqueue(Action action) => action();
+    }
+
+    /// <summary>Samo stavlja u red; test ga prazni kad želi — simulira kasnu isporuku poruka.</summary>
+    private sealed class RedDispatcher : IDispatcherService
+    {
+        private readonly Queue<Action> _red = new();
+        private readonly Lock _brava = new();
+
+        public bool HasThreadAccess => false;
+
+        public int Cekaju
+        {
+            get
+            {
+                lock (_brava)
+                {
+                    return _red.Count;
+                }
+            }
+        }
+
+        public void Enqueue(Action action)
+        {
+            lock (_brava)
+            {
+                _red.Enqueue(action);
+            }
+        }
+
+        public void Isprazni()
+        {
+            while (true)
+            {
+                Action akcija;
+                lock (_brava)
+                {
+                    if (_red.Count == 0)
+                    {
+                        return;
+                    }
+
+                    akcija = _red.Dequeue();
+                }
+
+                akcija();
+            }
+        }
+    }
+
+    // ---- Graditelji ------------------------------------------------------------------------------------
+
+    private static List<(Guid Id, Point2 Position)> Polozaji(NestingViewModel nesting)
+        => [.. nesting.OpenSheet!.Placements.Select(p => (p.Id, p.Position))];
+
+    private static IReadOnlyList<Contour> Kvadrat(double side)
+    {
+        const double O = 40.0;
+        var entities = new[]
+        {
+            new ImportedEntity(
+            [
+                new LineSeg(new Point2(O, O), new Point2(O + side, O)),
+                new LineSeg(new Point2(O + side, O), new Point2(O + side, O + side)),
+                new LineSeg(new Point2(O + side, O + side), new Point2(O, O + side)),
+                new LineSeg(new Point2(O, O + side), new Point2(O, O)),
+            ], "0", "TEST", null),
+        };
+
+        return new ContourClassifier().Classify(
+            new ContourBuilder().Build(entities, ContourBuildSettings.Default).Contours);
+    }
+
+    /// <summary>
+    /// Posao s jednim dijelom (2 komada, oba na limu). Lažni procesor pri SVAKOJ obradi daje NOVU listu
+    /// kontura — upravo ono što 2a mora uhvatiti.
+    /// </summary>
+    private static (JobViewModel Job, NestingViewModel Nesting, LaznaKolizija Kolizija) Build(
+        ISheetArrangeStrategy strategija,
+        IDispatcherService? dispatcher = null,
+        bool bezObrisa = false,
+        bool zadrziKoliziju = false,
+        bool bezProducenta = false)
+    {
+        var stock = new SheetStock
+        {
+            Material = "Čelik", ThicknessMm = 5.0, Width = 2000, Height = 1000, Quantity = 1,
+        };
+
+        var part = new Part
+        {
+            Name = "Kvadrat",
+            Source = PartSource.FromDxf(Guid.NewGuid()),
+            Machine = Plazma,
+            Material = "Čelik",
+            ThicknessMm = 5.0,
+            Quantity = 2,
+        };
+
+        var processor = Substitute.For<IJobProcessor>();
+        processor.Process(Arg.Any<ProjectDocument>()).Returns(ci => new JobResult
+        {
+            Parts = ci.Arg<ProjectDocument>().Parts
+                .Select(p => new JobPartResult
+                {
+                    Part = p,
+                    Result = new PartResult
+                    {
+                        PartId = p.Id,
+                        Validation = new ValidationReport([]),
+                        Contours = Kvadrat(100),
+                        Review = [],
+                        Toolpaths = [],
+                    },
+                })
+                .ToList(),
+        });
+
+        var catalog = Substitute.For<IShapeTemplateCatalog>();
+        catalog.Templates.Returns([]);
+        var technologies = Substitute.For<ITechnologyRepository>();
+        technologies.GetAll().Returns([]);
+        var report = Substitute.For<IManufacturingReportBuilder>();
+        report.Build(Arg.Any<ReportContext>()).Returns(new ManufacturingReport { Scope = ReportScope.Job });
+
+        var job = new JobViewModel(
+            processor, catalog, technologies, report,
+            Substitute.For<IFileHashService>(), new PartStageResolver());
+
+        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [part], Sheets = [stock] });
+
+        var kolizija = new LaznaKolizija(zadrziKoliziju);
+        var producent = bezProducenta ? null : new PreparedNfpSetBuilder(new LaznaGeometrija(bezObrisa), kolizija);
+
+        var nesting = new NestingViewModel(
+            job,
+            arrange: new SheetArrangeStrategyProvider([strategija]),
+            nfpBuilder: producent,
+            dispatcher: dispatcher);
+        nesting.OpenSheetFor(nesting.Groups[0], stock);
+
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        return (job, nesting, kolizija);
+    }
+}

@@ -112,6 +112,10 @@ public partial class App : Application
         // izvedba iz N5.4 dolazi kao još jedna registracija, bez promjene ugovora.
         builder.Services.AddSingleton<ISheetArrangeStrategy, RowSheetArrangeStrategy>();
         builder.Services.AddSingleton<ISheetArrangeStrategyProvider, SheetArrangeStrategyProvider>();
+
+        // N5.4: producent NFP skupa. Bez stanja; ovisi o singletonima iz AddInostvorCam (geometrija,
+        // kolizija). Koristi ga VM SAMO kad je razriješena INfpSheetArrangeStrategy — Row ga ne plaća.
+        builder.Services.AddSingleton<PreparedNfpSetBuilder>();
         builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
         builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
         builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();
