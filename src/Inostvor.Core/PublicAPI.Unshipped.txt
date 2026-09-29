@@ -919,6 +919,7 @@ Inostvor.Core.Abstractions.NestingPolygon.Bounds.get -> Inostvor.Kernel.Primitiv
 Inostvor.Core.Abstractions.NestingPolygon.Bounds.init -> void
 Inostvor.Core.Abstractions.INestingGeometryService
 Inostvor.Core.Abstractions.INestingGeometryService.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?
+Inostvor.Core.Abstractions.INestingGeometryService.FromContours(System.Guid partId, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, double rotationDegrees, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?
 Inostvor.Core.Abstractions.NestingPolygon.Key.get -> Inostvor.Core.Abstractions.NestingGeometryKey
 Inostvor.Core.Abstractions.NestingPolygon.Key.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey

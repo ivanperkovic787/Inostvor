@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Kernel.Primitives;
 
@@ -91,5 +92,24 @@ public interface INestingGeometryService
     NestingPolygon? Resolve(
         Part part,
         IReadOnlyList<ProjectDxfSource> dxfSources,
+        NestingGeometryOptions options);
+
+    /// <summary>
+    /// N5.4: obris iz VEĆ RAZRIJEŠENIH kontura (<c>PartResult.Contours</c>), pod zadanim kutom — bez
+    /// drugog uvoza. Vraća <c>null</c> u istim slučajevima kao <see cref="Resolve"/>.
+    ///
+    /// <para><b>Izvor kontura je dio ugovora:</b> to moraju biti konture u okviru u kojem žive
+    /// <c>Placement.Position</c> i canvas — dakle <c>PartResult.Contours</c>, s već primijenjenom
+    /// nul-točkom (ADR-021). <see cref="Resolve"/> nul-točku ne primjenjuje.</para>
+    ///
+    /// <para><b>Kut</b> se normalizira na [0, 360) prije transformacije; 0° i 360° daju isti ključ i
+    /// istu geometriju. Otisak u ključu uzima se s NEROTIRANE konture, a kut je zasebno polje.
+    /// Zrcaljenje nije podržano.</para>
+    /// </summary>
+    /// <param name="partId">Poslovni identitet dijela — ide na poligon, NE u ključ.</param>
+    NestingPolygon? FromContours(
+        Guid partId,
+        IReadOnlyList<Contour> contours,
+        double rotationDegrees,
         NestingGeometryOptions options);
 }

@@ -143,6 +143,23 @@ Zašto zakretati **konture prije tessellacije**, a ne gotov obris:
 Izmjena N1 servisa svodi se na **novi ulaz iz kontura** koji dijeli postojeće privatne korake;
 `Resolve` postaje „razriješi konture pa pozovi taj ulaz s θ = 0" i ponaša se isto kao dosad.
 
+### 2.2a Implementirano (korak 2) — zaključane pojedinosti
+
+- **Ugovor:** `INestingGeometryService.FromContours(partId, contours, rotationDegrees, options)`.
+  `partId` ide na poligon, ne u ključ.
+- **Nalaz — nul-točka (Tvrda granica):** `PartProcessor` pomiče geometriju za `OriginOffset`
+  (ADR-021) prije cjevovoda, `Resolve` ne. `Placement.Position`, canvas i gabaritni raspoređivač
+  žive u okviru `PartResult.Contours`. NFP iz `Resolve` bio bi za takav dio pomaknut za offset —
+  zato su `PartResult.Contours` **jedini ispravan izvor**, ne samo jeftiniji.
+- **Kut** se normalizira na [0, 360) PRIJE transformacije (360° ≡ 0°, −90° ≡ 270°: isti ključ i isti
+  obris). Kvantizacija necijelih kutova i zrcaljenje nisu u ovom koraku.
+- **θ = 0 ne ide kroz `PlacementTransform.Apply`** — vraća se ista instanca konture. Transformacija
+  rekonstruira lukove iz start/end/središta, pa bi zadnji bitovi mogli odstupiti od današnjeg
+  `Resolve`-a. Zaključano testom `NulaStupnjeva_NeIdeKrozPlacementTransform`.
+- **θ ≠ 0:** lokalni `Placement { SheetId = Guid.Empty, Position = (0,0), RotationDegrees = θ }` kroz
+  `PlacementTransform` — bez novog javnog konstruktora.
+- **Otisak** se uzima s nerotirane konture.
+
 ### 2.3 Gdje živi producent
 
 | dio | projekt | zašto |

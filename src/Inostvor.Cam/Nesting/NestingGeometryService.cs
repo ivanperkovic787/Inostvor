@@ -2,6 +2,7 @@ using Inostvor.Cam.Offset;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 
@@ -44,6 +45,87 @@ internal sealed class NestingGeometryService : INestingGeometryService
         var entities = _resolver.Resolve(part.Source, dxfSources);
         var contours = _pipeline.Process(entities, ContourBuildSettings.Default).Contours;
 
+        // N5.4: isti put kao FromContours pod 0° — Resolve je samo „razriješi, pa taj ulaz".
+        return Build(part.Id, contours, 0.0, options);
+    }
+
+    /// <summary>
+    /// N5.4: obris iz VEĆ RAZRIJEŠENIH kontura, pod zadanim kutom — bez drugog uvoza.
+    ///
+    /// <para><b>Zašto ovaj ulaz, a ne <see cref="Resolve"/>:</b> <c>PartProcessor</c> pomiče geometriju
+    /// za nul-točku (ADR-021) prije cjevovoda, a <see cref="Resolve"/> ne. <c>Placement.Position</c>,
+    /// canvas i gabaritni raspoređivač žive u okviru <c>PartResult.Contours</c>; NFP iz
+    /// <see cref="Resolve"/> bio bi za dio s pomaknutom nul-točkom pomaknut za taj offset.</para>
+    /// </summary>
+    public NestingPolygon? FromContours(
+        Guid partId,
+        IReadOnlyList<Contour> contours,
+        double rotationDegrees,
+        NestingGeometryOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(contours);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.SpacingBetweenPartsMm);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.TessellationToleranceMm, 0.0);
+        if (!double.IsFinite(rotationDegrees))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rotationDegrees), rotationDegrees, "Kut mora biti konačan broj.");
+        }
+
+        return Build(partId, contours, rotationDegrees, options);
+    }
+
+    /// <summary>
+    /// Kut u [0, 360). Normalizira se PRIJE transformacije, da 360° i 0° daju i isti ključ i istu
+    /// geometriju — inače bi ključ rekao „isto", a <c>cos(2π)</c> dao drukčije bitove.
+    /// </summary>
+    internal static double NormalizeDegrees(double degrees)
+    {
+        var d = degrees % 360.0;
+        if (d < 0.0)
+        {
+            d += 360.0;
+        }
+
+        // -0.0 i 360.0 (zaokruživanje kod malih negativnih) svode se na 0.
+        return d >= 360.0 || d == 0.0 ? 0.0 : d;
+    }
+
+    /// <summary>
+    /// Vanjska kontura u zadanoj orijentaciji.
+    ///
+    /// <para><b>0° vraća ISTU instancu, bez <see cref="PlacementTransform.Apply(Contour)"/>.</b>
+    /// Transformacija rekonstruira lukove iz start/end/središta, pa bi zadnji bitovi mogli odstupiti —
+    /// a <see cref="Resolve"/> mora ostati bitovno isti kao prije N5.4. Zaključano testom.</para>
+    ///
+    /// <para>Za ostale kutove: <see cref="PlacementTransform"/> je JEDINI izvor transformacije.
+    /// <c>Placement</c> je lokalan i nosi samo kut: <c>SheetId = Guid.Empty</c>, <c>Position = (0,0)</c>,
+    /// bez zrcaljenja.</para>
+    /// </summary>
+    internal static Contour Orient(Contour outer, double normalizedDegrees)
+    {
+        if (normalizedDegrees == 0.0)
+        {
+            return outer;
+        }
+
+        var placement = new Placement
+        {
+            PartId = Guid.Empty,
+            SheetId = Guid.Empty,
+            Position = Point2.Origin,
+            RotationDegrees = normalizedDegrees,
+        };
+
+        return new PlacementTransform(placement).Apply(outer);
+    }
+
+    private static NestingPolygon? Build(
+        Guid partId,
+        IReadOnlyList<Contour> contours,
+        double rotationDegrees,
+        NestingGeometryOptions options)
+    {
         // VIŠE vanjskih kontura = više tijela. Odbija se umjesto da se uzme najveće: ispustiti tijelo
         // znači da bi se komadi na limu preklapali. Pozivatelj ostaje na okviru — lošije, ali ispravno.
         Contour? outer = null;
@@ -67,7 +149,12 @@ internal sealed class NestingGeometryService : INestingGeometryService
             return null;
         }
 
-        var polygon = Tessellate(outer.Polyline, options.TessellationToleranceMm);
+        // Otisak s NEROTIRANE konture: rotacija je zasebno polje ključa.
+        var fingerprint = NestingGeometryFingerprinter.Of(outer);
+        var degrees = NormalizeDegrees(rotationDegrees);
+        var oriented = Orient(outer, degrees);
+
+        var polygon = Tessellate(oriented.Polyline, options.TessellationToleranceMm);
         if (polygon.Count < 3)
         {
             return null;   // degenerirana kontura nije poligon
@@ -89,16 +176,15 @@ internal sealed class NestingGeometryService : INestingGeometryService
 
         return new NestingPolygon
         {
-            PartId = part.Id,
+            PartId = partId,
             Outline = normalized,
             Bounds = Aabb.FromPoints(normalized),
 
             // N5.4 §0: ključ nosi OTISAK KONTURE, ne PartId — parametarski oblik se regenerira s istim
             // Id-om, pa bi PartId-ključ nakon izmjene dimenzija vraćao NFP stare geometrije.
-            // Rotacija je 0 jer ovaj ulaz ne rotira.
             Key = new NestingGeometryKey(
-                NestingGeometryFingerprinter.Of(outer),
-                RotationDegrees: 0.0,
+                fingerprint,
+                RotationDegrees: degrees,
                 options.SpacingBetweenPartsMm,
                 options.TessellationToleranceMm),
         };
