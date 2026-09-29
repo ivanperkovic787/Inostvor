@@ -1007,3 +1007,42 @@ Inostvor.Core.Services.SheetArrangeStrategyProvider
 Inostvor.Core.Services.SheetArrangeStrategyProvider.SheetArrangeStrategyProvider(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>! strategies) -> void
 Inostvor.Core.Services.SheetArrangeStrategyProvider.Strategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>!
 Inostvor.Core.Services.SheetArrangeStrategyProvider.Resolve(string! strategyId) -> Inostvor.Core.Abstractions.ISheetArrangeStrategy!
+Inostvor.Core.Abstractions.NfpVariantKey
+Inostvor.Core.Abstractions.NfpVariantKey.NfpVariantKey() -> void
+Inostvor.Core.Abstractions.NfpVariantKey.NfpVariantKey(System.Guid PartId, double RotationDegrees) -> void
+Inostvor.Core.Abstractions.NfpVariantKey.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.NfpVariantKey.PartId.init -> void
+Inostvor.Core.Abstractions.NfpVariantKey.RotationDegrees.get -> double
+Inostvor.Core.Abstractions.NfpVariantKey.RotationDegrees.init -> void
+Inostvor.Core.Abstractions.NfpPreparationProgress
+Inostvor.Core.Abstractions.NfpPreparationProgress.NfpPreparationProgress() -> void
+Inostvor.Core.Abstractions.NfpPreparationProgress.NfpPreparationProgress(int Done, int Total) -> void
+Inostvor.Core.Abstractions.NfpPreparationProgress.Done.get -> int
+Inostvor.Core.Abstractions.NfpPreparationProgress.Done.init -> void
+Inostvor.Core.Abstractions.NfpPreparationProgress.Total.get -> int
+Inostvor.Core.Abstractions.NfpPreparationProgress.Total.init -> void
+Inostvor.Core.Abstractions.NfpPartContours
+Inostvor.Core.Abstractions.NfpPartContours.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.NfpPartContours.PartId.init -> void
+Inostvor.Core.Abstractions.NfpPartContours.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Abstractions.NfpPartContours.Contours.init -> void
+Inostvor.Core.Abstractions.NfpPreparationInput
+Inostvor.Core.Abstractions.NfpPreparationInput.Parts.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpPartContours!>!
+Inostvor.Core.Abstractions.NfpPreparationInput.Parts.init -> void
+Inostvor.Core.Abstractions.NfpPreparationInput.RotationsDegrees.get -> System.Collections.Generic.IReadOnlyList<double>!
+Inostvor.Core.Abstractions.NfpPreparationInput.RotationsDegrees.init -> void
+Inostvor.Core.Abstractions.NfpPreparationInput.Options.get -> Inostvor.Core.Abstractions.NestingGeometryOptions!
+Inostvor.Core.Abstractions.NfpPreparationInput.Options.init -> void
+Inostvor.Core.Abstractions.PreparedNfpSet
+Inostvor.Core.Abstractions.PreparedNfpSet.SpacingMm.get -> double
+Inostvor.Core.Abstractions.PreparedNfpSet.ToleranceMm.get -> double
+Inostvor.Core.Abstractions.PreparedNfpSet.Rotations.get -> System.Collections.ObjectModel.ReadOnlyCollection<double>!
+Inostvor.Core.Abstractions.PreparedNfpSet.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
+Inostvor.Core.Abstractions.PreparedNfpSet.UnresolvedPartIds.get -> System.Collections.ObjectModel.ReadOnlyCollection<System.Guid>!
+Inostvor.Core.Abstractions.PreparedNfpSet.NfpCount.get -> int
+Inostvor.Core.Abstractions.PreparedNfpSet.Variant(Inostvor.Core.Abstractions.NfpVariantKey key) -> Inostvor.Core.Abstractions.NestingPolygon!
+Inostvor.Core.Abstractions.PreparedNfpSet.Get(Inostvor.Core.Abstractions.NfpVariantKey stationary, Inostvor.Core.Abstractions.NfpVariantKey moving) -> Inostvor.Core.Abstractions.NfpRegion!
+Inostvor.Core.Abstractions.PreparedNfpSet.EnsureCompatible(Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> void
+Inostvor.Core.Services.PreparedNfpSetBuilder
+Inostvor.Core.Services.PreparedNfpSetBuilder.PreparedNfpSetBuilder(Inostvor.Core.Abstractions.INestingGeometryService! geometry, Inostvor.Core.Abstractions.INestingCollisionService! collision) -> void
+Inostvor.Core.Services.PreparedNfpSetBuilder.Prepare(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.IProgress<Inostvor.Core.Abstractions.NfpPreparationProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.PreparedNfpSet!

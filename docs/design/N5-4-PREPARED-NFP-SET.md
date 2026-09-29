@@ -186,6 +186,23 @@ ulaz: konture po PartId, dopuštene rotacije, razmak, tolerancija, token, napred
 **Deterministički poredak parova** je dio ugovora: isti ulaz → isti redoslijed → isti napredak i
 isti djelomični rezultat pri prekidu.
 
+### 2.4a Implementirano (korak 3) — zaključane pojedinosti
+
+- **Tipovi (Core.Abstractions):** `NfpVariantKey(PartId, RotationDegrees)`,
+  `NfpPreparationProgress(Done, Total)`, `NfpPartContours`, `NfpPreparationInput`, `PreparedNfpSet`.
+- **Producent (Core.Services):** `PreparedNfpSetBuilder.Prepare(input, progress, ct)` — sinkrono, s
+  tokenom; asinkronost je na pozivatelju.
+- **Kanonski kut** dolazi iz `NestingPolygon.Key.RotationDegrees` (Cam normalizacija). Core nema
+  vlastitu normalizaciju. Pretraga smije tražiti samo kutove iz `PreparedNfpSet.Rotations`.
+- **Nepromjenjivost:** kolekcije se pri konstrukciji kopiraju (`ReadOnlyCollection` nad vlastitim
+  nizom), interne mape su `FrozenDictionary`. Skup ne drži referencu na kolizijski servis.
+- **Dio bez obrisa** (`FromContours` → `null` pod BILO KOJIM kutom) → `UnresolvedPartIds`, bez ijedne
+  varijante i NFP-a. Skup ne donosi poslovnu odluku; pretraga odlučuje.
+- **Promašaj** (`Get`, `Variant`) i **nesklad parametara** (`EnsureCompatible`) →
+  `InvalidOperationException`.
+- **Napredak:** `(0, v²)` prije prvog para, zatim `(i, v²)` nakon svakog.
+- **Prekid:** provjera prije svakog para; `OperationCanceledException`, nikad djelomičan skup.
+
 **Prekid unutar para nije moguć.** Najgora latencija je jedan par — 28–56 s za LUBANJA-klasu
 (`N5-4-INVENTAR-NFP.md` §2.3).
 
