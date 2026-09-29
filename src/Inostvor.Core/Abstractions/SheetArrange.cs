@@ -280,6 +280,32 @@ public interface ISheetArrangeStrategy
 }
 
 /// <summary>
+/// N5.4 (odluka 1a): raspoređivač koji radi nad PRIPREMLJENIM NFP skupom.
+///
+/// <para><b>Tip je ugovor.</b> Orkestracija gradi <see cref="PreparedNfpSet"/> samo kad je razriješena
+/// strategija OVOG tipa — Row i ostale gabaritne strategije predračun ne plaćaju, i ne mogu ga ni
+/// zatražiti. Nema zasebnog providera ni svojstva-zastavice.</para>
+///
+/// <para><b>Naslijeđena <see cref="ISheetArrangeStrategy.Arrange(SheetArrangeInput)"/> je NEDOPUŠTEN
+/// poziv</b> (odluka S3). Implementacija ga mora odbiti <see cref="InvalidOperationException"/>-om, bez
+/// ikakvog izračuna i bez rezervnog ponašanja: interna priprema bi vratila skriveni predračun koji je
+/// arhitekturno uklonjen. Jedini valjani put je async priprema pa
+/// <see cref="Arrange(SheetArrangeInput, PreparedNfpSet)"/>.</para>
+///
+/// <para><b>Ulazne provjere</b> su zajedničke: implementacija na ulazu zove
+/// <c>NfpArrangeContract.EnsureValid</c>. Tolerancija NIJE njezina briga — nju provjerava orkestracija
+/// (<see cref="PreparedNfpSet.EnsureCompatible"/>) prije poziva.</para>
+///
+/// <para><b>Rub lima (odluka A):</b> IFP se računa iz SIROVOG orijentiranog okvira
+/// (<see cref="SheetArrangeInput.OrientedBounds"/>) i korisne plohe; razmak pripada isključivo NFP-u
+/// među komadima. Napuhani obris varijante se za IFP ne koristi.</para>
+/// </summary>
+public interface INfpSheetArrangeStrategy : ISheetArrangeStrategy
+{
+    SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared);
+}
+
+/// <summary>
 /// Rezolucija raspoređivača po Id-u. Nepoznat Id → <b>deterministički fallback, nikad iznimka</b> —
 /// isti obrazac kao <see cref="ISheetCutOrderStrategyProvider"/>.
 /// </summary>

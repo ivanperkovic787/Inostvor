@@ -167,6 +167,18 @@ orijentacija), **koordinatni sustav** (orijentirano, `Position = 0`) i **pravilo
 (`Position = kut − Min`). To je dovoljno da adapter u N5.4 ne raste — mijenja se čime puni
 vrijednost, ne kako je ključi.
 
+> **Ažurirano u N5.4 (korak 4.2).** Predviđeni „vlastiti ulazni zapis s obrisom po placementu" nije
+> uveden. Odluka o predaji (`N5-4-ODLUKA-PREDAJA.md`) postavila je identitet varijante na
+> **(PartId, kut)**, a NFP-ove u nepromjenjiv `PreparedNfpSet`. NFP strategija
+> (`INfpSheetArrangeStrategy`) zato prima `Arrange(SheetArrangeInput, PreparedNfpSet)` — **bez novog
+> zapisa i bez omotača**: `SheetArrangeInput` nosi sve što ne ovisi o NFP-u, a skup je zaseban objekt
+> s vlastitim životnim ciklusom. Veza placement → varijanta je `placement.PartId` + odabrani kut.
+>
+> `OrientedBounds` ostaje gabarit i u NFP izvedbi ima dvije uloge: **IFP prema rubu korisne plohe**
+> (odluka A, `N5-4-INVENTAR-PRETRAGA.md` §5a — sirova geometrija, razmak samo među komadima) i
+> izlazni `Placement.BoundingBox`. Konvencije ključa, koordinatnog sustava i `Position = 0` vrijede
+> nepromijenjene.
+
 ### 2.6 Zrcaljenje — zašto zasad nije u ključu
 
 `NestingProfile` nema polje za dopušteno zrcaljenje, pa je u V1 `Mirror` izvan dopuštenih

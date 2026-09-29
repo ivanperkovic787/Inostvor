@@ -11,6 +11,15 @@ namespace Inostvor.Core.Abstractions;
 public sealed record NestingGeometryOptions
 {
     /// <summary>
+    /// N5.4 (S2): JEDINI imenovani izvor tolerancije tessellacije. [mm]
+    ///
+    /// <para><c>NestingProfile</c> nema polje za toleranciju, a ona je dio identiteta
+    /// <c>PreparedNfpSet</c>. Orkestracija je zato uzima odavde izričito i predaje je u plan — nitko je
+    /// ne smije nagađati ni zapisati kao drugi literal.</para>
+    /// </summary>
+    public const double DefaultTessellationToleranceMm = 0.05;
+
+    /// <summary>
     /// Razmak između dva SUSJEDNA komada. [mm]
     ///
     /// <para><b>Semantika je UKUPAN razmak, ne margina po strani.</b> Tako je već definirano u
@@ -28,7 +37,7 @@ public sealed record NestingGeometryOptions
     /// precizniji, ali sporiji nesting. 0.05 mm je red veličine ispod širine reza plazme, pa je za
     /// slaganje komada bogato dovoljno.</para>
     /// </summary>
-    public double TessellationToleranceMm { get; init; } = 0.05;
+    public double TessellationToleranceMm { get; init; } = DefaultTessellationToleranceMm;
 }
 
 /// <summary>

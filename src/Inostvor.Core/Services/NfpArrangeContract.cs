@@ -1,0 +1,57 @@
+using Inostvor.Core.Abstractions;
+
+namespace Inostvor.Core.Services;
+
+/// <summary>
+/// N5.4 (S2): JEDINO zajedničko mjesto ulaznih provjera NFP raspoređivača. Svaka
+/// <see cref="INfpSheetArrangeStrategy"/> ga zove na ulazu u
+/// <see cref="INfpSheetArrangeStrategy.Arrange(SheetArrangeInput, PreparedNfpSet)"/>.
+///
+/// <para><b>Zašto na ulazu:</b> promašaj u <see cref="PreparedNfpSet.Get"/> usred pretrage bio bi ista
+/// greška, samo kasnije i nejasnija. Ovdje se vidi odmah i s razlogom.</para>
+///
+/// <para><b>Što NE provjerava:</b> toleranciju. Pretraga o njoj ne ovisi; očekivanu vrijednost zna samo
+/// orkestracija, koja je provjerava sama (<see cref="PreparedNfpSet.EnsureCompatible"/>).</para>
+///
+/// <para>Svaki nesklad je GREŠKA UGOVORA (<see cref="InvalidOperationException"/>) — pogrešno sastavljen
+/// ulaz, ne domenski neuspjeh — pa nije ishod.</para>
+/// </summary>
+public static class NfpArrangeContract
+{
+    public static void EnsureValid(SheetArrangeInput input, PreparedNfpSet prepared)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(prepared);
+
+        // 1. Razmak: obrisi u skupu su napuhani za pola OVOG razmaka.
+        if (!input.SpacingBetweenPartsMm.Equals(prepared.SpacingMm))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Pripremljeni NFP skup je za razmak {prepared.SpacingMm}, a ulaz traži razmak {input.SpacingBetweenPartsMm}."));
+        }
+
+        // 2. Kutovi: pretraga smije tražiti samo kanonske kutove iz skupa.
+        foreach (var rotation in input.AllowedRotationsDegrees)
+        {
+            if (!prepared.Rotations.Contains(rotation))
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Dopušteni kut {rotation} nije u pripremljenom NFP skupu."));
+            }
+        }
+
+        // 3. Varijante: svaki placement mora imati svoj dio pod SVAKIM dopuštenim kutom.
+        var variants = prepared.Variants.ToHashSet();
+        foreach (var placement in input.Placements)
+        {
+            foreach (var rotation in input.AllowedRotationsDegrees)
+            {
+                if (!variants.Contains(new NfpVariantKey(placement.PartId, rotation)))
+                {
+                    throw new InvalidOperationException(FormattableString.Invariant(
+                        $"Pozicija {placement.Id} (dio {placement.PartId}) nema pripremljenu varijantu pod {rotation} stupnjeva."));
+                }
+            }
+        }
+    }
+}

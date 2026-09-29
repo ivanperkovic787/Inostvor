@@ -1052,3 +1052,8 @@ Inostvor.Core.Abstractions.NfpVariantResolution.UnresolvedPartIds.get -> System.
 Inostvor.Core.Abstractions.NfpVariantResolution.IsComplete.get -> bool
 Inostvor.Core.Services.PreparedNfpSetBuilder.ResolveVariants(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpVariantResolution!
 Inostvor.Core.Services.PreparedNfpSetBuilder.PreparePairs(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, System.IProgress<Inostvor.Core.Abstractions.NfpPreparationProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.PreparedNfpSet!
+const Inostvor.Core.Abstractions.NestingGeometryOptions.DefaultTessellationToleranceMm = 0.05 -> double
+Inostvor.Core.Abstractions.INfpSheetArrangeStrategy
+Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Services.NfpArrangeContract
+static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> void
