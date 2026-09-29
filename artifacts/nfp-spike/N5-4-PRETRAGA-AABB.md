@@ -19,3 +19,11 @@ nad ISTIM NFP-ovima; filtrirana ide prva, pa je ubrzanje konzervativno.
 - **isti skup** — kandidati i broj prihvatljivih identični s baselineom. Test pada ako nisu.
 - Baseline je izmjeren **ponovno u ovom pokretanju**; stari `N5-4-PRETRAGA.md` ostaje kao
   zapis mjerenja koje je pokazalo potrebu za filtrom.
+
+## Doseg ovih brojeva
+
+Vremena su mjerenje **generiranja i validacije kandidata** za konkretan skup
+`sub_93x51` + `fi55`, rotacije `[0°, 90°]`, i konkretan raspored (mreža s korakom 150 mm).
+**Nisu opća tvrdnja o performansama N5.4.** Preostali trošak je ~18–19 ms po paru koji se
+preklapa i raste s O(v²) u broju vrhova, pa geometrija s više vrhova (npr. LUBANJA-klasa)
+daje drukčije brojke; gušći raspored daje više parova kroz filtar.

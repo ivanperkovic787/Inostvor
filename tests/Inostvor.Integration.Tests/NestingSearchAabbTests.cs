@@ -152,6 +152,14 @@ public sealed class NestingSearchAabbTests
         sb.AppendLine("- **isti skup** — kandidati i broj prihvatljivih identični s baselineom. Test pada ako nisu.");
         sb.AppendLine("- Baseline je izmjeren **ponovno u ovom pokretanju**; stari `N5-4-PRETRAGA.md` ostaje kao");
         sb.AppendLine("  zapis mjerenja koje je pokazalo potrebu za filtrom.");
+        sb.AppendLine();
+        sb.AppendLine("## Doseg ovih brojeva");
+        sb.AppendLine();
+        sb.AppendLine("Vremena su mjerenje **generiranja i validacije kandidata** za konkretan skup");
+        sb.AppendLine("`sub_93x51` + `fi55`, rotacije `[0°, 90°]`, i konkretan raspored (mreža s korakom 150 mm).");
+        sb.AppendLine("**Nisu opća tvrdnja o performansama N5.4.** Preostali trošak je ~18–19 ms po paru koji se");
+        sb.AppendLine("preklapa i raste s O(v²) u broju vrhova, pa geometrija s više vrhova (npr. LUBANJA-klasa)");
+        sb.AppendLine("daje drukčije brojke; gušći raspored daje više parova kroz filtar.");
 
         Flush();
         File.Exists(izvjestaj).ShouldBeTrue();
