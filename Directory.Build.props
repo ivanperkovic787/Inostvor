@@ -48,6 +48,15 @@
     <NoWarn>$(NoWarn);CA1848</NoWarn>
   </PropertyGroup>
 
+  <!--
+    Zadani runsettings: isključuje mjerenja iz svakodnevnog `dotnet test` (vidi Inostvor.runsettings).
+    Postavlja se ovdje, a ne u naredbi, jer se inače mora pamtiti — a zaboravljen filter znači
+    50-sekundni gate.
+  -->
+  <PropertyGroup>
+    <RunSettingsFilePath Condition="'$(RunSettingsFilePath)' == ''">$(MSBuildThisFileDirectory)Inostvor.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(StrictAnalysis)' != 'true'">
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

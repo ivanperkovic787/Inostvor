@@ -111,6 +111,8 @@ public sealed class NestingInflateTests
     private static readonly double[] Tolerancije = [0.50, 0.25, 0.10, 0.0];
 
     [Fact]
+    // MJERENJE, ne test ugovora: isključeno iz svakodnevnog prolaza (vidi Inostvor.runsettings).
+    [Trait("Kategorija", "Mjerenje")]
     public void IzmjeriZaobljenjeSpoja()
     {
         var izvjestaj = Path.Combine(ArtifactDir(), "N4-INFLATE.md");

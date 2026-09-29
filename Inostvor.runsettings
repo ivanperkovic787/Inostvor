@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RAZDVAJANJE TESTOVA UGOVORA OD MJERENJA.
+
+  Povod je izmjeren, ne pretpostavljen: prije nesting mjerenja cijeli je paket trajao 4,3 s
+  (2040 testova). S njima 53,7 s, od čega SAM JEDAN par u `NestingReductionTests` troši 28,35 s.
+  Build-gate se pokreće desetke puta dnevno, a mjerenje ponovno piše artefakt čiji je zaključak
+  već zapisan.
+
+  Mjerenja se zato NE BRIŠU (N4 i N5.1.3 izričito obvezuju na ponavljanje pokusa kad se promijeni
+  redukcijska ili tolerancijska politika) nego se isključuju iz zadanog prolaza.
+
+  SVAKODNEVNO:  `dotnet test`
+  MJERENJA:     `dotnet test` sa zastavicom `settings` i datotekom `Mjerenja.runsettings`
+
+  NE dodatnim filtrom u naredbi: filtar iz naredbenog retka se s ovim SPAJA KONJUNKCIJOM, pa bi
+  `Kategorija=Mjerenje` uz ovdašnji `Kategorija!=Mjerenje` dalo proturječje i nijedan test.
+  Izmjereno na dotnet SDK 10.0.401, nakon pogrešne pretpostavke da naredba nadjačava.
+
+  CIJENA KOJU PRIHVAĆAMO: mjerenja više ne padaju na gateu. Ako ih netko pokvari, to se vidi tek
+  pri namjernom pokretanju.
+
+  NAPOMENA: XML komentar ne smije sadržavati dva uzastopna znaka minus, pa se zastavica filtra
+  gore namjerno ne piše doslovno.
+-->
+<RunSettings>
+  <RunConfiguration>
+    <TestCaseFilter>Kategorija!=Mjerenje</TestCaseFilter>
+  </RunConfiguration>
+</RunSettings>

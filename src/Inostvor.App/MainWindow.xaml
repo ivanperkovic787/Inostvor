@@ -576,6 +576,23 @@
                   <TextBlock Text="Presloži" />
                 </StackPanel>
               </Button>
+
+              <!-- N5.2b: automatski raspored otvorenog lima. Ista akcijska grupa kao Presloži — obje su
+                   eksplicitne naredbe nad otvorenim limom koje mijenjaju jedan aspekt rasporeda. Nije
+                   primarna akcija, pa ne ide desno uz izvoz G-koda. -->
+              <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}"
+                      ToolTipService.ToolTip="Automatski rasporedi komade na otvorenom limu">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE80A;" FontSize="14" />
+                  <TextBlock Text="Rasporedi" />
+                </StackPanel>
+              </Button>
+
+              <!-- Ishod zadnjeg rasporeda. Prazno = nema što reći, pa se tekst tada ne vidi. -->
+              <TextBlock Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
+                         VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="320"
+                         Style="{ThemeResource CaptionTextBlockStyle}"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
           </ScrollViewer>
 

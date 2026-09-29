@@ -1011,8 +1011,26 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     private const string ArrangeStrategySettingKey = "arrange.strategy";
 
+    /// <summary>
+    /// Ishod zadnjeg automatskog rasporeda, na korisničkom jeziku. Prazno = nema što reći.
+    ///
+    /// <para>Isti obrazac kao <see cref="ExportSheetGCodeBlockedReason"/>, samo NAKNADNO: onaj kaže zašto
+    /// naredba nije dostupna, ovaj što se dogodilo kad je izvršena. Novi servis, dijalog ni signal prema
+    /// <c>MainViewModel</c> nisu potrebni.</para>
+    ///
+    /// <para><b>Tekst nije nova semantika.</b> Samo prevodi VEĆ utvrđen ishod u rečenicu; geometriju ne
+    /// provjerava ponovno.</para>
+    /// </summary>
+    [ObservableProperty]
+    private string _arrangeStatus = "";
+
     public SheetArrangeOperationOutcome ArrangeOpenSheet()
     {
+        // Briše se na POČETKU, ne u ishodu `NoChange`: tako `NoChange` ne postavlja ništa (kako je
+        // zaključano), a stara poruka o neuspjehu ne preživi sljedeće pokretanje. Bez ovoga bi operater
+        // popravio lim, ponovno pokrenuo, dobio `NoChange` — i gledao staru grešku kao da još vrijedi.
+        ArrangeStatus = "";
+
         if (_arrange is null || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout
             || sheet.Placements.Count == 0)
         {
@@ -1037,6 +1055,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // iznimka. Otkriva se PRIJE sastavljanja ulaza, da raspoređivač nikad ne vidi neispravnu plohu.
         if (usable.Width <= 0.0 || usable.Height <= 0.0)
         {
+            ArrangeStatus = "Margina od ruba je prevelika za ovaj lim - nema korisne plohe.";
             return SheetArrangeOperationOutcome.InvalidSheet;
         }
 
@@ -1050,7 +1069,10 @@ public sealed partial class NestingViewModel : ObservableObject
             {
                 // Pozicija je nadživjela svoj dio (dio obrisan iz posla). Komad bez geometrije se ne može
                 // smjestiti, a ispuštanje bi razbilo invariant identiteta — pa operacija staje i pokazuje NA
-                // KOJI komad. Vidi bilješku u dokumentu: ovo možda zaslužuje vlastiti ishod.
+                // KOJI komad. Dijeli ishod s „ne stane", ali NE i tekst: enum ne razlikuje ta dva uzroka, a
+                // operater mora. Kandidat za vlastiti ishod kad se pokaže da treba.
+                ArrangeStatus = FormattableString.Invariant(
+                    $"Pozicija {placement.Id} nema geometriju (dio je obrisan iz posla).");
                 return SheetArrangeOperationOutcome.PieceDoesNotFit;
             }
 
@@ -1061,6 +1083,8 @@ public sealed partial class NestingViewModel : ObservableObject
                 var probe = placement with { Position = new Point2(0.0, 0.0), RotationDegrees = rotation };
                 if (PlacementOrientation.Bounds(probe, item.PreviewScene.Contours) is not { } box)
                 {
+                    ArrangeStatus = FormattableString.Invariant(
+                        $"Pozicija {placement.Id} nema mjerljivu geometriju.");
                     return SheetArrangeOperationOutcome.PieceDoesNotFit;
                 }
 
@@ -1082,11 +1106,23 @@ public sealed partial class NestingViewModel : ObservableObject
         switch (result.Outcome)
         {
             case SheetArrangeOutcome.NoChange:
+                // Ništa: ni commit, ni korak povijesti, ni poruka. Inače bi i klik na već dobro složen lim
+                // pravio vizualni šum.
                 return SheetArrangeOperationOutcome.NoChange;
+
             case SheetArrangeOutcome.PieceDoesNotFit:
+                // `FailedPlacementId` se NE gubi samo zato što je javni ishod enum — poruka ga nosi.
+                // Naziv dijela se ne dohvaća: Id je dovoljan, a lookup samo radi teksta bio bi novi put.
+                ArrangeStatus = result.FailedPlacementId is { } neuspjeli
+                    ? FormattableString.Invariant(
+                        $"Komad {neuspjeli} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
+                    : "Jedan komad ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.";
                 return SheetArrangeOperationOutcome.PieceDoesNotFit;
+
             case SheetArrangeOutcome.CannotArrangeAll:
+                ArrangeStatus = "Komadi pojedinačno stanu, ali ne svi zajedno na ovaj lim.";
                 return SheetArrangeOperationOutcome.CannotArrangeAll;
+
             default:
                 break;
         }
@@ -1099,6 +1135,8 @@ public sealed partial class NestingViewModel : ObservableObject
         if (result.Placements.Count != sheet.Placements.Count
             || !result.Placements.Select(p => p.Id).ToHashSet().SetEquals(sheet.Placements.Select(p => p.Id)))
         {
+            // Formulirano kao greška programa, ne kao uputa operateru: on tu ništa ne može popraviti.
+            ArrangeStatus = "Greška raspoređivača: vratio je drukčiji skup komada. Raspored nije promijenjen.";
             return SheetArrangeOperationOutcome.StrategyContractViolation;
         }
 
@@ -1108,6 +1146,8 @@ public sealed partial class NestingViewModel : ObservableObject
             countsChanged: false,
             description: "Automatski raspored lima");
 
+        ArrangeStatus = FormattableString.Invariant(
+            $"Lim je automatski raspoređen ({result.Placements.Count} komada).");
         return SheetArrangeOperationOutcome.Success;
     }
 
@@ -1598,6 +1638,10 @@ public sealed partial class NestingViewModel : ObservableObject
         MoveSelectionForwardCommand.NotifyCanExecuteChanged();
         MoveSelectionBackwardCommand.NotifyCanExecuteChanged();
         ApplyCutOrderCommand.NotifyCanExecuteChanged();   // N4c: traži barem dva komada na limu
+
+        // N5.2b: automatski raspored traži barem jedan komad na otvorenom limu, pa prati isti signal.
+        OnPropertyChanged(nameof(CanArrangeOpenSheet));
+        AutoArrangeCommand.NotifyCanExecuteChanged();
 
         // A2.1: orijentacija traži odabran komad, pa prati isti signal kao i pomak po redoslijedu.
         OnPropertyChanged(nameof(CanOrientSelection));

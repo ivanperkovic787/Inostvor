@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NAMJERNI MJERNI PROLAZ — suprotnost zadanom `Inostvor.runsettings`.
+
+  Pokreće ISKLJUČIVO mjerenja (trait `Kategorija=Mjerenje`): nesting benchmarke, tolerancije,
+  zaobljenje spoja, kombiniranu redukciju i epsilon granice. Traje desetke sekundi, od čega
+  najveći dio otpada na jedan teški NFP par.
+
+  POKRETANJE:  `dotnet test` sa zastavicom `settings` i ovom datotekom.
+
+  ZAŠTO ZASEBNA DATOTEKA, a ne dodatni filtar u naredbi: filtar iz naredbenog retka se sa
+  zadanim filtrom iz runsettingsa SPAJA KONJUNKCIJOM, pa bi kombinacija dala proturječje i
+  nijedan test. Izmjereno, ne pretpostavljeno.
+-->
+<RunSettings>
+  <RunConfiguration>
+    <TestCaseFilter>Kategorija=Mjerenje</TestCaseFilter>
+  </RunConfiguration>
+</RunSettings>

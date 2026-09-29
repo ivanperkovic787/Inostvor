@@ -107,6 +107,11 @@ public partial class App : Application
         builder.Services.AddSingleton<ISheetCutOrderStrategy, ZigZagSheetCutOrderStrategy>();
         builder.Services.AddSingleton<ISheetCutOrderStrategy, NearestNeighborSheetCutOrderStrategy>();
         builder.Services.AddSingleton<ISheetCutOrderStrategyProvider, SheetCutOrderStrategyProvider>();
+
+        // N5.2b: automatski raspored otvorenog lima. Zasad jedna izvedba (gabaritna, po redovima); NFP
+        // izvedba iz N5.4 dolazi kao još jedna registracija, bez promjene ugovora.
+        builder.Services.AddSingleton<ISheetArrangeStrategy, RowSheetArrangeStrategy>();
+        builder.Services.AddSingleton<ISheetArrangeStrategyProvider, SheetArrangeStrategyProvider>();
         builder.Services.AddSingleton<IReportContributor, JobSummaryContributor>();
         builder.Services.AddSingleton<IReportContributor, JobWarningsContributor>();
         builder.Services.AddSingleton<IReportContributor, SheetUtilizationContributor>();

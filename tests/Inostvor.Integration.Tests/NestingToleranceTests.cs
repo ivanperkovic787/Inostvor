@@ -117,6 +117,8 @@ public sealed class NestingToleranceTests
     private static readonly double[] Tolerancije = [0.05, 0.10, 0.20, 0.50, 1.00];
 
     [Fact]
+    // MJERENJE, ne test ugovora: isključeno iz svakodnevnog prolaza (vidi Inostvor.runsettings).
+    [Trait("Kategorija", "Mjerenje")]
     public void IzmjeriToleranciju()
     {
         var izvjestaj = Path.Combine(ArtifactDir(), "N4-TOLERANCIJA.md");

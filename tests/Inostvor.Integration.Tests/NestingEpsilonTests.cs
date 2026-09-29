@@ -42,6 +42,8 @@ public sealed class NestingEpsilonTests
     private static readonly double[] Pomaci = [0.001, 0.01, 0.1, 1.0];
 
     [Fact]
+    // MJERENJE, ne test ugovora: isključeno iz svakodnevnog prolaza (vidi Inostvor.runsettings).
+    [Trait("Kategorija", "Mjerenje")]
     public void IzmjeriEpsilonGranice()
     {
         var izvjestaj = Path.Combine(ArtifactDir(), "N5-EPSILON.md");

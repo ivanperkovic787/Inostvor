@@ -164,6 +164,8 @@ public sealed class NfpBenchmarkTests
     }
 
     [Fact]
+    // MJERENJE, ne test ugovora: isključeno iz svakodnevnog prolaza (vidi Inostvor.runsettings).
+    [Trait("Kategorija", "Mjerenje")]
     public void IzmjeriTrosak()
     {
         // INKREMENTALNO PISANJE. Prvi pokušaj ovog mjerenja se objesio i nije ostavio NIŠTA — pa se nije

@@ -96,6 +96,8 @@ public sealed class NestingReductionTests
     }
 
     [Fact]
+    // MJERENJE, ne test ugovora: isključeno iz svakodnevnog prolaza (vidi Inostvor.runsettings).
+    [Trait("Kategorija", "Mjerenje")]
     public void IzmjeriKombiniranuRedukciju()
     {
         var izvjestaj = Path.Combine(ArtifactDir(), "N4-REDUKCIJA.md");
