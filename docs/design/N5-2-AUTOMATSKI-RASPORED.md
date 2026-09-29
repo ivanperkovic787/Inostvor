@@ -283,3 +283,7 @@ prije je pitanje UI-ja nego ugovora.
 - Ne uvodi UI za zaključavanje.
 - Ne popravlja `ShelfNestingStrategy`.
 - Ne mijenja storage: rezultat je nova vrijednost postojećeg `NestingLayout` polja.
+
+Skyline ostaje kandidat za kasniju zamjenu shelf heuristike; prije implementacije obavezno je
+izmjeriti dobitak na istom limu i istim komadima, a uvodi se samo ako dobitak opravdava dodatnu
+složenost.
