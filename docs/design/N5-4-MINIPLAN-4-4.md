@@ -54,9 +54,8 @@ tvrdnji, samo kroz `.Polygon`; test „dvije vanjske konture → null" postaje �
 - `UnresolvedPartIds` time sadrži **samo** degenerirane dijelove (I1).
 - `PreparedNfpSet` se ne mijenja — okvirne varijante su obične varijante; skup ostaje potpun.
 
-**Prikaz okvira (otvoreno iz S7 §4.1) — Prijedlog:** `NfpVariantResolution.FramePartIds` (samo
-čitanje), da VM u statusu uspjeha može dodati „(N dijelova složeno po okviru)". Operater tako zna da
-gustoća tih dijelova nije NFP gustoća. Ako se prikaz ne želi, polje se ne uvodi.
+**Prikaz okvira — ODLUČENO: NE u 4.4.** Bez `FramePartIds` i bez statusne napomene. Okvir je
+varijanta geometrije jednog `PartId`-a, ne nov skup dijelova; prikaz je UI politika i može doći kasnije.
 
 **Svjesno mijenjani testovi:** lažna geometrija u `PreparedNfpSetBuilderTests`,
 `NfpArrangeContractTests`, `NestingNfpArrangeTests` (povratni tip `FromContours`).

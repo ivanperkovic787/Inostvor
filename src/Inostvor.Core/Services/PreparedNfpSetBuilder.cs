@@ -43,10 +43,14 @@ public sealed class PreparedNfpSetBuilder
     /// <summary>
     /// Faza 1: varijante svih dijelova pod svim dopuštenim kutovima. NE poziva kolizijski servis.
     ///
-    /// <para><b>Dio bez obrisa</b> (<c>FromContours</c> vrati <c>null</c> pod BILO KOJIM kutom) ide u
-    /// <see cref="NfpVariantResolution.UnresolvedPartIds"/> bez ijedne varijante — djelomične varijante
-    /// jednog dijela bile bi zamka. Razrješavanje se nastavlja s ostalim dijelovima, da ishod nosi
-    /// potpun popis.</para>
+    /// <para><b>Varijanta</b> nastaje iz <see cref="NestingOutlineStatus.Outline"/> (stvarni obris) ili
+    /// <see cref="NestingOutlineStatus.BoundingFrame"/> (okvir za dio s više tijela, S7). Okvir je samo
+    /// druga geometrija istog <c>PartId</c>-a — nije nov skup dijelova ni poseban tip varijante.</para>
+    ///
+    /// <para><b>Dio bez valjanog obrisa</b> (<see cref="NestingOutlineStatus.Unresolved"/> pod BILO KOJIM
+    /// kutom) ide u <see cref="NfpVariantResolution.UnresolvedPartIds"/> bez ijedne varijante — djelomične
+    /// varijante jednog dijela bile bi zamka. Razrješavanje se nastavlja s ostalim dijelovima, da ishod
+    /// nosi potpun popis.</para>
     /// </summary>
     public NfpVariantResolution ResolveVariants(NfpPreparationInput input, CancellationToken cancellationToken)
     {
@@ -85,10 +89,11 @@ public sealed class PreparedNfpSetBuilder
             var resolved = true;
             foreach (var rotation in input.RotationsDegrees)
             {
-                // N5.4 4.4a: ponašanje NEPROMIJENJENO — samo Outline daje varijantu. Okvirna varijanta
-                // (BoundingFrame) ulazi u producent tek u 4.4b, zasebnim korakom.
+                // N5.4 4.4b (S7): obris I okvir daju varijantu — okvir je samo drugačija geometrija istog
+                // PartId-a, pa skup ostaje potpun. Neriješen je samo dio bez valjanog obrisa (0 vanjskih
+                // kontura ili degeneracija), i on vodi u InvalidGeometry, ne u okvir.
                 var result = _geometry.FromContours(part.PartId, part.Contours, rotation, input.Options);
-                if (result is not { Status: NestingOutlineStatus.Outline, Polygon: { } polygon })
+                if (result.Status == NestingOutlineStatus.Unresolved || result.Polygon is not { } polygon)
                 {
                     resolved = false;
                     break;

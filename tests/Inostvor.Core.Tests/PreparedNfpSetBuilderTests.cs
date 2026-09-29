@@ -46,6 +46,9 @@ public sealed class PreparedNfpSetBuilderTests
 
         public HashSet<Guid> DijeloviBezObrisa { get; } = [];
 
+        /// <summary>N5.4 4.4b: dijelovi „s više tijela" — dobivaju okvirnu varijantu.</summary>
+        public HashSet<Guid> DijeloviPoOkviru { get; } = [];
+
         public NestingPolygon? Resolve(Part part, IReadOnlyList<ProjectDxfSource> dxfSources, NestingGeometryOptions options)
             => throw new InvalidOperationException("Producent ne smije ponovno uvoziti geometriju.");
 
@@ -58,7 +61,7 @@ public sealed class PreparedNfpSetBuilderTests
 
             var kut = ((rotationDegrees % 360.0) + 360.0) % 360.0;
             Point2[] obris = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
-            return NestingOutlineResult.Outline(new NestingPolygon
+            var poligon = new NestingPolygon
             {
                 PartId = partId,
                 Outline = obris,
@@ -68,7 +71,11 @@ public sealed class PreparedNfpSetBuilderTests
                     kut,
                     options.SpacingBetweenPartsMm,
                     options.TessellationToleranceMm),
-            });
+            };
+
+            return DijeloviPoOkviru.Contains(partId)
+                ? NestingOutlineResult.BoundingFrame(poligon)
+                : NestingOutlineResult.Outline(poligon);
         }
     }
 
@@ -419,7 +426,52 @@ public sealed class PreparedNfpSetBuilderTests
         Should.Throw<NotSupportedException>(() => ((IList<double>)skup.Rotations).Add(180.0));
     }
 
-    // ---- 12. Faza varijanti -------------------------------------------------------------------------
+    // ---- 12. Okvirna varijanta (N5.4 4.4b, S7) ------------------------------------------------------
+
+    /// <summary>
+    /// Dio s više tijela dobiva OKVIRNU varijantu kao i svaku drugu: razrješenje je potpuno, skup ima
+    /// sve (k·r)² parove. Okvir nije neuspjeh ni poseban skup dijelova.
+    /// </summary>
+    [Fact]
+    public void DioPoOkviru_DobivaVarijantu_SkupPotpun()
+    {
+        var geometrija = new LaznaGeometrija();
+        geometrija.DijeloviPoOkviru.Add(B);
+        var kolizija = new LaznaKolizija();
+        var producent = new PreparedNfpSetBuilder(geometrija, kolizija);
+
+        var razrjesenje = producent.ResolveVariants(Ulaz([A, B], [0.0, 90.0]), CancellationToken.None);
+
+        razrjesenje.IsComplete.ShouldBeTrue();
+        razrjesenje.UnresolvedPartIds.ShouldBeEmpty();
+        razrjesenje.Variants.Count(v => v.PartId == B).ShouldBe(2);
+
+        var skup = producent.PreparePairs(razrjesenje, null, CancellationToken.None);
+
+        skup.NfpCount.ShouldBe(16);
+        kolizija.Pozivi.Count.ShouldBe(16);
+        skup.Variant(new NfpVariantKey(B, 90.0)).PartId.ShouldBe(B);
+    }
+
+    /// <summary>Okvir ne spašava degenerirani dio: okvirni dio ima varijante, neriješeni i dalje blokira parove.</summary>
+    [Fact]
+    public void OkvirINerijeseno_NerijesenoIDaljeBlokira()
+    {
+        var geometrija = new LaznaGeometrija();
+        geometrija.DijeloviPoOkviru.Add(A);
+        geometrija.DijeloviBezObrisa.Add(B);
+        var kolizija = new LaznaKolizija();
+        var producent = new PreparedNfpSetBuilder(geometrija, kolizija);
+
+        var razrjesenje = producent.ResolveVariants(Ulaz([A, B], [0.0, 90.0]), CancellationToken.None);
+
+        razrjesenje.UnresolvedPartIds.ShouldBe(new[] { B }, ignoreOrder: false);
+        razrjesenje.Variants.ShouldAllBe(v => v.PartId == A);
+        Should.Throw<InvalidOperationException>(() => producent.PreparePairs(razrjesenje, null, CancellationToken.None));
+        kolizija.Pozivi.ShouldBeEmpty();
+    }
+
+    // ---- 13. Faza varijanti -------------------------------------------------------------------------
 
     /// <summary>Faza varijanti je jeftina i NE zove kolizijski servis.</summary>
     [Fact]
