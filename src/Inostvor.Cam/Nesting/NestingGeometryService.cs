@@ -45,8 +45,10 @@ internal sealed class NestingGeometryService : INestingGeometryService
         var entities = _resolver.Resolve(part.Source, dxfSources);
         var contours = _pipeline.Process(entities, ContourBuildSettings.Default).Contours;
 
-        // N5.4: isti put kao FromContours pod 0° — Resolve je samo „razriješi, pa taj ulaz".
-        return Build(part.Id, contours, 0.0, options);
+        // N5.4: isti put kao FromContours pod 0° — Resolve je samo „razriješi, pa taj ulaz". Resolve
+        // zadržava stari ugovor (poligon ili null): okvirnu varijantu daje samo FromContours.
+        var result = Build(part.Id, contours, 0.0, options);
+        return result.Status == NestingOutlineStatus.Outline ? result.Polygon : null;
     }
 
     /// <summary>
@@ -57,7 +59,7 @@ internal sealed class NestingGeometryService : INestingGeometryService
     /// canvas i gabaritni raspoređivač žive u okviru <c>PartResult.Contours</c>; NFP iz
     /// <see cref="Resolve"/> bio bi za dio s pomaknutom nul-točkom pomaknut za taj offset.</para>
     /// </summary>
-    public NestingPolygon? FromContours(
+    public NestingOutlineResult FromContours(
         Guid partId,
         IReadOnlyList<Contour> contours,
         double rotationDegrees,
@@ -120,15 +122,25 @@ internal sealed class NestingGeometryService : INestingGeometryService
         return new PlacementTransform(placement).Apply(outer);
     }
 
-    private static NestingPolygon? Build(
+    /// <summary>
+    /// N5.4 (S7, I1, I2): jedino mjesto koje odlučuje KAKVU nesting geometriju dio dobiva.
+    ///
+    /// <code>
+    /// točno 1 Outer, valjan obris   → Outline
+    /// &gt; 1 Outer (više tijela)       → BoundingFrame   (N1: „ostaje na okviru — lošije, ali ispravno")
+    /// 0 Outer                       → Unresolved      (nema tijela koje bi okvir predstavljao)
+    /// degeneracija obrisa           → Unresolved      (okvir bi sakrio neispravnu geometriju)
+    /// </code>
+    /// </summary>
+    private static NestingOutlineResult Build(
         Guid partId,
         IReadOnlyList<Contour> contours,
         double rotationDegrees,
         NestingGeometryOptions options)
     {
-        // VIŠE vanjskih kontura = više tijela. Odbija se umjesto da se uzme najveće: ispustiti tijelo
-        // znači da bi se komadi na limu preklapali. Pozivatelj ostaje na okviru — lošije, ali ispravno.
+        // Najveće tijelo se NE uzima: ispustiti tijelo znači da bi se komadi na limu preklapali.
         Contour? outer = null;
+        var outers = 0;
         foreach (var contour in contours)
         {
             if (contour.Kind != ContourKind.Outer)
@@ -136,28 +148,30 @@ internal sealed class NestingGeometryService : INestingGeometryService
                 continue;
             }
 
-            if (outer is not null)
-            {
-                return null;
-            }
-
-            outer = contour;
+            outers++;
+            outer ??= contour;
         }
 
-        if (outer is null)
+        if (outers == 0 || outer is null)
         {
-            return null;
+            return NestingOutlineResult.Unresolved;
+        }
+
+        var degrees = NormalizeDegrees(rotationDegrees);
+
+        if (outers > 1)
+        {
+            return Frame(partId, contours, degrees, options);
         }
 
         // Otisak s NEROTIRANE konture: rotacija je zasebno polje ključa.
         var fingerprint = NestingGeometryFingerprinter.Of(outer);
-        var degrees = NormalizeDegrees(rotationDegrees);
         var oriented = Orient(outer, degrees);
 
         var polygon = Tessellate(oriented.Polyline, options.TessellationToleranceMm);
         if (polygon.Count < 3)
         {
-            return null;   // degenerirana kontura nije poligon
+            return NestingOutlineResult.Unresolved;   // degenerirana kontura nije poligon
         }
 
         // POLOVICA razmaka, ne cijeli: `SpacingBetweenParts` je UKUPAN razmak između dva komada
@@ -169,26 +183,85 @@ internal sealed class NestingGeometryService : INestingGeometryService
 
         if (outline is null || outline.Count < 3)
         {
-            return null;
+            return NestingOutlineResult.Unresolved;
         }
 
-        var normalized = Normalize(outline);
+        // N5.4 §0: ključ nosi OTISAK KONTURE, ne PartId — parametarski oblik se regenerira s istim
+        // Id-om, pa bi PartId-ključ nakon izmjene dimenzija vraćao NFP stare geometrije.
+        return NestingOutlineResult.Outline(Polygon(partId, Normalize(outline), fingerprint, degrees, options));
+    }
 
-        return new NestingPolygon
+    /// <summary>
+    /// N5.4 (S7, I3): okvirna varijanta za dio s više tijela.
+    ///
+    /// <para><b>Okvir je <see cref="PlacementOrientation.Bounds"/> pod kutom θ</b> — ISTA funkcija koja
+    /// daje <c>OrientedBounds</c> za IFP, pa okvir i IFP imaju isti izvor po konstrukciji. Računa se iz
+    /// kontura zakrenutih pod θ, NE zakretanjem okvira od 0° (okvir zakrenutih kontura nije zakrenuti
+    /// okvir).</para>
+    ///
+    /// <para><b>Otisak je iz zasebnog formata</b> nad SVIM konturama
+    /// (<see cref="NestingGeometryFingerprinter.OfFrame"/>): nikad se ne poklapa s otiskom obrisa, pa
+    /// okvir i obris nikad ne dijele NFP u kešu.</para>
+    /// </summary>
+    private static NestingOutlineResult Frame(
+        Guid partId,
+        IReadOnlyList<Contour> contours,
+        double degrees,
+        NestingGeometryOptions options)
+    {
+        var placement = new Placement
+        {
+            PartId = Guid.Empty,
+            SheetId = Guid.Empty,
+            Position = Point2.Origin,
+            RotationDegrees = degrees,
+        };
+
+        if (PlacementOrientation.Bounds(placement, contours) is not { } box
+            || box.Width <= 0.0 || box.Height <= 0.0)
+        {
+            return NestingOutlineResult.Unresolved;
+        }
+
+        // CCW pravokutnik okvira; napuhivanje i normalizacija istim putem kao obris.
+        var rect = new List<Point2>
+        {
+            new(box.MinX, box.MinY),
+            new(box.MaxX, box.MinY),
+            new(box.MaxX, box.MaxY),
+            new(box.MinX, box.MaxY),
+        };
+
+        var outline = options.SpacingBetweenPartsMm > 0.0
+            ? Inflate(rect, options.SpacingBetweenPartsMm / 2.0)
+            : rect;
+
+        if (outline is null || outline.Count < 3)
+        {
+            return NestingOutlineResult.Unresolved;
+        }
+
+        return NestingOutlineResult.BoundingFrame(
+            Polygon(partId, Normalize(outline), NestingGeometryFingerprinter.OfFrame(contours), degrees, options));
+    }
+
+    private static NestingPolygon Polygon(
+        Guid partId,
+        List<Point2> normalized,
+        NestingGeometryFingerprint fingerprint,
+        double degrees,
+        NestingGeometryOptions options)
+        => new()
         {
             PartId = partId,
             Outline = normalized,
             Bounds = Aabb.FromPoints(normalized),
-
-            // N5.4 §0: ključ nosi OTISAK KONTURE, ne PartId — parametarski oblik se regenerira s istim
-            // Id-om, pa bi PartId-ključ nakon izmjene dimenzija vraćao NFP stare geometrije.
             Key = new NestingGeometryKey(
                 fingerprint,
                 RotationDegrees: degrees,
                 options.SpacingBetweenPartsMm,
                 options.TessellationToleranceMm),
         };
-    }
 
     /// <summary>Polyline → točke, lukovi u tetive. Bez ponovljene zadnje točke.</summary>
     private static List<Point2> Tessellate(Polyline2 polyline, double tolerance)

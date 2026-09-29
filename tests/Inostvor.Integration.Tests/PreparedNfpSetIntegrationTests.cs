@@ -99,7 +99,7 @@ public sealed class PreparedNfpSetIntegrationTests
 
         foreach (var v in skup.Variants)
         {
-            var ocekivana = geometry.FromContours(v.PartId, konture[v.PartId], v.RotationDegrees, options)!;
+            var ocekivana = geometry.FromContours(v.PartId, konture[v.PartId], v.RotationDegrees, options).Polygon!;
             IstiNizTocaka(skup.Variant(v).Outline, ocekivana.Outline);
             skup.Variant(v).Key.ShouldBe(ocekivana.Key);
         }

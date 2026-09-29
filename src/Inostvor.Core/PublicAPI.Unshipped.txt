@@ -919,7 +919,7 @@ Inostvor.Core.Abstractions.NestingPolygon.Bounds.get -> Inostvor.Kernel.Primitiv
 Inostvor.Core.Abstractions.NestingPolygon.Bounds.init -> void
 Inostvor.Core.Abstractions.INestingGeometryService
 Inostvor.Core.Abstractions.INestingGeometryService.Resolve(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?
-Inostvor.Core.Abstractions.INestingGeometryService.FromContours(System.Guid partId, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, double rotationDegrees, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingPolygon?
+Inostvor.Core.Abstractions.INestingGeometryService.FromContours(System.Guid partId, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, double rotationDegrees, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 Inostvor.Core.Abstractions.NestingPolygon.Key.get -> Inostvor.Core.Abstractions.NestingGeometryKey
 Inostvor.Core.Abstractions.NestingPolygon.Key.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey
@@ -1057,3 +1057,13 @@ Inostvor.Core.Abstractions.INfpSheetArrangeStrategy
 Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 Inostvor.Core.Services.NfpArrangeContract
 static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> void
+Inostvor.Core.Abstractions.NestingOutlineStatus
+Inostvor.Core.Abstractions.NestingOutlineStatus.Outline = 0 -> Inostvor.Core.Abstractions.NestingOutlineStatus
+Inostvor.Core.Abstractions.NestingOutlineStatus.BoundingFrame = 1 -> Inostvor.Core.Abstractions.NestingOutlineStatus
+Inostvor.Core.Abstractions.NestingOutlineStatus.Unresolved = 2 -> Inostvor.Core.Abstractions.NestingOutlineStatus
+Inostvor.Core.Abstractions.NestingOutlineResult
+Inostvor.Core.Abstractions.NestingOutlineResult.Status.get -> Inostvor.Core.Abstractions.NestingOutlineStatus
+Inostvor.Core.Abstractions.NestingOutlineResult.Polygon.get -> Inostvor.Core.Abstractions.NestingPolygon?
+static Inostvor.Core.Abstractions.NestingOutlineResult.Unresolved.get -> Inostvor.Core.Abstractions.NestingOutlineResult!
+static Inostvor.Core.Abstractions.NestingOutlineResult.Outline(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
+static Inostvor.Core.Abstractions.NestingOutlineResult.BoundingFrame(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!

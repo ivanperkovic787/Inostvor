@@ -78,6 +78,62 @@ public sealed record NestingPolygon
 }
 
 /// <summary>
+/// N5.4 (S7, I2): zašto je dio dobio baš takvu nesting geometriju — tri stanja, semantički minimalno.
+/// </summary>
+public enum NestingOutlineStatus
+{
+    /// <summary>Točno jedna vanjska kontura i valjan obris → NFP varijanta nad stvarnim obrisom.</summary>
+    Outline = 0,
+
+    /// <summary>
+    /// Više vanjskih kontura (više tijela). Geometrija postoji, ali NFP je ne može jednoznačno predstaviti
+    /// → varijanta po OKVIRU (N1: „ostaje na okviru — lošije, ali ispravno"). Nije greška.
+    /// </summary>
+    BoundingFrame = 1,
+
+    /// <summary>
+    /// Nema valjane osnove za slaganje: nijedna vanjska kontura, ili degeneriran obris (tessellacija /
+    /// napuhivanje). Okvir se namjerno NE koristi — sakrio bi neispravnu geometriju.
+    /// </summary>
+    Unresolved = 2,
+}
+
+/// <summary>
+/// N5.4 (I2): ishod <see cref="INestingGeometryService.FromContours"/>.
+///
+/// <para><b>Invarijanta tipom:</b> <see cref="Polygon"/> nije <c>null</c> za
+/// <see cref="NestingOutlineStatus.Outline"/> i <see cref="NestingOutlineStatus.BoundingFrame"/>, a jest za
+/// <see cref="NestingOutlineStatus.Unresolved"/>. Nastaje samo tvorničkim članovima, pa nemoguća kombinacija
+/// ne postoji kao stanje.</para>
+/// </summary>
+public sealed record NestingOutlineResult
+{
+    private NestingOutlineResult(NestingOutlineStatus status, NestingPolygon? polygon)
+    {
+        Status = status;
+        Polygon = polygon;
+    }
+
+    public NestingOutlineStatus Status { get; }
+
+    public NestingPolygon? Polygon { get; }
+
+    public static NestingOutlineResult Unresolved { get; } = new(NestingOutlineStatus.Unresolved, null);
+
+    public static NestingOutlineResult Outline(NestingPolygon polygon)
+    {
+        ArgumentNullException.ThrowIfNull(polygon);
+        return new NestingOutlineResult(NestingOutlineStatus.Outline, polygon);
+    }
+
+    public static NestingOutlineResult BoundingFrame(NestingPolygon polygon)
+    {
+        ArgumentNullException.ThrowIfNull(polygon);
+        return new NestingOutlineResult(NestingOutlineStatus.BoundingFrame, polygon);
+    }
+}
+
+/// <summary>
 /// N1 — JEDINI izvor ulazne geometrije za nesting.
 ///
 /// <para><b>Zašto zaseban ugovor, a ne <c>IKerfOffsetService</c>:</b> kerf je kompenzacija širine reza
@@ -116,7 +172,11 @@ public interface INestingGeometryService
     /// Zrcaljenje nije podržano.</para>
     /// </summary>
     /// <param name="partId">Poslovni identitet dijela — ide na poligon, NE u ključ.</param>
-    NestingPolygon? FromContours(
+    /// <returns>
+    /// N5.4 (S7, I2): rezultat S RAZLOGOM — točno ono što NFP priprema mora znati, ne katalog kvarova.
+    /// Vidi <see cref="NestingOutlineStatus"/>.
+    /// </returns>
+    NestingOutlineResult FromContours(
         Guid partId,
         IReadOnlyList<Contour> contours,
         double rotationDegrees,

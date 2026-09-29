@@ -85,8 +85,10 @@ public sealed class PreparedNfpSetBuilder
             var resolved = true;
             foreach (var rotation in input.RotationsDegrees)
             {
-                var polygon = _geometry.FromContours(part.PartId, part.Contours, rotation, input.Options);
-                if (polygon is null)
+                // N5.4 4.4a: ponašanje NEPROMIJENJENO — samo Outline daje varijantu. Okvirna varijanta
+                // (BoundingFrame) ulazi u producent tek u 4.4b, zasebnim korakom.
+                var result = _geometry.FromContours(part.PartId, part.Contours, rotation, input.Options);
+                if (result is not { Status: NestingOutlineStatus.Outline, Polygon: { } polygon })
                 {
                     resolved = false;
                     break;

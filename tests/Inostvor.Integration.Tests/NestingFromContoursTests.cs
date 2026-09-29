@@ -122,7 +122,7 @@ public sealed class NestingFromContoursTests
         var service = BuildService();
 
         var izResolve = service.Resolve(part, [], Options())!;
-        var izKontura = service.FromContours(part.Id, ContoursOf(part), 0.0, Options())!;
+        var izKontura = service.FromContours(part.Id, ContoursOf(part), 0.0, Options()).Polygon!;
 
         BitovnoIsti(izKontura, izResolve);
         izKontura.PartId.ShouldBe(part.Id);
@@ -143,8 +143,8 @@ public sealed class NestingFromContoursTests
         var part = Rectangle(100.0, 60.0);
         var service = new NestingGeometryService(new ResolverKojiBaca(), BuildPipeline());
 
-        service.FromContours(part.Id, ContoursOf(part), 0.0, Options()).ShouldNotBeNull();
-        service.FromContours(part.Id, ContoursOf(part), 90.0, Options()).ShouldNotBeNull();
+        service.FromContours(part.Id, ContoursOf(part), 0.0, Options()).Status.ShouldBe(NestingOutlineStatus.Outline);
+        service.FromContours(part.Id, ContoursOf(part), 90.0, Options()).Status.ShouldBe(NestingOutlineStatus.Outline);
         Should.Throw<InvalidOperationException>(() => service.Resolve(part, [], Options()));   // kontrola
     }
 
@@ -158,8 +158,8 @@ public sealed class NestingFromContoursTests
         var contours = ContoursOf(part);
         var service = BuildService();
 
-        var nula = service.FromContours(part.Id, contours, 0.0, Options(spacing: 4.0))!;
-        var devedeset = service.FromContours(part.Id, contours, 90.0, Options(spacing: 4.0))!;
+        var nula = service.FromContours(part.Id, contours, 0.0, Options(spacing: 4.0)).Polygon!;
+        var devedeset = service.FromContours(part.Id, contours, 90.0, Options(spacing: 4.0)).Polygon!;
 
         devedeset.Bounds.Width.ShouldBe(64.0, 0.05);
         devedeset.Bounds.Height.ShouldBe(104.0, 0.05);
@@ -180,8 +180,8 @@ public sealed class NestingFromContoursTests
         var contours = ContoursOf(part);
         var service = BuildService();
 
-        var a = service.FromContours(part.Id, contours, zadani, Options())!;
-        var b = service.FromContours(part.Id, contours, kanonski, Options())!;
+        var a = service.FromContours(part.Id, contours, zadani, Options()).Polygon!;
+        var b = service.FromContours(part.Id, contours, kanonski, Options()).Polygon!;
 
         BitovnoIsti(a, b);
         a.Key.RotationDegrees.ShouldBe(kanonski);
@@ -192,7 +192,7 @@ public sealed class NestingFromContoursTests
     public void ZakrenutiObris_JeNormaliziran()
     {
         var part = Rectangle(100.0, 60.0);
-        var polygon = BuildService().FromContours(part.Id, ContoursOf(part), 37.0, Options())!;
+        var polygon = BuildService().FromContours(part.Id, ContoursOf(part), 37.0, Options()).Polygon!;
 
         var area = 0.0;
         for (var i = 0; i < polygon.Outline.Count; i++)
@@ -226,7 +226,7 @@ public sealed class NestingFromContoursTests
         var part = Ring(80.0, 40.0);
         var contours = ContoursOf(part);
 
-        var polygon = BuildService().FromContours(part.Id, contours, kut, Options(spacing))!;
+        var polygon = BuildService().FromContours(part.Id, contours, kut, Options(spacing)).Polygon!;
         var placement = new Placement
         {
             PartId = part.Id,
@@ -246,23 +246,34 @@ public sealed class NestingFromContoursTests
 
     // ---- Null slučajevi ----------------------------------------------------------------------------
 
+    /// <summary>N5.4 4.4a (I1): nula vanjskih kontura je <c>Unresolved</c> — nema tijela koje bi okvir predstavljao.</summary>
     [Fact]
-    public void BezVanjskeKonture_JeNull()
+    public void BezVanjskeKonture_JeUnresolved()
     {
         var part = Ring(80.0, 40.0);
         var samoRupe = ContoursOf(part).Where(c => c.Kind != ContourKind.Outer).ToList();
         samoRupe.ShouldNotBeEmpty();
 
-        BuildService().FromContours(part.Id, samoRupe, 0.0, Options()).ShouldBeNull();
+        var rezultat = BuildService().FromContours(part.Id, samoRupe, 0.0, Options());
+
+        rezultat.Status.ShouldBe(NestingOutlineStatus.Unresolved);
+        rezultat.Polygon.ShouldBeNull();
     }
 
+    /// <summary>
+    /// SVJESNO PROMIJENJENO (N5.4 4.4a, odluka S7): dvije vanjske konture više NISU <c>null</c>, nego
+    /// okvirna varijanta — N1: „ostaje na okviru, lošije, ali ispravno". Prije: očekivan <c>null</c>.
+    /// </summary>
     [Fact]
-    public void DvijeVanjskeKonture_SuNull()
+    public void DvijeVanjskeKonture_DajuOkvir()
     {
         var part = Rectangle(100.0, 60.0);
         var outer = ContoursOf(part).Single(c => c.Kind == ContourKind.Outer);
 
-        BuildService().FromContours(part.Id, [outer, outer], 90.0, Options()).ShouldBeNull();
+        var rezultat = BuildService().FromContours(part.Id, [outer, outer], 90.0, Options());
+
+        rezultat.Status.ShouldBe(NestingOutlineStatus.BoundingFrame);
+        rezultat.Polygon.ShouldNotBeNull();
     }
 
     // ---- Okvir kontura: nul-točka ------------------------------------------------------------------
@@ -292,7 +303,7 @@ public sealed class NestingFromContoursTests
         var service = BuildService();
 
         var result = BuildProcessor().Process(part, []);
-        var izProcesora = service.FromContours(part.Id, result.Contours, 0.0, Options())!;
+        var izProcesora = service.FromContours(part.Id, result.Contours, 0.0, Options()).Polygon!;
         var izResolve = service.Resolve(part, [], Options())!;
 
         izProcesora.Bounds.MinX.ShouldBe(izResolve.Bounds.MinX - offset.X, 1e-6);

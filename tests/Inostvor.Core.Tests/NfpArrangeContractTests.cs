@@ -29,11 +29,11 @@ public sealed class NfpArrangeContractTests
         public NestingPolygon? Resolve(Part part, IReadOnlyList<ProjectDxfSource> dxfSources, NestingGeometryOptions options)
             => throw new InvalidOperationException("Ne smije se zvati.");
 
-        public NestingPolygon? FromContours(Guid partId, IReadOnlyList<Contour> contours, double rotationDegrees, NestingGeometryOptions options)
+        public NestingOutlineResult FromContours(Guid partId, IReadOnlyList<Contour> contours, double rotationDegrees, NestingGeometryOptions options)
         {
             var kut = ((rotationDegrees % 360.0) + 360.0) % 360.0;
             Point2[] obris = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
-            return new NestingPolygon
+            return NestingOutlineResult.Outline(new NestingPolygon
             {
                 PartId = partId,
                 Outline = obris,
@@ -43,7 +43,7 @@ public sealed class NfpArrangeContractTests
                     kut,
                     options.SpacingBetweenPartsMm,
                     options.TessellationToleranceMm),
-            };
+            });
         }
     }
 
