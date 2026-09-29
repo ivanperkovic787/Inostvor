@@ -982,6 +982,8 @@ Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidSheet = 2 -> Inos
 Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.PieceDoesNotFit = 3 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
 Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.CannotArrangeAll = 4 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
 Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.StrategyContractViolation = 5 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.Cancelled = 6 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.Stale = 7 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
 Inostvor.Core.Abstractions.ISheetArrangeStrategy
 Inostvor.Core.Abstractions.ISheetArrangeStrategy.Id.get -> string!
 Inostvor.Core.Abstractions.ISheetArrangeStrategy.DisplayName.get -> string!

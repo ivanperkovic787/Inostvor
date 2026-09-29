@@ -709,7 +709,11 @@ Inostvor.ViewModels.NestingViewModel.ApplyCutOrderStrategy(string! strategyId) -
 Inostvor.ViewModels.NestingViewModel.ApplyCutOrderCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.CanArrangeOpenSheet.get -> bool
 Inostvor.ViewModels.NestingViewModel.ArrangeOpenSheet() -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
-Inostvor.ViewModels.NestingViewModel.AutoArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.AutoArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.AutoArrangeCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.NestingViewModel.ArrangeOpenSheetAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
+Inostvor.ViewModels.NestingViewModel.IsArranging.get -> bool
+Inostvor.ViewModels.NestingViewModel.IsArranging.set -> void
 Inostvor.ViewModels.NestingViewModel.ArrangeStatus.get -> string!
 Inostvor.ViewModels.NestingViewModel.ArrangeStatus.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetCutBounds.get -> Inostvor.Kernel.Primitives.Aabb?

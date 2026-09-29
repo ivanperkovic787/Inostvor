@@ -992,9 +992,19 @@ public sealed partial class NestingViewModel : ObservableObject
     public bool CanArrangeOpenSheet
         => _arrange is not null && OpenSheet is { Placements.Count: > 0 };
 
-    /// <summary>Naredba je odvojena od metode da ishod ostane dostupan pozivatelju i testovima.</summary>
-    [RelayCommand(CanExecute = nameof(CanArrangeOpenSheet))]
-    private void AutoArrange() => ArrangeOpenSheet();
+    /// <summary>
+    /// N5.4: naredba je ASINKRONA, s generiranom naredbom za prekid (<c>AutoArrangeCancelCommand</c>).
+    ///
+    /// <para>Ništa novo se ne gradi: <c>AsyncRelayCommand</c> iz CommunityToolkit.Mvvm već daje token,
+    /// naredbu za prekid i blokiranje drugog pokretanja dok prvo traje.</para>
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanArrangeOpenSheet), IncludeCancelCommand = true)]
+    private async Task AutoArrangeAsync(CancellationToken cancellationToken)
+        => await ArrangeOpenSheetAsync(cancellationToken).ConfigureAwait(true);
+
+    /// <summary>Traje li automatski raspored. Za prikaz naredbe za prekid.</summary>
+    [ObservableProperty]
+    private bool _isArranging;
 
     /// <summary>
     /// „Automatski rasporedi otvoreni lim" — PRESLOŽI postojeće komade, ne dodaje nove.
@@ -1024,17 +1034,117 @@ public sealed partial class NestingViewModel : ObservableObject
     [ObservableProperty]
     private string _arrangeStatus = "";
 
+    /// <summary>
+    /// SINKRONA varijanta — priprema, raspoređivanje i commit u jednom koraku na pozivajućoj dretvi.
+    ///
+    /// <para>Zadržana jer je ponašanje N5.2 zaključano njezinim testovima; asinkrona varijanta koristi
+    /// iste korake, samo raspoređivanje prebacuje s UI dretve.</para>
+    /// </summary>
     public SheetArrangeOperationOutcome ArrangeOpenSheet()
+    {
+        var (rani, plan) = PripremiRaspored();
+        if (plan is null)
+        {
+            return rani;
+        }
+
+        return PredajRaspored(plan, plan.Strategija.Arrange(plan.Ulaz));
+    }
+
+    /// <summary>
+    /// N5.4: ASINKRONA varijanta. Životni ciklus:
+    ///
+    /// <code>
+    /// snimka lima (UI)  →  raspoređivač na pozadinskoj dretvi  →  povratak na UI
+    ///   →  prekinuto?  →  Cancelled, ništa se ne piše
+    ///   →  lim se promijenio?  →  Stale, rezultat se odbacuje
+    ///   →  inače  →  isti commit kao sinkrona varijanta
+    /// </code>
+    ///
+    /// <para><b>Ograničenje ovog koraka, izgovoreno:</b> <see cref="ISheetArrangeStrategy"/> nema token, pa
+    /// prekid ODBACUJE rezultat, ali NE PREKIDA rad raspoređivača. Za gabaritni raspoređivač to je
+    /// nebitno (milisekunde). Za NFP token mora ići do mjesta dugog rada — to je zaseban korak.</para>
+    /// </summary>
+    public async Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
+    {
+        var (rani, plan) = PripremiRaspored();
+        if (plan is null)
+        {
+            return rani;
+        }
+
+        IsArranging = true;
+        ArrangeStatus = "Raspoređivanje u tijeku…";
+
+        SheetArrangeResult rezultat;
+        try
+        {
+            rezultat = await Task
+                .Run(() => plan.Strategija.Arrange(plan.Ulaz), cancellationToken)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Prekid PRIJE nego što je raspoređivač uopće krenuo.
+            IsArranging = false;
+            ArrangeStatus = "Raspoređivanje je prekinuto. Lim nije promijenjen.";
+            return SheetArrangeOperationOutcome.Cancelled;
+        }
+
+        IsArranging = false;
+
+        // Prekid TIJEKOM rada: raspoređivač ga nije vidio (nema token), pa se rezultat odbacuje ovdje.
+        if (cancellationToken.IsCancellationRequested)
+        {
+            ArrangeStatus = "Raspoređivanje je prekinuto. Lim nije promijenjen.";
+            return SheetArrangeOperationOutcome.Cancelled;
+        }
+
+        // ZASTARJELOST — provjera protiv RASPOREDA, ne protiv `OpenSheet`.
+        //
+        // `OpenSheet` je kopija koju VM drži sam i koja se osvježava lancem LoadDocument → Reprocessed →
+        // Refresh; taj je lanac već jednom pukao (nalaz „undo ne radi kod zakretanja i zrcaljenja"). Raspored
+        // je jedini autoritet. `NestedSheet` je nepromjenjiv zapis, pa SVAKA izmjena (ručna, Undo, Redo)
+        // daje NOV objekt — i referentna jednakost je točan test „ništa se nije promijenilo".
+        var sad = _job.NestingLayout?.Sheets.FirstOrDefault(s => s.Id == plan.Lim.Id);
+        if (!ReferenceEquals(sad, plan.Lim) || OpenSheet?.Id != plan.Lim.Id)
+        {
+            ArrangeStatus = "Lim je promijenjen tijekom raspoređivanja. Rezultat je odbačen.";
+            return SheetArrangeOperationOutcome.Stale;
+        }
+
+        var ishod = PredajRaspored(plan, rezultat);
+
+        // `NoChange` ne piše poruku (zaključano u N5.2) — ali ovdje mora maknuti privremeni tekst
+        // „u tijeku", inače bi ostao visjeti kao da operacija još traje.
+        if (ishod == SheetArrangeOperationOutcome.NoChange)
+        {
+            ArrangeStatus = "";
+        }
+
+        return ishod;
+    }
+
+    /// <summary>Sve što raspoređivaču treba, sastavljeno na UI dretvi i nepromjenjivo nakon toga.</summary>
+    private sealed record PlanRasporeda(NestedSheet Lim, ISheetArrangeStrategy Strategija, SheetArrangeInput Ulaz);
+
+    /// <summary>
+    /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
+    ///
+    /// <para>Vraća ili rani ishod (bez plana), ili plan. Sve što ovdje nastaje je nepromjenjivo, pa ga
+    /// pozadinska dretva smije čitati bez sinkronizacije.</para>
+    /// </summary>
+    private (SheetArrangeOperationOutcome Rani, PlanRasporeda? Plan) PripremiRaspored()
     {
         // Briše se na POČETKU, ne u ishodu `NoChange`: tako `NoChange` ne postavlja ništa (kako je
         // zaključano), a stara poruka o neuspjehu ne preživi sljedeće pokretanje. Bez ovoga bi operater
         // popravio lim, ponovno pokrenuo, dobio `NoChange` — i gledao staru grešku kao da još vrijedi.
         ArrangeStatus = "";
 
-        if (_arrange is null || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout
+        if (_arrange is null || OpenSheet is not { } sheet || _job.NestingLayout is null
             || sheet.Placements.Count == 0)
         {
-            return SheetArrangeOperationOutcome.NoChange;
+            return (SheetArrangeOperationOutcome.NoChange, null);
         }
 
         var profile = _job.NestingProfile;
@@ -1043,7 +1153,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // ovdje — raspoređivač je više ne vidi, pa je ne može ni zaboraviti ni primijeniti dvaput.
         if (OpenSheetBounds is not { } sheetBox)
         {
-            return SheetArrangeOperationOutcome.InvalidSheet;   // zaliha obrisana → nema plohe
+            return (SheetArrangeOperationOutcome.InvalidSheet, null);   // zaliha obrisana → nema plohe
         }
 
         var margin = Math.Max(0.0, profile.MarginFromEdge);
@@ -1056,7 +1166,7 @@ public sealed partial class NestingViewModel : ObservableObject
         if (usable.Width <= 0.0 || usable.Height <= 0.0)
         {
             ArrangeStatus = "Margina od ruba je prevelika za ovaj lim - nema korisne plohe.";
-            return SheetArrangeOperationOutcome.InvalidSheet;
+            return (SheetArrangeOperationOutcome.InvalidSheet, null);
         }
 
         var rotations = CanonicalRotations(profile.AllowedRotations);
@@ -1073,7 +1183,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 // operater mora. Kandidat za vlastiti ishod kad se pokaže da treba.
                 ArrangeStatus = FormattableString.Invariant(
                     $"Pozicija {placement.Id} nema geometriju (dio je obrisan iz posla).");
-                return SheetArrangeOperationOutcome.PieceDoesNotFit;
+                return (SheetArrangeOperationOutcome.PieceDoesNotFit, null);
             }
 
             foreach (var rotation in rotations)
@@ -1085,24 +1195,38 @@ public sealed partial class NestingViewModel : ObservableObject
                 {
                     ArrangeStatus = FormattableString.Invariant(
                         $"Pozicija {placement.Id} nema mjerljivu geometriju.");
-                    return SheetArrangeOperationOutcome.PieceDoesNotFit;
+                    return (SheetArrangeOperationOutcome.PieceDoesNotFit, null);
                 }
 
                 bounds[new SheetArrangeOrientationKey(placement.Id, rotation)] = box;
             }
         }
 
-        var result = _arrange
-            .Resolve(profile.Settings.TryGetValue(ArrangeStrategySettingKey, out var id) ? id : string.Empty)
-            .Arrange(new SheetArrangeInput
-            {
-                UsableSheetBounds = usable,
-                SpacingBetweenPartsMm = Math.Max(0.0, profile.SpacingBetweenParts),
-                AllowedRotationsDegrees = rotations,
-                Placements = sheet.Placements,
-                OrientedBounds = bounds,
-            });
+        var strategija = _arrange
+            .Resolve(profile.Settings.TryGetValue(ArrangeStrategySettingKey, out var id) ? id : string.Empty);
 
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = usable,
+            SpacingBetweenPartsMm = Math.Max(0.0, profile.SpacingBetweenParts),
+            AllowedRotationsDegrees = rotations,
+            Placements = sheet.Placements,
+            OrientedBounds = bounds,
+        };
+
+        return (SheetArrangeOperationOutcome.NoChange, new PlanRasporeda(sheet, strategija, ulaz));
+    }
+
+    /// <summary>
+    /// Commit na UI dretvi: prevođenje ishoda raspoređivača, invariant identiteta i upis.
+    ///
+    /// <para>Upisuje u TRENUTNI raspored, ne u snimku s početka: drugi limovi su se u međuvremenu mogli
+    /// promijeniti i ne smiju se vratiti na staro. Asinkrona varijanta prije poziva provjerava da je SAM
+    /// ovaj lim nepromijenjen.</para>
+    /// </summary>
+    private SheetArrangeOperationOutcome PredajRaspored(PlanRasporeda plan, SheetArrangeResult result)
+    {
+        var sheet = plan.Lim;
         switch (result.Outcome)
         {
             case SheetArrangeOutcome.NoChange:
@@ -1138,6 +1262,11 @@ public sealed partial class NestingViewModel : ObservableObject
             // Formulirano kao greška programa, ne kao uputa operateru: on tu ništa ne može popraviti.
             ArrangeStatus = "Greška raspoređivača: vratio je drukčiji skup komada. Raspored nije promijenjen.";
             return SheetArrangeOperationOutcome.StrategyContractViolation;
+        }
+
+        if (_job.NestingLayout is not { } layout)
+        {
+            return SheetArrangeOperationOutcome.NoChange;
         }
 
         ReplaceSheet(

@@ -588,6 +588,17 @@
                 </StackPanel>
               </Button>
 
+              <!-- N5.4: prekid automatskog rasporeda. Naredbu generira CommunityToolkit (IncludeCancelCommand);
+                   vidljiva je samo dok operacija traje, pa ne stoji kao trajno onemogućen gumb u traci. -->
+              <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCancelCommand}"
+                      Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.IsArranging), Mode=OneWay}"
+                      ToolTipService.ToolTip="Prekini automatski raspored - lim ostaje nepromijenjen">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE711;" FontSize="14" />
+                  <TextBlock Text="Prekini" />
+                </StackPanel>
+              </Button>
+
               <!-- Ishod zadnjeg rasporeda. Prazno = nema što reći, pa se tekst tada ne vidi.
                    BEZ MaxWidth i BEZ Wrap: u vodoravnom StackPanelu unutar ScrollViewera prelamanje
                    ne radi nego REŽE, pa je poruka bila odsječena na pola rečenice. Traka se ionako

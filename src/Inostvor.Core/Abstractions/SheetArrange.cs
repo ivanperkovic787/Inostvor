@@ -231,6 +231,24 @@ public enum SheetArrangeOperationOutcome
     /// domenskih neuspjeha.</para>
     /// </summary>
     StrategyContractViolation = 5,
+
+    /// <summary>
+    /// N5.4: operater je prekinuo operaciju. Raspored nije promijenjen, korak povijesti nije nastao.
+    ///
+    /// <para>Proizvodi ga isključivo operacija, nikad raspoređivač — pa nije član
+    /// <see cref="SheetArrangeOutcome"/>.</para>
+    /// </summary>
+    Cancelled = 6,
+
+    /// <summary>
+    /// N5.4: lim se promijenio dok je raspoređivač radio (ručna izmjena, Undo, drugi lim). Rezultat je
+    /// izračunat nad stanjem koje više ne postoji, pa je ODBAČEN — upisati ga značilo bi tiho prepisati
+    /// operaterovu izmjenu.
+    ///
+    /// <para>Multiset <c>Placement.Id</c> to NE hvata: nakon pukog pomaka komada identiteti su isti, a
+    /// položaji bi se prepisali. Zato postoji zasebna provjera i zaseban ishod.</para>
+    /// </summary>
+    Stale = 7,
 }
 
 /// <summary>
