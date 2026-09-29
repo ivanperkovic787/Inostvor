@@ -93,10 +93,11 @@ internal sealed class NestingGeometryService : INestingGeometryService
             Outline = normalized,
             Bounds = Aabb.FromPoints(normalized),
 
-            // N4: ključ nosi SVE o čemu oblik ovisi. Rotacija je 0 jer N1 ne rotira — ali stoji u
-            // ključu, da uvođenje rotacija u N5 ne postane tihi promašaj keša.
+            // N5.4 §0: ključ nosi OTISAK KONTURE, ne PartId — parametarski oblik se regenerira s istim
+            // Id-om, pa bi PartId-ključ nakon izmjene dimenzija vraćao NFP stare geometrije.
+            // Rotacija je 0 jer ovaj ulaz ne rotira.
             Key = new NestingGeometryKey(
-                part.Id,
+                NestingGeometryFingerprinter.Of(outer),
                 RotationDegrees: 0.0,
                 options.SpacingBetweenPartsMm,
                 options.TessellationToleranceMm),

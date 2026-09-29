@@ -27,8 +27,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<INestingGeometryService, NestingGeometryService>();
 
         // N4: NFP kao područje zabranjenih translacija. Keš je u instanci, pa registracija kao
-        // singleton znači da traje koliko i aplikacija — svjesno, jer ključ nosi sve o čemu rezultat
-        // ovisi, pa zastarjeti ne može.
+        // singleton znači da traje koliko i aplikacija. To je ispravno SAMO zato što ključ nosi otisak
+        // geometrije, a ne PartId (N5.4 §0): parametarski oblik se regenerira s istim Id-om, pa bi
+        // PartId-ključ vraćao NFP stare geometrije. Stari unosi ostaju u kešu, ali se za novu
+        // geometriju više nikad ne vraćaju.
         services.AddSingleton<INestingCollisionService, NestingCollisionService>();
         services.AddSingleton<IArcFitter, ArcFitter>();
         services.AddSingleton<IOvercutService, OvercutService>();

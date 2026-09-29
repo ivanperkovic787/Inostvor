@@ -240,7 +240,7 @@ public sealed class NestingReductionTests
             PartId = Guid.Empty,
             Outline = points,
             Bounds = Aabb.FromPoints(points),
-            Key = new NestingGeometryKey(Guid.Empty, RotationDegrees: 0.0, SpacingMm: 0.0, ToleranceMm: -1.0),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.Empty}")), RotationDegrees: 0.0, SpacingMm: 0.0, ToleranceMm: -1.0),
         };
     }
 
@@ -254,7 +254,7 @@ public sealed class NestingReductionTests
             PartId = id,
             Outline = obris,
             Bounds = Aabb.FromPoints(obris),
-            Key = new NestingGeometryKey(id, uloga, obris.Count, 0.0),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{id}")), uloga, obris.Count, 0.0),
         };
     }
 

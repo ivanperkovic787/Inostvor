@@ -159,7 +159,7 @@ public sealed class NfpBenchmarkTests
             PartId = Guid.Empty,
             Outline = points,
             Bounds = Aabb.FromPoints(points),
-            Key = new NestingGeometryKey(Guid.Empty, RotationDegrees: tocaka, SpacingMm: r, ToleranceMm: 0.0),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.Empty}")), RotationDegrees: tocaka, SpacingMm: r, ToleranceMm: 0.0),
         };
     }
 

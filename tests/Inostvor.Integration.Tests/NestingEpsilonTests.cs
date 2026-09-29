@@ -206,7 +206,7 @@ public sealed class NestingEpsilonTests
             PartId = Guid.NewGuid(),
             Outline = obris,
             Bounds = Aabb.FromPoints(obris),
-            Key = new NestingGeometryKey(Guid.NewGuid(), 0.0, SpacingMm, 0.05),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.NewGuid()}")), 0.0, SpacingMm, 0.05),
         };
     }
 

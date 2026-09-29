@@ -39,8 +39,8 @@ public sealed record NestingGeometryOptions
 /// tessellira sam, svaki sa svojom tolerancijom.</para>
 ///
 /// <para><b>Ne ulazi u <c>NestingPart</c>.</b> <c>NestingInput</c> opisuje PROBLEM slaganja i ne smije
-/// nositi potencijalno veliku geometriju po dijelu; geometrija se dobavlja zasebno, po potrebi, i
-/// kasnije se može keširati po <c>PartId</c> + parametrima.</para>
+/// nositi potencijalno veliku geometriju po dijelu; geometrija se dobavlja zasebno, po potrebi. Keš
+/// NE smije biti po <c>PartId</c>-u — vidi <see cref="NestingGeometryKey"/> (N5.4 §0).</para>
 /// </summary>
 public sealed record NestingPolygon
 {

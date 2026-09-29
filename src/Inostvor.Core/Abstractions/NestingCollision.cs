@@ -4,23 +4,42 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Core.Abstractions;
 
 /// <summary>
-/// N4: deterministički identitet JEDNE nesting geometrije — sve o čemu ona ovisi, i ništa više.
+/// N5.4 §0: otisak SAMO geometrije koja ulazi u nesting — vanjske konture dijela, prije rotacije,
+/// tessellacije i napuhivanja.
 ///
-/// <para><b>Zašto postoji:</b> NFP se keširа po PARU geometrija, a ne po paru dijelova. Isti dio s
-/// drugom tolerancijom, drugim razmakom ili drugom rotacijom je druga geometrija i traži drugi NFP.
-/// Ključ koji bi nosio samo <c>PartId</c> tiho bi vraćao pogrešan NFP čim se promijeni bilo što od
-/// toga.</para>
+/// <para><b>Zašto ne <c>PartId</c>:</b> <c>PartId</c> je identitet poslovnog dijela, ne njegove
+/// geometrije. Parametarski oblik se regenerira s ISTIM <c>Id</c>-om, pa bi keš po <c>PartId</c>-u nakon
+/// izmjene dimenzija vraćao NFP stare geometrije.</para>
 ///
-/// <para><b>Rotacija je u ključu iako je danas uvijek 0.</b> N1 ne rotira, ali NFP po rotaciji je prva
-/// stvar koju N5 treba; da rotacija nije u ključu, uvođenje rotacija značilo bi tihi promašaj keša.
-/// Zapisati je sada stoji ništa.</para>
+/// <para><b>Zašto ne <c>PartProcessingFingerprint</c>:</b> on uključuje tehnologiju, debljinu i
+/// isključene konture — ništa od toga ne mijenja nesting obris. NFP keš tehnologiju ne smije
+/// poznavati.</para>
+///
+/// <para><b>Pravilo:</b> ako geometrija nije ista, otisak nije isti. Obrnuto ne vrijedi strogo — isti
+/// oblik zapisan drukčije (npr. druga početna točka) daje drugi otisak; to je samo dodatni promašaj
+/// keša, nikad pogrešan NFP.</para>
 /// </summary>
-/// <param name="PartId">Dio iz kojega je geometrija izvedena.</param>
-/// <param name="RotationDegrees">Kut pod kojim je obris uzet. N1 uvijek 0.</param>
+/// <param name="Value">Kanonski heksadecimalni SHA-256 zapis.</param>
+public readonly record struct NestingGeometryFingerprint(string Value);
+
+/// <summary>
+/// N4 / N5.4 §0: deterministički identitet JEDNE nesting geometrije — sve o čemu ona ovisi, i ništa
+/// više.
+///
+/// <para><b>Zašto postoji:</b> NFP se keširа po PARU geometrija, a ne po paru dijelova. Druga kontura,
+/// druga tolerancija, drugi razmak ili druga rotacija je druga geometrija i traži drugi NFP.</para>
+///
+/// <para><b>Nema <c>PartId</c>.</b> Do N5.4 je ključ nosio <c>PartId</c> i zato mogao zastarjeti:
+/// izmjena parametara oblika čuva <c>Id</c>. Sada ga nosi otisak geometrije. Stari unos smije ostati u
+/// kešu — samo se više nikad ne vraća za novu geometriju. Posljedica: dva dijela istog oblika dijele
+/// NFP, što je ispravno.</para>
+/// </summary>
+/// <param name="Geometry">Otisak vanjske konture iz koje je obris izveden, u NEROTIRANOM okviru.</param>
+/// <param name="RotationDegrees">Kut pod kojim je obris uzet.</param>
 /// <param name="SpacingMm">Nesting razmak iz kojega je izveden offset (pola vrijednosti, ADR N1).</param>
 /// <param name="ToleranceMm">Tolerancija tesselacije — mijenja broj točaka, dakle i sam poligon.</param>
 public readonly record struct NestingGeometryKey(
-    Guid PartId,
+    NestingGeometryFingerprint Geometry,
     double RotationDegrees,
     double SpacingMm,
     double ToleranceMm);
@@ -71,7 +90,8 @@ public sealed record NfpRegion
 /// odgovara na jedno pitanje i pamti odgovor.</para>
 ///
 /// <para>Implementacija smije keširati po paru ključeva; keš je vezan uz životni vijek servisa i ne
-/// sprema se u projekt (N4.2 — trajni keš je zasebna, kasnija odluka).</para>
+/// sprema se u projekt (N4.2 — trajni keš je zasebna, kasnija odluka). Ispravnost keša počiva na
+/// tome da <see cref="NestingGeometryKey"/> nosi otisak geometrije, ne identitet dijela (N5.4 §0).</para>
 /// </summary>
 public interface INestingCollisionService
 {

@@ -278,7 +278,7 @@ public sealed class NestingInflateTests
             PartId = Guid.Empty,
             Outline = points,
             Bounds = Aabb.FromPoints(points),
-            Key = new NestingGeometryKey(Guid.Empty, RotationDegrees: 0.0, SpacingMm: 0.0, ToleranceMm: -1.0),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.Empty}")), RotationDegrees: 0.0, SpacingMm: 0.0, ToleranceMm: -1.0),
         };
     }
 
@@ -288,7 +288,7 @@ public sealed class NestingInflateTests
             PartId = Guid.Empty,
             Outline = obris,
             Bounds = Aabb.FromPoints(obris),
-            Key = new NestingGeometryKey(Guid.Empty, RotationDegrees: uloga, SpacingMm: obris.Count, ToleranceMm: arc),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.Empty}")), RotationDegrees: uloga, SpacingMm: obris.Count, ToleranceMm: arc),
         };
 
     private static string ArtifactDir()

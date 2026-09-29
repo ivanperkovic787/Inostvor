@@ -536,7 +536,7 @@ public sealed class NestingToleranceTests
             PartId = Guid.Empty,
             Outline = obris,
             Bounds = Aabb.FromPoints(obris),
-            Key = new NestingGeometryKey(Guid.Empty, RotationDegrees: uloga, SpacingMm: 0.0, ToleranceMm: eps),
+            Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{Guid.Empty}")), RotationDegrees: uloga, SpacingMm: 0.0, ToleranceMm: eps),
         };
 
     private static string ArtifactDir()

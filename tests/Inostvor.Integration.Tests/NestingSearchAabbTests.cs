@@ -354,7 +354,7 @@ public sealed class NestingSearchAabbTests
                 PartId = partId,
                 Outline = obris,
                 Bounds = Aabb.FromPoints(obris),
-                Key = new NestingGeometryKey(partId, Rotacije[i], SpacingMm, 0.05),
+                Key = new NestingGeometryKey(new NestingGeometryFingerprint(FormattableString.Invariant($"{partId}")), Rotacije[i], SpacingMm, 0.05),
             };
         }
 

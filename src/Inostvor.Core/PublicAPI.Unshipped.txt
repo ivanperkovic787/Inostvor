@@ -923,9 +923,14 @@ Inostvor.Core.Abstractions.NestingPolygon.Key.get -> Inostvor.Core.Abstractions.
 Inostvor.Core.Abstractions.NestingPolygon.Key.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey
 Inostvor.Core.Abstractions.NestingGeometryKey.NestingGeometryKey() -> void
-Inostvor.Core.Abstractions.NestingGeometryKey.NestingGeometryKey(System.Guid PartId, double RotationDegrees, double SpacingMm, double ToleranceMm) -> void
-Inostvor.Core.Abstractions.NestingGeometryKey.PartId.get -> System.Guid
-Inostvor.Core.Abstractions.NestingGeometryKey.PartId.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.NestingGeometryKey(Inostvor.Core.Abstractions.NestingGeometryFingerprint Geometry, double RotationDegrees, double SpacingMm, double ToleranceMm) -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.Geometry.get -> Inostvor.Core.Abstractions.NestingGeometryFingerprint
+Inostvor.Core.Abstractions.NestingGeometryKey.Geometry.init -> void
+Inostvor.Core.Abstractions.NestingGeometryFingerprint
+Inostvor.Core.Abstractions.NestingGeometryFingerprint.NestingGeometryFingerprint() -> void
+Inostvor.Core.Abstractions.NestingGeometryFingerprint.NestingGeometryFingerprint(string! Value) -> void
+Inostvor.Core.Abstractions.NestingGeometryFingerprint.Value.get -> string!
+Inostvor.Core.Abstractions.NestingGeometryFingerprint.Value.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey.RotationDegrees.get -> double
 Inostvor.Core.Abstractions.NestingGeometryKey.RotationDegrees.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey.SpacingMm.get -> double

@@ -17,8 +17,16 @@ namespace Inostvor.Cam.Nesting;
 /// Zanemarivanje rupe je odluka s razlogom, ne posljedica `TakeLargest` navike.</para>
 ///
 /// <para><b>Keš je po PARU KLJUČEVA, ne po paru dijelova</b> (N4.2), i živi koliko i instanca servisa.
-/// Trajni keš u projektu namjerno NE postoji — dok se ne izmjeri isplati li se, i dok ne bude jasno što
-/// ga poništava.</para>
+/// Ključ nosi otisak geometrije, ne <c>PartId</c> (N5.4 §0) — samo zato singleton keš ne može vratiti
+/// NFP stare geometrije nakon izmjene oblika. Trajni keš u projektu namjerno NE postoji — dok se ne
+/// izmjeri isplati li se.</para>
+///
+/// <para><b>Poznata granica — utrka:</b> provjera i upis nisu jedna atomarna operacija. Dva paralelna
+/// poziva s istim ključem oba izračunaju NFP i drugi prepiše prvi. Rezultat je i dalje ispravan
+/// (isti ulaz → isti NFP), samo je rad udvostručen. Predračun je sekvencijalan, pa se to danas ne
+/// događa; sinkronizacija se uvodi tek ako paralelni predračun postane odluka. Brojači
+/// <see cref="CacheHits"/> / <see cref="CacheMisses"/> iz istog razloga nisu atomarni — mjerni podatak,
+/// ne ugovor.</para>
 ///
 /// <para>Živi u <c>Inostvor.Cam</c> jer je to jedini projekt koji smije vidjeti Clipper. Sama PROVJERA
 /// (<c>NfpRegion.Forbids</c>) Clipper ne treba — ona je u jezgri, nad <c>MathUtil.PointInPolygon</c>.</para>
