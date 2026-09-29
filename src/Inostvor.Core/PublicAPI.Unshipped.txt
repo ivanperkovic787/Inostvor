@@ -1038,11 +1038,17 @@ Inostvor.Core.Abstractions.PreparedNfpSet.SpacingMm.get -> double
 Inostvor.Core.Abstractions.PreparedNfpSet.ToleranceMm.get -> double
 Inostvor.Core.Abstractions.PreparedNfpSet.Rotations.get -> System.Collections.ObjectModel.ReadOnlyCollection<double>!
 Inostvor.Core.Abstractions.PreparedNfpSet.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
-Inostvor.Core.Abstractions.PreparedNfpSet.UnresolvedPartIds.get -> System.Collections.ObjectModel.ReadOnlyCollection<System.Guid>!
 Inostvor.Core.Abstractions.PreparedNfpSet.NfpCount.get -> int
 Inostvor.Core.Abstractions.PreparedNfpSet.Variant(Inostvor.Core.Abstractions.NfpVariantKey key) -> Inostvor.Core.Abstractions.NestingPolygon!
 Inostvor.Core.Abstractions.PreparedNfpSet.Get(Inostvor.Core.Abstractions.NfpVariantKey stationary, Inostvor.Core.Abstractions.NfpVariantKey moving) -> Inostvor.Core.Abstractions.NfpRegion!
 Inostvor.Core.Abstractions.PreparedNfpSet.EnsureCompatible(Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> void
 Inostvor.Core.Services.PreparedNfpSetBuilder
 Inostvor.Core.Services.PreparedNfpSetBuilder.PreparedNfpSetBuilder(Inostvor.Core.Abstractions.INestingGeometryService! geometry, Inostvor.Core.Abstractions.INestingCollisionService! collision) -> void
-Inostvor.Core.Services.PreparedNfpSetBuilder.Prepare(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.IProgress<Inostvor.Core.Abstractions.NfpPreparationProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.PreparedNfpSet!
+Inostvor.Core.Abstractions.NfpVariantResolution
+Inostvor.Core.Abstractions.NfpVariantResolution.SpacingMm.get -> double
+Inostvor.Core.Abstractions.NfpVariantResolution.ToleranceMm.get -> double
+Inostvor.Core.Abstractions.NfpVariantResolution.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
+Inostvor.Core.Abstractions.NfpVariantResolution.UnresolvedPartIds.get -> System.Collections.ObjectModel.ReadOnlyCollection<System.Guid>!
+Inostvor.Core.Abstractions.NfpVariantResolution.IsComplete.get -> bool
+Inostvor.Core.Services.PreparedNfpSetBuilder.ResolveVariants(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpVariantResolution!
+Inostvor.Core.Services.PreparedNfpSetBuilder.PreparePairs(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, System.IProgress<Inostvor.Core.Abstractions.NfpPreparationProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.PreparedNfpSet!

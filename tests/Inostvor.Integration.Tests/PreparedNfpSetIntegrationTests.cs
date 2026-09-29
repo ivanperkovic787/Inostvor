@@ -75,19 +75,24 @@ public sealed class PreparedNfpSetIntegrationTests
             [prsten.Id] = ContoursOf(prsten),
         };
 
-        var skup = new PreparedNfpSetBuilder(geometry, new NestingCollisionService()).Prepare(
+        // N5.4 korak 4.1: dvije faze — razrješenje, pa parovi samo nad potpunim razrješenjem.
+        var producent = new PreparedNfpSetBuilder(geometry, new NestingCollisionService());
+        var razrjesenje = producent.ResolveVariants(
             new NfpPreparationInput
             {
                 Parts = [.. konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value })],
                 RotationsDegrees = [0.0, 90.0],
                 Options = options,
             },
-            progress: null,
             CancellationToken.None);
+
+        razrjesenje.IsComplete.ShouldBeTrue();
+        razrjesenje.UnresolvedPartIds.ShouldBeEmpty();
+
+        var skup = producent.PreparePairs(razrjesenje, progress: null, CancellationToken.None);
 
         skup.Variants.Count.ShouldBe(4);
         skup.NfpCount.ShouldBe(16);
-        skup.UnresolvedPartIds.ShouldBeEmpty();
 
         // Svježi servis — bez dijeljenog keša, da usporedba ne bi bila tautologija.
         var izravno = new NestingCollisionService();

@@ -41,6 +41,56 @@ public sealed record NfpPreparationInput
 }
 
 /// <summary>
+/// N5.4 (faza 1 producenta): ishod razrješavanja varijanti — JEFTINA odluka o tome smije li se uopće
+/// krenuti u skupi NFP dio.
+///
+/// <para><b>Nastaje samo iz <c>PreparedNfpSetBuilder.ResolveVariants</c></b> (internal konstruktor), pa
+/// ga nitko ne može sastaviti ručno i time zaobići provjeru potpunosti.</para>
+///
+/// <para><b>Nepotpuno razrješenje</b> (<see cref="IsComplete"/> = <c>false</c>) je valjan rezultat — on
+/// NOSI informaciju za odluku o ishodu (S7). Ali iz njega se NFP skup ne može napraviti:
+/// <c>PreparePairs</c> ga odbija prije ijednog izračuna.</para>
+///
+/// <para><b>Nepromjenjivo:</b> kolekcije se pri konstrukciji kopiraju.</para>
+/// </summary>
+public sealed class NfpVariantResolution
+{
+    internal NfpVariantResolution(
+        double spacingMm,
+        double toleranceMm,
+        IEnumerable<NfpVariantKey> variantOrder,
+        IEnumerable<KeyValuePair<NfpVariantKey, NestingPolygon>> polygons,
+        IEnumerable<Guid> unresolvedPartIds)
+    {
+        SpacingMm = spacingMm;
+        ToleranceMm = toleranceMm;
+        Variants = Array.AsReadOnly(variantOrder.ToArray());
+        UnresolvedPartIds = Array.AsReadOnly(unresolvedPartIds.ToArray());
+        Polygons = polygons.ToFrozenDictionary();
+    }
+
+    /// <summary>Razmak iz kojega su obrisi izvedeni. [mm]</summary>
+    public double SpacingMm { get; }
+
+    /// <summary>Tolerancija tessellacije iz koje su obrisi izvedeni. [mm]</summary>
+    public double ToleranceMm { get; }
+
+    /// <summary>Varijante RIJEŠENIH dijelova, deterministički: <c>PartId</c>, pa kanonski kut.</summary>
+    public ReadOnlyCollection<NfpVariantKey> Variants { get; }
+
+    /// <summary>
+    /// Dijelovi kojima se obris ne može odrediti pod barem jednim kutom — bez ijedne varijante.
+    /// Što operacija s njima radi NIJE odluka ovog tipa.
+    /// </summary>
+    public ReadOnlyCollection<Guid> UnresolvedPartIds { get; }
+
+    /// <summary>Svi dijelovi riješeni — jedini slučaj u kojem se smije pripremati NFP skup.</summary>
+    public bool IsComplete => UnresolvedPartIds.Count == 0;
+
+    internal FrozenDictionary<NfpVariantKey, NestingPolygon> Polygons { get; }
+}
+
+/// <summary>
 /// N5.4: POTPUN, NEPROMJENJIV skup NFP-ova za jedan poziv raspoređivača (definicija (a),
 /// <c>N5-4-ODLUKA-PREDAJA.md</c>): svi uređeni parovi varijanti, uključujući dio sam sa sobom.
 ///
@@ -51,8 +101,9 @@ public sealed record NfpPreparationInput
 /// <para><b>Nepromjenjiv:</b> sve kolekcije se pri konstrukciji kopiraju; ništa iza javnih lista i
 /// internih mapa ne ostaje dijeljeno s pozivateljem.</para>
 ///
-/// <para><b>Dijelovi bez obrisa</b> (<see cref="UnresolvedPartIds"/>) nemaju ni varijanti ni NFP-ova.
-/// Skup ne odlučuje što s njima — to je odluka pretrage, ne geometrijska činjenica.</para>
+/// <para><b>Nikad djelomičan.</b> Nastaje isključivo u <c>PreparedNfpSetBuilder.PreparePairs</c>, i to
+/// samo nad POTPUNIM <see cref="NfpVariantResolution"/>. Skup s neriješenim dijelom zato ne postoji kao
+/// stanje, pa ne može ni završiti u pretrazi (N5.4 dizajn spajanja §1.2).</para>
 /// </summary>
 public sealed class PreparedNfpSet
 {
@@ -64,7 +115,6 @@ public sealed class PreparedNfpSet
         double toleranceMm,
         IEnumerable<NfpVariantKey> variantOrder,
         IEnumerable<KeyValuePair<NfpVariantKey, NestingPolygon>> variants,
-        IEnumerable<Guid> unresolvedPartIds,
         IEnumerable<KeyValuePair<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion>> nfps)
     {
         SpacingMm = spacingMm;
@@ -73,7 +123,6 @@ public sealed class PreparedNfpSet
         var order = variantOrder.ToArray();
         Variants = Array.AsReadOnly(order);
         Rotations = Array.AsReadOnly(order.Select(v => v.RotationDegrees).Distinct().Order().ToArray());
-        UnresolvedPartIds = Array.AsReadOnly(unresolvedPartIds.ToArray());
 
         _variants = variants.ToFrozenDictionary();
         _nfps = nfps.ToFrozenDictionary();
@@ -90,9 +139,6 @@ public sealed class PreparedNfpSet
 
     /// <summary>Varijante u determinističkom poretku: <c>PartId</c>, pa kut.</summary>
     public ReadOnlyCollection<NfpVariantKey> Variants { get; }
-
-    /// <summary>Dijelovi kojima se obris ne može odrediti — bez varijanti i bez NFP-ova.</summary>
-    public ReadOnlyCollection<Guid> UnresolvedPartIds { get; }
 
     /// <summary>Broj pripremljenih NFP-ova — za potpun skup točno <c>Variants.Count²</c>.</summary>
     public int NfpCount => _nfps.Count;

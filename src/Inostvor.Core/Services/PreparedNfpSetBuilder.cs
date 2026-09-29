@@ -3,18 +3,29 @@ using Inostvor.Core.Abstractions;
 namespace Inostvor.Core.Services;
 
 /// <summary>
-/// N5.4: producent <see cref="PreparedNfpSet"/> — JEDINO mjesto s tokenom i napretkom u NFP toku.
+/// N5.4: producent <see cref="PreparedNfpSet"/> u DVIJE FAZE — JEDINO mjesto s tokenom i napretkom u
+/// NFP toku.
 ///
-/// <para><b>Sinkrono, s tokenom.</b> Asinkronost je odgovornost pozivatelja (<c>Task.Run</c>), isti
-/// obrazac kao gabaritni raspoređivač. <c>Inostvor.Cam</c> i Clipper token ne vide: jedan
-/// <c>GetForbiddenTranslations</c> je nedjeljiv, pa je točka prekida IZMEĐU parova.</para>
+/// <code>
+/// ResolveVariants  →  NfpVariantResolution
+///                         ├── nepotpuno → pozivatelj odlučuje o ishodu, 0 NFP izračuna
+///                         └── potpuno   → PreparePairs → PreparedNfpSet (v²)
+/// </code>
+///
+/// <para><b>Zašto dvije faze:</b> varijante su jeftine, parovi skupi (do desetaka sekundi po paru).
+/// Neriješen dio mora se otkriti PRIJE nego što se plati <c>v²</c> — inače bi se cijela priprema
+/// platila da bi se na kraju reklo da operacija ionako ne može završiti. Odluka o ishodu nije ovdje:
+/// producent daje činjenicu, pozivatelj odlučuje.</para>
+///
+/// <para><b>Sinkrono, s tokenom.</b> Asinkronost je odgovornost pozivatelja (<c>Task.Run</c>).
+/// <c>Inostvor.Cam</c> i Clipper token ne vide: jedan <c>GetForbiddenTranslations</c> je nedjeljiv,
+/// pa je točka prekida IZMEĐU parova.</para>
 ///
 /// <para><b>Bez drugog uvoza:</b> geometrija dolazi isključivo kroz
 /// <see cref="INestingGeometryService.FromContours"/> nad već razriješenim konturama.</para>
 ///
 /// <para><b>Deterministički poredak:</b> dijelovi po <c>PartId</c>, unutar dijela kanonski kut uzlazno,
-/// parovi nepomični × pomični istim redom. Isti ulaz → isti redoslijed izračuna i isti napredak,
-/// neovisno o redoslijedu dijelova na ulazu.</para>
+/// parovi nepomični × pomični istim redom — neovisno o redoslijedu dijelova na ulazu.</para>
 /// </summary>
 public sealed class PreparedNfpSetBuilder
 {
@@ -30,19 +41,14 @@ public sealed class PreparedNfpSetBuilder
     }
 
     /// <summary>
-    /// Potpun skup: svi uređeni parovi varijanti, uključujući dio sam sa sobom — <c>v²</c> NFP-ova.
+    /// Faza 1: varijante svih dijelova pod svim dopuštenim kutovima. NE poziva kolizijski servis.
     ///
-    /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
-    /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
-    ///
-    /// <para><b>Dio bez obrisa</b> (<c>FromContours</c> vrati <c>null</c> za bilo koji kut) ide u
-    /// <see cref="PreparedNfpSet.UnresolvedPartIds"/> bez ijedne varijante — djelomične varijante jednog
-    /// dijela bile bi zamka za pretragu. Priprema se nastavlja s ostalim dijelovima.</para>
+    /// <para><b>Dio bez obrisa</b> (<c>FromContours</c> vrati <c>null</c> pod BILO KOJIM kutom) ide u
+    /// <see cref="NfpVariantResolution.UnresolvedPartIds"/> bez ijedne varijante — djelomične varijante
+    /// jednog dijela bile bi zamka. Razrješavanje se nastavlja s ostalim dijelovima, da ishod nosi
+    /// potpun popis.</para>
     /// </summary>
-    public PreparedNfpSet Prepare(
-        NfpPreparationInput input,
-        IProgress<NfpPreparationProgress>? progress,
-        CancellationToken cancellationToken)
+    public NfpVariantResolution ResolveVariants(NfpPreparationInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(input.Parts);
@@ -67,9 +73,8 @@ public sealed class PreparedNfpSetBuilder
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 1. Varijante — deterministički: PartId, pa kanonski kut.
         var variantOrder = new List<NfpVariantKey>();
-        var variants = new Dictionary<NfpVariantKey, NestingPolygon>();
+        var polygons = new Dictionary<NfpVariantKey, NestingPolygon>();
         var unresolved = new List<Guid>();
 
         foreach (var part in input.Parts.OrderBy(p => p.PartId))
@@ -100,25 +105,58 @@ public sealed class PreparedNfpSetBuilder
             foreach (var entry in perPart.OrderBy(e => e.Key.RotationDegrees))
             {
                 variantOrder.Add(entry.Key);
-                variants.Add(entry.Key, entry.Value);
+                polygons.Add(entry.Key, entry.Value);
             }
         }
 
-        // 2. Parovi — v², uključujući (A, A). Ukupno poznato prije prvog para.
-        var total = variantOrder.Count * variantOrder.Count;
+        return new NfpVariantResolution(
+            input.Options.SpacingBetweenPartsMm,
+            input.Options.TessellationToleranceMm,
+            variantOrder,
+            polygons,
+            unresolved);
+    }
+
+    /// <summary>
+    /// Faza 2: svi uređeni parovi varijanti, uključujući dio sam sa sobom — <c>v²</c> NFP-ova.
+    ///
+    /// <para><b>Samo nad POTPUNIM razrješenjem.</b> Nepotpuno je greška ugovora
+    /// (<see cref="InvalidOperationException"/>) i odbija se PRIJE ijednog izračuna — djelomičan NFP
+    /// skup ne smije postojati.</para>
+    ///
+    /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
+    /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
+    /// </summary>
+    public PreparedNfpSet PreparePairs(
+        NfpVariantResolution resolution,
+        IProgress<NfpPreparationProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+
+        if (!resolution.IsComplete)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"NFP skup se ne priprema nad nepotpunim razrješenjem: {resolution.UnresolvedPartIds.Count} dijelova nema jednoznačan obris. Odluka o ishodu pripada pozivatelju."));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var variants = resolution.Variants;
+        var total = variants.Count * variants.Count;
         var nfps = new Dictionary<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion>(total);
         var done = 0;
         progress?.Report(new NfpPreparationProgress(0, total));
 
-        foreach (var stationary in variantOrder)
+        foreach (var stationary in variants)
         {
-            foreach (var moving in variantOrder)
+            foreach (var moving in variants)
             {
                 cancellationToken.ThrowIfCancellationRequested();   // točka prekida: između parova
 
                 nfps.Add(
                     (stationary, moving),
-                    _collision.GetForbiddenTranslations(variants[stationary], variants[moving]));
+                    _collision.GetForbiddenTranslations(resolution.Polygons[stationary], resolution.Polygons[moving]));
 
                 done++;
                 progress?.Report(new NfpPreparationProgress(done, total));
@@ -126,11 +164,10 @@ public sealed class PreparedNfpSetBuilder
         }
 
         return new PreparedNfpSet(
-            input.Options.SpacingBetweenPartsMm,
-            input.Options.TessellationToleranceMm,
-            variantOrder,
+            resolution.SpacingMm,
+            resolution.ToleranceMm,
             variants,
-            unresolved,
+            resolution.Polygons,
             nfps);
     }
 }

@@ -9,12 +9,16 @@ using Xunit;
 namespace Inostvor.Core.Tests;
 
 /// <summary>
-/// N5.4 korak 3 — producent <see cref="PreparedNfpSet"/>, nad LAŽNIM servisima (bez Clippera).
+/// N5.4 — producent <see cref="PreparedNfpSet"/> u DVIJE FAZE, nad LAŽNIM servisima (bez Clippera).
 ///
 /// <para>Testovi izlaze iz zaključanih invarijanti (<c>N5-4-ODLUKA-PREDAJA.md</c>,
-/// <c>N5-4-PREPARED-NFP-SET.md</c> §3): potpunost (k·r)² uključujući (A,A), promašaj je iznimka,
-/// nesklad parametara je iznimka, determinizam, prekid između parova, napredak 0/Total prije prvog
-/// para, bez uvoza, kanonski kut, dio bez obrisa u <c>UnresolvedPartIds</c>, nepromjenjivost.</para>
+/// <c>N5-4-PREPARED-NFP-SET.md</c> §3, <c>N5-4-DIZAJN-SPAJANJE.md</c> §1): potpunost (k·r)² uključujući
+/// (A,A), promašaj je iznimka, nesklad parametara je iznimka, determinizam, prekid između parova,
+/// napredak 0/Total prije prvog para, bez uvoza, kanonski kut, dio bez obrisa u
+/// <c>NfpVariantResolution.UnresolvedPartIds</c> i BEZ ijednog NFP izračuna, nepromjenjivost.</para>
+///
+/// <para><b>N5.4 korak 4.1 — svjesno promijenjeni testovi</b> (dizajn spajanja §1.3):
+/// <c>DioBezObrisa_*</c> i <c>Skup_JeNepromjenjiv</c>; pomoćnik <c>Pripremi</c> ide kroz obje faze.</para>
 /// </summary>
 public sealed class PreparedNfpSetBuilderTests
 {
@@ -112,14 +116,24 @@ public sealed class PreparedNfpSetBuilderTests
         Options = Opcije,
     };
 
+    /// <summary>Obje faze redom — za testove u kojima su svi dijelovi riješeni.</summary>
     private static PreparedNfpSet Pripremi(
         NfpPreparationInput ulaz,
         LaznaGeometrija? geometrija = null,
         LaznaKolizija? kolizija = null,
         IProgress<NfpPreparationProgress>? napredak = null,
         CancellationToken token = default)
+    {
+        var producent = new PreparedNfpSetBuilder(geometrija ?? new LaznaGeometrija(), kolizija ?? new LaznaKolizija());
+        return producent.PreparePairs(producent.ResolveVariants(ulaz, token), napredak, token);
+    }
+
+    private static NfpVariantResolution Razrijesi(
+        NfpPreparationInput ulaz,
+        LaznaGeometrija? geometrija = null,
+        LaznaKolizija? kolizija = null)
         => new PreparedNfpSetBuilder(geometrija ?? new LaznaGeometrija(), kolizija ?? new LaznaKolizija())
-            .Prepare(ulaz, napredak, token);
+            .ResolveVariants(ulaz, CancellationToken.None);
 
     // ---- 1. Potpunost -------------------------------------------------------------------------------
 
@@ -312,21 +326,44 @@ public sealed class PreparedNfpSetBuilderTests
 
     // ---- 9. Dio bez obrisa --------------------------------------------------------------------------
 
-    /// <summary>Dio bez obrisa ide u <c>UnresolvedPartIds</c> — bez varijanti i NFP-ova; ostali se pripremaju.</summary>
+    /// <summary>
+    /// SVJESNO PROMIJENJENO (N5.4 korak 4.1): dio bez obrisa ide u <c>UnresolvedPartIds</c> razrješenja,
+    /// razrješenje je nepotpuno, a <c>PreparePairs</c> ga ODBIJA — <b>0</b> NFP izračuna. Prije: 4 NFP-a
+    /// za riješeni dio A, što bi platilo predračun operacije koja ionako ne može završiti.
+    /// </summary>
     [Fact]
-    public void DioBezObrisa_UUnresolvedBezVarijanti()
+    public void DioBezObrisa_UUnresolvedBezVarijantiINulaNfp()
     {
         var geometrija = new LaznaGeometrija();
         geometrija.DijeloviBezObrisa.Add(B);
         var kolizija = new LaznaKolizija();
+        var producent = new PreparedNfpSetBuilder(geometrija, kolizija);
 
-        var skup = Pripremi(Ulaz([A, B], [0.0, 90.0]), geometrija, kolizija);
+        var razrjesenje = producent.ResolveVariants(Ulaz([A, B], [0.0, 90.0]), CancellationToken.None);
 
-        skup.UnresolvedPartIds.ShouldBe(new[] { B }, ignoreOrder: false);
-        skup.Variants.ShouldAllBe(v => v.PartId == A);
-        skup.NfpCount.ShouldBe(4);
-        kolizija.Pozivi.Count.ShouldBe(4);
-        Should.Throw<InvalidOperationException>(() => skup.Get(new NfpVariantKey(A, 0.0), new NfpVariantKey(B, 0.0)));
+        razrjesenje.UnresolvedPartIds.ShouldBe(new[] { B }, ignoreOrder: false);
+        razrjesenje.Variants.ShouldAllBe(v => v.PartId == A);
+        razrjesenje.IsComplete.ShouldBeFalse();
+
+        Should.Throw<InvalidOperationException>(() => producent.PreparePairs(razrjesenje, null, CancellationToken.None));
+        kolizija.Pozivi.ShouldBeEmpty();
+    }
+
+    /// <summary>Odbijanje nepotpunog razrješenja dolazi PRIJE napretka i prije provjere tokena — nema ni izvještaja 0/Total.</summary>
+    [Fact]
+    public void PreparePairs_NepotpunoRazrjesenje_BezNapretkaIBezIzracuna()
+    {
+        var geometrija = new LaznaGeometrija();
+        geometrija.DijeloviBezObrisa.Add(A);
+        var kolizija = new LaznaKolizija();
+        var napredak = new ListaNapretka();
+        var producent = new PreparedNfpSetBuilder(geometrija, kolizija);
+        var razrjesenje = producent.ResolveVariants(Ulaz([A, B], [0.0]), CancellationToken.None);
+
+        Should.Throw<InvalidOperationException>(() => producent.PreparePairs(razrjesenje, napredak, CancellationToken.None));
+
+        napredak.Stavke.ShouldBeEmpty();
+        kolizija.Pozivi.ShouldBeEmpty();
     }
 
     /// <summary>Obris nedostaje pod SAMO JEDNIM kutom → cijeli dio je neriješen; djelomične varijante ne postoje.</summary>
@@ -336,10 +373,11 @@ public sealed class PreparedNfpSetBuilderTests
         var geometrija = new LaznaGeometrija();
         geometrija.BezObrisa.Add((B, 90.0));
 
-        var skup = Pripremi(Ulaz([A, B], [0.0, 90.0]), geometrija);
+        var razrjesenje = Razrijesi(Ulaz([A, B], [0.0, 90.0]), geometrija);
 
-        skup.UnresolvedPartIds.ShouldBe(new[] { B }, ignoreOrder: false);
-        skup.Variants.ShouldNotContain(new NfpVariantKey(B, 0.0));
+        razrjesenje.UnresolvedPartIds.ShouldBe(new[] { B }, ignoreOrder: false);
+        razrjesenje.Variants.ShouldNotContain(new NfpVariantKey(B, 0.0));
+        razrjesenje.IsComplete.ShouldBeFalse();
     }
 
     // ---- 10. Validacija ulaza -----------------------------------------------------------------------
@@ -379,6 +417,43 @@ public sealed class PreparedNfpSetBuilderTests
 
         Should.Throw<NotSupportedException>(() => ((IList<NfpVariantKey>)skup.Variants).Add(new NfpVariantKey(B, 0.0)));
         Should.Throw<NotSupportedException>(() => ((IList<double>)skup.Rotations).Add(180.0));
-        Should.Throw<NotSupportedException>(() => ((IList<Guid>)skup.UnresolvedPartIds).Add(C));
+    }
+
+    // ---- 12. Faza varijanti -------------------------------------------------------------------------
+
+    /// <summary>Faza varijanti je jeftina i NE zove kolizijski servis.</summary>
+    [Fact]
+    public void ResolveVariants_NePozivaKolizijskiServis()
+    {
+        var kolizija = new LaznaKolizija { Baca = true };
+
+        var razrjesenje = Razrijesi(Ulaz([A, B], [0.0, 90.0]), kolizija: kolizija);
+
+        razrjesenje.IsComplete.ShouldBeTrue();
+        razrjesenje.Variants.Count.ShouldBe(4);
+        razrjesenje.SpacingMm.ShouldBe(4.0);
+        razrjesenje.ToleranceMm.ShouldBe(0.05);
+    }
+
+    /// <summary>Razrješenje je nepromjenjivo: izmjena ulaza ne dira ga, javne kolekcije se ne mogu mijenjati.</summary>
+    [Fact]
+    public void Razrjesenje_JeNepromjenjivo()
+    {
+        var geometrija = new LaznaGeometrija();
+        geometrija.DijeloviBezObrisa.Add(B);
+        var dijelovi = new List<NfpPartContours>
+        {
+            new() { PartId = A, Contours = [] },
+            new() { PartId = B, Contours = [] },
+        };
+        var razrjesenje = Razrijesi(
+            new NfpPreparationInput { Parts = dijelovi, RotationsDegrees = [0.0], Options = Opcije }, geometrija);
+
+        dijelovi.Add(new NfpPartContours { PartId = C, Contours = [] });
+
+        razrjesenje.Variants.Count.ShouldBe(1);
+        razrjesenje.UnresolvedPartIds.Count.ShouldBe(1);
+        Should.Throw<NotSupportedException>(() => ((IList<NfpVariantKey>)razrjesenje.Variants).Add(new NfpVariantKey(C, 0.0)));
+        Should.Throw<NotSupportedException>(() => ((IList<Guid>)razrjesenje.UnresolvedPartIds).Add(C));
     }
 }

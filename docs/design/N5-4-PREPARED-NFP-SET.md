@@ -198,6 +198,9 @@ isti djelomični rezultat pri prekidu.
   nizom), interne mape su `FrozenDictionary`. Skup ne drži referencu na kolizijski servis.
 - **Dio bez obrisa** (`FromContours` → `null` pod BILO KOJIM kutom) → `UnresolvedPartIds`, bez ijedne
   varijante i NFP-a. Skup ne donosi poslovnu odluku; pretraga odlučuje.
+  **Zamijenjeno u N5.4 koraku 4.1** (`N5-4-DIZAJN-SPAJANJE.md` §1): `Prepare` je razdvojen na
+  `ResolveVariants` → `NfpVariantResolution` (nosi `UnresolvedPartIds`) i `PreparePairs`, koji
+  nepotpuno razrješenje odbija bez ijednog izračuna. `PreparedNfpSet.UnresolvedPartIds` je uklonjen.
 - **Promašaj** (`Get`, `Variant`) i **nesklad parametara** (`EnsureCompatible`) →
   `InvalidOperationException`.
 - **Napredak:** `(0, v²)` prije prvog para, zatim `(i, v²)` nakon svakog.
