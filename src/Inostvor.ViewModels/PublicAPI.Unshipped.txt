@@ -557,7 +557,7 @@ Inostvor.ViewModels.NestingViewModel
 Inostvor.ViewModels.NestingViewModel.Groups.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingGroupViewModel!>!
 Inostvor.ViewModels.NestingViewModel.HasGroups.get -> bool
 Inostvor.ViewModels.NestingViewModel.HasUnclassified.get -> bool
-Inostvor.ViewModels.NestingViewModel.NestingViewModel(Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ISheetDialog? sheetDialog = null, Inostvor.Core.Abstractions.ISheetProgramComposer? composer = null, Inostvor.Sdk.Post.IPostProcessorCatalog? postCatalog = null, Inostvor.Core.Abstractions.IFileSaveService? fileSave = null, Inostvor.Core.Abstractions.IGCodeViewer? gcodeViewer = null, System.Func<string!>? jobName = null, Inostvor.Core.Abstractions.ISheetCutOrderStrategyProvider? cutOrder = null) -> void
+Inostvor.ViewModels.NestingViewModel.NestingViewModel(Inostvor.ViewModels.JobViewModel! job, Inostvor.ViewModels.ISheetDialog? sheetDialog = null, Inostvor.Core.Abstractions.ISheetProgramComposer? composer = null, Inostvor.Sdk.Post.IPostProcessorCatalog? postCatalog = null, Inostvor.Core.Abstractions.IFileSaveService? fileSave = null, Inostvor.Core.Abstractions.IGCodeViewer? gcodeViewer = null, System.Func<string!>? jobName = null, Inostvor.Core.Abstractions.ISheetCutOrderStrategyProvider? cutOrder = null, Inostvor.Core.Abstractions.ISheetArrangeStrategyProvider? arrange = null) -> void
 Inostvor.ViewModels.NestingViewModel.Refresh() -> void
 Inostvor.ViewModels.NestingViewModel.Sheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.Core.Model.Project.SheetStock!>!
 Inostvor.ViewModels.NestingViewModel.Summary.get -> string!
@@ -707,6 +707,9 @@ Inostvor.ViewModels.NestingViewModel.SelectedCutOrderStrategyId.set -> void
 Inostvor.ViewModels.NestingViewModel.AppliedCutOrderStrategyId.get -> string!
 Inostvor.ViewModels.NestingViewModel.ApplyCutOrderStrategy(string! strategyId) -> void
 Inostvor.ViewModels.NestingViewModel.ApplyCutOrderCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.CanArrangeOpenSheet.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeOpenSheet() -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.ViewModels.NestingViewModel.AutoArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SheetCutBounds.get -> Inostvor.Kernel.Primitives.Aabb?
 Inostvor.ViewModels.NestingViewModel.CanOrientSelection.get -> bool
 Inostvor.ViewModels.NestingViewModel.RotateSelectionLeftCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
@@ -729,6 +732,7 @@ Inostvor.ViewModels.NestingViewModel.ResetWorkOriginCommand.get -> CommunityTool
 Inostvor.ViewModels.NestingViewModel.SelectedWorkOriginAnchor.get -> Inostvor.Core.Services.OriginAnchor?
 Inostvor.ViewModels.NestingViewModel.PrepareContextMenu(Inostvor.Kernel.Primitives.Point2 world) -> bool
 Inostvor.ViewModels.JobViewModel.IsLoadingDocument.get -> bool
+Inostvor.ViewModels.JobViewModel.NestingProfile.get -> Inostvor.Core.Model.Project.NestingProfile!
 Inostvor.ViewModels.MainViewModel.UndoTooltip.get -> string!
 Inostvor.ViewModels.MainViewModel.RedoTooltip.get -> string!
 Inostvor.ViewModels.MachineProfileEditorViewModel

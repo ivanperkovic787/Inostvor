@@ -309,6 +309,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>N4c: strategije redoslijeda komada. <c>null</c> = birač se ne nudi (headless).</summary>
     private readonly ISheetCutOrderStrategyProvider? _cutOrder;
 
+    /// <summary>N5.2b: raspoređivač otvorenog lima. <c>null</c> → naredba je nedostupna.</summary>
+    private readonly ISheetArrangeStrategyProvider? _arrange;
+
     public NestingViewModel(
         JobViewModel job,
         ISheetDialog? sheetDialog = null,
@@ -317,10 +320,12 @@ public sealed partial class NestingViewModel : ObservableObject
         IFileSaveService? fileSave = null,
         IGCodeViewer? gcodeViewer = null,
         Func<string>? jobName = null,
-        ISheetCutOrderStrategyProvider? cutOrder = null)
+        ISheetCutOrderStrategyProvider? cutOrder = null,
+        ISheetArrangeStrategyProvider? arrange = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         _job = job;
+        _arrange = arrange;
         _sheetDialog = sheetDialog;
         _composer = composer;
         _postCatalog = postCatalog;
@@ -978,6 +983,160 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanApplyCutOrder))]
     private void ApplyCutOrder() => ApplyCutOrderStrategy(SelectedCutOrderStrategyId);
+
+    // ---- N5.2b: automatski raspored otvorenog lima ---------------------------------------------------
+
+    /// <summary>
+    /// Ima li što raspoređivati. Prazan lim daje <c>NoChange</c> i bez naredbe, ali gumb nema smisla nuditi.
+    /// </summary>
+    public bool CanArrangeOpenSheet
+        => _arrange is not null && OpenSheet is { Placements.Count: > 0 };
+
+    /// <summary>Naredba je odvojena od metode da ishod ostane dostupan pozivatelju i testovima.</summary>
+    [RelayCommand(CanExecute = nameof(CanArrangeOpenSheet))]
+    private void AutoArrange() => ArrangeOpenSheet();
+
+    /// <summary>
+    /// „Automatski rasporedi otvoreni lim" — PRESLOŽI postojeće komade, ne dodaje nove.
+    ///
+    /// <para>Ugovor: docs/design/N5-2-AUTOMATSKI-RASPORED.md. Ukratko: isti multiset <c>Placement.Id</c>,
+    /// all-or-nothing, jedan korak povijesti, podaci lima netaknuti.</para>
+    /// </summary>
+    /// <summary>
+    /// Ključ u <c>NestingProfile.Settings</c> kojim se bira raspoređivač.
+    ///
+    /// <para>Profil nema namjensko polje za to, a `Settings` je njegov predviđeni proširivi dio („parametri
+    /// specifični strategiji"). Kad ključa nema, prosljeđuje se prazan Id i odluku preuzima DOKUMENTIRANI
+    /// rezervni izbor providera — pa ime konkretne strategije ne propada u ViewModel.</para>
+    /// </summary>
+    private const string ArrangeStrategySettingKey = "arrange.strategy";
+
+    public SheetArrangeOperationOutcome ArrangeOpenSheet()
+    {
+        if (_arrange is null || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout
+            || sheet.Placements.Count == 0)
+        {
+            return SheetArrangeOperationOutcome.NoChange;
+        }
+
+        var profile = _job.NestingProfile;
+
+        // KORISNA PLOHA: ploha lima umanjena za marginu PO STRANI. Margina ulazi u geometriju ovdje i samo
+        // ovdje — raspoređivač je više ne vidi, pa je ne može ni zaboraviti ni primijeniti dvaput.
+        if (OpenSheetBounds is not { } sheetBox)
+        {
+            return SheetArrangeOperationOutcome.InvalidSheet;   // zaliha obrisana → nema plohe
+        }
+
+        var margin = Math.Max(0.0, profile.MarginFromEdge);
+        var usable = new Aabb(
+            sheetBox.MinX + margin, sheetBox.MinY + margin,
+            sheetBox.MaxX - margin, sheetBox.MaxY - margin);
+
+        // Lim manji od dvostruke margine je LEGITIMNO korisničko stanje, ne greška koda — pa ishod, a ne
+        // iznimka. Otkriva se PRIJE sastavljanja ulaza, da raspoređivač nikad ne vidi neispravnu plohu.
+        if (usable.Width <= 0.0 || usable.Height <= 0.0)
+        {
+            return SheetArrangeOperationOutcome.InvalidSheet;
+        }
+
+        var rotations = CanonicalRotations(profile.AllowedRotations);
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var bounds = new Dictionary<SheetArrangeOrientationKey, Aabb>(sheet.Placements.Count * rotations.Count);
+
+        foreach (var placement in sheet.Placements)
+        {
+            if (!items.TryGetValue(placement.PartId, out var item))
+            {
+                // Pozicija je nadživjela svoj dio (dio obrisan iz posla). Komad bez geometrije se ne može
+                // smjestiti, a ispuštanje bi razbilo invariant identiteta — pa operacija staje i pokazuje NA
+                // KOJI komad. Vidi bilješku u dokumentu: ovo možda zaslužuje vlastiti ishod.
+                return SheetArrangeOperationOutcome.PieceDoesNotFit;
+            }
+
+            foreach (var rotation in rotations)
+            {
+                // Gabarit u ORIJENTIRANIM LOKALNIM koordinatama: `Position = (0,0)`. Odatle raspoređivač
+                // dobiva i veličinu i `Min` za izvod položaja.
+                var probe = placement with { Position = new Point2(0.0, 0.0), RotationDegrees = rotation };
+                if (PlacementOrientation.Bounds(probe, item.PreviewScene.Contours) is not { } box)
+                {
+                    return SheetArrangeOperationOutcome.PieceDoesNotFit;
+                }
+
+                bounds[new SheetArrangeOrientationKey(placement.Id, rotation)] = box;
+            }
+        }
+
+        var result = _arrange
+            .Resolve(profile.Settings.TryGetValue(ArrangeStrategySettingKey, out var id) ? id : string.Empty)
+            .Arrange(new SheetArrangeInput
+            {
+                UsableSheetBounds = usable,
+                SpacingBetweenPartsMm = Math.Max(0.0, profile.SpacingBetweenParts),
+                AllowedRotationsDegrees = rotations,
+                Placements = sheet.Placements,
+                OrientedBounds = bounds,
+            });
+
+        switch (result.Outcome)
+        {
+            case SheetArrangeOutcome.NoChange:
+                return SheetArrangeOperationOutcome.NoChange;
+            case SheetArrangeOutcome.PieceDoesNotFit:
+                return SheetArrangeOperationOutcome.PieceDoesNotFit;
+            case SheetArrangeOutcome.CannotArrangeAll:
+                return SheetArrangeOperationOutcome.CannotArrangeAll;
+            default:
+                break;
+        }
+
+        // INVARIANT IDENTITETA — jedina provjera koju radi ViewModel, i jedina koja mu i pripada.
+        //
+        // `Count` + `SetEquals` JEST provjera multiseta, jer je `Placement.Id` jedinstven po limu. Geometrijska
+        // valjanost ostaje na raspoređivaču: druga, slabija vlast nad istim rezultatom tiho bi prihvaćala ono
+        // što je jača odbila (`HasCollision` ne zna ni za razmak ni za marginu).
+        if (result.Placements.Count != sheet.Placements.Count
+            || !result.Placements.Select(p => p.Id).ToHashSet().SetEquals(sheet.Placements.Select(p => p.Id)))
+        {
+            return SheetArrangeOperationOutcome.StrategyContractViolation;
+        }
+
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = [.. result.Placements] },
+            countsChanged: false,
+            description: "Automatski raspored lima");
+
+        return SheetArrangeOperationOutcome.Success;
+    }
+
+    /// <summary>
+    /// Dopuštene rotacije u kanonskom obliku: normalizirane u [0°, 360°), bez duplikata, U ZATEČENOM
+    /// POREDAKU — poredak u profilu je poredak preferencije, pa se ne sortira.
+    ///
+    /// <para>Prazan skup daje samo 0°: raspoređivač bez ijedne dopuštene orijentacije ne bi mogao ništa
+    /// smjestiti, a to bi bio neprozirni `PieceDoesNotFit` umjesto očekivanog ponašanja.</para>
+    /// </summary>
+    private static List<double> CanonicalRotations(IReadOnlyList<int> allowed)
+    {
+        var result = new List<double>(allowed.Count);
+        foreach (var degrees in allowed)
+        {
+            var normalized = ((degrees % 360) + 360) % 360;
+            if (!result.Contains(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            result.Add(0.0);
+        }
+
+        return result;
+    }
 
     /// <summary>Primjena po Id-u — javno radi testova i budućih pozivatelja (npr. kontekstni izbornik).</summary>
     public void ApplyCutOrderStrategy(string strategyId)

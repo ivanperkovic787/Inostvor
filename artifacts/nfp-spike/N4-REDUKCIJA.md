@@ -15,10 +15,10 @@ Sirovi obris: **720** točaka; nakon DP(0.05): **274** točaka.
 
 | varijanta | točaka | bounds [mm] | površina [mm²] | Δ vs baseline [mm] | NFP ÷ sonda [ms] |
 |---|---|---|---|---|---|
-| baseline (danas) | 886 | 204.999 × 193.388 | 28169.22 | — | 956.66 |
-| samo arc 0.10 | 843 | 204.999 × 193.388 | 28168.86 | 0.0989 | 570.33 |
-| samo DP 0.05 | 414 | 204.999 × 193.387 | 28163.26 | 0.0496 | 87.86 |
-| **DP + arc** | 323 | 204.999 × 193.387 | 28162.53 | 0.0998 | 27.61 |
+| baseline (danas) | 886 | 204.999 × 193.388 | 28169.22 | — | 708.66 |
+| samo arc 0.10 | 843 | 204.999 × 193.388 | 28168.86 | 0.0989 | 493.69 |
+| samo DP 0.05 | 414 | 204.999 × 193.387 | 28163.26 | 0.0496 | 99.18 |
+| **DP + arc** | 323 | 204.999 × 193.387 | 28162.53 | 0.0998 | 45.11 |
 
 ## sub_93x51.dxf
 
@@ -26,10 +26,10 @@ Sirovi obris: **28** točaka; nakon DP(0.05): **28** točaka.
 
 | varijanta | točaka | bounds [mm] | površina [mm²] | Δ vs baseline [mm] | NFP ÷ sonda [ms] |
 |---|---|---|---|---|---|
-| baseline (danas) | 100 | 97.862 × 55.916 | 5422.59 | — | 6.53 |
-| samo arc 0.10 | 56 | 97.862 × 55.916 | 5422.45 | 0.0222 | 1.67 |
-| samo DP 0.05 | 100 | 97.862 × 55.916 | 5422.59 | 0 | 3.69 |
-| **DP + arc** | 56 | 97.862 × 55.916 | 5422.45 | 0.0222 | 1.74 |
+| baseline (danas) | 100 | 97.862 × 55.916 | 5422.59 | — | 3.53 |
+| samo arc 0.10 | 56 | 97.862 × 55.916 | 5422.45 | 0.0222 | 1.17 |
+| samo DP 0.05 | 100 | 97.862 × 55.916 | 5422.59 | 0 | 3.32 |
+| **DP + arc** | 56 | 97.862 × 55.916 | 5422.45 | 0.0222 | 1.09 |
 
 ## Teški par — `LUBANJA ÷ LUBANJA` nakon DP + arc
 
@@ -40,7 +40,7 @@ statistički benchmark.
 
 | ulaz | NFP točaka | vrijeme |
 |---|---|---|
-| 323 + 323 točaka | 610 | **29.52 s** |
+| 323 + 323 točaka | 610 | **30.47 s** |
 
 > Iz ovoga se NE zaključuje produkcijska politika. Utvrđuje se samo je li nesting
 > geometriji dopušteno imati zasebne, mjerljive redukcijske korake prije NFP-a i

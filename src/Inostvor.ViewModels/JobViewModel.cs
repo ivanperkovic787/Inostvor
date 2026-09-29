@@ -417,6 +417,11 @@ public sealed partial class JobViewModel : ObservableObject
             Parts = Parts.Select(p => p.Part).ToList(),
             Sheets = Sheets.ToList(),
             NestingLayout = NestingLayout,
+
+            // EKSPLICITNO, iako bi `baseDocument` svoj profil ionako zadržao: baza nije uvijek učitani
+            // dokument (postoji put s `new ProjectDocument { Name = … }`), pa bi se bez ovoga učitani profil
+            // tiho vratio na default pri spremanju — isti razred kvara koji je N2b-1 imao s rasporedom.
+            NestingProfile = NestingProfile,
         };
     }
 
@@ -440,6 +445,20 @@ public sealed partial class JobViewModel : ObservableObject
     /// suvišan rad, ali ne i pogrešno ponašanje, a mijenjanje toga je zaseban zahvat.</para>
     /// </summary>
     public bool IsLoadingDocument { get; private set; }
+
+    /// <summary>
+    /// N5.2b-1: nesting profil posla — „kako se slaže" (rub, razmak, dopuštene rotacije, strategija).
+    ///
+    /// <para>Dosad ga ViewModel NIJE imao. To nije bio nemar nego posljedica: <c>ProjectDocument.NestingProfile</c>
+    /// je postojao, ali ga ni <c>LoadDocument</c> nije čitao ni <c>ToDocument</c> pisao, pa nesting UI nije imao
+    /// odakle uzeti razmak i dopuštene rotacije. Otuda i hardkodirani razmak u ručnom postavljanju — taj se
+    /// NAMJERNO ne dira u ovom koraku (N5.3).</para>
+    ///
+    /// <para>Samo za čitanje izvana: editor profila ne postoji, a jedini pisač je učitavanje dokumenta. Stariji
+    /// dokument bez profila dobiva <see cref="NestingProfile.Default"/> sam po sebi, jer je polje u modelu
+    /// nenullable s tom početnom vrijednošću — migracija zato nije potrebna.</para>
+    /// </summary>
+    public NestingProfile NestingProfile { get; private set; } = NestingProfile.Default;
 
     public void LoadDocument(ProjectDocument document)
     {
@@ -470,6 +489,10 @@ public sealed partial class JobViewModel : ObservableObject
             // `ToDocument()` nije pisao ni `LoadDocument()` čitao, pa bi se svaki raspored tiho izgubio pri
             // spremanju. Ne okida `NestingLayoutChanged`: učitavanje nije korisnikova izmjena.
             _nestingLayout = document.NestingLayout;
+
+            // N5.2b-1: profil je dio stanja posla, ne izvedeni podatak — bez zadržavanja bi automatski
+            // raspored morao izmišljati razmak i dopuštene rotacije.
+            NestingProfile = document.NestingProfile;
 
             SelectedPart = Parts.Count > 0 ? Parts[0] : null;
         }
