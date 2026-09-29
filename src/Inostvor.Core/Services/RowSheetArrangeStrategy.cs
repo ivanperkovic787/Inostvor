@@ -74,13 +74,8 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
             }
         }
 
-        // 2. FFD poredak — samo za slaganje.
-        var poredak = input.Placements
-            .Select(p => new Kandidat(p, MaxStranica(input, p.Id), MinStranica(input, p.Id)))
-            .OrderByDescending(k => k.MaxStranica)
-            .ThenByDescending(k => k.MinStranica)
-            .ThenBy(k => k.Placement.Id)
-            .ToList();
+        // 2. FFD poredak — samo za slaganje. Zajedničko pravilo (NestingPlacementOrder), isto kao NFP.
+        var poredak = NestingPlacementOrder.Ffd(input);
 
         // 3. Slaganje po redovima.
         var postavljeni = new List<Aabb>(poredak.Count);
@@ -89,9 +84,9 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
         var cursorX = usable.MinX;
         var redY = usable.MinY;
 
-        foreach (var kandidat in poredak)
+        foreach (var placement in poredak)
         {
-            var smjestaj = Smjesti(input, usable, postavljeni, cursorX, redY, kandidat.Placement.Id);
+            var smjestaj = Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
             if (smjestaj is null)
             {
                 // Nijedan kandidat ni u jednoj dopuštenoj orijentaciji — pojedinačno svi stanu (korak 1),
@@ -99,7 +94,7 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
                 return SheetArrangeResult.CannotArrangeAll();
             }
 
-            smjesteni[kandidat.Placement.Id] = smjestaj.Value;
+            smjesteni[placement.Id] = smjestaj.Value;
             postavljeni.Add(smjestaj.Value.Okvir);
 
             cursorX = smjestaj.Value.Okvir.MaxX + input.SpacingBetweenPartsMm;
@@ -237,44 +232,9 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
         return false;
     }
 
-    /// <summary>
-    /// Gabarit iz ulaza. Nedostajući unos je povreda ugovora <c>ArrangeInput</c> — dakle greška
-    /// pozivatelja koji je zapis sastavio, ne domenski neuspjeh, pa je iznimka.
-    /// </summary>
+    /// <summary>Gabarit iz ulaza — zajednički dohvat (<see cref="NestingPlacementOrder.Bounds"/>).</summary>
     private static Aabb Lokalni(SheetArrangeInput input, Guid placementId, double rotacija)
-    {
-        var key = new SheetArrangeOrientationKey(placementId, rotacija);
-        return input.OrientedBounds.TryGetValue(key, out var bounds)
-            ? bounds
-            : throw new InvalidOperationException(FormattableString.Invariant(
-                $"ArrangeInput ne sadrži gabarit za placement {placementId} pri rotaciji {rotacija}."));
-    }
-
-    private static double MaxStranica(SheetArrangeInput input, Guid placementId)
-    {
-        var max = 0.0;
-        foreach (var rotacija in input.AllowedRotationsDegrees)
-        {
-            var lokalni = Lokalni(input, placementId, rotacija);
-            max = Math.Max(max, Math.Max(lokalni.Width, lokalni.Height));
-        }
-
-        return max;
-    }
-
-    private static double MinStranica(SheetArrangeInput input, Guid placementId)
-    {
-        var min = double.PositiveInfinity;
-        foreach (var rotacija in input.AllowedRotationsDegrees)
-        {
-            var lokalni = Lokalni(input, placementId, rotacija);
-            min = Math.Min(min, Math.Min(lokalni.Width, lokalni.Height));
-        }
-
-        return min;
-    }
-
-    private readonly record struct Kandidat(Placement Placement, double MaxStranica, double MinStranica);
+        => NestingPlacementOrder.Bounds(input, placementId, rotacija);
 
     private readonly record struct Smjestaj(Point2 Position, double Rotacija, Aabb Okvir);
 }

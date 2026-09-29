@@ -1068,3 +1068,10 @@ static Inostvor.Core.Abstractions.NestingOutlineResult.Unresolved.get -> Inostvo
 static Inostvor.Core.Abstractions.NestingOutlineResult.Outline(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 static Inostvor.Core.Abstractions.NestingOutlineResult.BoundingFrame(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidGeometry = 8 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Services.NfpSheetArrangeStrategy
+Inostvor.Core.Services.NfpSheetArrangeStrategy.NfpSheetArrangeStrategy() -> void
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Id.get -> string!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.DisplayName.get -> string!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+const Inostvor.Core.Services.NfpSheetArrangeStrategy.StrategyId = "inostvor.arrange.nfp" -> string!

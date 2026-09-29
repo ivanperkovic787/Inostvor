@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Inostvor.Kernel\Inostvor.Kernel.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- N5.4 4.4d: samo testni prekidač AABB predfiltra NFP raspoređivača (dokaz da filtar ne mijenja rezultat). -->
+    <InternalsVisibleTo Include="Inostvor.Core.Tests" />
+  </ItemGroup>
 </Project>

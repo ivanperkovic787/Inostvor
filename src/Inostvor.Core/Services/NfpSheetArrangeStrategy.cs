@@ -1,0 +1,355 @@
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
+using Inostvor.Kernel;
+using Inostvor.Kernel.Intersections;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Core.Services;
+
+/// <summary>
+/// N5.4 4.4d: raspored jednog lima nad PRIPREMLJENIM NFP skupom (<see cref="INfpSheetArrangeStrategy"/>).
+///
+/// <para><b>Zaključana pravila</b> (<c>N5-4-MINIPLAN-4-4.md</c>, odluke A, S3, S7):</para>
+/// <list type="bullet">
+///   <item><b>redoslijed obrade</b> komada: FFD, isti ključ kao Row (<see cref="NestingPlacementOrder"/>) —
+///     to NIJE kriterij položaja;</item>
+///   <item><b>kriterij položaja</b>: najmanji (Y, X) valjani kandidat; izjednačenje → raniji kut u
+///     preferenciji profila;</item>
+///   <item><b>IFP</b> iz SIROVOG orijentiranog okvira i korisne plohe — prema rubu nema razmaka (odluka A);
+///     razmak je isključivo u NFP-u među komadima;</item>
+///   <item><b>kandidati</b>: vrhovi IFP-a ∪ vrhovi NFP-ova ∪ presjeci NFP × NFP ∪ presjeci NFP × rub IFP-a.
+///     Zadnja skupina je dio prvog produkcijskog skupa, ne optimizacija: bez nje nema položaja koji
+///     istodobno dodiruje rub plohe i susjedni komad;</item>
+///   <item><b>valjanost</b>: kandidat je u IFP-u (± ε) i nije u UNUTRAŠNJOSTI ni jednog NFP-a. Unutrašnjost =
+///     <c>PointInPolygon</c> I udaljenost do prstena STROGO veća od ε. Kandidat na granici (udaljenost ≤ ε)
+///     je dopušten kontakt. <c>NfpRegion.Forbids</c> se ne koristi (nedefiniran na granici);</item>
+///   <item><b>AABB predfiltar</b> (margina 1e-3) samo odbacuje nemoguće parove i NFP-ove — nije
+///     geometrijska tolerancija. Rezultat s filtrom i bez njega je isti (test).</item>
+/// </list>
+///
+/// <para><b>Ishodi</b> kao Row: prazan IFP pod svim kutovima → <c>PieceDoesNotFit(id)</c> PRIJE slaganja;
+/// nema valjanog kandidata ni pod jednim kutom → <c>CannotArrangeAll</c>; isti raspored → <c>NoChange</c>.
+/// Izlaz u ORIGINALNOM poretku; <c>BoundingBox</c> je sirovi okvir na limu.</para>
+///
+/// <para>Naslijeđena <see cref="Arrange(SheetArrangeInput)"/> je nedopušten poziv (S3).</para>
+/// </summary>
+public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
+{
+    /// <summary>Stabilan id (ADR-006).</summary>
+    public const string StrategyId = "inostvor.arrange.nfp";
+
+    /// <summary>Tolerancija dodira na granici NFP-a i IFP-a. [mm] Izmjereno ≈ 0,01, izabrano 0,02 (N5-EPSILON).</summary>
+    private const double Epsilon = 0.02;
+
+    /// <summary>
+    /// Margina AABB predfiltra. [mm] Tisuću puta veća od tolerancije dodira u <c>LineLineIntersection</c>
+    /// (1e-6), pa filtar ostaje nadskup. NIJE geometrijska tolerancija.
+    /// </summary>
+    private const double PrefilterMargin = 1e-3;
+
+    /// <summary>Rešetka deduplikacije i usporedbe kandidata. [mm]</summary>
+    private const double Grid = 1e-4;
+
+    /// <summary>Tolerancija za prazan IFP i <c>NoChange</c> — ista kao Row.</summary>
+    private const double Eps = 1e-9;
+
+    private readonly bool _prefilter;
+
+    public NfpSheetArrangeStrategy()
+        : this(prefilter: true)
+    {
+    }
+
+    /// <summary>SAMO za testove: isključen predfiltar, radi dokaza da ne mijenja rezultat.</summary>
+    internal NfpSheetArrangeStrategy(bool prefilter)
+    {
+        _prefilter = prefilter;
+    }
+
+    public string Id => StrategyId;
+
+    public string DisplayName => "Po obrisu (NFP)";
+
+    /// <summary>S3: NFP raspoređivač se NIKAD ne izvršava bez pripremljenog skupa.</summary>
+    public SheetArrangeResult Arrange(SheetArrangeInput input)
+        => throw new InvalidOperationException(
+            "NFP raspoređivač traži pripremljeni NFP skup: Arrange(input, prepared).");
+
+    public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
+    {
+        NfpArrangeContract.EnsureValid(input, prepared);
+
+        if (input.Placements.Count == 0)
+        {
+            return SheetArrangeResult.NoChange();
+        }
+
+        var usable = input.UsableSheetBounds;
+
+        // 1. STANE LI SVAKI SAM — trajni uzrok, prije slaganja (isti redoslijed kao Row).
+        foreach (var placement in input.Placements)
+        {
+            var staneSam = input.AllowedRotationsDegrees
+                .Any(r => Ifp(usable, NestingPlacementOrder.Bounds(input, placement.Id, r)) is not null);
+            if (!staneSam)
+            {
+                return SheetArrangeResult.PieceDoesNotFit(placement.Id);
+            }
+        }
+
+        // 2. Slaganje u FFD redoslijedu obrade.
+        var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count);
+        var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
+
+        foreach (var placement in NestingPlacementOrder.Ffd(input))
+        {
+            (Point2 Polozaj, double Kut, Aabb Sirovi)? najbolji = null;
+
+            foreach (var kut in input.AllowedRotationsDegrees)   // poredak preferencije
+            {
+                var sirovi = NestingPlacementOrder.Bounds(input, placement.Id, kut);
+                if (Ifp(usable, sirovi) is not { } ifp)
+                {
+                    continue;
+                }
+
+                var pomicni = new NfpVariantKey(placement.PartId, kut);
+                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(prepared.Get(q.Kljuc, pomicni), q.Polozaj)).ToList();
+
+                if (NajboljiKandidat(ifp, nfpovi) is not { } t)
+                {
+                    continue;
+                }
+
+                // Strogo manji (Y, X) — izjednačenje zadržava raniji kut u preferenciji.
+                if (najbolji is null || Manji(t, najbolji.Value.Polozaj))
+                {
+                    najbolji = (t, kut, sirovi);
+                }
+            }
+
+            if (najbolji is not { } izbor)
+            {
+                // Pojedinačno svi stanu (korak 1), dakle je uzrok KOLEKTIVAN.
+                return SheetArrangeResult.CannotArrangeAll();
+            }
+
+            postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut), izbor.Polozaj));
+            smjesteni[placement.Id] = (izbor.Polozaj, izbor.Kut, Pomakni(izbor.Sirovi, izbor.Polozaj));
+        }
+
+        // 3. Rezultat u ORIGINALNOM poretku liste.
+        var rezultat = new List<Placement>(input.Placements.Count);
+        var promijenjeno = false;
+        foreach (var izvorni in input.Placements)
+        {
+            var s = smjesteni[izvorni.Id];
+            if (Math.Abs(izvorni.Position.X - s.Polozaj.X) > Eps
+                || Math.Abs(izvorni.Position.Y - s.Polozaj.Y) > Eps
+                || !izvorni.RotationDegrees.Equals(s.Kut))
+            {
+                promijenjeno = true;
+            }
+
+            rezultat.Add(izvorni with { Position = s.Polozaj, RotationDegrees = s.Kut, BoundingBox = s.Okvir });
+        }
+
+        return promijenjeno ? SheetArrangeResult.Success(rezultat) : SheetArrangeResult.NoChange();
+    }
+
+    /// <summary>
+    /// Inner Fit za pravokutnu korisnu plohu: translacije pri kojima sirovi okvir leži u plohi.
+    /// <c>null</c> kad okvir ne stane ni u jednoj osi.
+    /// </summary>
+    private static Aabb? Ifp(Aabb usable, Aabb sirovi)
+    {
+        var minX = usable.MinX - sirovi.MinX;
+        var minY = usable.MinY - sirovi.MinY;
+        var maxX = usable.MaxX - sirovi.MaxX;
+        var maxY = usable.MaxY - sirovi.MaxY;
+
+        if (maxX < minX - Eps || maxY < minY - Eps)
+        {
+            return null;
+        }
+
+        return new Aabb(minX, minY, Math.Max(minX, maxX), Math.Max(minY, maxY));
+    }
+
+    /// <summary>Prvi valjani kandidat po (Y, X); <c>null</c> kad nema nijednog.</summary>
+    private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi)
+    {
+        foreach (var t in Kandidati(ifp, nfpovi))
+        {
+            if (Valjan(t, ifp, nfpovi))
+            {
+                // Rub plohe je tvrda granica: kandidat prihvaćen uz ε vraća se u IFP.
+                return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
+            }
+        }
+
+        return null;
+    }
+
+    private List<Point2> Kandidati(Aabb ifp, List<Nfp> nfpovi)
+    {
+        var sirovi = new List<Point2>
+        {
+            new(ifp.MinX, ifp.MinY),
+            new(ifp.MaxX, ifp.MinY),
+            new(ifp.MaxX, ifp.MaxY),
+            new(ifp.MinX, ifp.MaxY),
+        };
+
+        var rubIfp = Bridovi(sirovi);
+
+        foreach (var nfp in nfpovi)
+        {
+            sirovi.AddRange(nfp.Tocke);
+
+            // NFP × rub IFP-a — položaji uz rub plohe i uz susjeda istodobno.
+            if (!_prefilter || nfp.Okvir.Intersects(ifp, PrefilterMargin))
+            {
+                sirovi.AddRange(Presjeci(nfp.Bridovi, rubIfp));
+            }
+        }
+
+        // NFP × NFP — samo parovi čiji se okviri sijeku (margina je predfiltar, ne tolerancija).
+        for (var i = 0; i < nfpovi.Count; i++)
+        {
+            for (var j = i + 1; j < nfpovi.Count; j++)
+            {
+                if (_prefilter && !nfpovi[i].Okvir.Intersects(nfpovi[j].Okvir, PrefilterMargin))
+                {
+                    continue;
+                }
+
+                sirovi.AddRange(Presjeci(nfpovi[i].Bridovi, nfpovi[j].Bridovi));
+            }
+        }
+
+        return Dedup(sirovi);
+    }
+
+    private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi)
+    {
+        if (!ifp.Contains(t, Epsilon))
+        {
+            return false;
+        }
+
+        foreach (var nfp in nfpovi)
+        {
+            if (_prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
+            {
+                continue;   // izvan okvira ne može biti unutar poligona — egzaktan preskok
+            }
+
+            // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
+            if (MathUtil.PointInPolygon(nfp.Tocke, t) && UdaljenostDoPrstena(nfp.Bridovi, t) > Epsilon)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static double UdaljenostDoPrstena(List<LineSeg> bridovi, Point2 t)
+    {
+        var najmanja = double.PositiveInfinity;
+        foreach (var brid in bridovi)
+        {
+            najmanja = Math.Min(najmanja, brid.DistanceTo(t));
+        }
+
+        return najmanja;
+    }
+
+    private static List<Point2> Presjeci(List<LineSeg> a, List<LineSeg> b)
+    {
+        var rezultat = new List<Point2>();
+        foreach (var sa in a)
+        {
+            foreach (var sb in b)
+            {
+                if (LineLineIntersection.TryIntersect(sa, sb, out var tocka))
+                {
+                    rezultat.Add(tocka);
+                }
+            }
+        }
+
+        return rezultat;
+    }
+
+    /// <summary>Bridovi zatvorenog prstena; nul-duljinski se preskaču (<see cref="LineSeg"/> ih odbija).</summary>
+    private static List<LineSeg> Bridovi(List<Point2> prsten)
+    {
+        var bridovi = new List<LineSeg>(prsten.Count);
+        for (var i = 0; i < prsten.Count; i++)
+        {
+            var a = prsten[i];
+            var b = prsten[(i + 1) % prsten.Count];
+            if (a.DistanceTo(b) >= Tolerance.Geometric)
+            {
+                bridovi.Add(new LineSeg(a, b));
+            }
+        }
+
+        return bridovi;
+    }
+
+    /// <summary>Deduplikacija na rešetki, pa (Y, X) uzlazno — poredak koji daje bottom-left izbor.</summary>
+    private static List<Point2> Dedup(List<Point2> tocke)
+    {
+        var vidjeno = new HashSet<(long X, long Y)>();
+        var rezultat = new List<Point2>(tocke.Count);
+        foreach (var p in tocke)
+        {
+            if (vidjeno.Add((Kvant(p.X), Kvant(p.Y))))
+            {
+                rezultat.Add(p);
+            }
+        }
+
+        rezultat.Sort((p, q) =>
+        {
+            var y = Kvant(p.Y).CompareTo(Kvant(q.Y));
+            return y != 0 ? y : Kvant(p.X).CompareTo(Kvant(q.X));
+        });
+
+        return rezultat;
+    }
+
+    private static bool Manji(Point2 a, Point2 b)
+    {
+        var y = Kvant(a.Y).CompareTo(Kvant(b.Y));
+        return y != 0 ? y < 0 : Kvant(a.X) < Kvant(b.X);
+    }
+
+    private static long Kvant(double value) => (long)Math.Round(value / Grid, MidpointRounding.AwayFromZero);
+
+    private static Aabb Pomakni(Aabb okvir, Point2 t)
+        => new(okvir.MinX + t.X, okvir.MinY + t.Y, okvir.MaxX + t.X, okvir.MaxY + t.Y);
+
+    /// <summary>NFP postavljenog komada, pomaknut za njegov položaj: <c>NFP(A na p, B) = NFP(A, B) + p</c>.</summary>
+    private sealed class Nfp
+    {
+        private Nfp(List<Point2> tocke)
+        {
+            Tocke = tocke;
+            Okvir = Aabb.FromPoints(tocke);
+            Bridovi = NfpSheetArrangeStrategy.Bridovi(tocke);
+        }
+
+        public List<Point2> Tocke { get; }
+
+        public Aabb Okvir { get; }
+
+        public List<LineSeg> Bridovi { get; }
+
+        public static Nfp Pomaknut(NfpRegion region, Point2 p)
+            => new([.. region.Outline.Select(v => new Point2(v.X + p.X, v.Y + p.Y))]);
+    }
+}
