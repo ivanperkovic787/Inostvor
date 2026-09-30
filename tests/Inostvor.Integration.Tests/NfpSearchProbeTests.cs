@@ -113,6 +113,81 @@ public sealed class NfpSearchProbeTests
     }
 
     /// <summary>
+    /// N5.7 P2 — faza 4 (valjanost), SAMO BROJANJE. Sonda odgovara TRENUTNOJ produkciji (predfiltar ON, filtar
+    /// bridova ON); gate prema produkciji. Vrijeme faze 4 mjeri se u zasebnom prolazu BEZ P2 brojača (kontrola), a
+    /// brojevi u prolazu s brojačima. Ništa se ne optimizira.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P2_Faza4Brojanje()
+    {
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-P2-FAZA-4.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P2 — faza 4 (valjanost kandidata): samo brojanje");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P2_Faza4Brojanje` (trait `Mjerenje`). **Produkcija nije mijenjana** (stanje nakon filtra bridova). Sonda = trenutna produkcija (predfiltar ON, filtar bridova ON), gate prema produkciji."));
+        sb.AppendLine();
+        sb.AppendLine("Faza 4 obilazi kandidate po (Y, X) do prvog valjanog. Za kandidata unutar IFP-a: za svaki NFP čiji okvir sadrži točku → `PointInPolygon`; ako je točka unutra → udaljenost do prstena (SVI bridovi); udaljenost > ε odbacuje kandidata, ≤ ε je dopušten kontakt.");
+        sb.AppendLine();
+        sb.AppendLine("- **ušlo u fazu 4** = obiđenih kandidata; **redni pobjednika** = na kojem je mjestu u obilasku pronađen izabrani kandidat (izabrani kut);");
+        sb.AppendLine("- **udaljenosti: odbacile / kontakt** — prve su odlučile (kandidat odbačen), druge nisu promijenile odluku (kandidat ostaje);");
+        sb.AppendLine("- **bridova blizu** = bridovi čiji okvir proširen za ε sadrži točku — samo za njih udaljenost uopće može biti ≤ ε; ostali sigurno daju > ε;");
+        sb.AppendLine("- **redni odbacujućeg NFP-a** = prosječno koji po redu (među NFP-ovima koji prođu okvir) je NFP koji je odbacio kandidata;");
+        sb.AppendLine("- vrijeme faze 4 iz zasebnog prolaza bez P2 brojača.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | gate | faza 4 [ms] | `Arrange` sonda [ms] | udio faze 4 | ušlo u fazu 4 | redni pobjednika (Σ / prosjek po komadu) | odbačeno: IFP / NFP | `PointInPolygon` | → unutra (udaljenosti) | udaljenosti: odbacile / kontakt | bridova u udaljenostima | od toga blizu (≤ ε moguće) | prosj. redni odbacujućeg NFP-a | PIP po odbačenom (NFP) kandidatu |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        var skupovi = Skupovi().Select(x => (x.Naziv, Ulaz: Pripremi(x.Dijelovi, x.Ploha))).ToList();
+
+        // Zagrijavanje obje varijante sonde.
+        _ = new Sonda(prefilter: true, filterA: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+        _ = new Sonda(prefilter: true, filterA: true, brojiP2: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+
+        var pali = new List<string>();
+        foreach (var (naziv, (ulaz, skup)) in skupovi)
+        {
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+
+            var vrijeme = new Sonda(prefilter: true, filterA: true);
+            var sw = Stopwatch.StartNew();
+            var ishodV = vrijeme.Arrange(ulaz, skup);
+            var msSonda = sw.Elapsed.TotalMilliseconds;
+
+            var brojac = new Sonda(prefilter: true, filterA: true, brojiP2: true);
+            var ishodB = brojac.Arrange(ulaz, skup);
+
+            var gate = Gate(ulaz, produkcija, ishodV) ?? Gate(ulaz, produkcija, ishodB);
+            if (gate is not null)
+            {
+                pali.Add(FormattableString.Invariant($"{naziv}: {gate}"));
+            }
+
+            var kv = vrijeme.Komadi;
+            var k = brojac.Komadi;
+            var ms4 = kv.Sum(x => x.MsValjanost);
+            var odbaceniIfp = k.Sum(x => x.OdbacenihKandidata) - k.Sum(x => x.UdaljenostiOdbacile);
+            var odbaceniNfp = k.Sum(x => x.UdaljenostiOdbacile);
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {(gate is null ? "✓" : "✗")} | **{ms4:0}** | {msSonda:0} | {Udio(ms4, msSonda)} | {k.Sum(x => x.Provjerenih):N0} | {k.Sum(x => x.RedniPobjednika):N0} / {(double)k.Sum(x => x.RedniPobjednika) / Math.Max(1, k.Count):0} | {odbaceniIfp:N0} / {odbaceniNfp:N0} | {k.Sum(x => x.Pip):N0} | {k.Sum(x => x.Udaljenosti):N0} | {k.Sum(x => x.UdaljenostiOdbacile):N0} / {k.Sum(x => x.UdaljenostiKontakt):N0} | {k.Sum(x => x.BridovaUUdaljenosti):N0} | {k.Sum(x => x.BridovaBlizu):N0} ({Udio(k.Sum(x => x.BridovaBlizu), k.Sum(x => x.BridovaUUdaljenosti))}) | {(double)k.Sum(x => x.RedniOdbacujucegNfp) / Math.Max(1, odbaceniNfp):0.0} | {(double)k.Sum(x => x.Pip) / Math.Max(1, odbaceniNfp):0.0} |"));
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — obje varijante sonde daju identičan raspored kao produkcija; brojke se smiju tumačiti."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Brojke se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Samo brojanje. Iz ovoga se ne izvodi optimizacija bez zasebne odluke (P2b).");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        pali.ShouldBeEmpty("gate P2");
+    }
+
+    /// <summary>
     /// N5.7 P1b — IZMJERENA vremenska korist filtra (a) u fazi 2c, SAMO U SONDI (produkcija se ne dira).
     /// Gate 1: sonda s filtrom daje identičan raspored kao produkcija. Gate 2: skup kandidata nakon dedupa po
     /// (komad, kut) identičan je sondi bez filtra — filtar ne mijenja semantiku. Produkcija se zagrijava prije
@@ -412,6 +487,29 @@ public sealed class NfpSearchProbeTests
 
         /// <summary>P1b: vrijeme filtra (a) — izdvojeno iz vremena 2c.</summary>
         public double MsFiltar { get; set; }
+
+        // ---- P2 (faza 4) — samo brojanje -------------------------------------------------------------------
+
+        /// <summary>P2: izračuni udaljenosti koji su ODBACILI kandidata (udaljenost &gt; ε — unutrašnjost).</summary>
+        public long UdaljenostiOdbacile { get; set; }
+
+        /// <summary>P2: izračuni udaljenosti koji su završili kontaktom (≤ ε) — kandidat ostaje u igri.</summary>
+        public long UdaljenostiKontakt { get; set; }
+
+        /// <summary>P2: ukupno bridova obiđenih u izračunima udaljenosti (svaki izračun obilazi SVE bridove).</summary>
+        public long BridovaUUdaljenosti { get; set; }
+
+        /// <summary>P2: od toga bridova čiji okvir proširen za ε sadrži točku — samo za njih udaljenost može biti ≤ ε.</summary>
+        public long BridovaBlizu { get; set; }
+
+        /// <summary>P2: odbačenih kandidata (IFP ili NFP).</summary>
+        public long OdbacenihKandidata { get; set; }
+
+        /// <summary>P2: zbroj rednih brojeva (1-based, među NFP-ovima koji prođu okvir) NFP-a koji je odbacio kandidata.</summary>
+        public long RedniOdbacujucegNfp { get; set; }
+
+        /// <summary>P2: redni broj (1-based) pobjedničkog kandidata u obilasku faze 4, za IZABRANI kut.</summary>
+        public long RedniPobjednika { get; set; }
     }
 
     private enum Izvor
@@ -422,9 +520,11 @@ public sealed class NfpSearchProbeTests
         NfpNfp,
     }
 
-    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false)
+    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false, bool brojiP2 = false)
     {
         private (Guid Id, double Kut) _kljuc;
+
+        private long _redniPobjednikaKuta;
 
         public List<Komad> Komadi { get; } = [];
 
@@ -480,6 +580,7 @@ public sealed class NfpSearchProbeTests
 
                     if (najbolji is null || Manji(t, najbolji.Value.Polozaj))
                     {
+                        komad.RedniPobjednika = _redniPobjednikaKuta;
                         najbolji = (t, kut);
                     }
                 }
@@ -516,11 +617,14 @@ public sealed class NfpSearchProbeTests
             }
 
             var t0 = Stopwatch.GetTimestamp();
+            var redni = 0L;
             try
             {
                 foreach (var (t, izvor) in kandidati)
                 {
                     komad.Provjerenih++;
+                    redni++;
+                    _redniPobjednikaKuta = redni;
                     if (izvor == Izvor.NfpNfp)
                     {
                         komad.Provjerenih2c++;
@@ -664,9 +768,11 @@ public sealed class NfpSearchProbeTests
         {
             if (!ifp.Contains(t, Epsilon))
             {
+                komad.OdbacenihKandidata += brojiP2 ? 1 : 0;
                 return false;
             }
 
+            var rednoNfp = 0L;
             foreach (var nfp in nfpovi)
             {
                 if (prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
@@ -674,14 +780,33 @@ public sealed class NfpSearchProbeTests
                     continue;
                 }
 
+                rednoNfp++;
                 komad.Pip++;
                 if (MathUtil.PointInPolygon(nfp.Tocke, t))
                 {
                     komad.Udaljenosti++;
-                    if (UdaljenostDoPrstena(nfp.Bridovi, t) > Epsilon)
+                    var udaljenost = UdaljenostDoPrstena(nfp.Bridovi, t);
+
+                    // P2 — samo brojanje (odluka i redoslijed se ne mijenjaju).
+                    if (brojiP2)
                     {
+                        komad.BridovaUUdaljenosti += nfp.Bridovi.Count;
+                        komad.BridovaBlizu += nfp.Bridovi.Count(b => OkvirBrida(b).Contains(t, Epsilon));
+                    }
+
+                    if (udaljenost > Epsilon)
+                    {
+                        if (brojiP2)
+                        {
+                            komad.UdaljenostiOdbacile++;
+                            komad.OdbacenihKandidata++;
+                            komad.RedniOdbacujucegNfp += rednoNfp;
+                        }
+
                         return false;
                     }
+
+                    komad.UdaljenostiKontakt += brojiP2 ? 1 : 0;
                 }
             }
 
