@@ -29,6 +29,11 @@ namespace Inostvor.Core.Services;
 ///     čiji okvir siječe PREKLAPANJE okvira para (ista margina). Točka presjeka leži na oba brida, dakle i u
 ///     preklapanju — skup kandidata je isti, istim redom (dokazano sondom: identični kandidati i raspored na
 ///     tri skupa; 2,4×–5,6× brži <c>Arrange</c>). Rezultat s filtrom i bez njega je isti (test).</item>
+///   <item><b>Predikat „brid unutar ε"</b> (N5.7 P2b): odluka o unutrašnjosti traži samo postoji li brid NFP-a na
+///     udaljenosti ≤ ε, ne točan minimum. Brid čiji okvir proširen za ε ne sadrži točku je sigurno dalje od ε i
+///     preskače se bez <c>DistanceTo</c>; prvi brid unutar ε završava provjeru. Ista odluka (dokazano sondom: isti
+///     pobjednik i isti redni broj za svaki komad i kut na tri skupa; faza 4 na K 5,5× brža). Rezultat s
+///     predikatom i bez njega je isti (test).</item>
 /// </list>
 ///
 /// <para><b>Ishodi</b> kao Row: prazan IFP pod svim kutovima → <c>PieceDoesNotFit(id)</c> PRIJE slaganja;
@@ -61,22 +66,34 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
     private readonly bool _edgeFilter;
 
+    private readonly bool _epsilonPredicate;
+
     public NfpSheetArrangeStrategy()
-        : this(prefilter: true, edgeFilter: true)
+        : this(prefilter: true, edgeFilter: true, epsilonPredicate: true)
     {
     }
 
     /// <summary>SAMO za testove: isključen predfiltar, radi dokaza da ne mijenja rezultat.</summary>
     internal NfpSheetArrangeStrategy(bool prefilter)
-        : this(prefilter, edgeFilter: true)
+        : this(prefilter, edgeFilter: true, epsilonPredicate: true)
     {
     }
 
     /// <summary>SAMO za testove: isključen predfiltar i/ili filtar bridova, radi dokaza da ne mijenjaju rezultat.</summary>
     internal NfpSheetArrangeStrategy(bool prefilter, bool edgeFilter)
+        : this(prefilter, edgeFilter, epsilonPredicate: true)
+    {
+    }
+
+    /// <summary>
+    /// SAMO za testove: isključen predfiltar, filtar bridova i/ili predikat „brid unutar ε", radi dokaza da ne
+    /// mijenjaju rezultat.
+    /// </summary>
+    internal NfpSheetArrangeStrategy(bool prefilter, bool edgeFilter, bool epsilonPredicate)
     {
         _prefilter = prefilter;
         _edgeFilter = edgeFilter;
+        _epsilonPredicate = epsilonPredicate;
     }
 
     public string Id => StrategyId;
@@ -271,13 +288,42 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             }
 
             // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
-            if (MathUtil.PointInPolygon(nfp.Tocke, t) && UdaljenostDoPrstena(nfp.Bridovi, t) > Epsilon)
+            if (MathUtil.PointInPolygon(nfp.Tocke, t) && !BlizuRuba(nfp.Bridovi, t))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Je li točka na udaljenosti ≤ ε od prstena (dopušten kontakt).</summary>
+    private bool BlizuRuba(List<LineSeg> bridovi, Point2 t)
+        => _epsilonPredicate ? BridUnutarEpsilon(bridovi, t) : UdaljenostDoPrstena(bridovi, t) <= Epsilon;
+
+    /// <summary>
+    /// N5.7 P2b: postoji li brid na udaljenosti ≤ ε. Brid čiji okvir proširen za ε ne sadrži točku je sigurno dalje
+    /// od ε — preskače se bez <c>DistanceTo</c>. Ista odluka kao <c>UdaljenostDoPrstena ≤ ε</c>.
+    /// </summary>
+    private static bool BridUnutarEpsilon(List<LineSeg> bridovi, Point2 t)
+    {
+        foreach (var brid in bridovi)
+        {
+            var a = brid.StartPoint;
+            var b = brid.EndPoint;
+            if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
+                || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
+            {
+                continue;
+            }
+
+            if (brid.DistanceTo(t) <= Epsilon)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static double UdaljenostDoPrstena(List<LineSeg> bridovi, Point2 t)
