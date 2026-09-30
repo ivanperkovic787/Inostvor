@@ -1,0 +1,743 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Inostvor.Cam.Nesting;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
+using Inostvor.Geometry.Contours;
+using Inostvor.Geometry.Rules;
+using Inostvor.Geometry.Shapes;
+using Inostvor.Geometry.Validation;
+using Inostvor.Import.NetDxf;
+using Inostvor.Kernel;
+using Inostvor.Kernel.Intersections;
+using Inostvor.Kernel.Primitives;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.Integration.Tests;
+
+/// <summary>
+/// N5.7 — INVENTAR PRETRAGE (<c>NfpSheetArrangeStrategy.Arrange</c>). Produkcija se NE mijenja.
+///
+/// <para><b>M1 — sonda</b>: 1:1 testni prijepis produkcijskog <c>Arrange</c> (FFD ključ, IFP, kandidati 2a/2b/2c,
+/// dedup na rešetki 1e-4, (Y, X) sort, valjanost s ε 0,02, predfiltar s marginom 1e-3, clamp, izbor kuta) s
+/// brojačima i štopericom po fazi. <b>Gate</b>: sonda mora dati IDENTIČAN raspored kao produkcija — isti kut i
+/// isti položaj na rešetki 1e-4 za SVAKI <c>Placement.Id</c>, i isti ishod. Jedan komad odstupa → brojke se
+/// ne interpretiraju (test pada nakon upisa izvještaja).</para>
+///
+/// <para><b>M2 — mjere</b> po komadu i ukupno; <b>M3</b> — predfiltar ON/OFF samo u sondi (sub + fi55, K).</para>
+///
+/// <para>Sonda je privremeni mjerni alat, NE kandidat za produkciju. <see cref="ProfilerCilj"/> je zaseban cilj za
+/// vanjski CPU-sampling profiler nad PRODUKCIJSKIM <c>Arrange</c> (neovisna kontrola vremena).</para>
+/// </summary>
+public sealed class NfpSearchProbeTests
+{
+    private const double Razmak = 5.0;
+    private const double Margina = 10.0;
+
+    // ---- Konstante produkcije (prepisane; gate dokazuje da su iste) ------------------------------------------
+    private const double Epsilon = 0.02;
+    private const double PrefilterMargin = 1e-3;
+    private const double Grid = 1e-4;
+    private const double Eps = 1e-9;
+
+    private static readonly double[] Kutovi = [0.0, 90.0];
+
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void IzmjeriPretragu()
+    {
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-PRETRAGA-INVENTAR.md");
+        var sb = new StringBuilder();
+        var rast = new StringBuilder();
+        void Flush() => File.WriteAllText(izvjestaj, sb.ToString() + rast);
+
+        Zaglavlje(sb);
+        Flush();
+
+        var gatePao = new List<string>();
+        var csv = new StringBuilder();
+        csv.AppendLine("skup;nacin;k;komad;nfp;parova;parovaAabb;testovaBridova2c;tocaka2c;tocaka2a;testovaBridova2b;tocaka2b;sirovih;nakonDedupa;provjerenih;provjerenih2c;pip;udaljenosti;msNfp;ms2a;ms2b;ms2c;msDedup;msValjanost;msUkupno");
+
+        foreach (var (naziv, dijelovi, ploha, off) in Skupovi())
+        {
+            var (ulaz, skup) = Pripremi(dijelovi, ploha);
+
+            // Produkcija (bez instrumentacije).
+            var sw = Stopwatch.StartNew();
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            var msProdukcija = sw.Elapsed.TotalMilliseconds;
+
+            var nacini = off ? new[] { true, false } : new[] { true };
+            foreach (var prefilter in nacini)
+            {
+                var sonda = new Sonda(prefilter);
+                sw.Restart();
+                var ishod = sonda.Arrange(ulaz, skup);
+                var msSonda = sw.Elapsed.TotalMilliseconds;
+
+                var gate = Gate(ulaz, produkcija, ishod);
+                if (gate is not null)
+                {
+                    gatePao.Add(FormattableString.Invariant($"{naziv} / {(prefilter ? "ON" : "OFF")}: {gate}"));
+                }
+
+                SazetakRed(sb, naziv, prefilter, produkcija, msProdukcija, msSonda, gate, sonda.Komadi);
+                foreach (var k in sonda.Komadi)
+                {
+                    csv.AppendLine(CsvRed(naziv, prefilter, k));
+                }
+
+                if (prefilter && naziv.StartsWith('K'))
+                {
+                    RastTablica(rast, naziv, sonda.Komadi);
+                }
+
+                Flush();
+                File.WriteAllText(Path.Combine(dir, "N5-7-PRETRAGA-PO-KOMADU.csv"), csv.ToString());
+            }
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(gatePao.Count == 0
+            ? "**Gate M1: PROŠAO** — sonda daje identičan raspored kao produkcija (kut i položaj na 1e-4 za svaki `Placement.Id`, isti ishod), u svim skupovima i načinima. Brojke M2/M3 se smiju interpretirati."
+            : FormattableString.Invariant($"**Gate M1: PAO** — {string.Join("; ", gatePao)}. Brojke se NE interpretiraju."));
+        sb.AppendLine();
+        Flush();
+
+        gatePao.ShouldBeEmpty("gate M1: sonda mora dati identičan raspored kao produkcija");
+    }
+
+    /// <summary>
+    /// Cilj za VANJSKI CPU-sampling profiler (<c>dotnet-trace</c>). Priprema NFP skupa ide PRIJE upisa PID-a (nije u
+    /// tragu); zatim pauza za spajanje profilera, pa samo PRODUKCIJSKI <c>Arrange</c> (K i sub + fi55, po 3 puta).
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void ProfilerCilj()
+    {
+        var skupovi = Skupovi().Where(s => !s.Naziv.StartsWith('D')).Select(s => (s.Naziv, Ulaz: Pripremi(s.Dijelovi, s.Ploha))).ToList();
+
+        var pidDatoteka = Path.Combine(ArtifactDir(), "N5-7-PROFILER-PID.txt");
+        File.WriteAllText(pidDatoteka, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        Thread.Sleep(TimeSpan.FromSeconds(15));   // vrijeme da se dotnet-trace spoji
+
+        foreach (var (_, (ulaz, skup)) in skupovi)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                new NfpSheetArrangeStrategy().Arrange(ulaz, skup).Outcome.ShouldBe(SheetArrangeOutcome.Success);
+            }
+        }
+
+        File.Delete(pidDatoteka);
+    }
+
+    // ---- Gate ------------------------------------------------------------------------------------------------
+
+    /// <summary><c>null</c> = identično; inače opis prvog odstupanja.</summary>
+    private static string? Gate(SheetArrangeInput ulaz, SheetArrangeResult produkcija, SondaIshod sonda)
+    {
+        if (produkcija.Outcome != sonda.Outcome)
+        {
+            return FormattableString.Invariant($"ishod {produkcija.Outcome} ≠ {sonda.Outcome}");
+        }
+
+        if (produkcija.Outcome != SheetArrangeOutcome.Success)
+        {
+            return null;
+        }
+
+        var poId = produkcija.Placements.ToDictionary(p => p.Id);
+        foreach (var izvorni in ulaz.Placements)
+        {
+            var p = poId[izvorni.Id];
+            if (!sonda.Smjesteni.TryGetValue(izvorni.Id, out var s))
+            {
+                return FormattableString.Invariant($"{izvorni.Id}: sonda ga nije smjestila");
+            }
+
+            if (!p.RotationDegrees.Equals(s.Kut)
+                || Kvant(p.Position.X) != Kvant(s.Polozaj.X)
+                || Kvant(p.Position.Y) != Kvant(s.Polozaj.Y))
+            {
+                return FormattableString.Invariant(
+                    $"{izvorni.Id}: produkcija ({p.Position.X:0.####}, {p.Position.Y:0.####}) @{p.RotationDegrees:0}, sonda ({s.Polozaj.X:0.####}, {s.Polozaj.Y:0.####}) @{s.Kut:0}");
+            }
+        }
+
+        return null;
+    }
+
+    // ---- Sonda (1:1 prijepis NfpSheetArrangeStrategy.Arrange + brojači) --------------------------------------
+
+    private sealed record SondaIshod(SheetArrangeOutcome Outcome, Dictionary<Guid, (Point2 Polozaj, double Kut)> Smjesteni);
+
+    /// <summary>Brojači jednog komada (zbroj preko kutova).</summary>
+    private sealed class Komad
+    {
+        public int K { get; init; }
+
+        public Guid Id { get; init; }
+
+        public long Nfp { get; set; }
+
+        public long Parova { get; set; }
+
+        public long ParovaAabb { get; set; }
+
+        public long TestovaBridova2c { get; set; }
+
+        public long Tocaka2c { get; set; }
+
+        public long Tocaka2a { get; set; }
+
+        public long TestovaBridova2b { get; set; }
+
+        public long Tocaka2b { get; set; }
+
+        public long Sirovih { get; set; }
+
+        public long NakonDedupa { get; set; }
+
+        public long Provjerenih { get; set; }
+
+        public long Provjerenih2c { get; set; }
+
+        public long Pip { get; set; }
+
+        public long Udaljenosti { get; set; }
+
+        public double MsNfp { get; set; }
+
+        public double Ms2a { get; set; }
+
+        public double Ms2b { get; set; }
+
+        public double Ms2c { get; set; }
+
+        public double MsDedup { get; set; }
+
+        public double MsValjanost { get; set; }
+
+        public double MsUkupno { get; set; }
+    }
+
+    private enum Izvor
+    {
+        Ifp,
+        NfpVrh,
+        NfpIfp,
+        NfpNfp,
+    }
+
+    private sealed class Sonda(bool prefilter)
+    {
+        public List<Komad> Komadi { get; } = [];
+
+        public SondaIshod Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
+        {
+            var prazno = new Dictionary<Guid, (Point2, double)>();
+            if (input.Placements.Count == 0)
+            {
+                return new SondaIshod(SheetArrangeOutcome.NoChange, prazno);
+            }
+
+            var usable = input.UsableSheetBounds;
+
+            foreach (var placement in input.Placements)
+            {
+                var staneSam = input.AllowedRotationsDegrees.Any(r => Ifp(usable, Bounds(input, placement.Id, r)) is not null);
+                if (!staneSam)
+                {
+                    return new SondaIshod(SheetArrangeOutcome.PieceDoesNotFit, prazno);
+                }
+            }
+
+            var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count);
+            var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut)>(input.Placements.Count);
+
+            foreach (var placement in Ffd(input))
+            {
+                var komad = new Komad { K = postavljeni.Count, Id = placement.Id };
+                var ukupno = Stopwatch.GetTimestamp();
+                (Point2 Polozaj, double Kut)? najbolji = null;
+
+                foreach (var kut in input.AllowedRotationsDegrees)
+                {
+                    if (Ifp(usable, Bounds(input, placement.Id, kut)) is not { } ifp)
+                    {
+                        continue;
+                    }
+
+                    var t0 = Stopwatch.GetTimestamp();
+                    var pomicni = new NfpVariantKey(placement.PartId, kut);
+                    var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(prepared.Get(q.Kljuc, pomicni), q.Polozaj)).ToList();
+                    komad.MsNfp += Ms(t0);
+                    komad.Nfp += nfpovi.Count;
+
+                    if (NajboljiKandidat(ifp, nfpovi, komad) is not { } t)
+                    {
+                        continue;
+                    }
+
+                    if (najbolji is null || Manji(t, najbolji.Value.Polozaj))
+                    {
+                        najbolji = (t, kut);
+                    }
+                }
+
+                komad.MsUkupno = Ms(ukupno);
+                Komadi.Add(komad);
+
+                if (najbolji is not { } izbor)
+                {
+                    return new SondaIshod(SheetArrangeOutcome.CannotArrangeAll, smjesteni);
+                }
+
+                postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut), izbor.Polozaj));
+                smjesteni[placement.Id] = izbor;
+            }
+
+            var promijenjeno = input.Placements.Any(izvorni =>
+            {
+                var s = smjesteni[izvorni.Id];
+                return Math.Abs(izvorni.Position.X - s.Polozaj.X) > Eps
+                    || Math.Abs(izvorni.Position.Y - s.Polozaj.Y) > Eps
+                    || !izvorni.RotationDegrees.Equals(s.Kut);
+            });
+
+            return new SondaIshod(promijenjeno ? SheetArrangeOutcome.Success : SheetArrangeOutcome.NoChange, smjesteni);
+        }
+
+        private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi, Komad komad)
+        {
+            var kandidati = Kandidati(ifp, nfpovi, komad);
+
+            var t0 = Stopwatch.GetTimestamp();
+            try
+            {
+                foreach (var (t, izvor) in kandidati)
+                {
+                    komad.Provjerenih++;
+                    if (izvor == Izvor.NfpNfp)
+                    {
+                        komad.Provjerenih2c++;
+                    }
+
+                    if (Valjan(t, ifp, nfpovi, komad))
+                    {
+                        return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                komad.MsValjanost += Ms(t0);
+            }
+        }
+
+        private List<(Point2 Tocka, Izvor Izvor)> Kandidati(Aabb ifp, List<Nfp> nfpovi, Komad komad)
+        {
+            var kutovi = new List<Point2>
+            {
+                new(ifp.MinX, ifp.MinY),
+                new(ifp.MaxX, ifp.MinY),
+                new(ifp.MaxX, ifp.MaxY),
+                new(ifp.MinX, ifp.MaxY),
+            };
+            var sirovi = new List<(Point2 Tocka, Izvor Izvor)>();
+            foreach (var p in kutovi)
+            {
+                sirovi.Add((p, Izvor.Ifp));
+            }
+
+            var rubIfp = Bridovi(kutovi);
+
+            double ms2a = 0.0, ms2b = 0.0;
+            foreach (var nfp in nfpovi)
+            {
+                var ta = Stopwatch.GetTimestamp();
+                sirovi.AddRange(nfp.Tocke.Select(p => (p, Izvor.NfpVrh)));
+                komad.Tocaka2a += nfp.Tocke.Count;
+                ms2a += Ms(ta);
+
+                var tb = Stopwatch.GetTimestamp();
+                if (!prefilter || nfp.Okvir.Intersects(ifp, PrefilterMargin))
+                {
+                    komad.TestovaBridova2b += (long)nfp.Bridovi.Count * rubIfp.Count;
+                    var presjeci = Presjeci(nfp.Bridovi, rubIfp);
+                    komad.Tocaka2b += presjeci.Count;
+                    sirovi.AddRange(presjeci.Select(p => (p, Izvor.NfpIfp)));
+                }
+
+                ms2b += Ms(tb);
+            }
+
+            komad.Ms2a += ms2a;
+            komad.Ms2b += ms2b;
+
+            var tc = Stopwatch.GetTimestamp();
+            for (var i = 0; i < nfpovi.Count; i++)
+            {
+                for (var j = i + 1; j < nfpovi.Count; j++)
+                {
+                    komad.Parova++;
+                    if (prefilter && !nfpovi[i].Okvir.Intersects(nfpovi[j].Okvir, PrefilterMargin))
+                    {
+                        continue;
+                    }
+
+                    komad.ParovaAabb++;
+                    komad.TestovaBridova2c += (long)nfpovi[i].Bridovi.Count * nfpovi[j].Bridovi.Count;
+                    var presjeci = Presjeci(nfpovi[i].Bridovi, nfpovi[j].Bridovi);
+                    komad.Tocaka2c += presjeci.Count;
+                    sirovi.AddRange(presjeci.Select(p => (p, Izvor.NfpNfp)));
+                }
+            }
+
+            komad.Ms2c += Ms(tc);
+            komad.Sirovih += sirovi.Count;
+
+            var td = Stopwatch.GetTimestamp();
+            var rezultat = Dedup(sirovi);
+            komad.MsDedup += Ms(td);
+            komad.NakonDedupa += rezultat.Count;
+            return rezultat;
+        }
+
+        private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi, Komad komad)
+        {
+            if (!ifp.Contains(t, Epsilon))
+            {
+                return false;
+            }
+
+            foreach (var nfp in nfpovi)
+            {
+                if (prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
+                {
+                    continue;
+                }
+
+                komad.Pip++;
+                if (MathUtil.PointInPolygon(nfp.Tocke, t))
+                {
+                    komad.Udaljenosti++;
+                    if (UdaljenostDoPrstena(nfp.Bridovi, t) > Epsilon)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+    }
+
+    private static double Ms(long od) => Stopwatch.GetElapsedTime(od).TotalMilliseconds;
+
+    private static List<Placement> Ffd(SheetArrangeInput input)
+        => [.. input.Placements
+            .Select(p => (Placement: p, Max: MaxStranica(input, p.Id), Min: MinStranica(input, p.Id)))
+            .OrderByDescending(k => k.Max)
+            .ThenByDescending(k => k.Min)
+            .ThenBy(k => k.Placement.Id)
+            .Select(k => k.Placement)];
+
+    private static Aabb Bounds(SheetArrangeInput input, Guid placementId, double rotacija)
+        => input.OrientedBounds[new SheetArrangeOrientationKey(placementId, rotacija)];
+
+    private static double MaxStranica(SheetArrangeInput input, Guid id)
+        => input.AllowedRotationsDegrees.Max(r => Math.Max(Bounds(input, id, r).Width, Bounds(input, id, r).Height));
+
+    private static double MinStranica(SheetArrangeInput input, Guid id)
+        => input.AllowedRotationsDegrees.Min(r => Math.Min(Bounds(input, id, r).Width, Bounds(input, id, r).Height));
+
+    private static Aabb? Ifp(Aabb usable, Aabb sirovi)
+    {
+        var minX = usable.MinX - sirovi.MinX;
+        var minY = usable.MinY - sirovi.MinY;
+        var maxX = usable.MaxX - sirovi.MaxX;
+        var maxY = usable.MaxY - sirovi.MaxY;
+
+        if (maxX < minX - Eps || maxY < minY - Eps)
+        {
+            return null;
+        }
+
+        return new Aabb(minX, minY, Math.Max(minX, maxX), Math.Max(minY, maxY));
+    }
+
+    private static double UdaljenostDoPrstena(List<LineSeg> bridovi, Point2 t)
+    {
+        var najmanja = double.PositiveInfinity;
+        foreach (var brid in bridovi)
+        {
+            najmanja = Math.Min(najmanja, brid.DistanceTo(t));
+        }
+
+        return najmanja;
+    }
+
+    private static List<Point2> Presjeci(List<LineSeg> a, List<LineSeg> b)
+    {
+        var rezultat = new List<Point2>();
+        foreach (var sa in a)
+        {
+            foreach (var sb in b)
+            {
+                if (LineLineIntersection.TryIntersect(sa, sb, out var tocka))
+                {
+                    rezultat.Add(tocka);
+                }
+            }
+        }
+
+        return rezultat;
+    }
+
+    private static List<LineSeg> Bridovi(List<Point2> prsten)
+    {
+        var bridovi = new List<LineSeg>(prsten.Count);
+        for (var i = 0; i < prsten.Count; i++)
+        {
+            var a = prsten[i];
+            var b = prsten[(i + 1) % prsten.Count];
+            if (a.DistanceTo(b) >= Tolerance.Geometric)
+            {
+                bridovi.Add(new LineSeg(a, b));
+            }
+        }
+
+        return bridovi;
+    }
+
+    /// <summary>Kao produkcija: prvi upis po ćeliji rešetke ostaje; (Y, X) uzlazno. Izvor putuje uz točku.</summary>
+    private static List<(Point2 Tocka, Izvor Izvor)> Dedup(List<(Point2 Tocka, Izvor Izvor)> tocke)
+    {
+        var vidjeno = new HashSet<(long X, long Y)>();
+        var rezultat = new List<(Point2 Tocka, Izvor Izvor)>(tocke.Count);
+        foreach (var p in tocke)
+        {
+            if (vidjeno.Add((Kvant(p.Tocka.X), Kvant(p.Tocka.Y))))
+            {
+                rezultat.Add(p);
+            }
+        }
+
+        rezultat.Sort((p, q) =>
+        {
+            var y = Kvant(p.Tocka.Y).CompareTo(Kvant(q.Tocka.Y));
+            return y != 0 ? y : Kvant(p.Tocka.X).CompareTo(Kvant(q.Tocka.X));
+        });
+
+        return rezultat;
+    }
+
+    private static bool Manji(Point2 a, Point2 b)
+    {
+        var y = Kvant(a.Y).CompareTo(Kvant(b.Y));
+        return y != 0 ? y < 0 : Kvant(a.X) < Kvant(b.X);
+    }
+
+    private static long Kvant(double value) => (long)Math.Round(value / Grid, MidpointRounding.AwayFromZero);
+
+    private sealed class Nfp
+    {
+        private Nfp(List<Point2> tocke)
+        {
+            Tocke = tocke;
+            Okvir = Aabb.FromPoints(tocke);
+            Bridovi = NfpSearchProbeTests.Bridovi(tocke);
+        }
+
+        public List<Point2> Tocke { get; }
+
+        public Aabb Okvir { get; }
+
+        public List<LineSeg> Bridovi { get; }
+
+        public static Nfp Pomaknut(NfpRegion region, Point2 p)
+            => new([.. region.Outline.Select(v => new Point2(v.X + p.X, v.Y + p.Y))]);
+    }
+
+    // ---- Izvještaj -------------------------------------------------------------------------------------------
+
+    private static void Zaglavlje(StringBuilder sb)
+    {
+        sb.AppendLine("# N5.7 — Inventar pretrage NFP raspoređivača (sonda + predfiltar ON/OFF)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests` (trait `Mjerenje`). Produkcija nije mijenjana; NFP parovi C1. Razmak {Razmak:0} mm, margina {Margina:0} mm, kutovi [0°, 90°]. Jedno pokretanje."));
+        sb.AppendLine();
+        sb.AppendLine("Faze po komadu i kutu: **1** NFP-ovi (dohvat + pomak + bridovi) · **2a** vrhovi NFP-ova · **2b** NFP × rub IFP-a · **2c** NFP × NFP · **3** dedup + sort · **4** valjanost (redom do prvog valjanog).");
+        sb.AppendLine();
+        sb.AppendLine("Sonda je privremeni mjerni alat (1:1 prijepis produkcije + brojači) i vrijedi samo uz prolaz gatea M1 (dno dokumenta). „Sonda ms\" uključuje trošak brojača; „produkcija ms\" je neinstrumentirani `Arrange`.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | predfiltar | ishod | gate | produkcija [ms] | sonda [ms] | 1 NFP [ms] | 2a [ms] | 2b [ms] | **2c [ms]** | 3 [ms] | **4 [ms]** | NFP × NFP: parova → AABB → testova bridova → točaka | kandidata: sirovih (2a / 2b / 2c) → nakon dedupa | faza 4: provjerenih (od toga 2c) → PIP → udaljenosti | udio provjerenih među kandidatima |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    }
+
+    private static void SazetakRed(StringBuilder sb, string naziv, bool prefilter, SheetArrangeResult produkcija, double msProdukcija, double msSonda, string? gate, List<Komad> k)
+    {
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {(prefilter ? "ON" : "OFF")} | {produkcija.Outcome}, {produkcija.Placements.Count} | {(gate is null ? "✓" : "✗")} | {msProdukcija:0} | {msSonda:0} | {k.Sum(x => x.MsNfp):0} | {k.Sum(x => x.Ms2a):0} | {k.Sum(x => x.Ms2b):0} | **{k.Sum(x => x.Ms2c):0}** | {k.Sum(x => x.MsDedup):0} | **{k.Sum(x => x.MsValjanost):0}** | {k.Sum(x => x.Parova)} → {k.Sum(x => x.ParovaAabb)} → {k.Sum(x => x.TestovaBridova2c):N0} → {k.Sum(x => x.Tocaka2c):N0} | {k.Sum(x => x.Sirovih):N0} ({k.Sum(x => x.Tocaka2a):N0} / {k.Sum(x => x.Tocaka2b):N0} / {k.Sum(x => x.Tocaka2c):N0}) → {k.Sum(x => x.NakonDedupa):N0} | {k.Sum(x => x.Provjerenih):N0} ({k.Sum(x => x.Provjerenih2c):N0}) → {k.Sum(x => x.Pip):N0} → {k.Sum(x => x.Udaljenosti):N0} | {Udio(k.Sum(x => x.Provjerenih), k.Sum(x => x.NakonDedupa))} |"));
+    }
+
+    private static void RastTablica(StringBuilder sb, string naziv, List<Komad> komadi)
+    {
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant($"## Rast s brojem postavljenih komada — {naziv}, predfiltar ON"));
+        sb.AppendLine();
+        sb.AppendLine("| k | NFP | parova → AABB | testova bridova 2c | točaka 2c | nakon dedupa | provjerenih (2c) | PIP | 2c [ms] | 4 [ms] | ukupno komad [ms] |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        foreach (var k in komadi)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {k.K} | {k.Nfp} | {k.Parova} → {k.ParovaAabb} | {k.TestovaBridova2c:N0} | {k.Tocaka2c:N0} | {k.NakonDedupa:N0} | {k.Provjerenih:N0} ({k.Provjerenih2c:N0}) | {k.Pip:N0} | {k.Ms2c:0.#} | {k.MsValjanost:0.#} | {k.MsUkupno:0.#} |"));
+        }
+    }
+
+    private static string CsvRed(string naziv, bool prefilter, Komad k)
+        => FormattableString.Invariant(
+            $"{naziv};{(prefilter ? "ON" : "OFF")};{k.K};{k.Id};{k.Nfp};{k.Parova};{k.ParovaAabb};{k.TestovaBridova2c};{k.Tocaka2c};{k.Tocaka2a};{k.TestovaBridova2b};{k.Tocaka2b};{k.Sirovih};{k.NakonDedupa};{k.Provjerenih};{k.Provjerenih2c};{k.Pip};{k.Udaljenosti};{k.MsNfp:0.###};{k.Ms2a:0.###};{k.Ms2b:0.###};{k.Ms2c:0.###};{k.MsDedup:0.###};{k.MsValjanost:0.###};{k.MsUkupno:0.###}");
+
+    private static string Udio(double dio, double ukupno)
+        => ukupno <= 0.0 ? "—" : FormattableString.Invariant($"{100.0 * dio / ukupno:0.##} %");
+
+    // ---- Ulazi -----------------------------------------------------------------------------------------------
+
+    private sealed record Dio(Guid Id, IReadOnlyList<Contour> Konture, int Komada);
+
+    /// <summary>Isti skupovi kao N5.6; ON/OFF (M3) samo za sub + fi55 i K.</summary>
+    private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
+    [
+        ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
+        ("K — katalog 10 × 4", KatalogKomadi(), Ploha(800.0, 800.0), true),
+        ("D — DXFPAR", [Dxf("DXF/DXFPAR0101.dxf", 1), Dxf("DXF/DXFPAR0102.dxf", 2), Dxf("DXF/DXFPAR0103.dxf", 2), Dxf("DXF/DXFPAR0104.dxf", 2), Dxf("DXF/DXFPAR0105.dxf", 2)], Ploha(2000.0, 500.0), false),
+    ];
+
+    private static Aabb Ploha(double w, double h) => new(Margina, Margina, w - Margina, h - Margina);
+
+    private static (SheetArrangeInput Ulaz, PreparedNfpSet Skup) Pripremi(List<Dio> dijelovi, Aabb ploha)
+    {
+        var konture = dijelovi.ToDictionary(d => d.Id, d => d.Konture);
+        var lim = Guid.NewGuid();
+        var placements = dijelovi
+            .SelectMany(d => Enumerable.Repeat(d.Id, d.Komada))
+            .Select(id => new Placement { PartId = id, SheetId = lim })
+            .ToList();
+
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] =
+                    PlacementOrientation.Bounds(p with { Position = Point2.Origin, RotationDegrees = kut }, konture[p.PartId])!.Value;
+            }
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = ploha,
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+        };
+
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [.. dijelovi.Select(d => new NfpPartContours { PartId = d.Id, Contours = d.Konture })],
+                RotationsDegrees = Kutovi,
+                Options = opcije,
+            },
+            CancellationToken.None);
+        razrjesenje.IsComplete.ShouldBeTrue();
+        return (ulaz, producent.PreparePairs(razrjesenje, null, CancellationToken.None));
+    }
+
+    private static List<Dio> KatalogKomadi() =>
+    [
+        Oblik("std.circle", 4, ("diameter", 50.0)),
+        Oblik("std.circle", 4, ("diameter", 80.0)),
+        Oblik("inostvor.shape.ring", 4, ("outer", 100.0), ("inner", 60.0)),
+        Oblik("std.hexagon", 4, ("acrossFlats", 60.0)),
+        Oblik("std.rectangle", 4, ("width", 120.0), ("height", 60.0), ("corner", 0.0)),
+        Oblik("std.rectangle", 4, ("width", 80.0), ("height", 40.0), ("corner", 5.0)),
+        Oblik("std.rectangle", 4, ("width", 60.0), ("height", 60.0), ("corner", 0.0)),
+        Oblik("std.slot", 4, ("length", 100.0), ("width", 20.0)),
+        Oblik("std.slot", 4, ("length", 60.0), ("width", 15.0)),
+        Oblik("inostvor.shape.plate4holes", 4, ("width", 150.0), ("height", 100.0), ("corner", 10.0), ("hole", 13.0), ("edgeX", 20.0), ("edgeY", 20.0)),
+    ];
+
+    private static Dio Oblik(string templateId, int komada, params (string Kljuc, double Vrijednost)[] parametri)
+    {
+        var part = new Part
+        {
+            Name = templateId,
+            Source = PartSource.FromShape(templateId, parametri.ToDictionary(p => p.Kljuc, p => p.Vrijednost)),
+        };
+
+        return new Dio(part.Id, Pipeline().Process(Resolver().Resolve(part.Source, []), ContourBuildSettings.Default).Contours, komada);
+    }
+
+    private static Dio Dxf(string relativnaPutanja, int komada)
+    {
+        var source = ProjectDxfSource.Create(Path.GetFileName(relativnaPutanja), IntegrationChain.ByVendor(relativnaPutanja));
+        var part = new Part { Name = Path.GetFileNameWithoutExtension(relativnaPutanja), Source = PartSource.FromDxf(source.Id) };
+        return new Dio(part.Id, Pipeline().Process(Resolver().Resolve(part.Source, [source]), ContourBuildSettings.Default).Contours, komada);
+    }
+
+    private static PartGeometryResolver Resolver() => new(
+        new NetDxfImporter(),
+        new ShapeTemplateCatalog(new IShapeTemplate[]
+        {
+            new CircleTemplate(),
+            new RectangleTemplate(),
+            new SlotTemplate(),
+            new HexagonTemplate(),
+            new RingTemplate(),
+            new PlateWith4HolesTemplate(),
+        }));
+
+    private static GeometryPipeline Pipeline() => new(
+        new ContourBuilder(),
+        new ContourClassifier(),
+        new ToolpathValidator(
+        [
+            new OpenContourRule(),
+            new JoinedGapsRule(),
+            new SelfIntersectionRule(),
+            new DuplicateGeometryRule(),
+        ]));
+
+    private static string ArtifactDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Inostvor.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        dir.ShouldNotBeNull("korijen repozitorija nije pronađen");
+        var path = Path.Combine(dir.FullName, "artifacts", "nfp-spike");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+}
