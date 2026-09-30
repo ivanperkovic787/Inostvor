@@ -153,6 +153,24 @@ internal static class MjernaGeometrija
         return suma / 2.0;
     }
 
+    /// <summary>Težište POVRŠINE prstena (shoelace). Poravnanje po njemu ne ovisi o fazi vrhova mnogokuta.</summary>
+    public static Point2 Teziste(List<Point2> prsten)
+    {
+        double a = 0.0, cx = 0.0, cy = 0.0;
+        for (var i = 0; i < prsten.Count; i++)
+        {
+            var p = prsten[i];
+            var q = prsten[(i + 1) % prsten.Count];
+            var k = (p.X * q.Y) - (q.X * p.Y);
+            a += k;
+            cx += (p.X + q.X) * k;
+            cy += (p.Y + q.Y) * k;
+        }
+
+        a *= 0.5;
+        return new Point2(cx / (6.0 * a), cy / (6.0 * a));
+    }
+
     /// <summary>
     /// Douglas-Peucker nad ZATVORENIM prstenom.
     ///

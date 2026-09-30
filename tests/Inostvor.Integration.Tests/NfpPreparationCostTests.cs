@@ -93,7 +93,7 @@ public sealed class NfpPreparationCostTests
         sb.AppendLine("Kriteriji:");
         sb.AppendLine();
         sb.AppendLine(FormattableString.Invariant(
-            $"- **geometrijska ekvivalentnost** varijanti: nakon translacije u ishodište Hausdorff ≤ {EkvivalencijaMm:0.00} mm (2 × tessellacija);"));
+            $"- **geometrijska ekvivalentnost** varijanti: nakon poravnanja težišta Hausdorff ≤ {EkvivalencijaMm:0.00} mm (2 × tessellacija);"));
         sb.AppendLine(FormattableString.Invariant(
             $"- **egzaktna podudarnost**: isti broj vrhova i svaki vrh unutar {EgzaktnoMm:0e0} mm — zaseban broj, ne miješa se s geometrijskom;"));
         sb.AppendLine("- **zajednička rotacija para**: par (A′, B′) je duplikat para (A, B) ako postoji k·90° takav da je R·A ≅ A′ i R·B ≅ B′ — samo se broji;");
@@ -170,6 +170,73 @@ public sealed class NfpPreparationCostTests
         kontrolaPala.ShouldBeEmpty("gate metode: N4 lanac bez redukcije ne reproducira produkcijski obris — redukcija se ne interpretira");
     }
 
+    /// <summary>
+    /// N5.5 — BRZO ponovno brojanje dupliciranja s ispravljenim kriterijem (težište), bez mjerenja parova.
+    /// Vrijeme duplikata za K računa se iz VEĆ izmjerenih vremena u <c>N5-5-PAROVI-K.csv</c>.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void IzmjeriDupliciranje()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.5 — Dupliciranje s ispravljenim kriterijem (poravnanje po težištu)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpPreparationCostTests.IzmjeriDupliciranje` (trait `Mjerenje`)."));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Zamjenjuje tablice (2) u `N5-5-TROSAK-PRIPREME.md`, koje su koristile poravnanje po min okviru i zato su **podcijenjene** (`N5-5-KRUG50.md`). Geometrijska ekvivalentnost: Hausdorff ≤ {EkvivalencijaMm:0.00} mm nakon poravnanja težišta; egzaktna: isti vrhovi unutar {EgzaktnoMm:0e0} mm. Ostalo kao u mjerenju."));
+        sb.AppendLine();
+
+        var varK = Varijante(Katalog());
+        sb.AppendLine("## K — katalog (10 oblika)");
+        sb.AppendLine();
+        TablicaDupliciranja(sb, varK);
+        TablicaKlasa(sb, varK);
+
+        var csv = Path.Combine(ArtifactDir(), "N5-5-PAROVI-K.csv");
+        if (File.Exists(csv))
+        {
+            var poNazivu = varK.ToDictionary(v => v.Naziv, StringComparer.Ordinal);
+            var parovi = File.ReadAllLines(csv).Skip(1)
+                .Select(l => l.Split(';'))
+                .Select(c => new Par(
+                    poNazivu[c[0]],
+                    poNazivu[c[1]],
+                    double.Parse(c[5], CultureInfo.InvariantCulture),
+                    int.Parse(c[4], CultureInfo.InvariantCulture),
+                    double.Parse(c[9], CultureInfo.InvariantCulture),
+                    int.Parse(c[8], CultureInfo.InvariantCulture)))
+                .ToList();
+            var ukupno = parovi.Sum(p => p.MsPrije);
+            var (tMs, rMs) = VrijemeDuplikata(parovi, v => v.OrbitaGeom);
+            sb.AppendLine(FormattableString.Invariant(
+                $"Vrijeme koje otpada na duplikate (iz izmjerenih vremena, {parovi.Count} parova, ukupno {ukupno / 1000.0:0.0} s): po translaciji **{tMs / 1000.0:0.0} s ({Udio(tMs, ukupno)})**; uz zajedničku rotaciju **{rMs / 1000.0:0.0} s ({Udio(rMs, ukupno)})**."));
+            sb.AppendLine();
+        }
+
+        var varD = Varijante(DxfDatoteke.Select(UcitajDxf).ToList());
+        sb.AppendLine("## D — DXFPAR0101–0105 (sve varijante, svih 100 parova — samo brojanje)");
+        sb.AppendLine();
+        TablicaDupliciranja(sb, varD);
+        TablicaKlasa(sb, varD);
+
+        File.WriteAllText(Path.Combine(ArtifactDir(), "N5-5-DUPLICIRANJE.md"), sb.ToString());
+    }
+
+    private static void TablicaKlasa(StringBuilder sb, List<Varijanta> varijante)
+    {
+        sb.AppendLine("| varijanta | klasa geom. | klasa egz. | orbita geom. (0°, 90°, 180°, 270°) |");
+        sb.AppendLine("|---|---|---|---|");
+        foreach (var v in varijante)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {v.Naziv} | G{v.OrbitaGeom[0]} | E{v.OrbitaEgz[0]} | {string.Join(", ", v.OrbitaGeom.Select(k => FormattableString.Invariant($"G{k}")))} |"));
+        }
+
+        sb.AppendLine();
+    }
+
     // ---- Izvještaj po skupu ----------------------------------------------------------------------------------
 
     private static void Skup(StringBuilder sb, string naslov, List<Varijanta> varijante, List<Par> parovi, bool uzorak, List<string> kontrolaPala)
@@ -236,20 +303,7 @@ public sealed class NfpPreparationCostTests
         // ---- (2) Dupliciranje ---------------------------------------------------------------------------------
         sb.AppendLine("### (2) Dupliciranje");
         sb.AppendLine();
-        sb.AppendLine("| razina | ukupno varijanti → efektivno različitih | spojeno: isti dio, drugi kut | spojeno: različit `PartId` | parova V² | različitih po translaciji | + zajednička rotacija |");
-        sb.AppendLine("|---|---|---|---|---|---|---|");
-        foreach (var (razina, orbita) in new (string, Func<Varijanta, IReadOnlyList<int>>)[]
-                 {
-                     ("geometrijska (≤ 0,10 mm)", v => v.OrbitaGeom),
-                     ("egzaktna (vrhovi)", v => v.OrbitaEgz),
-                 })
-        {
-            var d = Duplikati(varijante, orbita);
-            sb.AppendLine(FormattableString.Invariant(
-                $"| {razina} | **{varijante.Count} → {d.Razlicitih}** | {d.IstiDio} | {d.RazlicitPartId} | {varijante.Count * varijante.Count} | {d.ParoviTranslacija} | {d.ParoviRotacija} |"));
-        }
-
-        sb.AppendLine();
+        TablicaDupliciranja(sb, varijante);
 
         if (!uzorak)
         {
@@ -290,6 +344,24 @@ public sealed class NfpPreparationCostTests
             $"Vrijeme parova: bez redukcije **{ukupnoPrije / 1000.0:0.0} s**, s redukcijom **{ukupnoPoslije / 1000.0:0.0} s** (omjer {(ukupnoPoslije > 0 ? ukupnoPrije / ukupnoPoslije : 0):0.0}×){(uzorak ? " — UZORAK" : string.Empty)}."));
         sb.AppendLine(FormattableString.Invariant(
             $"Najveći Hausdorff: {Najvece(outline, v => v.HausdorffMm):0.####} mm; najveći prodor unutra: **{Najvece(outline, v => v.ProdorMm):0.####} mm**."));
+        sb.AppendLine();
+    }
+
+    private static void TablicaDupliciranja(StringBuilder sb, List<Varijanta> varijante)
+    {
+        sb.AppendLine("| razina | ukupno varijanti → efektivno različitih | spojeno: isti dio, drugi kut | spojeno: različit `PartId` | parova V² | različitih po translaciji | + zajednička rotacija |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        foreach (var (razina, orbita) in new (string, Func<Varijanta, IReadOnlyList<int>>)[]
+                 {
+                     ("geometrijska (≤ 0,10 mm, težište)", v => v.OrbitaGeom),
+                     ("egzaktna (vrhovi)", v => v.OrbitaEgz),
+                 })
+        {
+            var d = Duplikati(varijante, orbita);
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {razina} | **{varijante.Count} → {d.Razlicitih}** | {d.IstiDio} | {d.RazlicitPartId} | {varijante.Count * varijante.Count} | {d.ParoviTranslacija} | {d.ParoviRotacija} |"));
+        }
+
         sb.AppendLine();
     }
 
@@ -545,7 +617,15 @@ public sealed class NfpPreparationCostTests
             return false;   // predfiltar; Hausdorff je O(n·m)
         }
 
-        return MjernaGeometrija.Hausdorff(a, b) <= EkvivalencijaMm;
+        // N5.5 ispravak (N5-5-KRUG50.md): poravnanje po TEŽIŠTU, ne po min okviru. Min okvir mnogokuta ovisi
+        // o fazi vrhova i unosio je lažni pomak do ~0,06 mm, pa je krug50@0/@90 bio razdvojen.
+        return MjernaGeometrija.Hausdorff(PoTezistu(a), PoTezistu(b)) <= EkvivalencijaMm;
+    }
+
+    private static List<Point2> PoTezistu(List<Point2> prsten)
+    {
+        var c = MjernaGeometrija.Teziste(prsten);
+        return [.. prsten.Select(p => new Point2(p.X - c.X, p.Y - c.Y))];
     }
 
     private static bool EgzaktnoJednaki(List<Point2> a, List<Point2> b)

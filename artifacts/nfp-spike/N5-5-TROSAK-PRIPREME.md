@@ -105,6 +105,10 @@ Najskuplji parovi:
 
 ### (2) Dupliciranje
 
+> **PODCIJENJENO — zamijenjeno.** Ova tablica koristi poravnanje po min okviru, koje zbog faze vrhova
+> mnogokuta lažno razdvaja ekvivalentne varijante (`N5-5-KRUG50.md`). Geometrijski brojevi ovdje su
+> donja granica; važeći su u `N5-5-DUPLICIRANJE.md`. Egzaktni brojevi, vremena i redukcija nisu pogođeni.
+
 | razina | ukupno varijanti → efektivno različitih | spojeno: isti dio, drugi kut | spojeno: različit `PartId` | parova V² | različitih po translaciji | + zajednička rotacija |
 |---|---|---|---|---|---|---|
 | geometrijska (≤ 0,10 mm) | **20 → 17** | 3 | 0 | 400 | 289 | 149 |
@@ -213,6 +217,10 @@ Najskuplji parovi:
 | DXFPAR0104@0 | DXFPAR0104@0 | 114 + 114 | 263 | 759.9 |
 
 ### (2) Dupliciranje
+
+> **PODCIJENJENO — zamijenjeno.** Ova tablica koristi poravnanje po min okviru, koje zbog faze vrhova
+> mnogokuta lažno razdvaja ekvivalentne varijante (`N5-5-KRUG50.md`). Geometrijski brojevi ovdje su
+> donja granica; važeći su u `N5-5-DUPLICIRANJE.md`. Egzaktni brojevi, vremena i redukcija nisu pogođeni.
 
 | razina | ukupno varijanti → efektivno različitih | spojeno: isti dio, drugi kut | spojeno: različit `PartId` | parova V² | različitih po translaciji | + zajednička rotacija |
 |---|---|---|---|---|---|---|
