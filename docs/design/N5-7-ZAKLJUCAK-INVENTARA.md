@@ -1,0 +1,55 @@
+# N5.7 — ZAKLJUČAK INVENTARA: pretraga NFP raspoređivača
+
+Status: **inventar zatvoren**. Datum: 2026-09-30. **Samo čitanje i mjerenje — nema produkcijske promjene.**
+Artefakti: `artifacts/nfp-spike/N5-7-PRETRAGA-INVENTAR.md`, `N5-7-PRETRAGA-PO-KOMADU.csv`
+(`NfpSearchProbeTests`, trait `Mjerenje`, jedno pokretanje, NFP parovi C1).
+
+---
+
+## 1. Metoda
+
+- **M1 — sonda**: 1:1 testni prijepis `NfpSheetArrangeStrategy.Arrange` s brojačima i štopericom po fazi.
+  **Gate PROŠAO**: identičan raspored kao produkcija (kut i položaj na rešetki 1e-4 za svaki `Placement.Id`, isti
+  ishod) u svim skupovima (sub + fi55, K = katalog 10 × 4, D = DXFPAR) i oba načina predfiltra.
+- **M2 — mjere** po fazi i po komadu; **M3 — predfiltar ON/OFF** samo u sondi.
+- **Profiler** (`dotnet-trace`, uzorkovanje niti) nad PRODUKCIJSKIM `Arrange` (K + sub + fi55, po 3×) — neovisna
+  kontrola vremena.
+
+Faze po komadu i kutu: **1** NFP-ovi · **2a** vrhovi NFP-ova · **2b** NFP × rub IFP-a · **2c** NFP × NFP presjeci ·
+**3** dedup + sort · **4** valjanost (redom do prvog valjanog kandidata).
+
+## 2. Nalazi (izmjereno)
+
+| skup | 2c | 4 | ostalo |
+|---|---|---|---|
+| sub + fi55 | 94 % (2,1 s) | 1 % | 5 % |
+| K | 64 % (13,3 s) | 35 % (7,3 s) | 1 % |
+| D | 99 % (4,1 s) | < 1 % | < 1 % |
+
+- **2c na K**: 19 760 parova → 4 737 kroz AABB → **182 M testova presjeka bridova → 9 402 točke** (jedna točka na
+  ~19 400 testova). Od provjerenih kandidata samo 2,8 % dolazi iz 2c.
+- **Faza 4 na K**: provjerava se **83 %** kandidata prije prvog valjanog (lim se puni odozdo, najniži kandidati su
+  zauzeti).
+- **Rast (K)**: vrijeme po komadu 0,28 s (k = 10) → 1,28 s (k = 38); parovi ~k², kroz AABB ~20 %.
+- **M3**: predfiltar ON/OFF daje **identičan raspored** — samo siguran performance filter, ne dio semantike.
+  Na K odbacuje 76 % parova, testove bridova smanjuje 4× (726 M → 182 M), 2c 53,4 s → 13,3 s.
+- **Profiler** (preračunato na nit koja izvodi `Arrange`): 2c ~74 %, faza 4 ~25 % (M2 za isti skup K + sub + fi55:
+  68 : 32) — neovisna potvrda. Unutar 2c 95 % je `LineLineIntersection.TryIntersect` (čista aritmetika po testu);
+  unutar faze 4 ~89 % je `UdaljenostDoPrstena`, a `PointInPolygon` samo ~0,14 % ukupno.
+
+## 3. Tumačenje
+
+- **2c je glavna kandidatkinja — HIPOTEZA, još nije dokazana**: velika većina testova presjeka ne daje ništa, pa bi
+  manje testova (isti skup kandidata) trebalo smanjiti vrijeme. Dokaz je P1 u sondi.
+- **Faza 4 je druga kandidatkinja** (samo na K bitna): skup je izračun udaljenosti do prstena, ne `PointInPolygon`.
+  Čeka rezultat P1 (P2 se ne radi zajedno s P1).
+- **Nema produkcijske promjene.** Svaka buduća optimizacija se prvo dokazuje na sondi (isti gate), a produkcija se
+  mijenja tek nakon zasebnog mini-GO-a s regresijskim testom.
+
+## 4. Anomalije (zabilježene, ne tumače se)
+
+- Produkcijski `Arrange` na K 28,2 s prema sondi 20,8 s: produkcija se izvodila prva (JIT, hladna predmemorija);
+  usporedba vremena između njih ne vrijedi. Profiler to ne pogađa.
+- `dotnet-trace`: zadani profil uzorkuje sve niti (~12 niti × 8,33 %), pa su postoci preračunati na radnu nit; jedno
+  snimanje je odrezano jer je `testhost` izašao prije zapisa traga (`Read past end of stream`). `.nettrace` se ne
+  commita.
