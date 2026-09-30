@@ -25,6 +25,10 @@ namespace Inostvor.Core.Services;
 ///     je dopušten kontakt. <c>NfpRegion.Forbids</c> se ne koristi (nedefiniran na granici);</item>
 ///   <item><b>AABB predfiltar</b> (margina 1e-3) samo odbacuje nemoguće parove i NFP-ove — nije
 ///     geometrijska tolerancija. Rezultat s filtrom i bez njega je isti (test).</item>
+///   <item><b>Filtar bridova u NFP × NFP</b> (N5.7 P1b): za par čiji se okviri sijeku testiraju se samo bridovi
+///     čiji okvir siječe PREKLAPANJE okvira para (ista margina). Točka presjeka leži na oba brida, dakle i u
+///     preklapanju — skup kandidata je isti, istim redom (dokazano sondom: identični kandidati i raspored na
+///     tri skupa; 2,4×–5,6× brži <c>Arrange</c>). Rezultat s filtrom i bez njega je isti (test).</item>
 /// </list>
 ///
 /// <para><b>Ishodi</b> kao Row: prazan IFP pod svim kutovima → <c>PieceDoesNotFit(id)</c> PRIJE slaganja;
@@ -55,15 +59,24 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
     private readonly bool _prefilter;
 
+    private readonly bool _edgeFilter;
+
     public NfpSheetArrangeStrategy()
-        : this(prefilter: true)
+        : this(prefilter: true, edgeFilter: true)
     {
     }
 
     /// <summary>SAMO za testove: isključen predfiltar, radi dokaza da ne mijenja rezultat.</summary>
     internal NfpSheetArrangeStrategy(bool prefilter)
+        : this(prefilter, edgeFilter: true)
+    {
+    }
+
+    /// <summary>SAMO za testove: isključen predfiltar i/ili filtar bridova, radi dokaza da ne mijenjaju rezultat.</summary>
+    internal NfpSheetArrangeStrategy(bool prefilter, bool edgeFilter)
     {
         _prefilter = prefilter;
+        _edgeFilter = edgeFilter;
     }
 
     public string Id => StrategyId;
@@ -224,7 +237,19 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
                     continue;
                 }
 
-                sirovi.AddRange(Presjeci(nfpovi[i].Bridovi, nfpovi[j].Bridovi));
+                var bi = nfpovi[i].Bridovi;
+                var bj = nfpovi[j].Bridovi;
+
+                // N5.7 P1b: samo bridovi čiji okvir siječe preklapanje okvira para. Redoslijed bridova se čuva,
+                // pa su i točke istim redom — skup kandidata je isti.
+                if (_edgeFilter)
+                {
+                    var preklapanje = Preklapanje(nfpovi[i].Okvir, nfpovi[j].Okvir);
+                    bi = [.. bi.Where(b => OkvirBrida(b).Intersects(preklapanje, PrefilterMargin))];
+                    bj = [.. bj.Where(b => OkvirBrida(b).Intersects(preklapanje, PrefilterMargin))];
+                }
+
+                sirovi.AddRange(Presjeci(bi, bj));
             }
         }
 
@@ -329,6 +354,26 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
     }
 
     private static long Kvant(double value) => (long)Math.Round(value / Grid, MidpointRounding.AwayFromZero);
+
+    private static Aabb OkvirBrida(LineSeg brid)
+        => new(
+            Math.Min(brid.StartPoint.X, brid.EndPoint.X),
+            Math.Min(brid.StartPoint.Y, brid.EndPoint.Y),
+            Math.Max(brid.StartPoint.X, brid.EndPoint.X),
+            Math.Max(brid.StartPoint.Y, brid.EndPoint.Y));
+
+    /// <summary>
+    /// Presjek dvaju okvira. Ako se ne sijeku (moguće samo s isključenim predfiltrom), rezultat je okvir procjepa
+    /// među njima — tada ionako nema presjeka bridova, pa je svaki podskup bridova jednako dobar.
+    /// </summary>
+    private static Aabb Preklapanje(Aabb a, Aabb b)
+    {
+        var minX = Math.Max(a.MinX, b.MinX);
+        var minY = Math.Max(a.MinY, b.MinY);
+        var maxX = Math.Min(a.MaxX, b.MaxX);
+        var maxY = Math.Min(a.MaxY, b.MaxY);
+        return new Aabb(Math.Min(minX, maxX), Math.Min(minY, maxY), Math.Max(minX, maxX), Math.Max(minY, maxY));
+    }
 
     private static Aabb Pomakni(Aabb okvir, Point2 t)
         => new(okvir.MinX + t.X, okvir.MinY + t.Y, okvir.MaxX + t.X, okvir.MaxY + t.Y);

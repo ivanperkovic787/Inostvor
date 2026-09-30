@@ -263,6 +263,27 @@ public sealed class NfpSheetArrangeStrategyTests
         Mapa(bezFiltra).ShouldBe(Mapa(sFiltrom), ignoreOrder: true);
     }
 
+    /// <summary>
+    /// N5.7 P1b: filtar bridova u NFP × NFP samo preskače bridove izvan preklapanja okvira para — isti ulaz i
+    /// skup → isti raspored s filtrom i bez njega, i uz uključen i uz isključen predfiltar.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FiltarBridova_NeMijenjaRezultat(bool predfiltar)
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = Pripremi(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), P), (Id(2), Q), (Id(3), P), (Id(4), Q), (Id(5), P), (Id(6), Q), (Id(7), P), (Id(8), Q)], [0.0, 90.0]);
+
+        var sFiltrom = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: true).Arrange(s.Ulaz, s.Skup);
+        var bezFiltra = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: false).Arrange(s.Ulaz, s.Skup);
+
+        sFiltrom.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        bezFiltra.Outcome.ShouldBe(sFiltrom.Outcome);
+        Mapa(bezFiltra).ShouldBe(Mapa(sFiltrom), ignoreOrder: true);
+    }
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()
