@@ -112,3 +112,37 @@ iz sonde 1:1 (bridovi čiji okvir siječe preklapanje okvira para); bez nove str
 Smoke dobiva manje (~1,4×) od `Arrange` (~2,5×) jer uključuje i pripremu NFP skupa i UI. Redni brojevi rezanja na
 slici smokea razlikuju se od ranije slike: za iste dijelove poredak ovisi o `Placement.Id` (FFD izjednačenje), a
 raspored okvira je isti — to je opažanje, ne regresija (identitet po `Placement.Id` dokazuje gate na testnim skupovima).
+
+### 5.5 P2 i P2b — faza 4 (valjanost kandidata)
+
+**P2 — samo brojanje** (`NfpSearchProbeTests.P2_Faza4Brojanje`, `artifacts/nfp-spike/N5-7-P2-FAZA-4.md`; sonda =
+produkcija nakon filtra bridova, gate ✓ u 3/3). Faza 4 je bitna samo na K (9,5 s, 79 %); na sub + fi55 i D 23 / 20 ms.
+
+| K | vrijednost |
+|---|---|
+| kandidata u fazi 4 / redni broj pobjednika (prosjek po komadu) | 258 619 / 3 115 |
+| odbačeno IFP / NFP | 76 696 / 181 843 |
+| izračuni udaljenosti: odbacili / kontakt | 181 843 / 20 502 |
+| bridova obiđenih u udaljenostima → od toga mogu biti ≤ ε | 40,7 M → **41 743 (0,1 %)** |
+| redni NFP koji odbacuje / PIP po odbačenom | 1,4 / 1,4 |
+
+Tumačenje: redoslijed provjera nije problem (odbacuje već ~1,4. NFP); problem je točan minimum udaljenosti preko svih
+bridova kad odluka traži samo „postoji li brid unutar ε". Obilazak kandidata (posljedica kriterija (Y, X)) se ne dira.
+
+**P2b — predikat „postoji brid unutar ε", samo u sondi** (`NfpSearchProbeTests.P2b_PredikatEpsilonVrijeme`,
+`artifacts/nfp-spike/N5-7-P2B-PREDIKAT-EPSILON.md`). Brid čiji okvir proširen za ε ne sadrži točku preskače se bez
+`DistanceTo`; prvi brid unutar ε završava provjeru. **Gate 1** (identičan raspored prema produkciji) i **gate 2** (za svaki
+(komad, kut) isti pobjednik i isti redni broj pobjednika) **PROŠLI** u 3/3 skupa.
+
+| skup | faza 4 prije → poslije | `DistanceTo` prije → poslije | bridova preskočeno samo okvirom | `Arrange` (sonda) prije → poslije |
+|---|---|---|---|---|
+| sub + fi55 | 25 → 7 ms (3,4×) | 85 562 → 15 | 83 042 | 447 → 503 ms (šum) |
+| K | 9 941 → **1 799 ms (5,5×)** | 40 733 862 → **21 920** | 39 086 538 | 12 512 → **4 210 ms (3,0×)** |
+| D | 20 → 6 ms (3,5×) | 74 069 → 8 | 72 669 | 1 168 → 1 195 ms (šum) |
+
+- Korist je stvarna samo na K-tipu posla; na sub + fi55 i D faza 4 je zanemariva, pa se `Arrange` ne mijenja.
+- Preostalih ~1,8 s faze 4 na K je obilazak ~39 M okvira bridova (jeftina usporedba) — bez prostornog indeksa.
+- Rasipanje između pokretanja: zagrijana produkcija u ovom pokretanju 346 / 11 868 / 1 510 ms prema 253 / 8 806 / 770 ms
+  u §5.4 (isti kod) — ~1,3–2×, kao u N4. Usporedbe prije → poslije su unutar istog pokretanja.
+
+Produkcijski korak (predikat u `NfpSheetArrangeStrategy.Valjan`) — zaseban mini-GO s regresijskim testom, analogno §5.4.

@@ -113,6 +113,112 @@ public sealed class NfpSearchProbeTests
     }
 
     /// <summary>
+    /// N5.7 P2b — predikat „postoji brid unutar ε" umjesto točne minimalne udaljenosti, SAMO U SONDI. Obje varijante
+    /// sonde odgovaraju trenutnoj produkciji (predfiltar ON, filtar bridova ON). Gate 1: identičan raspored prema
+    /// produkciji. Gate 2: za svaki (komad, kut) isti pobjednik i isti redni broj pobjednika.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P2b_PredikatEpsilonVrijeme()
+    {
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-P2B-PREDIKAT-EPSILON.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P2b — faza 4: predikat *postoji brid unutar ε* (samo sonda)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P2b_PredikatEpsilonVrijeme` (trait `Mjerenje`). **Produkcija nije mijenjana.** Obje varijante sonde = trenutna produkcija (predfiltar ON, filtar bridova ON)."));
+        sb.AppendLine();
+        sb.AppendLine("- **prije**: `UdaljenostDoPrstena > ε` — točan minimum preko SVIH bridova (produkcija danas);");
+        sb.AppendLine("- **poslije (P2b)**: *postoji brid unutar ε* — brid čiji okvir proširen za ε ne sadrži točku preskače se bez `DistanceTo`; prvi brid unutar ε završava provjeru. Ista odluka: min ≤ ε ⇔ postoji brid ≤ ε, a takav brid uvijek prođe prošireni okvir;");
+        sb.AppendLine("- **gate 1**: identičan raspored prema produkciji; **gate 2**: za svaki (komad, kut) isti pobjednik faze 4 i isti redni broj pobjednika (dakle iste odluke o svim kandidatima prije njega);");
+        sb.AppendLine("- produkcija zagrijana (jedan prolaz prije mjerenja); obje varijante sonde zagrijane na sub + fi55; jedno pokretanje.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | gate 1 | gate 2 | produkcija zagrijana [ms] | `Arrange` sonda prije → poslije [ms] | **faza 4 prije → poslije [ms]** | `DistanceTo` prije → poslije | bridova preskočeno samo okvirom (poslije) | ubrzanje faze 4 | ubrzanje `Arrange` (sonda) |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        var skupovi = Skupovi().Select(x => (x.Naziv, Ulaz: Pripremi(x.Dijelovi, x.Ploha))).ToList();
+
+        _ = new Sonda(prefilter: true, filterA: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+        _ = new Sonda(prefilter: true, filterA: true, predikatP2b: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+
+        var pali = new List<string>();
+        foreach (var (naziv, (ulaz, skup)) in skupovi)
+        {
+            _ = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            var sw = Stopwatch.StartNew();
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            var msProdukcija = sw.Elapsed.TotalMilliseconds;
+
+            var prije = new Sonda(prefilter: true, filterA: true) { Pobjednici = new() };
+            sw.Restart();
+            var ishodPrije = prije.Arrange(ulaz, skup);
+            var msPrije = sw.Elapsed.TotalMilliseconds;
+
+            var poslije = new Sonda(prefilter: true, filterA: true, predikatP2b: true) { Pobjednici = new() };
+            sw.Restart();
+            var ishodPoslije = poslije.Arrange(ulaz, skup);
+            var msPoslije = sw.Elapsed.TotalMilliseconds;
+
+            var gate1 = Gate(ulaz, produkcija, ishodPoslije) ?? Gate(ulaz, produkcija, ishodPrije);
+            var gate2 = UsporediPobjednike(prije.Pobjednici!, poslije.Pobjednici!);
+            if (gate1 is not null)
+            {
+                pali.Add(FormattableString.Invariant($"{naziv} gate 1: {gate1}"));
+            }
+
+            if (gate2 is not null)
+            {
+                pali.Add(FormattableString.Invariant($"{naziv} gate 2: {gate2}"));
+            }
+
+            var kp = prije.Komadi;
+            var kn = poslije.Komadi;
+            var f4p = kp.Sum(x => x.MsValjanost);
+            var f4n = kn.Sum(x => x.MsValjanost);
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {(gate1 is null ? "✓" : "✗")} | {(gate2 is null ? "✓" : "✗")} | {msProdukcija:0} | {msPrije:0} → **{msPoslije:0}** | {f4p:0} → **{f4n:0}** | {kp.Sum(x => x.DistanceToPoziva):N0} → {kn.Sum(x => x.DistanceToPoziva):N0} | {kn.Sum(x => x.BridovaPreskocenoOkvirom):N0} | {Omjer(f4p, f4n)} | {Omjer(msPrije, msPoslije)} |"));
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate 1 i gate 2: PROŠLI** u svim skupovima — predikat daje iste odluke; vremena se smiju tumačiti."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Vremena se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Sonda je mjerni alat. Produkcijska promjena tek nakon zasebnog mini-GO-a s regresijskim testom.");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        pali.ShouldBeEmpty("gate P2b");
+    }
+
+    private static string? UsporediPobjednike(
+        Dictionary<(Guid Id, double Kut), (Point2? Pobjednik, long Redni)> a,
+        Dictionary<(Guid Id, double Kut), (Point2? Pobjednik, long Redni)> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return FormattableString.Invariant($"broj (komad, kut) {a.Count} ≠ {b.Count}");
+        }
+
+        foreach (var (kljuc, pa) in a)
+        {
+            if (!b.TryGetValue(kljuc, out var pb))
+            {
+                return FormattableString.Invariant($"{kljuc.Id}@{kljuc.Kut:0}: nedostaje");
+            }
+
+            if (pa.Pobjednik != pb.Pobjednik || pa.Redni != pb.Redni)
+            {
+                return FormattableString.Invariant($"{kljuc.Id}@{kljuc.Kut:0}: pobjednik/redni {pa.Pobjednik}/{pa.Redni} ≠ {pb.Pobjednik}/{pb.Redni}");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// N5.7 P2 — faza 4 (valjanost), SAMO BROJANJE. Sonda odgovara TRENUTNOJ produkciji (predfiltar ON, filtar
     /// bridova ON); gate prema produkciji. Vrijeme faze 4 mjeri se u zasebnom prolazu BEZ P2 brojača (kontrola), a
     /// brojevi u prolazu s brojačima. Ništa se ne optimizira.
@@ -510,6 +616,14 @@ public sealed class NfpSearchProbeTests
 
         /// <summary>P2: redni broj (1-based) pobjedničkog kandidata u obilasku faze 4, za IZABRANI kut.</summary>
         public long RedniPobjednika { get; set; }
+
+        // ---- P2b ---------------------------------------------------------------------------------------------
+
+        /// <summary>P2b: pozivi <c>LineSeg.DistanceTo</c> u fazi 4 (u oba načina).</summary>
+        public long DistanceToPoziva { get; set; }
+
+        /// <summary>P2b: bridovi preskočeni SAMO provjerom okvira proširenog za ε (bez <c>DistanceTo</c>).</summary>
+        public long BridovaPreskocenoOkvirom { get; set; }
     }
 
     private enum Izvor
@@ -520,9 +634,12 @@ public sealed class NfpSearchProbeTests
         NfpNfp,
     }
 
-    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false, bool brojiP2 = false)
+    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false, bool brojiP2 = false, bool predikatP2b = false)
     {
         private (Guid Id, double Kut) _kljuc;
+
+        /// <summary>P2b gate 2: po (komad, kut) pobjednik faze 4 (prije clampa) i njegov redni broj; null = nema valjanog.</summary>
+        public Dictionary<(Guid Id, double Kut), (Point2? Pobjednik, long Redni)>? Pobjednici { get; init; }
 
         private long _redniPobjednikaKuta;
 
@@ -632,8 +749,18 @@ public sealed class NfpSearchProbeTests
 
                     if (Valjan(t, ifp, nfpovi, komad))
                     {
+                        if (Pobjednici is not null)
+                        {
+                            Pobjednici[_kljuc] = (t, redni);
+                        }
+
                         return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
                     }
+                }
+
+                if (Pobjednici is not null)
+                {
+                    Pobjednici[_kljuc] = (null, redni);
                 }
 
                 return null;
@@ -764,6 +891,29 @@ public sealed class NfpSearchProbeTests
             return rezultat;
         }
 
+        private static bool BridUnutarEpsilon(List<LineSeg> bridovi, Point2 t, Komad komad)
+        {
+            foreach (var brid in bridovi)
+            {
+                var a = brid.StartPoint;
+                var b = brid.EndPoint;
+                if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
+                    || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
+                {
+                    komad.BridovaPreskocenoOkvirom++;
+                    continue;
+                }
+
+                komad.DistanceToPoziva++;
+                if (brid.DistanceTo(t) <= Epsilon)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi, Komad komad)
         {
             if (!ifp.Contains(t, Epsilon))
@@ -785,6 +935,21 @@ public sealed class NfpSearchProbeTests
                 if (MathUtil.PointInPolygon(nfp.Tocke, t))
                 {
                     komad.Udaljenosti++;
+
+                    // P2b — predikat „postoji brid unutar ε" (ista odluka kao min udaljenost ≤ ε): brid čiji okvir
+                    // proširen za ε ne sadrži točku je sigurno dalje od ε i preskače se bez DistanceTo; prvi brid
+                    // unutar ε završava provjeru.
+                    if (predikatP2b)
+                    {
+                        if (!BridUnutarEpsilon(nfp.Bridovi, t, komad))
+                        {
+                            return false;
+                        }
+
+                        continue;
+                    }
+
+                    komad.DistanceToPoziva += nfp.Bridovi.Count;
                     var udaljenost = UdaljenostDoPrstena(nfp.Bridovi, t);
 
                     // P2 — samo brojanje (odluka i redoslijed se ne mijenjaju).
@@ -969,7 +1134,7 @@ public sealed class NfpSearchProbeTests
         sb.AppendLine();
         sb.AppendLine("Faze po komadu i kutu: **1** NFP-ovi (dohvat + pomak + bridovi) · **2a** vrhovi NFP-ova · **2b** NFP × rub IFP-a · **2c** NFP × NFP · **3** dedup + sort · **4** valjanost (redom do prvog valjanog).");
         sb.AppendLine();
-        sb.AppendLine("Sonda je privremeni mjerni alat (1:1 prijepis produkcije + brojači) i vrijedi samo uz prolaz gatea M1 (dno dokumenta). „Sonda ms\" uključuje trošak brojača; „produkcija ms\" je neinstrumentirani `Arrange`.");
+        sb.AppendLine("Sonda je privremeni mjerni alat (1:1 prijepis produkcije + brojači) i vrijedi samo uz prolaz gatea M1 (dno dokumenta). *Sonda ms* uključuje trošak brojača; *produkcija ms* je neinstrumentirani `Arrange`.");
         sb.AppendLine();
         sb.AppendLine("| skup | predfiltar | ishod | gate | produkcija [ms] | sonda [ms] | 1 NFP [ms] | 2a [ms] | 2b [ms] | **2c [ms]** | 3 [ms] | **4 [ms]** | NFP × NFP: parova → AABB → testova bridova → točaka | kandidata: sirovih (2a / 2b / 2c) → nakon dedupa | faza 4: provjerenih (od toga 2c) → PIP → udaljenosti | udio provjerenih među kandidatima |");
         sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
