@@ -20,19 +20,23 @@ using Xunit;
 namespace Inostvor.Integration.Tests;
 
 /// <summary>
-/// N5.5 SPIKE C′ — C1 (unija po blokovima) nad SVIH 100 uređenih parova skupa D (DXFPAR0101–0105 × [0°, 90°]).
+/// N5.5 SPIKE C″ — C1 (unija po blokovima) nad SVIH 100 uređenih parova skupa D (DXFPAR0101–0105 × [0°, 90°]),
+/// zadnja mjerna rupa prije odluke o C1. Nastavak C′ (<c>N5-5-SPIKE-C-PRIM.md</c>, commitan, ne prepisuje se —
+/// izlaz C″ ide u <c>N5-5-SPIKE-C-SEK.*</c>).
 ///
-/// <para><b>Samo spike, nije kandidat za produkciju.</b> Produkcija se ne mijenja. C1 je ovdje PREPISAN iz
-/// <c>NfpUnionBlocksSpikeTests</c> (čiji je gate C0 prošao) — ne dijeli se, da se izmjereni artefakt spikea C
-/// ne može tiho promijeniti.</para>
+/// <para><b>Samo spike, nije kandidat za produkciju.</b> Produkcija se ne mijenja. C1 je PREPISAN iz
+/// <c>NfpUnionBlocksSpikeTests</c> (gate C0 prošao).</para>
 ///
-/// <para>Tri pitanja: (A) vrijeme C1 kroz cijeli D; (B) validnost C1 i ref prema STVARNOM presjeku — mreža +
-/// gušćenje oko svakog ruba; (C) topologija: svaka rupa i svaki dodatni vanjski prsten C1 rezultata, s
-/// provjerom je li rupa stvarno slobodna (istina) ili artefakt, i je li stabilna pri pomaku ispod rešetke.</para>
-///
-/// <para><b>ref</b> (produkcija, <c>ClipperAdapter.MinkowskiDiff</c>) se računa samo kad je jeftin: poznato
-/// vrijeme iz <c>N5-5-PAROVI-D.csv</c> ispod praga, ili nepoznato a oba obrisa mala. Višeminutni parovi se ne
-/// ponavljaju; za njih je istina jedina referenca.</para>
+/// <para>Dopune C″ prema C′:</para>
+/// <list type="number">
+/// <item><b>smjer neslaganja</b>: C1 zabranjuje a istina je slobodno = konzervativno; C1 dopušta a istina je
+/// kolizija = OPASNO (isto za ref). Svaka opasna točka se ispisuje pojedinačno;</item>
+/// <item><b>ref topologija</b>: ref se OBAVEZNO računa za 0101@0 × 0104@0 (džep) i 0102@0 × 0104@0
+/// (sadržavanje); za svaki izračunat ref broje se njegovi prstenovi, velike rupe i mikro-listići;</item>
+/// <item><b>otoci</b>: položaj svakog otoka prema vanjskom prstenu i rupama;</item>
+/// <item><b>mikro-listići</b> (rupe &lt; <see cref="MikroMm2"/>) izolirano od velikih rupa: broj, najveća i ukupna
+/// površina, stabilnost pri pomaku ispod rešetke.</item>
+/// </list>
 /// </summary>
 public sealed class NfpUnionBlocksFullSetTests
 {
@@ -49,8 +53,11 @@ public sealed class NfpUnionBlocksFullSetTests
     /// <summary>Neslaganje unutar ove udaljenosti od ruba C1 broji se kao rubno (mm).</summary>
     private const double RubMm = 0.01;
 
-    /// <summary>Rupa „dodiruje" vanjski prsten ako joj je vrh unutar dvije jedinice rešetke (mm).</summary>
-    private const double DodirMm = 0.002;
+    /// <summary>
+    /// Granica mikro-listić / velika rupa (mm²). C′: najveći listić 0,0007 mm², najmanja velika rupa ~908 mm² —
+    /// razmak od šest redova veličine, pa izbor unutar njega ne mijenja razvrstavanje.
+    /// </summary>
+    private const double MikroMm2 = 1.0;
 
     /// <summary>ref se ponovno računa ako je poznato vrijeme ispod ovoga (ms).</summary>
     private const double RefDoMs = 15000.0;
@@ -69,6 +76,13 @@ public sealed class NfpUnionBlocksFullSetTests
     /// <summary>Koraci traženja unutarnje točke rupe od sredine brida (mm).</summary>
     private static readonly double[] KoraciUnutra = [0.001, 0.003, 0.01, 0.05];
 
+    /// <summary>C″ točka 2: ref OBAVEZNO — džep i sadržavanje.</summary>
+    private static readonly HashSet<(string, string)> ObavezniRef =
+    [
+        ("DXFPAR0101@0", "DXFPAR0104@0"),
+        ("DXFPAR0102@0", "DXFPAR0104@0"),
+    ];
+
     private static readonly string[] DxfDatoteke =
     [
         "DXF/DXFPAR0101.dxf",
@@ -83,13 +97,13 @@ public sealed class NfpUnionBlocksFullSetTests
     public void C1_SviParoviD()
     {
         var dir = ArtifactDir();
-        var izvjestaj = Path.Combine(dir, "N5-5-SPIKE-C-PRIM.md");
+        var izvjestaj = Path.Combine(dir, "N5-5-SPIKE-C-SEK.md");
         var sb = new StringBuilder();
-        var tijek = new StringBuilder();
-        var rupeSb = new StringBuilder();
-        void Flush() => File.WriteAllText(izvjestaj, sb.ToString() + tijek + rupeSb);
+        var iz = new Izvjestaj();
+        void Flush() => File.WriteAllText(izvjestaj, sb.ToString() + iz.Tijek + iz.Opasna + iz.Ref + iz.Rupe);
 
         Zaglavlje(sb);
+        iz.Pocni();
 
         // ---- Varijante (produkcijski obrisi) -----------------------------------------------------------------
         var geometrija = new NestingGeometryService(Resolver(), Pipeline());
@@ -116,17 +130,6 @@ public sealed class NfpUnionBlocksFullSetTests
         // Zagrijavanje.
         _ = C1(ToPath(varijante[6].Obris), ToPath(varijante[6].Obris));
         _ = ClipperAdapter.MinkowskiDiff(varijante[6].Obris, varijante[6].Obris);
-
-        tijek.AppendLine("## Tijek po paru (upis po paru)");
-        tijek.AppendLine();
-        tijek.AppendLine("| # | stacionarni | pomični | vrhova | C1 [ms] | ref [ms] | izvor ref | prstenova C1 (vanj./rupa/otok) | vanjski C1/ref vrhova | Hausdorff [mm] | XOR [mm²] | mreža: C1 / C1+rupe / ref krivo | rub 0,005 / 0,02 / 0,1: C1 krivo | rub: C1+rupe krivo | rub: ref krivo | rupe nakon pomaka (broj / površina mm²) |");
-        tijek.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
-
-        rupeSb.AppendLine();
-        rupeSb.AppendLine("## Rupe i dodatni vanjski prstenovi C1 (svaki pojedinačno)");
-        rupeSb.AppendLine();
-        rupeSb.AppendLine("| par | vrsta | površina [mm²] | udio vanjskog | težište [mm] | vrhova | najmanja udalj. od vanjskog [mm] | dodiruje vanjski | unutarnja točka | istina u točki | ref zabranjuje točku |");
-        rupeSb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
         Flush();
 
         var rezultati = new List<RezPara>();
@@ -136,21 +139,63 @@ public sealed class NfpUnionBlocksFullSetTests
             foreach (var (nazivB, b) in varijante)
             {
                 redni++;
-                var rez = Par(nazivA, a, nazivB, b, poznatiRef, rupeSb);
+                var rez = Par(nazivA, a, nazivB, b, poznatiRef, iz);
                 rezultati.Add(rez);
-                tijek.AppendLine(Red(redni, rez));
+                iz.Tijek.AppendLine(Red(redni, rez));
                 Flush();
             }
         }
 
-        Sazetak(sb, rezultati);
+        Sazetak(sb, rezultati, iz);
         Flush();
-        Csv(Path.Combine(dir, "N5-5-SPIKE-C-PRIM.csv"), rezultati);
+        Csv(Path.Combine(dir, "N5-5-SPIKE-C-SEK.csv"), rezultati);
     }
 
     // ---- Jedan par -------------------------------------------------------------------------------------------
 
-    private sealed record Valid(int Tocaka, int C1Krivo, int C1Rubno, int C1RupeKrivo, int RefTocaka, int RefKrivo);
+    private sealed class Izvjestaj
+    {
+        public StringBuilder Tijek { get; } = new();
+
+        public StringBuilder Opasna { get; } = new();
+
+        public StringBuilder Ref { get; } = new();
+
+        public StringBuilder Rupe { get; } = new();
+
+        public int BrojOpasnih { get; set; }
+
+        public void Pocni()
+        {
+            Tijek.AppendLine("## Tijek po paru (upis po paru)");
+            Tijek.AppendLine();
+            Tijek.AppendLine("| # | stacionarni | pomični | vrhova | C1 [ms] | ref [ms] | izvor ref | C1 prstenova (vanj./velikih rupa/mikro/otok) | mreža C1 konz./**opasno** | rub (sva 3 odmaka) C1 konz./**opasno** | ref konz./**opasno** (mreža+rub) | mikro: broj / max / ukupno [mm²] | mikro nakon pomaka | velike nakon pomaka (broj / površina) |");
+            Tijek.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+
+            Opasna.AppendLine();
+            Opasna.AppendLine("## Opasna neslaganja (C1 ili ref dopušta, istina je kolizija) — pojedinačno");
+            Opasna.AppendLine();
+            Opasna.AppendLine("| par | tko | skup točaka | translacija [mm] | udalj. od ruba C1 [mm] | udalj. od ruba ref [mm] |");
+            Opasna.AppendLine("|---|---|---|---|---|---|");
+
+            Ref.AppendLine();
+            Ref.AppendLine("## Topologija ref prema C1 (parovi s izračunatim ref)");
+            Ref.AppendLine();
+            Ref.AppendLine("| par | ref prstenova (vanj./velikih rupa/mikro/otok) | C1 prstenova (vanj./velikih rupa/mikro/otok) | velike rupe ref [mm²] | velike rupe C1 [mm²] | Hausdorff najveće rupe C1–ref [mm] | vanjski: vrhova C1/ref, Hausdorff [mm], XOR [mm²] |");
+            Ref.AppendLine("|---|---|---|---|---|---|---|");
+
+            Rupe.AppendLine();
+            Rupe.AppendLine("## Velike rupe i svi otoci C1 (pojedinačno; mikro-listići samo zbirno u tijeku)");
+            Rupe.AppendLine();
+            Rupe.AppendLine("| par | vrsta | površina [mm²] | udio vanjskog | težište [mm] | vrhova | najmanja udalj. od vanjskog [mm] | položaj prema vanjskom | unutar rupe | unutarnja točka | istina u točki |");
+            Rupe.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        }
+    }
+
+    /// <summary>Konz. = zabranjuje a slobodno je; Opasno = dopušta a kolizija je.</summary>
+    private sealed record Valid(int Tocaka, int C1Konz, int C1Opasno, int C1Rubno, int RefTocaka, int RefKonz, int RefOpasno);
+
+    private sealed record Topo(int Velikih, double VelikePovrsina, int Mikro, double MikroMax, double MikroPovrsina, int Otoka);
 
     private sealed record RezPara(
         string A,
@@ -160,21 +205,17 @@ public sealed class NfpUnionBlocksFullSetTests
         double C1Ms,
         double? RefMs,
         string RefIzvor,
-        int Vanjskih,
-        int Rupa,
-        int Otoka,
-        double PovrsinaRupa,
-        double NajvecaRupaUdio,
+        Topo C1Topo,
+        Topo? RefTopo,
+        Topo? PomakTopo,
+        int OtociIzvan,
+        int MikroIzvan,
         int VanjskiC1Vrhova,
         int? VanjskiRefVrhova,
         double? Hausdorff,
         double? Xor,
         Valid Mreza,
-        IReadOnlyList<Valid> Rub,
-        int? PomakRupa,
-        double? PomakPovrsina,
-        int RupeSlobodne,
-        int RupeKolizija);
+        IReadOnlyList<Valid> Rub);
 
     private static RezPara Par(
         string nazivA,
@@ -182,7 +223,7 @@ public sealed class NfpUnionBlocksFullSetTests
         string nazivB,
         List<Point2> b,
         Dictionary<(string, string), double> poznatiRef,
-        StringBuilder rupeSb)
+        Izvjestaj iz)
     {
         var naziv = FormattableString.Invariant($"{nazivA} × {nazivB}");
 
@@ -190,23 +231,30 @@ public sealed class NfpUnionBlocksFullSetTests
         var sw = Stopwatch.StartNew();
         var c1 = C1(ToPath(b), ToPath(a));   // pattern = pomični, path = nepomični (NestingCollisionService)
         var c1Ms = sw.Elapsed.TotalMilliseconds;
-        var c1Prstenovi = FromPaths(c1);
-        var (vanjski, rupe, otoci) = Razvrstaj(c1Prstenovi);
+        var (vanjski, rupe, otoci) = Razvrstaj(FromPaths(c1));
         var povrsinaVanjskog = Math.Abs(MjernaGeometrija.Povrsina(vanjski));
+        var velike = rupe.Where(r => Povrsina(r) >= MikroMm2).ToList();
+        var mikro = rupe.Where(r => Povrsina(r) < MikroMm2).ToList();
 
-        // ---- ref (samo jeftin) -------------------------------------------------------------------------------
+        // ---- ref ---------------------------------------------------------------------------------------------
         List<Point2>? refVanjski = null;
+        List<List<Point2>>? refRupe = null;
+        Topo? refTopo = null;
         double? refMs = null;
         string refIzvor;
         var poznato = poznatiRef.TryGetValue((nazivA, nazivB), out var poznatoMs);
-        var racunaj = poznato ? poznatoMs < RefDoMs : Math.Max(a.Count, b.Count) <= RefNajviseVrhova;
+        var obavezno = ObavezniRef.Contains((nazivA, nazivB));
+        var racunaj = obavezno || (poznato ? poznatoMs < RefDoMs : Math.Max(a.Count, b.Count) <= RefNajviseVrhova);
         if (racunaj)
         {
             sw.Restart();
             var refPrstenovi = ClipperAdapter.MinkowskiDiff(b, a);
             refMs = sw.Elapsed.TotalMilliseconds;
-            refVanjski = Razvrstaj(refPrstenovi).Vanjski;
-            refIzvor = "izračunat";
+            var (rv, rr, ro) = Razvrstaj(refPrstenovi);
+            refVanjski = rv;
+            refRupe = rr;
+            refTopo = Topologija(rr, ro);
+            refIzvor = obavezno ? "izračunat (obavezno, C″)" : "izračunat";
         }
         else if (poznato)
         {
@@ -218,13 +266,12 @@ public sealed class NfpUnionBlocksFullSetTests
             refIzvor = "—";
         }
 
-        // ---- Validnost ---------------------------------------------------------------------------------------
+        // ---- Validnost sa smjerom -----------------------------------------------------------------------------
         var istina = new Istina(a, b);
         var c1Vanjski = ToPath(vanjski);
-        var c1Rupe = rupe.Select(ToPath).ToList();
         var refPath = refVanjski is null ? null : ToPath(refVanjski);
 
-        var mreza = Provjeri(MrezaTocaka(vanjski), istina, c1Vanjski, c1Rupe, refPath, vanjski);
+        var mreza = Provjeri(naziv, "mreža", MrezaTocaka(vanjski), istina, c1Vanjski, vanjski, refPath, refVanjski, iz);
 
         var rub = new List<Valid>();
         foreach (var d in OdmaciRuba)
@@ -241,56 +288,46 @@ public sealed class NfpUnionBlocksFullSetTests
                 tocke.AddRange(TockeRuba(r, UzorakRupe, d));
             }
 
-            rub.Add(Provjeri(tocke, istina, c1Vanjski, c1Rupe, refPath, vanjski));
+            rub.Add(Provjeri(naziv, FormattableString.Invariant($"rub ±{d}"), tocke, istina, c1Vanjski, vanjski, refPath, refVanjski, iz));
         }
 
-        // ---- Topologija: svaka rupa i otok -------------------------------------------------------------------
-        var slobodne = 0;
-        var kolizija = 0;
-        foreach (var (prsten, vrsta) in rupe.Select(r => (r, "rupa")).Concat(otoci.Select(o => (o, "otok"))))
+        // ---- Položaj otoka i mikro-listića prema vanjskom -----------------------------------------------------
+        var rupePath = rupe.Select(ToPath).ToList();
+        var otociIzvan = 0;
+        foreach (var o in otoci)
         {
-            var p = Math.Abs(MjernaGeometrija.Povrsina(prsten));
-            var c = MjernaGeometrija.Teziste(prsten);
-            var udaljenost = prsten.Min(v => MjernaGeometrija.DoPrstena(vanjski, v));
-            var tocka = UnutarnjaTocka(prsten);
+            var polozaj = Polozaj(o, c1Vanjski);
+            otociIzvan += polozaj == "izvan" || polozaj == "djelomično izvan" ? 1 : 0;
+            var uRupi = rupePath.Any(r => o.All(v => Clipper.PointInPolygon(ToPoint(v), r) != PointInPolygonResult.IsOutside));
+            ZapisiPrsten(iz, naziv, "otok", o, vanjski, povrsinaVanjskog, polozaj, uRupi ? "da" : "ne", istina);
+        }
 
-            string istinaTekst = "—", refTekst = "—", tockaTekst = "nije nađena (listić)";
-            if (tocka is { } t)
-            {
-                tockaTekst = FormattableString.Invariant($"({t.X:0.####}, {t.Y:0.####})");
-                var sudar = istina.Sudar(t);
-                istinaTekst = sudar ? "kolizija" : "**slobodno**";
-                if (vrsta == "rupa")
-                {
-                    if (sudar)
-                    {
-                        kolizija++;
-                    }
-                    else
-                    {
-                        slobodne++;
-                    }
-                }
+        var mikroIzvan = mikro.Count(m => Polozaj(m, c1Vanjski) != "unutra");
 
-                if (refPath is not null)
-                {
-                    refTekst = Clipper.PointInPolygon(ToPoint(t), refPath) == PointInPolygonResult.IsInside ? "da" : "ne";
-                }
-            }
+        foreach (var v in velike)
+        {
+            ZapisiPrsten(iz, naziv, "velika rupa", v, vanjski, povrsinaVanjskog, Polozaj(v, c1Vanjski), "—", istina);
+        }
 
-            rupeSb.AppendLine(FormattableString.Invariant(
-                $"| {naziv} | {vrsta} | {p:0.######} | {100.0 * p / povrsinaVanjskog:0.######} % | ({c.X:0.###}, {c.Y:0.###}) | {prsten.Count} | {udaljenost:0.####} | {(udaljenost < DodirMm ? "da" : "ne")} | {tockaTekst} | {istinaTekst} | {refTekst} |"));
+        // ---- ref topologija -----------------------------------------------------------------------------------
+        var c1Topo = Topologija(rupe, otoci);
+        if (refTopo is not null && refRupe is not null && refVanjski is not null)
+        {
+            var velikeRef = refRupe.Where(r => Povrsina(r) >= MikroMm2).ToList();
+            var hRupa = velike.Count > 0 && velikeRef.Count > 0
+                ? FormattableString.Invariant($"{MjernaGeometrija.Hausdorff(velike.OrderByDescending(Povrsina).First(), velikeRef.OrderByDescending(Povrsina).First()):0.######}")
+                : "—";
+            iz.Ref.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | 1 / {refTopo.Velikih} / {refTopo.Mikro} / {refTopo.Otoka} | 1 / {c1Topo.Velikih} / {c1Topo.Mikro} / {c1Topo.Otoka} | {Povrsine(velikeRef)} | {Povrsine(velike)} | {hRupa} | {vanjski.Count} / {refVanjski.Count}, {MjernaGeometrija.Hausdorff(vanjski, refVanjski):0.######}, {XorPovrsina(vanjski, refVanjski):0.######} |"));
         }
 
         // ---- Stabilnost: pomak nepomičnog ispod rešetke -------------------------------------------------------
-        int? pomakRupa = null;
-        double? pomakPovrsina = null;
+        Topo? pomakTopo = null;
         if (rupe.Count + otoci.Count > 0)
         {
             var pomaknut = a.Select(p => new Point2(p.X + Perturbacija.X, p.Y + Perturbacija.Y)).ToList();
-            var (_, rupe2, _) = Razvrstaj(FromPaths(C1(ToPath(b), ToPath(pomaknut))));
-            pomakRupa = rupe2.Count;
-            pomakPovrsina = rupe2.Sum(r => Math.Abs(MjernaGeometrija.Povrsina(r)));
+            var (_, rupe2, otoci2) = Razvrstaj(FromPaths(C1(ToPath(b), ToPath(pomaknut))));
+            pomakTopo = Topologija(rupe2, otoci2);
         }
 
         return new RezPara(
@@ -301,21 +338,72 @@ public sealed class NfpUnionBlocksFullSetTests
             c1Ms,
             refMs,
             refIzvor,
-            1,
-            rupe.Count,
-            otoci.Count,
-            rupe.Sum(r => Math.Abs(MjernaGeometrija.Povrsina(r))),
-            rupe.Count == 0 ? 0.0 : rupe.Max(r => Math.Abs(MjernaGeometrija.Povrsina(r))) / povrsinaVanjskog,
+            c1Topo,
+            refTopo,
+            pomakTopo,
+            otociIzvan,
+            mikroIzvan,
             vanjski.Count,
             refVanjski?.Count,
             refVanjski is null ? null : MjernaGeometrija.Hausdorff(vanjski, refVanjski),
             refVanjski is null ? null : XorPovrsina(vanjski, refVanjski),
             mreza,
-            rub,
-            pomakRupa,
-            pomakPovrsina,
-            slobodne,
-            kolizija);
+            rub);
+    }
+
+    private static double Povrsina(List<Point2> prsten) => Math.Abs(MjernaGeometrija.Povrsina(prsten));
+
+    private static string Povrsine(List<List<Point2>> prstenovi)
+        => prstenovi.Count == 0
+            ? "—"
+            : string.Join(", ", prstenovi.OrderByDescending(Povrsina).Select(p => FormattableString.Invariant($"{Povrsina(p):0.###}")));
+
+    private static Topo Topologija(List<List<Point2>> rupe, List<List<Point2>> otoci)
+    {
+        var velike = rupe.Where(r => Povrsina(r) >= MikroMm2).ToList();
+        var mikro = rupe.Where(r => Povrsina(r) < MikroMm2).ToList();
+        return new Topo(
+            velike.Count,
+            velike.Sum(r => Povrsina(r)),
+            mikro.Count,
+            mikro.Count == 0 ? 0.0 : mikro.Max(r => Povrsina(r)),
+            mikro.Sum(r => Povrsina(r)),
+            otoci.Count);
+    }
+
+    /// <summary>„unutra" = svi vrhovi unutar ili na vanjskom prstenu; „izvan" = svi izvan; inače djelomično.</summary>
+    private static string Polozaj(List<Point2> prsten, Path64 vanjski)
+    {
+        var izvan = prsten.Count(v => Clipper.PointInPolygon(ToPoint(v), vanjski) == PointInPolygonResult.IsOutside);
+        return izvan == 0 ? "unutra" : izvan == prsten.Count ? "izvan" : "djelomično izvan";
+    }
+
+    private static void ZapisiPrsten(
+        Izvjestaj iz,
+        string naziv,
+        string vrsta,
+        List<Point2> prsten,
+        List<Point2> vanjski,
+        double povrsinaVanjskog,
+        string polozaj,
+        string uRupi,
+        Istina istina)
+    {
+        var p = Povrsina(prsten);
+        var c = MjernaGeometrija.Teziste(prsten);
+        var udaljenost = prsten.Min(v => MjernaGeometrija.DoPrstena(vanjski, v));
+        var tocka = UnutarnjaTocka(prsten);
+
+        var tockaTekst = "nije nađena (listić)";
+        var istinaTekst = "—";
+        if (tocka is { } t)
+        {
+            tockaTekst = FormattableString.Invariant($"({t.X:0.####}, {t.Y:0.####})");
+            istinaTekst = istina.Sudar(t) ? "kolizija" : "**slobodno**";
+        }
+
+        iz.Rupe.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {vrsta} | {p:0.######} | {100.0 * p / povrsinaVanjskog:0.######} % | ({c.X:0.###}, {c.Y:0.###}) | {prsten.Count} | {udaljenost:0.####} | {polozaj} | {uRupi} | {tockaTekst} | {istinaTekst} |"));
     }
 
     // ---- C1 (prepisano iz spikea C) ----------------------------------------------------------------------------
@@ -375,7 +463,7 @@ public sealed class NfpUnionBlocksFullSetTests
     private static (List<Point2> Vanjski, List<List<Point2>> Rupe, List<List<Point2>> Otoci) Razvrstaj(List<List<Point2>> prstenovi)
     {
         prstenovi.Count.ShouldBeGreaterThan(0);
-        var vanjski = prstenovi.OrderByDescending(p => Math.Abs(MjernaGeometrija.Povrsina(p))).First();
+        var vanjski = prstenovi.OrderByDescending(Povrsina).First();
         var predznak = Math.Sign(MjernaGeometrija.Povrsina(vanjski));
         var rupe = prstenovi.Where(p => !ReferenceEquals(p, vanjski) && Math.Sign(MjernaGeometrija.Povrsina(p)) != predznak).ToList();
         var otoci = prstenovi.Where(p => !ReferenceEquals(p, vanjski) && Math.Sign(MjernaGeometrija.Povrsina(p)) == predznak).ToList();
@@ -420,46 +508,61 @@ public sealed class NfpUnionBlocksFullSetTests
         }
     }
 
+    /// <summary>Ugovor danas: zabranjeno = strogo unutar vanjskog prstena (rupe se zanemaruju) — za C1 i za ref.</summary>
     private static Valid Provjeri(
+        string naziv,
+        string skup,
         List<Point2> tocke,
         Istina istina,
         Path64 c1Vanjski,
-        List<Path64> c1Rupe,
+        List<Point2> c1VanjskiTocke,
         Path64? refVanjski,
-        List<Point2> c1VanjskiTocke)
+        List<Point2>? refVanjskiTocke,
+        Izvjestaj iz)
     {
-        int c1Krivo = 0, c1Rubno = 0, c1RupeKrivo = 0, refTocaka = 0, refKrivo = 0;
+        int c1Konz = 0, c1Opasno = 0, c1Rubno = 0, refTocaka = 0, refKonz = 0, refOpasno = 0;
         foreach (var t in tocke)
         {
             var tp = ToPoint(t);
             var sudar = istina.Sudar(t);
 
-            // Ugovor danas: vanjski prsten popunjen, rupe se zanemaruju.
             var c1Zabrani = Clipper.PointInPolygon(tp, c1Vanjski) == PointInPolygonResult.IsInside;
-            if (c1Zabrani != sudar)
+            if (c1Zabrani && !sudar)
             {
-                c1Krivo++;
+                c1Konz++;
                 c1Rubno += MjernaGeometrija.DoPrstena(c1VanjskiTocke, t) < RubMm ? 1 : 0;
             }
-
-            // Da se rupe poštuju: zabranjeno = unutar vanjskog i NIJE unutar nijedne rupe.
-            var uRupi = c1Rupe.Any(r => Clipper.PointInPolygon(tp, r) == PointInPolygonResult.IsInside);
-            if ((c1Zabrani && !uRupi) != sudar)
+            else if (!c1Zabrani && sudar)
             {
-                c1RupeKrivo++;
+                c1Opasno++;
+                c1Rubno += MjernaGeometrija.DoPrstena(c1VanjskiTocke, t) < RubMm ? 1 : 0;
+                ZapisiOpasno(iz, naziv, "C1", skup, t, c1VanjskiTocke, refVanjskiTocke);
             }
 
             if (refVanjski is not null)
             {
                 refTocaka++;
-                if ((Clipper.PointInPolygon(tp, refVanjski) == PointInPolygonResult.IsInside) != sudar)
+                var refZabrani = Clipper.PointInPolygon(tp, refVanjski) == PointInPolygonResult.IsInside;
+                if (refZabrani && !sudar)
                 {
-                    refKrivo++;
+                    refKonz++;
+                }
+                else if (!refZabrani && sudar)
+                {
+                    refOpasno++;
+                    ZapisiOpasno(iz, naziv, "ref", skup, t, c1VanjskiTocke, refVanjskiTocke);
                 }
             }
         }
 
-        return new Valid(tocke.Count, c1Krivo, c1Rubno, c1RupeKrivo, refTocaka, refKrivo);
+        return new Valid(tocke.Count, c1Konz, c1Opasno, c1Rubno, refTocaka, refKonz, refOpasno);
+    }
+
+    private static void ZapisiOpasno(Izvjestaj iz, string naziv, string tko, string skup, Point2 t, List<Point2> c1, List<Point2>? refV)
+    {
+        iz.BrojOpasnih++;
+        iz.Opasna.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {tko} | {skup} | ({t.X:0.#####}, {t.Y:0.#####}) | {MjernaGeometrija.DoPrstena(c1, t):0.######} | {(refV is null ? "—" : FormattableString.Invariant($"{MjernaGeometrija.DoPrstena(refV, t):0.######}"))} |"));
     }
 
     private static List<Point2> MrezaTocaka(List<Point2> vanjski)
@@ -539,61 +642,75 @@ public sealed class NfpUnionBlocksFullSetTests
 
     private static void Zaglavlje(StringBuilder sb)
     {
-        sb.AppendLine("# N5.5 — SPIKE C′: C1 nad svih 100 parova skupa D (samo spike, nije kandidat za produkciju)");
+        sb.AppendLine("# N5.5 — SPIKE C″: C1 nad svih 100 parova skupa D — smjer neslaganja, ref topologija, otoci, mikro-listići");
         sb.AppendLine();
         sb.AppendLine(FormattableString.Invariant(
-            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpUnionBlocksFullSetTests` (trait `Mjerenje`)."));
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpUnionBlocksFullSetTests` (trait `Mjerenje`). **Samo spike, nije kandidat za produkciju.** Nastavak `N5-5-SPIKE-C-PRIM.md` (C′), koji se ne prepisuje."));
+        sb.AppendLine();
+        sb.AppendLine("Metoda (razlike prema C′ podebljane):");
         sb.AppendLine();
         sb.AppendLine(FormattableString.Invariant(
-            $"DXFPAR0101–0105 × [0°, 90°], razmak {Razmak:0} mm, produkcijski `FromContours`. C1 prepisan iz spikea C (gate C0 prošao). Jedno pokretanje."));
-        sb.AppendLine();
-        sb.AppendLine("Metoda:");
-        sb.AppendLine();
+            $"- **ref** (produkcija) se računa kad je jeftin (poznato < {RefDoMs / 1000.0:0} s iz `N5-5-PAROVI-D.csv`, ili nepoznato a oba obrisa ≤ {RefNajviseVrhova} vrhova) **i obavezno za 0101@0 × 0104@0 (džep) i 0102@0 × 0104@0 (sadržavanje)**;"));
         sb.AppendLine(FormattableString.Invariant(
-            $"- **ref** (produkcija) se računa samo kad je jeftin: poznato vrijeme iz `N5-5-PAROVI-D.csv` < {RefDoMs / 1000.0:0} s, ili nepoznato a oba obrisa ≤ {RefNajviseVrhova} vrhova. Skupi parovi se NE ponavljaju — njihova jedina referenca je istina;"));
+            $"- istina = površina presjeka > {PovrsinaEps:0e0} mm²; mreža {Mreza}×{Mreza} + gušćenje uz rub (±0,005 / 0,02 / 0,1 mm) kao u C′;"));
+        sb.AppendLine("- **ugovor danas** za C1 i ref: zabranjeno = strogo unutar vanjskog prstena, rupe zanemarene. **Konzervativno** = zabranjuje a slobodno je; **OPASNO** = dopušta a kolizija je — svaka opasna točka ispisana pojedinačno;");
         sb.AppendLine(FormattableString.Invariant(
-            $"- **istina** = površina presjeka nepomičnog i pomaknutog pomičnog obrisa > {PovrsinaEps:0e0} mm²;"));
+            $"- **mikro-listić** = rupa < {MikroMm2:0} mm² (C′: najveći listić 0,0007 mm², najmanja velika rupa ~908 mm²); velike rupe i svi otoci ispisani pojedinačno, listići zbirno;"));
+        sb.AppendLine("- **položaj** otoka i listića prema vanjskom prstenu C1: unutra (svi vrhovi unutar ili na rubu) / djelomično izvan / izvan;");
         sb.AppendLine(FormattableString.Invariant(
-            $"- **mreža** {Mreza}×{Mreza} preko okvira C1 (+5 %); neslaganje unutar {RubMm:0.00} mm od ruba C1 = rubno;"));
-        sb.AppendLine(FormattableString.Invariant(
-            $"- **gušćenje uz rub**: sredine ~{UzorakRuba} bridova vanjskog C1 i ref (i ~{UzorakRupe} svake rupe/otoka), s obje strane na 0,005 / 0,02 / 0,1 mm;"));
-        sb.AppendLine("- **C1** = ugovor danas (vanjski prsten popunjen, rupe zanemarene); **C1+rupe** = kad bi se rupe poštovale;");
-        sb.AppendLine(FormattableString.Invariant(
-            $"- **rupa**: površina, udio, težište, vrhovi, udaljenost od vanjskog (dodir < {DodirMm:0.000} mm), unutarnja točka i ISTINA u njoj (slobodno = stvarni džep; kolizija = artefakt), te stabilnost pri pomaku nepomičnog za ({Perturbacija.X}, {Perturbacija.Y}) mm (ispod rešetke)."));
+            $"- **stabilnost**: pomak nepomičnog za ({Perturbacija.X}, {Perturbacija.Y}) mm, **mikro i velike odvojeno**."));
         sb.AppendLine();
     }
 
     private static string Red(int redni, RezPara r)
     {
-        static string Rub(IReadOnlyList<Valid> v, Func<Valid, int> f) => string.Join(" / ", v.Select(x => f(x).ToString(CultureInfo.InvariantCulture)));
-
-        var refKrivoMreza = r.Mreza.RefTocaka == 0 ? "—" : r.Mreza.RefKrivo.ToString(CultureInfo.InvariantCulture);
-        var refKrivoRub = r.Rub[0].RefTocaka == 0 ? "—" : Rub(r.Rub, x => x.RefKrivo);
-        var pomak = r.PomakRupa is null ? "—" : FormattableString.Invariant($"{r.PomakRupa} / {r.PomakPovrsina:0.######}");
+        var rubKonz = r.Rub.Sum(v => v.C1Konz);
+        var rubOpasno = r.Rub.Sum(v => v.C1Opasno);
+        var refDio = r.Mreza.RefTocaka == 0
+            ? "—"
+            : FormattableString.Invariant($"{r.Mreza.RefKonz + r.Rub.Sum(v => v.RefKonz)} / **{r.Mreza.RefOpasno + r.Rub.Sum(v => v.RefOpasno)}**");
+        var t = r.C1Topo;
+        var pomakMikro = r.PomakTopo is null ? "—" : FormattableString.Invariant($"{r.PomakTopo.Mikro} / {r.PomakTopo.MikroMax:0.######} / {r.PomakTopo.MikroPovrsina:0.######}");
+        var pomakVelike = r.PomakTopo is null ? "—" : FormattableString.Invariant($"{r.PomakTopo.Velikih} / {r.PomakTopo.VelikePovrsina:0.###}");
 
         return FormattableString.Invariant(
-            $"| {redni} | {r.A} | {r.B} | {r.VrhA} + {r.VrhB} | {r.C1Ms:0.#} | {(r.RefMs is null ? "—" : FormattableString.Invariant($"{r.RefMs:0.#}"))} | {r.RefIzvor} | {r.Vanjskih} / {r.Rupa} / {r.Otoka} | {r.VanjskiC1Vrhova} / {(r.VanjskiRefVrhova?.ToString(CultureInfo.InvariantCulture) ?? "—")} | {(r.Hausdorff is null ? "—" : FormattableString.Invariant($"{r.Hausdorff:0.######}"))} | {(r.Xor is null ? "—" : FormattableString.Invariant($"{r.Xor:0.######}"))} | {r.Mreza.C1Krivo} ({r.Mreza.C1Rubno} rub.) / {r.Mreza.C1RupeKrivo} / {refKrivoMreza} | {Rub(r.Rub, x => x.C1Krivo)} | {Rub(r.Rub, x => x.C1RupeKrivo)} | {refKrivoRub} | {pomak} |");
+            $"| {redni} | {r.A} | {r.B} | {r.VrhA} + {r.VrhB} | {r.C1Ms:0.#} | {(r.RefMs is null ? "—" : FormattableString.Invariant($"{r.RefMs:0.#}"))} | {r.RefIzvor} | 1 / {t.Velikih} / {t.Mikro} / {t.Otoka} | {r.Mreza.C1Konz} / **{r.Mreza.C1Opasno}** | {rubKonz} / **{rubOpasno}** | {refDio} | {t.Mikro} / {t.MikroMax:0.######} / {t.MikroPovrsina:0.######} | {pomakMikro} | {pomakVelike} |");
     }
 
-    private static void Sazetak(StringBuilder sb, List<RezPara> r)
+    private static void Sazetak(StringBuilder sb, List<RezPara> r, Izvjestaj iz)
     {
-        var ukupnoC1 = r.Sum(x => x.C1Ms);
         var sRefom = r.Where(x => x.RefMs is not null).ToList();
+        var c1Opasno = r.Sum(x => x.Mreza.C1Opasno + x.Rub.Sum(v => v.C1Opasno));
+        var refOpasno = r.Sum(x => x.Mreza.RefOpasno + x.Rub.Sum(v => v.RefOpasno));
+        var otociIzvan = r.Sum(x => x.OtociIzvan);
+        var mikroIzvan = r.Sum(x => x.MikroIzvan);
+        var sGeometrijom = r.Where(x => x.Hausdorff is not null).ToList();
 
         sb.AppendLine("## Sažetak");
         sb.AppendLine();
-        sb.AppendLine("### (A) Vrijeme");
+        sb.AppendLine("### Kriteriji odluke");
         sb.AppendLine();
+        sb.AppendLine("| kriterij | rezultat |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine(FormattableString.Invariant($"| 0 opasnih neslaganja C1 (svi skupovi točaka, svih 100 parova) | **{c1Opasno}** {(c1Opasno == 0 ? "✓" : "✗")} |"));
+        sb.AppendLine(FormattableString.Invariant($"| (usporedba) opasnih neslaganja ref, parovi s izračunatim ref | {refOpasno} |"));
+        sb.AppendLine("| ref topologija džepa i sadržavanja | vidi tablicu *Topologija ref prema C1* (obavezni parovi) |");
+        sb.AppendLine(FormattableString.Invariant($"| otoci izvan ili djelomično izvan vanjskog C1 | **{otociIzvan}** od {r.Sum(x => x.C1Topo.Otoka)} {(otociIzvan == 0 ? "✓" : "✗")} |"));
+        sb.AppendLine(FormattableString.Invariant($"| mikro-listići izvan ili djelomično izvan vanjskog C1 | **{mikroIzvan}** od {r.Sum(x => x.C1Topo.Mikro)} {(mikroIzvan == 0 ? "✓" : "✗")} |"));
+        if (sGeometrijom.Count > 0)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"| vanjski prsten prema ref ({sGeometrijom.Count} parova) | Hausdorff ≤ {sGeometrijom.Max(x => x.Hausdorff!.Value):0.######} mm, XOR ≤ {sGeometrijom.Max(x => x.Xor!.Value):0.######} mm² |"));
+        }
+
         sb.AppendLine(FormattableString.Invariant(
-            $"- C1, svih {r.Count} parova: **{ukupnoC1 / 1000.0:0.0} s** (najdulji par {r.Max(x => x.C1Ms) / 1000.0:0.00} s, medijan {Medijan(r.Select(x => x.C1Ms)):0} ms)."));
-        sb.AppendLine(FormattableString.Invariant(
-            $"- parovi s poznatim ili izračunatim ref ({sRefom.Count}): ref {sRefom.Sum(x => x.RefMs!.Value) / 1000.0:0.0} s → C1 {sRefom.Sum(x => x.C1Ms) / 1000.0:0.0} s (omjer {sRefom.Sum(x => x.RefMs!.Value) / Math.Max(1e-9, sRefom.Sum(x => x.C1Ms)):0.0}×; po paru od {sRefom.Min(x => x.RefMs!.Value / x.C1Ms):0.0}× do {sRefom.Max(x => x.RefMs!.Value / x.C1Ms):0.0}×)."));
+            $"| ubrzanje | C1 svih {r.Count} parova **{r.Sum(x => x.C1Ms) / 1000.0:0.0} s**; {sRefom.Count} parova s ref: ref {sRefom.Sum(x => x.RefMs!.Value) / 1000.0:0.0} s → C1 {sRefom.Sum(x => x.C1Ms) / 1000.0:0.0} s ({sRefom.Sum(x => x.RefMs!.Value) / Math.Max(1e-9, sRefom.Sum(x => x.C1Ms)):0.0}×) |"));
         sb.AppendLine();
 
-        sb.AppendLine("### (B) Validnost prema istini (zbroj svih parova)");
+        sb.AppendLine("### Validnost prema istini, po smjeru (zbroj svih parova)");
         sb.AppendLine();
-        sb.AppendLine("| skup točaka | točaka | C1 krivo (od toga rubno) | C1+rupe krivo | ref točaka | ref krivo |");
-        sb.AppendLine("|---|---|---|---|---|---|");
+        sb.AppendLine("| skup točaka | točaka | C1 konzervativno | **C1 opasno** | C1 rubno (< 0,01 mm) | ref točaka | ref konzervativno | **ref opasno** |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
         sb.AppendLine(ZbrojRed("mreža 41×41", r.Select(x => x.Mreza).ToList()));
         for (var i = 0; i < OdmaciRuba.Length; i++)
         {
@@ -603,49 +720,44 @@ public sealed class NfpUnionBlocksFullSetTests
 
         sb.AppendLine();
 
-        sb.AppendLine("### (C) Topologija");
+        sb.AppendLine("### Mikro-listići (bez velikih rupa)");
         sb.AppendLine();
-        var sRupama = r.Where(x => x.Rupa > 0).ToList();
-        var sOtocima = r.Where(x => x.Otoka > 0).ToList();
+        var t = r.Select(x => x.C1Topo).ToList();
+        var pomak = r.Where(x => x.PomakTopo is not null).ToList();
         sb.AppendLine(FormattableString.Invariant(
-            $"- parova s rupama: **{sRupama.Count} / {r.Count}**, rupa ukupno {r.Sum(x => x.Rupa)}, ukupna površina {r.Sum(x => x.PovrsinaRupa):0.######} mm²; najveća rupa {(sRupama.Count == 0 ? 0.0 : sRupama.Max(x => x.NajvecaRupaUdio) * 100.0):0.######} % vanjskog."));
+            $"- C1: **{t.Sum(x => x.Mikro)}** listića u {t.Count(x => x.Mikro > 0)} parova; najveći **{t.Max(x => x.MikroMax):0.######} mm²**; ukupno **{t.Sum(x => x.MikroPovrsina):0.######} mm²**."));
         sb.AppendLine(FormattableString.Invariant(
-            $"- rupe po istini u unutarnjoj točki: **slobodno {r.Sum(x => x.RupeSlobodne)}**, kolizija {r.Sum(x => x.RupeKolizija)}, bez unutarnje točke {r.Sum(x => x.Rupa) - r.Sum(x => x.RupeSlobodne) - r.Sum(x => x.RupeKolizija)}."));
+            $"- nakon pomaka ispod rešetke: {pomak.Sum(x => x.PomakTopo!.Mikro)} listića (prije {pomak.Sum(x => x.C1Topo.Mikro)}); najveći {pomak.Max(x => x.PomakTopo!.MikroMax):0.######} mm²; ukupno {pomak.Sum(x => x.PomakTopo!.MikroPovrsina):0.######} mm²."));
+        var refT = r.Where(x => x.RefTopo is not null).ToList();
         sb.AppendLine(FormattableString.Invariant(
-            $"- dodatni vanjski prstenovi (otoci) — produkcija bi ih ZANEMARILA: **{r.Sum(x => x.Otoka)}** u {sOtocima.Count} parova."));
-        var pomak = r.Where(x => x.PomakRupa is not null).ToList();
-        sb.AppendLine(FormattableString.Invariant(
-            $"- stabilnost (pomak ispod rešetke), parovi s rupama/otocima: rupa prije {pomak.Sum(x => x.Rupa)} → poslije {pomak.Sum(x => x.PomakRupa!.Value)}; površina prije {pomak.Sum(x => x.PovrsinaRupa):0.######} → poslije {pomak.Sum(x => x.PomakPovrsina!.Value):0.######} mm²."));
-        var sGeometrijom = r.Where(x => x.Hausdorff is not null).ToList();
-        if (sGeometrijom.Count > 0)
-        {
-            sb.AppendLine(FormattableString.Invariant(
-                $"- vanjski prsten prema ref ({sGeometrijom.Count} parova s izračunatim ref): Hausdorff najviše {sGeometrijom.Max(x => x.Hausdorff!.Value):0.######} mm, XOR najviše {sGeometrijom.Max(x => x.Xor!.Value):0.######} mm², vrhova C1 − ref od {sGeometrijom.Min(x => x.VanjskiC1Vrhova - x.VanjskiRefVrhova!.Value)} do {sGeometrijom.Max(x => x.VanjskiC1Vrhova - x.VanjskiRefVrhova!.Value)}."));
-        }
+            $"- ref ({refT.Count} parova s izračunatim ref): **{refT.Sum(x => x.RefTopo!.Mikro)}** listića (C1 na istim parovima: {refT.Sum(x => x.C1Topo.Mikro)})."));
+        sb.AppendLine();
 
+        sb.AppendLine("### Velike rupe i otoci");
         sb.AppendLine();
-        sb.AppendLine("> Spike. Iz ovoga se ne izvodi produkcijska odluka. Detalji po paru i po rupi ispod; svi parovi u `N5-5-SPIKE-C-PRIM.csv`.");
+        sb.AppendLine(FormattableString.Invariant(
+            $"- velike rupe C1: {t.Sum(x => x.Velikih)} u {t.Count(x => x.Velikih > 0)} parova; nakon pomaka {pomak.Sum(x => x.PomakTopo!.Velikih)} (prije {pomak.Sum(x => x.C1Topo.Velikih)}), površina {pomak.Sum(x => x.PomakTopo!.VelikePovrsina):0.###} (prije {pomak.Sum(x => x.C1Topo.VelikePovrsina):0.###}) mm²."));
+        sb.AppendLine(FormattableString.Invariant(
+            $"- otoci C1: {t.Sum(x => x.Otoka)} u {t.Count(x => x.Otoka > 0)} parova; ref: {refT.Sum(x => x.RefTopo!.Otoka)} (C1 na istim parovima {refT.Sum(x => x.C1Topo.Otoka)})."));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant($"Opasnih točaka ispisano pojedinačno: {iz.BrojOpasnih}."));
+        sb.AppendLine();
+        sb.AppendLine("> Spike. Iz ovoga se ne izvodi produkcijska odluka bez izričitog GO. Svi parovi u `N5-5-SPIKE-C-SEK.csv`.");
         sb.AppendLine();
     }
 
     private static string ZbrojRed(string naziv, List<Valid> v)
         => FormattableString.Invariant(
-            $"| {naziv} | {v.Sum(x => x.Tocaka)} | {v.Sum(x => x.C1Krivo)} ({v.Sum(x => x.C1Rubno)}) | {v.Sum(x => x.C1RupeKrivo)} | {v.Sum(x => x.RefTocaka)} | {v.Sum(x => x.RefKrivo)} |");
-
-    private static double Medijan(IEnumerable<double> vrijednosti)
-    {
-        var s = vrijednosti.OrderBy(x => x).ToList();
-        return s.Count == 0 ? 0.0 : s[s.Count / 2];
-    }
+            $"| {naziv} | {v.Sum(x => x.Tocaka)} | {v.Sum(x => x.C1Konz)} | **{v.Sum(x => x.C1Opasno)}** | {v.Sum(x => x.C1Rubno)} | {v.Sum(x => x.RefTocaka)} | {v.Sum(x => x.RefKonz)} | **{v.Sum(x => x.RefOpasno)}** |");
 
     private static void Csv(string putanja, List<RezPara> r)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("stacionarni;pomicni;vrhA;vrhB;msC1;msRef;refIzvor;rupa;otoka;povrsinaRupa;vanjskiC1;vanjskiRef;hausdorff;xor;mrezaC1Krivo;mrezaC1RupeKrivo;mrezaRefKrivo;rubC1Krivo;rubC1RupeKrivo;rubRefKrivo;pomakRupa;pomakPovrsina;rupeSlobodne;rupeKolizija");
+        sb.AppendLine("stacionarni;pomicni;vrhA;vrhB;msC1;msRef;refIzvor;velikihRupa;velikePovrsina;mikro;mikroMax;mikroPovrsina;otoka;otociIzvan;mikroIzvan;refVelikih;refMikro;refOtoka;pomakVelikih;pomakMikro;pomakMikroPovrsina;vanjskiC1;vanjskiRef;hausdorff;xor;mrezaC1Konz;mrezaC1Opasno;rubC1Konz;rubC1Opasno;refKonz;refOpasno");
         foreach (var x in r)
         {
             sb.AppendLine(FormattableString.Invariant(
-                $"{x.A};{x.B};{x.VrhA};{x.VrhB};{x.C1Ms:0.###};{x.RefMs:0.###};{x.RefIzvor};{x.Rupa};{x.Otoka};{x.PovrsinaRupa:0.########};{x.VanjskiC1Vrhova};{x.VanjskiRefVrhova};{x.Hausdorff:0.########};{x.Xor:0.########};{x.Mreza.C1Krivo};{x.Mreza.C1RupeKrivo};{x.Mreza.RefKrivo};{x.Rub.Sum(v => v.C1Krivo)};{x.Rub.Sum(v => v.C1RupeKrivo)};{x.Rub.Sum(v => v.RefKrivo)};{x.PomakRupa};{x.PomakPovrsina:0.########};{x.RupeSlobodne};{x.RupeKolizija}"));
+                $"{x.A};{x.B};{x.VrhA};{x.VrhB};{x.C1Ms:0.###};{x.RefMs:0.###};{x.RefIzvor};{x.C1Topo.Velikih};{x.C1Topo.VelikePovrsina:0.######};{x.C1Topo.Mikro};{x.C1Topo.MikroMax:0.########};{x.C1Topo.MikroPovrsina:0.########};{x.C1Topo.Otoka};{x.OtociIzvan};{x.MikroIzvan};{x.RefTopo?.Velikih};{x.RefTopo?.Mikro};{x.RefTopo?.Otoka};{x.PomakTopo?.Velikih};{x.PomakTopo?.Mikro};{x.PomakTopo?.MikroPovrsina:0.########};{x.VanjskiC1Vrhova};{x.VanjskiRefVrhova};{x.Hausdorff:0.########};{x.Xor:0.########};{x.Mreza.C1Konz};{x.Mreza.C1Opasno};{x.Rub.Sum(v => v.C1Konz)};{x.Rub.Sum(v => v.C1Opasno)};{x.Mreza.RefKonz + x.Rub.Sum(v => v.RefKonz)};{x.Mreza.RefOpasno + x.Rub.Sum(v => v.RefOpasno)}"));
         }
 
         File.WriteAllText(putanja, sb.ToString());
