@@ -123,7 +123,11 @@ public sealed class NfpArrangeBaselineTests
         var okvirRasporeda = obrisi.Select(Aabb.FromPoints).Aggregate(Aabb.Union);
 
         var sb = new StringBuilder();
-        sb.AppendLine("# N5.4 — PRODUKCIJSKI BASELINE NFP raspoređivača (4.4e)");
+        sb.AppendLine("# N5.5 — C1 BASELINE NFP raspoređivača");
+        sb.AppendLine();
+        sb.AppendLine("> **C1 baseline** — NFP parovi se računaju blok-unijom (`ClipperAdapter.MinkowskiDiffBlocks`,");
+        sb.AppendLine("> `docs/design/N5-5-ODLUKA-C1.md`). Povijesni baseline prije C1 (jedna Clipperova unija) ostaje");
+        sb.AppendLine("> nepromijenjen u `N5-4-BASELINE.md` i NIJE dobiven C1-om.");
         sb.AppendLine();
         sb.AppendLine(FormattableString.Invariant(
             $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpArrangeBaselineTests` (trait `Mjerenje`)."));
@@ -155,7 +159,7 @@ public sealed class NfpArrangeBaselineTests
         sb.AppendLine("  Redukcija obrisa i LUBANJA su zasebna sljedeća tema.");
         sb.AppendLine("- Nijedna optimizacija nije uvedena prije ovog broja.");
 
-        File.WriteAllText(Path.Combine(ArtifactDir(), "N5-4-BASELINE.md"), sb.ToString());
+        File.WriteAllText(Path.Combine(ArtifactDir(), "N5-5-BASELINE-C1.md"), sb.ToString());
 
         najvecePreklapanje.ShouldBeLessThan(1e-3);
         najmanjiRazmak.ShouldBeGreaterThanOrEqualTo(Razmak - 0.1);

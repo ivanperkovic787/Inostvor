@@ -95,6 +95,104 @@ internal static class ClipperAdapter
         return FromPaths(solution);
     }
 
+    // =================================================================================================
+    // N5.5 — C1: ISTA Minkowski-difference unija, drukčiji REDOSLIJED unije (docs/design/N5-5-ODLUKA-C1.md).
+    //
+    // Četverokuti su prijepis Clipper2 1.5.x `Minkowski.MinkowskiInternal(pattern, path, isSum: false,
+    // isClosed: true)`. Jedna globalna unija n·m jako preklapajućih četverokuta je bila usko grlo
+    // (0103 × 0103: 1228 s); unija po retku pa stablo parnih unija daje isti vanjski prsten unutar
+    // rešetke (≤ 0,0024 mm na 20 parova), 0 opasnih neslaganja prema stvarnom presjeku, ~319× brže.
+    // Mikro-listići i otoci koje blok-unija proizvodi su artefakti (ref ih nema), ≤ 0,001 mm izvan
+    // vanjskog prstena — ugovor ionako čita samo vanjski prsten.
+    //
+    // Pri NADOGRADNJI Clippera prijepis se može razići od originala: čuva ga guard test
+    // `NfpMinkowskiBlocksGuardTests` (ekvivalencija četverokuta s `Clipper.MinkowskiDiff`).
+    // =================================================================================================
+
+    /// <summary>
+    /// N5.5 C1: Minkowski difference (pattern = pomični, path = nepomični) — isti četverokuti kao
+    /// <see cref="MinkowskiDiff"/>, unija po retku (svi četverokuti jednog vrha nepomičnog), zatim stablo
+    /// parnih unija. Vraća sve prstenove, kao <see cref="MinkowskiDiff"/>.
+    /// </summary>
+    public static List<List<Point2>> MinkowskiDiffBlocks(IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path)
+    {
+        var retci = MinkowskiDiffQuadRows(ToPath(pattern), ToPath(path));
+
+        var dijelovi = new List<Paths64>(retci.Count);
+        foreach (var redak in retci)
+        {
+            dijelovi.Add(Clipper.Union(redak, FillRule.NonZero));
+        }
+
+        while (dijelovi.Count > 1)
+        {
+            var sljedeci = new List<Paths64>((dijelovi.Count + 1) / 2);
+            for (var i = 0; i < dijelovi.Count; i += 2)
+            {
+                sljedeci.Add(i + 1 < dijelovi.Count
+                    ? Clipper.Union(dijelovi[i], dijelovi[i + 1], FillRule.NonZero)
+                    : dijelovi[i]);
+            }
+
+            dijelovi = sljedeci;
+        }
+
+        return dijelovi.Count == 0 ? [] : FromPaths(dijelovi[0]);
+    }
+
+    /// <summary>
+    /// KONTROLA za guard test: ISTI četverokuti kao <see cref="MinkowskiDiffBlocks"/>, ali JEDNA unija — mora
+    /// biti identično <see cref="MinkowskiDiff"/>. Nije produkcijski put.
+    /// </summary>
+    public static List<List<Point2>> MinkowskiDiffQuadsSingleUnion(IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path)
+    {
+        var sve = new Paths64();
+        foreach (var redak in MinkowskiDiffQuadRows(ToPath(pattern), ToPath(path)))
+        {
+            sve.AddRange(redak);
+        }
+
+        return FromPaths(Clipper.Union(sve, FillRule.NonZero));
+    }
+
+    /// <summary>Četverokuti Clipper2 <c>Minkowski.MinkowskiInternal</c> (razlika, zatvoreno), grupirani po vrhu path-a.</summary>
+    private static List<Paths64> MinkowskiDiffQuadRows(Path64 pattern, Path64 path)
+    {
+        var patLen = pattern.Count;
+        var pathLen = path.Count;
+
+        var tmp = new List<Path64>(pathLen);
+        foreach (var pathPt in path)
+        {
+            var translated = new Path64(patLen);
+            foreach (var basePt in pattern)
+            {
+                translated.Add(new Point64(pathPt.X - basePt.X, pathPt.Y - basePt.Y));
+            }
+
+            tmp.Add(translated);
+        }
+
+        var retci = new List<Paths64>(pathLen);
+        var g = pathLen - 1;
+        var h = patLen - 1;
+        for (var i = 0; i < pathLen; i++)
+        {
+            var redak = new Paths64(patLen);
+            for (var j = 0; j < patLen; j++)
+            {
+                var quad = new Path64(4) { tmp[g][h], tmp[i][h], tmp[i][j], tmp[g][j] };
+                redak.Add(Clipper.IsPositive(quad) ? quad : Clipper.ReversePath(quad));
+                h = j;
+            }
+
+            retci.Add(redak);
+            g = i;
+        }
+
+        return retci;
+    }
+
     /// <summary>
     /// SPIKE: presjecaju li se dva zatvorena prstena — NEOVISNA istina za usporedbu s NFP-om.
     ///

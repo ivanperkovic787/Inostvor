@@ -28,6 +28,10 @@ namespace Inostvor.Cam.Nesting;
 /// <see cref="CacheHits"/> / <see cref="CacheMisses"/> iz istog razloga nisu atomarni — mjerni podatak,
 /// ne ugovor.</para>
 ///
+/// <para><b>Izračun (N5.5):</b> <c>ClipperAdapter.MinkowskiDiffBlocks</c> — isti četverokuti kao Clipperov
+/// <c>MinkowskiDiff</c>, unija po blokovima umjesto jedne globalne unije (~319× brže na stvarnim DXF dijelovima,
+/// isti vanjski prsten unutar rešetke). Vidi <c>docs/design/N5-5-ODLUKA-C1.md</c>.</para>
+///
 /// <para>Živi u <c>Inostvor.Cam</c> jer je to jedini projekt koji smije vidjeti Clipper. Sama PROVJERA
 /// (<c>NfpRegion.Forbids</c>) Clipper ne treba — ona je u jezgri, nad <c>MathUtil.PointInPolygon</c>.</para>
 /// </summary>
@@ -61,7 +65,10 @@ internal sealed class NestingCollisionService : INestingCollisionService
 
     private static NfpRegion Compute(NestingPolygon stationary, NestingPolygon moving)
     {
-        var rings = ClipperAdapter.MinkowskiDiff(moving.Outline, stationary.Outline);
+        // N5.5 C1 (docs/design/N5-5-ODLUKA-C1.md): ista Minkowski-difference unija kao
+        // `ClipperAdapter.MinkowskiDiff`, unija po blokovima. Izbor vanjskog prstena (Outer) je nepromijenjen;
+        // mikro-listići i otoci blok-unije se zanemaruju kao i dosad sve osim vanjskog prstena.
+        var rings = ClipperAdapter.MinkowskiDiffBlocks(moving.Outline, stationary.Outline);
         if (rings.Count == 0)
         {
             throw new InvalidOperationException(FormattableString.Invariant(
