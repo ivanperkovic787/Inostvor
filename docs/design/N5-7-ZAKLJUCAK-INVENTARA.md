@@ -146,3 +146,22 @@ bridova kad odluka traži samo „postoji li brid unutar ε". Obilazak kandidata
   u §5.4 (isti kod) — ~1,3–2×, kao u N4. Usporedbe prije → poslije su unutar istog pokretanja.
 
 Produkcijski korak (predikat u `NfpSheetArrangeStrategy.Valjan`) — zaseban mini-GO s regresijskim testom, analogno §5.4.
+
+### 5.6 Predikat „brid unutar ε" (P2b) u produkciji — zatvoreno
+
+GO korisnika nakon P2b. Izmjena: u `NfpSheetArrangeStrategy.Valjan` uvjet `UdaljenostDoPrstena > ε` zamijenjen je s
+`!BlizuRuba`; `BlizuRuba` = `BridUnutarEpsilon` 1:1 iz sonde (ON, zadano) ili postojeći `UdaljenostDoPrstena ≤ ε`
+(OFF, regresijski put). Bez nove strukture, bez promjene API-ja (`internal` prekidač
+`(prefilter, edgeFilter, epsilonPredicate)`). Preostalih ~1,8 s faze 4 na K (obilazak okvira bridova; prostorni indeks)
+namjerno se ne dira.
+
+| provjera | rezultat |
+|---|---|
+| gate | **2291 / 0 / 0** (Core.Tests 599 → 601: `PredikatEpsilon_NeMijenjaRezultat` × predfiltar ON/OFF, uz tvrdnju da raspored sadrži kontakt na točno zadanom razmaku) |
+| sonda protiv NOVE produkcije (P2b ponovljen) | gate 1 i gate 2 ✓ u 3/3 skupa; stari algoritam (sonda „prije") daje isti raspored kao nova produkcija |
+| zagrijana produkcija §5.5 → sada | sub + fi55 346 → 385 ms (šum); **K 11 868 → 5 082 ms**; D 1 510 → 1 426 ms (šum) — K u razini sonde s predikatom |
+| smoke 800 × 800 (katalog, „Po obrisu (NFP)") | ~14 s → **~7,3 s**, okvir **785 × 412 mm — isti** |
+
+Ukupno za N5.7 na smokeu 800 × 800: **~20 s → ~7,3 s** (filtar bridova + predikat), okvir rasporeda nepromijenjen.
+Redni brojevi rezanja na slici ponovno se razlikuju od ranijih slika — isto opažanje kao u §5.4 (poredak istih dijelova
+ovisi o `Placement.Id`), ne regresija.
