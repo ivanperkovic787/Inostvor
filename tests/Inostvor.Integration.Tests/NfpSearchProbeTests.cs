@@ -113,6 +113,116 @@ public sealed class NfpSearchProbeTests
     }
 
     /// <summary>
+    /// N5.7 P1b — IZMJERENA vremenska korist filtra (a) u fazi 2c, SAMO U SONDI (produkcija se ne dira).
+    /// Gate 1: sonda s filtrom daje identičan raspored kao produkcija. Gate 2: skup kandidata nakon dedupa po
+    /// (komad, kut) identičan je sondi bez filtra — filtar ne mijenja semantiku. Produkcija se zagrijava prije
+    /// mjerenja; obje varijante sonde zagrijavaju se na sub + fi55.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P1b_Filtar2cVrijeme()
+    {
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-P1B-FILTAR-2C.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P1b — izmjerena vremenska korist filtra (a) u fazi 2c (samo sonda)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P1b_Filtar2cVrijeme` (trait `Mjerenje`). **Produkcija nije mijenjana.** Predfiltar ON u obje varijante sonde."));
+        sb.AppendLine();
+        sb.AppendLine("- **filtar (a)**: za par NFP-ova u 2c testiraju se samo bridovi čiji okvir siječe preklapanje okvira para (margina 1e-3); bez nove strukture podataka;");
+        sb.AppendLine("- **gate 1**: identičan raspored prema produkciji (kut + položaj na 1e-4 za svaki `Placement.Id`); **gate 2**: identičan skup kandidata nakon dedupa po (komad, kut), točka po točka, istim redom, prema sondi bez filtra;");
+        sb.AppendLine("- vremena: produkcija zagrijana (jedan prolaz prije mjerenja); obje varijante sonde zagrijane na sub + fi55 prije mjerenja; **vrijeme filtra izdvojeno iz vremena 2c**; jedno pokretanje.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | gate 1 | gate 2 | produkcija zagrijana [ms] | sonda bez filtra [ms] | **sonda s filtrom (a) [ms]** | 2c bez filtra [ms] | **2c s filtrom [ms]** | filtar [ms] | 4 bez / s filtrom [ms] | testova bridova bez → s filtrom | ubrzanje 2c (+ filtar) | ubrzanje `Arrange` (sonda) |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        var skupovi = Skupovi().Select(x => (x.Naziv, Ulaz: Pripremi(x.Dijelovi, x.Ploha))).ToList();
+
+        // Zagrijavanje obje varijante sonde (JIT) na najmanjem skupu.
+        _ = new Sonda(prefilter: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+        _ = new Sonda(prefilter: true, filterA: true).Arrange(skupovi[0].Ulaz.Ulaz, skupovi[0].Ulaz.Skup);
+
+        var pali = new List<string>();
+        foreach (var (naziv, (ulaz, skup)) in skupovi)
+        {
+            _ = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);   // zagrijavanje produkcije
+            var sw = Stopwatch.StartNew();
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            var msProdukcija = sw.Elapsed.TotalMilliseconds;
+
+            var bez = new Sonda(prefilter: true) { Snimka = new() };
+            sw.Restart();
+            var ishodBez = bez.Arrange(ulaz, skup);
+            var msBez = sw.Elapsed.TotalMilliseconds;
+
+            var sa = new Sonda(prefilter: true, filterA: true) { Snimka = new() };
+            sw.Restart();
+            var ishodSa = sa.Arrange(ulaz, skup);
+            var msSa = sw.Elapsed.TotalMilliseconds;
+
+            var gate1 = Gate(ulaz, produkcija, ishodSa) ?? Gate(ulaz, produkcija, ishodBez);
+            var gate2 = UsporediKandidate(bez.Snimka!, sa.Snimka!);
+            if (gate1 is not null)
+            {
+                pali.Add(FormattableString.Invariant($"{naziv} gate 1: {gate1}"));
+            }
+
+            if (gate2 is not null)
+            {
+                pali.Add(FormattableString.Invariant($"{naziv} gate 2: {gate2}"));
+            }
+
+            var kb = bez.Komadi;
+            var ks = sa.Komadi;
+            var c2Bez = kb.Sum(x => x.Ms2c);
+            var c2Sa = ks.Sum(x => x.Ms2c);
+            var filtar = ks.Sum(x => x.MsFiltar);
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {(gate1 is null ? "✓" : "✗")} | {(gate2 is null ? "✓" : "✗")} | {msProdukcija:0} | {msBez:0} | **{msSa:0}** | {c2Bez:0} | **{c2Sa:0}** | {filtar:0} | {kb.Sum(x => x.MsValjanost):0} / {ks.Sum(x => x.MsValjanost):0} | {kb.Sum(x => x.TestovaBridova2c):N0} → {ks.Sum(x => x.TestovaBridova2c):N0} | {Omjer(c2Bez, c2Sa + filtar)} | {Omjer(msBez, msSa)} |"));
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate 1 i gate 2: PROŠLI** u svim skupovima — filtar (a) ne mijenja ni kandidate ni raspored; vremena se smiju tumačiti."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Vremena se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Sonda je mjerni alat. Produkcijska promjena tek nakon zasebnog mini-GO-a s regresijskim testom.");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        pali.ShouldBeEmpty("gate P1b");
+    }
+
+    /// <summary><c>null</c> = isti ključevi i isti kandidati (bitno jednake točke, istim redom); inače prvo odstupanje.</summary>
+    private static string? UsporediKandidate(Dictionary<(Guid Id, double Kut), List<Point2>> a, Dictionary<(Guid Id, double Kut), List<Point2>> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return FormattableString.Invariant($"broj (komad, kut) {a.Count} ≠ {b.Count}");
+        }
+
+        foreach (var (kljuc, la) in a)
+        {
+            if (!b.TryGetValue(kljuc, out var lb))
+            {
+                return FormattableString.Invariant($"{kljuc.Id}@{kljuc.Kut:0}: nedostaje");
+            }
+
+            if (!la.SequenceEqual(lb))
+            {
+                return FormattableString.Invariant($"{kljuc.Id}@{kljuc.Kut:0}: kandidata {la.Count} ≠ {lb.Count} ili drukčiji redoslijed/točke");
+            }
+        }
+
+        return null;
+    }
+
+    private static string Omjer(double prije, double poslije)
+        => poslije <= 0.0 ? "—" : FormattableString.Invariant($"{prije / poslije:0.0}×");
+
+    /// <summary>
     /// N5.7 P1 — najmanji eksperiment za HIPOTEZU o fazi 2c. Algoritam se NE mijenja: sonda radi isto kao u M2
     /// (gate prema produkciji), a UZ to u zasebnoj petlji, izvan štoperice 2c, broji koliko bi testova bridova
     /// ostalo (a) kad bi se testirali samo bridovi čiji okvir siječe preklapanje okvira para i (b) koliko parova
@@ -299,6 +409,9 @@ public sealed class NfpSearchProbeTests
         public long ParovaBridovaAabb { get; set; }
 
         public double MsP1Brojanje { get; set; }
+
+        /// <summary>P1b: vrijeme filtra (a) — izdvojeno iz vremena 2c.</summary>
+        public double MsFiltar { get; set; }
     }
 
     private enum Izvor
@@ -309,9 +422,14 @@ public sealed class NfpSearchProbeTests
         NfpNfp,
     }
 
-    private sealed class Sonda(bool prefilter, bool brojiP1 = false)
+    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false)
     {
+        private (Guid Id, double Kut) _kljuc;
+
         public List<Komad> Komadi { get; } = [];
+
+        /// <summary>P1b gate 2: skup kandidata NAKON dedupa po (komad, kut), redom kojim ih faza 4 obilazi.</summary>
+        public Dictionary<(Guid Id, double Kut), List<Point2>>? Snimka { get; init; }
 
         public SondaIshod Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
         {
@@ -354,6 +472,7 @@ public sealed class NfpSearchProbeTests
                     komad.MsNfp += Ms(t0);
                     komad.Nfp += nfpovi.Count;
 
+                    _kljuc = (placement.Id, kut);
                     if (NajboljiKandidat(ifp, nfpovi, komad) is not { } t)
                     {
                         continue;
@@ -391,6 +510,10 @@ public sealed class NfpSearchProbeTests
         private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi, Komad komad)
         {
             var kandidati = Kandidati(ifp, nfpovi, komad);
+            if (Snimka is not null)
+            {
+                Snimka[_kljuc] = [.. kandidati.Select(c => c.Tocka)];
+            }
 
             var t0 = Stopwatch.GetTimestamp();
             try
@@ -458,6 +581,7 @@ public sealed class NfpSearchProbeTests
             komad.Ms2b += ms2b;
 
             var tc = Stopwatch.GetTimestamp();
+            var msFiltar = 0.0;
             for (var i = 0; i < nfpovi.Count; i++)
             {
                 for (var j = i + 1; j < nfpovi.Count; j++)
@@ -469,14 +593,29 @@ public sealed class NfpSearchProbeTests
                     }
 
                     komad.ParovaAabb++;
-                    komad.TestovaBridova2c += (long)nfpovi[i].Bridovi.Count * nfpovi[j].Bridovi.Count;
-                    var presjeci = Presjeci(nfpovi[i].Bridovi, nfpovi[j].Bridovi);
+                    var bi = nfpovi[i].Bridovi;
+                    var bj = nfpovi[j].Bridovi;
+
+                    // P1b — filtar (a): samo bridovi čiji okvir siječe preklapanje okvira para. Redoslijed bridova se
+                    // čuva, pa su i pronađene točke istim redom (gate 2 to provjerava).
+                    if (filterA)
+                    {
+                        var tf = Stopwatch.GetTimestamp();
+                        var preklapanje = Preklapanje(nfpovi[i].Okvir, nfpovi[j].Okvir);
+                        bi = [.. bi.Where(e => OkvirBrida(e).Intersects(preklapanje, PrefilterMargin))];
+                        bj = [.. bj.Where(e => OkvirBrida(e).Intersects(preklapanje, PrefilterMargin))];
+                        msFiltar += Ms(tf);
+                    }
+
+                    komad.TestovaBridova2c += (long)bi.Count * bj.Count;
+                    var presjeci = Presjeci(bi, bj);
                     komad.Tocaka2c += presjeci.Count;
                     sirovi.AddRange(presjeci.Select(p => (p, Izvor.NfpNfp)));
                 }
             }
 
-            komad.Ms2c += Ms(tc);
+            komad.Ms2c += Ms(tc) - msFiltar;
+            komad.MsFiltar += msFiltar;
 
             // P1 — SAMO BROJANJE, nakon 2c i izvan njegove štoperice: kandidati i algoritam se ne mijenjaju.
             if (brojiP1)

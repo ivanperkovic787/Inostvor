@@ -53,3 +53,45 @@ Faze po komadu i kutu: **1** NFP-ovi · **2a** vrhovi NFP-ova · **2b** NFP × r
 - `dotnet-trace`: zadani profil uzorkuje sve niti (~12 niti × 8,33 %), pa su postoci preračunati na radnu nit; jedno
   snimanje je odrezano jer je `testhost` izašao prije zapisa traga (`Read past end of stream`). `.nettrace` se ne
   commita.
+
+## 5. Nastavak nakon inventara (dodano; §1–§4 nepromijenjeni)
+
+### 5.1 P1 — hipoteza o 2c potvrđena na razini BROJA TESTOVA
+
+`NfpSearchProbeTests.P1_Faza2c`, `artifacts/nfp-spike/N5-7-P1-FAZA-2C.md`. Algoritam nepromijenjen, samo brojanje;
+gate identičan.
+
+| skup | testova danas | (a) samo bridovi u preklapanju okvira para | (b) okviri bridova se sijeku (donja granica) | točaka 2c |
+|---|---|---|---|---|
+| sub + fi55 | 13,2 M | 2,6 M (19,8 %) | 1 632 (0,01 %) | 678 |
+| K | 182 M | 16,9 M (9,3 %) | 21 652 (0,01 %) | 9 402 |
+| D | 55,9 M | 9,4 M (16,8 %) | 790 (0,00 %) | 156 |
+
+Tumačenje: 2c testira ~10 000× više parova bridova nego što ikad može dati presjek. Vrijeme nije mjereno u P1.
+
+Uz to je razriješena anomalija iz §4 („produkcija 28,2 s prema sondi 20,8 s"): nakon zagrijavanja produkcija i sonda
+traju jednako (K: 20,4 s prema 20,3 s) — bio je hladan JIT.
+
+### 5.2 P1b — IZMJERENA vremenska korist filtra (a), samo u sondi
+
+`NfpSearchProbeTests.P1b_Filtar2cVrijeme`, `artifacts/nfp-spike/N5-7-P1B-FILTAR-2C.md`. Produkcija nije mijenjana.
+**Gate 1** (identičan raspored prema produkciji) i **gate 2** (identičan skup kandidata nakon dedupa po (komad, kut),
+točka po točka, istim redom) **PROŠLI** u sva tri skupa — filtar (a) ne mijenja semantiku.
+
+| skup | sonda bez → s filtrom | 2c bez → s filtrom (+ filtar) | ubrzanje 2c | ubrzanje `Arrange` (sonda) | faza 4 (kontrola) |
+|---|---|---|---|---|---|
+| sub + fi55 | 1034 → 264 ms | 973 → 198 (+5) ms | 4,8× | **3,9×** | 17 / 17 ms |
+| K | 21 015 → 8 790 ms | 13 543 → 1 269 (+75) ms | 10,1× | **2,4×** | 7 218 / 7 211 ms |
+| D | 4 277 → 763 ms | 4 219 → 700 (+5) ms | 6,0× | **5,6×** | 15 / 15 ms |
+
+Zagrijana produkcija (kontrola fer usporedbe): 1118 / 22 115 / 4649 ms — u razini sonde bez filtra. Jedno pokretanje.
+
+### 5.3 P2 — odluka nakon P1b (nije donesena)
+
+Izmjereno stanje sonde s filtrom (a):
+
+- **K**: faza 4 je sada **~82 %** vremena (7,2 s od 8,8 s) — izmjereno, više nije procjena;
+- **sub + fi55 i D**: 2c ostaje najveći dio (75 % i 92 %), ali apsolutno malo (0,2 s i 0,7 s).
+
+P2 (faza 4) je time izmjereni sljedeći hotspot **samo za K-tip posla**. Odluka o P2 i o produkcijskoj promjeni filtra (a)
+su zasebni koraci, svaki s vlastitim mini-GO-om i regresijskim testom.
