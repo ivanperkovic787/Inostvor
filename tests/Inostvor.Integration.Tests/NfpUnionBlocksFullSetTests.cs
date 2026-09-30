@@ -59,6 +59,12 @@ public sealed class NfpUnionBlocksFullSetTests
     /// </summary>
     private const double MikroMm2 = 1.0;
 
+    /// <summary>
+    /// Zadnji mikro-gate: artefakt (otok, mikro-listić) smije izaći izvan vanjskog prstena najviše ovoliko (mm) —
+    /// dvije jedinice rešetke Clippera.
+    /// </summary>
+    private const double IzvanGateMm = 0.002;
+
     /// <summary>ref se ponovno računa ako je poznato vrijeme ispod ovoga (ms).</summary>
     private const double RefDoMs = 15000.0;
 
@@ -210,6 +216,8 @@ public sealed class NfpUnionBlocksFullSetTests
         Topo? PomakTopo,
         int OtociIzvan,
         int MikroIzvan,
+        double OtociMaxIzvanMm,
+        double MikroMaxIzvanMm,
         int VanjskiC1Vrhova,
         int? VanjskiRefVrhova,
         double? Hausdorff,
@@ -304,6 +312,10 @@ public sealed class NfpUnionBlocksFullSetTests
 
         var mikroIzvan = mikro.Count(m => Polozaj(m, c1Vanjski) != "unutra");
 
+        // Zadnji mikro-gate: koliko DALEKO artefakt izlazi izvan vanjskog prstena.
+        var otociMaxIzvan = otoci.Select(o => NajvecaIzvan(o, c1Vanjski, vanjski)).DefaultIfEmpty(0.0).Max();
+        var mikroMaxIzvan = mikro.Select(m => NajvecaIzvan(m, c1Vanjski, vanjski)).DefaultIfEmpty(0.0).Max();
+
         foreach (var v in velike)
         {
             ZapisiPrsten(iz, naziv, "velika rupa", v, vanjski, povrsinaVanjskog, Polozaj(v, c1Vanjski), "—", istina);
@@ -343,6 +355,8 @@ public sealed class NfpUnionBlocksFullSetTests
             pomakTopo,
             otociIzvan,
             mikroIzvan,
+            otociMaxIzvan,
+            mikroMaxIzvan,
             vanjski.Count,
             refVanjski?.Count,
             refVanjski is null ? null : MjernaGeometrija.Hausdorff(vanjski, refVanjski),
@@ -352,6 +366,14 @@ public sealed class NfpUnionBlocksFullSetTests
     }
 
     private static double Povrsina(List<Point2> prsten) => Math.Abs(MjernaGeometrija.Povrsina(prsten));
+
+    /// <summary>Najveća udaljenost od vanjskog prstena među vrhovima koji su IZVAN njega; 0 ako nijedan nije.</summary>
+    private static double NajvecaIzvan(List<Point2> prsten, Path64 vanjski, List<Point2> vanjskiTocke)
+        => prsten
+            .Where(v => Clipper.PointInPolygon(ToPoint(v), vanjski) == PointInPolygonResult.IsOutside)
+            .Select(v => MjernaGeometrija.DoPrstena(vanjskiTocke, v))
+            .DefaultIfEmpty(0.0)
+            .Max();
 
     private static string Povrsine(List<List<Point2>> prstenovi)
         => prstenovi.Count == 0
@@ -697,6 +719,10 @@ public sealed class NfpUnionBlocksFullSetTests
         sb.AppendLine("| ref topologija džepa i sadržavanja | vidi tablicu *Topologija ref prema C1* (obavezni parovi) |");
         sb.AppendLine(FormattableString.Invariant($"| otoci izvan ili djelomično izvan vanjskog C1 | **{otociIzvan}** od {r.Sum(x => x.C1Topo.Otoka)} {(otociIzvan == 0 ? "✓" : "✗")} |"));
         sb.AppendLine(FormattableString.Invariant($"| mikro-listići izvan ili djelomično izvan vanjskog C1 | **{mikroIzvan}** od {r.Sum(x => x.C1Topo.Mikro)} {(mikroIzvan == 0 ? "✓" : "✗")} |"));
+        var otociMax = r.Max(x => x.OtociMaxIzvanMm);
+        var mikroMax = r.Max(x => x.MikroMaxIzvanMm);
+        sb.AppendLine(FormattableString.Invariant($"| **zadnji mikro-gate:** najveća udaljenost vrha OTOKA izvan vanjskog C1 (≤ {IzvanGateMm:0.000} mm) | **{otociMax:0.######} mm** {(otociMax <= IzvanGateMm ? "✓" : "✗")} |"));
+        sb.AppendLine(FormattableString.Invariant($"| **zadnji mikro-gate:** najveća udaljenost vrha MIKRO-LISTIĆA izvan vanjskog C1 (≤ {IzvanGateMm:0.000} mm) | **{mikroMax:0.######} mm** {(mikroMax <= IzvanGateMm ? "✓" : "✗")} |"));
         if (sGeometrijom.Count > 0)
         {
             sb.AppendLine(FormattableString.Invariant(
@@ -753,11 +779,11 @@ public sealed class NfpUnionBlocksFullSetTests
     private static void Csv(string putanja, List<RezPara> r)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("stacionarni;pomicni;vrhA;vrhB;msC1;msRef;refIzvor;velikihRupa;velikePovrsina;mikro;mikroMax;mikroPovrsina;otoka;otociIzvan;mikroIzvan;refVelikih;refMikro;refOtoka;pomakVelikih;pomakMikro;pomakMikroPovrsina;vanjskiC1;vanjskiRef;hausdorff;xor;mrezaC1Konz;mrezaC1Opasno;rubC1Konz;rubC1Opasno;refKonz;refOpasno");
+        sb.AppendLine("stacionarni;pomicni;vrhA;vrhB;msC1;msRef;refIzvor;velikihRupa;velikePovrsina;mikro;mikroMax;mikroPovrsina;otoka;otociIzvan;mikroIzvan;otociMaxIzvanMm;mikroMaxIzvanMm;refVelikih;refMikro;refOtoka;pomakVelikih;pomakMikro;pomakMikroPovrsina;vanjskiC1;vanjskiRef;hausdorff;xor;mrezaC1Konz;mrezaC1Opasno;rubC1Konz;rubC1Opasno;refKonz;refOpasno");
         foreach (var x in r)
         {
             sb.AppendLine(FormattableString.Invariant(
-                $"{x.A};{x.B};{x.VrhA};{x.VrhB};{x.C1Ms:0.###};{x.RefMs:0.###};{x.RefIzvor};{x.C1Topo.Velikih};{x.C1Topo.VelikePovrsina:0.######};{x.C1Topo.Mikro};{x.C1Topo.MikroMax:0.########};{x.C1Topo.MikroPovrsina:0.########};{x.C1Topo.Otoka};{x.OtociIzvan};{x.MikroIzvan};{x.RefTopo?.Velikih};{x.RefTopo?.Mikro};{x.RefTopo?.Otoka};{x.PomakTopo?.Velikih};{x.PomakTopo?.Mikro};{x.PomakTopo?.MikroPovrsina:0.########};{x.VanjskiC1Vrhova};{x.VanjskiRefVrhova};{x.Hausdorff:0.########};{x.Xor:0.########};{x.Mreza.C1Konz};{x.Mreza.C1Opasno};{x.Rub.Sum(v => v.C1Konz)};{x.Rub.Sum(v => v.C1Opasno)};{x.Mreza.RefKonz + x.Rub.Sum(v => v.RefKonz)};{x.Mreza.RefOpasno + x.Rub.Sum(v => v.RefOpasno)}"));
+                $"{x.A};{x.B};{x.VrhA};{x.VrhB};{x.C1Ms:0.###};{x.RefMs:0.###};{x.RefIzvor};{x.C1Topo.Velikih};{x.C1Topo.VelikePovrsina:0.######};{x.C1Topo.Mikro};{x.C1Topo.MikroMax:0.########};{x.C1Topo.MikroPovrsina:0.########};{x.C1Topo.Otoka};{x.OtociIzvan};{x.MikroIzvan};{x.OtociMaxIzvanMm:0.########};{x.MikroMaxIzvanMm:0.########};{x.RefTopo?.Velikih};{x.RefTopo?.Mikro};{x.RefTopo?.Otoka};{x.PomakTopo?.Velikih};{x.PomakTopo?.Mikro};{x.PomakTopo?.MikroPovrsina:0.########};{x.VanjskiC1Vrhova};{x.VanjskiRefVrhova};{x.Hausdorff:0.########};{x.Xor:0.########};{x.Mreza.C1Konz};{x.Mreza.C1Opasno};{x.Rub.Sum(v => v.C1Konz)};{x.Rub.Sum(v => v.C1Opasno)};{x.Mreza.RefKonz + x.Rub.Sum(v => v.RefKonz)};{x.Mreza.RefOpasno + x.Rub.Sum(v => v.RefOpasno)}"));
         }
 
         File.WriteAllText(putanja, sb.ToString());
