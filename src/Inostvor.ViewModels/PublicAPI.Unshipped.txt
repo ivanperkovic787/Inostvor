@@ -783,3 +783,9 @@ Inostvor.ViewModels.PartItemViewModel.IsMachineStale.get -> bool
 Inostvor.ViewModels.PartItemViewModel.IsMachineUnknown.get -> bool
 Inostvor.ViewModels.PartItemViewModel.ApplyMachineProfileCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.JobViewModel.MachineLibraryChanged -> System.EventHandler?
+Inostvor.ViewModels.NestingViewModel.ArrangeStrategies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ISheetArrangeStrategy!>!
+Inostvor.ViewModels.NestingViewModel.HasArrangeStrategies.get -> bool
+Inostvor.ViewModels.NestingViewModel.SelectedArrangeStrategyId.get -> string!
+Inostvor.ViewModels.NestingViewModel.SelectedArrangeStrategyId.set -> void
+Inostvor.ViewModels.NestingViewModel.CanChangeArrangeStrategy.get -> bool
+Inostvor.ViewModels.JobViewModel.NestingProfileChanged -> System.EventHandler?

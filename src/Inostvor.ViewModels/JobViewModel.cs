@@ -460,6 +460,47 @@ public sealed partial class JobViewModel : ObservableObject
     /// </summary>
     public NestingProfile NestingProfile { get; private set; } = NestingProfile.Default;
 
+    /// <summary>
+    /// N5.4 4.4e: izbor raspoređivača otvorenog lima, spremljen u profil posla
+    /// (<see cref="NestingProfile.ArrangeStrategySettingKey"/>).
+    ///
+    /// <para><b>Vlastiti korak povijesti.</b> Profil je dio snimke dokumenta koju hvata Undo, pa promjena
+    /// izbora MORA biti zaseban korak — inače bi Undo neke nepovezane izmjene tiho vratio i raniji izbor.
+    /// Isti izbor ne stvara korak.</para>
+    ///
+    /// <para>Jedini pisač profila osim učitavanja dokumenta; editor profila i dalje ne postoji.</para>
+    /// </summary>
+    /// <returns><c>true</c> ako se profil promijenio.</returns>
+    internal bool SetArrangeStrategy(string strategyId, string description)
+    {
+        ArgumentNullException.ThrowIfNull(strategyId);
+
+        if (NestingProfile.Settings.TryGetValue(NestingProfile.ArrangeStrategySettingKey, out var current)
+            && string.Equals(current, strategyId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var settings = new Dictionary<string, string>(NestingProfile.Settings, StringComparer.Ordinal)
+        {
+            [NestingProfile.ArrangeStrategySettingKey] = strategyId,
+        };
+        NestingProfile = NestingProfile with { Settings = settings };
+
+        // Dva signala, dvije odgovornosti: profil je trajno stanje (MainViewModel → MarkDirty), a izmjena
+        // je korak povijesti (UndoCoordinator). EditedWithoutReprocess sam NE prlja projekt.
+        NestingProfileChanged?.Invoke(this, EventArgs.Empty);
+        NotifyEditedWithoutReprocess(description);
+        return true;
+    }
+
+    /// <summary>
+    /// N5.4 4.4e: profil posla je izmijenjen korisnikovom gestom. Sluša ga <c>MainViewModel</c> da označi
+    /// projekt prljavim — isti razlog i obrazac kao <see cref="NestingLayoutChanged"/>. <c>LoadDocument</c>
+    /// ga ne okida (učitavanje nije izmjena).
+    /// </summary>
+    public event EventHandler? NestingProfileChanged;
+
     public void LoadDocument(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);

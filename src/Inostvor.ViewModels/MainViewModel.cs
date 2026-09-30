@@ -1102,6 +1102,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // N2b-1: isto vrijedi za nesting raspored — ni on ne prolazi kroz Reprocessed.
         _job.NestingLayoutChanged += (_, _) => _session.MarkDirty();
 
+        // N5.4 4.4e: izbor raspoređivača u profilu posla — trajno stanje, mora zaprljati projekt.
+        _job.NestingProfileChanged += (_, _) => _session.MarkDirty();
+
         // Nalaz 6.4: indikator nespremljenih promjena. Sesija je autoritet i ostaje jedini vlasnik logike —
         // ovdje se stanje samo PROJICIRA u bindable svojstvo. Sesija se ne zamjenjuje na Novi/Otvori (koriste
         // Update na istoj instanci), pa je jedna pretplata za život ViewModela dovoljna i nema se što odjaviti.

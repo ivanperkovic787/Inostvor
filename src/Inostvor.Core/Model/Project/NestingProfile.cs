@@ -25,6 +25,13 @@ public sealed record NestingProfile
     /// <summary>Dopuštene rotacije u stupnjevima (V1 Shelf: 0 i 90).</summary>
     public IReadOnlyList<int> AllowedRotations { get; init; } = [0, 90];
 
+    /// <summary>
+    /// N5.4 4.4e: ključ u <see cref="Settings"/> kojim se bira raspoređivač otvorenog lima
+    /// (<c>ISheetArrangeStrategy.Id</c>). Jedino mjesto ključa — čitaju ga ViewModel i orkestracija.
+    /// Nema ključa ili nepoznat id → provider daje rezervni (gabaritni) raspoređivač.
+    /// </summary>
+    public const string ArrangeStrategySettingKey = "arrange.strategy";
+
     /// <summary>Parametri specifični strategiji (proširivo bez promjene modela).</summary>
     public IReadOnlyDictionary<string, string> Settings { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);

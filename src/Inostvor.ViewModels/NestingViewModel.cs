@@ -408,6 +408,10 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>Ponovno izgradi prikaz iz trenutnog stanja posla. Čita, ne mijenja.</summary>
     public void Refresh()
     {
+        // N5.4 4.4e: izbor raspoređivača živi u profilu posla — Undo i otvaranje projekta ga mijenjaju
+        // kroz LoadDocument, pa se birač mora osvježiti ovdje, na istom signalu kao sve ostalo.
+        OnPropertyChanged(nameof(SelectedArrangeStrategyId));
+
         // Indeks Part.Id → PartItemViewModel: grupiranje radi nad domenskim `Part`-om (čista Core logika),
         // a prikaz treba ŽIVI VM (naziv, količina, pregled). Bez indeksa bi ovo bilo O(n²) po poziciji.
         var items = _job.Parts.ToDictionary(p => p.Part.Id);
@@ -1029,13 +1033,49 @@ public sealed partial class NestingViewModel : ObservableObject
     /// all-or-nothing, jedan korak povijesti, podaci lima netaknuti.</para>
     /// </summary>
     /// <summary>
-    /// Ključ u <c>NestingProfile.Settings</c> kojim se bira raspoređivač.
-    ///
-    /// <para>Profil nema namjensko polje za to, a `Settings` je njegov predviđeni proširivi dio („parametri
-    /// specifični strategiji"). Kad ključa nema, prosljeđuje se prazan Id i odluku preuzima DOKUMENTIRANI
-    /// rezervni izbor providera — pa ime konkretne strategije ne propada u ViewModel.</para>
+    /// Ključ izbora raspoređivača je <see cref="NestingProfile.ArrangeStrategySettingKey"/> (Core, jedno
+    /// mjesto). Kad ključa nema, prosljeđuje se prazan Id i odluku preuzima DOKUMENTIRANI rezervni izbor
+    /// providera — pa ime konkretne strategije ne propada u ViewModel.
     /// </summary>
-    private const string ArrangeStrategySettingKey = "arrange.strategy";
+    private static string ArrangeStrategyIdOf(NestingProfile profile)
+        => profile.Settings.TryGetValue(NestingProfile.ArrangeStrategySettingKey, out var id) ? id : string.Empty;
+
+    // ---- N5.4 4.4e: izbor raspoređivača ---------------------------------------------------------------
+
+    /// <summary>Ponuda za birač, redom registracije. Prazno kad provider nije dostupan (headless).</summary>
+    public IReadOnlyList<ISheetArrangeStrategy> ArrangeStrategies => _arrange?.Strategies ?? [];
+
+    /// <summary>Birač ima smisla tek kad postoji izbor — s jednom strategijom se ne prikazuje.</summary>
+    public bool HasArrangeStrategies => ArrangeStrategies.Count > 1;
+
+    /// <summary>
+    /// Raspoređivač odabran u PROFILU POSLA — ne VM stanje. Čita se kroz provider, pa nepoznat ili prazan id
+    /// prikazuje rezervni (Row); piše se kroz <see cref="JobViewModel"/> kao vlastiti korak povijesti.
+    /// Dok raspored traje, izbor se ne mijenja (plan je već uzeo strategiju).
+    /// </summary>
+    public string SelectedArrangeStrategyId
+    {
+        get => _arrange?.Resolve(ArrangeStrategyIdOf(_job.NestingProfile)).Id ?? string.Empty;
+        set
+        {
+            if (_arrange is null || IsArranging || string.IsNullOrEmpty(value)
+                || string.Equals(value, SelectedArrangeStrategyId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var strategija = _arrange.Resolve(value);
+            if (_job.SetArrangeStrategy(strategija.Id, $"Raspoređivač: {strategija.DisplayName}"))
+            {
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>Izbor raspoređivača se ne mijenja dok raspored traje.</summary>
+    public bool CanChangeArrangeStrategy => !IsArranging;
+
+    partial void OnIsArrangingChanged(bool value) => OnPropertyChanged(nameof(CanChangeArrangeStrategy));
 
     /// <summary>
     /// Ishod zadnjeg automatskog rasporeda, na korisničkom jeziku. Prazno = nema što reći.
@@ -1475,7 +1515,7 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         var strategija = _arrange
-            .Resolve(profile.Settings.TryGetValue(ArrangeStrategySettingKey, out var id) ? id : string.Empty);
+            .Resolve(ArrangeStrategyIdOf(profile));
 
         var razmak = Math.Max(0.0, profile.SpacingBetweenParts);
         var ulaz = new SheetArrangeInput

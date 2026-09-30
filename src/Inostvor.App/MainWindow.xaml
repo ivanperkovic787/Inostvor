@@ -580,6 +580,16 @@
               <!-- N5.2b: automatski raspored otvorenog lima. Ista akcijska grupa kao Presloži — obje su
                    eksplicitne naredbe nad otvorenim limom koje mijenjaju jedan aspekt rasporeda. Nije
                    primarna akcija, pa ne ide desno uz izvoz G-koda. -->
+              <!-- N5.4 4.4e: izbor raspoređivača. Sprema se u PROFIL POSLA (vlastiti korak povijesti), za
+                   razliku od birača redoslijeda rezanja iznad. Vidljiv samo kad postoji izbor; tijekom
+                   rasporeda zaključan, jer je plan već uzeo strategiju. -->
+              <ComboBox ItemsSource="{x:Bind ViewModel.Nesting.ArrangeStrategies}"
+                        SelectedValue="{x:Bind ViewModel.Nesting.SelectedArrangeStrategyId, Mode=TwoWay}"
+                        SelectedValuePath="Id" DisplayMemberPath="DisplayName"
+                        MinWidth="150" VerticalAlignment="Center"
+                        IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}"
+                        Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}"
+                        ToolTipService.ToolTip="Način automatskog rasporeda - sprema se u posao" />
               <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}"
                       ToolTipService.ToolTip="Automatski rasporedi komade na otvorenom limu">
                 <StackPanel Orientation="Horizontal" Spacing="6">
