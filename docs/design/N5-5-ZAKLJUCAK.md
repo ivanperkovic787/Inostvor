@@ -62,8 +62,19 @@ postao upotrebljiv. Row ostaje zadani raspoređivač — promjena zadanog je zas
   Prije optimizacije — izmjeriti fazu po fazu.
 - Guard (b) prag 0,002 mm drži se na odabranim parovima; najveći izmjereni Hausdorff na cijelom D je 0,0024 mm.
   Proširenje guarda na te parove traži izričitu odluku o pragu.
-- Brojač „za provjeru" u panelu lima (9 kom · 8 za provjeru; 37 kom · 20 za provjeru) — pretpostavka je da je
-  postojeći i neovisan o NFP-u; **čeka potvrdu korisnika**.
+- Brojač „za provjeru" u panelu lima (smoke: 9 kom · 8 za provjeru; 37 kom · 20 za provjeru) — **nije regresija C1**
+  (utvrđeno iz koda i povijesti, ne pretpostavljeno):
+  - brojač postoji od N2, prije C1 (`abda0d7` 2026-09-16; tekst „za provjeru" od `ac6f216` 2026-09-22);
+  - `NestingSheetHost` broji `PlacedPartViewModel.HasProblem = HasCollision || IsOutsideSheet`;
+  - `HasCollision` je AABB (gabaritna) provjera: `BoundingBox.Intersects` s okvirom bilo kojeg drugog komada
+    (`NestingViewModel`);
+  - NFP i C1 u toj provjeri uopće ne sudjeluju;
+  - NFP raspoređivač samo čini prirodnim da se gabariti preklapaju dok se stvarni obrisi ne preklapaju (Row slaže
+    po gabaritima, pa se ondje to ne vidi);
+  - riječ je o poznatom UX ograničenju NFP prikaza, ne o grešci raspoređivanja.
+
+  Zasebna buduća tema: `HasCollision` treba procjenjivati prema stvarnom obrisu, a ne prema `BoundingBox`, kako bi
+  „za provjeru" predstavljao stvarnu geometrijsku koliziju. Ovo nije dio N5.5/C1.
 - LUBANJA-klasa još nije provjerena s C1 (u N4 LUBANJA × LUBANJA nije završio ni nakon 122 s).
 - **B** (reducirana konvolucija) — arhivirana alternativa. Redukcija obrisa N4 — ne uvodi se.
 - Iz N5.4 ostaje: N5.3 (`NextFreePosition`), dio unutar rupe/džepa drugog dijela, zrcaljenje, token u pretrazi.
