@@ -113,6 +113,72 @@ public sealed class NfpSearchProbeTests
     }
 
     /// <summary>
+    /// N5.7 P1 — najmanji eksperiment za HIPOTEZU o fazi 2c. Algoritam se NE mijenja: sonda radi isto kao u M2
+    /// (gate prema produkciji), a UZ to u zasebnoj petlji, izvan štoperice 2c, broji koliko bi testova bridova
+    /// ostalo (a) kad bi se testirali samo bridovi čiji okvir siječe preklapanje okvira para i (b) koliko parova
+    /// bridova ima okvire koji se sijeku — nužan uvjet presjeka, dakle donja granica potrebnih testova.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P1_Faza2c()
+    {
+        var dir = ArtifactDir();
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P1 — hipoteza o fazi 2c (samo brojanje, algoritam nepromijenjen)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P1_Faza2c` (trait `Mjerenje`). Produkcija nije mijenjana; sonda s predfiltrom ON, gate prema produkciji kao u M2."));
+        sb.AppendLine();
+        sb.AppendLine("- **testova bridova (danas)** = Σ |bridovi A| · |bridovi B| po paru koji prođe AABB — ono što 2c stvarno radi;");
+        sb.AppendLine("- **(a) u preklapanju** = isti umnožak, ali samo za bridove čiji okvir siječe preklapanje okvira para (margina 1e-3). Točka presjeka mora ležati na oba brida, dakle i u tom preklapanju — skup kandidata bio bi isti;");
+        sb.AppendLine("- **(b) parovi bridova s okvirima koji se sijeku** = nužan uvjet presjeka → donja granica potrebnih testova;");
+        sb.AppendLine("- brojanje (a)/(b) ide u zasebnoj petlji, izvan štoperice 2c; **vrijeme 2c je ono današnjeg algoritma**.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | gate | produkcija `Arrange` [ms] | sonda [ms] | 2c [ms] | udio 2c u sondi | NFP × NFP parova | kroz AABB | testova bridova (danas) | (a) u preklapanju | (b) okviri bridova se sijeku | točaka 2c | (a) / danas | (b) / danas |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+
+        var gatePao = new List<string>();
+        foreach (var (naziv, dijelovi, ploha, _) in Skupovi())
+        {
+            var (ulaz, skup) = Pripremi(dijelovi, ploha);
+
+            // Zagrijavanje (JIT) prije mjerenja produkcije — N5.7 §4: prvo pokretanje je bilo hladno.
+            _ = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+
+            var sw = Stopwatch.StartNew();
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            var msProdukcija = sw.Elapsed.TotalMilliseconds;
+
+            var sonda = new Sonda(prefilter: true, brojiP1: true);
+            sw.Restart();
+            var ishod = sonda.Arrange(ulaz, skup);
+            var msSonda = sw.Elapsed.TotalMilliseconds - sonda.Komadi.Sum(x => x.MsP1Brojanje);
+
+            var gate = Gate(ulaz, produkcija, ishod);
+            if (gate is not null)
+            {
+                gatePao.Add(FormattableString.Invariant($"{naziv}: {gate}"));
+            }
+
+            var k = sonda.Komadi;
+            var danas = k.Sum(x => x.TestovaBridova2c);
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {(gate is null ? "✓" : "✗")} | {msProdukcija:0} | {msSonda:0} | **{k.Sum(x => x.Ms2c):0}** | {Udio(k.Sum(x => x.Ms2c), msSonda)} | {k.Sum(x => x.Parova):N0} | {k.Sum(x => x.ParovaAabb):N0} | {danas:N0} | {k.Sum(x => x.TestovaPreklapanje):N0} | {k.Sum(x => x.ParovaBridovaAabb):N0} | {k.Sum(x => x.Tocaka2c):N0} | {Udio(k.Sum(x => x.TestovaPreklapanje), danas)} | {Udio(k.Sum(x => x.ParovaBridovaAabb), danas)} |"));
+            File.WriteAllText(Path.Combine(dir, "N5-7-P1-FAZA-2C.md"), sb.ToString());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(gatePao.Count == 0
+            ? "**Gate: PROŠAO** — sonda daje identičan raspored kao produkcija u svim skupovima; brojke se smiju tumačiti."
+            : FormattableString.Invariant($"**Gate: PAO** — {string.Join("; ", gatePao)}. Brojke se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Mjerenje, ne optimizacija. (a) i (b) su brojevi testova koje bi drukčiji 2c mogao preskočiti uz isti skup kandidata — koliko bi to UŠTEDJELO VREMENA nije izmjereno (hipoteza).");
+        File.WriteAllText(Path.Combine(dir, "N5-7-P1-FAZA-2C.md"), sb.ToString());
+
+        gatePao.ShouldBeEmpty("gate P1: sonda mora dati identičan raspored kao produkcija");
+    }
+
+    /// <summary>
     /// Cilj za VANJSKI CPU-sampling profiler (<c>dotnet-trace</c>). Priprema NFP skupa ide PRIJE upisa PID-a (nije u
     /// tragu); zatim pauza za spajanje profilera, pa samo PRODUKCIJSKI <c>Arrange</c> (K i sub + fi55, po 3 puta).
     /// </summary>
@@ -225,6 +291,14 @@ public sealed class NfpSearchProbeTests
         public double MsValjanost { get; set; }
 
         public double MsUkupno { get; set; }
+
+        /// <summary>P1: testovi bridova kad bi se testirali samo bridovi čiji okvir siječe preklapanje okvira para.</summary>
+        public long TestovaPreklapanje { get; set; }
+
+        /// <summary>P1: parovi bridova čiji se OKVIRI sijeku — nužan uvjet presjeka (donja granica potrebnih testova).</summary>
+        public long ParovaBridovaAabb { get; set; }
+
+        public double MsP1Brojanje { get; set; }
     }
 
     private enum Izvor
@@ -235,7 +309,7 @@ public sealed class NfpSearchProbeTests
         NfpNfp,
     }
 
-    private sealed class Sonda(bool prefilter)
+    private sealed class Sonda(bool prefilter, bool brojiP1 = false)
     {
         public List<Komad> Komadi { get; } = [];
 
@@ -403,6 +477,41 @@ public sealed class NfpSearchProbeTests
             }
 
             komad.Ms2c += Ms(tc);
+
+            // P1 — SAMO BROJANJE, nakon 2c i izvan njegove štoperice: kandidati i algoritam se ne mijenjaju.
+            if (brojiP1)
+            {
+                var tp = Stopwatch.GetTimestamp();
+                for (var i = 0; i < nfpovi.Count; i++)
+                {
+                    for (var j = i + 1; j < nfpovi.Count; j++)
+                    {
+                        if (prefilter && !nfpovi[i].Okvir.Intersects(nfpovi[j].Okvir, PrefilterMargin))
+                        {
+                            continue;
+                        }
+
+                        var preklapanje = Preklapanje(nfpovi[i].Okvir, nfpovi[j].Okvir);
+                        var bi = nfpovi[i].Bridovi.Where(e => OkvirBrida(e).Intersects(preklapanje, PrefilterMargin)).ToList();
+                        var bj = nfpovi[j].Bridovi.Where(e => OkvirBrida(e).Intersects(preklapanje, PrefilterMargin)).ToList();
+                        komad.TestovaPreklapanje += (long)bi.Count * bj.Count;
+
+                        foreach (var a in bi)
+                        {
+                            var oa = OkvirBrida(a);
+                            foreach (var b in bj)
+                            {
+                                if (oa.Intersects(OkvirBrida(b), PrefilterMargin))
+                                {
+                                    komad.ParovaBridovaAabb++;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                komad.MsP1Brojanje += Ms(tp);
+            }
             komad.Sirovih += sirovi.Count;
 
             var td = Stopwatch.GetTimestamp();
@@ -442,6 +551,23 @@ public sealed class NfpSearchProbeTests
     }
 
     private static double Ms(long od) => Stopwatch.GetElapsedTime(od).TotalMilliseconds;
+
+    private static Aabb OkvirBrida(LineSeg b)
+        => new(
+            Math.Min(b.StartPoint.X, b.EndPoint.X),
+            Math.Min(b.StartPoint.Y, b.EndPoint.Y),
+            Math.Max(b.StartPoint.X, b.EndPoint.X),
+            Math.Max(b.StartPoint.Y, b.EndPoint.Y));
+
+    /// <summary>Presjek dvaju okvira (pozivatelj jamči da se sijeku uz marginu; degenerirani presjek se proširi na točku).</summary>
+    private static Aabb Preklapanje(Aabb a, Aabb b)
+    {
+        var minX = Math.Max(a.MinX, b.MinX);
+        var minY = Math.Max(a.MinY, b.MinY);
+        var maxX = Math.Min(a.MaxX, b.MaxX);
+        var maxY = Math.Min(a.MaxY, b.MaxY);
+        return new Aabb(Math.Min(minX, maxX), Math.Min(minY, maxY), Math.Max(minX, maxX), Math.Max(minY, maxY));
+    }
 
     private static List<Placement> Ffd(SheetArrangeInput input)
         => [.. input.Placements
