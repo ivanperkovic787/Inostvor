@@ -95,3 +95,20 @@ Izmjereno stanje sonde s filtrom (a):
 
 P2 (faza 4) je time izmjereni sljedeći hotspot **samo za K-tip posla**. Odluka o P2 i o produkcijskoj promjeni filtra (a)
 su zasebni koraci, svaki s vlastitim mini-GO-om i regresijskim testom.
+
+### 5.4 Filtar bridova (a) u produkciji — zatvoreno
+
+GO korisnika nakon P1b. Izmjena: samo postojeća petlja NFP × NFP u `NfpSheetArrangeStrategy.Kandidati` dobiva filtar
+iz sonde 1:1 (bridovi čiji okvir siječe preklapanje okvira para); bez nove strukture, bez promjene API-ja
+(`internal` testni prekidač `(prefilter, edgeFilter)`).
+
+| provjera | rezultat |
+|---|---|
+| gate | **2289 / 0 / 0** (Core.Tests 597 → 599: `FiltarBridova_NeMijenjaRezultat` × predfiltar ON/OFF) |
+| sonda protiv NOVE produkcije (P1b ponovljen) | gate 1 i gate 2 ✓ u 3/3 skupa; stari algoritam (sonda bez filtra) daje isti raspored kao nova produkcija |
+| zagrijana produkcija prije → poslije | sub + fi55 1118 → **253 ms**; K 22 115 → **8 806 ms**; D 4 649 → **770 ms** (u razini sonde s filtrom) |
+| smoke 800 × 800 (katalog, „Po obrisu (NFP)") | ~20 s → **~14 s**, okvir **785 × 412 mm — isti** |
+
+Smoke dobiva manje (~1,4×) od `Arrange` (~2,5×) jer uključuje i pripremu NFP skupa i UI. Redni brojevi rezanja na
+slici smokea razlikuju se od ranije slike: za iste dijelove poredak ovisi o `Placement.Id` (FFD izjednačenje), a
+raspored okvira je isti — to je opažanje, ne regresija (identitet po `Placement.Id` dokazuje gate na testnim skupovima).
