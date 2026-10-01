@@ -34,6 +34,11 @@ namespace Inostvor.Core.Services;
 ///     preskače se bez <c>DistanceTo</c>; prvi brid unutar ε završava provjeru. Ista odluka (dokazano sondom: isti
 ///     pobjednik i isti redni broj za svaki komad i kut na tri skupa; faza 4 na K 5,5× brža). Rezultat s
 ///     predikatom i bez njega je isti (test).</item>
+///   <item><b>Indeks bridova po Y</b> (N5.7 P3): svaki NFP lijeno gradi trake po Y nad svojim bridovima. PIP čita
+///     samo traku točke, predikat ε samo trake u ±ε; nad vraćenim bridovima ide ISTI točan test kao bez indeksa
+///     (isti izraz križanja kao <c>MathUtil.PointInPolygon</c>, isti <c>LineSeg</c> i isti test bliskosti kao
+///     predikat). Indeks samo sužava skup kandidata — odluka je ista (dokazano sondom: 0 neslaganja po upitu,
+///     identičan raspored na tri skupa; faza 4 na K ~7× brža). Rezultat s indeksom i bez njega je isti (test).</item>
 /// </list>
 ///
 /// <para><b>Ishodi</b> kao Row: prazan IFP pod svim kutovima → <c>PieceDoesNotFit(id)</c> PRIJE slaganja;
@@ -68,8 +73,10 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
     private readonly bool _epsilonPredicate;
 
+    private readonly bool _edgeIndex;
+
     public NfpSheetArrangeStrategy()
-        : this(prefilter: true, edgeFilter: true, epsilonPredicate: true)
+        : this(prefilter: true, edgeFilter: true, epsilonPredicate: true, edgeIndex: true)
     {
     }
 
@@ -90,10 +97,21 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
     /// mijenjaju rezultat.
     /// </summary>
     internal NfpSheetArrangeStrategy(bool prefilter, bool edgeFilter, bool epsilonPredicate)
+        : this(prefilter, edgeFilter, epsilonPredicate, edgeIndex: true)
+    {
+    }
+
+    /// <summary>
+    /// SAMO za testove: uz prethodne prekidače i indeks bridova po Y (N5.7 P3), radi dokaza da ne mijenja rezultat.
+    /// Indeks djeluje na PIP uvijek, a na predikat ε samo kad je predikat uključen (isključen predikat je stari put
+    /// točne minimalne udaljenosti preko svih bridova).
+    /// </summary>
+    internal NfpSheetArrangeStrategy(bool prefilter, bool edgeFilter, bool epsilonPredicate, bool edgeIndex)
     {
         _prefilter = prefilter;
         _edgeFilter = edgeFilter;
         _epsilonPredicate = epsilonPredicate;
+        _edgeIndex = edgeIndex;
     }
 
     public string Id => StrategyId;
@@ -288,7 +306,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             }
 
             // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
-            if (MathUtil.PointInPolygon(nfp.Tocke, t) && !BlizuRuba(nfp.Bridovi, t))
+            if (Unutra(nfp, t) && !BlizuRuba(nfp, t))
             {
                 return false;
             }
@@ -297,9 +315,19 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
         return true;
     }
 
+    private bool Unutra(Nfp nfp, Point2 t)
+        => _edgeIndex ? nfp.PipTrake(t) : MathUtil.PointInPolygon(nfp.Tocke, t);
+
     /// <summary>Je li točka na udaljenosti ≤ ε od prstena (dopušten kontakt).</summary>
-    private bool BlizuRuba(List<LineSeg> bridovi, Point2 t)
-        => _epsilonPredicate ? BridUnutarEpsilon(bridovi, t) : UdaljenostDoPrstena(bridovi, t) <= Epsilon;
+    private bool BlizuRuba(Nfp nfp, Point2 t)
+    {
+        if (!_epsilonPredicate)
+        {
+            return UdaljenostDoPrstena(nfp.Bridovi, t) <= Epsilon;
+        }
+
+        return _edgeIndex ? nfp.BlizuTrake(t) : BridUnutarEpsilon(nfp.Bridovi, t);
+    }
 
     /// <summary>
     /// N5.7 P2b: postoji li brid na udaljenosti ≤ ε. Brid čiji okvir proširen za ε ne sadrži točku je sigurno dalje
@@ -309,21 +337,30 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
     {
         foreach (var brid in bridovi)
         {
-            var a = brid.StartPoint;
-            var b = brid.EndPoint;
-            if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
-                || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
-            {
-                continue;
-            }
-
-            if (brid.DistanceTo(t) <= Epsilon)
+            if (BridBlizu(brid, t))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Je li JEDAN brid na udaljenosti ≤ ε. Brid čiji okvir proširen za ε ne sadrži točku preskače se bez
+    /// <c>DistanceTo</c>. Zajednički test predikata sa i bez indeksa bridova.
+    /// </summary>
+    private static bool BridBlizu(LineSeg brid, Point2 t)
+    {
+        var a = brid.StartPoint;
+        var b = brid.EndPoint;
+        if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
+            || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
+        {
+            return false;
+        }
+
+        return brid.DistanceTo(t) <= Epsilon;
     }
 
     private static double UdaljenostDoPrstena(List<LineSeg> bridovi, Point2 t)
@@ -442,5 +479,117 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
         public static Nfp Pomaknut(NfpRegion region, Point2 p)
             => new([.. region.Outline.Select(v => new Point2(v.X + p.X, v.Y + p.Y))]);
+
+        // ---- N5.7 P3: indeks bridova po Y (lijeno, prvi PIP) ---------------------------------------------------
+        //
+        // Rub k = brid između vrhova k − 1 i k, u orijentaciji kojom ga obilazi MathUtil.PointInPolygon (a = vrh k,
+        // b = vrh k − 1), pa je test križanja isti izraz. Za predikat nosi isti LineSeg kao Bridovi (isti vrhovi, isti
+        // smjer, isti uvjet nul-duljine). Rub ide u svaku traku koju njegov y-raspon dira, pa traka točke sadrži
+        // sve rubove čiji y-raspon sadrži t.Y — nadskup onih koji mogu promijeniti odluku.
+
+        /// <summary>Rezerva upita u ±ε — upit ostaje nadskup i uz zaokruživanje. NIJE geometrijska tolerancija.</summary>
+        private const double Rezerva = 1e-6;
+
+        private Rub[]? _rubovi;
+
+        private List<int>[]? _trake;
+
+        private double _trakaMinY;
+
+        private double _trakaVisina;
+
+        /// <summary>Isto što <c>MathUtil.PointInPolygon(Tocke, t)</c>, uz obilazak samo trake točke.</summary>
+        public bool PipTrake(Point2 t)
+        {
+            var trake = Trake();
+            var rubovi = _rubovi!;
+            var unutra = false;
+            foreach (var k in trake[Traka(t.Y, trake.Length)])
+            {
+                var a = rubovi[k].A;
+                var b = rubovi[k].B;
+                if (a.Y > t.Y != b.Y > t.Y && t.X < ((b.X - a.X) * (t.Y - a.Y) / (b.Y - a.Y)) + a.X)
+                {
+                    unutra = !unutra;
+                }
+            }
+
+            return unutra;
+        }
+
+        /// <summary>Isto što <c>BridUnutarEpsilon(Bridovi, t)</c>, uz obilazak samo traka u ±ε.</summary>
+        public bool BlizuTrake(Point2 t)
+        {
+            var trake = Trake();
+            var rubovi = _rubovi!;
+            var od = Traka(t.Y - Epsilon - Rezerva, trake.Length);
+            var @do = Traka(t.Y + Epsilon + Rezerva, trake.Length);
+            for (var i = od; i <= @do; i++)
+            {
+                foreach (var k in trake[i])
+                {
+                    if (rubovi[k].Brid is { } brid && BridBlizu(brid, t))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>⌊n/4⌋ (najmanje 1) jednakih traka preko okvira NFP-a (n = broj vrhova).</summary>
+        private List<int>[] Trake()
+        {
+            if (_trake is not null)
+            {
+                return _trake;
+            }
+
+            var n = Tocke.Count;
+            var rubovi = new Rub[n];
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                var a = Tocke[i];
+                var b = Tocke[j];
+                LineSeg? brid = b.DistanceTo(a) >= Tolerance.Geometric ? new LineSeg(b, a) : null;
+                rubovi[i] = new Rub(a, b, brid, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y));
+            }
+
+            var broj = Math.Max(1, n / 4);
+            var visina = Okvir.Height / broj;
+            if (!(visina > 0.0))
+            {
+                broj = 1;
+                visina = 1.0;
+            }
+
+            _trakaMinY = Okvir.MinY;
+            _trakaVisina = visina;
+            var trake = new List<int>[broj];
+            for (var i = 0; i < broj; i++)
+            {
+                trake[i] = [];
+            }
+
+            for (var k = 0; k < n; k++)
+            {
+                var od = Traka(rubovi[k].MinY, broj);
+                var @do = Traka(rubovi[k].MaxY, broj);
+                for (var i = od; i <= @do; i++)
+                {
+                    trake[i].Add(k);
+                }
+            }
+
+            _rubovi = rubovi;
+            _trake = trake;
+            return trake;
+        }
+
+        private int Traka(double y, int broj)
+            => Math.Clamp((int)Math.Floor((y - _trakaMinY) / _trakaVisina), 0, broj - 1);
+
+        private readonly record struct Rub(Point2 A, Point2 B, LineSeg? Brid, double MinY, double MaxY);
     }
 }

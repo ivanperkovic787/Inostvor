@@ -141,7 +141,9 @@ bridova kad odluka traži samo „postoji li brid unutar ε". Obilazak kandidata
 | D | 20 → 6 ms (3,5×) | 74 069 → 8 | 72 669 | 1 168 → 1 195 ms (šum) |
 
 - Korist je stvarna samo na K-tipu posla; na sub + fi55 i D faza 4 je zanemariva, pa se `Arrange` ne mijenja.
-- Preostalih ~1,8 s faze 4 na K je obilazak ~39 M okvira bridova (jeftina usporedba) — bez prostornog indeksa.
+- Preostalih ~1,8 s faze 4 na K — bez prostornog indeksa. **Ispravak (P3, §5.7):** ovdje je ranije pisalo da je to
+  „obilazak ~39 M okvira bridova"; to nije bilo izmjereno. Izmjerena podjela (P3, median): `PointInPolygon` ~816 ms
+  (51,7 M obiđenih vrhova) i predikat ε ~900 ms (39,1 M obiđenih bridova) — zajedno ~95 % faze 4; ostalo ~98 ms.
 - Rasipanje između pokretanja: zagrijana produkcija u ovom pokretanju 346 / 11 868 / 1 510 ms prema 253 / 8 806 / 770 ms
   u §5.4 (isti kod) — ~1,3–2×, kao u N4. Usporedbe prije → poslije su unutar istog pokretanja.
 
@@ -165,3 +167,43 @@ namjerno se ne dira.
 Ukupno za N5.7 na smokeu 800 × 800: **~20 s → ~7,3 s** (filtar bridova + predikat), okvir rasporeda nepromijenjen.
 Redni brojevi rezanja na slici ponovno se razlikuju od ranijih slika — isto opažanje kao u §5.4 (poredak istih dijelova
 ovisi o `Placement.Id`), ne regresija.
+
+### 5.7 P3 — indeks bridova po Y u fazi 4 — zatvoreno
+
+**Inventar i proba** (`NfpSearchProbeTests.P3_ProstorniIndeks`, `artifacts/nfp-spike/N5-7-P3-PROSTORNI-INDEKS.md`, samo
+sonda). Faza 4 na K po kandidatu: test okvira NFP-a → `PointInPolygon` (svi vrhovi) → ako je unutra, predikat ε.
+
+| K, jedan prolaz | vrijednost |
+|---|---|
+| kandidata / testova okvira NFP-a / PIP / predikata | 258 619 / 1 794 162 / 254 698 / 202 345 |
+| vrhova obiđenih u PIP / bridova obiđenih u predikatu | **51,7 M / 39,1 M** |
+| PIP: rubova po upitu prije → idealno / stablo / trake (median, Σ) | 206 (51,7 M) → 1 (0,35 M) / 1 (0,35 M) / 6 (2,4 M) |
+| predikat: rubova po upitu prije → idealno / stablo / trake (median, Σ) | 200 (39,1 M) → 0 (0,04 M) / 0 (0,04 M) / 4 (1,5 M) |
+| podjela faze 4 (prvo pokretanje, median) | PIP ~816 ms + predikat ~900 ms = **~95 %**; ostalo ~98 ms |
+
+- **Što indeksirati**: bridove svakog NFP-a (na njima rade i PIP i predikat). Indeks NFP-ova nema smisla (~5 %).
+- **Postojeća infrastruktura** (Kernel `AabbTree`) daje gotovo idealan upit, ali gradnja 1 406 stabala (~200–411 ms) i
+  alokacija stoga po upitu je čine sporijom od jednostavnih traka po Y (faza 4: stablo 457–969 ms, trake 238–269 ms).
+- Gradnja indeksa mjerena je unutar PIP štoperice, pa je „ostalo" za indeksirane postave negativno — ispravljeno ručno
+  u izvještaju korisniku; ne mijenja zaključak.
+
+**Produkcija.** GO korisnika. Privatni `Nfp` u `NfpSheetArrangeStrategy` lijeno (prvi PIP) gradi ⌊n/4⌋ (najmanje 1)
+traka po Y nad svojim bridovima; PIP čita traku točke (isti izraz križanja i orijentacija ruba kao
+`MathUtil.PointInPolygon`), predikat ε trake u ±ε (rezerva 1e-6; isti `LineSeg`, zajednički `BridBlizu`). Indeks samo
+sužava skup bridova. `internal` prekidač `(prefilter, edgeFilter, epsilonPredicate, edgeIndex)`; s isključenim
+predikatom ostaje stari put točne udaljenosti. Bez `AabbTree`, bez podešavanja ⌊n/4⌋, bez promjene API-ja i bez
+predmemorije među komadima.
+
+| provjera | rezultat |
+|---|---|
+| gate | **2328 / 0 / 0** (Core.Tests 628 → 632: `IndeksBridova_NeMijenjaRezultat` × predfiltar ON/OFF × predikat ON/OFF, identičan položaj i kut svakog komada, uz kontakt na točno zadanom razmaku) |
+| sonda protiv NOVE produkcije (P3 ponovljen) | gate 1 i gate 2 ✓ na 3/3 skupa u svim krugovima; 0 neslaganja po upitu |
+| prije → poslije, isto pokretanje (`P3b_ProdukcijaPrijePoslije`, 9 krugova, median / p95) | sub + fi55 247 / 251 → 252 / 258 ms (šum); **K 2 789 / 2 833 → 1 718 / 1 739 ms (1,6×)**; D 752 / 762 → 741 / 753 ms (šum) |
+| faza 4 na K, isto pokretanje | 1 242 → **238 ms** (~5,2×); ušteda `Arrange` (~1,07 s) ≈ ušteda faze 4 (~1,0 s) |
+| smoke 800 × 800 (katalog, „Po obrisu (NFP)") | ~7,3 s → **~3 s**, okvir **785 × 412 mm — isti** |
+
+- Na D i sub + fi55 indeks nema negativnog učinka (PIP-ova je malo: 144 i 628), pa nema odluke o isključivanju.
+- Smoke se ubrzao više nego što objašnjava faza 4 (~1 s). Ostatak se pripisuje stanju stroja: ovo pokretanje je i
+  u mjerenjima znatno mirnije i brže od ranijih (npr. faza 4 *danas* 1,25 s prema 1,8–2,2 s). Indeksu se pripisuje
+  samo ono izmjereno u istom pokretanju.
+- Preostali `Arrange` na K (~1,7 s) je izvan faze 4 (faze 1–3). Ne optimizira se bez novog mjerenja i GO-a.

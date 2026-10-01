@@ -14,6 +14,7 @@ using Inostvor.Import.NetDxf;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Intersections;
 using Inostvor.Kernel.Primitives;
+using Inostvor.Kernel.Spatial;
 using Shouldly;
 using Xunit;
 
@@ -192,6 +193,266 @@ public sealed class NfpSearchProbeTests
 
         pali.ShouldBeEmpty("gate P2b");
     }
+
+    // ---- P3: prostorni indeks — inventar + mjerna proba (SAMO sonda) ------------------------------------------
+
+    private static readonly IndeksVarijanta[] IndeksVarijante = [IndeksVarijanta.Stablo, IndeksVarijanta.Traka];
+
+    private static readonly (string Oznaka, IndeksVarijanta Indeks, bool Podfaze)[] P3Postave =
+    [
+        ("danas", IndeksVarijanta.Nema, false),
+        ("danas + podfaze", IndeksVarijanta.Nema, true),
+        ("stablo (AabbTree po NFP-u)", IndeksVarijanta.Stablo, true),
+        ("trake po Y (po NFP-u)", IndeksVarijanta.Traka, true),
+    ];
+
+    /// <summary>
+    /// N5.7 P3 — je li preostalo vrijeme faze 4 na K koncentrirano u prostornim upitima. Sonda = trenutna produkcija
+    /// (predfiltar, filtar bridova, predikat ε). Hipotetski indeksi bridova po NFP-u (Kernel <c>AabbTree</c> i
+    /// jednostavne trake po Y) postoje SAMO u sondi; odluka po rubu je ista kao danas, upit vraća nadskup.
+    /// Gate: raspored identičan produkciji, isti pobjednik i redni broj kao sonda „danas", 0 neslaganja po upitu.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P3_ProstorniIndeks()
+    {
+        const int Ponavljanja = 9;
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-P3-PROSTORNI-INDEKS.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P3 — faza 4 na K: prostorni indeks (inventar + mjerna proba, samo sonda)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P3_ProstorniIndeks` (trait `Mjerenje`). **Produkcija nije mijenjana.** Sonda = trenutna produkcija (predfiltar ON, filtar bridova ON, predikat ε ON)."));
+        sb.AppendLine();
+        sb.AppendLine("Faza 4 po kandidatu (redom do prvog valjanog): IFP → za svaki NFP test okvira → `PointInPolygon` (svi vrhovi) → ako je unutra, predikat *brid unutar ε* (bridovi do odluke). Hipotetski indeksi su po NFP-u, nad njegovim bridovima, građeni lijeno (prvi PIP) i bez predmemorije među komadima:");
+        sb.AppendLine();
+        sb.AppendLine("- **stablo** — postojeći Kernel `AabbTree<T>` (`Build`, uravnoteženo); PIP = upit zrakom desno od točke, predikat = upit kvadratom ±ε;");
+        sb.AppendLine("- **trake po Y** — ⌊n/4⌋ (najmanje 1) jednakih traka preko okvira NFP-a; PIP = traka točke, predikat = trake u ±ε;");
+        sb.AppendLine("- **idealno** — broj rubova koje bi savršen upit vratio (neovisno o strukturi): za PIP rubovi čiji y-raspon sadrži t.Y i sežu desno od t; za predikat bridovi čiji okvir proširen za ε sadrži t.");
+        sb.AppendLine();
+        sb.AppendLine("Upit vraća nadskup (rezerva 1e-6), a nad vraćenim rubovima ide isti točan test kao danas — odluka je ista po konstrukciji; brojanje to provjerava po svakom upitu.");
+        sb.AppendLine();
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        var skupovi = Skupovi().Select(x => (x.Naziv, Ulaz: Pripremi(x.Dijelovi, x.Ploha))).ToList();
+        var pali = new List<string>();
+
+        // 1. Gate na sva tri skupa (ujedno zagrijavanje svih varijanti).
+        var produkcije = new List<SheetArrangeResult>();
+        var reference = new List<Sonda>();
+        foreach (var (naziv, (ulaz, skup)) in skupovi)
+        {
+            var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            produkcije.Add(produkcija);
+
+            var danas = P3Sonda(IndeksVarijanta.Nema, false);
+            P3Provjeri(pali, naziv + " / danas", ulaz, produkcija, danas.Arrange(ulaz, skup), null, danas);
+            reference.Add(danas);
+
+            foreach (var v in IndeksVarijante)
+            {
+                var sonda = P3Sonda(v, true);
+                P3Provjeri(pali, FormattableString.Invariant($"{naziv} / {v}"), ulaz, produkcija, sonda.Arrange(ulaz, skup), danas, sonda);
+            }
+        }
+
+        // 2. Brojanje na K (jedan prolaz; odluke grubom silom, indeksi samo uspoređeni).
+        var (nazivK, (ulazK, skupK)) = skupovi[1];
+        var produkcijaK = produkcije[1];
+        var referencaK = reference[1];
+        var brojac = new P3Brojac();
+        var brojna = new Sonda(prefilter: true, filterA: true, predikatP2b: true) { Pobjednici = new(), Brojac = brojac };
+        P3Provjeri(pali, nazivK + " / brojanje", ulazK, produkcijaK, brojna.Arrange(ulazK, skupK), referencaK, brojna);
+        if (brojac.NeslaganjaPip != 0 || brojac.NeslaganjaPredikat != 0)
+        {
+            pali.Add(FormattableString.Invariant($"{nazivK}: neslaganja po upitu PIP {brojac.NeslaganjaPip}, predikat {brojac.NeslaganjaPredikat}"));
+        }
+
+        var kb = brojna.Komadi;
+        sb.AppendLine(FormattableString.Invariant($"## 1. Brojanje — {nazivK} (jedan prolaz)"));
+        sb.AppendLine();
+        sb.AppendLine("| mjera | vrijednost |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine(FormattableString.Invariant($"| kandidata obiđenih u fazi 4 | {kb.Sum(x => x.Provjerenih):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| testova okvira NFP-a (kandidat u IFP-u × NFP) | {kb.Sum(x => x.NfpOkvirTestova):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| → prošlo okvir = poziva `PointInPolygon` | {kb.Sum(x => x.Pip):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| → unutra = poziva predikata ε | {kb.Sum(x => x.Udaljenosti):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| vrhova obiđenih u PIP (Σ) | {brojac.PipPrije.Sum(x => (long)x):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| bridova obiđenih u predikatu do odluke (Σ) | {brojac.PredPrije.Sum(x => (long)x):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| `DistanceTo` | {kb.Sum(x => x.DistanceToPoziva):N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| neslaganja po upitu (stablo / trake prema gruboj sili): PIP / predikat | {brojac.NeslaganjaPip} / {brojac.NeslaganjaPredikat} |"));
+        sb.AppendLine();
+        sb.AppendLine("## 2. Kandidati (rubovi) po upitu — prije → poslije hipotetskog upita");
+        sb.AppendLine();
+        sb.AppendLine("*Prije* za PIP = svi vrhovi NFP-a; za predikat = bridova obiđeno do odluke (s ranim izlazom). *Poslije* = rubova koje vrati upit, prije točnog testa.");
+        sb.AppendLine();
+        sb.AppendLine("| upit | skup rubova | median | p95 | max | Σ |");
+        sb.AppendLine("|---|---|---|---|---|---|");
+        P3Raspodjela(sb, "PIP", "prije (svi vrhovi)", brojac.PipPrije);
+        P3Raspodjela(sb, "PIP", "idealno (zraka)", brojac.PipIdealno);
+        P3Raspodjela(sb, "PIP", "stablo", brojac.PipStablo);
+        P3Raspodjela(sb, "PIP", "trake po Y", brojac.PipTraka);
+        P3Raspodjela(sb, "predikat ε", "prije (do odluke)", brojac.PredPrije);
+        P3Raspodjela(sb, "predikat ε", "idealno (±ε)", brojac.PredIdealno);
+        P3Raspodjela(sb, "predikat ε", "stablo", brojac.PredStablo);
+        P3Raspodjela(sb, "predikat ε", "trake po Y", brojac.PredTraka);
+        sb.AppendLine();
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        // 3. Vrijeme na K: Ponavljanja krugova, postave isprepletene unutar kruga.
+        var produkcijaMs = new List<double>();
+        var mjere = P3Postave.ToDictionary(p => p.Oznaka, _ => new List<(double F4, double Arrange, double Pip, double Pred, double Grad, long Indeksirano)>(), StringComparer.Ordinal);
+        for (var r = 0; r < Ponavljanja; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            _ = new NfpSheetArrangeStrategy().Arrange(ulazK, skupK);
+            produkcijaMs.Add(sw.Elapsed.TotalMilliseconds);
+
+            foreach (var (oznaka, indeks, podfaze) in P3Postave)
+            {
+                var sonda = P3Sonda(indeks, podfaze);
+                sw.Restart();
+                var ishod = sonda.Arrange(ulazK, skupK);
+                var ms = sw.Elapsed.TotalMilliseconds;
+                P3Provjeri(pali, FormattableString.Invariant($"{nazivK} / {oznaka} / krug {r + 1}"), ulazK, produkcijaK, ishod, referencaK, sonda);
+
+                var k = sonda.Komadi;
+                mjere[oznaka].Add((k.Sum(x => x.MsValjanost), ms, k.Sum(x => x.MsPip), k.Sum(x => x.MsPredikat), k.Sum(x => x.MsIndeksGradnja), k.Sum(x => x.NfpIndeksirano)));
+            }
+        }
+
+        sb.AppendLine(FormattableString.Invariant($"## 3. Vrijeme — {nazivK}, {Ponavljanja} krugova (zagrijano, postave isprepletene u krugu)"));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant($"p95 po najbližem rangu; uz n = {Ponavljanja} jednak je maksimumu. *Podfaze* = štoperica oko PIP-a i predikata (trošak štoperice je razlika *danas + podfaze* − *danas*). *Ostalo* = faza 4 − PIP − predikat − gradnja (obilazak kandidata, IFP, testovi okvira NFP-a). Gradnja indeksa je UKLJUČENA u fazu 4."));
+        sb.AppendLine();
+        sb.AppendLine("| postava | faza 4 [ms] median / p95 / max | `Arrange` [ms] median / p95 / max | PIP [ms] median | predikat [ms] median | gradnja indeksa [ms] median | ostalo faze 4 [ms] median | NFP-ova indeksirano |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.AppendLine(FormattableString.Invariant($"| produkcija (neinstrumentirana) | — | {P3Mmm(produkcijaMs)} | — | — | — | — | — |"));
+        foreach (var (oznaka, _, podfaze) in P3Postave)
+        {
+            var m = mjere[oznaka];
+            var ostalo = m.Select(x => x.F4 - x.Pip - x.Pred - x.Grad).ToList();
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {oznaka} | {P3Mmm([.. m.Select(x => x.F4)])} | {P3Mmm([.. m.Select(x => x.Arrange)])} | {(podfaze ? P3Med([.. m.Select(x => x.Pip)]) : "—")} | {(podfaze ? P3Med([.. m.Select(x => x.Pred)]) : "—")} | {P3Med([.. m.Select(x => x.Grad)])} | {(podfaze ? P3Med(ostalo) : "—")} | {m[0].Indeksirano:N0} |"));
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — raspored identičan produkciji u svim skupovima i krugovima, isti pobjednik i redni broj kao sonda *danas*, 0 neslaganja po upitu. Brojke se smiju tumačiti."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Brojke se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Mjerna proba. Postave *stablo* i *trake* postoje samo u sondi. Od N5.7 P3 produkcija koristi trake po Y (isti postupak kao postava *trake*), pa redak *produkcija* mjeri NOVU produkciju; *danas* je stari algoritam.");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        pali.ShouldBeEmpty("gate P3");
+    }
+
+    /// <summary>
+    /// N5.7 P3 u produkciji — prije → poslije na sva tri skupa, u ISTOM pokretanju. *Prije* = sonda *danas* (1:1 stari
+    /// algoritam bez indeksa, bez štoperica podfaza; gate dokazuje istovjetnost), *poslije* = produkcija s indeksom
+    /// bridova. Krugovi isprepleteni, zagrijano. Gate u svakom krugu: raspored produkcije identičan sondi.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P3b_ProdukcijaPrijePoslije()
+    {
+        const int Ponavljanja = 9;
+        var dir = ArtifactDir();
+        var izvjestaj = Path.Combine(dir, "N5-7-P3B-PRODUKCIJA.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# N5.7 P3b — indeks bridova po Y u produkciji: prije → poslije");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P3b_ProdukcijaPrijePoslije` (trait `Mjerenje`). *Prije* = sonda *danas* (stari algoritam bez indeksa, 1:1 prijepis; jedini dodatak su brojači), *poslije* = produkcija `Arrange` s indeksom bridova. {Ponavljanja} isprepletenih krugova po skupu, zagrijano, jedno pokretanje. p95 po najbližem rangu (uz n = {Ponavljanja} = maksimum)."));
+        sb.AppendLine();
+        sb.AppendLine("| skup | gate | prije [ms] median / p95 / max | poslije [ms] median / p95 / max | omjer medijana |");
+        sb.AppendLine("|---|---|---|---|---|");
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        var skupovi = Skupovi().Select(x => (x.Naziv, Ulaz: Pripremi(x.Dijelovi, x.Ploha))).ToList();
+        var pali = new List<string>();
+
+        foreach (var (naziv, (ulaz, skup)) in skupovi)
+        {
+            _ = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+            _ = P3Sonda(IndeksVarijanta.Nema, false).Arrange(ulaz, skup);
+
+            var prije = new List<double>();
+            var poslije = new List<double>();
+            var gatePao = false;
+            for (var r = 0; r < Ponavljanja; r++)
+            {
+                var sw = Stopwatch.StartNew();
+                var ishod = P3Sonda(IndeksVarijanta.Nema, false).Arrange(ulaz, skup);
+                prije.Add(sw.Elapsed.TotalMilliseconds);
+
+                sw.Restart();
+                var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+                poslije.Add(sw.Elapsed.TotalMilliseconds);
+
+                if (Gate(ulaz, produkcija, ishod) is { } g)
+                {
+                    gatePao = true;
+                    pali.Add(FormattableString.Invariant($"{naziv} / krug {r + 1}: {g}"));
+                }
+            }
+
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {(gatePao ? "✗" : "✓")} | {P3Mmm(prije)} | **{P3Mmm(poslije)}** | {Omjer(P3Pc(prije, 0.5), P3Pc(poslije, 0.5))} |"));
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — u svakom krugu raspored produkcije s indeksom identičan je starom algoritmu (sonda), na sva tri skupa."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Vremena se NE tumače."));
+        File.WriteAllText(izvjestaj, sb.ToString());
+
+        pali.ShouldBeEmpty("gate P3b");
+    }
+
+    private static Sonda P3Sonda(IndeksVarijanta indeks, bool podfaze)
+        => new(prefilter: true, filterA: true, predikatP2b: true, indeks: indeks, mjeriPodfaze: podfaze) { Pobjednici = new() };
+
+    private static void P3Provjeri(
+        List<string> pali, string oznaka, SheetArrangeInput ulaz, SheetArrangeResult produkcija, SondaIshod ishod, Sonda? referenca, Sonda sonda)
+    {
+        if (Gate(ulaz, produkcija, ishod) is { } g1)
+        {
+            pali.Add(FormattableString.Invariant($"{oznaka} gate 1: {g1}"));
+        }
+
+        if (referenca is not null && UsporediPobjednike(referenca.Pobjednici!, sonda.Pobjednici!) is { } g2)
+        {
+            pali.Add(FormattableString.Invariant($"{oznaka} gate 2: {g2}"));
+        }
+    }
+
+    private static void P3Raspodjela(StringBuilder sb, string upit, string skup, List<int> vrijednosti)
+    {
+        var d = vrijednosti.Select(x => (double)x).ToList();
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {upit} | {skup} | {P3Pc(d, 0.5):N0} | {P3Pc(d, 0.95):N0} | {(d.Count == 0 ? 0 : d.Max()):N0} | {vrijednosti.Sum(x => (long)x):N0} |"));
+    }
+
+    /// <summary>Percentil po najbližem rangu.</summary>
+    private static double P3Pc(List<double> vrijednosti, double p)
+    {
+        if (vrijednosti.Count == 0)
+        {
+            return 0.0;
+        }
+
+        var s = vrijednosti.Order().ToList();
+        var rang = (int)Math.Ceiling(p * s.Count);
+        return s[Math.Clamp(rang - 1, 0, s.Count - 1)];
+    }
+
+    private static string P3Med(List<double> v) => FormattableString.Invariant($"{P3Pc(v, 0.5):0}");
+
+    private static string P3Mmm(List<double> v)
+        => FormattableString.Invariant($"{P3Pc(v, 0.5):0} / {P3Pc(v, 0.95):0} / {(v.Count == 0 ? 0.0 : v.Max()):0}");
 
     private static string? UsporediPobjednike(
         Dictionary<(Guid Id, double Kut), (Point2? Pobjednik, long Redni)> a,
@@ -624,6 +885,23 @@ public sealed class NfpSearchProbeTests
 
         /// <summary>P2b: bridovi preskočeni SAMO provjerom okvira proširenog za ε (bez <c>DistanceTo</c>).</summary>
         public long BridovaPreskocenoOkvirom { get; set; }
+
+        // ---- P3 (prostorni indeks) — podfaze faze 4 ----------------------------------------------------------
+
+        /// <summary>P3: testova okvira NFP-a u fazi 4 (kandidat unutar IFP-a × NFP).</summary>
+        public long NfpOkvirTestova { get; set; }
+
+        /// <summary>P3: vrijeme <c>PointInPolygon</c> (ili njegove indeksirane zamjene).</summary>
+        public double MsPip { get; set; }
+
+        /// <summary>P3: vrijeme predikata „brid unutar ε" (ili njegove indeksirane zamjene).</summary>
+        public double MsPredikat { get; set; }
+
+        /// <summary>P3: vrijeme gradnje hipotetskog indeksa (lijeno, prvi put kad NFP zatreba PIP).</summary>
+        public double MsIndeksGradnja { get; set; }
+
+        /// <summary>P3: broj NFP-ova za koje je indeks izgrađen.</summary>
+        public long NfpIndeksirano { get; set; }
     }
 
     private enum Izvor
@@ -634,8 +912,18 @@ public sealed class NfpSearchProbeTests
         NfpNfp,
     }
 
-    private sealed class Sonda(bool prefilter, bool brojiP1 = false, bool filterA = false, bool brojiP2 = false, bool predikatP2b = false)
+    private sealed class Sonda(
+        bool prefilter,
+        bool brojiP1 = false,
+        bool filterA = false,
+        bool brojiP2 = false,
+        bool predikatP2b = false,
+        IndeksVarijanta indeks = IndeksVarijanta.Nema,
+        bool mjeriPodfaze = false)
     {
+        /// <summary>P3: brojač upita (samo brojanje; odluke idu grubom silom kao danas).</summary>
+        public P3Brojac? Brojac { get; init; }
+
         private (Guid Id, double Kut) _kljuc;
 
         /// <summary>P2b gate 2: po (komad, kut) pobjednik faze 4 (prije clampa) i njegov redni broj; null = nema valjanog.</summary>
@@ -925,6 +1213,7 @@ public sealed class NfpSearchProbeTests
             var rednoNfp = 0L;
             foreach (var nfp in nfpovi)
             {
+                komad.NfpOkvirTestova++;
                 if (prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
                 {
                     continue;
@@ -932,7 +1221,23 @@ public sealed class NfpSearchProbeTests
 
                 rednoNfp++;
                 komad.Pip++;
-                if (MathUtil.PointInPolygon(nfp.Tocke, t))
+
+                // P3 — samo brojanje i usporedba s indeksima; odluka ispod ide istim putem kao danas.
+                Brojac?.Pip(nfp, t);
+
+                var tp = mjeriPodfaze ? Stopwatch.GetTimestamp() : 0L;
+                var unutra = indeks switch
+                {
+                    IndeksVarijanta.Stablo => nfp.PipStablo(t, komad),
+                    IndeksVarijanta.Traka => nfp.PipTraka(t, komad),
+                    _ => MathUtil.PointInPolygon(nfp.Tocke, t),
+                };
+                if (mjeriPodfaze)
+                {
+                    komad.MsPip += Ms(tp);
+                }
+
+                if (unutra)
                 {
                     komad.Udaljenosti++;
 
@@ -941,7 +1246,21 @@ public sealed class NfpSearchProbeTests
                     // unutar ε završava provjeru.
                     if (predikatP2b)
                     {
-                        if (!BridUnutarEpsilon(nfp.Bridovi, t, komad))
+                        Brojac?.Predikat(nfp, t);
+
+                        var te = mjeriPodfaze ? Stopwatch.GetTimestamp() : 0L;
+                        var blizu = indeks switch
+                        {
+                            IndeksVarijanta.Stablo => nfp.BlizuStablo(t, komad),
+                            IndeksVarijanta.Traka => nfp.BlizuTraka(t, komad),
+                            _ => BridUnutarEpsilon(nfp.Bridovi, t, komad),
+                        };
+                        if (mjeriPodfaze)
+                        {
+                            komad.MsPredikat += Ms(te);
+                        }
+
+                        if (!blizu)
                         {
                             return false;
                         }
@@ -1121,6 +1440,342 @@ public sealed class NfpSearchProbeTests
 
         public static Nfp Pomaknut(NfpRegion region, Point2 p)
             => new([.. region.Outline.Select(v => new Point2(v.X + p.X, v.Y + p.Y))]);
+
+        // ---- P3: hipotetski indeksi bridova (SAMO sonda) ------------------------------------------------------
+        //
+        // Rub k = brid između vrhova k-1 i k, u orijentaciji kojom ga obilazi MathUtil.PointInPolygon (a = vrh k,
+        // b = vrh k-1), pa je test križanja bit-identičan. Za predikat ε nosi isti LineSeg kao Bridovi (isti vrhovi,
+        // isti smjer, isti uvjet nul-duljine), pa je i DistanceTo bit-identičan. Upiti vraćaju NADSKUP (rezerva
+        // 1e-6), a točan test po rubu je isti kao danas — odluka je ista po konstrukciji; brojač to i provjerava.
+
+        private const double Rezerva = 1e-6;
+
+        private readonly List<int> _rezultat = [];
+
+        private Rub[]? _rubovi;
+
+        private AabbTree<int>? _stablo;
+
+        private List<int>[]? _trake;
+
+        private double _trakaMinY;
+
+        private double _trakaVisina;
+
+        /// <summary>Broj rubova koje je vratio zadnji indeksirani upit (prije točnog testa).</summary>
+        public int ZadnjiUpit { get; private set; }
+
+        public bool PipStablo(Point2 t, Komad? komad)
+        {
+            var stablo = Stablo(komad);
+            _rezultat.Clear();
+            stablo.Query(new Aabb(t.X - Rezerva, t.Y - Rezerva, Math.Max(t.X, Okvir.MaxX) + 1.0, t.Y + Rezerva), _rezultat);
+            ZadnjiUpit = _rezultat.Count;
+
+            var rubovi = _rubovi!;
+            var unutra = false;
+            foreach (var k in _rezultat)
+            {
+                if (Krizanje(rubovi[k], t))
+                {
+                    unutra = !unutra;
+                }
+            }
+
+            return unutra;
+        }
+
+        public bool PipTraka(Point2 t, Komad? komad)
+        {
+            var trake = Trake(komad);
+            var lista = trake[Traka(t.Y, trake.Length)];
+            ZadnjiUpit = lista.Count;
+
+            var rubovi = _rubovi!;
+            var unutra = false;
+            foreach (var k in lista)
+            {
+                if (Krizanje(rubovi[k], t))
+                {
+                    unutra = !unutra;
+                }
+            }
+
+            return unutra;
+        }
+
+        public bool BlizuStablo(Point2 t, Komad? komad)
+        {
+            var stablo = Stablo(komad);
+            _rezultat.Clear();
+            var r = Epsilon + Rezerva;
+            stablo.Query(new Aabb(t.X - r, t.Y - r, t.X + r, t.Y + r), _rezultat);
+            ZadnjiUpit = _rezultat.Count;
+
+            var rubovi = _rubovi!;
+            foreach (var k in _rezultat)
+            {
+                if (rubovi[k].Brid is { } brid && Blizu(brid, t, komad))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool BlizuTraka(Point2 t, Komad? komad)
+        {
+            var trake = Trake(komad);
+            var od = Traka(t.Y - Epsilon - Rezerva, trake.Length);
+            var @do = Traka(t.Y + Epsilon + Rezerva, trake.Length);
+            var upit = 0;
+            for (var b = od; b <= @do; b++)
+            {
+                upit += trake[b].Count;
+            }
+
+            ZadnjiUpit = upit;
+
+            var rubovi = _rubovi!;
+            for (var b = od; b <= @do; b++)
+            {
+                foreach (var k in trake[b])
+                {
+                    if (rubovi[k].Brid is { } brid && Blizu(brid, t, komad))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Idealan upit za PIP: rubovi čiji y-raspon sadrži t.Y i koji sežu desno od t.</summary>
+        public int IdealnoZraka(Point2 t)
+            => Rubovi().Count(r => r.Okvir.MinY <= t.Y && r.Okvir.MaxY >= t.Y && r.Okvir.MaxX >= t.X);
+
+        /// <summary>Idealan upit za predikat: bridovi čiji okvir proširen za ε sadrži t.</summary>
+        public int IdealnoBlizu(Point2 t)
+            => Rubovi().Count(r => r.Brid is not null && r.Okvir.Contains(t, Epsilon));
+
+        /// <summary>Isti test kao <c>BridUnutarEpsilon</c> za jedan brid.</summary>
+        private static bool Blizu(LineSeg brid, Point2 t, Komad? komad)
+        {
+            var a = brid.StartPoint;
+            var b = brid.EndPoint;
+            if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
+                || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
+            {
+                return false;
+            }
+
+            if (komad is not null)
+            {
+                komad.DistanceToPoziva++;
+            }
+
+            return brid.DistanceTo(t) <= Epsilon;
+        }
+
+        /// <summary>Isti izraz kao u <c>MathUtil.PointInPolygon</c> (a = vrh i, b = vrh j = i − 1).</summary>
+        private static bool Krizanje(Rub r, Point2 t)
+        {
+            var a = r.A;
+            var b = r.B;
+            return a.Y > t.Y != b.Y > t.Y && t.X < ((b.X - a.X) * (t.Y - a.Y) / (b.Y - a.Y)) + a.X;
+        }
+
+        private Rub[] Rubovi()
+        {
+            if (_rubovi is not null)
+            {
+                return _rubovi;
+            }
+
+            var n = Tocke.Count;
+            var rubovi = new Rub[n];
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                var a = Tocke[i];
+                var b = Tocke[j];
+                LineSeg? brid = b.DistanceTo(a) >= Tolerance.Geometric ? new LineSeg(b, a) : null;
+                rubovi[i] = new Rub(a, b, brid, Aabb.FromCorners(a, b));
+            }
+
+            _rubovi = rubovi;
+            return rubovi;
+        }
+
+        private AabbTree<int> Stablo(Komad? komad)
+        {
+            if (_stablo is not null)
+            {
+                return _stablo;
+            }
+
+            var t0 = Stopwatch.GetTimestamp();
+            var rubovi = Rubovi();
+            var stavke = new List<(Aabb Box, int Item)>(rubovi.Length);
+            for (var k = 0; k < rubovi.Length; k++)
+            {
+                stavke.Add((rubovi[k].Okvir, k));
+            }
+
+            var stablo = new AabbTree<int>();
+            stablo.Build(stavke);
+            _stablo = stablo;
+            if (komad is not null)
+            {
+                komad.MsIndeksGradnja += Ms(t0);
+                komad.NfpIndeksirano++;
+            }
+
+            return stablo;
+        }
+
+        /// <summary>Trake po Y: ⌊n/4⌋ (najmanje 1) jednakih traka preko okvira NFP-a; rub ide u svaku traku koju njegov y-raspon dira.</summary>
+        private List<int>[] Trake(Komad? komad)
+        {
+            if (_trake is not null)
+            {
+                return _trake;
+            }
+
+            var t0 = Stopwatch.GetTimestamp();
+            var rubovi = Rubovi();
+            var broj = Math.Max(1, rubovi.Length / 4);
+            var visina = Okvir.Height / broj;
+            if (!(visina > 0.0))
+            {
+                broj = 1;
+                visina = 1.0;
+            }
+
+            _trakaMinY = Okvir.MinY;
+            _trakaVisina = visina;
+            var trake = new List<int>[broj];
+            for (var b = 0; b < broj; b++)
+            {
+                trake[b] = [];
+            }
+
+            for (var k = 0; k < rubovi.Length; k++)
+            {
+                var od = Traka(rubovi[k].Okvir.MinY, broj);
+                var @do = Traka(rubovi[k].Okvir.MaxY, broj);
+                for (var b = od; b <= @do; b++)
+                {
+                    trake[b].Add(k);
+                }
+            }
+
+            _trake = trake;
+            if (komad is not null)
+            {
+                komad.MsIndeksGradnja += Ms(t0);
+                komad.NfpIndeksirano++;
+            }
+
+            return trake;
+        }
+
+        private int Traka(double y, int broj)
+            => Math.Clamp((int)Math.Floor((y - _trakaMinY) / _trakaVisina), 0, broj - 1);
+
+        private readonly record struct Rub(Point2 A, Point2 B, LineSeg? Brid, Aabb Okvir);
+    }
+
+    // ---- P3: prostorni indeks — varijante i brojač ------------------------------------------------------------
+
+    private enum IndeksVarijanta
+    {
+        Nema,
+        Stablo,
+        Traka,
+    }
+
+    /// <summary>P3: po upitu broji kandidate prije (gruba sila) i poslije (idealno / stablo / trake) i provjerava odluke.</summary>
+    private sealed class P3Brojac
+    {
+        public List<int> PipPrije { get; } = [];
+
+        public List<int> PipIdealno { get; } = [];
+
+        public List<int> PipStablo { get; } = [];
+
+        public List<int> PipTraka { get; } = [];
+
+        public List<int> PredPrije { get; } = [];
+
+        public List<int> PredIdealno { get; } = [];
+
+        public List<int> PredStablo { get; } = [];
+
+        public List<int> PredTraka { get; } = [];
+
+        public long NeslaganjaPip { get; private set; }
+
+        public long NeslaganjaPredikat { get; private set; }
+
+        public void Pip(Nfp nfp, Point2 t)
+        {
+            var gruba = MathUtil.PointInPolygon(nfp.Tocke, t);
+            PipPrije.Add(nfp.Tocke.Count);
+            PipIdealno.Add(nfp.IdealnoZraka(t));
+
+            var stablo = nfp.PipStablo(t, null);
+            PipStablo.Add(nfp.ZadnjiUpit);
+            var traka = nfp.PipTraka(t, null);
+            PipTraka.Add(nfp.ZadnjiUpit);
+
+            if (stablo != gruba || traka != gruba)
+            {
+                NeslaganjaPip++;
+            }
+        }
+
+        public void Predikat(Nfp nfp, Point2 t)
+        {
+            var gruba = BridUnutarEpsilonObidjeno(nfp.Bridovi, t, out var obidjeno);
+            PredPrije.Add(obidjeno);
+            PredIdealno.Add(nfp.IdealnoBlizu(t));
+
+            var stablo = nfp.BlizuStablo(t, null);
+            PredStablo.Add(nfp.ZadnjiUpit);
+            var traka = nfp.BlizuTraka(t, null);
+            PredTraka.Add(nfp.ZadnjiUpit);
+
+            if (stablo != gruba || traka != gruba)
+            {
+                NeslaganjaPredikat++;
+            }
+        }
+    }
+
+    /// <summary>Isto kao <c>BridUnutarEpsilon</c>, uz broj obiđenih bridova do odluke.</summary>
+    private static bool BridUnutarEpsilonObidjeno(List<LineSeg> bridovi, Point2 t, out int obidjeno)
+    {
+        obidjeno = 0;
+        foreach (var brid in bridovi)
+        {
+            obidjeno++;
+            var a = brid.StartPoint;
+            var b = brid.EndPoint;
+            if (t.X < Math.Min(a.X, b.X) - Epsilon || t.X > Math.Max(a.X, b.X) + Epsilon
+                || t.Y < Math.Min(a.Y, b.Y) - Epsilon || t.Y > Math.Max(a.Y, b.Y) + Epsilon)
+            {
+                continue;
+            }
+
+            if (brid.DistanceTo(t) <= Epsilon)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ---- Izvještaj -------------------------------------------------------------------------------------------

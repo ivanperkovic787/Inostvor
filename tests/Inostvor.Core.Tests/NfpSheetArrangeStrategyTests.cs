@@ -312,6 +312,35 @@ public sealed class NfpSheetArrangeStrategyTests
             .ShouldBeTrue("raspored mora sadržavati komade na točno zadanom razmaku (kontakt na granici NFP-a)");
     }
 
+    /// <summary>
+    /// N5.7 P3: indeks bridova po Y samo sužava skup bridova za PIP i predikat ε, uz isti točan test — isti raspored
+    /// (isti položaj i kut za svaki komad, isti ishod) s indeksom i bez njega, za predfiltar ON/OFF i predikat ON/OFF.
+    /// Raspored sadrži komade na TOČNO zadanom razmaku, dakle kandidate na granici NFP-a.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void IndeksBridova_NeMijenjaRezultat(bool predfiltar, bool predikat)
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = Pripremi(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), P), (Id(2), Q), (Id(3), P), (Id(4), Q), (Id(5), P), (Id(6), Q), (Id(7), P), (Id(8), Q)], [0.0, 90.0]);
+
+        var sIndeksom = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: true, epsilonPredicate: predikat, edgeIndex: true).Arrange(s.Ulaz, s.Skup);
+        var bezIndeksa = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: true, epsilonPredicate: predikat, edgeIndex: false).Arrange(s.Ulaz, s.Skup);
+
+        sIndeksom.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        bezIndeksa.Outcome.ShouldBe(sIndeksom.Outcome);
+        Mapa(bezIndeksa).ShouldBe(Mapa(sIndeksom), ignoreOrder: true);
+
+        var okviri = sIndeksom.Placements.Select(p => p.BoundingBox).ToList();
+        okviri.Any(a => okviri.Any(b =>
+                Math.Abs(b.MinX - a.MaxX - Razmak) < 1e-6 || Math.Abs(b.MinY - a.MaxY - Razmak) < 1e-6))
+            .ShouldBeTrue("raspored mora sadržavati komade na točno zadanom razmaku (kontakt na granici NFP-a)");
+    }
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()
