@@ -26,7 +26,7 @@ namespace Inostvor.Integration.Tests;
 /// <item><b>(b)</b> produkcijski <c>NestingCollisionService</c> daje vanjski prsten unutar
 /// <see cref="VanjskiMm"/> od referentnog (<c>MinkowskiDiff</c>);</item>
 /// <item><b>(c)</b> 0 OPASNIH točaka prema stvarnom presjeku (NFP dopušta, a obrisi se preklapaju) za džep
-/// (0101 × 0104) i sadržavanje (0102 × 0104).</item>
+/// (0101 × 0104), sadržavanje (0102 × 0104) i najteži poznati obris LUBANJA × LUBANJA (N5.8).</item>
 /// </list>
 /// </summary>
 public sealed class NfpMinkowskiBlocksGuardTests
@@ -87,6 +87,7 @@ public sealed class NfpMinkowskiBlocksGuardTests
     [Theory]
     [InlineData("DXFPAR0101", "DXFPAR0104")]   // džep: stvarno slobodna rupa, ugovor je konzervativan
     [InlineData("DXFPAR0102", "DXFPAR0104")]   // sadržavanje: rupa je kolizija, popunjen vanjski prsten je točan
+    [InlineData("LUBANJA_VW_200x190", "LUBANJA_VW_200x190")]   // N5.8: najteži poznati obris (N4: > 122 s; C1 ~1,4 s)
     public void Produkcija_NulaOpasnihTocaka_PremaStvarnomPresjeku(string stacionarni, string pomicni)
     {
         var stac = Obris(stacionarni);
@@ -169,7 +170,11 @@ public sealed class NfpMinkowskiBlocksGuardTests
     /// <summary>Produkcijski obris (napuhan, pod 0°) kroz stvarni lanac: katalog ili DXF.</summary>
     private static NestingPolygon Obris(string naziv)
     {
-        var (id, konture) = naziv.StartsWith("DXFPAR", StringComparison.Ordinal) ? Dxf(naziv) : Katalog(naziv);
+        var (id, konture) = naziv.StartsWith("DXFPAR", StringComparison.Ordinal)
+            ? Dxf(FormattableString.Invariant($"DXF/{naziv}.dxf"))
+            : naziv.StartsWith("LUBANJA", StringComparison.Ordinal)
+                ? Dxf(FormattableString.Invariant($"{naziv}.dxf"))
+                : Katalog(naziv);
         var r = new NestingGeometryService(Resolver(), Pipeline()).FromContours(
             id,
             konture,
@@ -199,9 +204,9 @@ public sealed class NfpMinkowskiBlocksGuardTests
         return (part.Id, Pipeline().Process(Resolver().Resolve(part.Source, []), ContourBuildSettings.Default).Contours);
     }
 
-    private static (Guid, IReadOnlyList<Contour>) Dxf(string naziv)
+    private static (Guid, IReadOnlyList<Contour>) Dxf(string relativno)
     {
-        var relativno = FormattableString.Invariant($"DXF/{naziv}.dxf");
+        var naziv = Path.GetFileNameWithoutExtension(relativno);
         var source = ProjectDxfSource.Create(Path.GetFileName(relativno), IntegrationChain.ByVendor(relativno));
         var part = new Part { Name = naziv, Source = PartSource.FromDxf(source.Id) };
         return (part.Id, Pipeline().Process(Resolver().Resolve(part.Source, [source]), ContourBuildSettings.Default).Contours);
