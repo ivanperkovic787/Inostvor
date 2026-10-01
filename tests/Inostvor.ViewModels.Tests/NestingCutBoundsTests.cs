@@ -128,7 +128,9 @@ public sealed class NestingCutBoundsTests
             processor, catalog, technologies, report,
             Substitute.For<IFileHashService>(), new PartStageResolver());
 
-        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [part], Sheets = [stock] });
+        // N5.3: ručni smještaj NAMJERNO na staroj geometriji (prvi komad u (0, 0), razmak 10 mm) — ovi testovi ne
+        // testiraju smještaj, nego gabarit reza; koordinate im ostaju iste.
+        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [part], Sheets = [stock], NestingProfile = NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 10.0 } });
 
         var nesting = withComposer
             ? new NestingViewModel(

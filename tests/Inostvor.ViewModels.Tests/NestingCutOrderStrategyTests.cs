@@ -130,7 +130,9 @@ public sealed class NestingCutOrderStrategyTests
             processor, catalog, technologies, report,
             Substitute.For<IFileHashService>(), new PartStageResolver());
 
-        job.LoadDocument(new ProjectDocument { Name = "Ino1", Parts = [PartOf("A")], Sheets = [stock] });
+        // N5.3: ručni smještaj NAMJERNO na staroj geometriji (prvi komad u (0, 0), razmak 10 mm) — ovi testovi ne
+        // testiraju smještaj, nego strategije redoslijeda rezanja; koordinate im ostaju iste.
+        job.LoadDocument(new ProjectDocument { Name = "Ino1", Parts = [PartOf("A")], Sheets = [stock], NestingProfile = NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 10.0 } });
         return job;
     }
 

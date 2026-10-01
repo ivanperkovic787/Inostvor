@@ -94,7 +94,9 @@ public sealed class NestingSheetPropertiesTests
             processor, catalog, technologies, report,
             Substitute.For<IFileHashService>(), new PartStageResolver());
 
-        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [PartOf("p")], Sheets = [.. stock] });
+        // N5.3: ručni smještaj NAMJERNO na staroj geometriji (prvi komad u (0, 0), razmak 10 mm) — ovi testovi ne
+        // testiraju smještaj, nego svojstva lima i klik uz rub; koordinate im ostaju iste.
+        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [PartOf("p")], Sheets = [.. stock], NestingProfile = NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 10.0 } });
 
         var nesting = new NestingViewModel(job);
         nesting.OpenSheetFor(nesting.Groups[0], stock[0]);

@@ -294,6 +294,38 @@ public sealed class NestingArrangeLifecycleTests
             nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
         }
 
+        // Samo početni raspored iz harnessa; `PlaceOnOpenSheet` USRED testova (izmjena lima / Undo tijekom rada)
+        // ostaje netaknut — ondje je izmjena sama predmet testa.
+        NamjernoNepravilno(job, nesting);
         return (job, nesting);
+    }
+
+    /// <summary>
+    /// N5.3: ručni smještaj (<c>PlaceOnOpenSheet</c>) sada koristi marginu i razmak iz profila, pa za jednake
+    /// komade daje ISTI raspored kao Row — raspoređivač bi vratio <c>NoChange</c>. Ovi testovi trebaju početni
+    /// raspored koji raspoređivač MIJENJA, pa se komadi namjerno pomaknu (+40, +30) — kroz raspored posla
+    /// (autoritet), ne kroz kopiju lima. Provjere testova se time ne mijenjaju.
+    /// </summary>
+    private static void NamjernoNepravilno(JobViewModel job, NestingViewModel nesting)
+    {
+        if (job.NestingLayout is not { } layout || nesting.OpenSheet is not { } open || open.Placements.Count == 0)
+        {
+            return;
+        }
+
+        job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id != open.Id ? s : s with
+            {
+                Placements = [.. s.Placements.Select(p => p with
+                {
+                    Position = new Point2(p.Position.X + 40.0, p.Position.Y + 30.0),
+                    BoundingBox = new Aabb(
+                        p.BoundingBox.MinX + 40.0, p.BoundingBox.MinY + 30.0,
+                        p.BoundingBox.MaxX + 40.0, p.BoundingBox.MaxY + 30.0),
+                })],
+            })],
+        };
+        nesting.Refresh();
     }
 }

@@ -594,9 +594,6 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>N2b-2: komadi postavljeni na OTVORENI lim, s izvedenim oznakama problema.</summary>
     public ObservableCollection<PlacedPartViewModel> OpenSheetPlacements { get; } = [];
 
-    /// <summary>Razmak između komada pri automatskom smještaju. [mm]</summary>
-    private const double PlacementGapMm = 10.0;
-
     /// <summary>
     /// N2d: JEDINI AUTORITET za selekciju. Prije je to bio jedan <c>Guid?</c>, pa bi višestruki odabir tražio
     /// drugu, usporednu listu — dva izvora istine koji se prvom greškom raziđu. Zato je skup jedini stvarni
@@ -687,10 +684,11 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>
     /// N2b-2: stavi JEDAN komad pozicije na otvoreni lim.
     ///
-    /// SMJEŠTAJ NIJE NESTING. Deterministično: desno od zadnjeg postavljenog, uz razmak; ako bi izašlo iz
-    /// širine lima, u novi red iznad svega postavljenog. Ako ni tamo ne stane, komad se SVEJEDNO postavlja i
-    /// odmah dobiva oznaku „izvan lima" — dogovor je da izlazak označavamo, a ne branimo. Pravi raspored
-    /// operater napravi povlačenjem; automatsko slaganje je N5.
+    /// SMJEŠTAJ NIJE NESTING. Deterministično (N5.3): desno od geometrijskog sidra reda (najviši red, u njemu
+    /// najdesniji komad), uz razmak iz profila, preskačući zauzeto; ako red nema mjesta, novi red iznad svega
+    /// postavljenog — sve unutar korisne plohe (margina iz profila). Ako ni tamo ne stane, komad se SVEJEDNO
+    /// postavlja i označava — dogovor je da izlazak označavamo, a ne branimo. Pravi raspored operater napravi
+    /// povlačenjem ili automatskim raspoređivanjem (N5).
     /// </summary>
     public void PlaceOnOpenSheet(SheetStripItemViewModel item)
     {
@@ -716,7 +714,7 @@ public sealed partial class NestingViewModel : ObservableObject
         //
         // Zato se cilja KUT GABARITA, a translacija se izvodi iz njega.
         var box = item.Item.PreviewScene.Bounds;
-        var corner = NextFreePosition(sheet, OpenSheetBounds?.Width ?? 0.0, box.Width);
+        var corner = NextFreeCorner(sheet, box.Width, box.Height);
 
         var placement = new Placement
         {
@@ -2113,27 +2111,41 @@ public sealed partial class NestingViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Smještaj sljedećeg komada. Namjerno trivijalno i determinističko — vidi <see cref="PlaceOnOpenSheet"/>.
+    /// N5.3: kut okvira sljedećeg ručno dodanog komada — VM samo skuplja ulaze, odluku donosi
+    /// <see cref="ManualPlacement.NextFreeCorner"/> (Core).
+    ///
+    /// <para>Ista geometrijska politika kao automatsko raspoređivanje: korisna ploha = lim umanjen za
+    /// <c>MarginFromEdge</c>, razmak = <c>SpacingBetweenParts</c> iz profila posla (prije: fiksnih 10 mm od kuta
+    /// lima). Prepreke su STVARNI okviri postojećih komada iz geometrije (<see cref="PlacementOrientation.Bounds"/>,
+    /// ista mjera kao <c>PlacedMetal.Bounds</c>), pa zastarjeli pohranjeni <c>BoundingBox</c> ne kvari odluku; dio
+    /// bez geometrije zadržava pohranjeni okvir.</para>
+    ///
+    /// <para><b>Poznato ograničenje (N5.3b):</b> kad ni novi red ne stane u korisnu plohu, komad se svejedno
+    /// postavlja; ako pritom ostane unutar lima, ali u pojasu margine, NIJE označen — <c>IsOutsideSheet</c> gleda
+    /// rub lima, ne korisnu plohu.</para>
     /// </summary>
-    private static Point2 NextFreePosition(NestedSheet sheet, double sheetWidth, double width)
+    private Point2 NextFreeCorner(NestedSheet sheet, double width, double height)
     {
-        var placed = sheet.Placements;
-        if (placed.Count == 0)
-        {
-            return new Point2(0, 0);
-        }
+        var profile = _job.NestingProfile;
+        var margin = Math.Max(0.0, profile.MarginFromEdge);
 
-        var last = placed[^1].BoundingBox;
-        var right = new Point2(last.MaxX + PlacementGapMm, last.MinY);
-        if (right.X + width <= sheetWidth)
-        {
-            return right;
-        }
+        // Bez razriješene zalihe nema plohe: degenerirana ploha u (margina, margina) — svaki komad ide u novi red
+        // i dobiva oznaku, kao i prije (tada se računalo sa širinom 0).
+        var sheetBox = OpenSheetBounds ?? new Aabb(0.0, 0.0, 0.0, 0.0);
+        var minX = sheetBox.MinX + margin;
+        var minY = sheetBox.MinY + margin;
+        var usable = new Aabb(
+            minX, minY, Math.Max(minX, sheetBox.MaxX - margin), Math.Max(minY, sheetBox.MaxY - margin));
 
-        // Novi red iznad SVEGA postavljenog (ne samo iznad zadnjeg) — inače bi se redovi preklapali kad su
-        // komadi različitih visina.
-        var top = placed.Max(p => p.BoundingBox.MaxY);
-        return new Point2(0, top + PlacementGapMm);
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var obstacles = sheet.Placements
+            .Select(p => items.TryGetValue(p.PartId, out var it)
+                ? PlacementOrientation.Bounds(p, it.PreviewScene.Contours) ?? p.BoundingBox
+                : p.BoundingBox)
+            .ToList();
+
+        return ManualPlacement.NextFreeCorner(
+            usable, obstacles, width, height, Math.Max(0.0, profile.SpacingBetweenParts));
     }
 
     /// <summary>

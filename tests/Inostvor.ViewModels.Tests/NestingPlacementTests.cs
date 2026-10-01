@@ -81,10 +81,19 @@ public sealed class NestingPlacementTests
             new ContourBuilder().Build(entities, ContourBuildSettings.Default).Contours);
     }
 
+    /// <summary>
+    /// N5.3: profil koji ručni smještaj vraća na STARU geometriju — prvi komad u (0, 0), razmak 10 mm. Koriste ga
+    /// testovi kojima je <c>PlaceOnOpenSheet</c> samo PRIPREMA (pogađanje, povlačenje, okvir, round-trip): oni ne
+    /// testiraju smještaj, pa im se apsolutne koordinate ne mijenjaju. Semantiku N5.3 testiraju testovi
+    /// <c>Postavljanje_*</c> sa zadanim profilom i <c>ManualPlacementTests</c>.
+    /// </summary>
+    private static readonly NestingProfile StaraGeometrija =
+        NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 10.0 };
+
     /// <summary>Posao s jednim limom i zadanim pozicijama; svaka pozicija je kvadrat 100 × 100 mm.</summary>
     private static (JobViewModel Job, NestingViewModel Nesting, SheetStock Stock) Build(
         double sheetWidth = 2000, double sheetHeight = 1000, double geometryOffset = 0,
-        bool withHole = false, params Part[] parts)
+        bool withHole = false, NestingProfile? profile = null, params Part[] parts)
     {
         var stock = new SheetStock
         {
@@ -121,7 +130,13 @@ public sealed class NestingPlacementTests
             processor, catalog, technologies, report,
             Substitute.For<IFileHashService>(), new PartStageResolver());
 
-        job.LoadDocument(new ProjectDocument { Name = "T", Parts = parts, Sheets = [stock] });
+        job.LoadDocument(new ProjectDocument
+        {
+            Name = "T",
+            Parts = parts,
+            Sheets = [stock],
+            NestingProfile = profile ?? NestingProfile.Default,
+        });
 
         var nesting = new NestingViewModel(job);
         nesting.OpenSheetFor(nesting.Groups[0], stock);
@@ -148,8 +163,8 @@ public sealed class NestingPlacementTests
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         var placed = nesting.OpenSheetPlacements.ShouldHaveSingleItem();
-        placed.Placement.Position.X.ShouldBe(0.0, 0.001);
-        placed.Placement.Position.Y.ShouldBe(0.0, 0.001);
+        placed.Placement.Position.X.ShouldBe(10.0, 0.001);   // N5.3: kut korisne plohe (margina 10 mm)
+        placed.Placement.Position.Y.ShouldBe(10.0, 0.001);
         placed.HasProblem.ShouldBeFalse();
         nesting.OpenSheetParts[0].CountLabel.ShouldBe("4/1");
     }
@@ -184,7 +199,7 @@ public sealed class NestingPlacementTests
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         var drugi = nesting.OpenSheetPlacements[1].Placement.Position;
-        drugi.X.ShouldBe(0.0, 0.001);
+        drugi.X.ShouldBe(10.0, 0.001);   // N5.3: lijevi rub korisne plohe (margina 10 mm)
         drugi.Y.ShouldBeGreaterThan(100.0);
     }
 
@@ -211,7 +226,7 @@ public sealed class NestingPlacementTests
     [Fact]
     public void Povlacenje_PomiceZaDeltu_HvatisteOstajePodKursorom()
     {
-        var (_, nesting, _) = Build(parts: PartOf("p", 4));
+        var (_, nesting, _) = Build(profile: StaraGeometrija, parts: PartOf("p", 4));
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         Click(nesting, new Point2(50, 50));                     // prvi klik: SAMO odabir
@@ -293,7 +308,7 @@ public sealed class NestingPlacementTests
     [Fact]
     public void Pogadjanje_KlikURupu_NeHvataKomad()
     {
-        var (_, nesting, _) = Build(withHole: true, parts: PartOf("p", 1));
+        var (_, nesting, _) = Build(withHole: true, profile: StaraGeometrija, parts: PartOf("p", 1));
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         Click(nesting, new Point2(50, 50));   // sredina = rupa
@@ -489,9 +504,9 @@ public sealed class NestingPlacementTests
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         var placed = nesting.OpenSheetPlacements.ShouldHaveSingleItem();
-        placed.Placement.BoundingBox.MinX.ShouldBe(0.0, 0.001);   // gabarit ide u kut lima…
-        placed.Placement.BoundingBox.MinY.ShouldBe(0.0, 0.001);
-        placed.Placement.Position.X.ShouldBe(-1000.0, 0.001);      // …a translacija to postiže
+        placed.Placement.BoundingBox.MinX.ShouldBe(10.0, 0.001);  // gabarit ide u kut korisne plohe (N5.3)…
+        placed.Placement.BoundingBox.MinY.ShouldBe(10.0, 0.001);
+        placed.Placement.Position.X.ShouldBe(-990.0, 0.001);       // …a translacija to postiže
         placed.IsOutsideSheet.ShouldBeFalse();
         placed.HasProblem.ShouldBeFalse();
     }
@@ -500,7 +515,7 @@ public sealed class NestingPlacementTests
     [Fact]
     public void GeometrijaIzvanIshodista_PovlacenjePogadjaIPomicePravilno()
     {
-        var (_, nesting, _) = Build(geometryOffset: 1000, parts: PartOf("p", 2));
+        var (_, nesting, _) = Build(geometryOffset: 1000, profile: StaraGeometrija, parts: PartOf("p", 2));
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
 
         Click(nesting, new Point2(50, 50));                     // pogodak → odabir
@@ -525,14 +540,15 @@ public sealed class NestingPlacementTests
     [Fact]
     public void ZastarjeliOkvirURasporedu_IspravljaSeIzGeometrije()
     {
-        var (_, nesting, _) = Build(sheetWidth: 5000, sheetHeight: 5000, parts: PartOf("p", 1));
+        var (job, nesting, _) = Build(sheetWidth: 5000, sheetHeight: 5000, profile: StaraGeometrija, parts: PartOf("p", 1));
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);   // metal na (0,0)–(100,100)
 
         // „Stari" raspored: okvir pomaknut 300 mm od onoga gdje je komad stvarno nacrtan.
+        // N5.3 (ispravak pripreme, namjera ista): pokvareni okvir se upisuje u RASPORED posla — prije je išao samo
+        // u `nesting.OpenSheet`, koji `Refresh` ponovno čita iz rasporeda, pa okvir nikad nije bio pokvaren.
         var sheet = nesting.OpenSheet!;
         var pokvaren = sheet.Placements[0] with { BoundingBox = new Aabb(300, 300, 400, 400) };
-        nesting.OpenSheet = sheet with { Placements = [pokvaren] };
-        nesting.Refresh();   // obnova izvedenog stanja, kao pri otvaranju starog projekta
+        ZamijeniKomade(job, nesting, [pokvaren]);   // obnova izvedenog stanja, kao pri otvaranju starog projekta
 
         var box = nesting.OpenSheetPlacements.ShouldHaveSingleItem().Placement.BoundingBox;
         box.MinX.ShouldBe(0.0, 0.001);
@@ -549,7 +565,7 @@ public sealed class NestingPlacementTests
     [Fact]
     public void RoundTrip_PostavljeniKomadiPrezivljavaju()
     {
-        var (job, nesting, _) = Build(parts: PartOf("p", 4));
+        var (job, nesting, _) = Build(profile: StaraGeometrija, parts: PartOf("p", 4));
         nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
         Click(nesting, new Point2(50, 50));
         nesting.BeginDrag(new Point2(50, 50));
@@ -615,5 +631,97 @@ public sealed class NestingPlacementTests
         Click(nesting, new Point2(50, 50));
 
         nesting.RemoveSelectionLabel.ShouldBe("Ukloni s lima");
+    }
+
+    // ---- N5.3: ručni smještaj (zadani profil: margina 10 mm, razmak 5 mm) ------------------------------------
+
+    /// <summary>
+    /// Priprema KROZ AUTORITET: komadi otvorenog lima zamijene se u RASPOREDU posla (<c>job.NestingLayout</c>), pa
+    /// <c>Refresh</c>. Postavljanje <c>nesting.OpenSheet</c> izravno ne preživi <c>Refresh</c> — on kopiju lima
+    /// ponovno čita iz rasporeda (popravak „undo ne radi"), pa bi priprema tiho nestala.
+    /// </summary>
+    private static void ZamijeniKomade(JobViewModel job, NestingViewModel nesting, IReadOnlyList<Placement> komadi)
+    {
+        var layout = job.NestingLayout!;
+        var otvoreni = nesting.OpenSheet!.Id;
+        job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id == otvoreni ? s with { Placements = [.. komadi] } : s)],
+        };
+        nesting.Refresh();
+    }
+
+    /// <summary>
+    /// Zastarjeli POHRANJENI okvir ne smije pokvariti odluku: smještaj čita okvir iz geometrije, pa drugi komad
+    /// ide uz stvarni prvi komad (X = 10 + 100 + 5), a ne uz pokvareni okvir na (300..400).
+    /// </summary>
+    [Fact]
+    public void Postavljanje_ZastarjeliPohranjeniOkvir_NeKvariSmjestaj()
+    {
+        var (job, nesting, _) = Build(parts: PartOf("p", 2));
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        var sheet = nesting.OpenSheet!;
+        ZamijeniKomade(job, nesting, [sheet.Placements[0] with { BoundingBox = new Aabb(300, 300, 400, 400) }]);
+        job.NestingLayout!.Sheets.Single(x => x.Id == sheet.Id).Placements[0].BoundingBox.MinX
+            .ShouldBe(300.0, 0.001, "preduvjet: u rasporedu je stvarno pokvaren okvir");
+
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        var drugi = nesting.OpenSheetPlacements[1].Placement.Position;
+        drugi.X.ShouldBe(115.0, 0.001);
+        drugi.Y.ShouldBe(10.0, 0.001);
+        nesting.OpenSheetPlacements.ShouldAllBe(p => !p.HasProblem);
+    }
+
+    /// <summary>
+    /// Lista nosi REDOSLIJED REZANJA: kad je zadnji u listi fizički lijevo, novi komad se ne smije staviti desno
+    /// od njega (tamo stoji drugi komad) — sidro je geometrijsko (najviši red, najdesniji komad).
+    /// </summary>
+    [Fact]
+    public void Postavljanje_ZadnjiURedoslijeduRezanjaNijeSidro()
+    {
+        var (job, nesting, _) = Build(parts: PartOf("p", 4));
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);   // (10, 10)
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);   // (115, 10)
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);   // (220, 10)
+
+        // Redoslijed rezanja promijenjen tako da je krajnje lijevi komad ZADNJI u listi.
+        var p = nesting.OpenSheet!.Placements;
+        ZamijeniKomade(job, nesting, [p[1], p[2], p[0]]);
+        nesting.OpenSheetPlacements[^1].Placement.Position.X.ShouldBe(10.0, 0.001, "preduvjet: zadnji u listi je krajnje lijevi");
+
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        var novi = nesting.OpenSheetPlacements[^1].Placement.Position;
+        novi.X.ShouldBe(325.0, 0.001);   // desno od najdesnijeg (220..320) uz 5 mm, ne desno od zadnjeg u listi
+        novi.Y.ShouldBe(10.0, 0.001);
+        nesting.OpenSheetPlacements.ShouldAllBe(x => !x.HasProblem);
+    }
+
+    /// <summary>
+    /// Desno od geometrijskog sidra (gornji red) stoji komad iz nižeg reda koji seže u taj red — novi komad ga
+    /// preskače i dolazi na prvo valjano mjesto desno od njega.
+    /// </summary>
+    [Fact]
+    public void Postavljanje_ZauzetoDesnoOdSidra_Preskace()
+    {
+        var (job, nesting, _) = Build(parts: PartOf("p", 3));
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        // Sidro A na (10, 200); komad C na (115, 150) — niži red (MinY 150), ali zauzima mjesto desno od A.
+        var sheet = nesting.OpenSheet!;
+        var a = sheet.Placements[0] with { Position = new Point2(10, 200), BoundingBox = new Aabb(10, 200, 110, 300) };
+        var c = sheet.Placements[1] with { Position = new Point2(115, 150), BoundingBox = new Aabb(115, 150, 215, 250) };
+        ZamijeniKomade(job, nesting, [a, c]);
+        nesting.OpenSheetPlacements[0].Placement.BoundingBox.MinY.ShouldBe(200.0, 0.001, "preduvjet: sidro je stvarno u gornjem redu");
+
+        nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
+
+        var novi = nesting.OpenSheetPlacements[^1].Placement.Position;
+        novi.X.ShouldBe(220.0, 0.001);   // 115 bi pao na C; preskače se na C.MaxX + 5
+        novi.Y.ShouldBe(200.0, 0.001);
+        nesting.OpenSheetPlacements.ShouldAllBe(x => !x.HasProblem);
     }
 }

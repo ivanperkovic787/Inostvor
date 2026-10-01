@@ -173,6 +173,7 @@ public sealed class NestingArrangeStrategySelectionTests : IDisposable
         _nesting.OpenSheetFor(_nesting.Groups[0], stock);
         _nesting.PlaceOnOpenSheet(_nesting.OpenSheetParts[0]);
         _nesting.PlaceOnOpenSheet(_nesting.OpenSheetParts[0]);
+        NamjernoNepravilno(_job, _nesting);   // prije Reset-a: pomaknuti raspored je polazno stanje povijesti
 
         // Koordinator se veže TEK SADA i resetira: polazno stanje povijesti je „komadi su složeni".
         _undo = new UndoRedoService();
@@ -266,5 +267,34 @@ public sealed class NestingArrangeStrategySelectionTests : IDisposable
                 Bounds = Aabb.FromPoints(obris),
             };
         }
+    }
+
+    /// <summary>
+    /// N5.3: ručni smještaj (<c>PlaceOnOpenSheet</c>) sada koristi marginu i razmak iz profila, pa za jednake
+    /// komade daje ISTI raspored kao Row — raspoređivač bi vratio <c>NoChange</c>. Ovi testovi trebaju početni
+    /// raspored koji raspoređivač MIJENJA, pa se komadi namjerno pomaknu (+40, +30) — kroz raspored posla
+    /// (autoritet), ne kroz kopiju lima. Provjere testova se time ne mijenjaju.
+    /// </summary>
+    private static void NamjernoNepravilno(JobViewModel job, NestingViewModel nesting)
+    {
+        if (job.NestingLayout is not { } layout || nesting.OpenSheet is not { } open || open.Placements.Count == 0)
+        {
+            return;
+        }
+
+        job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id != open.Id ? s : s with
+            {
+                Placements = [.. s.Placements.Select(p => p with
+                {
+                    Position = new Point2(p.Position.X + 40.0, p.Position.Y + 30.0),
+                    BoundingBox = new Aabb(
+                        p.BoundingBox.MinX + 40.0, p.BoundingBox.MinY + 30.0,
+                        p.BoundingBox.MaxX + 40.0, p.BoundingBox.MaxY + 30.0),
+                })],
+            })],
+        };
+        nesting.Refresh();
     }
 }

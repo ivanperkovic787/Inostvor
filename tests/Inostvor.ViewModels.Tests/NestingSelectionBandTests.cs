@@ -97,7 +97,15 @@ public sealed class NestingSelectionBandTests
             processor, catalog, technologies, report,
             Substitute.For<IFileHashService>(), new PartStageResolver());
 
-        job.LoadDocument(new ProjectDocument { Name = "T", Parts = [PartOf("p", quantity)], Sheets = [stock] });
+        // N5.3: ručni smještaj koristi marginu i razmak iz profila. Testovi pojasa računaju s rasporedom iz
+        // ishodišta uz razmak 10 mm (klik/pojas uz rub lima), pa se profil prikiva na tu geometriju.
+        job.LoadDocument(new ProjectDocument
+        {
+            Name = "T",
+            Parts = [PartOf("p", quantity)],
+            Sheets = [stock],
+            NestingProfile = NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 10.0 },
+        });
 
         var nesting = new NestingViewModel(job);
         nesting.OpenSheetFor(nesting.Groups[0], stock);
