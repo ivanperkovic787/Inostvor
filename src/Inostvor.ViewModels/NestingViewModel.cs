@@ -2227,7 +2227,11 @@ public sealed partial class NestingViewModel : ObservableObject
         //
         // Računanjem iz kontura pri svakoj obnovi ta klasa kvara nestaje: okvir po definiciji ne može
         // odlutati od onoga što je nacrtano, a stari projekti se sami izliječe.
-        var corrected = new List<(Placement Placement, PartItemViewModel Item)>();
+        //
+        // H3: metal komada (`PlacedMetal`) računa se JEDNOM po komadu po obnovi — iz istih kontura i iste
+        // transformacije kojima se komad crta. Njegov `Bounds` je ista mjera kao dosadašnji gabarit iz kontura
+        // (`PlacementOrientation.Bounds`); dio bez geometrije zadržava zatečeni okvir iz rasporeda.
+        var corrected = new List<(Placement Placement, PartItemViewModel Item, PlacedMetal Metal)>();
 
         foreach (var placement in sheet.Placements)
         {
@@ -2236,22 +2240,37 @@ public sealed partial class NestingViewModel : ObservableObject
                 continue; // pozicija je u međuvremenu obrisana iz posla
             }
 
-            var drawn = DrawnBounds(item, placement);
-            corrected.Add((drawn is { } box ? placement with { BoundingBox = box } : placement, item));
+            var metal = PlacedMetal.From(placement, item.PreviewScene.Contours);
+            corrected.Add((placement with { BoundingBox = metal.Bounds }, item, metal));
+        }
+
+        // H3: KOLIZIJA = PREKLAPANJE STVARNOG METALA (odluke H1/H2): presjek granica — dodir se računa — ili metal
+        // jednog na metalu drugog; komad u rupi drugog nije kolizija. Gabarit je samo prefiltar unutar `Overlaps`.
+        // Prije je kolizija bila gabaritna i bojila je crveno komade NFP rasporeda čiji se okviri preklapaju, a
+        // metal ne (K: 20 od 40 → 0 od 40, `N5-9-H1-KOLIZIJA.md`). Par se računa jednom (i < j), označe se obje
+        // strane — `Overlaps` je simetričan.
+        var collides = new bool[corrected.Count];
+        for (var i = 0; i < corrected.Count; i++)
+        {
+            for (var j = i + 1; j < corrected.Count; j++)
+            {
+                if (corrected[i].Metal.Overlaps(corrected[j].Metal))
+                {
+                    collides[i] = true;
+                    collides[j] = true;
+                }
+            }
         }
 
         for (var i = 0; i < corrected.Count; i++)
         {
-            var (placement, item) = corrected[i];
-            var collides = corrected.Any(
-                other => other.Placement.Id != placement.Id
-                    && other.Placement.BoundingBox.Intersects(placement.BoundingBox));
+            var (placement, item, _) = corrected[i];
 
             OpenSheetPlacements.Add(new PlacedPartViewModel
             {
                 Placement = placement,
                 Item = item,
-                HasCollision = collides,
+                HasCollision = collides[i],
                 // Bez razriješene plohe (zaliha obrisana) ne tvrdimo ništa o izlasku — nema s čime usporediti.
                 IsOutsideSheet = sheetBox is { } b && !b.Contains(placement.BoundingBox),
 
@@ -2303,7 +2322,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// Heuristika „najmanji gabarit pobjeđuje" je UKLONJENA. Pomagala je kad veliki komad guta malog, ali je
     /// škodila obrnuto: klik na metal lubanje hvatao je mali kružić čiji okvir ondje slučajno prolazi.
     ///
-    /// OVO JE SAMO POGAĐANJE MIŠEM. Kolizija ostaje gabaritna, bez promjene.
+    /// OVO JE SAMO POGAĐANJE MIŠEM. Kolizija (H3) koristi isto pravilo metala, kroz <see cref="PlacedMetal"/>.
     /// </summary>
     private Placement? HitTest(Point2 world)
     {
@@ -2371,19 +2390,6 @@ public sealed partial class NestingViewModel : ObservableObject
         // gabarit, koji je prefilter već potvrdio.
         return closed > 0 ? inside : true;
     }
-
-    /// <summary>
-    /// Stvarni gabarit komada NA LIMU — unija granica transformiranih segmenata. Isti ulaz i ista
-    /// transformacija kojima se komad i crta, pa okvir po definiciji stoji ondje gdje i crtež.
-    ///
-    /// <c>null</c> kad dio nema geometrije; tada ostaje zatečeni okvir iz rasporeda.
-    ///
-    /// A2.1: izračun je preseljen u <see cref="PlacementOrientation.Bounds"/> jer ga sada treba i naredba
-    /// rotacije (za kompenzaciju središta). Dvije kopije iste mjere razišle bi se prvom izmjenom, a onda bi
-    /// gabarit za pogađanje mišem i gabarit za rotaciju govorili različito o istom komadu.
-    /// </summary>
-    private static Aabb? DrawnBounds(PartItemViewModel item, Placement placement)
-        => PlacementOrientation.Bounds(placement, item.PreviewScene.Contours);
 
     /// <summary>
     /// N2b-2: pritisak lijeve tipke. DVOSTUPANJSKA gesta (odluka Ivana nakon prvog smokea):

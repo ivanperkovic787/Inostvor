@@ -19,8 +19,8 @@ namespace Inostvor.ViewModels.Tests;
 /// Nesting N2b-2: ručno slaganje na lim — postavljanje, povlačenje, uklanjanje, oznake problema.
 ///
 /// GRANICE KOJE SU OVDJE ZAKLJUČANE: nema automatskog nestinga, rotacije, undo/redo placementa, potrošnje
-/// zalihe ni promjene G-koda. Kolizija je GABARITNA (AABB) — za konkavne oblike daje lažne uzbune, što je
-/// svjesno prihvaćeno jer oznaka ništa ne brani.
+/// zalihe ni promjene G-koda. Kolizija je od H3 PREKLAPANJE STVARNOG METALA (`PlacedMetal`), ne gabarita —
+/// regresija za konkavne oblike je u `NestingMetalCollisionTests`; ovdje su kvadrati, gdje se oboje poklapa.
 /// </summary>
 public sealed class NestingPlacementTests
 {
@@ -351,8 +351,8 @@ public sealed class NestingPlacementTests
     }
 
     /// <summary>
-    /// Gabaritni sudar. Za konkavne oblike ovo daje LAŽNE UZBUNE — prihvaćeno, jer oznaka ništa ne brani.
-    /// Ovdje su kvadrati, pa je preklapanje stvarno.
+    /// Sudar preklopljenih komada. Ovdje su kvadrati, pa je preklapanje stvarno — i po gabaritu i po metalu
+    /// (od H3 vrijedi metal; konkavni slučajevi su u <c>NestingMetalCollisionTests</c>).
     /// </summary>
     [Fact]
     public void Sudar_PreklopljeniGabariti_ObaOznacena()
