@@ -1076,3 +1076,7 @@ Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstraction
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 const Inostvor.Core.Services.NfpSheetArrangeStrategy.StrategyId = "inostvor.arrange.nfp" -> string!
 const Inostvor.Core.Model.Project.NestingProfile.ArrangeStrategySettingKey = "arrange.strategy" -> string!
+Inostvor.Core.Services.PlacedMetal
+Inostvor.Core.Services.PlacedMetal.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
+Inostvor.Core.Services.PlacedMetal.Overlaps(Inostvor.Core.Services.PlacedMetal! other) -> bool
+static Inostvor.Core.Services.PlacedMetal.From(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Core.Services.PlacedMetal!
