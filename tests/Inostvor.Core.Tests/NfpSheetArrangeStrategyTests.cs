@@ -560,6 +560,77 @@ public sealed class NfpSheetArrangeStrategyTests
             () => NfpArrangeContract.EnsureValid(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, s.Skup));
     }
 
+    // ---- N5.11 M1: fiksni komadi u NFP pretrazi ----------------------------------------------------------
+
+    /// <summary>Ulaz + fiksni komad dijela <paramref name="dio"/> pod 0°, donji lijevi kut u <paramref name="kut"/>.</summary>
+    private static SheetArrangeInput SFiksnim(SheetArrangeInput ulaz, Guid dio, (double W, double H) dimenzije, Point2 kut)
+    {
+        var fiksni = new Placement { Id = Guid.NewGuid(), PartId = dio, SheetId = Lim, Position = kut };
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>(ulaz.OrientedBounds)
+        {
+            [new SheetArrangeOrientationKey(fiksni.Id, 0.0)] = new Aabb(0.0, 0.0, dimenzije.W, dimenzije.H),
+        };
+        return ulaz with { Fixed = [fiksni], OrientedBounds = okviri };
+    }
+
+    /// <summary>
+    /// N5.11: kandidati se slažu oko fiksnog (NFP — razmak barem po jednoj osi), fiksni se ne vraća; izvor na zahtjev i
+    /// pripremljeni skup daju ISTI rezultat i s fiksnim komadom.
+    /// </summary>
+    [Fact]
+    public void Fiksni_KandidatiGaObilaze_IstoZaSkupIIzvor()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), Q), (Id(2), Q), (Id(3), Q), (Id(4), Q)], [0.0, 90.0]);
+        // Fiksni dio P mora imati varijante u izvoru — P je u razrješenju samo ako je među dijelovima ulaza.
+        var sP = PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), Q), (Id(2), Q), (Id(3), Q), (Id(4), Q), (Id(9), P)], [0.0, 90.0]);
+        var ulaz = SFiksnim(s.Ulaz, P, (100.0, 60.0), new Point2(0.0, 0.0));
+
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(ulaz, sP.Izvor, null, CancellationToken.None);
+        var pripremljeno = new NfpSheetArrangeStrategy().Arrange(ulaz, sP.Skup);
+
+        naZahtjev.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        naZahtjev.Placements.Select(p => p.Id).ShouldBe(ulaz.Placements.Select(p => p.Id), "samo kandidati, ulaznim poretkom");
+        Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
+
+        var fiksni = new Aabb(0.0, 0.0, 100.0, 60.0);
+        foreach (var o in naZahtjev.Placements.Select(p => p.BoundingBox))
+        {
+            var gapX = Math.Max(o.MinX - fiksni.MaxX, fiksni.MinX - o.MaxX);
+            var gapY = Math.Max(o.MinY - fiksni.MaxY, fiksni.MinY - o.MaxY);
+            Math.Max(gapX, gapY).ShouldBeGreaterThanOrEqualTo(Razmak - 1e-6);
+        }
+    }
+
+    /// <summary>N5.11: oko fiksnog nema mjesta → CannotArrangeAll.</summary>
+    [Fact]
+    public void Fiksni_NemaMjesta_CannotArrangeAll()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 110.0, 70.0), dijelovi, [(Id(1), Q), (Id(9), P)], [0.0, 90.0]);
+        var ulaz = SFiksnim(s.Ulaz with { Placements = [s.Ulaz.Placements[0]] }, P, (100.0, 60.0), new Point2(0.0, 0.0));
+
+        new NfpSheetArrangeStrategy().Arrange(ulaz, s.Izvor, null, CancellationToken.None)
+            .Outcome.ShouldBe(SheetArrangeOutcome.CannotArrangeAll);
+    }
+
+    /// <summary>N5.11 M1: fiksni bez varijante u izvoru, ili zrcaljen — greška ugovora bez izračuna.</summary>
+    [Fact]
+    public void Fiksni_IzvanUgovora_Baca()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi, [(Id(1), Q)], [0.0, 90.0]);   // P nije u izvoru
+        var bezVarijante = SFiksnim(s.Ulaz, P, (100.0, 60.0), new Point2(200.0, 0.0));
+        var zrcaljen = SFiksnim(s.Ulaz, Q, (40.0, 90.0), new Point2(200.0, 0.0));
+        zrcaljen = zrcaljen with { Fixed = [zrcaljen.Fixed[0] with { Mirror = MirrorMode.Horizontal }] };
+
+        Should.Throw<InvalidOperationException>(() => new NfpSheetArrangeStrategy().Arrange(bezVarijante, s.Izvor, null, CancellationToken.None));
+        Should.Throw<InvalidOperationException>(() => new NfpSheetArrangeStrategy().Arrange(zrcaljen, s.Izvor, null, CancellationToken.None));
+        s.Kolizija.Poziva.ShouldBe(0);
+    }
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()

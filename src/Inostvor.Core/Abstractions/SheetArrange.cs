@@ -93,6 +93,18 @@ public sealed record SheetArrangeInput
     /// projektima već zastario (mjereno: okvir [394..594] uz crtež [294..494]).</para>
     /// </summary>
     public required IReadOnlyDictionary<SheetArrangeOrientationKey, Aabb> OrientedBounds { get; init; }
+
+    /// <summary>
+    /// N5.11: FIKSNI komadi na istom limu — raspoređivač ih NE pomiče i NE vraća; kandidati
+    /// (<see cref="Placements"/>) se slažu oko njih (geometrijske prepreke raspoređivač izvodi sam). Zadano prazno —
+    /// tada je ponašanje identično onome prije N5.11.
+    ///
+    /// <para><b>Ugovor (M1):</b> za svaki fiksni komad <see cref="OrientedBounds"/> sadrži unos pod NJEGOVIM kutom;
+    /// kut je iz <see cref="AllowedRotationsDegrees"/>; bez zrcaljenja; <c>Id</c> nije među kandidatima ni ponovljen.
+    /// Povreda je greška ugovora (<see cref="InvalidOperationException"/>). Fiksni pod drugim kutom ili zrcaljen dolazi
+    /// u N5.11 M2.</para>
+    /// </summary>
+    public IReadOnlyList<Placement> Fixed { get; init; } = [];
 }
 
 /// <summary>

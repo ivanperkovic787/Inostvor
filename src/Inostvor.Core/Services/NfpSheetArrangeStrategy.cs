@@ -172,7 +172,11 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
         // 2. Slaganje u FFD redoslijedu obrade. Napredak: komad k / N (N5.10).
         var ukupno = input.Placements.Count;
         progress?.Report(new SheetArrangeProgress(0, ukupno));
-        var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count);
+
+        // N5.11: fiksni komadi su od početka „postavljeni" — kandidati se slažu oko njih istom pretragom; njihovi
+        // NFP parovi s kandidatima dolaze iz izvora kao i svi ostali (na zahtjev).
+        var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count + input.Fixed.Count);
+        postavljeni.AddRange(input.Fixed.Select(f => (new NfpVariantKey(f.PartId, f.RotationDegrees), f.Position)));
         var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
         foreach (var placement in NestingPlacementOrder.Ffd(input))

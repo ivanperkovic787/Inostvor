@@ -47,8 +47,19 @@ public static class NfpArrangeContract
             }
         }
 
+        // 0. N5.11: fiksni komadi (ugovor zajednički s Row-om) i njihove varijante pod VLASTITIM kutom.
+        FixedPlacements.EnsureValid(input);
+
         // 3. Varijante: svaki placement mora imati svoj dio pod SVAKIM dopuštenim kutom.
         var variants = prepared.Variants.ToHashSet();
+        foreach (var fiksni in input.Fixed)
+        {
+            if (!variants.Contains(new NfpVariantKey(fiksni.PartId, fiksni.RotationDegrees)))
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Fiksni komad {fiksni.Id} (dio {fiksni.PartId}) nema varijantu pod {fiksni.RotationDegrees} stupnjeva."));
+            }
+        }
         foreach (var placement in input.Placements)
         {
             foreach (var rotation in input.AllowedRotationsDegrees)

@@ -55,6 +55,7 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
     public SheetArrangeResult Arrange(SheetArrangeInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
+        FixedPlacements.EnsureValid(input);
 
         if (input.Placements.Count == 0)
         {
@@ -78,15 +79,20 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
         var poredak = NestingPlacementOrder.Ffd(input);
 
         // 3. Slaganje po redovima.
-        var postavljeni = new List<Aabb>(poredak.Count);
+        // N5.11: fiksni komadi su od početka „postavljeni" — sudar s njima provjerava isti `Sudara`.
+        var postavljeni = new List<Aabb>(poredak.Count + input.Fixed.Count);
+        postavljeni.AddRange(input.Fixed.Select(f => FixedPlacements.Okvir(input, f)));
         var smjesteni = new Dictionary<Guid, Smjestaj>(poredak.Count);
+        var sFiksnima = input.Fixed.Count > 0;
 
         var cursorX = usable.MinX;
         var redY = usable.MinY;
 
         foreach (var placement in poredak)
         {
-            var smjestaj = Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
+            var smjestaj = sFiksnima
+                ? SmjestiOkoFiksnih(input, usable, postavljeni, cursorX, redY, placement.Id)
+                : Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
             if (smjestaj is null)
             {
                 // Nijedan kandidat ni u jednoj dopuštenoj orijentaciji — pojedinačno svi stanu (korak 1),
@@ -156,6 +162,87 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
         return Proba(input, usable, postavljeni, new Point2(usable.MinX, noviRedY), placementId);
     }
 
+    /// <summary>
+    /// N5.11 M1: smještaj kad na limu postoje FIKSNI komadi. Bez fiksnih se ne koristi (<see cref="Smjesti"/> ostaje
+    /// bajtno isti put).
+    ///
+    /// <list type="number">
+    ///   <item>tekući red: od kursora udesno; komad koji se sudara s nekim okvirom preskače ga — sljedeći x je najmanji
+    ///     desni rub sukobljenih okvira + razmak (pravilo „preskoči zauzeto" kao <c>ManualPlacement</c>, N5.3);</item>
+    ///   <item>red ne prima komad → NOVI RED iznad okvira koji SIJEKU tekući red (pojas visine najnižeg dopuštenog
+    ///     gabarita komada, uz razmak), od lijevog ruba — ne iznad svega na limu;</item>
+    ///   <item>ponavlja se dok red stane po visini. Kvaliteta: ispravno, ne optimalno (kvalitetan put je NFP).</item>
+    /// </list>
+    /// </summary>
+    private static Smjestaj? SmjestiOkoFiksnih(
+        SheetArrangeInput input,
+        Aabb usable,
+        List<Aabb> postavljeni,
+        double cursorX,
+        double redY,
+        Guid placementId)
+    {
+        var razmak = input.SpacingBetweenPartsMm;
+        var minVisina = input.AllowedRotationsDegrees.Min(r => Lokalni(input, placementId, r).Height);
+        var x = cursorX;
+        var y = redY;
+
+        while (y + minVisina <= usable.MaxY + Eps)
+        {
+            while (x <= usable.MaxX + Eps)
+            {
+                if (Proba(input, usable, postavljeni, new Point2(x, y), placementId) is { } smjestaj)
+                {
+                    return smjestaj;
+                }
+
+                if (SljedeciX(input, postavljeni, x, y, placementId) is not { } sljedeci)
+                {
+                    break;   // nijedan okvir ne smeta — komad ne stane u plohu na ovom redu; pomak udesno ne pomaže
+                }
+
+                x = sljedeci;   // sukob znači desni rub + razmak > x, pa x strogo raste
+            }
+
+            var presijecaju = postavljeni
+                .Where(o => o.MaxY > y - razmak + Eps && o.MinY < y + minVisina + razmak - Eps)
+                .ToList();
+            if (presijecaju.Count == 0)
+            {
+                return null;   // ništa ne smeta, a komad svejedno ne stane — viši redovi ne pomažu
+            }
+
+            y = presijecaju.Max(o => o.MaxY) + razmak;   // > y, jer svaki sukobljeni ima MaxY > y − razmak
+            x = usable.MinX;
+        }
+
+        return null;
+    }
+
+    /// <summary>Najmanji „desni rub + razmak" među okvirima sukobljenima s komadom na (x, y) u bilo kojoj rotaciji.</summary>
+    private static double? SljedeciX(SheetArrangeInput input, List<Aabb> postavljeni, double x, double y, Guid placementId)
+    {
+        double? sljedeci = null;
+        foreach (var rotacija in input.AllowedRotationsDegrees)
+        {
+            var lokalni = Lokalni(input, placementId, rotacija);
+            var okvir = new Aabb(x, y, x + lokalni.Width, y + lokalni.Height);
+            foreach (var drugi in postavljeni)
+            {
+                if (PreBlizu(drugi, okvir, input.SpacingBetweenPartsMm))
+                {
+                    var rub = drugi.MaxX + input.SpacingBetweenPartsMm;
+                    if (rub > x + Eps && (sljedeci is null || rub < sljedeci))
+                    {
+                        sljedeci = rub;
+                    }
+                }
+            }
+        }
+
+        return sljedeci;
+    }
+
     /// <summary>Isproba sve dopuštene rotacije na jednom kutu, točno redom iz profila.</summary>
     private static Smjestaj? Proba(
         SheetArrangeInput input,
@@ -217,19 +304,25 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
     {
         foreach (var drugi in postavljeni)
         {
-            var gapX = Math.Max(drugi.MinX - okvir.MaxX, okvir.MinX - drugi.MaxX);
-            var gapY = Math.Max(drugi.MinY - okvir.MaxY, okvir.MinY - drugi.MaxY);
-
-            var dx = Math.Max(gapX, 0.0);
-            var dy = Math.Max(gapY, 0.0);
-
-            if ((dx * dx) + (dy * dy) < (razmak * razmak) - Eps)
+            if (PreBlizu(drugi, okvir, razmak))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Jedan par okvira: euklidska udaljenost manja od razmaka (isti izraz kao prije N5.11).</summary>
+    private static bool PreBlizu(Aabb drugi, Aabb okvir, double razmak)
+    {
+        var gapX = Math.Max(drugi.MinX - okvir.MaxX, okvir.MinX - drugi.MaxX);
+        var gapY = Math.Max(drugi.MinY - okvir.MaxY, okvir.MinY - drugi.MaxY);
+
+        var dx = Math.Max(gapX, 0.0);
+        var dy = Math.Max(gapY, 0.0);
+
+        return (dx * dx) + (dy * dy) < (razmak * razmak) - Eps;
     }
 
     /// <summary>Gabarit iz ulaza — zajednički dohvat (<see cref="NestingPlacementOrder.Bounds"/>).</summary>

@@ -296,6 +296,113 @@ public sealed class RowSheetArrangeStrategyTests
             .ShouldBe(drugi.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees)));
     }
 
+    // ---- N5.11 M1: fiksni komadi ---------------------------------------------------------------------
+
+    /// <summary>Ulaz + jedan FIKSNI komad pod 0°, s donjim lijevim kutom okvira u <paramref name="kut"/>.</summary>
+    private static SheetArrangeInput SFiksnim(SheetArrangeInput ulaz, Dio dio, Point2 kut, double rotacija = 0.0, MirrorMode zrcaljenje = MirrorMode.None, Guid? id = null)
+    {
+        var lokalni = Lokalni(dio, rotacija);
+        var fiksni = new Placement
+        {
+            Id = id ?? Guid.NewGuid(),
+            PartId = Guid.NewGuid(),
+            SheetId = Guid.NewGuid(),
+            Position = new Point2(kut.X - lokalni.MinX, kut.Y - lokalni.MinY),
+            RotationDegrees = rotacija,
+            Mirror = zrcaljenje,
+        };
+
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>(ulaz.OrientedBounds)
+        {
+            [new SheetArrangeOrientationKey(fiksni.Id, rotacija)] = lokalni,
+        };
+
+        return ulaz with { Fixed = [.. ulaz.Fixed, fiksni], OrientedBounds = okviri };
+    }
+
+    private static Aabb OkvirFiksnog(SheetArrangeInput ulaz, Placement f)
+    {
+        var l = ulaz.OrientedBounds[new SheetArrangeOrientationKey(f.Id, f.RotationDegrees)];
+        return new Aabb(l.MinX + f.Position.X, l.MinY + f.Position.Y, l.MaxX + f.Position.X, l.MaxY + f.Position.Y);
+    }
+
+    /// <summary>N5.11: kandidati se slažu oko fiksnog — ne preklapaju ga (razmak), ostaju u plohi; fiksni se ne vraća.</summary>
+    [Fact]
+    public void Fiksni_KandidatiGaObilaze_FiksniSeNeVraca()
+    {
+        var ulaz = SFiksnim(
+            Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(40, 30), 0.0), (new Dio(40, 30), 0.0)),
+            new Dio(100, 100), new Point2(0, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        rezultat.Placements.Select(p => p.Id).ShouldBe(ulaz.Placements.Select(p => p.Id), "samo kandidati, ulaznim poretkom");
+        var fiksni = OkvirFiksnog(ulaz, ulaz.Fixed[0]);
+        foreach (var okvir in Okviri(ulaz, rezultat))
+        {
+            Udaljenost(okvir, fiksni).ShouldBeGreaterThanOrEqualTo(Spacing - 1e-9);
+            Lim(300, 200).Contains(okvir).ShouldBeTrue();
+        }
+    }
+
+    /// <summary>N5.11: u tekućem redu zauzeto se preskače udesno — na desni rub fiksnog + razmak.</summary>
+    [Fact]
+    public void Fiksni_UTekucemRedu_PreskaceUdesno()
+    {
+        var ulaz = SFiksnim(
+            Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(40, 30), 0.0)),
+            new Dio(50, 50), new Point2(60, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        Okviri(ulaz, rezultat).Select(o => (o.MinX, o.MinY)).OrderBy(t => t.MinX)
+            .ShouldBe(new[] { (0.0, 0.0), (115.0, 0.0) });
+    }
+
+    /// <summary>N5.11: novi red nastaje iznad komada koji SIJEKU tekući red, ne iznad svega na limu.</summary>
+    [Fact]
+    public void Fiksni_NoviRedIznadPresijecajucih_NeIznadSvih()
+    {
+        var ulaz = SFiksnim(
+            SFiksnim(Ulaz(Lim(200, 300), Rot0, (new Dio(100, 40), 0.0)), new Dio(150, 50), new Point2(0, 0)),
+            new Dio(30, 30), new Point2(0, 250));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okvir = Okviri(ulaz, rezultat).Single();
+        okvir.MinX.ShouldBe(0.0, 1e-9);
+        okvir.MinY.ShouldBe(55.0, 1e-9, "iznad širokog fiksnog (50 + razmak), ne iznad visokog na 250");
+    }
+
+    /// <summary>N5.11: oko fiksnih nema mjesta → CannotArrangeAll (sve ili ništa).</summary>
+    [Fact]
+    public void Fiksni_NemaMjesta_CannotArrangeAll()
+    {
+        var ulaz = SFiksnim(Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0)), new Dio(300, 200), new Point2(0, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.CannotArrangeAll);
+        rezultat.Placements.ShouldBeEmpty();
+    }
+
+    /// <summary>N5.11 M1: zrcaljen fiksni, fiksni pod nedopuštenim kutom i fiksni koji je ujedno kandidat — greška ugovora.</summary>
+    [Fact]
+    public void Fiksni_IzvanUgovoraM1_Baca()
+    {
+        var osnova = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0));
+
+        Should.Throw<InvalidOperationException>(
+            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), zrcaljenje: MirrorMode.Horizontal)));
+        Should.Throw<InvalidOperationException>(
+            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), rotacija: 90.0)));
+        Should.Throw<InvalidOperationException>(
+            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), id: osnova.Placements[0].Id)));
+    }
+
     // ---- Graditelji ---------------------------------------------------------------------------------
 
     private readonly record struct Dio(double Sirina, double Visina);

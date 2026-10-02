@@ -1098,3 +1098,5 @@ Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstra
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 Inostvor.Core.Services.PreparedNfpSetBuilder.CreateProvider(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, Inostvor.Core.Abstractions.NestingGeometryOptions! expectedOptions) -> Inostvor.Core.Abstractions.INfpProvider!
 static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! prepared) -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.init -> void
