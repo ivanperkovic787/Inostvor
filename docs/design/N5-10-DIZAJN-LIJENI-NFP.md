@@ -62,6 +62,25 @@ za NFP je uvijek „Prekidam nakon trenutnog para…" (i tijekom pretrage se ra�
 | smoke prekid → ponovno | prekid radi; ponovno pokretanje znatno brže (keš servisa) |
 | smoke katalog 800 × 800 | ~3 s, okvir **785 × 412 — isti** |
 
+## Dodatak: hladni preslagivanje (paralelni izvor + Server GC)
+
+GO korisnika (P4c NO-GO za paralelizam bio je vezan uz Workstation GC). Geometrija, tolerancije, Row i semantika
+pretrage nepromijenjeni.
+
+- `INfpProvider` dobiva skupni dohvat (parovi jednog koraka, poredak = poredak zahtjeva). Pretraga traži jedan skup po
+  komadu i kutu. Pripremljeni skup slijedno; izvor na zahtjev (`CreateProvider`, produkcija) nedostajuće parove računa
+  `Parallel.For` nad dretveno sigurnim kešom servisa, a zapisuje ih u poretku zahtjeva — raspored bit-identičan.
+  `CreateLazyProvider` je zadano slijedan (postojeći testovi i P4d broje točno).
+- Prekid: token prije izračuna; nakon prekida se novi parovi ne pokreću, započeti se dovrše; prekinuti skup se ne zapisuje.
+- `Inostvor.App`: Server GC + Concurrent GC (cijena: veća potrošnja RAM-a).
+
+| provjera | rezultat |
+|---|---|
+| gate | **2383 / 0 / 0** (Core 3× zaredom zelen) |
+| P4e (Release, Server GC, 12 dretvi) | identičan ishod, položaj, kut, okvir i broj parova na sub + fi55, K, D i 52 DXF-a; 52 DXF-a 359 s → **80 s** (4,5×) |
+| P4d | i dalje identičan |
+| smoke 52 DXF-a, hladno (aplikacija) | **1 min 35 s** (prije 4 min 45 s) |
+
 ## Otvoreno (zasebne odluke)
 
 - sudbina `PreparedNfpSet` (ukloniti ili zadržati kao eager izvor/testni put);

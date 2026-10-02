@@ -783,8 +783,11 @@ public sealed class NfpSheetArrangeStrategyTests
 
     // ---- Hladni preslagivanje: skupni dohvat i paralelni izvor -------------------------------------------
 
-    /// <summary>Dretveno siguran brojač poziva; po želji nešto napravi nakon n-tog.</summary>
-    private sealed class SigurnaBrojecaKolizija(INestingCollisionService unutarnja, Action<int>? nakonPoziva = null) : INestingCollisionService
+    /// <summary>
+    /// Dretveno siguran brojač poziva; po želji nešto napravi na POČETKU n-tog poziva (prije izračuna). Brojanje je
+    /// izvan <c>?.Invoke(...)</c> — inače se uz <c>null</c> akciju argument (pa ni brojanje) uopće ne izvrši.
+    /// </summary>
+    private sealed class SigurnaBrojecaKolizija(INestingCollisionService unutarnja, Action<int>? naPocetkuPoziva = null) : INestingCollisionService
     {
         private int _poziva;
 
@@ -792,9 +795,9 @@ public sealed class NfpSheetArrangeStrategyTests
 
         public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
         {
-            var region = unutarnja.GetForbiddenTranslations(stationary, moving);
-            nakonPoziva?.Invoke(Interlocked.Increment(ref _poziva));
-            return region;
+            var n = Interlocked.Increment(ref _poziva);
+            naPocetkuPoziva?.Invoke(n);
+            return unutarnja.GetForbiddenTranslations(stationary, moving);
         }
     }
 
@@ -936,7 +939,9 @@ public sealed class NfpSheetArrangeStrategyTests
 
     /// <summary>
     /// Prekid TIJEKOM skupnog dohvata: greška prekida; parovi koji su počeli se dovrše, novi se ne pokreću — pa nije
-    /// izračunat cijeli skup (99 parova; istodobno ih može raditi najviše onoliko koliko ima dretvi).
+    /// izračunat cijeli skup (99 parova). Svaki par traje 20 ms (kao stvaran par, ne mikrosekunde), pa istodobno
+    /// radi najviše onoliko parova koliko ima radnih dretvi — inače bi brzi lažni parovi završili prije nego što
+    /// prekid stigne do petlje (viđeno: 99 od 99).
     /// </summary>
     [Fact]
     public void Paralelno_PrekidTijekomSkupa_NovoSeNePokrece()
@@ -948,6 +953,8 @@ public sealed class NfpSheetArrangeStrategyTests
             {
                 cts.Cancel();
             }
+
+            Thread.Sleep(20);
         });
         var s = MnogoDijelova(100, [0.0], kolizija);
         var izvor = s.Producent.CreateLazyProvider(s.Razrjesenje, paralelno: true);
