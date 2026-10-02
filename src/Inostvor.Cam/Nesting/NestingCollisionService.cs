@@ -40,10 +40,13 @@ internal sealed class NestingCollisionService : INestingCollisionService
     private readonly ConcurrentDictionary<(NestingGeometryKey Stationary, NestingGeometryKey Moving), NfpRegion> _cache
         = new();
 
-    /// <summary>Koliko je puta odgovor došao iz keša — mjerni podatak za N4.3, ne dio ugovora.</summary>
-    internal int CacheHits { get; private set; }
+    private int _cacheHits;
+    private int _cacheMisses;
 
-    internal int CacheMisses { get; private set; }
+    /// <summary>Koliko je puta odgovor došao iz keša — mjerni podatak za N4.3, ne dio ugovora. Dretveno sigurno.</summary>
+    internal int CacheHits => Volatile.Read(ref _cacheHits);
+
+    internal int CacheMisses => Volatile.Read(ref _cacheMisses);
 
     public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
     {
@@ -53,11 +56,11 @@ internal sealed class NestingCollisionService : INestingCollisionService
         var key = (stationary.Key, moving.Key);
         if (_cache.TryGetValue(key, out var cached))
         {
-            CacheHits++;
+            Interlocked.Increment(ref _cacheHits);
             return cached;
         }
 
-        CacheMisses++;
+        Interlocked.Increment(ref _cacheMisses);
         var region = Compute(stationary, moving);
         _cache[key] = region;
         return region;

@@ -619,16 +619,6 @@
                   <TextBlock Text="Prekini" />
                 </StackPanel>
               </Button>
-
-              <!-- Ishod zadnjeg rasporeda. Prazno = nema što reći, pa se tekst tada ne vidi.
-                   BEZ MaxWidth i BEZ Wrap: u vodoravnom StackPanelu unutar ScrollViewera prelamanje
-                   ne radi nego REŽE, pa je poruka bila odsječena na pola rečenice. Traka se ionako
-                   horizontalno skrola, a cijeli tekst stoji i u tooltipu za uže prozore. -->
-              <TextBlock Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
-                         VerticalAlignment="Center" TextWrapping="NoWrap"
-                         ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
-                         Style="{ThemeResource CaptionTextBlockStyle}"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
           </ScrollViewer>
 
@@ -651,6 +641,26 @@
         <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
                              Context="{x:Bind NestingSheetHost}" ShowReference="True"
                              ContextMenuRequested="OnSheetContextMenuRequested" />
+
+        <!-- SKOČNI STATUS rasporeda (napredak, Prekidam…, uspjeh, greške, prekid) — na dnu platna, preko crne
+             podloge; prije je bio tekst u traci i rezao se. Ostaje do sljedeće operacije ili ×, sam ne nestaje.
+             Bez semantičkih boja. Ne hvata klikove: Grid nema pozadinu, podloga i tekst su IsHitTestVisible=False,
+             klikove prima samo ×. -->
+        <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,16"
+              Visibility="{x:Bind controls:SheetFormat.WhenText(ViewModel.Nesting.ArrangeStatus), Mode=OneWay}">
+          <Border IsHitTestVisible="False" CornerRadius="6" Padding="14,8,40,8"
+                  Background="#E6202020" BorderBrush="#40FFFFFF" BorderThickness="1">
+            <TextBlock Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
+                       Foreground="#FFEDEDED" TextWrapping="Wrap" MaxWidth="560" />
+          </Border>
+          <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"
+                  Padding="6,2" MinWidth="0" MinHeight="0"
+                  Background="Transparent" BorderThickness="0"
+                  Command="{x:Bind ViewModel.Nesting.DismissArrangeStatusCommand}"
+                  ToolTipService.ToolTip="Zatvori poruku">
+            <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="#FFEDEDED" />
+          </Button>
+        </Grid>
 
         <!-- Pozicije GRUPE otvorenog lima. Ne sve pozicije tog materijala i debljine — dvije grupe koje se
              razlikuju samo po stroju dijele zalihu, ali ne i lim. -->

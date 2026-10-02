@@ -719,6 +719,130 @@ public sealed class NfpSearchProbeTests
         pali.ShouldBeEmpty("gate P4d (veliki posao)");
     }
 
+    // ---- P4e (hladni preslagivanje): paralelni izvor prema slijednom, na stvarnim poslovima -------------------
+
+    /// <summary>
+    /// GATE hladnog preslagivanja: ista pretraga nad SLIJEDNIM izvorom na zahtjev i nad PARALELNIM (produkcija,
+    /// <c>CreateProvider</c>) — isti ishod, položaj, kut i okvir svakog komada, isti broj izračunatih parova. Zasebni
+    /// kolizijski servisi (oba hladna). Skupovi P4d (sub + fi55, K, D) i 52 DXF-a. Vrijeme se BILJEŽI, nije uvjet.
+    /// Pokrenuti u Releaseu; za produkcijske uvjete s <c>$env:DOTNET_gcServer="1"</c>.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P4e_ParalelnoProtivSlijednog()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "P4E-PARALELNO.md");
+        var sb = new StringBuilder();
+        sb.AppendLine("# P4e — hladni preslagivanje: paralelni izvor NFP-ova prema slijednom");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Server GC: **{(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}**, dretvi: {Environment.ProcessorCount}, debugger: {(Debugger.IsAttached ? "DA" : "ne")}. Razmak {Razmak:0}, margina {Margina:0}, kutovi [0°, 90°]."));
+        sb.AppendLine();
+        sb.AppendLine("| skup | ishod | gate | parova slijedno | parova paralelno | slijedno [s] | paralelno [s] | omjer |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        var pali = new List<string>();
+
+        foreach (var (naziv, dijelovi, ploha, _) in Skupovi())
+        {
+            P4eUsporedi(sb, pali, naziv, dijelovi, ploha);
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        var veliki = Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(p => Dxf("DXF/" + Path.GetFileName(p), 1))
+            .ToList();
+        P4eUsporedi(sb, pali, "52 DXF-a", veliki, new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina));
+
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — za svaki skup isti ishod, položaj, kut i okvir svakog komada, isti broj parova."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}."));
+        File.WriteAllText(izvjestaj, sb.ToString());
+        pali.ShouldBeEmpty("gate P4e");
+    }
+
+    private static void P4eUsporedi(StringBuilder sb, List<string> pali, string naziv, List<Dio> dijelovi, Aabb ploha)
+    {
+        var konture = dijelovi.ToDictionary(d => d.Id, d => d.Konture);
+        var lim = Guid.NewGuid();
+        var placements = dijelovi
+            .SelectMany(d => Enumerable.Repeat(d.Id, d.Komada))
+            .Select(id => new Placement { PartId = id, SheetId = lim })
+            .ToList();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] =
+                    PlacementOrientation.Bounds(p with { Position = Point2.Origin, RotationDegrees = kut }, konture[p.PartId])!.Value;
+            }
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = ploha,
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+        };
+        var priprema = new NfpPreparationInput
+        {
+            Parts = [.. dijelovi.Select(d => new NfpPartContours { PartId = d.Id, Contours = d.Konture })],
+            RotationsDegrees = Kutovi,
+            Options = new NestingGeometryOptions
+            {
+                SpacingBetweenPartsMm = Razmak,
+                TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+            },
+        };
+
+        var sw = Stopwatch.StartNew();
+        var producentA = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var slijedni = producentA.CreateLazyProvider(producentA.ResolveVariants(priprema, CancellationToken.None));
+        var rs = new NfpSheetArrangeStrategy().Arrange(ulaz, slijedni, null, CancellationToken.None);
+        var msS = sw.Elapsed.TotalMilliseconds;
+
+        sw.Restart();
+        var producentB = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var paralelni = producentB.CreateLazyProvider(producentB.ResolveVariants(priprema, CancellationToken.None), paralelno: true);
+        var rp = new NfpSheetArrangeStrategy().Arrange(ulaz, paralelni, null, CancellationToken.None);
+        var msP = sw.Elapsed.TotalMilliseconds;
+
+        string? razlika = null;
+        if (rs.Outcome != rp.Outcome || rs.Placements.Count != rp.Placements.Count)
+        {
+            razlika = FormattableString.Invariant($"ishod {rs.Outcome}/{rs.Placements.Count} ≠ {rp.Outcome}/{rp.Placements.Count}");
+        }
+        else if (slijedni.DistinctPairs != paralelni.DistinctPairs)
+        {
+            razlika = FormattableString.Invariant($"parova {slijedni.DistinctPairs} ≠ {paralelni.DistinctPairs}");
+        }
+        else
+        {
+            for (var i = 0; i < rs.Placements.Count; i++)
+            {
+                var a = rs.Placements[i];
+                var x = rp.Placements[i];
+                if (x.Id != a.Id || x.Position != a.Position || !x.RotationDegrees.Equals(a.RotationDegrees) || x.BoundingBox != a.BoundingBox)
+                {
+                    razlika = FormattableString.Invariant($"komad {a.Id} različit");
+                    break;
+                }
+            }
+        }
+
+        if (razlika is not null)
+        {
+            pali.Add(naziv + ": " + razlika);
+        }
+
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {rs.Outcome}, {rs.Placements.Count} | {(razlika is null ? "✓" : "✗ " + razlika)} | {slijedni.DistinctPairs:N0} | {paralelni.DistinctPairs:N0} | {msS / 1000.0:0.0} | {msP / 1000.0:0.0} | **{msS / msP:0.0}×** |"));
+    }
+
     private static StringBuilder P4dZaglavlje(string skupovi)
     {
         var sb = new StringBuilder();

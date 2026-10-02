@@ -177,6 +177,9 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
         // NFP parovi s kandidatima dolaze iz izvora kao i svi ostali (na zahtjev).
         var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count + input.Fixed.Count);
         postavljeni.AddRange(input.Fixed.Select(f => (new NfpVariantKey(f.PartId, f.RotationDegrees) { Mirror = f.Mirror }, f.Position)));
+
+        // Ključevi postavljenih, u istom poretku — za skupni dohvat parova jednog koraka.
+        var kljucevi = postavljeni.Select(q => q.Kljuc).ToList();
         var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
         foreach (var placement in NestingPlacementOrder.Ffd(input))
@@ -195,7 +198,14 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
                 // N5.11 M3: kandidat zadržava svoje zrcaljenje — NFP mora biti nad ISTIM obrisom koji gabarit opisuje.
                 var pomicni = new NfpVariantKey(placement.PartId, kut) { Mirror = placement.Mirror };
-                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(nfp.GetForbiddenTranslations(q.Kljuc, pomicni, cancellationToken), q.Polozaj)).ToList();
+                // Skupni dohvat (izvor na zahtjev nedostajuće računa paralelno); poredak = poredak postavljenih.
+                var regije = nfp.GetForbiddenTranslations(kljucevi, pomicni, cancellationToken);
+                var nfpovi = new List<Nfp>(postavljeni.Count);
+                for (var i = 0; i < postavljeni.Count; i++)
+                {
+                    nfpovi.Add(Nfp.Pomaknut(regije[i], postavljeni[i].Polozaj));
+                }
+
 
                 if (NajboljiKandidat(ifp, nfpovi) is not { } t)
                 {
@@ -216,6 +226,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             }
 
             postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut) { Mirror = placement.Mirror }, izbor.Polozaj));
+            kljucevi.Add(postavljeni[^1].Kljuc);
             smjesteni[placement.Id] = (izbor.Polozaj, izbor.Kut, Pomakni(izbor.Sirovi, izbor.Polozaj));
 
             // Napredak broji KANDIDATE (smještene), ne „postavljene" — ovi uključuju i fiksne.

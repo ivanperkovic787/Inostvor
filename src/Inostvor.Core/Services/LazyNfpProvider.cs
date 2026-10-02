@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.ExceptionServices;
 using Inostvor.Core.Abstractions;
 
 namespace Inostvor.Core.Services;
@@ -16,6 +17,10 @@ namespace Inostvor.Core.Services;
 ///   <item><b>Prekid</b>: token se provjerava PRIJE izračuna nedostajućeg para; izračun koji je počeo se
 ///     dovrši (ista granica kao danas između parova).</item>
 ///   <item><b>Jedan pozivatelj</b> po instanci (nije dretveno siguran).</item>
+///   <item><b>Paralelno (hladni preslagivanje):</b> uz <c>paralelno</c> skupni dohvat računa NEDOSTAJUĆE parove
+///     paralelno nad kolizijskim servisom (njegov keš je dretveno siguran). Rezultat i lokalni zapis slažu se u
+///     poretku zahtjeva, pa je raspored bit-identičan slijednom. Produkcija (<c>CreateProvider</c>) je paralelna;
+///     zadani <c>CreateLazyProvider</c> je slijedan (mjerni i postojeći testovi broje pozive točno).</item>
 /// </list>
 /// </summary>
 internal sealed class LazyNfpProvider : INfpProvider
@@ -24,7 +29,9 @@ internal sealed class LazyNfpProvider : INfpProvider
     private readonly INestingCollisionService _collision;
     private readonly Dictionary<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion> _dohvaceni = new();
 
-    internal LazyNfpProvider(NfpVariantResolution resolution, INestingCollisionService collision)
+    private readonly bool _paralelno;
+
+    internal LazyNfpProvider(NfpVariantResolution resolution, INestingCollisionService collision, bool paralelno = false)
     {
         ArgumentNullException.ThrowIfNull(resolution);
         ArgumentNullException.ThrowIfNull(collision);
@@ -37,6 +44,7 @@ internal sealed class LazyNfpProvider : INfpProvider
 
         _resolution = resolution;
         _collision = collision;
+        _paralelno = paralelno;
         Rotations = Array.AsReadOnly(resolution.Variants.Select(v => v.RotationDegrees).Distinct().Order().ToArray());
     }
 
@@ -76,6 +84,101 @@ internal sealed class LazyNfpProvider : INfpProvider
         _dohvaceni.Add((stationary, moving), region);
         return region;
     }
+
+    public IReadOnlyList<NfpRegion> GetForbiddenTranslations(
+        IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stationary);
+
+        var rezultat = new NfpRegion[stationary.Count];
+
+        // Slijedno: isto što i pojedinačni pozivi redom (točka prekida prije SVAKOG nedostajućeg para).
+        if (!_paralelno)
+        {
+            for (var i = 0; i < stationary.Count; i++)
+            {
+                rezultat[i] = GetForbiddenTranslations(stationary[i], moving, cancellationToken);
+            }
+
+            return rezultat;
+        }
+
+        Requests += stationary.Count;
+
+        // 1. Što već imamo, i koji RAZLIČITI parovi nedostaju (u poretku prvog pojavljivanja).
+        var nedostaju = new List<NfpVariantKey>();
+        var vidjeni = new HashSet<NfpVariantKey>();
+        for (var i = 0; i < stationary.Count; i++)
+        {
+            if (_dohvaceni.TryGetValue((stationary[i], moving), out var region))
+            {
+                rezultat[i] = region;
+            }
+            else if (vidjeni.Add(stationary[i]))
+            {
+                nedostaju.Add(stationary[i]);
+            }
+        }
+
+        if (nedostaju.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();   // točka prekida: prije izračuna
+
+            // 2. Greška ugovora PRIJE ijednog izračuna (kao kod pojedinačnog dohvata).
+            if (!_resolution.Polygons.TryGetValue(moving, out var pomicni))
+            {
+                throw NemaVarijante(nedostaju[0], moving);
+            }
+
+            var nepomicni = new NestingPolygon[nedostaju.Count];
+            for (var j = 0; j < nedostaju.Count; j++)
+            {
+                nepomicni[j] = _resolution.Polygons.TryGetValue(nedostaju[j], out var p) ? p : throw NemaVarijante(nedostaju[j], moving);
+            }
+
+            // 3. Izračun nedostajućih — paralelno. Token se provjerava prije pokretanja svakog para; započeti se dovrše.
+            var izracunati = new NfpRegion[nedostaju.Count];
+            if (nedostaju.Count == 1)
+            {
+                izracunati[0] = _collision.GetForbiddenTranslations(nepomicni[0], pomicni);
+            }
+            else
+            {
+                try
+                {
+                    Parallel.For(
+                        0,
+                        nedostaju.Count,
+                        new ParallelOptions { CancellationToken = cancellationToken },
+                        j => izracunati[j] = _collision.GetForbiddenTranslations(nepomicni[j], pomicni));
+                }
+                catch (AggregateException ex) when (ex.InnerExceptions.Count == 1)
+                {
+                    ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]);
+                }
+            }
+
+            // 4. Zapis i popuna u POREDKU zahtjeva — deterministički, na dretvi pozivatelja.
+            for (var j = 0; j < nedostaju.Count; j++)
+            {
+                _dohvaceni.Add((nedostaju[j], moving), izracunati[j]);
+            }
+
+            for (var i = 0; i < stationary.Count; i++)
+            {
+                if (rezultat[i] is null)
+                {
+                    rezultat[i] = _dohvaceni[(stationary[i], moving)];
+                }
+            }
+        }
+
+        return rezultat;
+    }
+
+    private static InvalidOperationException NemaVarijante(NfpVariantKey stationary, NfpVariantKey moving)
+        => new(FormattableString.Invariant(
+            $"Varijanta para {stationary.PartId} pod {stationary.RotationDegrees} / {moving.PartId} pod {moving.RotationDegrees} stupnjeva nije u razrješenju."));
 
     /// <summary>Kao <see cref="PreparedNfpSet.EnsureCompatible"/>: razmak i tolerancija moraju biti očekivani.</summary>
     public void EnsureCompatible(NestingGeometryOptions options)

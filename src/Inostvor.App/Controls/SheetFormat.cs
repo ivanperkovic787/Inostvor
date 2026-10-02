@@ -36,4 +36,8 @@ public static class SheetFormat
     /// <summary>Vidljivo kad uvjet NIJE ispunjen (N2b-1: popis grupa dok lim nije otvoren).</summary>
     public static Visibility Unless(bool condition)
         => condition ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Vidljivo kad tekst nije prazan (skočni status rasporeda).</summary>
+    public static Visibility WhenText(string? text)
+        => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 }

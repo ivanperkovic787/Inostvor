@@ -215,13 +215,18 @@ public sealed class PreparedNfpSetBuilder
         ArgumentNullException.ThrowIfNull(resolution);
         ArgumentNullException.ThrowIfNull(expectedOptions);
 
-        var izvor = CreateLazyProvider(resolution);
+        // Hladni preslagivanje: produkcijski izvor računa nedostajuće parove jednog koraka paralelno (rezultat isti).
+        var izvor = CreateLazyProvider(resolution, paralelno: true);
         izvor.EnsureCompatible(expectedOptions);
         return izvor;
     }
 
-    /// <summary>Kao <see cref="CreateProvider"/>, bez provjere opcija; konkretan tip zbog brojača (testovi, mjerenja).</summary>
-    internal LazyNfpProvider CreateLazyProvider(NfpVariantResolution resolution) => new(resolution, _collision);
+    /// <summary>
+    /// Kao <see cref="CreateProvider"/>, bez provjere opcija; konkretan tip zbog brojača (testovi, mjerenja). Zadano
+    /// SLIJEDNO — produkcija (<see cref="CreateProvider"/>) je paralelna.
+    /// </summary>
+    internal LazyNfpProvider CreateLazyProvider(NfpVariantResolution resolution, bool paralelno = false)
+        => new(resolution, _collision, paralelno);
 
     /// <summary>
     /// Faza 2: svi uređeni parovi varijanti, uključujući dio sam sa sobom — <c>v²</c> NFP-ova.

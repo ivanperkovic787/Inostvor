@@ -14,7 +14,8 @@ namespace Inostvor.Core.Abstractions;
 /// prije izračuna para (jedan <c>GetForbiddenTranslations</c> je nedjeljiv). Pripremljeni skup token ignorira
 /// jer ništa ne računa.</para>
 ///
-/// <para><b>Nije dretveno siguran:</b> jedan pozivatelj (jedan <c>Arrange</c>) po instanci.</para>
+/// <para><b>Nije dretveno siguran:</b> jedan pozivatelj (jedan <c>Arrange</c>) po instanci. Izvor na zahtjev SMIJE
+/// interno računati više parova paralelno (skupni dohvat) — pozivatelj to ne vidi.</para>
 /// </summary>
 public interface INfpProvider
 {
@@ -32,4 +33,15 @@ public interface INfpProvider
     /// <see cref="INestingCollisionService"/>. Varijanta koje nema u izvoru = greška ugovora.
     /// </summary>
     NfpRegion GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Skupni dohvat (hladni preslagivanje): zabranjene translacije pomične varijante oko SVAKE nepomične, u ISTOM
+    /// poretku kao <paramref name="stationary"/>. Rezultat je element po element jednak pojedinačnim pozivima
+    /// <see cref="GetForbiddenTranslations(NfpVariantKey, NfpVariantKey, CancellationToken)"/>.
+    ///
+    /// <para><b>Prekid:</b> token se provjerava prije izračuna nedostajućih parova; parovi čiji je izračun počeo se
+    /// dovrše (izvor na zahtjev ih može računati paralelno, pa ih istodobno može biti više).</para>
+    /// </summary>
+    IReadOnlyList<NfpRegion> GetForbiddenTranslations(
+        IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken);
 }

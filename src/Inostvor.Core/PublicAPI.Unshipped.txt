@@ -1088,6 +1088,7 @@ Inostvor.Core.Abstractions.INfpProvider.SpacingMm.get -> double
 Inostvor.Core.Abstractions.INfpProvider.Rotations.get -> System.Collections.ObjectModel.ReadOnlyCollection<double>!
 Inostvor.Core.Abstractions.INfpProvider.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
 Inostvor.Core.Abstractions.INfpProvider.GetForbiddenTranslations(Inostvor.Core.Abstractions.NfpVariantKey stationary, Inostvor.Core.Abstractions.NfpVariantKey moving, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpRegion!
+Inostvor.Core.Abstractions.INfpProvider.GetForbiddenTranslations(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpVariantKey>! stationary, Inostvor.Core.Abstractions.NfpVariantKey moving, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpRegion!>!
 Inostvor.Core.Abstractions.SheetArrangeProgress
 Inostvor.Core.Abstractions.SheetArrangeProgress.SheetArrangeProgress() -> void
 Inostvor.Core.Abstractions.SheetArrangeProgress.SheetArrangeProgress(int Done, int Total) -> void

@@ -181,6 +181,21 @@ public sealed class PreparedNfpSet : INfpProvider
     NfpRegion INfpProvider.GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
         => Get(stationary, moving);
 
+    /// <summary>Skupni dohvat iz pripremljenog skupa — slijedno, ništa se ne računa.</summary>
+    IReadOnlyList<NfpRegion> INfpProvider.GetForbiddenTranslations(
+        IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stationary);
+
+        var rezultat = new NfpRegion[stationary.Count];
+        for (var i = 0; i < stationary.Count; i++)
+        {
+            rezultat[i] = Get(stationary[i], moving);
+        }
+
+        return rezultat;
+    }
+
     /// <summary>
     /// Provjera da je skup pripremljen za ISTE parametre koje pretraga očekuje. NFP za razmak 5 ne vrijedi
     /// za razmak 10; nesklad je greška ugovora, isto kao promašaj ključa.

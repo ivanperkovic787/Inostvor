@@ -15,6 +15,11 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Hladni preslagivanje: izračun NFP parova je paralelan i alocira ~107 MB po paru; pod Workstation GC-om je
+         P4c izmjerio 68 % vremena u čišćenju i samo 1,2× od paralelizma, pod Server GC-om 3,25×. Samo performanse —
+         geometrija i rezultat isti; cijena je veća potrošnja RAM-a (odluka korisnika). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

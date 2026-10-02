@@ -781,6 +781,183 @@ public sealed class NfpSheetArrangeStrategyTests
         napredak.Stavke.ShouldBe(new SheetArrangeProgress[] { new(0, 2), new(1, 2), new(2, 2) });
     }
 
+    // ---- Hladni preslagivanje: skupni dohvat i paralelni izvor -------------------------------------------
+
+    /// <summary>Dretveno siguran brojač poziva; po želji nešto napravi nakon n-tog.</summary>
+    private sealed class SigurnaBrojecaKolizija(INestingCollisionService unutarnja, Action<int>? nakonPoziva = null) : INestingCollisionService
+    {
+        private int _poziva;
+
+        public int Poziva => Volatile.Read(ref _poziva);
+
+        public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+        {
+            var region = unutarnja.GetForbiddenTranslations(stationary, moving);
+            nakonPoziva?.Invoke(Interlocked.Increment(ref _poziva));
+            return region;
+        }
+    }
+
+    /// <summary><paramref name="n"/> različitih pravokutnih dijelova (različitih dimenzija), pa njihovo razrješenje.</summary>
+    private static (Dictionary<Guid, (double W, double H)> Dijelovi, PreparedNfpSetBuilder Producent, NfpVariantResolution Razrjesenje)
+        MnogoDijelova(int n, double[] kutovi, INestingCollisionService kolizija)
+    {
+        var dijelovi = new Dictionary<Guid, (double W, double H)>();
+        for (var i = 0; i < n; i++)
+        {
+            dijelovi[Id(500 + i)] = (20.0 + (7 * i % 53), 15.0 + (11 * i % 41));
+        }
+
+        var producent = new PreparedNfpSetBuilder(new PravokutnaGeometrija(dijelovi), kolizija);
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [.. dijelovi.Keys.Select(id => new NfpPartContours { PartId = id, Contours = [] })],
+                RotationsDegrees = kutovi,
+                Options = new NestingGeometryOptions
+                {
+                    SpacingBetweenPartsMm = Razmak,
+                    TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+                },
+            },
+            CancellationToken.None);
+
+        return (dijelovi, producent, razrjesenje);
+    }
+
+    /// <summary>Skupni dohvat paralelnog izvora = pojedinačni dohvati slijednog izvora, element po element i istim poretkom.</summary>
+    [Fact]
+    public void Paralelno_SkupniDohvat_IstiKaoPojedinacni()
+    {
+        var a = MnogoDijelova(24, [0.0, 90.0], new PravokutnaKolizija());
+        var kolizijaB = new SigurnaBrojecaKolizija(new PravokutnaKolizija());
+        var b = MnogoDijelova(24, [0.0, 90.0], kolizijaB);
+        var slijedni = a.Producent.CreateLazyProvider(a.Razrjesenje);
+        var paralelni = b.Producent.CreateLazyProvider(b.Razrjesenje, paralelno: true);
+
+        var pomicni = slijedni.Variants[5];
+        var nepomicni = slijedni.Variants.Where((_, i) => i % 3 != 1).ToList();
+
+        var pojedinacno = nepomicni.Select(s => slijedni.GetForbiddenTranslations(s, pomicni, CancellationToken.None)).ToList();
+        var skupno = paralelni.GetForbiddenTranslations(nepomicni, pomicni, CancellationToken.None);
+
+        skupno.Count.ShouldBe(pojedinacno.Count);
+        for (var i = 0; i < skupno.Count; i++)
+        {
+            skupno[i].Stationary.ShouldBe(pojedinacno[i].Stationary);
+            skupno[i].Moving.ShouldBe(pojedinacno[i].Moving);
+            skupno[i].Outline.ShouldBe(pojedinacno[i].Outline);
+        }
+
+        kolizijaB.Poziva.ShouldBe(nepomicni.Count, "svaki par točno jednom");
+        paralelni.DistinctPairs.ShouldBe(nepomicni.Count);
+        paralelni.Requests.ShouldBe(nepomicni.Count);
+    }
+
+    /// <summary>Ponovljeni par u skupu i ponovljeni skup: jedan izračun po paru, ista instanca.</summary>
+    [Fact]
+    public void Paralelno_PonovljeniPar_JedanIzracun()
+    {
+        var kolizija = new SigurnaBrojecaKolizija(new PravokutnaKolizija());
+        var s = MnogoDijelova(6, [0.0], kolizija);
+        var izvor = s.Producent.CreateLazyProvider(s.Razrjesenje, paralelno: true);
+        var v = izvor.Variants;
+
+        var prvi = izvor.GetForbiddenTranslations([v[0], v[1], v[0], v[2]], v[3], CancellationToken.None);
+        var drugi = izvor.GetForbiddenTranslations([v[2], v[0]], v[3], CancellationToken.None);
+
+        kolizija.Poziva.ShouldBe(3);
+        prvi[2].ShouldBeSameAs(prvi[0]);
+        drugi[0].ShouldBeSameAs(prvi[3]);
+        drugi[1].ShouldBeSameAs(prvi[0]);
+    }
+
+    /// <summary>
+    /// GATE (hladni preslagivanje): pretraga nad paralelnim izvorom daje ISTI raspored kao nad slijednim — ishod,
+    /// položaj, kut i okvir svakog komada; isti skup izračunatih parova, svaki točno jednom.
+    /// </summary>
+    [Fact]
+    public void Paralelno_IstiRasporedKaoSlijedno()
+    {
+        double[] kutovi = [0.0, 90.0];
+        var kolizijaA = new SigurnaBrojecaKolizija(new PravokutnaKolizija());
+        var kolizijaB = new SigurnaBrojecaKolizija(new PravokutnaKolizija());
+        var a = MnogoDijelova(30, kutovi, kolizijaA);
+        var b = MnogoDijelova(30, kutovi, kolizijaB);
+
+        var placements = a.Dijelovi.Keys.Select((id, i) => new Placement { Id = Id(900 + i), PartId = id, SheetId = Lim }).ToList();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in kutovi)
+            {
+                var (w, h) = Dimenzije(a.Dijelovi[p.PartId], kut);
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] = new Aabb(0.0, 0.0, w, h);
+            }
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = new Aabb(0.0, 0.0, 600.0, 400.0),
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+        };
+
+        var slijedni = a.Producent.CreateLazyProvider(a.Razrjesenje);
+        var paralelni = b.Producent.CreateLazyProvider(b.Razrjesenje, paralelno: true);
+        var rs = new NfpSheetArrangeStrategy().Arrange(ulaz, slijedni, null, CancellationToken.None);
+        var rp = new NfpSheetArrangeStrategy().Arrange(ulaz, paralelni, null, CancellationToken.None);
+
+        rs.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        rp.Outcome.ShouldBe(rs.Outcome);
+        rp.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees, p.BoundingBox))
+            .ShouldBe(rs.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees, p.BoundingBox)));
+        paralelni.DistinctPairs.ShouldBe(slijedni.DistinctPairs);
+        paralelni.Requests.ShouldBe(slijedni.Requests);
+        kolizijaB.Poziva.ShouldBe(kolizijaA.Poziva);
+    }
+
+    /// <summary>Prekid prije skupnog dohvata: greška prekida, nijedan par se ne računa.</summary>
+    [Fact]
+    public void Paralelno_PrekidPrijeSkupa_BezIzracuna()
+    {
+        var kolizija = new SigurnaBrojecaKolizija(new PravokutnaKolizija());
+        var s = MnogoDijelova(10, [0.0], kolizija);
+        var izvor = s.Producent.CreateLazyProvider(s.Razrjesenje, paralelno: true);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => izvor.GetForbiddenTranslations([.. izvor.Variants.Skip(1)], izvor.Variants[0], cts.Token));
+        kolizija.Poziva.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// Prekid TIJEKOM skupnog dohvata: greška prekida; parovi koji su počeli se dovrše, novi se ne pokreću — pa nije
+    /// izračunat cijeli skup (99 parova; istodobno ih može raditi najviše onoliko koliko ima dretvi).
+    /// </summary>
+    [Fact]
+    public void Paralelno_PrekidTijekomSkupa_NovoSeNePokrece()
+    {
+        using var cts = new CancellationTokenSource();
+        var kolizija = new SigurnaBrojecaKolizija(new PravokutnaKolizija(), n =>
+        {
+            if (n == 1)
+            {
+                cts.Cancel();
+            }
+        });
+        var s = MnogoDijelova(100, [0.0], kolizija);
+        var izvor = s.Producent.CreateLazyProvider(s.Razrjesenje, paralelno: true);
+
+        Should.Throw<OperationCanceledException>(
+            () => izvor.GetForbiddenTranslations([.. izvor.Variants.Skip(1)], izvor.Variants[0], cts.Token));
+        kolizija.Poziva.ShouldBeLessThan(99);
+        izvor.DistinctPairs.ShouldBe(0, "prekinuti skup se ne zapisuje");
+    }
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()

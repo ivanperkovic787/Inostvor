@@ -179,6 +179,27 @@ public sealed class NestingLockTests
         nesting.OpenSheet!.Placements[0].Position.ShouldBe(new Point2(-37.0, -37.0));
     }
 
+    // ---- Skočni status: zatvaranje ---------------------------------------------------------------------
+
+    /// <summary>× briše samo poruku — raspored i povijest se ne diraju.</summary>
+    [Fact]
+    public void ZatvaranjePoruke_BriseSamoTekst()
+    {
+        var (job, nesting) = Build(komada: 3);
+        Promijeni(job, nesting, 2, p => p with { Position = new Point2(5000.0, 0.0), LockedByUser = true });
+        nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.InvalidFixedPlacement);
+        nesting.ArrangeStatus.ShouldNotBeEmpty();
+        var prije = nesting.OpenSheet!.Placements.ToList();
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.DismissArrangeStatusCommand.Execute(null);
+
+        nesting.ArrangeStatus.ShouldBeEmpty();
+        nesting.OpenSheet!.Placements.ShouldBe(prije);
+        promjena.ShouldBe(0);
+    }
+
     // ---- Ručno povlačenje -----------------------------------------------------------------------------
 
     /// <summary>Zaključavanje ograničava SAMO automatske raspoređivače — ručno povlačenje je dopušteno.</summary>

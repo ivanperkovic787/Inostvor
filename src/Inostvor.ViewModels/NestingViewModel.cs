@@ -1093,6 +1093,13 @@ public sealed partial class NestingViewModel : ObservableObject
     private string _arrangeStatus = "";
 
     /// <summary>
+    /// Skočni status: × zatvara poruku. Briše SAMO tekst — raspored, povijest i operacija u tijeku se ne diraju
+    /// (napredak koji još stiže ponovno ga ispisuje). Poruka inače ostaje do sljedeće operacije; sama ne nestaje.
+    /// </summary>
+    [RelayCommand]
+    private void DismissArrangeStatus() => ArrangeStatus = "";
+
+    /// <summary>
     /// SINKRONA varijanta — priprema, raspoređivanje i commit u jednom koraku na pozivajućoj dretvi.
     ///
     /// <para>Zadržana jer je ponašanje N5.2 zaključano njezinim testovima; asinkrona varijanta koristi
