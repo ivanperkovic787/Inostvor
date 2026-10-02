@@ -88,6 +88,11 @@ kao grešku ulaza (jednostavnije, ali blokira čest slučaj).
 - **Odluka b (korisnik):** sve što nije zaključano smije se presložiti. Kandidati = postojeći NEzaključani +
   novi `Placement` zapisi za preostale količine (po pozicijama trake, `Required − Placed` po grupi), privremeni
   položaj; fiksni = zaključani. Postojeći zadržavaju `Placement.Id` i mjesto u listi; novi idu na kraj; sve ili ništa.
+- **Izvedeno (čeka gate i smoke):** opseg `Sve` u istom putu kao M3/M4. Manjak = `Required − Placed` iz trake u trenutku
+  pokretanja; novi komadi nastaju samo u ulazu (privremeni položaj daleko izvan lima, da rezultat nikad ne padne u
+  „NoChange"). Prije upisa se manjak provjerava ponovno — ako je u međuvremenu smanjen, rezultat je `Stale`. Upis:
+  postojeći po Id-u na svom mjestu, novi na kraj, `countsChanged` → traka u istom koraku povijesti („Rasporedi sve").
+  Gumb u traci uz „Presloži lim"; „Prekini" u skočnom statusu pokriva sve tri operacije.
 - Invarijanta identiteta u VM-u: rezultat = točno skup novih kandidata. Commit: postojeći + novi na kraj, JEDAN
   korak povijesti. `CannotArrangeAll` → ništa, traka nepromijenjena.
 - Naredba onemogućena kad nema preostalih količina. Napredak „komad k / N" (N = broj kandidata).

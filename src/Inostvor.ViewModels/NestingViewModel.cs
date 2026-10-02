@@ -362,6 +362,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M4: zajednički „Prekini" prati obje generirane naredbe za prekid.
         AutoArrangeCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
+        ArrangeAllCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
 
         Refresh();
     }
@@ -1027,6 +1028,21 @@ public sealed partial class NestingViewModel : ObservableObject
         && sheet.Placements.Any(p => !p.LockedByUser && _selected.Contains(p.Id));
 
     /// <summary>
+    /// N5.11 M5 („Rasporedi sve"): barem jedan NEzaključan komad na limu ILI barem jedna preostala količina u traci.
+    /// </summary>
+    public bool CanArrangeAll
+        => _arrange is not null && !IsArranging && OpenSheet is { } sheet
+        && (sheet.Placements.Any(p => !p.LockedByUser) || OpenSheetParts.Any(p => p.Required > p.Placed));
+
+    /// <summary>
+    /// N5.11 M5 (odluka b): „Rasporedi sve" — kandidati = postojeći nezaključani + NOVI komadi za preostale količine
+    /// (postoje samo u ulazu, upisuju se tek uz uspjeh, na kraj liste); fiksni = zaključani. Sve ili ništa.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanArrangeAll), IncludeCancelCommand = true)]
+    private async Task ArrangeAllAsync(CancellationToken cancellationToken)
+        => await ArrangeAllOnOpenSheetAsync(cancellationToken).ConfigureAwait(true);
+
+    /// <summary>
     /// N5.11 M4: „Rasporedi odabrano" — kandidati = odabrani ∩ nezaključani, fiksni = svi ostali. Isti tok kao
     /// „Presloži lim" (priprema, provjera fiksnih prije mutacije, sve ili ništa, jedan korak povijesti).
     /// </summary>
@@ -1050,10 +1066,17 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             ArrangeSelectionCancelCommand.Execute(null);
         }
+
+        if (ArrangeAllCancelCommand.CanExecute(null))
+        {
+            ArrangeAllCancelCommand.Execute(null);
+        }
     }
 
     private bool CanCancelArrange()
-        => AutoArrangeCancelCommand.CanExecute(null) || ArrangeSelectionCancelCommand.CanExecute(null);
+        => AutoArrangeCancelCommand.CanExecute(null)
+        || ArrangeSelectionCancelCommand.CanExecute(null)
+        || ArrangeAllCancelCommand.CanExecute(null);
 
     /// <summary>
     /// N5.4: naredba je ASINKRONA, s generiranom naredbom za prekid (<c>AutoArrangeCancelCommand</c>).
@@ -1125,8 +1148,10 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M4: dvije operacije rasporeda se međusobno isključuju — dok jedna traje, druga nije dostupna.
         OnPropertyChanged(nameof(CanArrangeOpenSheet));
         OnPropertyChanged(nameof(CanArrangeSelection));
+        OnPropertyChanged(nameof(CanArrangeAll));
         AutoArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCommand.NotifyCanExecuteChanged();
+        ArrangeAllCommand.NotifyCanExecuteChanged();
         CancelArrangeCommand.NotifyCanExecuteChanged();
     }
 
@@ -1178,6 +1203,13 @@ public sealed partial class NestingViewModel : ObservableObject
     public Task<SheetArrangeOperationOutcome> ArrangeSelectionOnOpenSheetAsync(CancellationToken cancellationToken)
         => RasporediAsync(OpsegRasporeda.Odabrano, cancellationToken);
 
+    /// <summary>N5.11 M5: sinkrona „Rasporedi sve".</summary>
+    public SheetArrangeOperationOutcome ArrangeAllOnOpenSheet() => Rasporedi(OpsegRasporeda.Sve);
+
+    /// <summary>N5.11 M5: asinkrona „Rasporedi sve".</summary>
+    public Task<SheetArrangeOperationOutcome> ArrangeAllOnOpenSheetAsync(CancellationToken cancellationToken)
+        => RasporediAsync(OpsegRasporeda.Sve, cancellationToken);
+
     /// <summary>Asinkrona „Presloži lim" — vidi <see cref="RasporediAsync"/>.</summary>
     public Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
         => RasporediAsync(OpsegRasporeda.Lim, cancellationToken);
@@ -1193,7 +1225,19 @@ public sealed partial class NestingViewModel : ObservableObject
 
         /// <summary>„Rasporedi odabrano" (M4): kandidati = odabrani ∩ nezaključani.</summary>
         Odabrano,
+
+        /// <summary>„Rasporedi sve" (M5, odluka b): kandidati = svi nezaključani + novi za preostale količine.</summary>
+        Sve,
     }
+
+    /// <summary>
+    /// N5.11 M5: preostale količine otvorenog lima — <c>Required − Placed</c> po poziciji trake, iz stanja SADA
+    /// (traka se obnavlja pri svakoj promjeni broja komada). Samo pozitivni manjci.
+    /// </summary>
+    private Dictionary<Guid, int> Manjak()
+        => OpenSheetParts
+            .Where(p => p.Required > p.Placed)
+            .ToDictionary(p => p.Item.Part.Id, p => p.Required - p.Placed);
 
     private SheetArrangeOperationOutcome Rasporedi(OpsegRasporeda opseg)
     {
@@ -1525,7 +1569,8 @@ public sealed partial class NestingViewModel : ObservableObject
         NestingGeometryOptions Opcije,
         IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture,
         IReadOnlyList<NfpVariantKey> DodatneVarijante,
-        OpsegRasporeda Opseg);
+        OpsegRasporeda Opseg,
+        IReadOnlyList<Placement> Novi);
 
     /// <summary>
     /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
@@ -1553,7 +1598,26 @@ public sealed partial class NestingViewModel : ObservableObject
         // pala na `ReferenceEquals` iako se ništa nije promijenilo — lažni `Stale` na svakom pokretanju.
         // `OpenSheet` ovdje služi samo da kaže KOJI je lim otvoren.
         var sheet = layout.Sheets.FirstOrDefault(s => s.Id == open.Id);
-        if (sheet is null || sheet.Placements.Count == 0)
+        if (sheet is null)
+        {
+            return (SheetArrangeOperationOutcome.NoChange, null);
+        }
+
+        // N5.11 M5: NOVI komadi za preostale količine — postoje samo u ulazu raspoređivača; upisuju se tek uz uspjeh.
+        // Privremeni položaj je DALEKO izvan svakog lima: raspoređivači ga ne koriste (slažu iz gabarita), a rezultat
+        // se tako nikad ne može slučajno poklopiti s ulazom i pasti u „NoChange" (što bi izgubilo nove komade).
+        var novi = opseg == OpsegRasporeda.Sve
+            ? Manjak()
+                .SelectMany(m => Enumerable.Range(0, m.Value).Select(_ => new Placement
+                {
+                    PartId = m.Key,
+                    SheetId = sheet.Id,
+                    Position = new Point2(-1.0e6, -1.0e6),
+                }))
+                .ToList()
+            : [];
+
+        if (sheet.Placements.Count == 0 && novi.Count == 0)
         {
             return (SheetArrangeOperationOutcome.NoChange, null);
         }
@@ -1564,7 +1628,7 @@ public sealed partial class NestingViewModel : ObservableObject
         var odabrani = opseg == OpsegRasporeda.Odabrano ? new HashSet<Guid>(_selected) : null;
         bool JeKandidat(Placement p) => !p.LockedByUser && (odabrani is null || odabrani.Contains(p.Id));
 
-        var kandidati = sheet.Placements.Where(JeKandidat).ToList();
+        var kandidati = sheet.Placements.Where(JeKandidat).Concat(novi).ToList();
         var fiksni = sheet.Placements.Where(p => !JeKandidat(p)).ToList();
         if (kandidati.Count == 0)
         {
@@ -1601,7 +1665,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // zastarjelosti — ono što se računa je točno ono što se na kraju uspoređuje.
         var konture = new Dictionary<Guid, IReadOnlyList<Contour>>();
 
-        foreach (var placement in sheet.Placements)
+        foreach (var placement in sheet.Placements.Concat(novi))
         {
             if (!items.TryGetValue(placement.PartId, out var item))
             {
@@ -1667,7 +1731,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         return (
             SheetArrangeOperationOutcome.NoChange,
-            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg));
+            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg, novi));
     }
 
     /// <summary>
@@ -1778,8 +1842,11 @@ public sealed partial class NestingViewModel : ObservableObject
                 // `FailedPlacementId` se NE gubi samo zato što je javni ishod enum — poruka ga nosi.
                 // Naziv dijela se ne dohvaća: Id je dovoljan, a lookup samo radi teksta bio bi novi put.
                 ArrangeStatus = result.FailedPlacementId is { } neuspjeli
-                    ? FormattableString.Invariant(
-                        $"Komad {neuspjeli} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
+                    ? plan.Novi.FirstOrDefault(n => n.Id == neuspjeli) is { } noviKomad
+                        ? FormattableString.Invariant(
+                            $"Pozicija {_job.Parts.FirstOrDefault(p => p.Part.Id == noviKomad.PartId)?.Part.Name} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
+                        : FormattableString.Invariant(
+                            $"Komad {neuspjeli} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
                     : "Jedan komad ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.";
                 return SheetArrangeOperationOutcome.PieceDoesNotFit;
 
@@ -1812,16 +1879,51 @@ public sealed partial class NestingViewModel : ObservableObject
             return SheetArrangeOperationOutcome.NoChange;
         }
 
+        // N5.11 M5: količine su se mogle promijeniti dok je raspored trajao (npr. smanjena količina pozicije). Novi
+        // komadi smiju popuniti samo manjak koji i SADA postoji — inače bi lim imao više komada nego što posao traži.
+        if (plan.Novi.Count > 0)
+        {
+            var sadaManjak = Manjak();
+            var prekoracenje = plan.Novi
+                .GroupBy(p => p.PartId)
+                .Any(g => !sadaManjak.TryGetValue(g.Key, out var m) || g.Count() > m);
+            if (prekoracenje)
+            {
+                ArrangeStatus = "Količine su promijenjene tijekom raspoređivanja. Rezultat je odbačen.";
+                return SheetArrangeOperationOutcome.Stale;
+            }
+        }
+
         // N5.11 M3: upis PO ID-u u poretku lima — kandidat dobiva novi položaj i kut, zaključani ostaje kakav jest,
         // mjesto u listi (redoslijed rezanja) se ne mijenja. Bez zaključanih je to isto što i cijela lista rezultata.
-        var novi = result.Placements.ToDictionary(p => p.Id);
+        // M5: novi komadi idu na KRAJ liste, u poretku u kojem su nastali.
+        var rezultat = result.Placements.ToDictionary(p => p.Id);
         ReplaceSheet(
             layout,
-            sheet with { Placements = [.. sheet.Placements.Select(p => novi.TryGetValue(p.Id, out var r) ? r : p)] },
-            countsChanged: false,
-            description: plan.Opseg == OpsegRasporeda.Odabrano ? "Raspored odabranih" : "Automatski raspored lima");
+            sheet with
+            {
+                Placements =
+                [
+                    .. sheet.Placements.Select(p => rezultat.TryGetValue(p.Id, out var r) ? r : p),
+                    .. plan.Novi.Select(n => rezultat[n.Id]),
+                ],
+            },
+            countsChanged: plan.Novi.Count > 0,
+            description: plan.Opseg switch
+            {
+                OpsegRasporeda.Odabrano => "Raspored odabranih",
+                OpsegRasporeda.Sve => "Rasporedi sve",
+                _ => "Automatski raspored lima",
+            });
 
-        var naMjestu = sheet.Placements.Count - kandidati.Count;
+        var naMjestu = sheet.Placements.Count + plan.Novi.Count - kandidati.Count;
+        if (plan.Opseg == OpsegRasporeda.Sve)
+        {
+            ArrangeStatus = FormattableString.Invariant(
+                $"Raspoređeno sve: {result.Placements.Count} komada, od toga {plan.Novi.Count} novih, {naMjestu} zaključanih na mjestu.");
+            return SheetArrangeOperationOutcome.Success;
+        }
+
         ArrangeStatus = plan.Opseg == OpsegRasporeda.Odabrano
             ? FormattableString.Invariant(
                 $"Odabrani komadi su raspoređeni ({result.Placements.Count} komada, {naMjestu} ostaje na mjestu).")
@@ -2394,6 +2496,10 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanArrangeSelection));
         ArrangeSelectionCommand.NotifyCanExecuteChanged();
 
+        // N5.11 M5: „Rasporedi sve" ovisi o zaključanosti i o preostalim količinama.
+        OnPropertyChanged(nameof(CanArrangeAll));
+        ArrangeAllCommand.NotifyCanExecuteChanged();
+
         // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
         OnPropertyChanged(nameof(CanApplyPosition));
         ApplyPositionCommand.NotifyCanExecuteChanged();
@@ -2612,6 +2718,15 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSetWorkOrigin));
         OnPropertyChanged(nameof(WorkOriginAnchors));
         ResetWorkOriginCommand.NotifyCanExecuteChanged();
+
+        // N5.11 M5: broj i zaključanost komada su se mogli promijeniti (npr. „Rasporedi sve" na praznom limu), pa
+        // dostupnost operacija rasporeda prati obnovu lima — inače bi „Presloži lim" ostao siv nad punim limom.
+        OnPropertyChanged(nameof(CanArrangeOpenSheet));
+        OnPropertyChanged(nameof(CanArrangeSelection));
+        OnPropertyChanged(nameof(CanArrangeAll));
+        AutoArrangeCommand.NotifyCanExecuteChanged();
+        ArrangeSelectionCommand.NotifyCanExecuteChanged();
+        ArrangeAllCommand.NotifyCanExecuteChanged();
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -3260,6 +3375,10 @@ public sealed partial class NestingViewModel : ObservableObject
                 Placed = placements.TryGetValue(part.Item.Part.Id, out var n) ? n : 0,
             });
         }
+
+        // N5.11 M5: preostale količine su se možda promijenile.
+        OnPropertyChanged(nameof(CanArrangeAll));
+        ArrangeAllCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>

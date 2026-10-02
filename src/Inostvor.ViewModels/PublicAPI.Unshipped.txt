@@ -719,6 +719,11 @@ Inostvor.ViewModels.NestingViewModel.ArrangeSelectionOnOpenSheetAsync(System.Thr
 Inostvor.ViewModels.NestingViewModel.ArrangeSelectionCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.ArrangeSelectionCancelCommand.get -> System.Windows.Input.ICommand!
 Inostvor.ViewModels.NestingViewModel.CancelArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.CanArrangeAll.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeAllOnOpenSheet() -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.ViewModels.NestingViewModel.ArrangeAllOnOpenSheetAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
+Inostvor.ViewModels.NestingViewModel.ArrangeAllCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.ArrangeAllCancelCommand.get -> System.Windows.Input.ICommand!
 Inostvor.ViewModels.NestingViewModel.IsArranging.get -> bool
 Inostvor.ViewModels.NestingViewModel.IsArranging.set -> void
 Inostvor.ViewModels.NestingViewModel.ArrangeStatus.get -> string!

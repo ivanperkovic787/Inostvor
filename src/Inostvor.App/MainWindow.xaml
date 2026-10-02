@@ -614,6 +614,16 @@
                   <TextBlock Text="Presloži lim" />
                 </StackPanel>
               </Button>
+
+              <!-- N5.11 M5: globalna operacija nad limom — preostale količine iz trake + svi nezaključani, oko
+                   zaključanih. Ne ovisi o odabiru, pa je u traci, ne u paleti komada. -->
+              <Button Command="{x:Bind ViewModel.Nesting.ArrangeAllCommand}"
+                      ToolTipService.ToolTip="Rasporedi preostale količine iz trake zajedno sa svim nezaključanim komadima - zaključani ostaju na mjestu">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE8B3;" FontSize="14" />
+                  <TextBlock Text="Rasporedi sve" />
+                </StackPanel>
+              </Button>
             </StackPanel>
           </ScrollViewer>
 

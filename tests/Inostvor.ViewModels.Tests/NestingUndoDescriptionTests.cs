@@ -75,7 +75,8 @@ public sealed class NestingUndoDescriptionTests : IDisposable
     }
 
     /// <summary>Posao s limom otvorenim i tri komada složena — povijest se resetira NAKON slaganja.</summary>
-    private void Create()
+    /// <param name="sRasporedom">M5: s gabaritnim raspoređivačem (zadano bez, kao prije).</param>
+    private void Create(bool sRasporedom = false)
     {
         var stock = new SheetStock
         {
@@ -132,7 +133,10 @@ public sealed class NestingUndoDescriptionTests : IDisposable
         _session = new ProjectSession(new ProjectDocument { Name = "Test" });
 
         _nesting = new NestingViewModel(
-            _job, sheetDialog: null, composer: new SheetProgramComposer(new ToolpathTransformService()));
+            _job,
+            sheetDialog: null,
+            composer: new SheetProgramComposer(new ToolpathTransformService()),
+            arrange: sRasporedom ? new SheetArrangeStrategyProvider([new RowSheetArrangeStrategy()]) : null);
 
         _job.LoadDocument(new ProjectDocument { Name = "Test", Parts = [part], Sheets = [stock] });
 
@@ -295,6 +299,30 @@ public sealed class NestingUndoDescriptionTests : IDisposable
         _coordinator.Redo();
         _nesting.OpenSheet!.Placements.Single(p => p.Id == id).LockedByUser.ShouldBeTrue();
         _undo.UndoDescription.ShouldBe("Zaključavanje");
+    }
+
+    /// <summary>
+    /// N5.11 M5: „Rasporedi sve" je JEDAN imenovani korak koji obuhvaća i lim i traku — Undo vraća oboje.
+    /// </summary>
+    [Fact]
+    public void RasporediSve_JedanKorak_UndoVracaLimITraku()
+    {
+        Create(sRasporedom: true);
+        SelectFirst();
+        _nesting.RemoveSelectedPlacement();   // manjak 1 u traci
+        _nesting.OpenSheetParts[0].Placed.ShouldBe(2);
+        var limPrije = _nesting.OpenSheet!.Placements.Select(p => p.Id).ToList();
+
+        _nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        _nesting.OpenSheet!.Placements.Count.ShouldBe(3);
+        _nesting.OpenSheetParts[0].Placed.ShouldBe(3);
+        _undo.UndoDescription.ShouldBe("Rasporedi sve");
+
+        _coordinator.Undo();
+
+        _nesting.OpenSheet!.Placements.Select(p => p.Id).ShouldBe(limPrije);
+        _nesting.OpenSheetParts[0].Placed.ShouldBe(2);
     }
 
     /// <summary>

@@ -355,6 +355,108 @@ public sealed class NestingLockTests
             .ShouldBeTrue("pojas mora odabrati točno zadane komade");
     }
 
+    // ---- M5: Rasporedi sve -------------------------------------------------------------------------------
+
+    [Fact]
+    public void Sve_PrazanLim_PostavljaPreostaleKolicine()
+    {
+        var (job, nesting) = Build(komada: 5, postavljeno: 0);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.CanArrangeAll.ShouldBeTrue("prazan lim, ali ima preostalih količina");
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        nesting.OpenSheet!.Placements.Count.ShouldBe(5);
+        nesting.OpenSheetParts[0].Placed.ShouldBe(5);
+        nesting.OpenSheetParts[0].Required.ShouldBe(5);
+        nesting.OpenSheetPlacements.ShouldAllBe(p => !p.HasProblem);
+        promjena.ShouldBe(1, "jedan korak povijesti");
+        nesting.ArrangeStatus.ShouldBe("Raspoređeno sve: 5 komada, od toga 5 novih, 0 zaključanih na mjestu.");
+    }
+
+    /// <summary>Postojeći zadržavaju Id i indeks, novi su na kraju; ukupno točno `Required` (ne više).</summary>
+    [Fact]
+    public void Sve_PostojeciZadrzavajuIdIIndeks_NoviNaKraju()
+    {
+        var (_, nesting) = Build(komada: 5, postavljeno: 2);
+        var postojeci = nesting.OpenSheet!.Placements.Select(p => p.Id).ToList();
+
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        var poslije = nesting.OpenSheet!.Placements;
+        poslije.Count.ShouldBe(5, "manjak je bio 3 — ni jedan više");
+        poslije.Take(2).Select(p => p.Id).ShouldBe(postojeci);
+        poslije.Skip(2).Select(p => p.Id).ShouldAllBe(id => !postojeci.Contains(id));
+        nesting.OpenSheetParts[0].Placed.ShouldBe(nesting.OpenSheetParts[0].Required);
+        nesting.CanArrangeAll.ShouldBeTrue("i dalje ima nezaključanih komada za preslagivanje");
+    }
+
+    [Fact]
+    public void Sve_ZakljucaniSeNeMice()
+    {
+        var (job, nesting) = Build(komada: 5, postavljeno: 3);
+        Promijeni(job, nesting, 1, p => p with { LockedByUser = true });
+        var zakljucani = nesting.OpenSheet!.Placements[1];
+
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        nesting.OpenSheet!.Placements[1].ShouldBe(zakljucani);
+        nesting.OpenSheet!.Placements.Count.ShouldBe(5);
+        nesting.OpenSheetPlacements.ShouldAllBe(p => !p.HasProblem);
+    }
+
+    /// <summary>Ne stane sve: ni jedan novi komad se ne upisuje, traka i lim nepromijenjeni, bez koraka povijesti.</summary>
+    [Fact]
+    public void Sve_NeStaneSve_BezIkakvePromjene()
+    {
+        // Kvadrati 100 uz razmak 5 na korisnoj plohi 1980 × 1980: stane ih 18 × 18 = 324, traži se 400.
+        var (job, nesting) = Build(komada: 400, postavljeno: 1);
+        var prije = nesting.OpenSheet!.Placements.ToList();
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.CannotArrangeAll);
+
+        nesting.OpenSheet!.Placements.ShouldBe(prije);
+        nesting.OpenSheetParts[0].Placed.ShouldBe(1);
+        promjena.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// Nalaz smokea: nakon „Rasporedi sve" na praznom limu „Presloži lim" je ostao siv — dostupnost se nije
+    /// javljala kad se broj komada promijeni. Sada se javlja pri obnovi lima.
+    /// </summary>
+    [Fact]
+    public void Sve_NaPraznomLimu_PreslozLimPostajeDostupan()
+    {
+        var (_, nesting) = Build(komada: 3, postavljeno: 0);
+        nesting.AutoArrangeCommand.CanExecute(null).ShouldBeFalse("prazan lim");
+        var javljeno = false;
+        nesting.AutoArrangeCommand.CanExecuteChanged += (_, _) => javljeno = true;
+
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        javljeno.ShouldBeTrue("naredba mora javiti promjenu dostupnosti");
+        nesting.AutoArrangeCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    /// <summary>Dostupnost: barem jedan nezaključani postojeći ILI barem jedna preostala količina.</summary>
+    [Fact]
+    public void Sve_Dostupnost()
+    {
+        var (job, nesting) = Build(komada: 2);
+        Promijeni(job, nesting, 0, p => p with { LockedByUser = true });
+        Promijeni(job, nesting, 1, p => p with { LockedByUser = true });
+        nesting.CanArrangeAll.ShouldBeFalse("sve zaključano, ništa ne preostaje");
+
+        Promijeni(job, nesting, 1, p => p with { LockedByUser = false });
+        nesting.CanArrangeAll.ShouldBeTrue("jedan nezaključan");
+
+        var (_, s2) = Build(komada: 3, postavljeno: 3);
+        s2.CanArrangeAll.ShouldBeTrue("ništa ne preostaje, ali ima nezaključanih");
+    }
+
     // ---- Graditelji -----------------------------------------------------------------------------------
 
     private static void Select(NestingViewModel nesting, int index)
@@ -414,7 +516,7 @@ public sealed class NestingLockTests
     /// Lim 2000 × 2000, <paramref name="komada"/> kvadrata 100 postavljenih ručno, pa pomaknutih (+40, +30) da ih
     /// raspoređivač stvarno mijenja (isti razlog kao u <c>NestingAutoArrangeTests</c>).
     /// </summary>
-    private static (JobViewModel Job, NestingViewModel Nesting) Build(int komada)
+    private static (JobViewModel Job, NestingViewModel Nesting) Build(int komada, int? postavljeno = null)
     {
         var stock = new SheetStock
         {
@@ -466,12 +568,14 @@ public sealed class NestingLockTests
         var nesting = new NestingViewModel(job, arrange: new SheetArrangeStrategyProvider([new RowSheetArrangeStrategy()]));
         nesting.OpenSheetFor(nesting.Groups[0], stock);
 
-        for (var i = 0; i < komada; i++)
+        // M5: `postavljeno` < `komada` ostavlja preostalu količinu u traci (zadano: sve postavljeno, kao prije).
+        var naLimu = postavljeno ?? komada;
+        for (var i = 0; i < naLimu; i++)
         {
             nesting.PlaceOnOpenSheet(nesting.OpenSheetParts[0]);
         }
 
-        for (var i = 0; i < komada; i++)
+        for (var i = 0; i < naLimu; i++)
         {
             Promijeni(job, nesting, i, p => p with { Position = new Point2(p.Position.X + 40.0, p.Position.Y + 30.0) });
         }
