@@ -314,8 +314,23 @@ public interface ISheetArrangeStrategy
 /// </summary>
 public interface INfpSheetArrangeStrategy : ISheetArrangeStrategy
 {
+    /// <summary>Pretraga nad potpunim pripremljenim skupom (eager izvor, N5.4). Ista pretraga kao preko izvora.</summary>
     SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared);
+
+    /// <summary>
+    /// N5.10: pretraga nad IZVOROM NFP-ova (produkcijski put — parovi se računaju na zahtjev). Token putuje do izvora,
+    /// pa je prekid stvaran prekid rada (<see cref="OperationCanceledException"/>). Napredak je KOMAD k / N: (0, N) prije
+    /// prvog komada, (k, N) nakon svakog smještenog; neuspjeh (<c>CannotArrangeAll</c>) nikad ne javi (N, N).
+    /// </summary>
+    SheetArrangeResult Arrange(
+        SheetArrangeInput input,
+        INfpProvider provider,
+        IProgress<SheetArrangeProgress>? progress,
+        CancellationToken cancellationToken);
 }
+
+/// <summary>N5.10: napredak pretrage — smještenih komada od ukupno. <c>Total</c> = broj placementa na ulazu.</summary>
+public readonly record struct SheetArrangeProgress(int Done, int Total);
 
 /// <summary>
 /// Rezolucija raspoređivača po Id-u. Nepoznat Id → <b>deterministički fallback, nikad iznimka</b> —

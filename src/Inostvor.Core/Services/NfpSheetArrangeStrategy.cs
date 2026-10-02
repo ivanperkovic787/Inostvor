@@ -126,21 +126,30 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
     public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
     {
         NfpArrangeContract.EnsureValid(input, prepared);
-        return Slozi(input, prepared, CancellationToken.None);
+        return Slozi(input, prepared, null, CancellationToken.None);
     }
 
     /// <summary>
-    /// N5.10 (dizajn, još nije produkcijski put): ISTA pretraga nad izvorom NFP-ova na zahtjev. Token putuje do
-    /// izvora; provjerava se i prije svakog komada i kuta, pa je prekid tijekom pretrage stvaran prekid rada.
+    /// N5.10: ISTA pretraga nad izvorom NFP-ova (produkcijski put: parovi na zahtjev). Token putuje do izvora i
+    /// provjerava se prije svakog kuta svakog komada, pa je prekid tijekom pretrage stvaran prekid rada. Napredak:
+    /// komad k / N.
     /// </summary>
-    internal SheetArrangeResult Arrange(SheetArrangeInput input, INfpProvider provider, CancellationToken cancellationToken)
+    public SheetArrangeResult Arrange(
+        SheetArrangeInput input,
+        INfpProvider provider,
+        IProgress<SheetArrangeProgress>? progress,
+        CancellationToken cancellationToken)
     {
         NfpArrangeContract.EnsureValid(input, provider);
-        return Slozi(input, provider, cancellationToken);
+        return Slozi(input, provider, progress, cancellationToken);
     }
 
     /// <summary>Jedina pretraga — zajednička za pripremljeni skup i izvor na zahtjev (N5.10).</summary>
-    private SheetArrangeResult Slozi(SheetArrangeInput input, INfpProvider nfp, CancellationToken cancellationToken)
+    private SheetArrangeResult Slozi(
+        SheetArrangeInput input,
+        INfpProvider nfp,
+        IProgress<SheetArrangeProgress>? progress,
+        CancellationToken cancellationToken)
     {
         if (input.Placements.Count == 0)
         {
@@ -160,7 +169,9 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             }
         }
 
-        // 2. Slaganje u FFD redoslijedu obrade.
+        // 2. Slaganje u FFD redoslijedu obrade. Napredak: komad k / N (N5.10).
+        var ukupno = input.Placements.Count;
+        progress?.Report(new SheetArrangeProgress(0, ukupno));
         var postavljeni = new List<(NfpVariantKey Kljuc, Point2 Polozaj)>(input.Placements.Count);
         var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
@@ -179,7 +190,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
                 }
 
                 var pomicni = new NfpVariantKey(placement.PartId, kut);
-                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(nfp.Get(q.Kljuc, pomicni, cancellationToken), q.Polozaj)).ToList();
+                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(nfp.GetForbiddenTranslations(q.Kljuc, pomicni, cancellationToken), q.Polozaj)).ToList();
 
                 if (NajboljiKandidat(ifp, nfpovi) is not { } t)
                 {
@@ -201,6 +212,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
             postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut), izbor.Polozaj));
             smjesteni[placement.Id] = (izbor.Polozaj, izbor.Kut, Pomakni(izbor.Sirovi, izbor.Polozaj));
+            progress?.Report(new SheetArrangeProgress(postavljeni.Count, ukupno));
         }
 
         // 3. Rezultat u ORIGINALNOM poretku liste.

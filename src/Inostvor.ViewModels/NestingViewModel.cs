@@ -1123,12 +1123,13 @@ public sealed partial class NestingViewModel : ObservableObject
     ///   →  inače  →  isti commit kao sinkrona varijanta
     /// </code>
     ///
-    /// <para><b>Ograničenje, izgovoreno:</b> <see cref="ISheetArrangeStrategy"/> nema token, pa prekid
-    /// tijekom PRETRAGE odbacuje rezultat, ali ne prekida rad raspoređivača. Dugi rad je NFP priprema, i
-    /// ona token ima (između parova).</para>
+    /// <para><b>Ograničenje, izgovoreno:</b> gabaritni <see cref="ISheetArrangeStrategy"/> nema token, pa prekid
+    /// tijekom njegove pretrage odbacuje rezultat, ali ne prekida rad. NFP pretraga (N5.10) token ima: prekid je
+    /// stvaran, a izračun para koji je počeo se dovrši.</para>
     ///
     /// <para><b>N5.4 NFP put</b> (<see cref="INfpSheetArrangeStrategy"/>): u istom <c>Task.Run</c>
-    /// <c>ResolveVariants → PreparePairs → EnsureCompatible → Arrange(input, prepared)</c>. Terminalni
+    /// <c>ResolveVariants → CreateProvider → Arrange(input, izvor, napredak, token)</c> (N5.10: parovi na zahtjev,
+    /// prekid je stvaran i tijekom pretrage). Terminalni
     /// redoslijed: Cancelled → Stale (lim) → Stale (geometrija, 2a) → InvalidGeometry (S7) → commit.</para>
     /// </summary>
     public async Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
@@ -1180,8 +1181,8 @@ public sealed partial class NestingViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            // Prekid PRIJE starta, ili TIJEKOM NFP pripreme (token se provjerava između parova, pa se
-            // tekući MinkowskiDiff dovrši prije prekida).
+            // Prekid PRIJE starta, ili TIJEKOM NFP rada (N5.10: varijante, pretraga i izračun parova na zahtjev;
+            // token se provjerava prije svakog para, pa se tekući MinkowskiDiff dovrši prije prekida).
             ZavrsiRad();
             ArrangeStatus = "Raspoređivanje je prekinuto. Lim nije promijenjen.";
             return SheetArrangeOperationOutcome.Cancelled;
@@ -1296,7 +1297,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>
     /// POZADINSKA DRETVA — NFP put (dizajn spajanja §6.2):
-    /// <c>ResolveVariants → (nepotpuno: S7) → PreparePairs → VM EnsureCompatible → Arrange(input, prepared)</c>.
+    /// <c>ResolveVariants → (nepotpuno: S7) → CreateProvider → Arrange(input, izvor, napredak, token)</c> (N5.10).
     ///
     /// <para>Čita samo nepromjenjivi plan. UI stanje dira isključivo kroz dispatcher, uz zaštitu
     /// generacije i faze; bez dispatchera ga ne dira.</para>
@@ -1321,33 +1322,33 @@ public sealed partial class NestingViewModel : ObservableObject
             return RadRasporeda.NijeRijeseno(razrjesenje);   // 0 NFP parova
         }
 
-        var napredak = _dispatcher is null ? null : new NapredakPripreme(this, generacija);
-        var skup = producent.PreparePairs(razrjesenje, napredak, cancellationToken);
+        // N5.10: NFP parovi se NE pripremaju unaprijed — izvor ih računa kad ih pretraga zatraži (P4b: na poslu od
+        // 52 DXF-a 24,5 % parova, isti rezultat). Kompatibilnost razmaka/tolerancije i potpunost razrješenja provjerava
+        // izvor na JEDNOM mjestu (`CreateProvider`), prije ijednog izračuna.
+        var izvor = producent.CreateProvider(razrjesenje, plan.Opcije);
 
-        // Izričit VM korak (§3.2): tolerancija je poznata samo orkestraciji. Obrambena provjera.
-        skup.EnsureCompatible(plan.Opcije);
-
-        // S pozadinske dretve UI se dira SAMO kroz dispatcher; bez njega (headless) faza se ne javlja.
+        // S pozadinske dretve UI se dira SAMO kroz dispatcher; bez njega (headless) faza i napredak se ne javljaju.
         _dispatcher?.Enqueue(() => UdjiUTrazenje(generacija));
-        return RadRasporeda.Gotov(strategija.Arrange(plan.Ulaz, skup));
+        var napredak = _dispatcher is null ? null : new NapredakRasporeda(this, generacija);
+        return RadRasporeda.Gotov(strategija.Arrange(plan.Ulaz, izvor, napredak, cancellationToken));
     }
 
-    /// <summary>Izvještaji producenta idu na UI dretvu; primjenjuju se samo za tekuću generaciju i fazu.</summary>
-    private sealed class NapredakPripreme(NestingViewModel vm, int generacija) : IProgress<NfpPreparationProgress>
+    /// <summary>N5.10: napredak pretrage (komad k / N) ide na UI dretvu; primjenjuje se samo za tekuću generaciju i fazu.</summary>
+    private sealed class NapredakRasporeda(NestingViewModel vm, int generacija) : IProgress<SheetArrangeProgress>
     {
-        public void Report(NfpPreparationProgress value)
+        public void Report(SheetArrangeProgress value)
             => vm._dispatcher!.Enqueue(() => vm.PrikaziNapredak(generacija, value));
     }
 
-    private void PrikaziNapredak(int generacija, NfpPreparationProgress napredak)
+    private void PrikaziNapredak(int generacija, SheetArrangeProgress napredak)
     {
-        if (generacija != _generacija || _faza != FazaRasporeda.PripremaNfp || _prekidZatrazen)
+        if (generacija != _generacija || _faza != FazaRasporeda.Trazenje || _prekidZatrazen)
         {
             return;
         }
 
         ArrangeStatus = FormattableString.Invariant(
-            $"Priprema geometrije: {napredak.Done} / {napredak.Total} parova");
+            $"Raspoređivanje: komad {napredak.Done} / {napredak.Total}");
     }
 
     private void UdjiUTrazenje(int generacija)
@@ -1358,7 +1359,7 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         _faza = FazaRasporeda.Trazenje;
-        ArrangeStatus = _prekidZatrazen ? "Prekidam…" : "Traženje rasporeda…";
+        ArrangeStatus = _prekidZatrazen ? "Prekidam nakon trenutnog para…" : "Traženje rasporeda…";
     }
 
     private void OznaciPrekid(int generacija)
@@ -1368,8 +1369,10 @@ public sealed partial class NestingViewModel : ObservableObject
             return;
         }
 
+        // Samo NFP put registrira ovu poruku. N5.10: i tijekom pretrage se računaju parovi, a prekid čeka kraj
+        // tekućeg para — u obje faze tekst je isti i točan.
         _prekidZatrazen = true;
-        ArrangeStatus = _faza == FazaRasporeda.PripremaNfp ? "Prekidam nakon trenutnog para…" : "Prekidam…";
+        ArrangeStatus = "Prekidam nakon trenutnog para…";
     }
 
     /// <summary>Kraj rada: faza u mirovanje PRIJE terminalnog statusa, da zakašnjele poruke ne prođu.</summary>

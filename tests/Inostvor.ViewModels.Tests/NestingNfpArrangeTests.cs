@@ -16,7 +16,8 @@ namespace Inostvor.ViewModels.Tests;
 
 /// <summary>
 /// N5.4 korak 4.3 — VM tok za NFP raspoređivač: DI, plan, faze, napredak, zastarjelost geometrije (2a),
-/// sinkroni put (S3) i privremeni S7 mehanizam.
+/// sinkroni put (S3) i privremeni S7 mehanizam. N5.10: VM predaje izvor NFP-ova na zahtjev (ne pripremljeni
+/// skup); napredak je komad k / N; prekid tijekom pretrage je stvaran.
 ///
 /// <para>Stvarna NFP pretraga NE postoji (korak 4.4). Testna NFP strategija provjerava ugovor
 /// (<see cref="NfpArrangeContract"/>) i rezultat daje PRAVI gabaritni raspoređivač, pa uspješan slučaj
@@ -43,9 +44,13 @@ public sealed class NestingNfpArrangeTests
 
     // ---- 2. Uspjeh ------------------------------------------------------------------------------------
 
-    /// <summary>Jedan dio × [0°, 90°] = 2 varijante → 4 para. Skup nosi parametre plana; jedan commit.</summary>
+    /// <summary>
+    /// SVJESNO PROMIJENJENO (N5.10, kategorija A): VM predaje IZVOR NFP-ova, ne pripremljeni skup. Unaprijed se ne
+    /// računa NIJEDAN par (prije: 4 = 2 varijante²); testna strategija ne traži parove, pa ih je 0. Izvor nosi razmak
+    /// plana (tolerancija se provjerava u <c>CreateProvider</c>, Core test). Jedan commit.
+    /// </summary>
     [Fact]
-    public async Task NfpUspjeh_JedanArrangeSaSkupom_JedanCommit()
+    public async Task NfpUspjeh_JedanArrangeSIzvorom_JedanCommit()
     {
         using var strategija = new NfpStrategija();
         var (job, nesting, kolizija) = Build(strategija);
@@ -56,9 +61,8 @@ public sealed class NestingNfpArrangeTests
             .ShouldBe(SheetArrangeOperationOutcome.Success);
 
         strategija.Poziva.ShouldBe(1);
-        strategija.ZadnjiSkup!.SpacingMm.ShouldBe(job.NestingProfile.SpacingBetweenParts);
-        strategija.ZadnjiSkup.ToleranceMm.ShouldBe(NestingGeometryOptions.DefaultTessellationToleranceMm);
-        kolizija.Poziva.ShouldBe(4);
+        strategija.ZadnjiIzvor!.SpacingMm.ShouldBe(job.NestingProfile.SpacingBetweenParts);
+        kolizija.Poziva.ShouldBe(0, "N5.10: ništa se ne računa unaprijed");
         promjena.ShouldBe(1);
         nesting.IsArranging.ShouldBeFalse();
     }
@@ -92,7 +96,8 @@ public sealed class NestingNfpArrangeTests
 
     /// <summary>
     /// Dio s VIŠE tijela ne završava u <c>InvalidGeometry</c>: dobiva okvirnu varijantu i raspored se
-    /// normalno upisuje (S7: „ostaje na okviru — lošije, ali ispravno").
+    /// normalno upisuje (S7: „ostaje na okviru — lošije, ali ispravno"). SVJESNO PROMIJENJENO (N5.10, A):
+    /// parova unaprijed 4 → 0.
     /// </summary>
     [Fact]
     public async Task DioPoOkviru_NijeInvalidGeometry_NormalanCommit()
@@ -106,7 +111,7 @@ public sealed class NestingNfpArrangeTests
             .ShouldBe(SheetArrangeOperationOutcome.Success);
 
         strategija.Poziva.ShouldBe(1);
-        kolizija.Poziva.ShouldBe(4);
+        kolizija.Poziva.ShouldBe(0);
         promjena.ShouldBe(1);
     }
 
@@ -176,12 +181,14 @@ public sealed class NestingNfpArrangeTests
     // ---- 6. Prekid tijekom parova -----------------------------------------------------------------------
 
     /// <summary>
-    /// Prekid dok traje prvi par: poruka „nakon trenutnog para", tekući par se dovrši, drugi ne krene.
+    /// Prekid dok traje izračun prvog para: poruka „nakon trenutnog para", tekući par se dovrši, drugi ne krene.
+    /// SVJESNO PROMIJENJENO (N5.10, A): par računa izvor NA ZAHTJEV pretrage, pa je pretraga pozvana
+    /// (<c>strategija.Poziva</c> 0 → 1); prekid je stvaran (izvor baca prije drugog para), commita nema.
     /// </summary>
     [Fact]
-    public async Task PrekidTijekomParova_Cancelled_TekuciParSeDovrsi()
+    public async Task PrekidTijekomIzracunaPara_Cancelled_TekuciParSeDovrsi()
     {
-        using var strategija = new NfpStrategija();
+        using var strategija = new NfpStrategija { TraziParove = true };
         using var cts = new CancellationTokenSource();
         var (job, nesting, kolizija) = Build(strategija, dispatcher: new SinkroniDispatcher(), zadrziKoliziju: true);
         var promjena = 0;
@@ -196,8 +203,50 @@ public sealed class NestingNfpArrangeTests
 
         (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Cancelled);
         kolizija.Poziva.ShouldBe(1);
-        strategija.Poziva.ShouldBe(0);
+        strategija.Poziva.ShouldBe(1);
         promjena.ShouldBe(0);
+        nesting.IsArranging.ShouldBeFalse();
+    }
+
+    // ---- 6b. N5.10: napredak komad k / N i stvaran prekid pretrage --------------------------------------
+
+    /// <summary>N5.10: tijekom pretrage status je „Raspoređivanje: komad k / N" (N = komada na limu).</summary>
+    [Fact]
+    public async Task NapredakPretrage_KomadKodN()
+    {
+        using var strategija = new NfpStrategija { Zadrzi = true };
+        var (_, nesting, _) = Build(strategija, dispatcher: new SinkroniDispatcher());
+
+        var zadatak = nesting.ArrangeOpenSheetAsync(CancellationToken.None);
+        await strategija.Krenula.Task.WaitAsync(Rok);
+
+        nesting.ArrangeStatus.ShouldBe("Raspoređivanje: komad 0 / 2");
+        strategija.Pusti();
+
+        (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Success);
+    }
+
+    /// <summary>N5.10: prekid tijekom PRETRAGE je stvaran — pretraga baca na tokenu, ishod Cancelled, bez commita.</summary>
+    [Fact]
+    public async Task PrekidTijekomPretrage_Cancelled_BezCommita()
+    {
+        using var strategija = new NfpStrategija { Zadrzi = true };
+        using var cts = new CancellationTokenSource();
+        var (job, nesting, _) = Build(strategija, dispatcher: new SinkroniDispatcher());
+        var prije = Polozaji(nesting);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        var zadatak = nesting.ArrangeOpenSheetAsync(cts.Token);
+        await strategija.Krenula.Task.WaitAsync(Rok);
+
+        await cts.CancelAsync();
+        nesting.ArrangeStatus.ShouldBe("Prekidam nakon trenutnog para…");
+        strategija.Pusti();
+
+        (await zadatak.WaitAsync(Rok)).ShouldBe(SheetArrangeOperationOutcome.Cancelled);
+        promjena.ShouldBe(0);
+        Polozaji(nesting).ShouldBe(prije);
         nesting.IsArranging.ShouldBeFalse();
     }
 
@@ -226,7 +275,11 @@ public sealed class NestingNfpArrangeTests
 
         public int Poziva { get; private set; }
 
-        public PreparedNfpSet? ZadnjiSkup { get; private set; }
+        /// <summary>N5.10: izvor koji je VM predao pretrazi (VM više ne priprema skup).</summary>
+        public INfpProvider? ZadnjiIzvor { get; private set; }
+
+        /// <summary>N5.10: zatraži dva para preko izvora (kao prava pretraga) — za test prekida tijekom izračuna para.</summary>
+        public bool TraziParove { get; init; }
 
         public TaskCompletionSource Krenula { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -237,17 +290,38 @@ public sealed class NestingNfpArrangeTests
         public SheetArrangeResult Arrange(SheetArrangeInput input)
             => throw new InvalidOperationException("NFP strategija se ne smije zvati bez pripremljenog skupa.");
 
+        /// <summary>N5.10: VM više ne ide eager putem — poziv ovdje je greška migracije.</summary>
         public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
+            => throw new InvalidOperationException("N5.10: VM mora predati izvor NFP-ova, ne pripremljeni skup.");
+
+        public SheetArrangeResult Arrange(
+            SheetArrangeInput input,
+            INfpProvider provider,
+            IProgress<SheetArrangeProgress>? progress,
+            CancellationToken cancellationToken)
         {
-            NfpArrangeContract.EnsureValid(input, prepared);
+            NfpArrangeContract.EnsureValid(input, provider);
             Poziva++;
-            ZadnjiSkup = prepared;
+            ZadnjiIzvor = provider;
+            progress?.Report(new SheetArrangeProgress(0, input.Placements.Count));
             Krenula.TrySetResult();
-            if (Zadrzi && !_vrata.Wait(Rok))
+
+            if (TraziParove)
+            {
+                // Kao prava pretraga: parovi se traže preko izvora; drugi zahtjev nakon prekida baca prije izračuna.
+                _ = provider.GetForbiddenTranslations(provider.Variants[0], provider.Variants[1], cancellationToken);
+                _ = provider.GetForbiddenTranslations(provider.Variants[1], provider.Variants[0], cancellationToken);
+            }
+
+            // Namjerno BEZ tokena: test sam pušta strategiju nakon prekida, pa prekid vidi provjera ispod — inače bi
+            // terminalni status mogao pretrčati tvrdnju o poruci „Prekidam…".
+            if (Zadrzi && !_vrata.Wait(Rok, CancellationToken.None))
             {
                 throw new TimeoutException("Test nije pustio strategiju.");
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new SheetArrangeProgress(input.Placements.Count, input.Placements.Count));
             return _row.Arrange(input);
         }
 

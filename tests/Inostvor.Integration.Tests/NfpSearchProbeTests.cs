@@ -793,7 +793,7 @@ public sealed class NfpSearchProbeTests
         var producentB = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), servisB);
         var izvor = producentB.CreateLazyProvider(producentB.ResolveVariants(priprema, CancellationToken.None));
         izvor.EnsureCompatible(opcije);
-        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, CancellationToken.None);
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, null, CancellationToken.None);
         var msB = sw.Elapsed.TotalMilliseconds;
 
         string? razlika = null;

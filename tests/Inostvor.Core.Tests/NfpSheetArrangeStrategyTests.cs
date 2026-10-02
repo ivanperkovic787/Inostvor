@@ -410,7 +410,7 @@ public sealed class NfpSheetArrangeStrategyTests
             [(Id(1), P), (Id(2), Q), (Id(3), P), (Id(4), Q), (Id(5), P), (Id(6), Q), (Id(7), P), (Id(8), Q)], [0.0, 90.0]);
 
         var pripremljeno = new NfpSheetArrangeStrategy(predfiltar).Arrange(s.Ulaz, s.Skup);
-        var naZahtjev = new NfpSheetArrangeStrategy(predfiltar).Arrange(s.Ulaz, s.Izvor, CancellationToken.None);
+        var naZahtjev = new NfpSheetArrangeStrategy(predfiltar).Arrange(s.Ulaz, s.Izvor, null, CancellationToken.None);
 
         pripremljeno.Outcome.ShouldBe(SheetArrangeOutcome.Success);
         naZahtjev.Outcome.ShouldBe(pripremljeno.Outcome);
@@ -434,7 +434,7 @@ public sealed class NfpSheetArrangeStrategyTests
         var s = CetiriRazlicita();
 
         var pripremljeno = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Skup);
-        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, CancellationToken.None);
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, null, CancellationToken.None);
 
         naZahtjev.Outcome.ShouldBe(SheetArrangeOutcome.Success);
         Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
@@ -459,7 +459,7 @@ public sealed class NfpSheetArrangeStrategyTests
             }
         });
 
-        Should.Throw<OperationCanceledException>(() => new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, cts.Token));
+        Should.Throw<OperationCanceledException>(() => new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, null, cts.Token));
         s.Kolizija.Poziva.ShouldBe(3);
     }
 
@@ -470,7 +470,7 @@ public sealed class NfpSheetArrangeStrategyTests
         var s = CetiriRazlicita();
 
         Should.Throw<InvalidOperationException>(
-            () => new NfpSheetArrangeStrategy().Arrange(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, s.Izvor, CancellationToken.None));
+            () => new NfpSheetArrangeStrategy().Arrange(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, s.Izvor, null, CancellationToken.None));
         s.Kolizija.Poziva.ShouldBe(0);
     }
 
@@ -482,13 +482,82 @@ public sealed class NfpSheetArrangeStrategyTests
         var a = s.Izvor.Variants[0];
         var b = s.Izvor.Variants[3];
 
-        var prvi = s.Izvor.Get(a, b, CancellationToken.None);
-        var drugi = s.Izvor.Get(a, b, CancellationToken.None);
+        var prvi = s.Izvor.GetForbiddenTranslations(a, b, CancellationToken.None);
+        var drugi = s.Izvor.GetForbiddenTranslations(a, b, CancellationToken.None);
 
         drugi.ShouldBeSameAs(prvi);
         s.Kolizija.Poziva.ShouldBe(1);
         s.Izvor.Requests.ShouldBe(2);
         prvi.Outline.ShouldBe(s.Skup.Get(a, b).Outline);
+    }
+
+    // ---- N5.10-M: napredak komad k / N, CreateProvider, javni ugovor nad izvorom ---------------------------
+
+    private sealed class ListaNapretka : IProgress<SheetArrangeProgress>
+    {
+        public List<SheetArrangeProgress> Stavke { get; } = [];
+
+        public void Report(SheetArrangeProgress value) => Stavke.Add(value);
+    }
+
+    /// <summary>N5.10: napredak je komad k / N — (0, N) prije prvog komada, pa (k, N) nakon svakog smještenog.</summary>
+    [Fact]
+    public void Napredak_KomadPoKomad_OdNuleDoN()
+    {
+        var s = CetiriRazlicita();
+        var napredak = new ListaNapretka();
+
+        new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, napredak, CancellationToken.None)
+            .Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        napredak.Stavke.ShouldBe(new SheetArrangeProgress[] { new(0, 4), new(1, 4), new(2, 4), new(3, 4), new(4, 4) });
+    }
+
+    /// <summary>N5.10: neuspjeh (<c>CannotArrangeAll</c>) nikad ne javi (N, N) — zadnji izvještaj je zadnji smješteni komad.</summary>
+    [Fact]
+    public void Napredak_CannotArrangeAll_BezZavrsnogIzvjestaja()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 120.0, 70.0), dijelovi, [(Id(1), P), (Id(2), P)], [0.0]);
+        var napredak = new ListaNapretka();
+
+        new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, napredak, CancellationToken.None)
+            .Outcome.ShouldBe(SheetArrangeOutcome.CannotArrangeAll);
+
+        napredak.Stavke.ShouldBe(new SheetArrangeProgress[] { new(0, 2), new(1, 2) });
+    }
+
+    /// <summary>N5.10: <c>CreateProvider</c> je jedino mjesto provjere razmaka i tolerancije — nesklad baca prije izračuna.</summary>
+    [Fact]
+    public void CreateProvider_DrugiRazmakIliTolerancija_Baca()
+    {
+        var kolizija = new BrojecaKolizija(new PravokutnaKolizija());
+        var producent = new PreparedNfpSetBuilder(new PravokutnaGeometrija(new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0) }), kolizija);
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput { Parts = [new NfpPartContours { PartId = P, Contours = [] }], RotationsDegrees = [0.0], Options = opcije },
+            CancellationToken.None);
+
+        producent.CreateProvider(razrjesenje, opcije).SpacingMm.ShouldBe(Razmak);
+        Should.Throw<InvalidOperationException>(() => producent.CreateProvider(razrjesenje, opcije with { SpacingBetweenPartsMm = Razmak + 1.0 }));
+        Should.Throw<InvalidOperationException>(() => producent.CreateProvider(razrjesenje, opcije with { TessellationToleranceMm = 0.5 }));
+        kolizija.Poziva.ShouldBe(0);
+    }
+
+    /// <summary>N5.10: javni ugovor nad izvorom baca jednako kao nad pripremljenim skupom.</summary>
+    [Fact]
+    public void EnsureValid_NadIzvorom_PogresanRazmak_Baca()
+    {
+        var s = CetiriRazlicita();
+
+        Should.Throw<InvalidOperationException>(
+            () => NfpArrangeContract.EnsureValid(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, (INfpProvider)s.Izvor));
+        Should.Throw<InvalidOperationException>(
+            () => NfpArrangeContract.EnsureValid(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, s.Skup));
     }
 
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>

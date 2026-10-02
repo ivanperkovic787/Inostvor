@@ -1,6 +1,13 @@
 # N5.4 — ODLUKA: eksplicitna predaja NFP-ova pretrazi
 
-**Status:** zaključano (arhitekturna odluka N5.4).
+**Status:** zaključano (arhitekturna odluka N5.4). **REVIDIRANO u N5.10** — vidi bilješku ispod.
+
+> **N5.10 revizija (2026-10-02):** potpuna eager priprema svih v² parova zamijenjena je predajom IZVORA NFP-ova
+> (`INfpProvider`) koji parove računa na zahtjev pretrage. Razlog: P4b je na stvarnom poslu (52 DXF-a) pokazao da
+> pretraga koristi samo 24,5 % pripremljenih parova, uz bit-identične obrise i identičan raspored (P4d na četiri
+> skupa). Granica iz ove odluke ostaje: pretraga ne vidi Clipper, keš ni `INestingCollisionService`; token je sada i u
+> pretrazi (prekid je stvaran). `PreparedNfpSet` ostaje kao eager izvor istog ugovora. Detalji:
+> `N5-10-DIZAJN-LIJENI-NFP.md`.
 **Podloga:** `N5-4-INVENTAR-NFP.md` §4, `ZAKLJUCAK-N5-4.md`, zatvoren N5.4 lifecycle.
 
 ---

@@ -3,9 +3,9 @@ using System.Collections.ObjectModel;
 namespace Inostvor.Core.Abstractions;
 
 /// <summary>
-/// N5.10 (dizajn, još nije produkcijski put): IZVOR NFP-ova za pretragu. Pretraga traži par i ne zna kako se
-/// pribavlja — iz potpunog pripremljenog skupa (<see cref="PreparedNfpSet"/>, N5.4) ili na zahtjev
-/// (<c>LazyNfpProvider</c>, N5.10).
+/// N5.10: IZVOR NFP-ova za pretragu. Pretraga traži par i ne zna kako se pribavlja — na zahtjev
+/// (<c>PreparedNfpSetBuilder.CreateProvider</c>, produkcijski put) ili iz potpunog pripremljenog skupa
+/// (<see cref="PreparedNfpSet"/>, eager izvor iz N5.4, zadržan tijekom migracije).
 ///
 /// <para><b>Granica N5.4 ostaje:</b> pretraga ne vidi <see cref="INestingCollisionService"/>, keš ni Clipper —
 /// samo ovaj ugovor.</para>
@@ -16,7 +16,7 @@ namespace Inostvor.Core.Abstractions;
 ///
 /// <para><b>Nije dretveno siguran:</b> jedan pozivatelj (jedan <c>Arrange</c>) po instanci.</para>
 /// </summary>
-internal interface INfpProvider
+public interface INfpProvider
 {
     /// <summary>Razmak iz kojega su obrisi izvedeni. [mm]</summary>
     double SpacingMm { get; }
@@ -31,5 +31,5 @@ internal interface INfpProvider
     /// Zabranjene translacije pomične varijante oko nepomične. Poredak argumenata je zaključan kao u
     /// <see cref="INestingCollisionService"/>. Varijanta koje nema u izvoru = greška ugovora.
     /// </summary>
-    NfpRegion Get(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken);
+    NfpRegion GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken);
 }

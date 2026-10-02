@@ -19,6 +19,12 @@ namespace Inostvor.Core.Tests;
 ///
 /// <para><b>N5.4 korak 4.1 — svjesno promijenjeni testovi</b> (dizajn spajanja §1.3):
 /// <c>DioBezObrisa_*</c> i <c>Skup_JeNepromjenjiv</c>; pomoćnik <c>Pripremi</c> ide kroz obje faze.</para>
+///
+/// <para><b>N5.10 — revizija opsega, ne tvrdnji:</b> produkcijska pretraga više ne dobiva pripremljeni skup nego
+/// izvor NFP-ova na zahtjev (<c>CreateProvider</c>). Potpunost, „dohvat ne računa" i ostale invarijante ovdje i dalje
+/// vrijede, ali sada štite EAGER IZVOR (<see cref="PreparedNfpSet"/>, zadržan tijekom migracije), a ne ugovor
+/// pretrage. Ugovor izvora na zahtjev štite <c>IzvorNaZahtjev_*</c> i <c>Napredak_*</c> u
+/// <c>NfpSheetArrangeStrategyTests</c>.</para>
 /// </summary>
 public sealed class PreparedNfpSetBuilderTests
 {
@@ -370,6 +376,20 @@ public sealed class PreparedNfpSetBuilderTests
         Should.Throw<InvalidOperationException>(() => producent.PreparePairs(razrjesenje, napredak, CancellationToken.None));
 
         napredak.Stavke.ShouldBeEmpty();
+        kolizija.Pozivi.ShouldBeEmpty();
+    }
+
+    /// <summary>N5.10: izvor na zahtjev se ne gradi nad nepotpunim razrješenjem — greška ugovora, bez izračuna.</summary>
+    [Fact]
+    public void CreateProvider_NepotpunoRazrjesenje_BacaBezIzracuna()
+    {
+        var geometrija = new LaznaGeometrija();
+        geometrija.DijeloviBezObrisa.Add(A);
+        var kolizija = new LaznaKolizija();
+        var producent = new PreparedNfpSetBuilder(geometrija, kolizija);
+        var razrjesenje = producent.ResolveVariants(Ulaz([A, B], [0.0]), CancellationToken.None);
+
+        Should.Throw<InvalidOperationException>(() => producent.CreateProvider(razrjesenje, Opcije));
         kolizija.Pozivi.ShouldBeEmpty();
     }
 

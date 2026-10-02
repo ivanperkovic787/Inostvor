@@ -1082,3 +1082,19 @@ Inostvor.Core.Services.PlacedMetal.Overlaps(Inostvor.Core.Services.PlacedMetal! 
 static Inostvor.Core.Services.PlacedMetal.From(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Core.Services.PlacedMetal!
 Inostvor.Core.Services.ManualPlacement
 static Inostvor.Core.Services.ManualPlacement.NextFreeCorner(Inostvor.Kernel.Primitives.Aabb usable, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! obstacles, double width, double height, double spacing) -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Abstractions.INfpProvider
+Inostvor.Core.Abstractions.INfpProvider.SpacingMm.get -> double
+Inostvor.Core.Abstractions.INfpProvider.Rotations.get -> System.Collections.ObjectModel.ReadOnlyCollection<double>!
+Inostvor.Core.Abstractions.INfpProvider.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
+Inostvor.Core.Abstractions.INfpProvider.GetForbiddenTranslations(Inostvor.Core.Abstractions.NfpVariantKey stationary, Inostvor.Core.Abstractions.NfpVariantKey moving, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpRegion!
+Inostvor.Core.Abstractions.SheetArrangeProgress
+Inostvor.Core.Abstractions.SheetArrangeProgress.SheetArrangeProgress() -> void
+Inostvor.Core.Abstractions.SheetArrangeProgress.SheetArrangeProgress(int Done, int Total) -> void
+Inostvor.Core.Abstractions.SheetArrangeProgress.Done.get -> int
+Inostvor.Core.Abstractions.SheetArrangeProgress.Done.init -> void
+Inostvor.Core.Abstractions.SheetArrangeProgress.Total.get -> int
+Inostvor.Core.Abstractions.SheetArrangeProgress.Total.init -> void
+Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetArrangeResult!
+Inostvor.Core.Services.PreparedNfpSetBuilder.CreateProvider(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, Inostvor.Core.Abstractions.NestingGeometryOptions! expectedOptions) -> Inostvor.Core.Abstractions.INfpProvider!
+static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! prepared) -> void

@@ -135,9 +135,23 @@ public sealed class PreparedNfpSetBuilder
     /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
     /// </summary>
     /// <summary>
-    /// N5.10 (dizajn): NFP izvor NA ZAHTJEV nad istim razrješenjem i istim kolizijskim servisom kao
-    /// <see cref="PreparePairs"/>. Ništa ne računa unaprijed; nepotpuno razrješenje je greška ugovora.
+    /// N5.10: NFP izvor NA ZAHTJEV nad istim razrješenjem i istim kolizijskim servisom (i njegovim kešom) kao
+    /// <see cref="PreparePairs"/>. Ništa ne računa unaprijed.
+    ///
+    /// <para><b>Jedino mjesto provjera</b>: nepotpuno razrješenje i razmak/tolerancija različiti od očekivanih su
+    /// greška ugovora (<see cref="InvalidOperationException"/>), prije ijednog izračuna.</para>
     /// </summary>
+    public INfpProvider CreateProvider(NfpVariantResolution resolution, NestingGeometryOptions expectedOptions)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+        ArgumentNullException.ThrowIfNull(expectedOptions);
+
+        var izvor = CreateLazyProvider(resolution);
+        izvor.EnsureCompatible(expectedOptions);
+        return izvor;
+    }
+
+    /// <summary>Kao <see cref="CreateProvider"/>, bez provjere opcija; konkretan tip zbog brojača (testovi, mjerenja).</summary>
     internal LazyNfpProvider CreateLazyProvider(NfpVariantResolution resolution) => new(resolution, _collision);
 
     public PreparedNfpSet PreparePairs(

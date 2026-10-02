@@ -1,9 +1,9 @@
-# N5.10 — DIZAJN: lijena predaja NFP-ova (revizija N5.4 u tijeku)
+# N5.10 — DIZAJN I MIGRACIJA: lijena predaja NFP-ova (revizija N5.4)
 
-Status: **DIZAJN + TESTNI PUT** (GO korisnika: varijanta A). Produkcijski put (VM) nije migriran. Datum: 2026-10-02.
+Status: **ZATVORENO — MIGRIRANO** (GO korisnika: varijanta A, zatim N5.10-M). Datum: 2026-10-02.
 Podloga: `N5-10-INVENTAR-LIJENI-NFP.md`, P4b (`artifacts/nfp-spike/P4B-PAROVI-I-PARALELIZAM.md`).
 
-## Revizija (stupa na snagu tek nakon gatea i migracije)
+## Revizija (na snazi od N5.10-M)
 
 **N5.10 revidira N5.4 odluku o potpunoj eager pripremi NFP-a** (`N5-4-ODLUKA-PREDAJA.md`, definicija (a)).
 Razlog: P4b je na stvarnom poslu (52 DXF-a) pokazao da pretraga koristi samo **24,5 %** pripremljenih parova
@@ -27,32 +27,43 @@ Razlog: P4b je na stvarnom poslu (52 DXF-a) pokazao da pretraga koristi samo **2
 
 Izvan opsega N5.10: Server GC, paralelizam, tolerancija luka napuhivanja, smanjenje alokacija.
 
-## Testni put (izgrađeno)
+## Izgrađeno (stanje nakon migracije N5.10-M)
 
 | element | gdje | vidljivost |
 |---|---|---|
-| `INfpProvider` (`SpacingMm`, `Rotations`, `Variants`, `Get(s, m, ct)`) | `Core/Abstractions/INfpProvider.cs` | `internal` |
-| `PreparedNfpSet : INfpProvider` (token ignorira — ništa ne računa) | postojeća klasa | eksplicitna implementacija |
-| `LazyNfpProvider` (samo nad potpunim razrješenjem; token prije izračuna para; brojači `Requests`, `DistinctPairs`; `EnsureCompatible`) | `Core/Services/LazyNfpProvider.cs` | `internal` |
-| `PreparedNfpSetBuilder.CreateLazyProvider(resolution)` | postojeća klasa | `internal` |
-| `NfpArrangeContract.EnsureValid(input, INfpProvider)` — javna metoda za `PreparedNfpSet` delegira na nju | postojeća klasa | `internal` |
-| `NfpSheetArrangeStrategy.Arrange(input, INfpProvider, ct)`; javni `Arrange(input, prepared)` → ista `Slozi(…, CancellationToken.None)` | postojeća klasa | `internal` |
+| `INfpProvider` (`SpacingMm`, `Rotations`, `Variants`, `GetForbiddenTranslations(s, m, ct)`) | `Core/Abstractions/INfpProvider.cs` | **javno** |
+| `SheetArrangeProgress(Done, Total)` — napredak komad k / N | `Core/Abstractions/SheetArrange.cs` | **javno** |
+| `INfpSheetArrangeStrategy.Arrange(input, INfpProvider, IProgress<SheetArrangeProgress>?, ct)` — produkcijski put pretrage | `Core/Abstractions/SheetArrange.cs` | **javno** |
+| `NfpSheetArrangeStrategy`: oba ulaza (izvor, pripremljeni skup) → ista `Slozi`; napredak (0, N), pa (k, N) po smještenom komadu; `CannotArrangeAll` bez (N, N); token prije svakog kuta i prije izračuna para | postojeća klasa | javno |
+| `PreparedNfpSetBuilder.CreateProvider(resolution, expectedOptions)` — jedino mjesto provjere potpunosti i razmaka/tolerancije | postojeća klasa | **javno** |
+| `NfpArrangeContract.EnsureValid(input, INfpProvider)` | postojeća klasa | **javno** |
+| `LazyNfpProvider` (brojači `Requests`, `DistinctPairs`), `CreateLazyProvider` | `Core/Services` | `internal` |
+| `PreparedNfpSet : INfpProvider` (eager izvor, zadržan; token ignorira) | postojeća klasa | eksplicitna implementacija |
 | `InternalsVisibleTo Inostvor.Integration.Tests` | `Inostvor.Core.csproj` | — |
 
-Javni API (`PublicAPI.*.txt`) se ne mijenja.
+CA1716: član sučelja ne smije se zvati `Get` (ključna riječ u VB-u) — zato `GetForbiddenTranslations`, isto ime kao u
+`INestingCollisionService`.
 
-## Gate (prije migracije)
+**ViewModel:** `ResolveVariants → S7 → CreateProvider → Arrange(input, izvor, napredak, token)`; `PreparePairs` se iz
+VM-a više ne zove. Status: „Priprema geometrije…" (samo varijante), zatim „Raspoređivanje: komad k / N". Poruka prekida
+za NFP je uvijek „Prekidam nakon trenutnog para…" (i tijekom pretrage se računaju parovi). `catch` blokovi nepromijenjeni.
 
-- Core: `IzvorNaZahtjev_IstiRezultatKaoPripremljeniSkup` (predfiltar ON/OFF; ishod, položaj, kut, okvir; kontakt na
-  razmaku), `IzvorNaZahtjev_RacunaSamoZatrazeneParove` (64 → 12, servis točno 12 puta),
-  `IzvorNaZahtjev_PrekidTijekomPretrage_BacaINeRacunaDalje`, `IzvorNaZahtjev_PogresanRazmak_BacaBezIzracuna`,
-  `IzvorNaZahtjev_PonovljeniZahtjev_JedanIzracunIstiObris`.
-- Integracija (mjerenje): `P4d_NaZahtjevProtivPripremljenog` (sub + fi55, K, D), `P4d_VelikiPosao` (52 DXF-a).
+## Gate i smoke
 
-## Otvoreno (nakon gatea)
+| provjera | rezultat |
+|---|---|
+| regularni gate | **2341 / 0 / 0** (Core 643, ViewModels 842) |
+| Core (N5.10) | `IzvorNaZahtjev_*` (identičan rezultat, 64 → 12 parova, stvaran prekid, provjera razmaka, jedan izračun po paru), `Napredak_KomadPoKomad_OdNuleDoN`, `Napredak_CannotArrangeAll_BezZavrsnogIzvjestaja`, `CreateProvider_*`, `EnsureValid_NadIzvorom_*` |
+| ViewModels — A (izričito) | `NfpUspjeh_JedanArrangeSIzvorom_JedanCommit` (parova unaprijed 4 → 0), `DioPoOkviru_…` (4 → 0), `PrekidTijekomIzracunaPara_…` (pretraga pozvana 0 → 1) |
+| ViewModels — B / C | testne strategije dobile novi član (stari eager član baca: dokaz da VM ne ide starim putem); ostali nepromijenjeni. `PreparedNfpSetBuilderTests` nepromijenjeni — sada štite eager izvor |
+| ViewModels — novi | `NapredakPretrage_KomadKodN`, `PrekidTijekomPretrage_Cancelled_BezCommita` |
+| P4d (sub + fi55, K, D; 52 DXF-a) | identičan ishod, položaj, kut i okvir; 37,5 / 32,5 / 28,0 / **24,5 %** parova; 2,6× / 2,9× / 3,8× / **4,1×** |
+| smoke 52 DXF-a (Ctrl+F5, lim 8000 × 3000) | **4 min 45 s** (prije ~18 min bez debuggera, ~43 min pod F5); „komad k / 52" vidljiv; svih 52 na limu |
+| smoke prekid → ponovno | prekid radi; ponovno pokretanje znatno brže (keš servisa) |
+| smoke katalog 800 × 800 | ~3 s, okvir **785 × 412 — isti** |
 
-- migracija `NestingViewModel.PripremiIRasporedi` na izvor na zahtjev;
-- mjera napretka (komadi / zahtjevi / faze) — nakon mjerenja ponašanja broja zahtjeva;
-- revizija testova koji štite potpunost (`Potpunost_…`, `Dohvat_NePozivaKolizijskiServis`) — revidirati, ne brisati;
-- sudbina `PreparedNfpSet`;
-- dopuna `N5-4-ODLUKA-PREDAJA.md` uputom na ovu reviziju.
+## Otvoreno (zasebne odluke)
+
+- sudbina `PreparedNfpSet` (ukloniti ili zadržati kao eager izvor/testni put);
+- izvan opsega N5.10: Server GC, paralelizam, tolerancija luka napuhivanja, alokacije (P4c);
+- nova tema (ideja korisnika): „Rasporedi sve" jednom tipkom i „Rasporedi odabrano" — prvo inventar.

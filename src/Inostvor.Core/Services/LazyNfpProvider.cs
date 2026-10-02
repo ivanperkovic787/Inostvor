@@ -4,7 +4,7 @@ using Inostvor.Core.Abstractions;
 namespace Inostvor.Core.Services;
 
 /// <summary>
-/// N5.10 (dizajn, još nije produkcijski put): NFP na zahtjev. Računa SAMO parove koje pretraga zatraži
+/// N5.10: NFP na zahtjev (produkcijski izvor; javno se vidi samo kao <see cref="INfpProvider"/>). Računa SAMO parove koje pretraga zatraži
 /// (P4b: na poslu od 52 DXF-a 2 652 od 10 816), istim putem kao <c>PreparedNfpSetBuilder.PreparePairs</c>:
 /// isti poligoni iz <see cref="NfpVariantResolution"/>, isti <see cref="INestingCollisionService"/> (i njegov
 /// geometrijski keš) — pa je obris para isti.
@@ -55,7 +55,7 @@ internal sealed class LazyNfpProvider : INfpProvider
     /// <summary>Broj različitih zatraženih parova = broj poziva kolizijskog servisa iz ovog izvora.</summary>
     public int DistinctPairs => _dohvaceni.Count;
 
-    public NfpRegion Get(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+    public NfpRegion GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
     {
         Requests++;
         if (_dohvaceni.TryGetValue((stationary, moving), out var region))

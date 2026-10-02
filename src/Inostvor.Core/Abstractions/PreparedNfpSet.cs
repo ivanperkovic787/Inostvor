@@ -161,7 +161,7 @@ public sealed class PreparedNfpSet : INfpProvider
                 $"NFP za par {stationary.PartId} pod {stationary.RotationDegrees} / {moving.PartId} pod {moving.RotationDegrees} stupnjeva nije pripremljen. Pretraga smije tražiti samo parove iz pripremljenog skupa."));
 
     /// <summary>N5.10: kao izvor NFP-ova pripremljeni skup ništa ne računa, pa token ne treba.</summary>
-    NfpRegion INfpProvider.Get(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+    NfpRegion INfpProvider.GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
         => Get(stationary, moving);
 
     /// <summary>

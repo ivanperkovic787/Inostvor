@@ -25,7 +25,7 @@ public static class NfpArrangeContract
     }
 
     /// <summary>N5.10: iste provjere nad bilo kojim izvorom NFP-ova (pripremljenim ili na zahtjev).</summary>
-    internal static void EnsureValid(SheetArrangeInput input, INfpProvider prepared)
+    public static void EnsureValid(SheetArrangeInput input, INfpProvider prepared)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(prepared);
