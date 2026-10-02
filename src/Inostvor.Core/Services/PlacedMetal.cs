@@ -3,6 +3,7 @@ using Inostvor.Core.Model.Project;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Intersections;
 using Inostvor.Kernel.Primitives;
+using Inostvor.Kernel.Spatial;
 
 namespace Inostvor.Core.Services;
 
@@ -25,14 +26,24 @@ namespace Inostvor.Core.Services;
 /// <para>Odluke i mjerenje: H1 (<c>artifacts/nfp-spike/N5-9-H1-KOLIZIJA.md</c>) — 0 promašaja na 15 453 para
 /// prema Clipper površini presjeka. Komad bez ijednog zatvorenog obrisa nema metala koji bi se mogao
 /// provjeriti; za njega vrijedi gabarit (konzervativno).</para>
+///
+/// <para><b>Indeks segmenata (otvaranje lima s grunfom: 48,7 s u koliziji):</b> presjek granica ne prolazi više sve
+/// parove segmenata. Petlja ide po segmentima komada s MANJE segmenata, a kandidate iz drugog komada daje
+/// <see cref="AabbTree{T}"/> (gradi se tek kad zatreba, jednom po komadu). Indeks je samo PREFILTAR — upit je širi od
+/// tolerancije, a za svakog kandidata vrijedi isti test kao prije (preklop okvira uz <see cref="Tolerance.Geometric"/>,
+/// pa <see cref="SegmentIntersection"/> istim redoslijedom argumenata). Ishod je isti; staru dvostruku petlju čuva
+/// <see cref="OverlapsReferentno"/> za test pariteta.</para>
 /// </summary>
 public sealed class PlacedMetal
 {
     private readonly List<Contour> _closed;
+    private readonly int _segmenata;
+    private AabbTree<ISegment>? _indeks;
 
     private PlacedMetal(List<Contour> closed, Aabb bounds)
     {
         _closed = closed;
+        _segmenata = closed.Sum(c => c.Polyline.Count);
         Bounds = bounds;
     }
 
@@ -77,14 +88,105 @@ public sealed class PlacedMetal
             return true;
         }
 
-        // 2. Presjek granica (dodir uključen).
-        if (BoundariesTouch(_closed, other.Bounds, other._closed))
+        // 2. Presjek granica (dodir uključen) — kandidati iz indeksa, isti konačni test.
+        if (BoundariesTouchIndexed(this, other))
         {
             return true;
         }
 
         // 3. Sadržavanje: granice se ne sijeku, pa je svaki komad ili cijeli na metalu drugog ili cijeli izvan njega.
         return StartOnMetal(_closed, other) || StartOnMetal(other._closed, this);
+    }
+
+    /// <summary>
+    /// REFERENCA za test pariteta: isti <see cref="Overlaps"/> sa starim presjekom granica (svaki segment s svakim).
+    /// Nije produkcijski put.
+    /// </summary>
+    internal bool OverlapsReferentno(PlacedMetal other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (!Bounds.Intersects(other.Bounds, Tolerance.Geometric))
+        {
+            return false;
+        }
+
+        if (_closed.Count == 0 || other._closed.Count == 0)
+        {
+            return true;
+        }
+
+        if (BoundariesTouch(_closed, other.Bounds, other._closed))
+        {
+            return true;
+        }
+
+        return StartOnMetal(_closed, other) || StartOnMetal(other._closed, this);
+    }
+
+    /// <summary>Indeks segmenata zatvorenih obrisa — gradi se tek kad ga presjek granica zatraži.</summary>
+    private AabbTree<ISegment> Indeks()
+    {
+        if (_indeks is null)
+        {
+            var stavke = new List<(Aabb Box, ISegment Item)>(_segmenata);
+            foreach (var contour in _closed)
+            {
+                foreach (var segment in contour.Polyline)
+                {
+                    stavke.Add((segment.Bounds, segment));
+                }
+            }
+
+            var indeks = new AabbTree<ISegment>();
+            indeks.Build(stavke);
+            _indeks = indeks;
+        }
+
+        return _indeks;
+    }
+
+    /// <summary>
+    /// Postoji li par (segment od <paramref name="a"/>, segment od <paramref name="b"/>) koji prolazi ISTI test kao u
+    /// <see cref="BoundariesTouch"/>. Petlja po komadu s manje segmenata, kandidati iz indeksa drugog; upit je proširen
+    /// za DVOSTRUKU toleranciju (nadskup — zaokruživanje ne smije izgubiti kandidata), a test je točno stari.
+    /// </summary>
+    private static bool BoundariesTouchIndexed(PlacedMetal a, PlacedMetal b)
+    {
+        Span<Point2> points = stackalloc Point2[2];
+        var kandidati = new List<ISegment>();
+        var upitOdA = a._segmenata <= b._segmenata;
+        var petlja = upitOdA ? a : b;
+        var drugi = upitOdA ? b : a;
+        var indeks = drugi.Indeks();
+
+        foreach (var contour in petlja._closed)
+        {
+            foreach (var segment in contour.Polyline)
+            {
+                // Isti prefiltar kao stari (segment prema gabaritu drugog komada) — samo s druge strane para.
+                if (!segment.Bounds.Intersects(drugi.Bounds, Tolerance.Geometric))
+                {
+                    continue;
+                }
+
+                kandidati.Clear();
+                indeks.Query(segment.Bounds.Inflate(2.0 * Tolerance.Geometric), kandidati);
+                foreach (var kandidat in kandidati)
+                {
+                    // Uloge kao u staroj petlji: prvi argument je segment od `a`, drugi od `b`.
+                    var segmentA = upitOdA ? segment : kandidat;
+                    var segmentB = upitOdA ? kandidat : segment;
+                    if (segmentA.Bounds.Intersects(segmentB.Bounds, Tolerance.Geometric)
+                        && SegmentIntersection.Intersect(segmentA, segmentB, points) > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool BoundariesTouch(List<Contour> a, Aabb boundsB, List<Contour> b)
