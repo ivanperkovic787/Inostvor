@@ -314,6 +314,13 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// N5.11 M4: „Rasporedi odabrano" je dugotrajna operacija, pa zatvara paletu. Paleta je light-dismiss: dok je
+    /// otvorena, PRVI klik izvan nje samo je zatvara — klik na „Prekini" u skočnom statusu tako se gubio (nalaz Ivana:
+    /// gumb aktivan, klik bez učinka, raspored ide do kraja). Naredbu i dalje izvršava `Command`.
+    /// </summary>
+    private void OnArrangeSelectionClick(object sender, RoutedEventArgs e) => PlacementFlyout.Hide();
+
+    /// <summary>
     /// A2.2: Enter u polju koordinate premješta komad — isti obrazac kao u Single Partu, gdje se upisani kut i
     /// koordinate potvrđuju tipkom, ne samo gumbom. Bez toga se nakon tipkanja mora tražiti miš.
     /// </summary>

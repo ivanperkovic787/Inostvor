@@ -402,6 +402,7 @@
               <!-- N5.11 M4: odabrani nezaključani se raspoređuju oko svih ostalih (neodabrani i zaključani stoje). -->
               <Button Style="{StaticResource PlacementMenuButton}"
                       Command="{x:Bind ViewModel.Nesting.ArrangeSelectionCommand}"
+                      Click="OnArrangeSelectionClick"
                       Content="Rasporedi odabrano" />
 
               <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
