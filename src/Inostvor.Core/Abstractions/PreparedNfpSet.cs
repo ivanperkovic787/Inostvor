@@ -26,7 +26,7 @@ public readonly record struct NfpVariantKey(Guid PartId, double RotationDegrees)
 }
 
 /// <summary>N5.4: napredak pripreme — obrađenih parova od ukupno. <c>Total</c> je poznat prije prvog para.</summary>
-public readonly record struct NfpPreparationProgress(int Done, int Total);
+internal readonly record struct NfpPreparationProgress(int Done, int Total);
 
 /// <summary>N5.4: već razriješene konture jednog dijela (<c>PartResult.Contours</c>) — ulaz pripreme.</summary>
 public sealed record NfpPartContours
@@ -121,8 +121,12 @@ public sealed class NfpVariantResolution
 /// <para><b>Nikad djelomičan.</b> Nastaje isključivo u <c>PreparedNfpSetBuilder.PreparePairs</c>, i to
 /// samo nad POTPUNIM <see cref="NfpVariantResolution"/>. Skup s neriješenim dijelom zato ne postoji kao
 /// stanje, pa ne može ni završiti u pretrazi (N5.4 dizajn spajanja §1.2).</para>
+///
+/// <para><b>Interno (odluka nakon N5.11, opcija A):</b> nije produkcijski put — produkcija ide kroz
+/// <c>CreateProvider</c>. Ostaje kao eager izvor za testove i sonde, jer je NEOVISNA referenca za P4d
+/// (pripremljeno ≡ na zahtjev).</para>
 /// </summary>
-public sealed class PreparedNfpSet : INfpProvider
+internal sealed class PreparedNfpSet : INfpProvider
 {
     private readonly FrozenDictionary<NfpVariantKey, NestingPolygon> _variants;
     private readonly FrozenDictionary<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion> _nfps;

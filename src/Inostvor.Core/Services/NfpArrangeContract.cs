@@ -5,7 +5,7 @@ namespace Inostvor.Core.Services;
 /// <summary>
 /// N5.4 (S2): JEDINO zajedničko mjesto ulaznih provjera NFP raspoređivača. Svaka
 /// <see cref="INfpSheetArrangeStrategy"/> ga zove na ulazu u
-/// <see cref="INfpSheetArrangeStrategy.Arrange(SheetArrangeInput, PreparedNfpSet)"/>.
+/// <c>INfpSheetArrangeStrategy.Arrange(input, izvor, napredak, token)</c>.
 ///
 /// <para><b>Zašto na ulazu:</b> promašaj u <see cref="PreparedNfpSet.Get"/> usred pretrage bio bi ista
 /// greška, samo kasnije i nejasnija. Ovdje se vidi odmah i s razlogom.</para>
@@ -18,7 +18,8 @@ namespace Inostvor.Core.Services;
 /// </summary>
 public static class NfpArrangeContract
 {
-    public static void EnsureValid(SheetArrangeInput input, PreparedNfpSet prepared)
+    /// <summary>Isto nad pripremljenim skupom — interno (testni/eager izvor).</summary>
+    internal static void EnsureValid(SheetArrangeInput input, PreparedNfpSet prepared)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         EnsureValid(input, (INfpProvider)prepared);

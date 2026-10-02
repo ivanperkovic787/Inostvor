@@ -123,7 +123,11 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
         => throw new InvalidOperationException(
             "NFP raspoređivač traži pripremljeni NFP skup: Arrange(input, prepared).");
 
-    public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
+    /// <summary>
+    /// Pretraga nad potpunim pripremljenim skupom (eager izvor, N5.4) — INTERNO: referenca za testove i sonde (P4d:
+    /// pripremljeno ≡ na zahtjev). Produkcijski put je isključivo izvor NFP-ova (<c>INfpProvider</c>).
+    /// </summary>
+    internal SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
     {
         NfpArrangeContract.EnsureValid(input, prepared);
         return Slozi(input, prepared, null, CancellationToken.None);

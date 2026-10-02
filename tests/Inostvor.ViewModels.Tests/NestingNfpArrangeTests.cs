@@ -384,10 +384,6 @@ public sealed class NestingNfpArrangeTests
         public SheetArrangeResult Arrange(SheetArrangeInput input)
             => throw new InvalidOperationException("NFP strategija se ne smije zvati bez pripremljenog skupa.");
 
-        /// <summary>N5.10: VM više ne ide eager putem — poziv ovdje je greška migracije.</summary>
-        public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
-            => throw new InvalidOperationException("N5.10: VM mora predati izvor NFP-ova, ne pripremljeni skup.");
-
         public SheetArrangeResult Arrange(
             SheetArrangeInput input,
             INfpProvider provider,

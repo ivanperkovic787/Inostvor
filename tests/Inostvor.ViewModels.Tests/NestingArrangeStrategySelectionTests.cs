@@ -223,9 +223,6 @@ public sealed class NestingArrangeStrategySelectionTests : IDisposable
         public SheetArrangeResult Arrange(SheetArrangeInput input)
             => throw new InvalidOperationException("NFP bez pripreme.");
 
-        public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
-            => throw new InvalidOperationException("N5.10: VM mora predati izvor NFP-ova, ne pripremljeni skup.");
-
         /// <summary>N5.10 (harness, B): VM predaje izvor; tvrdnje testova se ne mijenjaju.</summary>
         public SheetArrangeResult Arrange(
             SheetArrangeInput input,

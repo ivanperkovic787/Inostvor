@@ -323,7 +323,7 @@ public interface ISheetArrangeStrategy
 /// poziv</b> (odluka S3). Implementacija ga mora odbiti <see cref="InvalidOperationException"/>-om, bez
 /// ikakvog izračuna i bez rezervnog ponašanja: interna priprema bi vratila skriveni predračun koji je
 /// arhitekturno uklonjen. Jedini valjani put je async priprema pa
-/// <see cref="Arrange(SheetArrangeInput, PreparedNfpSet)"/>.</para>
+/// <c>Arrange(input, izvor, napredak, token)</c> (N5.10: izvor NFP-ova na zahtjev).</para>
 ///
 /// <para><b>Ulazne provjere</b> su zajedničke: implementacija na ulazu zove
 /// <c>NfpArrangeContract.EnsureValid</c>. Tolerancija NIJE njezina briga — nju provjerava orkestracija
@@ -335,9 +335,6 @@ public interface ISheetArrangeStrategy
 /// </summary>
 public interface INfpSheetArrangeStrategy : ISheetArrangeStrategy
 {
-    /// <summary>Pretraga nad potpunim pripremljenim skupom (eager izvor, N5.4). Ista pretraga kao preko izvora.</summary>
-    SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared);
-
     /// <summary>
     /// N5.10: pretraga nad IZVOROM NFP-ova (produkcijski put — parovi se računaju na zahtjev). Token putuje do izvora,
     /// pa je prekid stvaran prekid rada (<see cref="OperationCanceledException"/>). Napredak je KOMAD k / N: (0, N) prije

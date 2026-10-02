@@ -238,7 +238,7 @@ public sealed class PreparedNfpSetBuilder
     /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
     /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
     /// </summary>
-    public PreparedNfpSet PreparePairs(
+    internal PreparedNfpSet PreparePairs(
         NfpVariantResolution resolution,
         IProgress<NfpPreparationProgress>? progress,
         CancellationToken cancellationToken)

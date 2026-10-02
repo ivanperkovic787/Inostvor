@@ -1014,13 +1014,6 @@ Inostvor.Core.Abstractions.NfpVariantKey.PartId.get -> System.Guid
 Inostvor.Core.Abstractions.NfpVariantKey.PartId.init -> void
 Inostvor.Core.Abstractions.NfpVariantKey.RotationDegrees.get -> double
 Inostvor.Core.Abstractions.NfpVariantKey.RotationDegrees.init -> void
-Inostvor.Core.Abstractions.NfpPreparationProgress
-Inostvor.Core.Abstractions.NfpPreparationProgress.NfpPreparationProgress() -> void
-Inostvor.Core.Abstractions.NfpPreparationProgress.NfpPreparationProgress(int Done, int Total) -> void
-Inostvor.Core.Abstractions.NfpPreparationProgress.Done.get -> int
-Inostvor.Core.Abstractions.NfpPreparationProgress.Done.init -> void
-Inostvor.Core.Abstractions.NfpPreparationProgress.Total.get -> int
-Inostvor.Core.Abstractions.NfpPreparationProgress.Total.init -> void
 Inostvor.Core.Abstractions.NfpPartContours
 Inostvor.Core.Abstractions.NfpPartContours.PartId.get -> System.Guid
 Inostvor.Core.Abstractions.NfpPartContours.PartId.init -> void
@@ -1033,15 +1026,6 @@ Inostvor.Core.Abstractions.NfpPreparationInput.RotationsDegrees.get -> System.Co
 Inostvor.Core.Abstractions.NfpPreparationInput.RotationsDegrees.init -> void
 Inostvor.Core.Abstractions.NfpPreparationInput.Options.get -> Inostvor.Core.Abstractions.NestingGeometryOptions!
 Inostvor.Core.Abstractions.NfpPreparationInput.Options.init -> void
-Inostvor.Core.Abstractions.PreparedNfpSet
-Inostvor.Core.Abstractions.PreparedNfpSet.SpacingMm.get -> double
-Inostvor.Core.Abstractions.PreparedNfpSet.ToleranceMm.get -> double
-Inostvor.Core.Abstractions.PreparedNfpSet.Rotations.get -> System.Collections.ObjectModel.ReadOnlyCollection<double>!
-Inostvor.Core.Abstractions.PreparedNfpSet.Variants.get -> System.Collections.ObjectModel.ReadOnlyCollection<Inostvor.Core.Abstractions.NfpVariantKey>!
-Inostvor.Core.Abstractions.PreparedNfpSet.NfpCount.get -> int
-Inostvor.Core.Abstractions.PreparedNfpSet.Variant(Inostvor.Core.Abstractions.NfpVariantKey key) -> Inostvor.Core.Abstractions.NestingPolygon!
-Inostvor.Core.Abstractions.PreparedNfpSet.Get(Inostvor.Core.Abstractions.NfpVariantKey stationary, Inostvor.Core.Abstractions.NfpVariantKey moving) -> Inostvor.Core.Abstractions.NfpRegion!
-Inostvor.Core.Abstractions.PreparedNfpSet.EnsureCompatible(Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> void
 Inostvor.Core.Services.PreparedNfpSetBuilder
 Inostvor.Core.Services.PreparedNfpSetBuilder.PreparedNfpSetBuilder(Inostvor.Core.Abstractions.INestingGeometryService! geometry, Inostvor.Core.Abstractions.INestingCollisionService! collision) -> void
 Inostvor.Core.Abstractions.NfpVariantResolution
@@ -1051,12 +1035,9 @@ Inostvor.Core.Abstractions.NfpVariantResolution.Variants.get -> System.Collectio
 Inostvor.Core.Abstractions.NfpVariantResolution.UnresolvedPartIds.get -> System.Collections.ObjectModel.ReadOnlyCollection<System.Guid>!
 Inostvor.Core.Abstractions.NfpVariantResolution.IsComplete.get -> bool
 Inostvor.Core.Services.PreparedNfpSetBuilder.ResolveVariants(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpVariantResolution!
-Inostvor.Core.Services.PreparedNfpSetBuilder.PreparePairs(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, System.IProgress<Inostvor.Core.Abstractions.NfpPreparationProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.PreparedNfpSet!
 const Inostvor.Core.Abstractions.NestingGeometryOptions.DefaultTessellationToleranceMm = 0.05 -> double
 Inostvor.Core.Abstractions.INfpSheetArrangeStrategy
-Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 Inostvor.Core.Services.NfpArrangeContract
-static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> void
 Inostvor.Core.Abstractions.NestingOutlineStatus
 Inostvor.Core.Abstractions.NestingOutlineStatus.Outline = 0 -> Inostvor.Core.Abstractions.NestingOutlineStatus
 Inostvor.Core.Abstractions.NestingOutlineStatus.BoundingFrame = 1 -> Inostvor.Core.Abstractions.NestingOutlineStatus
@@ -1074,7 +1055,6 @@ Inostvor.Core.Services.NfpSheetArrangeStrategy.NfpSheetArrangeStrategy() -> void
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Id.get -> string!
 Inostvor.Core.Services.NfpSheetArrangeStrategy.DisplayName.get -> string!
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetArrangeResult!
-Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.PreparedNfpSet! prepared) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 const Inostvor.Core.Services.NfpSheetArrangeStrategy.StrategyId = "inostvor.arrange.nfp" -> string!
 const Inostvor.Core.Model.Project.NestingProfile.ArrangeStrategySettingKey = "arrange.strategy" -> string!
 Inostvor.Core.Services.PlacedMetal
