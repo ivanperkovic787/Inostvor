@@ -713,6 +713,12 @@ Inostvor.ViewModels.NestingViewModel.ArrangeOpenSheet() -> Inostvor.Core.Abstrac
 Inostvor.ViewModels.NestingViewModel.AutoArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.AutoArrangeCancelCommand.get -> System.Windows.Input.ICommand!
 Inostvor.ViewModels.NestingViewModel.ArrangeOpenSheetAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
+Inostvor.ViewModels.NestingViewModel.CanArrangeSelection.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeSelectionOnOpenSheet() -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.ViewModels.NestingViewModel.ArrangeSelectionOnOpenSheetAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
+Inostvor.ViewModels.NestingViewModel.ArrangeSelectionCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.ArrangeSelectionCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.NestingViewModel.CancelArrangeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.IsArranging.get -> bool
 Inostvor.ViewModels.NestingViewModel.IsArranging.set -> void
 Inostvor.ViewModels.NestingViewModel.ArrangeStatus.get -> string!

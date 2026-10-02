@@ -236,6 +236,125 @@ public sealed class NestingLockTests
         poslije.LockedByUser.ShouldBeTrue("povlačenje ne otključava");
     }
 
+    // ---- M4: Rasporedi odabrano -----------------------------------------------------------------------
+
+    /// <summary>Četiri komada; 2 i 3 (indeksi) odmaknuti daleko, da ih raspoređivač sigurno pomakne.</summary>
+    private static (JobViewModel Job, NestingViewModel Nesting) CetiriSDalekima()
+    {
+        var (job, nesting) = Build(komada: 4);
+        Promijeni(job, nesting, 2, p => p with { Position = new Point2(1200.0, 1200.0) });
+        Promijeni(job, nesting, 3, p => p with { Position = new Point2(1400.0, 1200.0) });
+        return (job, nesting);
+    }
+
+    [Fact]
+    public void Odabrano_SamoOdabraniSeMicu_RedoslijedIOdabirIsti()
+    {
+        var (job, nesting) = CetiriSDalekima();
+        SelectBand(nesting, 2, 3);
+        var odabir = nesting.SelectedPlacementIds.ToHashSet();
+        var prije = nesting.OpenSheet!.Placements.ToList();
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.CanArrangeSelection.ShouldBeTrue();
+        nesting.ArrangeSelectionOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        var poslije = nesting.OpenSheet!.Placements;
+        poslije.Select(p => p.Id).ShouldBe(prije.Select(p => p.Id), "redoslijed rezanja i identiteti nepromijenjeni");
+        poslije[0].ShouldBe(prije[0], "neodabrani se ne miče");
+        poslije[1].ShouldBe(prije[1], "neodabrani se ne miče");
+        poslije[2].Position.ShouldNotBe(prije[2].Position);
+        poslije[3].Position.ShouldNotBe(prije[3].Position);
+        nesting.OpenSheetPlacements.ShouldAllBe(p => !p.HasProblem, "odabrani obilaze neodabrane");
+        nesting.SelectedPlacementIds.ToHashSet().SetEquals(odabir).ShouldBeTrue("odabir ostaje na istim komadima");
+        promjena.ShouldBe(1);
+        nesting.ArrangeStatus.ShouldBe("Odabrani komadi su raspoređeni (2 komada, 2 ostaje na mjestu).");
+    }
+
+    /// <summary>Zaključavanje ima prednost pred odabirom: odabrani zaključani se ne miče.</summary>
+    [Fact]
+    public void Odabrano_ZakljucaniOdabraniSeNeMice()
+    {
+        var (job, nesting) = CetiriSDalekima();
+        Promijeni(job, nesting, 3, p => p with { LockedByUser = true });
+        SelectBand(nesting, 2, 3);
+        var prije = nesting.OpenSheet!.Placements.ToList();
+
+        nesting.ArrangeSelectionOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        var poslije = nesting.OpenSheet!.Placements;
+        poslije[3].ShouldBe(prije[3], "zaključani odabrani je fiksan");
+        poslije[2].Position.ShouldNotBe(prije[2].Position);
+        poslije[0].ShouldBe(prije[0]);
+        poslije[1].ShouldBe(prije[1]);
+    }
+
+    [Fact]
+    public void Odabrano_BezNezakljucanogOdabira_Nedostupno()
+    {
+        var (job, nesting) = CetiriSDalekima();
+        nesting.CanArrangeSelection.ShouldBeFalse("ništa nije odabrano");
+
+        Promijeni(job, nesting, 2, p => p with { LockedByUser = true });
+        Select(nesting, 2);
+        nesting.CanArrangeSelection.ShouldBeFalse("odabran je samo zaključani");
+
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+        nesting.ArrangeSelectionOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.NoChange);
+        promjena.ShouldBe(0);
+    }
+
+    /// <summary>Neodabrani izvan lima je neispravan FIKSNI: greška ulaza, bez promjene i bez koraka povijesti.</summary>
+    [Fact]
+    public void Odabrano_NeodabraniIzvanLima_InvalidFixedPlacement_BezPromjene()
+    {
+        var (job, nesting) = CetiriSDalekima();
+        Promijeni(job, nesting, 0, p => p with { Position = new Point2(5000.0, 0.0) });
+        SelectBand(nesting, 2, 3);
+        var prije = nesting.OpenSheet!.Placements.ToList();
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.ArrangeSelectionOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.InvalidFixedPlacement);
+
+        nesting.OpenSheet!.Placements.ShouldBe(prije);
+        promjena.ShouldBe(0);
+        nesting.ArrangeStatus.ShouldContain("Neodabrani komad 1 je izvan lima");
+    }
+
+    /// <summary>Dva neodabrana u preklopu: greška ulaza (fiksni × fiksni, H3), bez promjene.</summary>
+    [Fact]
+    public void Odabrano_NeodabraniSePreklapaju_InvalidFixedPlacement()
+    {
+        var (job, nesting) = CetiriSDalekima();
+        Promijeni(job, nesting, 1, p => p with { Position = nesting.OpenSheet!.Placements[0].Position });
+        SelectBand(nesting, 2, 3);
+        var prije = nesting.OpenSheet!.Placements.ToList();
+
+        nesting.ArrangeSelectionOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.InvalidFixedPlacement);
+
+        nesting.OpenSheet!.Placements.ShouldBe(prije);
+        nesting.ArrangeStatus.ShouldContain("Komadi 1 i 2, koji ostaju na mjestu, se preklapaju");
+    }
+
+    /// <summary>Pojas (Window) oko zadanih komada — odabire točno njih (komadi su međusobno razmaknuti).</summary>
+    private static void SelectBand(NestingViewModel nesting, params int[] indeksi)
+    {
+        var okvir = indeksi
+            .Select(i => nesting.OpenSheetPlacements[i].Placement.BoundingBox)
+            .Aggregate((a, b) => a.Union(b))
+            .Inflate(1.0);
+
+        nesting.BeginDrag(new Point2(okvir.MinX, okvir.MinY), bandThreshold: 0.5);
+        nesting.DragTo(new Point2(okvir.MaxX, okvir.MaxY));
+        nesting.EndDrag(new Point2(okvir.MaxX, okvir.MaxY));
+        nesting.SelectedPlacementIds.ToHashSet()
+            .SetEquals(indeksi.Select(i => nesting.OpenSheet!.Placements[i].Id))
+            .ShouldBeTrue("pojas mora odabrati točno zadane komade");
+    }
+
     // ---- Graditelji -----------------------------------------------------------------------------------
 
     private static void Select(NestingViewModel nesting, int index)

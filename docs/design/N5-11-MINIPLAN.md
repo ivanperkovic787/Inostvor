@@ -77,6 +77,11 @@ kao grešku ulaza (jednostavnije, ali blokira čest slučaj).
 - Commit: samo položaj/kut kandidata; lista i `Placement.Id` nepromijenjeni; odabir ostaje na istim komadima.
 - Testovi: neodabrani se ne miču; zaključani odabrani se ne miče (3b); redoslijed nepromijenjen; neuspjeh bez
   promjene.
+- **Izvedeno (čeka gate i smoke):** opseg operacije (`Lim` / `Odabrano`) određuje samo tko je kandidat — priprema,
+  provjera fiksnih prije mutacije, sve ili ništa i commit po Id-u su isti put kao M3. Neodabrani su fiksni: izvan lima
+  ili u preklopu → `InvalidFixedPlacement` („Neodabrani komad N…", „Komadi a i b, koji ostaju na mjestu…").
+  Naredba „Rasporedi odabrano" u paleti komada; jedan „Prekini" u skočnom statusu za obje operacije; dok jedna radi,
+  druga nije dostupna. Undo opis „Raspored odabranih".
 
 ### M5 — „Rasporedi sve"
 

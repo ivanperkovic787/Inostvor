@@ -359,6 +359,10 @@ public sealed partial class NestingViewModel : ObservableObject
         _job.Parts.CollectionChanged += (_, _) => RefreshUnlessLoading(); // uvoz/brisanje pozicije
         _job.Sheets.CollectionChanged += (_, _) => RefreshUnlessLoading();
 
+        // N5.11 M4: zajednički „Prekini" prati obje generirane naredbe za prekid.
+        AutoArrangeCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
+        ArrangeSelectionCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
+
         Refresh();
     }
 
@@ -1012,7 +1016,44 @@ public sealed partial class NestingViewModel : ObservableObject
     /// N5.11 M3 („Presloži lim"): treba barem jedan NEzaključan komad — zaključani se ne miču.
     /// </summary>
     public bool CanArrangeOpenSheet
-        => _arrange is not null && OpenSheet is { } sheet && sheet.Placements.Any(p => !p.LockedByUser);
+        => _arrange is not null && !IsArranging && OpenSheet is { } sheet && sheet.Placements.Any(p => !p.LockedByUser);
+
+    /// <summary>
+    /// N5.11 M4 („Rasporedi odabrano"): treba barem jedan ODABRAN i NEzaključan komad. Zaključani odabrani nije
+    /// kandidat (zaključavanje ima prednost pred odabirom).
+    /// </summary>
+    public bool CanArrangeSelection
+        => _arrange is not null && !IsArranging && OpenSheet is { } sheet
+        && sheet.Placements.Any(p => !p.LockedByUser && _selected.Contains(p.Id));
+
+    /// <summary>
+    /// N5.11 M4: „Rasporedi odabrano" — kandidati = odabrani ∩ nezaključani, fiksni = svi ostali. Isti tok kao
+    /// „Presloži lim" (priprema, provjera fiksnih prije mutacije, sve ili ništa, jedan korak povijesti).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanArrangeSelection), IncludeCancelCommand = true)]
+    private async Task ArrangeSelectionAsync(CancellationToken cancellationToken)
+        => await ArrangeSelectionOnOpenSheetAsync(cancellationToken).ConfigureAwait(true);
+
+    /// <summary>
+    /// Jedan „Prekini" za obje operacije rasporeda (skočni status): prekida onu koja traje. Omogućen dok se
+    /// operacija može prekinuti; nakon klika se onemogući (prekid je zatražen).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanCancelArrange))]
+    private void CancelArrange()
+    {
+        if (AutoArrangeCancelCommand.CanExecute(null))
+        {
+            AutoArrangeCancelCommand.Execute(null);
+        }
+
+        if (ArrangeSelectionCancelCommand.CanExecute(null))
+        {
+            ArrangeSelectionCancelCommand.Execute(null);
+        }
+    }
+
+    private bool CanCancelArrange()
+        => AutoArrangeCancelCommand.CanExecute(null) || ArrangeSelectionCancelCommand.CanExecute(null);
 
     /// <summary>
     /// N5.4: naredba je ASINKRONA, s generiranom naredbom za prekid (<c>AutoArrangeCancelCommand</c>).
@@ -1077,7 +1118,17 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>Izbor raspoređivača se ne mijenja dok raspored traje.</summary>
     public bool CanChangeArrangeStrategy => !IsArranging;
 
-    partial void OnIsArrangingChanged(bool value) => OnPropertyChanged(nameof(CanChangeArrangeStrategy));
+    partial void OnIsArrangingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanChangeArrangeStrategy));
+
+        // N5.11 M4: dvije operacije rasporeda se međusobno isključuju — dok jedna traje, druga nije dostupna.
+        OnPropertyChanged(nameof(CanArrangeOpenSheet));
+        OnPropertyChanged(nameof(CanArrangeSelection));
+        AutoArrangeCommand.NotifyCanExecuteChanged();
+        ArrangeSelectionCommand.NotifyCanExecuteChanged();
+        CancelArrangeCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>
     /// Ishod zadnjeg automatskog rasporeda, na korisničkom jeziku. Prazno = nema što reći.
@@ -1118,9 +1169,35 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <para>Zadržana jer je ponašanje N5.2 zaključano njezinim testovima; asinkrona varijanta koristi
     /// iste korake, samo raspoređivanje prebacuje s UI dretve.</para>
     /// </summary>
-    public SheetArrangeOperationOutcome ArrangeOpenSheet()
+    public SheetArrangeOperationOutcome ArrangeOpenSheet() => Rasporedi(OpsegRasporeda.Lim);
+
+    /// <summary>N5.11 M4: sinkrona „Rasporedi odabrano" (isti put kao <see cref="ArrangeOpenSheet"/>).</summary>
+    public SheetArrangeOperationOutcome ArrangeSelectionOnOpenSheet() => Rasporedi(OpsegRasporeda.Odabrano);
+
+    /// <summary>N5.11 M4: asinkrona „Rasporedi odabrano" (isti tok kao <see cref="ArrangeOpenSheetAsync"/>).</summary>
+    public Task<SheetArrangeOperationOutcome> ArrangeSelectionOnOpenSheetAsync(CancellationToken cancellationToken)
+        => RasporediAsync(OpsegRasporeda.Odabrano, cancellationToken);
+
+    /// <summary>Asinkrona „Presloži lim" — vidi <see cref="RasporediAsync"/>.</summary>
+    public Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
+        => RasporediAsync(OpsegRasporeda.Lim, cancellationToken);
+
+    /// <summary>
+    /// N5.11: OPSEG operacije rasporeda. Određuje samo tko je kandidat; sve ostalo (fiksni, provjere, commit) je
+    /// isti put.
+    /// </summary>
+    private enum OpsegRasporeda
     {
-        var (rani, plan) = PripremiRaspored();
+        /// <summary>„Presloži lim": kandidati = svi nezaključani.</summary>
+        Lim,
+
+        /// <summary>„Rasporedi odabrano" (M4): kandidati = odabrani ∩ nezaključani.</summary>
+        Odabrano,
+    }
+
+    private SheetArrangeOperationOutcome Rasporedi(OpsegRasporeda opseg)
+    {
+        var (rani, plan) = PripremiRaspored(opseg);
         if (plan is null)
         {
             return rani;
@@ -1156,9 +1233,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// prekid je stvaran i tijekom pretrage). Terminalni
     /// redoslijed: Cancelled → Stale (lim) → Stale (geometrija, 2a) → InvalidGeometry (S7) → commit.</para>
     /// </summary>
-    public async Task<SheetArrangeOperationOutcome> ArrangeOpenSheetAsync(CancellationToken cancellationToken)
+    private async Task<SheetArrangeOperationOutcome> RasporediAsync(OpsegRasporeda opseg, CancellationToken cancellationToken)
     {
-        var (rani, plan) = PripremiRaspored();
+        var (rani, plan) = PripremiRaspored(opseg);
         if (plan is null)
         {
             return rani;
@@ -1447,7 +1524,8 @@ public sealed partial class NestingViewModel : ObservableObject
         SheetArrangeInput Ulaz,
         NestingGeometryOptions Opcije,
         IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture,
-        IReadOnlyList<NfpVariantKey> DodatneVarijante);
+        IReadOnlyList<NfpVariantKey> DodatneVarijante,
+        OpsegRasporeda Opseg);
 
     /// <summary>
     /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
@@ -1455,7 +1533,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <para>Vraća ili rani ishod (bez plana), ili plan. Sve što ovdje nastaje je nepromjenjivo, pa ga
     /// pozadinska dretva smije čitati bez sinkronizacije.</para>
     /// </summary>
-    private (SheetArrangeOperationOutcome Rani, PlanRasporeda? Plan) PripremiRaspored()
+    private (SheetArrangeOperationOutcome Rani, PlanRasporeda? Plan) PripremiRaspored(OpsegRasporeda opseg)
     {
         // Briše se na POČETKU, ne u ishodu `NoChange`: tako `NoChange` ne postavlja ništa (kako je
         // zaključano), a stara poruka o neuspjehu ne preživi sljedeće pokretanje. Bez ovoga bi operater
@@ -1480,13 +1558,17 @@ public sealed partial class NestingViewModel : ObservableObject
             return (SheetArrangeOperationOutcome.NoChange, null);
         }
 
-        // N5.11 M3 („Presloži lim"): kandidati = NEzaključani, fiksni = zaključani. Oba popisa čuvaju poredak lima.
-        // Bez zaključanih je ulaz isti kao prije (kandidati = cijeli lim, fiksnih nema).
-        var kandidati = sheet.Placements.Where(p => !p.LockedByUser).ToList();
-        var fiksni = sheet.Placements.Where(p => p.LockedByUser).ToList();
+        // N5.11 M3 („Presloži lim"): kandidati = NEzaključani, fiksni = zaključani. M4 („Rasporedi odabrano"):
+        // kandidati = odabrani ∩ nezaključani, fiksni = svi ostali. Odabir se snima SADA — tijekom rada se smije
+        // mijenjati. Oba popisa čuvaju poredak lima. Bez zaključanih je „Presloži lim" isti kao prije.
+        var odabrani = opseg == OpsegRasporeda.Odabrano ? new HashSet<Guid>(_selected) : null;
+        bool JeKandidat(Placement p) => !p.LockedByUser && (odabrani is null || odabrani.Contains(p.Id));
+
+        var kandidati = sheet.Placements.Where(JeKandidat).ToList();
+        var fiksni = sheet.Placements.Where(p => !JeKandidat(p)).ToList();
         if (kandidati.Count == 0)
         {
-            return (SheetArrangeOperationOutcome.NoChange, null);   // sve je zaključano — nema što pomaknuti
+            return (SheetArrangeOperationOutcome.NoChange, null);   // nema što pomaknuti (sve zaključano / ništa odabrano)
         }
 
         var profile = _job.NestingProfile;
@@ -1536,7 +1618,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
             // N5.11 M3: fiksni treba gabarit samo pod SVOJIM kutom (ne miče se); kandidat pod svakim dopuštenim.
             // Proba zadržava zrcaljenje — isti lanac (PlacementTransform) kao crtanje i NFP varijanta.
-            IReadOnlyList<double> kutovi = placement.LockedByUser ? [placement.RotationDegrees] : rotations;
+            IReadOnlyList<double> kutovi = JeKandidat(placement) ? rotations : [placement.RotationDegrees];
             foreach (var rotation in kutovi)
             {
                 // Gabarit u ORIJENTIRANIM LOKALNIM koordinatama: `Position = (0,0)`. Odatle raspoređivač
@@ -1585,7 +1667,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         return (
             SheetArrangeOperationOutcome.NoChange,
-            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations)));
+            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg));
     }
 
     /// <summary>
@@ -1638,14 +1720,17 @@ public sealed partial class NestingViewModel : ObservableObject
             if (f.RotationDegrees < 0.0 || f.RotationDegrees >= 360.0 || Math.Abs(kvocijent - Math.Round(kvocijent)) > 1e-9)
             {
                 return FormattableString.Invariant(
-                    $"Zaključani komad {redni[f.Id]} je pod kutom {f.RotationDegrees}° - kao prepreka je podržan samo višekratnik 90°. Lim nije promijenjen.");
+                    $"{Fiksni(f)} {redni[f.Id]} je pod kutom {f.RotationDegrees}° - kao prepreka je podržan samo višekratnik 90°. Lim nije promijenjen.");
             }
 
             var metal = PlacedMetal.From(f, items[f.PartId].PreviewScene.Contours);
             if (!sheetBox.Contains(metal.Bounds))
             {
-                return FormattableString.Invariant(
-                    $"Zaključani komad {redni[f.Id]} je izvan lima. Pomakni ga ili otključaj. Lim nije promijenjen.");
+                return f.LockedByUser
+                    ? FormattableString.Invariant(
+                        $"Zaključani komad {redni[f.Id]} je izvan lima. Pomakni ga ili otključaj. Lim nije promijenjen.")
+                    : FormattableString.Invariant(
+                        $"Neodabrani komad {redni[f.Id]} je izvan lima. Pomakni ga ili ga dodaj u odabir. Lim nije promijenjen.");
             }
 
             metali.Add((f, metal));
@@ -1657,13 +1742,19 @@ public sealed partial class NestingViewModel : ObservableObject
             {
                 if (metali[i].Metal.Overlaps(metali[j].Metal))
                 {
-                    return FormattableString.Invariant(
-                        $"Zaključani komadi {redni[metali[i].Komad.Id]} i {redni[metali[j].Komad.Id]} se preklapaju. Razmakni ih ili otključaj jedan. Lim nije promijenjen.");
+                    var (a, b) = (metali[i].Komad, metali[j].Komad);
+                    return a.LockedByUser && b.LockedByUser
+                        ? FormattableString.Invariant(
+                            $"Zaključani komadi {redni[a.Id]} i {redni[b.Id]} se preklapaju. Razmakni ih ili otključaj jedan. Lim nije promijenjen.")
+                        : FormattableString.Invariant(
+                            $"Komadi {redni[a.Id]} i {redni[b.Id]}, koji ostaju na mjestu, se preklapaju. Razmakni ih ili dodaj u odabir. Lim nije promijenjen.");
                 }
             }
         }
 
         return null;
+
+        static string Fiksni(Placement p) => p.LockedByUser ? "Zaključani komad" : "Neodabrani komad";
     }
 
     /// <summary>
@@ -1728,13 +1819,16 @@ public sealed partial class NestingViewModel : ObservableObject
             layout,
             sheet with { Placements = [.. sheet.Placements.Select(p => novi.TryGetValue(p.Id, out var r) ? r : p)] },
             countsChanged: false,
-            description: "Automatski raspored lima");
+            description: plan.Opseg == OpsegRasporeda.Odabrano ? "Raspored odabranih" : "Automatski raspored lima");
 
-        var zakljucanih = sheet.Placements.Count - kandidati.Count;
-        ArrangeStatus = zakljucanih == 0
-            ? FormattableString.Invariant($"Lim je automatski raspoređen ({result.Placements.Count} komada).")
-            : FormattableString.Invariant(
-                $"Lim je automatski raspoređen ({result.Placements.Count} komada, {zakljucanih} zaključanih na mjestu).");
+        var naMjestu = sheet.Placements.Count - kandidati.Count;
+        ArrangeStatus = plan.Opseg == OpsegRasporeda.Odabrano
+            ? FormattableString.Invariant(
+                $"Odabrani komadi su raspoređeni ({result.Placements.Count} komada, {naMjestu} ostaje na mjestu).")
+            : naMjestu == 0
+                ? FormattableString.Invariant($"Lim je automatski raspoređen ({result.Placements.Count} komada).")
+                : FormattableString.Invariant(
+                    $"Lim je automatski raspoređen ({result.Placements.Count} komada, {naMjestu} zaključanih na mjestu).");
         return SheetArrangeOperationOutcome.Success;
     }
 
@@ -2295,6 +2389,10 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M3: zaključavanje traži odabir, isti signal.
         LockSelectionCommand.NotifyCanExecuteChanged();
         UnlockSelectionCommand.NotifyCanExecuteChanged();
+
+        // N5.11 M4: „Rasporedi odabrano" ovisi o odabiru i o zaključanosti odabranih.
+        OnPropertyChanged(nameof(CanArrangeSelection));
+        ArrangeSelectionCommand.NotifyCanExecuteChanged();
 
         // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
         OnPropertyChanged(nameof(CanApplyPosition));

@@ -399,6 +399,11 @@
                       Command="{x:Bind ViewModel.Nesting.UnlockSelectionCommand}"
                       Content="Otključaj" />
 
+              <!-- N5.11 M4: odabrani nezaključani se raspoređuju oko svih ostalih (neodabrani i zaključani stoje). -->
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.ArrangeSelectionCommand}"
+                      Content="Rasporedi odabrano" />
+
               <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
               <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica
@@ -655,7 +660,7 @@
                  trake, gdje se bez skrolanja nije vidio: stoji uz napredak, samo dok operacija traje. Nakon klika se
                  sam onemogući (prekid je zatražen), a status prelazi u „Prekidam…". -->
             <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,3" MinHeight="0"
-                    Command="{x:Bind ViewModel.Nesting.AutoArrangeCancelCommand}"
+                    Command="{x:Bind ViewModel.Nesting.CancelArrangeCommand}"
                     Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.IsArranging), Mode=OneWay}"
                     ToolTipService.ToolTip="Prekini automatski raspored - lim ostaje nepromijenjen">
               <StackPanel Orientation="Horizontal" Spacing="6">
