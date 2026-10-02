@@ -321,6 +321,59 @@ public sealed class ProjectExplorerTests
         await messages.Received(1).ConfirmAsync("Brisanje dijelova", Arg.Is<string>(m => m.Contains('2')));
     }
 
+    /// <summary>
+    /// Tipka Delete (job mod / popis grupa u nestingu) ide ISTIM putem kao „Obriši": jedna potvrda, cijela
+    /// višestruka selekcija, isti RemoveParts.
+    /// </summary>
+    [Fact]
+    public async Task TipkaDelete_IstiPutKaoObrisi_CijelaSelekcija()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var messages = Substitute.For<IMessageService>();
+        messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(true));
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), messages, selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+
+        var a = job.AddShapePart(RingId);
+        var b = job.AddShapePart(RingId);
+        var c = job.AddShapePart(RingId);
+        selection.SetSelection([a.Part, b.Part]);
+
+        // `ShouldNotBeNull` nad Task-om vraća sam Task (CS4014), pa se postojanje provjerava izričito.
+        var zadatak = explorer.DeleteCurrentPart();
+        (zadatak is not null).ShouldBeTrue("odabran je dio, komanda mora krenuti");
+        await zadatak!;
+
+        job.Parts.ShouldHaveSingleItem().ShouldBeSameAs(c);
+        await messages.Received(1).ConfirmAsync("Brisanje dijelova", Arg.Is<string>(m => m.Contains('2')));
+    }
+
+    /// <summary>Delete bez odabranog dijela ne radi ništa; odustajanje od potvrde ne briše ništa.</summary>
+    [Fact]
+    public async Task TipkaDelete_BezOdabiraIliOdustajanja_NistaSeNeBrise()
+    {
+        var job = BuildJob(null);
+        var selection = new SelectionService();
+        var messages = Substitute.For<IMessageService>();
+        messages.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult(false));
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, Substitute.For<IFilePickerService>(), messages, selection, Substitute.For<IShapeCatalogPicker>())],
+            selection);
+        var a = job.AddShapePart(RingId);
+        selection.SetSelection([]);
+
+        explorer.DeleteCurrentPart().ShouldBeNull("ništa nije odabrano");
+        await messages.DidNotReceive().ConfirmAsync(Arg.Any<string>(), Arg.Any<string>());
+
+        selection.SetSelection([a.Part]);
+        await explorer.DeleteCurrentPart()!;
+
+        job.Parts.Count.ShouldBe(1, "odustao od potvrde");
+        await messages.Received(1).ConfirmAsync(Arg.Any<string>(), Arg.Any<string>());
+    }
+
     [Fact]
     public async Task KomandaObrisi_JedanSelektiran_BriseSamoNjega()
     {

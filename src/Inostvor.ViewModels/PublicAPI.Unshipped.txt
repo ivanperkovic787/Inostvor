@@ -805,3 +805,4 @@ Inostvor.ViewModels.NestingViewModel.SelectedArrangeStrategyId.set -> void
 Inostvor.ViewModels.NestingViewModel.CanChangeArrangeStrategy.get -> bool
 Inostvor.ViewModels.JobViewModel.NestingProfileChanged -> System.EventHandler?
 Inostvor.ViewModels.JobViewModel.DocumentLoaded -> System.EventHandler?
+Inostvor.ViewModels.ProjectExplorerViewModel.DeleteCurrentPart() -> System.Threading.Tasks.Task?

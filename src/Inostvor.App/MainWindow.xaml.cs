@@ -414,6 +414,17 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Delete nad DIJELOM: job mod i popis grupa u nestingu (lim nije otvoren). Isti put kao „Obriši" iz
+        // kontekstnog izbornika (potvrda, višestruka selekcija) — komandu izvršava Project Explorer.
+        if (e.Key == Windows.System.VirtualKey.Delete
+            && (ViewModel.IsJobMode || (ViewModel.IsNestingMode && !ViewModel.Nesting.HasOpenSheet))
+            && !IsTextInputFocused()
+            && App.Services.GetRequiredService<ProjectExplorerViewModel>().DeleteCurrentPart() is not null)
+        {
+            e.Handled = true;
+            return;
+        }
+
         // N3: PageUp/PageDown mijenjaju redoslijed rezanja odabranih komada. Isti obrazac kao Delete —
         // uvjet je STANJE aplikacije, ne fokus, jer `SkiaCanvas` fokus nema zajamčen. Komande same znaju
         // smiju li se izvršiti (granice), pa se ovdje ne ponavlja provjera.

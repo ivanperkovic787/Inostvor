@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Project;
 using Inostvor.ViewModels.Explorer;
 
@@ -142,6 +143,24 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
 
     /// <summary>Korijen stabla (jedan „Projekt" čvor sa sekcijama).</summary>
     public ObservableCollection<IExplorerNode> RootNodes { get; } = [];
+
+    /// <summary>
+    /// Tipka Delete nad dijelom (job mod i popis grupa u nestingu): izvršava ISTU komandu „Obriši" kao kontekstni
+    /// izbornik stabla — ista potvrda, ista višestruka selekcija, isti <c>RemoveParts</c>. Nema drugog puta brisanja.
+    /// </summary>
+    /// <returns>Zadatak komande (potvrda + brisanje), ili <c>null</c> kad nema odabranog dijela.</returns>
+    public Task? DeleteCurrentPart()
+    {
+        if (_selection.Current is not Part current
+            || FindByPayload(RootNodes, current) is not { } node
+            || node.Commands.FirstOrDefault(c => c.Title == JobExplorerProvider.DeleteTitle)?.Command is not IAsyncRelayCommand obrisi
+            || !obrisi.CanExecute(null))
+        {
+            return null;
+        }
+
+        return obrisi.ExecuteAsync(null);
+    }
 
     [ObservableProperty]
     private IExplorerNode? _selectedNode;

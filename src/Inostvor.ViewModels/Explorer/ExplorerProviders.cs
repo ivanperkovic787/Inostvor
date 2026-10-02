@@ -85,10 +85,13 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
         }
     }
 
+    /// <summary>Naslov komande brisanja dijela — po njemu tipka Delete nalazi ISTU komandu (bez drugog puta brisanja).</summary>
+    internal const string DeleteTitle = "Obriši";
+
     private ExplorerCommand DeleteCommand(PartItemViewModel part)
     {
         Func<Task> confirm = () => ConfirmDeleteAsync(part);
-        return new ExplorerCommand("Obriši", "", confirm);
+        return new ExplorerCommand(DeleteTitle, "", confirm);
     }
 
     private void AddShape(string templateId)

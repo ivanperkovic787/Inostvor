@@ -267,13 +267,56 @@ public sealed partial class NestingView : UserControl
         }
     }
 
+    /// <summary>
+    /// Klik na pločicu — ISTA pravila kao galerija (ADR-036): Ctrl = dodaj/makni, Shift = raspon od aktivnog do
+    /// kliknutog (redoslijedom pločica u ovom prikazu), običan klik = jedan dio. Bez toga Delete na popisu grupa
+    /// nije mogao brisati više dijelova odjednom (nalaz Ivana).
+    /// </summary>
     private void OnTileTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (Resolve(sender) is { } part)
+        if (Resolve(sender) is not { } part)
         {
-            _selection.SelectItem(part);
+            return;
         }
+
+        if (IsKeyDown(Windows.System.VirtualKey.Control))
+        {
+            var odabrani = _selection.SelectedItems.OfType<Part>().ToList();
+            if (odabrani.RemoveAll(p => p.Id == part.Id) == 0)
+            {
+                odabrani.Add(part);
+            }
+
+            _selection.SetSelection([.. odabrani]);
+            return;
+        }
+
+        if (IsKeyDown(Windows.System.VirtualKey.Shift))
+        {
+            var redom = Groups.SelectMany(g => g.Parts).Concat(Unclassified).Select(t => t.PartId).ToList();
+            var kliknut = redom.IndexOf(part.Id);
+            var sidro = _selection.Current is Part aktivni ? redom.IndexOf(aktivni.Id) : -1;
+            if (kliknut >= 0)
+            {
+                sidro = sidro < 0 ? kliknut : sidro;
+                var raspon = redom
+                    .Skip(Math.Min(sidro, kliknut))
+                    .Take(Math.Abs(kliknut - sidro) + 1)
+                    .Select(id => _job.Parts.FirstOrDefault(p => p.Part.Id == id)?.Part)
+                    .OfType<object>()
+                    .ToList();
+                _selection.SetSelection(raspon);
+                return;
+            }
+        }
+
+        _selection.SelectItem(part);
     }
+
+    private static bool IsKeyDown(Windows.System.VirtualKey key)
+        => Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     /// <summary>
     /// ADR-037 ruter, isti kao u galeriji: desni klik → dio postaje Current (O2 — ne dira SelectedItems) →
