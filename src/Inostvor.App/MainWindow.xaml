@@ -608,17 +608,6 @@
                   <TextBlock Text="Presloži lim" />
                 </StackPanel>
               </Button>
-
-              <!-- N5.4: prekid automatskog rasporeda. Naredbu generira CommunityToolkit (IncludeCancelCommand);
-                   vidljiva je samo dok operacija traje, pa ne stoji kao trajno onemogućen gumb u traci. -->
-              <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCancelCommand}"
-                      Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.IsArranging), Mode=OneWay}"
-                      ToolTipService.ToolTip="Prekini automatski raspored - lim ostaje nepromijenjen">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <FontIcon Glyph="&#xE711;" FontSize="14" />
-                  <TextBlock Text="Prekini" />
-                </StackPanel>
-              </Button>
             </StackPanel>
           </ScrollViewer>
 
@@ -648,18 +637,41 @@
              klikove prima samo ×. -->
         <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,16"
               Visibility="{x:Bind controls:SheetFormat.WhenText(ViewModel.Nesting.ArrangeStatus), Mode=OneWay}">
-          <Border IsHitTestVisible="False" CornerRadius="6" Padding="14,8,40,8"
-                  Background="#E6202020" BorderBrush="#40FFFFFF" BorderThickness="1">
-            <TextBlock Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
+          <!-- Podloga je zaseban sloj iza sadržaja i ne prima klikove; sadržaj nema pozadinu, pa klikove primaju samo
+               gumbi. -->
+          <Border IsHitTestVisible="False" CornerRadius="6"
+                  Background="#E6202020" BorderBrush="#40FFFFFF" BorderThickness="1" />
+          <Grid Padding="14,6,6,6" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" IsHitTestVisible="False" VerticalAlignment="Center"
+                       Text="{x:Bind ViewModel.Nesting.ArrangeStatus, Mode=OneWay}"
                        Foreground="#FFEDEDED" TextWrapping="Wrap" MaxWidth="560" />
-          </Border>
-          <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"
-                  Padding="6,2" MinWidth="0" MinHeight="0"
-                  Background="Transparent" BorderThickness="0"
-                  Command="{x:Bind ViewModel.Nesting.DismissArrangeStatusCommand}"
-                  ToolTipService.ToolTip="Zatvori poruku">
-            <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="#FFEDEDED" />
-          </Button>
+
+            <!-- N5.4: prekid automatskog rasporeda (naredba iz CommunityToolkita, IncludeCancelCommand). Premješten iz
+                 trake, gdje se bez skrolanja nije vidio: stoji uz napredak, samo dok operacija traje. Nakon klika se
+                 sam onemogući (prekid je zatražen), a status prelazi u „Prekidam…". -->
+            <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,3" MinHeight="0"
+                    Command="{x:Bind ViewModel.Nesting.AutoArrangeCancelCommand}"
+                    Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.IsArranging), Mode=OneWay}"
+                    ToolTipService.ToolTip="Prekini automatski raspored - lim ostaje nepromijenjen">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon Glyph="&#xE711;" FontSize="11" />
+                <TextBlock Text="Prekini" />
+              </StackPanel>
+            </Button>
+
+            <Button Grid.Column="2" VerticalAlignment="Center"
+                    Padding="6,2" MinWidth="0" MinHeight="0"
+                    Background="Transparent" BorderThickness="0"
+                    Command="{x:Bind ViewModel.Nesting.DismissArrangeStatusCommand}"
+                    ToolTipService.ToolTip="Zatvori poruku">
+              <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="#FFEDEDED" />
+            </Button>
+          </Grid>
         </Grid>
 
         <!-- Pozicije GRUPE otvorenog lima. Ne sve pozicije tog materijala i debljine — dvije grupe koje se

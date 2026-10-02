@@ -6,7 +6,7 @@ Status: **MINI-PLAN, čeka GO po inkrementu.** Datum: 2026-10-02. Podloga: `N5-1
 
 | operacija | kandidati | fiksni | redoslijed rezanja |
 |---|---|---|---|
-| **Rasporedi sve** | preostale količine (`Required − Placed` po grupi) kao NOVI placementi — postoje samo u ulazu, upis tek uz uspjeh | svi postojeći placementi lima | novi na kraj |
+| **Rasporedi sve** (revidirano, odluka b) | postojeći NEzaključani + preostale količine (`Required − Placed` po grupi) kao NOVI placementi — novi postoje samo u ulazu, upis tek uz uspjeh | zaključani | postojeći nepromijenjen, novi na kraj |
 | **Rasporedi odabrano** | odabrani ∩ nezaključani | svi ostali (neodabrani + zaključani) | nepromijenjen |
 | **Presloži lim** (današnji „Rasporedi") | svi nezaključani | zaključani | nepromijenjen |
 
@@ -80,8 +80,9 @@ kao grešku ulaza (jednostavnije, ali blokira čest slučaj).
 
 ### M5 — „Rasporedi sve"
 
-- Kandidati = novi `Placement` zapisi za preostale količine (po pozicijama trake, `Required − Placed` po grupi),
-  privremeni položaj; fiksni = svi postojeći na limu.
+- **Odluka b (korisnik):** sve što nije zaključano smije se presložiti. Kandidati = postojeći NEzaključani +
+  novi `Placement` zapisi za preostale količine (po pozicijama trake, `Required − Placed` po grupi), privremeni
+  položaj; fiksni = zaključani. Postojeći zadržavaju `Placement.Id` i mjesto u listi; novi idu na kraj; sve ili ništa.
 - Invarijanta identiteta u VM-u: rezultat = točno skup novih kandidata. Commit: postojeći + novi na kraj, JEDAN
   korak povijesti. `CannotArrangeAll` → ništa, traka nepromijenjena.
 - Naredba onemogućena kad nema preostalih količina. Napredak „komad k / N" (N = broj kandidata).
