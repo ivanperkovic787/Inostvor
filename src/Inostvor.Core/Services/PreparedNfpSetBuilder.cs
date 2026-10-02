@@ -1,4 +1,6 @@
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Project;
+using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Core.Services;
 
@@ -75,6 +77,16 @@ public sealed class PreparedNfpSetBuilder
             }
         }
 
+        ArgumentNullException.ThrowIfNull(input.FixedVariants);
+        foreach (var fiksna in input.FixedVariants)
+        {
+            if (!seen.Contains(fiksna.PartId))
+            {
+                throw new ArgumentException(
+                    FormattableString.Invariant($"Varijanta fiksnog komada traži dio {fiksna.PartId} koji nije na ulazu."), nameof(input));
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var variantOrder = new List<NfpVariantKey>();
@@ -103,13 +115,30 @@ public sealed class PreparedNfpSetBuilder
                 perPart.TryAdd(new NfpVariantKey(part.PartId, polygon.Key.RotationDegrees), polygon);
             }
 
+            // N5.11 M2: stvarne orijentacije FIKSNIH komada tog dijela (samo one koje već nisu varijanta kandidata).
+            foreach (var fiksna in input.FixedVariants.Where(f => f.PartId == part.PartId))
+            {
+                if (!resolved)
+                {
+                    break;
+                }
+
+                if (FiksnaVarijanta(part, fiksna, input.Options) is not { } varijanta)
+                {
+                    resolved = false;
+                    break;
+                }
+
+                perPart.TryAdd(varijanta.Kljuc, varijanta.Poligon);
+            }
+
             if (!resolved)
             {
                 unresolved.Add(part.PartId);
                 continue;
             }
 
-            foreach (var entry in perPart.OrderBy(e => e.Key.RotationDegrees))
+            foreach (var entry in perPart.OrderBy(e => e.Key.RotationDegrees).ThenBy(e => e.Key.Mirror))
             {
                 variantOrder.Add(entry.Key);
                 polygons.Add(entry.Key, entry.Value);
@@ -134,6 +163,54 @@ public sealed class PreparedNfpSetBuilder
     /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
     /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
     /// </summary>
+    /// <summary>
+    /// N5.11 M2: varijanta fiksnog komada u njegovoj STVARNOJ orijentaciji.
+    ///
+    /// <para><b>Jedan transformacijski lanac</b> s onim što korisnik vidi na limu: bez zrcaljenja ide postojeći
+    /// <c>FromContours</c> pod kutom (koji interno koristi <see cref="PlacementTransform"/>); sa zrcaljenjem se konture
+    /// transformiraju ISTIM <see cref="PlacementTransform"/> (zrcaljenje → rotacija, kao crtanje), pa se predaju pod 0°.
+    /// Zrcaljenje obrne namotaj, pa se konture obrnu natrag (vanjska CCW) — geometrija je ista, a napuhivanje razmaka
+    /// ostaje prema van.</para>
+    ///
+    /// <para><b>Ključ</b> opisuje transformaciju: otisak NEtransformirane konture + kanonski kut + zrcaljenje.</para>
+    /// </summary>
+    private (NfpVariantKey Kljuc, NestingPolygon Poligon)? FiksnaVarijanta(
+        NfpPartContours part,
+        NfpVariantKey fiksna,
+        NestingGeometryOptions options)
+    {
+        var osnovna = _geometry.FromContours(part.PartId, part.Contours, fiksna.RotationDegrees, options);
+        if (osnovna.Status == NestingOutlineStatus.Unresolved || osnovna.Polygon is not { } osnovniPoligon)
+        {
+            return null;
+        }
+
+        var kut = osnovniPoligon.Key.RotationDegrees;
+        if (fiksna.Mirror == MirrorMode.None)
+        {
+            return (new NfpVariantKey(part.PartId, kut), osnovniPoligon);
+        }
+
+        var transformacija = new PlacementTransform(new Placement
+        {
+            PartId = part.PartId,
+            SheetId = Guid.Empty,
+            Position = Point2.Origin,
+            RotationDegrees = kut,
+            Mirror = fiksna.Mirror,
+        });
+        var konture = part.Contours.Select(c => transformacija.Apply(c).Reversed()).ToList();
+        var zrcaljena = _geometry.FromContours(part.PartId, konture, 0.0, options);
+        if (zrcaljena.Status == NestingOutlineStatus.Unresolved || zrcaljena.Polygon is not { } poligon)
+        {
+            return null;
+        }
+
+        return (
+            new NfpVariantKey(part.PartId, kut) { Mirror = fiksna.Mirror },
+            poligon with { Key = osnovniPoligon.Key with { Mirror = fiksna.Mirror } });
+    }
+
     /// <summary>
     /// N5.10: NFP izvor NA ZAHTJEV nad istim razrješenjem i istim kolizijskim servisom (i njegovim kešom) kao
     /// <see cref="PreparePairs"/>. Ništa ne računa unaprijed.

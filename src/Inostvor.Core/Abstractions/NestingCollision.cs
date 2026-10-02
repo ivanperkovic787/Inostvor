@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Project;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 
@@ -42,7 +43,15 @@ public readonly record struct NestingGeometryKey(
     NestingGeometryFingerprint Geometry,
     double RotationDegrees,
     double SpacingMm,
-    double ToleranceMm);
+    double ToleranceMm)
+{
+    /// <summary>
+    /// N5.11 M2: zrcaljenje (fiksni komad u stvarnoj orijentaciji). Zadano <see cref="MirrorMode.None"/> — postojeći
+    /// ključevi su isti kao prije. Dio je ključa keša: zrcaljena i nezrcaljena varijanta nikad ne dijele unos, čak i kad
+    /// je geometrijski otisak slučajno jednak (ključ opisuje transformaciju, ne kanonizira rezultat).
+    /// </summary>
+    public MirrorMode Mirror { get; init; }
+}
 
 /// <summary>
 /// N4: područje ZABRANJENIH TRANSLACIJA pomičnog dijela u odnosu na nepomični.

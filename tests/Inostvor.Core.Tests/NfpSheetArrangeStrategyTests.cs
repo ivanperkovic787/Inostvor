@@ -616,7 +616,10 @@ public sealed class NfpSheetArrangeStrategyTests
             .Outcome.ShouldBe(SheetArrangeOutcome.CannotArrangeAll);
     }
 
-    /// <summary>N5.11 M1: fiksni bez varijante u izvoru, ili zrcaljen — greška ugovora bez izračuna.</summary>
+    /// <summary>
+    /// N5.11: fiksni bez varijante u izvoru — greška ugovora bez izračuna. M2: zrcaljen fiksni je sam po sebi valjan, ali
+    /// ovdje izvor nema njegovu zrcaljenu varijantu (nije zatražena u <c>FixedVariants</c>), pa i on baca.
+    /// </summary>
     [Fact]
     public void Fiksni_IzvanUgovora_Baca()
     {
@@ -629,6 +632,54 @@ public sealed class NfpSheetArrangeStrategyTests
         Should.Throw<InvalidOperationException>(() => new NfpSheetArrangeStrategy().Arrange(bezVarijante, s.Izvor, null, CancellationToken.None));
         Should.Throw<InvalidOperationException>(() => new NfpSheetArrangeStrategy().Arrange(zrcaljen, s.Izvor, null, CancellationToken.None));
         s.Kolizija.Poziva.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// N5.11 M2: fiksni pod 180° i zrcaljen (stvarna orijentacija, izvan dopuštenih kutova kandidata) kao prepreka:
+    /// kandidati ga obilaze, a pripremljeni skup i izvor na zahtjev daju ISTI rezultat.
+    /// </summary>
+    [Fact]
+    public void Fiksni_Zrcaljen180_IstoZaSkupIIzvor()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var osnova = Pripremi(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi, [(Id(1), Q), (Id(2), Q), (Id(3), Q)], [0.0, 90.0]);
+        var kolizija = new BrojecaKolizija(new PravokutnaKolizija());
+        var producent = new PreparedNfpSetBuilder(new PravokutnaGeometrija(dijelovi), kolizija);
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [new NfpPartContours { PartId = P, Contours = [] }, new NfpPartContours { PartId = Q, Contours = [] }],
+                RotationsDegrees = [0.0, 90.0],
+                Options = new NestingGeometryOptions
+                {
+                    SpacingBetweenPartsMm = Razmak,
+                    TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+                },
+                FixedVariants = [new NfpVariantKey(P, 180.0) { Mirror = MirrorMode.Horizontal }],
+            },
+            CancellationToken.None);
+
+        var fiksni = new Placement { Id = Guid.NewGuid(), PartId = P, SheetId = Lim, Position = new Point2(0.0, 0.0), RotationDegrees = 180.0, Mirror = MirrorMode.Horizontal };
+        var ulaz = osnova.Ulaz with
+        {
+            Fixed = [fiksni],
+            OrientedBounds = new Dictionary<SheetArrangeOrientationKey, Aabb>(osnova.Ulaz.OrientedBounds)
+            {
+                [new SheetArrangeOrientationKey(fiksni.Id, 180.0)] = new Aabb(0.0, 0.0, 100.0, 60.0),
+            },
+        };
+
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(ulaz, producent.CreateLazyProvider(razrjesenje), null, CancellationToken.None);
+        var pripremljeno = new NfpSheetArrangeStrategy().Arrange(ulaz, producent.PreparePairs(razrjesenje, null, CancellationToken.None));
+
+        naZahtjev.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
+        foreach (var o in naZahtjev.Placements.Select(p => p.BoundingBox))
+        {
+            var gapX = Math.Max(o.MinX - 100.0, 0.0 - o.MaxX);
+            var gapY = Math.Max(o.MinY - 60.0, 0.0 - o.MaxY);
+            Math.Max(gapX, gapY).ShouldBeGreaterThanOrEqualTo(Razmak - 1e-6);
+        }
     }
 
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>

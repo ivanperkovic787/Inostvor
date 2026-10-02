@@ -1,12 +1,12 @@
 # P4d (N5.10) — NFP na zahtjev prema pripremljenom skupu
 
-Generirano: 2026-10-02 18:33. **Produkcijski put (VM) nije mijenjan**; uspoređuje se ista pretraga (`NfpSheetArrangeStrategy`) nad pripremljenim skupom i nad `LazyNfpProvider`. Skupovi: sub + fi55, K, D. Razmak 5, margina 10, kutovi [0°, 90°]. Debugger: ne.
+Generirano: 2026-10-02 19:04. **Produkcijski put (VM) nije mijenjan**; uspoređuje se ista pretraga (`NfpSheetArrangeStrategy`) nad pripremljenim skupom i nad `LazyNfpProvider`. Skupovi: sub + fi55, K, D. Razmak 5, margina 10, kutovi [0°, 90°]. Debugger: ne.
 
 | skup | ishod | gate | parova pripremljeno (v²) | parova na zahtjev (izračunato) | udio | pripremljeno: priprema + pretraga [s] | na zahtjev: varijante + pretraga [s] | ubrzanje |
 |---|---|---|---|---|---|---|---|---|
-| sub + fi55 | Success, 16 | ✓ | 16 | 6 (6) | 37.5 % | 1.4 | 0.3 | **4.8×** |
-| K — katalog 10 × 4 | Success, 40 | ✓ | 400 | 130 (130) | 32.5 % | 5.0 | 1.7 | **2.9×** |
-| D — DXFPAR | Success, 9 | ✓ | 100 | 28 (28) | 28.0 % | 36.1 | 9.4 | **3.8×** |
+| sub + fi55 | Success, 16 | ✓ | 16 | 6 (6) | 37.5 % | 0.9 | 0.3 | **2.9×** |
+| K — katalog 10 × 4 | Success, 40 | ✓ | 400 | 130 (130) | 32.5 % | 5.3 | 1.7 | **3.2×** |
+| D — DXFPAR | Success, 9 | ✓ | 100 | 28 (28) | 28.0 % | 34.8 | 9.1 | **3.8×** |
 
 **Gate: PROŠAO** — za svaki skup isti ishod i isti položaj, kut i okvir svakog komada (bitno jednako).
 

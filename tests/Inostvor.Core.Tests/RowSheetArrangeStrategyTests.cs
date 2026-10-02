@@ -389,18 +389,37 @@ public sealed class RowSheetArrangeStrategyTests
         rezultat.Placements.ShouldBeEmpty();
     }
 
-    /// <summary>N5.11 M1: zrcaljen fiksni, fiksni pod nedopuštenim kutom i fiksni koji je ujedno kandidat — greška ugovora.</summary>
+    /// <summary>
+    /// N5.11 (SVJESNO PROMIJENJENO u M2, kategorija A): zrcaljen fiksni i fiksni pod kutom izvan dopuštenih više NISU
+    /// greška (M2 — stvarna orijentacija). Greška ostaju: kut koji nije višekratnik 90° i fiksni koji je ujedno kandidat.
+    /// </summary>
     [Fact]
-    public void Fiksni_IzvanUgovoraM1_Baca()
+    public void Fiksni_IzvanUgovora_Baca()
     {
         var osnova = Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0));
 
         Should.Throw<InvalidOperationException>(
-            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), zrcaljenje: MirrorMode.Horizontal)));
-        Should.Throw<InvalidOperationException>(
-            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), rotacija: 90.0)));
+            () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), rotacija: 45.0)));
         Should.Throw<InvalidOperationException>(
             () => Strategija().Arrange(SFiksnim(osnova, new Dio(50, 50), new Point2(100, 0), id: osnova.Placements[0].Id)));
+    }
+
+    /// <summary>N5.11 M2: zrcaljen fiksni pod kutom koji kandidatima nije dopušten je valjana prepreka (Row radi s okvirom).</summary>
+    [Fact]
+    public void Fiksni_ZrcaljenIPodNedopustenimKutom_Prihvacen()
+    {
+        var ulaz = SFiksnim(
+            Ulaz(Lim(300, 200), Rot0, (new Dio(40, 30), 0.0), (new Dio(40, 30), 0.0)),
+            new Dio(50, 80), new Point2(0, 0), rotacija: 90.0, zrcaljenje: MirrorMode.Horizontal);
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var fiksni = OkvirFiksnog(ulaz, ulaz.Fixed[0]);
+        foreach (var okvir in Okviri(ulaz, rezultat))
+        {
+            Udaljenost(okvir, fiksni).ShouldBeGreaterThanOrEqualTo(Spacing - 1e-9);
+        }
     }
 
     // ---- Graditelji ---------------------------------------------------------------------------------

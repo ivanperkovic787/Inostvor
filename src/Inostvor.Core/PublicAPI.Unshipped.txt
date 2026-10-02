@@ -1100,3 +1100,9 @@ Inostvor.Core.Services.PreparedNfpSetBuilder.CreateProvider(Inostvor.Core.Abstra
 static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! prepared) -> void
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.init -> void
+Inostvor.Core.Abstractions.NfpVariantKey.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Abstractions.NfpVariantKey.Mirror.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
+Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.init -> void
+Inostvor.Core.Abstractions.NfpPreparationInput.FixedVariants.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpVariantKey>!
+Inostvor.Core.Abstractions.NfpPreparationInput.FixedVariants.init -> void

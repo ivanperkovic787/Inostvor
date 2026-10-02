@@ -5,7 +5,7 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Core.Services;
 
 /// <summary>
-/// N5.11 M1: zajednička pravila za FIKSNE komade u ulazu raspoređivača (<see cref="SheetArrangeInput.Fixed"/>) —
+/// N5.11 M1/M2: zajednička pravila za FIKSNE komade u ulazu raspoređivača (<see cref="SheetArrangeInput.Fixed"/>) —
 /// provjera ugovora i okvir na limu. Isto za Row i NFP.
 /// </summary>
 internal static class FixedPlacements
@@ -28,16 +28,13 @@ internal static class FixedPlacements
                     $"Fiksni komad {fiksni.Id} je ponovljen ili je ujedno kandidat."));
             }
 
-            if (fiksni.Mirror != MirrorMode.None)
+            // N5.11 M2: fiksni je u STVARNOJ orijentaciji (bilo koji višekratnik 90°, zrcaljen ili ne) — ne mora biti
+            // među dopuštenim kutovima kandidata. Kut mora biti kanonski (ključ varijante ga tako traži).
+            var kvocijent = fiksni.RotationDegrees / 90.0;
+            if (fiksni.RotationDegrees < 0.0 || fiksni.RotationDegrees >= 360.0 || Math.Abs(kvocijent - Math.Round(kvocijent)) > 1e-9)
             {
                 throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Fiksni komad {fiksni.Id} je zrcaljen; zrcaljeni fiksni komadi još nisu podržani (N5.11 M2)."));
-            }
-
-            if (!input.AllowedRotationsDegrees.Contains(fiksni.RotationDegrees))
-            {
-                throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Fiksni komad {fiksni.Id} je pod kutom {fiksni.RotationDegrees}, koji nije među dopuštenima (N5.11 M2)."));
+                    $"Fiksni komad {fiksni.Id} je pod kutom {fiksni.RotationDegrees}; podržan je višekratnik 90° u [0, 360)."));
             }
 
             _ = NestingPlacementOrder.Bounds(input, fiksni.Id, fiksni.RotationDegrees);   // baca ako nema gabarita

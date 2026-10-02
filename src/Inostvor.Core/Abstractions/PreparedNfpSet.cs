@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Project;
 
 namespace Inostvor.Core.Abstractions;
 
@@ -14,7 +15,15 @@ namespace Inostvor.Core.Abstractions;
 /// <para><b>Kut je kanonski</b>: onaj iz <c>NestingPolygon.Key.RotationDegrees</c>, u [0, 360). Pretraga
 /// smije tražiti samo kutove iz <see cref="PreparedNfpSet.Rotations"/>.</para>
 /// </summary>
-public readonly record struct NfpVariantKey(Guid PartId, double RotationDegrees);
+public readonly record struct NfpVariantKey(Guid PartId, double RotationDegrees)
+{
+    /// <summary>
+    /// N5.11 M2: zrcaljenje varijante. Zadano <see cref="MirrorMode.None"/> — postojeći ključ <c>(PartId, kut)</c>
+    /// semantički je isti kao prije. Zrcaljene varijante postoje samo za stvarne orijentacije FIKSNIH komada. Ključ
+    /// opisuje TRANSFORMACIJU (kut + zrcaljenje), ne kanonizira geometrijski rezultat.
+    /// </summary>
+    public MirrorMode Mirror { get; init; }
+}
 
 /// <summary>N5.4: napredak pripreme — obrađenih parova od ukupno. <c>Total</c> je poznat prije prvog para.</summary>
 public readonly record struct NfpPreparationProgress(int Done, int Total);
@@ -38,6 +47,13 @@ public sealed record NfpPreparationInput
     public required IReadOnlyList<double> RotationsDegrees { get; init; }
 
     public required NestingGeometryOptions Options { get; init; }
+
+    /// <summary>
+    /// N5.11 M2: dodatne varijante za FIKSNE komade u njihovoj STVARNOJ orijentaciji (kut višekratnik 90° u [0, 360),
+    /// zrcaljenje). Dio mora biti u <see cref="Parts"/>. Ne mijenja varijante kandidata; parove i dalje računa izvor na
+    /// zahtjev. Zadano prazno.
+    /// </summary>
+    public IReadOnlyList<NfpVariantKey> FixedVariants { get; init; } = [];
 }
 
 /// <summary>

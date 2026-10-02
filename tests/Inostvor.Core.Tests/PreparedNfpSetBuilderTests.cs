@@ -379,6 +379,59 @@ public sealed class PreparedNfpSetBuilderTests
         kolizija.Pozivi.ShouldBeEmpty();
     }
 
+    // ---- N5.11 M2: varijante fiksnih komada ----------------------------------------------------------
+
+    /// <summary>N5.11 M2: varijante fiksnih (stvarna orijentacija) se DODAJU; varijante kandidata ostaju iste.</summary>
+    [Fact]
+    public void FiksneVarijante_NeMijenjajuVarijanteKandidata()
+    {
+        var bez = Razrijesi(Ulaz([A, B], [0.0, 90.0]));
+        var sa = Razrijesi(Ulaz([A, B], [0.0, 90.0]) with
+        {
+            FixedVariants = [new NfpVariantKey(A, 180.0), new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
+        });
+
+        foreach (var kljuc in bez.Variants)
+        {
+            sa.Variants.ShouldContain(kljuc);
+            sa.Polygons[kljuc].Key.ShouldBe(bez.Polygons[kljuc].Key);
+            sa.Polygons[kljuc].Outline.ShouldBe(bez.Polygons[kljuc].Outline);
+        }
+
+        sa.Variants.Count.ShouldBe(bez.Variants.Count + 2);
+        sa.Variants.ShouldContain(new NfpVariantKey(A, 180.0));
+        sa.Variants.ShouldContain(new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal });
+    }
+
+    /// <summary>
+    /// N5.11 M2: zrcaljena i nezrcaljena varijanta pod istim kutom imaju RAZLIČIT ključ varijante i RAZLIČIT ključ keša
+    /// (<c>NestingGeometryKey</c>) — i kad je geometrijski otisak isti (lažna geometrija daje isti otisak po dijelu).
+    /// </summary>
+    [Fact]
+    public void FiksnaVarijanta_ZrcaljenaIRavna_RazlicitiKljucevi()
+    {
+        var sa = Razrijesi(Ulaz([A], [0.0, 90.0]) with
+        {
+            FixedVariants = [new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
+        });
+
+        var ravna = new NfpVariantKey(A, 90.0);
+        var zrcaljena = new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal };
+        ravna.ShouldNotBe(zrcaljena);
+
+        var kljucRavne = sa.Polygons[ravna].Key;
+        var kljucZrcaljene = sa.Polygons[zrcaljena].Key;
+        kljucZrcaljene.Geometry.ShouldBe(kljucRavne.Geometry, "preduvjet: isti geometrijski otisak");
+        kljucZrcaljene.RotationDegrees.ShouldBe(kljucRavne.RotationDegrees);
+        kljucZrcaljene.Mirror.ShouldBe(MirrorMode.Horizontal);
+        kljucZrcaljene.ShouldNotBe(kljucRavne, "ključ keša opisuje transformaciju, ne kanonizira geometriju");
+    }
+
+    /// <summary>N5.11 M2: varijanta fiksnog za dio koji nije na ulazu — greška ulaza.</summary>
+    [Fact]
+    public void FiksnaVarijanta_DioNijeNaUlazu_Baca()
+        => Should.Throw<ArgumentException>(() => Razrijesi(Ulaz([A], [0.0]) with { FixedVariants = [new NfpVariantKey(B, 0.0)] }));
+
     /// <summary>N5.10: izvor na zahtjev se ne gradi nad nepotpunim razrješenjem — greška ugovora, bez izračuna.</summary>
     [Fact]
     public void CreateProvider_NepotpunoRazrjesenje_BacaBezIzracuna()

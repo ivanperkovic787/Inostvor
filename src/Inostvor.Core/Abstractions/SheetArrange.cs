@@ -99,10 +99,10 @@ public sealed record SheetArrangeInput
     /// (<see cref="Placements"/>) se slažu oko njih (geometrijske prepreke raspoređivač izvodi sam). Zadano prazno —
     /// tada je ponašanje identično onome prije N5.11.
     ///
-    /// <para><b>Ugovor (M1):</b> za svaki fiksni komad <see cref="OrientedBounds"/> sadrži unos pod NJEGOVIM kutom;
-    /// kut je iz <see cref="AllowedRotationsDegrees"/>; bez zrcaljenja; <c>Id</c> nije među kandidatima ni ponovljen.
-    /// Povreda je greška ugovora (<see cref="InvalidOperationException"/>). Fiksni pod drugim kutom ili zrcaljen dolazi
-    /// u N5.11 M2.</para>
+    /// <para><b>Ugovor:</b> za svaki fiksni komad <see cref="OrientedBounds"/> sadrži unos pod NJEGOVIM kutom (gabarit u
+    /// njegovoj stvarnoj orijentaciji, uključujući zrcaljenje); kut je višekratnik 90° u [0, 360) i NE mora biti među
+    /// <see cref="AllowedRotationsDegrees"/> (M2); <c>Id</c> nije među kandidatima ni ponovljen. NFP uz to traži
+    /// varijantu (dio, kut, zrcaljenje) u izvoru. Povreda je greška ugovora (<see cref="InvalidOperationException"/>).</para>
     /// </summary>
     public IReadOnlyList<Placement> Fixed { get; init; } = [];
 }

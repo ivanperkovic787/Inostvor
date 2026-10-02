@@ -54,10 +54,10 @@ public static class NfpArrangeContract
         var variants = prepared.Variants.ToHashSet();
         foreach (var fiksni in input.Fixed)
         {
-            if (!variants.Contains(new NfpVariantKey(fiksni.PartId, fiksni.RotationDegrees)))
+            if (!variants.Contains(new NfpVariantKey(fiksni.PartId, fiksni.RotationDegrees) { Mirror = fiksni.Mirror }))
             {
                 throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Fiksni komad {fiksni.Id} (dio {fiksni.PartId}) nema varijantu pod {fiksni.RotationDegrees} stupnjeva."));
+                    $"Fiksni komad {fiksni.Id} (dio {fiksni.PartId}) nema varijantu pod {fiksni.RotationDegrees} stupnjeva, zrcaljenje {fiksni.Mirror}."));
             }
         }
         foreach (var placement in input.Placements)
