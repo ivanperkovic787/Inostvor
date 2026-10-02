@@ -1100,6 +1100,19 @@ public sealed partial class NestingViewModel : ObservableObject
     private void DismissArrangeStatus() => ArrangeStatus = "";
 
     /// <summary>
+    /// Poruka pripada LIMU: kad se otvori drugi lim ili se ode natrag na popis, stara poruka nestaje. Ista instanca
+    /// lima (Undo/Redo, izmjena rasporeda) poruku ne briše. Dok raspored traje, poruku vodi operacija (napredak i
+    /// završni ishod), pa se tada ne dira.
+    /// </summary>
+    partial void OnOpenSheetChanged(NestedSheet? oldValue, NestedSheet? newValue)
+    {
+        if (oldValue?.Id != newValue?.Id && !IsArranging)
+        {
+            ArrangeStatus = "";
+        }
+    }
+
+    /// <summary>
     /// SINKRONA varijanta — priprema, raspoređivanje i commit u jednom koraku na pozivajućoj dretvi.
     ///
     /// <para>Zadržana jer je ponašanje N5.2 zaključano njezinim testovima; asinkrona varijanta koristi

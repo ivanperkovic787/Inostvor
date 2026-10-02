@@ -200,6 +200,20 @@ public sealed class NestingLockTests
         promjena.ShouldBe(0);
     }
 
+    /// <summary>Poruka pripada limu: povratak na popis (Natrag) je briše.</summary>
+    [Fact]
+    public void ZatvaranjeLima_BrisePoruku()
+    {
+        var (job, nesting) = Build(komada: 3);
+        Promijeni(job, nesting, 2, p => p with { Position = new Point2(5000.0, 0.0), LockedByUser = true });
+        nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.InvalidFixedPlacement);
+        nesting.ArrangeStatus.ShouldNotBeEmpty();
+
+        nesting.CloseSheetCommand.Execute(null);
+
+        nesting.ArrangeStatus.ShouldBeEmpty();
+    }
+
     // ---- Ručno povlačenje -----------------------------------------------------------------------------
 
     /// <summary>Zaključavanje ograničava SAMO automatske raspoređivače — ručno povlačenje je dopušteno.</summary>
