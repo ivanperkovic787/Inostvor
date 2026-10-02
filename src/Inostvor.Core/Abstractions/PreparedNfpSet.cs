@@ -18,7 +18,7 @@ namespace Inostvor.Core.Abstractions;
 public readonly record struct NfpVariantKey(Guid PartId, double RotationDegrees)
 {
     /// <summary>
-    /// N5.11 M2: zrcaljenje varijante. Zadano <see cref="MirrorMode.None"/> — postojeći ključ <c>(PartId, kut)</c>
+    /// N5.11 M2/M3: zrcaljenje varijante (fiksni komad, zrcaljeni kandidat). Zadano <see cref="MirrorMode.None"/> — postojeći ključ <c>(PartId, kut)</c>
     /// semantički je isti kao prije. Zrcaljene varijante postoje samo za stvarne orijentacije FIKSNIH komada. Ključ
     /// opisuje TRANSFORMACIJU (kut + zrcaljenje), ne kanonizira geometrijski rezultat.
     /// </summary>
@@ -49,11 +49,12 @@ public sealed record NfpPreparationInput
     public required NestingGeometryOptions Options { get; init; }
 
     /// <summary>
-    /// N5.11 M2: dodatne varijante za FIKSNE komade u njihovoj STVARNOJ orijentaciji (kut višekratnik 90° u [0, 360),
-    /// zrcaljenje). Dio mora biti u <see cref="Parts"/>. Ne mijenja varijante kandidata; parove i dalje računa izvor na
-    /// zahtjev. Zadano prazno.
+    /// N5.11 M2/M3: DODATNE varijante (dio, kut višekratnik 90° u [0, 360), zrcaljenje) uz osnovne (svaki dio pod
+    /// svakim dopuštenim kutom, bez zrcaljenja). Trebaju ih fiksni komadi u STVARNOJ orijentaciji i ZRCALJENI kandidati
+    /// (pod svakim dopuštenim kutom, sa svojim zrcaljenjem). Dio mora biti u <see cref="Parts"/>. Ne mijenja osnovne
+    /// varijante; parove i dalje računa izvor na zahtjev. Zadano prazno.
     /// </summary>
-    public IReadOnlyList<NfpVariantKey> FixedVariants { get; init; } = [];
+    public IReadOnlyList<NfpVariantKey> AdditionalVariants { get; init; } = [];
 }
 
 /// <summary>

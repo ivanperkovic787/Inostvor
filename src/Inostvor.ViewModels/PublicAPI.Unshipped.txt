@@ -646,6 +646,7 @@ Inostvor.ViewModels.PlacedPartViewModel.HasCollision.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.HasCollision.init -> void
 Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.IsOutsideSheet.init -> void
+Inostvor.ViewModels.PlacedPartViewModel.IsLocked.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.CutOrder.get -> int
 Inostvor.ViewModels.PlacedPartViewModel.CutOrder.init -> void
 Inostvor.ViewModels.PlacedPartViewModel.HasProblem.get -> bool
@@ -719,6 +720,8 @@ Inostvor.ViewModels.NestingViewModel.ArrangeStatus.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetCutBounds.get -> Inostvor.Kernel.Primitives.Aabb?
 Inostvor.ViewModels.NestingViewModel.CanOrientSelection.get -> bool
 Inostvor.ViewModels.NestingViewModel.RotateSelectionLeftCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.LockSelectionCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.UnlockSelectionCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.RotateSelectionRightCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.RotateSelectionHalfTurnCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.MirrorSelectionHorizontalCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

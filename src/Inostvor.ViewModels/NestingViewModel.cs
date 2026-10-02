@@ -102,6 +102,9 @@ public sealed class PlacedPartViewModel
     public required int CutOrder { get; init; }
 
     public bool HasProblem => HasCollision || IsOutsideSheet;
+
+    /// <summary>N5.11 M3: zaključan komad — automatski raspoređivači ga ne miču (ručno povlačenje je dopušteno).</summary>
+    public bool IsLocked => Placement.LockedByUser;
 }
 
 /// <summary>
@@ -1006,9 +1009,10 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>
     /// Ima li što raspoređivati. Prazan lim daje <c>NoChange</c> i bez naredbe, ali gumb nema smisla nuditi.
+    /// N5.11 M3 („Presloži lim"): treba barem jedan NEzaključan komad — zaključani se ne miču.
     /// </summary>
     public bool CanArrangeOpenSheet
-        => _arrange is not null && OpenSheet is { Placements.Count: > 0 };
+        => _arrange is not null && OpenSheet is { } sheet && sheet.Placements.Any(p => !p.LockedByUser);
 
     /// <summary>
     /// N5.4: naredba je ASINKRONA, s generiranom naredbom za prekid (<c>AutoArrangeCancelCommand</c>).
@@ -1314,6 +1318,7 @@ public sealed partial class NestingViewModel : ObservableObject
             Parts = [.. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value })],
             RotationsDegrees = plan.Ulaz.AllowedRotationsDegrees,
             Options = plan.Opcije,
+            AdditionalVariants = plan.DodatneVarijante,
         };
 
         var razrjesenje = producent.ResolveVariants(ulaz, cancellationToken);
@@ -1421,7 +1426,8 @@ public sealed partial class NestingViewModel : ObservableObject
         ISheetArrangeStrategy Strategija,
         SheetArrangeInput Ulaz,
         NestingGeometryOptions Opcije,
-        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture);
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture,
+        IReadOnlyList<NfpVariantKey> DodatneVarijante);
 
     /// <summary>
     /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
@@ -1452,6 +1458,15 @@ public sealed partial class NestingViewModel : ObservableObject
         if (sheet is null || sheet.Placements.Count == 0)
         {
             return (SheetArrangeOperationOutcome.NoChange, null);
+        }
+
+        // N5.11 M3 („Presloži lim"): kandidati = NEzaključani, fiksni = zaključani. Oba popisa čuvaju poredak lima.
+        // Bez zaključanih je ulaz isti kao prije (kandidati = cijeli lim, fiksnih nema).
+        var kandidati = sheet.Placements.Where(p => !p.LockedByUser).ToList();
+        var fiksni = sheet.Placements.Where(p => p.LockedByUser).ToList();
+        if (kandidati.Count == 0)
+        {
+            return (SheetArrangeOperationOutcome.NoChange, null);   // sve je zaključano — nema što pomaknuti
         }
 
         var profile = _job.NestingProfile;
@@ -1499,7 +1514,10 @@ public sealed partial class NestingViewModel : ObservableObject
 
             konture.TryAdd(placement.PartId, item.PreviewScene.Contours);
 
-            foreach (var rotation in rotations)
+            // N5.11 M3: fiksni treba gabarit samo pod SVOJIM kutom (ne miče se); kandidat pod svakim dopuštenim.
+            // Proba zadržava zrcaljenje — isti lanac (PlacementTransform) kao crtanje i NFP varijanta.
+            IReadOnlyList<double> kutovi = placement.LockedByUser ? [placement.RotationDegrees] : rotations;
+            foreach (var rotation in kutovi)
             {
                 // Gabarit u ORIJENTIRANIM LOKALNIM koordinatama: `Position = (0,0)`. Odatle raspoređivač
                 // dobiva i veličinu i `Min` za izvod položaja.
@@ -1515,6 +1533,14 @@ public sealed partial class NestingViewModel : ObservableObject
             }
         }
 
+        // N5.11 M3: neispravan fiksni (izvan lima, preklop s drugim zaključanim, nepodržan kut) je greška ULAZA —
+        // otkriva se OVDJE, prije raspoređivača i prije bilo kakve promjene: bez rezultata, bez koraka povijesti.
+        if (ProvjeriFiksne(sheet, fiksni, items, sheetBox) is { } greska)
+        {
+            ArrangeStatus = greska;
+            return (SheetArrangeOperationOutcome.InvalidFixedPlacement, null);
+        }
+
         var strategija = _arrange
             .Resolve(ArrangeStrategyIdOf(profile));
 
@@ -1524,7 +1550,8 @@ public sealed partial class NestingViewModel : ObservableObject
             UsableSheetBounds = usable,
             SpacingBetweenPartsMm = razmak,
             AllowedRotationsDegrees = rotations,
-            Placements = sheet.Placements,
+            Placements = kandidati,
+            Fixed = fiksni,
             OrientedBounds = bounds,
         };
 
@@ -1536,7 +1563,87 @@ public sealed partial class NestingViewModel : ObservableObject
             TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
         };
 
-        return (SheetArrangeOperationOutcome.NoChange, new PlanRasporeda(sheet, strategija, ulaz, opcije, konture));
+        return (
+            SheetArrangeOperationOutcome.NoChange,
+            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations)));
+    }
+
+    /// <summary>
+    /// N5.11 M3: NFP varijante izvan osnovnih (dio × dopušteni kut, bez zrcaljenja): fiksni u STVARNOJ orijentaciji i
+    /// ZRCALJENI kandidati pod svakim dopuštenim kutom sa svojim zrcaljenjem (odluka a). Bez ičega od toga — prazno, pa je
+    /// razrješenje isto kao prije.
+    /// </summary>
+    private static List<NfpVariantKey> DodatneVarijante(
+        List<Placement> kandidati, List<Placement> fiksni, List<double> rotations)
+    {
+        var kljucevi = fiksni
+            .Select(f => new NfpVariantKey(f.PartId, f.RotationDegrees) { Mirror = f.Mirror })
+            .Concat(kandidati
+                .Where(k => k.Mirror != MirrorMode.None)
+                .SelectMany(k => rotations.Select(kut => new NfpVariantKey(k.PartId, kut) { Mirror = k.Mirror })));
+
+        return [.. kljucevi.Distinct()];
+    }
+
+    /// <summary>
+    /// N5.11 M3: provjera zaključanih komada prije raspoređivača. Vraća poruku za operatera ili <c>null</c>.
+    ///
+    /// <list type="bullet">
+    ///   <item>kut koji nije višekratnik 90° — raspoređivač ga kao prepreku ne podržava (ugovor fiksnih, M2);</item>
+    ///   <item>izvan lima — ista mjera kao oznaka <c>IsOutsideSheet</c> (gabarit metala prema rubu LIMA, ne korisne plohe:
+    ///     fiksni u pojasu margine NIJE greška);</item>
+    ///   <item>metalni preklop s drugim zaključanim — <see cref="PlacedMetal.Overlaps"/>, dodir uključen (H3).</item>
+    /// </list>
+    ///
+    /// Komadi se imenuju REDNIM BROJEM rezanja — taj broj operater vidi na limu, uz lokot.
+    /// </summary>
+    private static string? ProvjeriFiksne(
+        NestedSheet sheet, List<Placement> fiksni, Dictionary<Guid, PartItemViewModel> items, Aabb sheetBox)
+    {
+        if (fiksni.Count == 0)
+        {
+            return null;
+        }
+
+        var redni = new Dictionary<Guid, int>(sheet.Placements.Count);
+        for (var i = 0; i < sheet.Placements.Count; i++)
+        {
+            redni[sheet.Placements[i].Id] = i + 1;
+        }
+
+        var metali = new List<(Placement Komad, PlacedMetal Metal)>(fiksni.Count);
+        foreach (var f in fiksni)
+        {
+            var kvocijent = f.RotationDegrees / 90.0;
+            if (f.RotationDegrees < 0.0 || f.RotationDegrees >= 360.0 || Math.Abs(kvocijent - Math.Round(kvocijent)) > 1e-9)
+            {
+                return FormattableString.Invariant(
+                    $"Zaključani komad {redni[f.Id]} je pod kutom {f.RotationDegrees}° - kao prepreka je podržan samo višekratnik 90°. Lim nije promijenjen.");
+            }
+
+            var metal = PlacedMetal.From(f, items[f.PartId].PreviewScene.Contours);
+            if (!sheetBox.Contains(metal.Bounds))
+            {
+                return FormattableString.Invariant(
+                    $"Zaključani komad {redni[f.Id]} je izvan lima. Pomakni ga ili otključaj. Lim nije promijenjen.");
+            }
+
+            metali.Add((f, metal));
+        }
+
+        for (var i = 0; i < metali.Count; i++)
+        {
+            for (var j = i + 1; j < metali.Count; j++)
+            {
+                if (metali[i].Metal.Overlaps(metali[j].Metal))
+                {
+                    return FormattableString.Invariant(
+                        $"Zaključani komadi {redni[metali[i].Komad.Id]} i {redni[metali[j].Komad.Id]} se preklapaju. Razmakni ih ili otključaj jedan. Lim nije promijenjen.");
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1578,8 +1685,11 @@ public sealed partial class NestingViewModel : ObservableObject
         // `Count` + `SetEquals` JEST provjera multiseta, jer je `Placement.Id` jedinstven po limu. Geometrijska
         // valjanost ostaje na raspoređivaču: druga, slabija vlast nad istim rezultatom tiho bi prihvaćala ono
         // što je jača odbila (`HasCollision` ne zna ni za razmak ni za marginu).
-        if (result.Placements.Count != sheet.Placements.Count
-            || !result.Placements.Select(p => p.Id).ToHashSet().SetEquals(sheet.Placements.Select(p => p.Id)))
+        //
+        // N5.11 M3: usporedba je s KANDIDATIMA (ulaz raspoređivača), ne s cijelim limom — fiksni se ne vraćaju.
+        var kandidati = plan.Ulaz.Placements;
+        if (result.Placements.Count != kandidati.Count
+            || !result.Placements.Select(p => p.Id).ToHashSet().SetEquals(kandidati.Select(p => p.Id)))
         {
             // Formulirano kao greška programa, ne kao uputa operateru: on tu ništa ne može popraviti.
             ArrangeStatus = "Greška raspoređivača: vratio je drukčiji skup komada. Raspored nije promijenjen.";
@@ -1591,14 +1701,20 @@ public sealed partial class NestingViewModel : ObservableObject
             return SheetArrangeOperationOutcome.NoChange;
         }
 
+        // N5.11 M3: upis PO ID-u u poretku lima — kandidat dobiva novi položaj i kut, zaključani ostaje kakav jest,
+        // mjesto u listi (redoslijed rezanja) se ne mijenja. Bez zaključanih je to isto što i cijela lista rezultata.
+        var novi = result.Placements.ToDictionary(p => p.Id);
         ReplaceSheet(
             layout,
-            sheet with { Placements = [.. result.Placements] },
+            sheet with { Placements = [.. sheet.Placements.Select(p => novi.TryGetValue(p.Id, out var r) ? r : p)] },
             countsChanged: false,
             description: "Automatski raspored lima");
 
-        ArrangeStatus = FormattableString.Invariant(
-            $"Lim je automatski raspoređen ({result.Placements.Count} komada).");
+        var zakljucanih = sheet.Placements.Count - kandidati.Count;
+        ArrangeStatus = zakljucanih == 0
+            ? FormattableString.Invariant($"Lim je automatski raspoređen ({result.Placements.Count} komada).")
+            : FormattableString.Invariant(
+                $"Lim je automatski raspoređen ({result.Placements.Count} komada, {zakljucanih} zaključanih na mjestu).");
         return SheetArrangeOperationOutcome.Success;
     }
 
@@ -1785,6 +1901,60 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         ReplaceSheet(layout, sheet with { Placements = updated }, countsChanged: false, description: description);
+    }
+
+    // ---- N5.11 M3: zaključavanje komada --------------------------------------------------------------
+
+    /// <summary>
+    /// Zaključaj odabrane komade: automatski raspoređivači ih od sada ne miču. Trajno svojstvo
+    /// (<c>Placement.LockedByUser</c>, sprema se u projekt). Jedan korak povijesti; bez promjene ako su svi već
+    /// zaključani. Omogućenost dijeli s orijentacijom (ima li odabira), pa ne može zaostati za stanjem nakon Undo.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void LockSelection() => SetSelectionLock(locked: true, "Zaključavanje");
+
+    /// <summary>Otključaj odabrane komade. Jedan korak povijesti; bez promjene ako nijedan nije zaključan.</summary>
+    [RelayCommand(CanExecute = nameof(CanOrientSelection))]
+    private void UnlockSelection() => SetSelectionLock(locked: false, "Otključavanje");
+
+    /// <summary>
+    /// Postavi zaključanost odabranih komada. Lista i poredak (redoslijed rezanja) se ne diraju, položaj i kut
+    /// također — mijenja se samo zastavica. Sve u JEDNOM <see cref="ReplaceSheet"/>.
+    /// </summary>
+    private void SetSelectionLock(bool locked, string description)
+    {
+        if (_selected.Count == 0 || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var promijenjeno = 0;
+        var updated = new List<Placement>(sheet.Placements.Count);
+        foreach (var placement in sheet.Placements)
+        {
+            if (_selected.Contains(placement.Id) && placement.LockedByUser != locked)
+            {
+                updated.Add(placement with { LockedByUser = locked });
+                promijenjeno++;
+                continue;
+            }
+
+            updated.Add(placement);
+        }
+
+        if (promijenjeno == 0)
+        {
+            return;   // ništa za promijeniti — ni korak povijesti
+        }
+
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = updated },
+            countsChanged: false,
+            description: promijenjeno > 1 ? FormattableString.Invariant($"{description} ({promijenjeno})") : description);
+
+        // „Presloži lim" traži barem jedan nezaključan komad.
+        NotifyOrderChanged();
     }
 
     // ---- C: nul-točka lima ---------------------------------------------------------------------------
@@ -2101,6 +2271,10 @@ public sealed partial class NestingViewModel : ObservableObject
         RotateSelectionHalfTurnCommand.NotifyCanExecuteChanged();
         MirrorSelectionHorizontalCommand.NotifyCanExecuteChanged();
         MirrorSelectionVerticalCommand.NotifyCanExecuteChanged();
+
+        // N5.11 M3: zaključavanje traži odabir, isti signal.
+        LockSelectionCommand.NotifyCanExecuteChanged();
+        UnlockSelectionCommand.NotifyCanExecuteChanged();
 
         // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
         OnPropertyChanged(nameof(CanApplyPosition));

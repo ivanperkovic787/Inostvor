@@ -67,6 +67,100 @@ public sealed class NestingNfpArrangeTests
         nesting.IsArranging.ShouldBeFalse();
     }
 
+    // ---- N5.11 M3: zrcaljeni kandidat i zaključani komad na NFP putu --------------------------------------
+
+    /// <summary>
+    /// N5.11 M3 (odluka a): zrcaljeni NEzaključani komad zadržava zrcaljenje; VM traži njegovu zrcaljenu varijantu pod
+    /// SVAKIM dopuštenim kutom, pa ugovor (<see cref="NfpArrangeContract"/>, koji testna strategija zove) prolazi. Prije M3
+    /// bi pretraga koristila nezrcaljeni obris.
+    /// </summary>
+    [Fact]
+    public async Task ZrcaljeniKandidat_IzvorImaZrcaljeneVarijante_Success()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, _) = Build(strategija);
+        Promijeni(job, nesting, 0, p => p with { Mirror = MirrorMode.Horizontal });
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        var dio = nesting.OpenSheet!.Placements[0].PartId;
+        var izvor = strategija.ZadnjiIzvor!;
+        foreach (var kut in izvor.Rotations)
+        {
+            izvor.Variants.ShouldContain(new NfpVariantKey(dio, kut) { Mirror = MirrorMode.Horizontal });
+        }
+
+        nesting.OpenSheet!.Placements[0].Mirror.ShouldBe(MirrorMode.Horizontal, "zrcaljenje se ne gubi");
+    }
+
+    /// <summary>
+    /// N5.11 M3: zaključani komad pod 180° i zrcaljen ulazi kao FIKSNI u stvarnoj orijentaciji — izvor ima njegovu
+    /// varijantu, raspoređivač dobiva samo nezaključane kao kandidate, a zaključani ostaje netaknut.
+    /// </summary>
+    [Fact]
+    public async Task ZakljucaniZrcaljen180_FiksniUStvarnojOrijentaciji()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, _) = Build(strategija);
+
+        // Kvadrat (40..140) pod V-zrcaljenjem + 180° → x (−140..−40), y (40..140); pomak (700, 500) ga drži na limu.
+        Promijeni(job, nesting, 0, p => p with
+        {
+            Position = new Point2(700.0, 500.0), RotationDegrees = 180.0, Mirror = MirrorMode.Vertical, LockedByUser = true,
+        });
+        var zakljucani = nesting.OpenSheet!.Placements[0];
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        strategija.ZadnjiIzvor!.Variants
+            .ShouldContain(new NfpVariantKey(zakljucani.PartId, 180.0) { Mirror = MirrorMode.Vertical });
+        nesting.OpenSheet!.Placements[0].ShouldBe(zakljucani);
+        nesting.OpenSheetPlacements.ShouldAllBe(p => !p.HasProblem);
+    }
+
+    /// <summary>
+    /// N5.11 M3: neispravan zaključani (izvan lima) zaustavlja operaciju PRIJE ikakvog rada — nema pripreme varijanti,
+    /// pretrage, izmjene ni koraka povijesti; naredba ne ostaje „u tijeku".
+    /// </summary>
+    [Fact]
+    public async Task ZakljucaniIzvanLima_InvalidFixedPlacement_BezPretrage()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, kolizija) = Build(strategija);
+        Promijeni(job, nesting, 1, p => p with { Position = new Point2(9000.0, 0.0), LockedByUser = true });
+        var prije = Polozaji(nesting);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.InvalidFixedPlacement);
+
+        strategija.Poziva.ShouldBe(0);
+        kolizija.Poziva.ShouldBe(0);
+        Polozaji(nesting).ShouldBe(prije);
+        promjena.ShouldBe(0);
+        nesting.IsArranging.ShouldBeFalse();
+    }
+
+    /// <summary>Izmijeni jedan placement izravno u rasporedu posla (autoritet), pa osvježi VM.</summary>
+    private static void Promijeni(JobViewModel job, NestingViewModel nesting, int index, Func<Placement, Placement> izmjena)
+    {
+        var layout = job.NestingLayout!;
+        var open = nesting.OpenSheet!;
+        var id = open.Placements[index].Id;
+
+        job.NestingLayout = layout with
+        {
+            Sheets = [.. layout.Sheets.Select(s => s.Id != open.Id ? s : s with
+            {
+                Placements = [.. s.Placements.Select(p => p.Id == id ? izmjena(p) : p)],
+            })],
+        };
+        nesting.Refresh();
+    }
+
     // ---- 3. Neriješen dio — S7 → InvalidGeometry -------------------------------------------------------
 
     /// <summary>

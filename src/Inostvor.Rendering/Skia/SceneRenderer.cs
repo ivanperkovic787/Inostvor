@@ -219,6 +219,15 @@ public sealed class SceneRenderer : IDisposable
 
     private readonly SKFont _labelFont = new() { Size = 19f, Embolden = true };
 
+    // N5.11 M3: luk lokota (tijelo se puni s `_labelPaint`) — ista magenta kao broj, da se čitaju kao jedna oznaka.
+    private readonly SKPaint _lockShackle = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.2f, Color = new SKColor(0xFF, 0x2F, 0xD0),
+    };
+
+    private const float LockWidth = 11f;
+    private const float LockGap = 4f;
+
     private DisplayTessellation _display = new();
     private RenderScene? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
@@ -363,7 +372,7 @@ public sealed class SceneRenderer : IDisposable
                 // N3: redni broj rezanja — POSLJEDNJI unutar grupe, da ga ni ispuna ni obris ne prekriju.
                 if (!string.IsNullOrEmpty(group.Label))
                 {
-                    DrawGroupLabel(canvas, camera, group.Contours, group.Label);
+                    DrawGroupLabel(canvas, camera, group.Contours, group.Label, group.Locked);
                 }
             }
         }
@@ -578,7 +587,7 @@ public sealed class SceneRenderer : IDisposable
     /// boju pozicije, natpis se gubio na zelenim i plavim komadima.
     /// </summary>
     private void DrawGroupLabel(
-        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, string label)
+        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, string label, bool locked)
     {
         Aabb? bounds = null;
         foreach (var contour in contours)
@@ -597,7 +606,9 @@ public sealed class SceneRenderer : IDisposable
         }
 
         var center = camera.WorldToScreen(new Point2((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0));
-        var width = _labelFont.MeasureText(label);
+        var textWidth = _labelFont.MeasureText(label);
+        var icon = locked ? LockWidth + LockGap : 0f;   // N5.11 M3: lokot LIJEVO od broja, ista podloga
+        var width = icon + textWidth;
         var x = (float)center.X - (width / 2.0f);
         var y = (float)center.Y + (_labelFont.Size / 2.8f);   // optičko centriranje po visini znaka
 
@@ -606,7 +617,22 @@ public sealed class SceneRenderer : IDisposable
             new SKRect(x - pad, y - _labelFont.Size + 1f, x + width + pad, y + pad),
             3f, 3f, _labelBackdrop);
 
-        canvas.DrawText(label, x, y, _labelFont, _labelPaint);
+        if (locked)
+        {
+            DrawLock(canvas, x, y);
+        }
+
+        canvas.DrawText(label, x + icon, y, _labelFont, _labelPaint);
+    }
+
+    /// <summary>N5.11 M3: mali lokot (tijelo + luk) s lijevim rubom u <paramref name="x"/>, dnom na osnovnoj liniji teksta.</summary>
+    private void DrawLock(SKCanvas canvas, float x, float baseline)
+    {
+        var body = new SKRect(x, baseline - 8f, x + LockWidth, baseline);
+        canvas.DrawRoundRect(body, 1.5f, 1.5f, _labelPaint);
+
+        var shackle = new SKRect(x + 2.2f, baseline - 14f, x + LockWidth - 2.2f, baseline - 4f);
+        canvas.DrawArc(shackle, 180f, 180f, false, _lockShackle);
     }
 
     /// <summary>
@@ -950,5 +976,6 @@ public sealed class SceneRenderer : IDisposable
         _labelPaint.Dispose();
         _labelBackdrop.Dispose();
         _labelFont.Dispose();
+        _lockShackle.Dispose();
     }
 }

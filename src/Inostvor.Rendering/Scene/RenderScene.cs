@@ -166,7 +166,14 @@ public sealed record SceneFillGroup(
     float OutlineWidth = 3.0f,
     SkiaSharp.SKColor? InnerOutlineColor = null,
     float InnerOutlineWidth = 1.5f,
-    string? Label = null);
+    string? Label = null)
+{
+    /// <summary>
+    /// N5.11 M3: grupa je ZAKLJUČANA — uz <see cref="Label"/> se crta mali lokot (odluka UI-ja: lokot uz redni broj).
+    /// Bez natpisa nema ni lokota. Scena samo prenosi zastavicu.
+    /// </summary>
+    public bool Locked { get; init; }
+}
 
 /// <summary>
 /// Nesting N2d: okvir selekcije u svjetskim koordinatama.

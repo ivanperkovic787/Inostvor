@@ -63,6 +63,13 @@ kao grešku ulaza (jednostavnije, ali blokira čest slučaj).
 - Undo: zaključavanje je jedan korak povijesti; preslagivanje jedan korak (kao danas).
 - Testovi: bez zaključanih = današnji testovi nepromijenjeni (C); zaključani ostaje na mjestu; zaključani se može
   povući; neispravan fiksni → ishod bez promjene; Undo/Redo zaključavanja.
+- **Izvedeno (čeka gate i smoke):** `NfpPreparationInput.FixedVariants` → `AdditionalVariants` (fiksni u stvarnoj
+  orijentaciji + zrcaljeni kandidati pod svakim dopuštenim kutom — odluka a); ključ kandidata u pretrazi i ugovoru nosi
+  `Mirror`; napredak broji samo kandidate (nalaz: s fiksnima je k prelazio N); `InvalidFixedPlacement = 9`; provjera
+  fiksnih u `PripremiRaspored` (kut nije višekratnik 90° / izvan lima / preklop ili dodir) prije raspoređivača; commit
+  spaja po Id-u u poretku lima; naredbe `LockSelection`/`UnlockSelection` (omogućene uz odabir); lokot uz redni broj
+  (`SceneFillGroup.Locked`); gumb „Presloži lim". Spremanje `LockedByUser` već pokriva
+  `RoundTrip_NestingLayout_PersistiranKaoOdluka` (Data).
 
 ### M4 — „Rasporedi odabrano"
 

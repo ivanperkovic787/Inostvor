@@ -390,6 +390,17 @@
 
               <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+              <!-- N5.11 M3: zaključan komad automatski raspoređivači ne miču (ručno povlačenje ostaje).
+                   Na limu ga označava lokot uz redni broj. -->
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.LockSelectionCommand}"
+                      Content="Zaključaj" />
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.Nesting.UnlockSelectionCommand}"
+                      Content="Otključaj" />
+
+              <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
               <!-- Strelica GORE = veći redni broj (reže se kasnije), odluka Ivana. Na canvasu strelica
                    neizbježno asocira na smjer po limu, pa se drži fizičke slike: gore = dalje. -->
               <Button Style="{StaticResource PlacementMenuButton}"
@@ -591,10 +602,10 @@
                         Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}"
                         ToolTipService.ToolTip="Način automatskog rasporeda - sprema se u posao" />
               <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}"
-                      ToolTipService.ToolTip="Automatski rasporedi komade na otvorenom limu">
+                      ToolTipService.ToolTip="Presloži nezaključane komade na otvorenom limu - zaključani ostaju na mjestu">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE80A;" FontSize="14" />
-                  <TextBlock Text="Rasporedi" />
+                  <TextBlock Text="Presloži lim" />
                 </StackPanel>
               </Button>
 

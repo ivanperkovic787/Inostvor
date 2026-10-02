@@ -1068,6 +1068,7 @@ static Inostvor.Core.Abstractions.NestingOutlineResult.Unresolved.get -> Inostvo
 static Inostvor.Core.Abstractions.NestingOutlineResult.Outline(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 static Inostvor.Core.Abstractions.NestingOutlineResult.BoundingFrame(Inostvor.Core.Abstractions.NestingPolygon! polygon) -> Inostvor.Core.Abstractions.NestingOutlineResult!
 Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidGeometry = 8 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
+Inostvor.Core.Abstractions.SheetArrangeOperationOutcome.InvalidFixedPlacement = 9 -> Inostvor.Core.Abstractions.SheetArrangeOperationOutcome
 Inostvor.Core.Services.NfpSheetArrangeStrategy
 Inostvor.Core.Services.NfpSheetArrangeStrategy.NfpSheetArrangeStrategy() -> void
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Id.get -> string!
@@ -1104,5 +1105,5 @@ Inostvor.Core.Abstractions.NfpVariantKey.Mirror.get -> Inostvor.Core.Model.Proje
 Inostvor.Core.Abstractions.NfpVariantKey.Mirror.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
 Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.init -> void
-Inostvor.Core.Abstractions.NfpPreparationInput.FixedVariants.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpVariantKey>!
-Inostvor.Core.Abstractions.NfpPreparationInput.FixedVariants.init -> void
+Inostvor.Core.Abstractions.NfpPreparationInput.AdditionalVariants.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpVariantKey>!
+Inostvor.Core.Abstractions.NfpPreparationInput.AdditionalVariants.init -> void

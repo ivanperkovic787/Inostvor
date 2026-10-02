@@ -93,7 +93,7 @@ public sealed class NfpFiksnaVarijantaLanacTests
                     SpacingBetweenPartsMm = razmak,
                     TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
                 },
-                FixedVariants = [new NfpVariantKey(dio, kut) { Mirror = zrcaljenje }],
+                AdditionalVariants = [new NfpVariantKey(dio, kut) { Mirror = zrcaljenje }],
             },
             CancellationToken.None);
 

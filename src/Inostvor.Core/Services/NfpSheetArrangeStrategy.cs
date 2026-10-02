@@ -193,7 +193,8 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
                     continue;
                 }
 
-                var pomicni = new NfpVariantKey(placement.PartId, kut);
+                // N5.11 M3: kandidat zadržava svoje zrcaljenje — NFP mora biti nad ISTIM obrisom koji gabarit opisuje.
+                var pomicni = new NfpVariantKey(placement.PartId, kut) { Mirror = placement.Mirror };
                 var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(nfp.GetForbiddenTranslations(q.Kljuc, pomicni, cancellationToken), q.Polozaj)).ToList();
 
                 if (NajboljiKandidat(ifp, nfpovi) is not { } t)
@@ -214,9 +215,11 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
                 return SheetArrangeResult.CannotArrangeAll();
             }
 
-            postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut), izbor.Polozaj));
+            postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut) { Mirror = placement.Mirror }, izbor.Polozaj));
             smjesteni[placement.Id] = (izbor.Polozaj, izbor.Kut, Pomakni(izbor.Sirovi, izbor.Polozaj));
-            progress?.Report(new SheetArrangeProgress(postavljeni.Count, ukupno));
+
+            // Napredak broji KANDIDATE (smještene), ne „postavljene" — ovi uključuju i fiksne.
+            progress?.Report(new SheetArrangeProgress(smjesteni.Count, ukupno));
         }
 
         // 3. Rezultat u ORIGINALNOM poretku liste.

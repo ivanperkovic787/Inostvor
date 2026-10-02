@@ -112,7 +112,7 @@ public sealed record SheetArrangeInput
 ///
 /// <para><c>InvalidSheet</c> i <c>StrategyContractViolation</c> nisu ovdje: prvi nastaje prije poziva
 /// raspoređivača, drugi nakon njega. Enum vrijednost koju njezin proizvođač ne može vratiti bila bi
-/// isto mrtvo polje kao <c>Placement.LockedByUser</c> ili <c>PlacementStatus.Collision</c> — zato
+/// mrtvo polje (kao <c>PlacementStatus.Collision</c>) — zato
 /// postoje dva odvojena ishoda (vidi <see cref="SheetArrangeOperationOutcome"/>).</para>
 /// </summary>
 public enum SheetArrangeOutcome
@@ -273,6 +273,15 @@ public enum SheetArrangeOperationOutcome
     /// raspoređivač — pa nije član <see cref="SheetArrangeOutcome"/>.</para>
     /// </summary>
     InvalidGeometry = 8,
+
+    /// <summary>
+    /// N5.11: zaključan (fiksni) komad je izvan lima ili u stvarnom metalnom preklopu (uključujući dodir) s drugim
+    /// zaključanim komadom. Greška ULAZA — raspored nije promijenjen, korak povijesti nije nastao. Fiksni komad u pojasu
+    /// margine NIJE greška.
+    ///
+    /// <para>Proizvodi ga isključivo operacija, PRIJE raspoređivača — pa nije član <see cref="SheetArrangeOutcome"/>.</para>
+    /// </summary>
+    InvalidFixedPlacement = 9,
 }
 
 /// <summary>

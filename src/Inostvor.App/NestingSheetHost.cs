@@ -226,7 +226,11 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             groups.Add(new SceneFillGroup(
                 placedContours, fill, outline, outlineWidth, innerOutline, SelectedCoreWidth,
                 // N3: redni broj rezanja. Host ga samo prenosi — izveden je iz poretka u rasporedu.
-                Label: placed.CutOrder.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Label: placed.CutOrder.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            {
+                // N5.11 M3: lokot uz redni broj — zaključan komad automatski raspoređivači ne miču.
+                Locked = placed.IsLocked,
+            });
 
             if (placed.HasProblem)
             {

@@ -618,7 +618,7 @@ public sealed class NfpSheetArrangeStrategyTests
 
     /// <summary>
     /// N5.11: fiksni bez varijante u izvoru — greška ugovora bez izračuna. M2: zrcaljen fiksni je sam po sebi valjan, ali
-    /// ovdje izvor nema njegovu zrcaljenu varijantu (nije zatražena u <c>FixedVariants</c>), pa i on baca.
+    /// ovdje izvor nema njegovu zrcaljenu varijantu (nije zatražena u <c>AdditionalVariants</c>), pa i on baca.
     /// </summary>
     [Fact]
     public void Fiksni_IzvanUgovora_Baca()
@@ -655,7 +655,7 @@ public sealed class NfpSheetArrangeStrategyTests
                     SpacingBetweenPartsMm = Razmak,
                     TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
                 },
-                FixedVariants = [new NfpVariantKey(P, 180.0) { Mirror = MirrorMode.Horizontal }],
+                AdditionalVariants = [new NfpVariantKey(P, 180.0) { Mirror = MirrorMode.Horizontal }],
             },
             CancellationToken.None);
 
@@ -680,6 +680,105 @@ public sealed class NfpSheetArrangeStrategyTests
             var gapY = Math.Max(o.MinY - 60.0, 0.0 - o.MaxY);
             Math.Max(gapX, gapY).ShouldBeGreaterThanOrEqualTo(Razmak - 1e-6);
         }
+    }
+
+    // ---- N5.11 M3: zrcaljeni kandidati i napredak s fiksnim -----------------------------------------------
+
+    /// <summary>Kolizijski servis koji pamti ključeve pomičnog obrisa (koje je varijante pretraga stvarno tražila).</summary>
+    private sealed class ZapisnaKolizija(INestingCollisionService unutarnja) : INestingCollisionService
+    {
+        public List<NestingGeometryKey> Pomicni { get; } = [];
+
+        public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+        {
+            Pomicni.Add(moving.Key);
+            return unutarnja.GetForbiddenTranslations(stationary, moving);
+        }
+    }
+
+    /// <summary>Ulaz s jednim ZRCALJENIM kandidatom (prvi komad) i razrješenje s njegovim zrcaljenim varijantama.</summary>
+    private static (SheetArrangeInput Ulaz, PreparedNfpSetBuilder Producent, NfpVariantResolution Razrjesenje, ZapisnaKolizija Kolizija)
+        SaZrcaljenimKandidatom(bool sDodatnimVarijantama)
+    {
+        // P je MANJI od Q, pa ga FFD slaže zadnjeg — tada je pomični obris u NFP parovima.
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (30.0, 20.0), [Q] = (40.0, 90.0) };
+        double[] kutovi = [0.0, 180.0];   // lažna geometrija ne zna zrcaliti dimenzije pod 90°, pa samo 0/180
+        var osnova = Pripremi(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi, [(Id(1), P), (Id(2), Q), (Id(3), Q)], kutovi);
+        var placementi = osnova.Ulaz.Placements.ToList();
+        placementi[0] = placementi[0] with { Mirror = MirrorMode.Horizontal };
+
+        var kolizija = new ZapisnaKolizija(new PravokutnaKolizija());
+        var producent = new PreparedNfpSetBuilder(new PravokutnaGeometrija(dijelovi), kolizija);
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [new NfpPartContours { PartId = P, Contours = [] }, new NfpPartContours { PartId = Q, Contours = [] }],
+                RotationsDegrees = kutovi,
+                Options = new NestingGeometryOptions
+                {
+                    SpacingBetweenPartsMm = Razmak,
+                    TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+                },
+                AdditionalVariants = sDodatnimVarijantama
+                    ? [.. kutovi.Select(k => new NfpVariantKey(P, k) { Mirror = MirrorMode.Horizontal })]
+                    : [],
+            },
+            CancellationToken.None);
+
+        return (osnova.Ulaz with { Placements = placementi }, producent, razrjesenje, kolizija);
+    }
+
+    /// <summary>
+    /// N5.11 M3 (odluka a): zrcaljeni kandidat zadržava zrcaljenje i traži ZRCALJENU varijantu. Bez nje je to greška
+    /// ugovora prije ijednog izračuna (prije M3 bi tiho uzeo nezrcaljeni obris).
+    /// </summary>
+    [Fact]
+    public void ZrcaljeniKandidat_BezZrcaljeneVarijante_Baca()
+    {
+        var s = SaZrcaljenimKandidatom(sDodatnimVarijantama: false);
+
+        Should.Throw<InvalidOperationException>(
+            () => new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Producent.CreateLazyProvider(s.Razrjesenje), null, CancellationToken.None));
+        s.Kolizija.Pomicni.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// N5.11 M3: zrcaljeni kandidat se slaže nad zrcaljenom varijantom — pretraga je traži (ključ nosi zrcaljenje),
+    /// rezultat zadržava zrcaljenje, a pripremljeni skup i izvor na zahtjev daju ISTI rezultat.
+    /// </summary>
+    [Fact]
+    public void ZrcaljeniKandidat_ZrcaljenaVarijanta_IstoZaSkupIIzvor()
+    {
+        var s = SaZrcaljenimKandidatom(sDodatnimVarijantama: true);
+
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Producent.CreateLazyProvider(s.Razrjesenje), null, CancellationToken.None);
+        var trazeni = s.Kolizija.Pomicni.ToList();   // prije pripreme svih parova, koja traži i nezrcaljene
+        var pripremljeno = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Producent.PreparePairs(s.Razrjesenje, null, CancellationToken.None));
+
+        naZahtjev.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
+        naZahtjev.Placements.Single(p => p.Id == Id(1)).Mirror.ShouldBe(MirrorMode.Horizontal);
+        naZahtjev.Placements.Where(p => p.Id != Id(1)).ShouldAllBe(p => p.Mirror == MirrorMode.None);
+
+        // Zrcaljeni dio P tražen je SAMO kao zrcaljen; nezrcaljeni P nikad nije pomični obris.
+        var trazeniP = trazeni.Where(k => k.Geometry.Value == FormattableString.Invariant($"{P}")).ToList();
+        trazeniP.ShouldNotBeEmpty();
+        trazeniP.ShouldAllBe(k => k.Mirror == MirrorMode.Horizontal);
+    }
+
+    /// <summary>N5.11 M3: napredak broji samo KANDIDATE — fiksni komadi ne ulaze ni u k ni u N.</summary>
+    [Fact]
+    public void Napredak_SFiksnim_BrojiSamoKandidate()
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi, [(Id(1), Q), (Id(2), Q), (Id(9), P)], [0.0, 90.0]);
+        var ulaz = SFiksnim(s.Ulaz with { Placements = [.. s.Ulaz.Placements.Take(2)] }, P, (100.0, 60.0), new Point2(0.0, 0.0));
+        var napredak = new ListaNapretka();
+
+        new NfpSheetArrangeStrategy().Arrange(ulaz, s.Izvor, napredak, CancellationToken.None)
+            .Outcome.ShouldBe(SheetArrangeOutcome.Success);
+
+        napredak.Stavke.ShouldBe(new SheetArrangeProgress[] { new(0, 2), new(1, 2), new(2, 2) });
     }
 
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>

@@ -50,7 +50,8 @@ public static class NfpArrangeContract
         // 0. N5.11: fiksni komadi (ugovor zajednički s Row-om) i njihove varijante pod VLASTITIM kutom.
         FixedPlacements.EnsureValid(input);
 
-        // 3. Varijante: svaki placement mora imati svoj dio pod SVAKIM dopuštenim kutom.
+        // 3. Varijante: svaki placement mora imati svoj dio pod SVAKIM dopuštenim kutom — sa SVOJIM zrcaljenjem (N5.11 M3:
+        //    zrcaljeni kandidat zadržava zrcaljenje, pa traži zrcaljenu varijantu, ne nezrcaljenu).
         var variants = prepared.Variants.ToHashSet();
         foreach (var fiksni in input.Fixed)
         {
@@ -64,10 +65,10 @@ public static class NfpArrangeContract
         {
             foreach (var rotation in input.AllowedRotationsDegrees)
             {
-                if (!variants.Contains(new NfpVariantKey(placement.PartId, rotation)))
+                if (!variants.Contains(new NfpVariantKey(placement.PartId, rotation) { Mirror = placement.Mirror }))
                 {
                     throw new InvalidOperationException(FormattableString.Invariant(
-                        $"Pozicija {placement.Id} (dio {placement.PartId}) nema pripremljenu varijantu pod {rotation} stupnjeva."));
+                        $"Pozicija {placement.Id} (dio {placement.PartId}) nema pripremljenu varijantu pod {rotation} stupnjeva, zrcaljenje {placement.Mirror}."));
                 }
             }
         }

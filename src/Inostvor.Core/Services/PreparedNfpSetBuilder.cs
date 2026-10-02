@@ -77,13 +77,13 @@ public sealed class PreparedNfpSetBuilder
             }
         }
 
-        ArgumentNullException.ThrowIfNull(input.FixedVariants);
-        foreach (var fiksna in input.FixedVariants)
+        ArgumentNullException.ThrowIfNull(input.AdditionalVariants);
+        foreach (var dodatna in input.AdditionalVariants)
         {
-            if (!seen.Contains(fiksna.PartId))
+            if (!seen.Contains(dodatna.PartId))
             {
                 throw new ArgumentException(
-                    FormattableString.Invariant($"Varijanta fiksnog komada traži dio {fiksna.PartId} koji nije na ulazu."), nameof(input));
+                    FormattableString.Invariant($"Dodatna varijanta traži dio {dodatna.PartId} koji nije na ulazu."), nameof(input));
             }
         }
 
@@ -115,15 +115,16 @@ public sealed class PreparedNfpSetBuilder
                 perPart.TryAdd(new NfpVariantKey(part.PartId, polygon.Key.RotationDegrees), polygon);
             }
 
-            // N5.11 M2: stvarne orijentacije FIKSNIH komada tog dijela (samo one koje već nisu varijanta kandidata).
-            foreach (var fiksna in input.FixedVariants.Where(f => f.PartId == part.PartId))
+            // N5.11 M2/M3: dodatne orijentacije tog dijela — fiksni u stvarnoj orijentaciji i zrcaljeni kandidati (samo
+            // one koje već nisu osnovna varijanta).
+            foreach (var dodatna in input.AdditionalVariants.Where(f => f.PartId == part.PartId))
             {
                 if (!resolved)
                 {
                     break;
                 }
 
-                if (FiksnaVarijanta(part, fiksna, input.Options) is not { } varijanta)
+                if (DodatnaVarijanta(part, dodatna, input.Options) is not { } varijanta)
                 {
                     resolved = false;
                     break;
@@ -154,17 +155,8 @@ public sealed class PreparedNfpSetBuilder
     }
 
     /// <summary>
-    /// Faza 2: svi uređeni parovi varijanti, uključujući dio sam sa sobom — <c>v²</c> NFP-ova.
-    ///
-    /// <para><b>Samo nad POTPUNIM razrješenjem.</b> Nepotpuno je greška ugovora
-    /// (<see cref="InvalidOperationException"/>) i odbija se PRIJE ijednog izračuna — djelomičan NFP
-    /// skup ne smije postojati.</para>
-    ///
-    /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
-    /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
-    /// </summary>
-    /// <summary>
-    /// N5.11 M2: varijanta fiksnog komada u njegovoj STVARNOJ orijentaciji.
+    /// N5.11 M2/M3: dodatna varijanta — dio u zadanoj orijentaciji (kut + zrcaljenje), za fiksne komade i zrcaljene
+    /// kandidate.
     ///
     /// <para><b>Jedan transformacijski lanac</b> s onim što korisnik vidi na limu: bez zrcaljenja ide postojeći
     /// <c>FromContours</c> pod kutom (koji interno koristi <see cref="PlacementTransform"/>); sa zrcaljenjem se konture
@@ -174,7 +166,7 @@ public sealed class PreparedNfpSetBuilder
     ///
     /// <para><b>Ključ</b> opisuje transformaciju: otisak NEtransformirane konture + kanonski kut + zrcaljenje.</para>
     /// </summary>
-    private (NfpVariantKey Kljuc, NestingPolygon Poligon)? FiksnaVarijanta(
+    private (NfpVariantKey Kljuc, NestingPolygon Poligon)? DodatnaVarijanta(
         NfpPartContours part,
         NfpVariantKey fiksna,
         NestingGeometryOptions options)
@@ -231,6 +223,16 @@ public sealed class PreparedNfpSetBuilder
     /// <summary>Kao <see cref="CreateProvider"/>, bez provjere opcija; konkretan tip zbog brojača (testovi, mjerenja).</summary>
     internal LazyNfpProvider CreateLazyProvider(NfpVariantResolution resolution) => new(resolution, _collision);
 
+    /// <summary>
+    /// Faza 2: svi uređeni parovi varijanti, uključujući dio sam sa sobom — <c>v²</c> NFP-ova.
+    ///
+    /// <para><b>Samo nad POTPUNIM razrješenjem.</b> Nepotpuno je greška ugovora
+    /// (<see cref="InvalidOperationException"/>) i odbija se PRIJE ijednog izračuna — djelomičan NFP
+    /// skup ne smije postojati.</para>
+    ///
+    /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
+    /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
+    /// </summary>
     public PreparedNfpSet PreparePairs(
         NfpVariantResolution resolution,
         IProgress<NfpPreparationProgress>? progress,

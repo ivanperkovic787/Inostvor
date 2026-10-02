@@ -273,6 +273,31 @@ public sealed class NestingUndoDescriptionTests : IDisposable
     }
 
     /// <summary>
+    /// N5.11 M3: zaključavanje je JEDAN imenovani korak povijesti; Undo ga vraća, Redo ponovno primjenjuje — i
+    /// zastavica preživljava snimku dokumenta (isti put kao spremanje projekta).
+    /// </summary>
+    [Fact]
+    public void Zakljucavanje_ImenujeKorak_UndoIRedo()
+    {
+        Create();
+        SelectFirst();
+        var id = _nesting.OpenSheet!.Placements[0].Id;
+
+        _nesting.LockSelectionCommand.Execute(null);
+
+        _undo.UndoDescription.ShouldBe("Zaključavanje");
+        _nesting.OpenSheet!.Placements.Single(p => p.Id == id).LockedByUser.ShouldBeTrue();
+
+        _coordinator.Undo();
+        _nesting.OpenSheet!.Placements.Single(p => p.Id == id).LockedByUser.ShouldBeFalse();
+        _undo.CanUndo.ShouldBeFalse();
+
+        _coordinator.Redo();
+        _nesting.OpenSheet!.Placements.Single(p => p.Id == id).LockedByUser.ShouldBeTrue();
+        _undo.UndoDescription.ShouldBe("Zaključavanje");
+    }
+
+    /// <summary>
     /// Restore NE smije ostaviti ime iza sebe. Bez čišćenja bi ime poništene geste sjelo na sljedeću,
     /// posve nepovezanu izmjenu — i tooltip bi lagao uvjerljivo.
     /// </summary>

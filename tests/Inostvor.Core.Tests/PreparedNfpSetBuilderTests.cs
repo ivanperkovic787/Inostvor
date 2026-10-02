@@ -388,7 +388,7 @@ public sealed class PreparedNfpSetBuilderTests
         var bez = Razrijesi(Ulaz([A, B], [0.0, 90.0]));
         var sa = Razrijesi(Ulaz([A, B], [0.0, 90.0]) with
         {
-            FixedVariants = [new NfpVariantKey(A, 180.0), new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
+            AdditionalVariants = [new NfpVariantKey(A, 180.0), new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
         });
 
         foreach (var kljuc in bez.Variants)
@@ -412,7 +412,7 @@ public sealed class PreparedNfpSetBuilderTests
     {
         var sa = Razrijesi(Ulaz([A], [0.0, 90.0]) with
         {
-            FixedVariants = [new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
+            AdditionalVariants = [new NfpVariantKey(A, 90.0) { Mirror = MirrorMode.Horizontal }],
         });
 
         var ravna = new NfpVariantKey(A, 90.0);
@@ -430,7 +430,7 @@ public sealed class PreparedNfpSetBuilderTests
     /// <summary>N5.11 M2: varijanta fiksnog za dio koji nije na ulazu — greška ulaza.</summary>
     [Fact]
     public void FiksnaVarijanta_DioNijeNaUlazu_Baca()
-        => Should.Throw<ArgumentException>(() => Razrijesi(Ulaz([A], [0.0]) with { FixedVariants = [new NfpVariantKey(B, 0.0)] }));
+        => Should.Throw<ArgumentException>(() => Razrijesi(Ulaz([A], [0.0]) with { AdditionalVariants = [new NfpVariantKey(B, 0.0)] }));
 
     /// <summary>N5.10: izvor na zahtjev se ne gradi nad nepotpunim razrješenjem — greška ugovora, bez izračuna.</summary>
     [Fact]
