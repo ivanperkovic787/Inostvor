@@ -377,6 +377,62 @@ public sealed class RowSheetArrangeStrategyTests
         okvir.MinY.ShouldBe(55.0, 1e-9, "iznad širokog fiksnog (50 + razmak), ne iznad visokog na 250");
     }
 
+    // ---- N5.12 R1: novi red na najnižoj stepenici (docs/design/N5-12-ANALIZA-ZAKLJUCANE-PREPREKE.md) -------------
+
+    /// <summary>
+    /// P1: zaključana PREČKA preko cijele visine. Red 1 ide s obje strane prečke (5 komada); red 2 mora krenuti iznad
+    /// komada reda 1, ne iznad prečke. Prije R1: „ne stane" iako stanu dva reda po 5.
+    /// </summary>
+    [Fact]
+    public void P1_PreckaPrekoCijeleVisine_SviKomadiStanu()
+    {
+        var komadi = Enumerable.Range(0, 10).Select(_ => (new Dio(150, 150), 0.0)).ToArray();
+        var ulaz = SFiksnim(Ulaz(Lim(980, 580), Rot0, komadi), new Dio(100, 580), new Point2(390, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okviri = Okviri(ulaz, rezultat).ToList();
+        okviri.Count.ShouldBe(10);
+        // Dva reda: 0 i iznad reda 1 (150 + razmak). Pojedinačno — Shouldly za double nema preopterećenje s porukom.
+        var razine = okviri.Select(o => o.MinY).Distinct().Order().ToList();
+        razine.Count.ShouldBe(2);
+        razine[0].ShouldBe(0.0, 1e-9);
+        razine[1].ShouldBe(155.0, 1e-9);
+        var precka = OkvirFiksnog(ulaz, ulaz.Fixed[0]);
+        foreach (var okvir in okviri)
+        {
+            Udaljenost(okvir, precka).ShouldBeGreaterThanOrEqualTo(Spacing - 1e-9);
+            Lim(980, 580).Contains(okvir).ShouldBeTrue();
+        }
+
+        okviri.Count(o => o.MaxX <= 390).ShouldBeGreaterThan(0, "lijevo od prečke");
+        okviri.Count(o => o.MinX >= 490).ShouldBeGreaterThan(0, "desno od prečke");
+    }
+
+    /// <summary>
+    /// P2: zaključani BLOK usred lima, viši od reda. Nakon reda koji siječe blok sljedeći red ide na najnižu stepenicu
+    /// (vrh tog reda + razmak) i puni traku POKRAJ bloka — ne skače na vrh bloka.
+    /// </summary>
+    [Fact]
+    public void P2_BlokUsredLima_TrakaPokrajBlokaSePuni()
+    {
+        var komadi = Enumerable.Range(0, 40).Select(_ => (new Dio(100, 100), 0.0)).ToArray();
+        var ulaz = SFiksnim(Ulaz(Lim(1000, 1000), Rot0, komadi), new Dio(300, 300), new Point2(350, 350));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okviri = Okviri(ulaz, rezultat).ToList();
+        var blok = OkvirFiksnog(ulaz, ulaz.Fixed[0]);
+        okviri.ShouldAllBe(o => Udaljenost(o, blok) >= Spacing - 1e-9);
+
+        // Traka pokraj bloka: komad čiji je cijeli raspon visine unutar visine bloka i koji počinje iznad reda koji
+        // siječe donji rub bloka (red na y = 315 → sljedeća stepenica 420).
+        okviri.Count(o => o.MinY >= 420.0 - 1e-9 && o.MaxY <= blok.MaxY && (o.MaxX <= blok.MinX || o.MinX >= blok.MaxX))
+            .ShouldBeGreaterThan(0, "traka pokraj bloka se puni");
+    }
+
     /// <summary>N5.11: oko fiksnih nema mjesta → CannotArrangeAll (sve ili ništa).</summary>
     [Fact]
     public void Fiksni_NemaMjesta_CannotArrangeAll()

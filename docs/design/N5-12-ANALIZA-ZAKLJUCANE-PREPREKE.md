@@ -1,6 +1,6 @@
 # N5.12 — ANALIZA: slaganje oko zaključanih prepreka (bez koda)
 
-Status: **ANALIZA, čeka odluku.** Datum: 2026-10-02. Podloga: N5.11 (M1 Row `SmjestiOkoFiksnih`, NFP fiksni u
+Status: **ZATVORENO — R1 ugrađen, R2 nije potreban.** Datum: 2026-10-02. Podloga: N5.11 (M1 Row `SmjestiOkoFiksnih`, NFP fiksni u
 početnom skupu postavljenih), smoke 52 DXF s 4 zaključana (39 i 32 usred lima).
 
 ## 1. Kako danas radi (iz koda, ne pretpostavka)
@@ -64,7 +64,18 @@ Zasebna tema (kvaliteta NFP-a), izvan ove analize.
 **Preporuka (Preferencija): R1**, uz P1 i P2 kao testove Row-a (očekivano gore) i iste primjere kao provjeru NFP-a
 (potvrditi hipoteze iz tablica mjerenjem, ne pretpostavkom).
 
-## 4. Odluke za korisnika
+## 4. Odluka i rezultat
+
+- **Odluka korisnika:** P1/P2 kao gore; **R1** (ne R1 + R2); NFP samo izmjeriti.
+- **R1:** `SmjestiOkoFiksnih` — sljedeći red na `min(MaxY + S)` okvira u pojasu. Novi testovi
+  `P1_PreckaPrekoCijeleVisine_SviKomadiStanu`, `P2_BlokUsredLima_TrakaPokrajBlokaSePuni`; postojeći Row testovi C
+  (put bez fiksnih se ne dira). Gate **2404 / 0 / 0**.
+- **NFP mjerenje** (`N512_NfpNaPrimjerimaPrepreka_Mjerenje`, `artifacts/nfp-spike/N5-12-NFP-PREPREKE.md`; testni
+  razmak 4): P1 — Success, 4 lijevo + 6 desno od prečke, dvije razine (0 i 154 = 150 + razmak), udaljenost do prečke
+  točno razmak; P2 — Success, 7 komada u traci pokraj bloka, 0 iznad bloka, udaljenost do bloka točno razmak.
+  **NFP nema analogni problem → R2 se ne uvodi.**
+
+## 5. (Izvorno) odluke za korisnika
 
 1. Je li očekivano ponašanje u P1 i P2 ispravno definirano?
 2. R1, R2 ili R1 + R2?

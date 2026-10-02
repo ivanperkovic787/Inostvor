@@ -212,7 +212,11 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
                 return null;   // ništa ne smeta, a komad svejedno ne stane — viši redovi ne pomažu
             }
 
-            y = presijecaju.Max(o => o.MaxY) + razmak;   // > y, jer svaki sukobljeni ima MaxY > y − razmak
+            // N5.12 R1: sljedeći red na NAJNIŽOJ stepenici (najmanji MaxY + razmak među okvirima u pojasu), ne iznad
+            // najvišega. Visoka prepreka u pojasu (zaključana prečka, blok) inače gura cijeli red iznad sebe: lažni
+            // „ne stane" (P1) ili prazna traka pokraj bloka (P2). Stepenica je > y, jer svaki ima MaxY > y − razmak,
+            // pa y strogo raste i petlja završava. Put BEZ fiksnih (`Smjesti`) se ne dira.
+            y = presijecaju.Min(o => o.MaxY) + razmak;
             x = usable.MinX;
         }
 

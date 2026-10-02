@@ -965,6 +965,80 @@ public sealed class NfpSheetArrangeStrategyTests
         izvor.DistinctPairs.ShouldBe(0, "prekinuti skup se ne zapisuje");
     }
 
+    // ---- N5.12: NFP na primjerima P1/P2 — SAMO MJERENJE (NFP se ne mijenja) --------------------------------------
+
+    /// <summary>
+    /// N5.12 mjerenje: što postojeći NFP put napravi na P1 (prečka preko cijele visine) i P2 (blok usred lima) — isti
+    /// primjeri kao Row testovi. Ne tvrdi očekivanje; zapisuje izvještaj za odluku o R2.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void N512_NfpNaPrimjerimaPrepreka_Mjerenje()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("# N5.12 — NFP na primjerima prepreka (mjerenje, NFP nepromijenjen)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Lažna pravokutna geometrija i egzaktan pravokutni NFP (kao u `NfpSheetArrangeStrategyTests`); razmak {Razmak:0} (konstanta ovog testnog razreda), kutovi [0°, 90°]."));
+        sb.AppendLine();
+
+        // P1: korisna ploha 980 × 580, prečka 100 × 580 na x = 390, 10 kvadrata 150.
+        var (p1, p1Fiksni) = Prepreka(new Aabb(0.0, 0.0, 980.0, 580.0), (150.0, 150.0), 10, (100.0, 580.0), new Point2(390.0, 0.0));
+        var r1 = new NfpSheetArrangeStrategy().Arrange(p1.Ulaz, p1.Izvor, null, CancellationToken.None);
+        sb.AppendLine("## P1 — prečka 100 × 580 preko cijele visine, 10 × 150 × 150");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant($"- ishod: **{r1.Outcome}**"));
+        if (r1.Outcome == SheetArrangeOutcome.Success)
+        {
+            var o = r1.Placements.Select(p => p.BoundingBox).ToList();
+            sb.AppendLine(FormattableString.Invariant($"- lijevo od prečke: {o.Count(b => b.MaxX <= p1Fiksni.MinX)}, desno: {o.Count(b => b.MinX >= p1Fiksni.MaxX)}"));
+            sb.AppendLine(FormattableString.Invariant($"- razine MinY: {string.Join(", ", o.Select(b => b.MinY).Distinct().Order().Select(y => y.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)))}"));
+            sb.AppendLine(FormattableString.Invariant($"- najmanja udaljenost do prečke: {o.Min(b => Razmak2(b, p1Fiksni)):0.###}"));
+        }
+
+        sb.AppendLine();
+
+        // P2: ploha 1000 × 1000, blok 300 × 300 na (350, 350), 40 kvadrata 100.
+        var (p2, p2Fiksni) = Prepreka(new Aabb(0.0, 0.0, 1000.0, 1000.0), (100.0, 100.0), 40, (300.0, 300.0), new Point2(350.0, 350.0));
+        var r2 = new NfpSheetArrangeStrategy().Arrange(p2.Ulaz, p2.Izvor, null, CancellationToken.None);
+        sb.AppendLine("## P2 — blok 300 × 300 usred lima, 40 × 100 × 100");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant($"- ishod: **{r2.Outcome}**"));
+        if (r2.Outcome == SheetArrangeOutcome.Success)
+        {
+            var o = r2.Placements.Select(p => p.BoundingBox).ToList();
+            var traka = o.Count(b => b.MinY >= p2Fiksni.MinY && b.MaxY <= p2Fiksni.MaxY && (b.MaxX <= p2Fiksni.MinX || b.MinX >= p2Fiksni.MaxX));
+            sb.AppendLine(FormattableString.Invariant($"- komada u traci pokraj bloka (cijela visina unutar bloka): {traka}"));
+            sb.AppendLine(FormattableString.Invariant($"- komada iznad bloka (MinY ≥ vrh bloka): {o.Count(b => b.MinY >= p2Fiksni.MaxY)}"));
+            sb.AppendLine(FormattableString.Invariant($"- najviši MaxY: {o.Max(b => b.MaxY):0.#}; najmanja udaljenost do bloka: {o.Min(b => Razmak2(b, p2Fiksni)):0.###}"));
+        }
+
+        var korijen = new DirectoryInfo(AppContext.BaseDirectory);
+        while (korijen is not null && !File.Exists(Path.Combine(korijen.FullName, "Inostvor.sln")))
+        {
+            korijen = korijen.Parent;
+        }
+
+        korijen.ShouldNotBeNull("korijen repozitorija nije pronađen");
+        var dir = Path.Combine(korijen.FullName, "artifacts", "nfp-spike");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "N5-12-NFP-PREPREKE.md"), sb.ToString());
+    }
+
+    /// <summary>Ploha, N jednakih kandidata i jedan fiksni pravokutnik (dio fiksnog je u izvoru preko pomoćnog komada).</summary>
+    private static (LijenaPostava Postava, Aabb Fiksni) Prepreka(
+        Aabb ploha, (double W, double H) kandidat, int n, (double W, double H) prepreka, Point2 kut)
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = kandidat, [Q] = prepreka };
+        var placementi = Enumerable.Range(0, n).Select(i => (Id(1000 + i), P)).Append((Id(9999), Q)).ToArray();
+        var s = PripremiLijeno(ploha, dijelovi, placementi, [0.0, 90.0]);
+        var ulaz = SFiksnim(s.Ulaz with { Placements = [.. s.Ulaz.Placements.Where(p => p.PartId == P)] }, Q, prepreka, kut);
+        return (s with { Ulaz = ulaz }, new Aabb(kut.X, kut.Y, kut.X + prepreka.W, kut.Y + prepreka.H));
+    }
+
+    private static double Razmak2(Aabb a, Aabb b)
+        => Math.Max(Math.Max(a.MinX - b.MaxX, b.MinX - a.MaxX), Math.Max(a.MinY - b.MaxY, b.MinY - a.MaxY));
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()
