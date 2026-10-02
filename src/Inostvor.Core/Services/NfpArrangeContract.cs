@@ -20,6 +20,13 @@ public static class NfpArrangeContract
 {
     public static void EnsureValid(SheetArrangeInput input, PreparedNfpSet prepared)
     {
+        ArgumentNullException.ThrowIfNull(prepared);
+        EnsureValid(input, (INfpProvider)prepared);
+    }
+
+    /// <summary>N5.10: iste provjere nad bilo kojim izvorom NFP-ova (pripremljenim ili na zahtjev).</summary>
+    internal static void EnsureValid(SheetArrangeInput input, INfpProvider prepared)
+    {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(prepared);
 

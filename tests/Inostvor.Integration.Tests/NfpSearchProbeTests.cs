@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Inostvor.Cam.Nesting;
+using Inostvor.Cam.Offset;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
@@ -410,6 +411,442 @@ public sealed class NfpSearchProbeTests
         File.WriteAllText(izvjestaj, sb.ToString());
 
         pali.ShouldBeEmpty("gate P3b");
+    }
+
+    // ---- P4b: koliko parova Arrange stvarno traži i koliko se izračun para da paralelizirati ----------------------
+
+    /// <summary>
+    /// N5.10 P4b — SAMO MJERENJE na velikom poslu (svih 52 DXF-a iz <c>TestData/ByVendor/DXF</c>, po jedan komad, lim
+    /// 8000 × 4000, margina 10, razmak 5, kutovi [0°, 90°]). Produkcija se NE mijenja.
+    ///
+    /// <list type="number">
+    ///   <item>produkcijska priprema (<c>PreparedNfpSetBuilder</c>, slijedno, svih v² parova) — zidno i CPU vrijeme;</item>
+    ///   <item>produkcijski <c>Arrange</c>; sonda (1:1 produkcija, uklj. trake po Y) s <see cref="Sonda.Dohvat"/> koji
+    ///     BILJEŽI svaki traženi par i vraća ga iz istog skupa — gate: raspored identičan produkciji;</item>
+    ///   <item>ponovni izračun parova (<c>ClipperAdapter.MinkowskiDiffBlocks</c> + isti izbor vanjskog prstena kao
+    ///     <c>NestingCollisionService</c>) slijedno i <c>Parallel.For</c> — gate: obris bit-identičan pripremljenom.</item>
+    /// </list>
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P4b_TrazeniParoviIParalelizam()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "P4B-PAROVI-I-PARALELIZAM.md");
+        var sb = new StringBuilder();
+        void Flush() => File.WriteAllText(izvjestaj, sb.ToString());
+
+        var testniOptimiziran = !(typeof(NfpSearchProbeTests).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false)
+            .OfType<DebuggableAttribute>().FirstOrDefault()?.IsJITOptimizerDisabled ?? false);
+        var coreOptimiziran = !(typeof(NfpSheetArrangeStrategy).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false)
+            .OfType<DebuggableAttribute>().FirstOrDefault()?.IsJITOptimizerDisabled ?? false);
+        var camOptimiziran = !(typeof(NestingGeometryService).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false)
+            .OfType<DebuggableAttribute>().FirstOrDefault()?.IsJITOptimizerDisabled ?? false);
+
+        sb.AppendLine("# P4b — koliko NFP parova `Arrange` stvarno traži i koliko se izračun da paralelizirati");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} — `NfpSearchProbeTests.P4b_TrazeniParoviIParalelizam` (trait `Mjerenje`). **Produkcija nije mijenjana.** 52 DXF-a (`TestData/ByVendor/DXF`), po jedan komad, lim 8000 × 4000, margina {Margina:0}, razmak {Razmak:0}, kutovi [0°, 90°]. Jezgri: {Environment.ProcessorCount}."));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"**Način pokretanja:** debugger priključen: **{(Debugger.IsAttached ? "DA" : "ne")}**; JIT optimizacija — Core: **{(coreOptimiziran ? "da (Release)" : "NE (Debug)")}**, Cam: **{(camOptimiziran ? "da (Release)" : "NE (Debug)")}**, testovi: {(testniOptimiziran ? "da" : "ne")}."));
+        sb.AppendLine();
+        Flush();
+
+        var proces = Process.GetCurrentProcess();
+        double Cpu()
+        {
+            proces.Refresh();
+            return proces.TotalProcessorTime.TotalMilliseconds;
+        }
+
+        // ---- 1. Produkcijska priprema (slijedno, svih v²) ---------------------------------------------------------
+        var dijelovi = Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(p => Dxf("DXF/" + Path.GetFileName(p), 1))
+            .ToList();
+
+        var ploha = new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina);
+        var konture = dijelovi.ToDictionary(d => d.Id, d => d.Konture);
+        var lim = Guid.NewGuid();
+        var placements = dijelovi.Select(d => new Placement { PartId = d.Id, SheetId = lim }).ToList();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] =
+                    PlacementOrientation.Bounds(p with { Position = Point2.Origin, RotationDegrees = kut }, konture[p.PartId])!.Value;
+            }
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = ploha,
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+        };
+
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var geometrija = new NestingGeometryService(Resolver(), Pipeline());
+        var producent = new PreparedNfpSetBuilder(geometrija, new NestingCollisionService());
+
+        var cpu0 = Cpu();
+        var sw = Stopwatch.StartNew();
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [.. dijelovi.Select(d => new NfpPartContours { PartId = d.Id, Contours = d.Konture })],
+                RotationsDegrees = Kutovi,
+                Options = opcije,
+            },
+            CancellationToken.None);
+        razrjesenje.IsComplete.ShouldBeTrue();
+        var msVarijante = sw.Elapsed.TotalMilliseconds;
+        sw.Restart();
+        var cpu1 = Cpu();
+        var skup = producent.PreparePairs(razrjesenje, null, CancellationToken.None);
+        var msParovi = sw.Elapsed.TotalMilliseconds;
+        var cpuParovi = Cpu() - cpu1;
+        var cpuPriprema = Cpu() - cpu0;
+
+        var varijante = razrjesenje.Variants.ToList();
+        var v = varijante.Count;
+        var sviParovi = (long)v * v;
+
+        sb.AppendLine("## 1. Produkcijska priprema (slijedno, svih v² parova)");
+        sb.AppendLine();
+        sb.AppendLine("| mjera | vrijednost |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine(FormattableString.Invariant($"| varijanti / parova | {v} / {sviParovi:N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| varijante (`ResolveVariants`) [s] | {msVarijante / 1000.0:0.0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| **parovi (`PreparePairs`), zidno [min]** | **{msParovi / 60000.0:0.0}** |"));
+        sb.AppendLine(FormattableString.Invariant($"| parovi, CPU [min] → jezgri u prosjeku | {cpuParovi / 60000.0:0.0} → {cpuParovi / msParovi:0.00} |"));
+        sb.AppendLine(FormattableString.Invariant($"| cijela priprema, zidno [min] / CPU [min] | {(msVarijante + msParovi) / 60000.0:0.0} / {cpuPriprema / 60000.0:0.0} |"));
+        sb.AppendLine();
+        Flush();
+
+        // ---- 2. Arrange: koje parove stvarno traži ------------------------------------------------------------------
+        sw.Restart();
+        var produkcija = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+        var msArrange = sw.Elapsed.TotalMilliseconds;
+
+        var trazeno = new List<(NfpVariantKey Nepomicni, NfpVariantKey Pomicni)>();
+        var sonda = new Sonda(prefilter: true, filterA: true, predikatP2b: true, indeks: IndeksVarijanta.Traka)
+        {
+            Dohvat = (nepomicni, pomicni) =>
+            {
+                trazeno.Add((nepomicni, pomicni));
+                return skup.Get(nepomicni, pomicni);
+            },
+        };
+        var ishod = sonda.Arrange(ulaz, skup);
+        var gate = Gate(ulaz, produkcija, ishod);
+
+        var razliciti = trazeno.Distinct().ToList();
+        var naNepomicnom = razliciti.Select(x => x.Nepomicni).Distinct().Count();
+        var naPomicnom = razliciti.Select(x => x.Pomicni).Distinct().Count();
+        var analiticki = Kutovi.Length * (long)placements.Count * (placements.Count - 1) / 2;
+
+        sb.AppendLine("## 2. Parovi koje `Arrange` stvarno traži");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Produkcijski `Arrange`: {produkcija.Outcome}, {produkcija.Placements.Count} komada, {msArrange / 1000.0:0.0} s. Sonda (1:1, trake po Y) s bilježenjem: gate {(gate is null ? "✓ raspored identičan produkciji" : "✗ " + gate)}."));
+        sb.AppendLine();
+        sb.AppendLine("| mjera | vrijednost |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine(FormattableString.Invariant($"| zahtjeva `Get` (s ponavljanjem) | {trazeno.Count:N0} |"));
+        sb.AppendLine(FormattableString.Invariant($"| **različitih (nepomični, pomični) parova** | **{razliciti.Count:N0}** |"));
+        sb.AppendLine(FormattableString.Invariant($"| udio od pripremljenih {sviParovi:N0} | **{100.0 * razliciti.Count / sviParovi:0.0} %** |"));
+        sb.AppendLine(FormattableString.Invariant($"| analitička procjena 2 · N · (N − 1) / 2 (N = {placements.Count}) | {analiticki:N0} ({(razliciti.Count == analiticki ? "podudara se" : "NE podudara se")}) |"));
+        sb.AppendLine(FormattableString.Invariant($"| različitih varijanti kao nepomični / pomični | {naNepomicnom} / {naPomicnom} (od {v}) |"));
+        sb.AppendLine(FormattableString.Invariant($"| parova varijante same sa sobom među traženima | {razliciti.Count(x => x.Nepomicni == x.Pomicni)} |"));
+        sb.AppendLine();
+        Flush();
+
+        // ---- 3. Ponovni izračun: slijedno i paralelno ----------------------------------------------------------------
+        var poligoni = new Dictionary<NfpVariantKey, IReadOnlyList<Point2>>();
+        foreach (var d in dijelovi)
+        {
+            foreach (var kut in Kutovi)
+            {
+                poligoni[new NfpVariantKey(d.Id, kut)] = geometrija.FromContours(d.Id, d.Konture, kut, opcije).Polygon!.Outline;
+            }
+        }
+
+        List<Point2> Izracunaj((NfpVariantKey Nepomicni, NfpVariantKey Pomicni) par)
+            => VanjskiPrsten(ClipperAdapter.MinkowskiDiffBlocks(poligoni[par.Pomicni], poligoni[par.Nepomicni]));
+
+        var svi = new List<(NfpVariantKey, NfpVariantKey)>(v * v);
+        foreach (var a in varijante)
+        {
+            foreach (var b in varijante)
+            {
+                svi.Add((a, b));
+            }
+        }
+
+        (double Zidno, double Cpu, int Razlicitih) Slijedno(List<(NfpVariantKey, NfpVariantKey)> parovi)
+        {
+            var c0 = Cpu();
+            var s0 = Stopwatch.StartNew();
+            var razlicitih = 0;
+            foreach (var par in parovi)
+            {
+                if (!Izracunaj(par).SequenceEqual(skup.Get(par.Item1, par.Item2).Outline))
+                {
+                    razlicitih++;
+                }
+            }
+
+            return (s0.Elapsed.TotalMilliseconds, Cpu() - c0, razlicitih);
+        }
+
+        (double Zidno, double Cpu, int Razlicitih) Paralelno(List<(NfpVariantKey, NfpVariantKey)> parovi)
+        {
+            var rezultati = new List<Point2>[parovi.Count];
+            var c0 = Cpu();
+            var s0 = Stopwatch.StartNew();
+            Parallel.For(0, parovi.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, i =>
+            {
+                rezultati[i] = Izracunaj(parovi[i]);
+            });
+            var zidno = s0.Elapsed.TotalMilliseconds;
+            var cpu = Cpu() - c0;
+            var razlicitih = 0;
+            for (var i = 0; i < parovi.Count; i++)
+            {
+                if (!rezultati[i].SequenceEqual(skup.Get(parovi[i].Item1, parovi[i].Item2).Outline))
+                {
+                    razlicitih++;
+                }
+            }
+
+            return (zidno, cpu, razlicitih);
+        }
+
+        var trazeniParovi = razliciti.Select(x => (x.Nepomicni, x.Pomicni)).ToList();
+        var tSlijedno = Slijedno(trazeniParovi);
+        var tParalelno = Paralelno(trazeniParovi);
+        var sviParalelno = Paralelno(svi);
+
+        sb.AppendLine(FormattableString.Invariant($"## 3. Izračun parova: slijedno i paralelno (`Parallel.For`, {Environment.ProcessorCount} jezgri; samo sonda)"));
+        sb.AppendLine();
+        sb.AppendLine("Gate: obris svakog para bit-identičan obrisu iz produkcijskog skupa (`NfpRegion.Outline`, svaki vrh).");
+        sb.AppendLine();
+        sb.AppendLine("| skup parova | način | n | zidno [s] | CPU [s] | jezgri u prosjeku | ubrzanje prema slijednom | različitih obrisa |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.AppendLine(FormattableString.Invariant(
+            $"| svi (produkcijski `PreparePairs`) | slijedno | {sviParovi:N0} | {msParovi / 1000.0:0.0} | {cpuParovi / 1000.0:0.0} | {cpuParovi / msParovi:0.00} | 1,0× | — (referenca) |"));
+        sb.AppendLine(FormattableString.Invariant(
+            $"| svi | **paralelno** | {svi.Count:N0} | **{sviParalelno.Zidno / 1000.0:0.0}** | {sviParalelno.Cpu / 1000.0:0.0} | {sviParalelno.Cpu / sviParalelno.Zidno:0.00} | **{msParovi / sviParalelno.Zidno:0.0}×** | {sviParalelno.Razlicitih} |"));
+        sb.AppendLine(FormattableString.Invariant(
+            $"| traženi | slijedno | {trazeniParovi.Count:N0} | {tSlijedno.Zidno / 1000.0:0.0} | {tSlijedno.Cpu / 1000.0:0.0} | {tSlijedno.Cpu / tSlijedno.Zidno:0.00} | 1,0× | {tSlijedno.Razlicitih} |"));
+        sb.AppendLine(FormattableString.Invariant(
+            $"| traženi | **paralelno** | {trazeniParovi.Count:N0} | **{tParalelno.Zidno / 1000.0:0.0}** | {tParalelno.Cpu / 1000.0:0.0} | {tParalelno.Cpu / tParalelno.Zidno:0.00} | **{tSlijedno.Zidno / tParalelno.Zidno:0.0}×** | {tParalelno.Razlicitih} |"));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Sažetak: danas {msParovi / 60000.0:0.0} min (svi, slijedno) → samo traženi parovi slijedno {tSlijedno.Zidno / 60000.0:0.0} min → traženi paralelno **{tParalelno.Zidno / 1000.0:0} s**. (Hipotetski redoslijed dobitaka; ništa od toga nije u produkciji.)"));
+        sb.AppendLine();
+
+        var pali = new List<string>();
+        if (gate is not null)
+        {
+            pali.Add("Arrange: " + gate);
+        }
+
+        if (tSlijedno.Razlicitih + tParalelno.Razlicitih + sviParalelno.Razlicitih != 0)
+        {
+            pali.Add(FormattableString.Invariant($"obrisi različiti: slijedno {tSlijedno.Razlicitih}, paralelno {tParalelno.Razlicitih}, svi paralelno {sviParalelno.Razlicitih}"));
+        }
+
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — sonda daje raspored identičan produkciji; svi ponovno izračunati obrisi bit-identični pripremljenima (slijedno i paralelno)."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}. Brojke se NE tumače."));
+        sb.AppendLine();
+        sb.AppendLine("> Samo mjerenje. Lijeni NFP i paralelizam su zasebne odluke s GO-om; `NestingCollisionService` i produkcija nisu dirani.");
+        Flush();
+
+        pali.ShouldBeEmpty("gate P4b");
+    }
+
+    // ---- P4d (N5.10): izvor NFP-ova na zahtjev prema pripremljenom skupu, na stvarnim poslovima -------------
+
+    /// <summary>
+    /// N5.10 GATE na stvarnim poslovima (sub + fi55, K, D): ista pretraga nad PRIPREMLJENIM skupom (produkcija danas)
+    /// i nad izvorom NA ZAHTJEV (`LazyNfpProvider`, još nije produkcijski put) → identičan ishod i identičan
+    /// položaj, kut i okvir svakog komada; uz to broj stvarno izračunatih parova i vrijeme. Zasebni kolizijski
+    /// servisi (bez dijeljenog keša).
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P4d_NaZahtjevProtivPripremljenog()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "P4D-NA-ZAHTJEV.md");
+        var sb = P4dZaglavlje("sub + fi55, K, D");
+        var pali = new List<string>();
+        foreach (var (naziv, dijelovi, ploha, _) in Skupovi())
+        {
+            P4dUsporedi(sb, pali, naziv, dijelovi, ploha);
+            File.WriteAllText(izvjestaj, sb.ToString());
+        }
+
+        P4dPodnozje(sb, pali);
+        File.WriteAllText(izvjestaj, sb.ToString());
+        pali.ShouldBeEmpty("gate P4d");
+    }
+
+    /// <summary>Isto na velikom poslu (52 DXF-a, lim 8000 × 4000). Pripremljeni put traje ~18 min (svih v² parova).</summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void P4d_VelikiPosao()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "P4D-NA-ZAHTJEV-VELIKI.md");
+        var sb = P4dZaglavlje("52 DXF-a (`TestData/ByVendor/DXF`), po jedan komad, lim 8000 × 4000");
+        var pali = new List<string>();
+        var dijelovi = Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(p => Dxf("DXF/" + Path.GetFileName(p), 1))
+            .ToList();
+        P4dUsporedi(sb, pali, "52 DXF-a", dijelovi, new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina));
+        P4dPodnozje(sb, pali);
+        File.WriteAllText(izvjestaj, sb.ToString());
+        pali.ShouldBeEmpty("gate P4d (veliki posao)");
+    }
+
+    private static StringBuilder P4dZaglavlje(string skupovi)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# P4d (N5.10) — NFP na zahtjev prema pripremljenom skupu");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. **Produkcijski put (VM) nije mijenjan**; uspoređuje se ista pretraga (`NfpSheetArrangeStrategy`) nad pripremljenim skupom i nad `LazyNfpProvider`. Skupovi: {skupovi}. Razmak {Razmak:0}, margina {Margina:0}, kutovi [0°, 90°]. Debugger: {(Debugger.IsAttached ? "DA" : "ne")}."));
+        sb.AppendLine();
+        sb.AppendLine("| skup | ishod | gate | parova pripremljeno (v²) | parova na zahtjev (izračunato) | udio | pripremljeno: priprema + pretraga [s] | na zahtjev: varijante + pretraga [s] | ubrzanje |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
+        return sb;
+    }
+
+    private static void P4dPodnozje(StringBuilder sb, List<string> pali)
+    {
+        sb.AppendLine();
+        sb.AppendLine(pali.Count == 0
+            ? "**Gate: PROŠAO** — za svaki skup isti ishod i isti položaj, kut i okvir svakog komada (bitno jednako)."
+            : FormattableString.Invariant($"**Gate PAO** — {string.Join("; ", pali)}."));
+        sb.AppendLine();
+        sb.AppendLine("> Mjerenje dizajna N5.10. Migracija VM-a i revizija N5.4 su zasebni koraci s GO-om.");
+    }
+
+    private static void P4dUsporedi(StringBuilder sb, List<string> pali, string naziv, List<Dio> dijelovi, Aabb ploha)
+    {
+        var konture = dijelovi.ToDictionary(d => d.Id, d => d.Konture);
+        var lim = Guid.NewGuid();
+        var placements = dijelovi
+            .SelectMany(d => Enumerable.Repeat(d.Id, d.Komada))
+            .Select(id => new Placement { PartId = id, SheetId = lim })
+            .ToList();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] =
+                    PlacementOrientation.Bounds(p with { Position = Point2.Origin, RotationDegrees = kut }, konture[p.PartId])!.Value;
+            }
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = ploha,
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+        };
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var priprema = new NfpPreparationInput
+        {
+            Parts = [.. dijelovi.Select(d => new NfpPartContours { PartId = d.Id, Contours = d.Konture })],
+            RotationsDegrees = Kutovi,
+            Options = opcije,
+        };
+
+        // Pripremljeno (produkcija danas).
+        var sw = Stopwatch.StartNew();
+        var producentA = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var skup = producentA.PreparePairs(producentA.ResolveVariants(priprema, CancellationToken.None), null, CancellationToken.None);
+        var pripremljeno = new NfpSheetArrangeStrategy().Arrange(ulaz, skup);
+        var msA = sw.Elapsed.TotalMilliseconds;
+
+        // Na zahtjev.
+        sw.Restart();
+        var servisB = new NestingCollisionService();
+        var producentB = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), servisB);
+        var izvor = producentB.CreateLazyProvider(producentB.ResolveVariants(priprema, CancellationToken.None));
+        izvor.EnsureCompatible(opcije);
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, CancellationToken.None);
+        var msB = sw.Elapsed.TotalMilliseconds;
+
+        string? razlika = null;
+        if (pripremljeno.Outcome != naZahtjev.Outcome || pripremljeno.Placements.Count != naZahtjev.Placements.Count)
+        {
+            razlika = FormattableString.Invariant($"ishod {pripremljeno.Outcome}/{pripremljeno.Placements.Count} ≠ {naZahtjev.Outcome}/{naZahtjev.Placements.Count}");
+        }
+        else
+        {
+            var b = naZahtjev.Placements.ToDictionary(p => p.Id);
+            foreach (var a in pripremljeno.Placements)
+            {
+                if (!b.TryGetValue(a.Id, out var x) || x.Position != a.Position || !x.RotationDegrees.Equals(a.RotationDegrees) || x.BoundingBox != a.BoundingBox)
+                {
+                    razlika = FormattableString.Invariant($"komad {a.Id} različit");
+                    break;
+                }
+            }
+        }
+
+        if (razlika is not null)
+        {
+            pali.Add(naziv + ": " + razlika);
+        }
+
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {pripremljeno.Outcome}, {pripremljeno.Placements.Count} | {(razlika is null ? "✓" : "✗ " + razlika)} | {skup.NfpCount:N0} | {izvor.DistinctPairs:N0} ({servisB.CacheMisses:N0}) | {100.0 * izvor.DistinctPairs / skup.NfpCount:0.0} % | {msA / 1000.0:0.0} | {msB / 1000.0:0.0} | **{msA / msB:0.0}×** |"));
+    }
+
+    /// <summary>Isti izbor kao <c>NestingCollisionService.Outer</c>: prsten najveće apsolutne površine (prvi kod izjednačenja).</summary>
+    private static List<Point2> VanjskiPrsten(List<List<Point2>> prsteni)
+    {
+        var najbolji = prsteni[0];
+        var najvecaPovrsina = double.NegativeInfinity;
+        foreach (var prsten in prsteni)
+        {
+            var zbroj = 0.0;
+            for (var i = 0; i < prsten.Count; i++)
+            {
+                var p = prsten[i];
+                var q = prsten[(i + 1) % prsten.Count];
+                zbroj += (p.X * q.Y) - (q.X * p.Y);
+            }
+
+            var povrsina = Math.Abs(zbroj / 2.0);
+            if (povrsina > najvecaPovrsina)
+            {
+                najvecaPovrsina = povrsina;
+                najbolji = prsten;
+            }
+        }
+
+        return najbolji;
     }
 
     private static Sonda P3Sonda(IndeksVarijanta indeks, bool podfaze)
@@ -924,6 +1361,9 @@ public sealed class NfpSearchProbeTests
         /// <summary>P3: brojač upita (samo brojanje; odluke idu grubom silom kao danas).</summary>
         public P3Brojac? Brojac { get; init; }
 
+        /// <summary>P4b: zamjena za <c>prepared.Get</c> (bilježenje traženih parova). <c>null</c> = izravno iz skupa.</summary>
+        public Func<NfpVariantKey, NfpVariantKey, NfpRegion>? Dohvat { get; init; }
+
         private (Guid Id, double Kut) _kljuc;
 
         /// <summary>P2b gate 2: po (komad, kut) pobjednik faze 4 (prije clampa) i njegov redni broj; null = nema valjanog.</summary>
@@ -973,7 +1413,7 @@ public sealed class NfpSearchProbeTests
 
                     var t0 = Stopwatch.GetTimestamp();
                     var pomicni = new NfpVariantKey(placement.PartId, kut);
-                    var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(prepared.Get(q.Kljuc, pomicni), q.Polozaj)).ToList();
+                    var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(Dohvat is null ? prepared.Get(q.Kljuc, pomicni) : Dohvat(q.Kljuc, pomicni), q.Polozaj)).ToList();
                     komad.MsNfp += Ms(t0);
                     komad.Nfp += nfpovi.Count;
 

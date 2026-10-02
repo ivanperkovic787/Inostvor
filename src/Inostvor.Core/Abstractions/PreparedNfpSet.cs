@@ -105,7 +105,7 @@ public sealed class NfpVariantResolution
 /// samo nad POTPUNIM <see cref="NfpVariantResolution"/>. Skup s neriješenim dijelom zato ne postoji kao
 /// stanje, pa ne može ni završiti u pretrazi (N5.4 dizajn spajanja §1.2).</para>
 /// </summary>
-public sealed class PreparedNfpSet
+public sealed class PreparedNfpSet : INfpProvider
 {
     private readonly FrozenDictionary<NfpVariantKey, NestingPolygon> _variants;
     private readonly FrozenDictionary<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion> _nfps;
@@ -159,6 +159,10 @@ public sealed class PreparedNfpSet
             ? region
             : throw new InvalidOperationException(FormattableString.Invariant(
                 $"NFP za par {stationary.PartId} pod {stationary.RotationDegrees} / {moving.PartId} pod {moving.RotationDegrees} stupnjeva nije pripremljen. Pretraga smije tražiti samo parove iz pripremljenog skupa."));
+
+    /// <summary>N5.10: kao izvor NFP-ova pripremljeni skup ništa ne računa, pa token ne treba.</summary>
+    NfpRegion INfpProvider.Get(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+        => Get(stationary, moving);
 
     /// <summary>
     /// Provjera da je skup pripremljen za ISTE parametre koje pretraga očekuje. NFP za razmak 5 ne vrijedi

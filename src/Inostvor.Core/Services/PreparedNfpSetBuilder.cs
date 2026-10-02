@@ -134,6 +134,12 @@ public sealed class PreparedNfpSetBuilder
     /// <para><b>Prekid</b> baca <see cref="OperationCanceledException"/>; djelomičan skup se NIKAD ne
     /// vraća. Najgora latencija prekida je trajanje jednog para.</para>
     /// </summary>
+    /// <summary>
+    /// N5.10 (dizajn): NFP izvor NA ZAHTJEV nad istim razrješenjem i istim kolizijskim servisom kao
+    /// <see cref="PreparePairs"/>. Ništa ne računa unaprijed; nepotpuno razrješenje je greška ugovora.
+    /// </summary>
+    internal LazyNfpProvider CreateLazyProvider(NfpVariantResolution resolution) => new(resolution, _collision);
+
     public PreparedNfpSet PreparePairs(
         NfpVariantResolution resolution,
         IProgress<NfpPreparationProgress>? progress,

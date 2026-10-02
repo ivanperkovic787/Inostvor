@@ -8,5 +8,7 @@
   <ItemGroup>
     <!-- N5.4 4.4d: samo testni prekidač AABB predfiltra NFP raspoređivača (dokaz da filtar ne mijenja rezultat). -->
     <InternalsVisibleTo Include="Inostvor.Core.Tests" />
+    <!-- N5.10: dizajn lijenog NFP izvora — usporedba s pripremljenim skupom na stvarnim DXF poslovima (mjerenje). -->
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
   </ItemGroup>
 </Project>

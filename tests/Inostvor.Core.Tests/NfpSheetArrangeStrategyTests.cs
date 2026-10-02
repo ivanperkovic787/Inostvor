@@ -341,6 +341,156 @@ public sealed class NfpSheetArrangeStrategyTests
             .ShouldBeTrue("raspored mora sadržavati komade na točno zadanom razmaku (kontakt na granici NFP-a)");
     }
 
+    // ---- N5.10: izvor NFP-ova na zahtjev (dizajn; produkcija ga još ne koristi) ---------------------------
+
+    /// <summary>Kolizijski servis koji broji pozive (i po želji nešto napravi nakon n-tog).</summary>
+    private sealed class BrojecaKolizija(INestingCollisionService unutarnja, Action<int>? nakonPoziva = null) : INestingCollisionService
+    {
+        public int Poziva { get; private set; }
+
+        public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+        {
+            Poziva++;
+            var region = unutarnja.GetForbiddenTranslations(stationary, moving);
+            nakonPoziva?.Invoke(Poziva);
+            return region;
+        }
+    }
+
+    private sealed record LijenaPostava(SheetArrangeInput Ulaz, PreparedNfpSet Skup, LazyNfpProvider Izvor, BrojecaKolizija Kolizija);
+
+    /// <summary>Isti ulaz kao <see cref="Pripremi"/>; uz pripremljeni skup i izvor na zahtjev nad zasebnim, brojećim servisom.</summary>
+    private static LijenaPostava PripremiLijeno(
+        Aabb usable,
+        Dictionary<Guid, (double W, double H)> dijelovi,
+        (Guid Id, Guid PartId)[] placementi,
+        double[] kutovi,
+        Action<int>? nakonPoziva = null)
+    {
+        var pripremljeno = Pripremi(usable, dijelovi, placementi, kutovi);
+        var kolizija = new BrojecaKolizija(new PravokutnaKolizija(), nakonPoziva);
+        var producent = new PreparedNfpSetBuilder(new PravokutnaGeometrija(dijelovi), kolizija);
+        var razrjesenje = producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts = [.. pripremljeno.Ulaz.Placements.Select(p => p.PartId).Distinct()
+                    .Select(id => new NfpPartContours { PartId = id, Contours = [] })],
+                RotationsDegrees = kutovi,
+                Options = new NestingGeometryOptions
+                {
+                    SpacingBetweenPartsMm = Razmak,
+                    TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+                },
+            },
+            CancellationToken.None);
+
+        return new LijenaPostava(pripremljeno.Ulaz, pripremljeno.Skup, producent.CreateLazyProvider(razrjesenje), kolizija);
+    }
+
+    /// <summary>Četiri RAZLIČITA dijela po jedan komad — svaki zatraženi par je drugi par.</summary>
+    private static LijenaPostava CetiriRazlicita(Action<int>? nakonPoziva = null)
+    {
+        Guid a = Id(101), b = Id(102), c = Id(103), d = Id(104);
+        var dijelovi = new Dictionary<Guid, (double, double)> { [a] = (100.0, 60.0), [b] = (40.0, 90.0), [c] = (80.0, 50.0), [d] = (60.0, 30.0) };
+        return PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), a), (Id(2), b), (Id(3), c), (Id(4), d)], [0.0, 90.0], nakonPoziva);
+    }
+
+    /// <summary>
+    /// N5.10 GATE: isti ulaz, isti FFD → izvor na zahtjev daje ISTI rezultat kao pripremljeni skup (ishod, položaj,
+    /// kut i okvir svakog komada), uz predfiltar ON i OFF. Raspored sadrži kontakt na točno zadanom razmaku.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void IzvorNaZahtjev_IstiRezultatKaoPripremljeniSkup(bool predfiltar)
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = PripremiLijeno(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), P), (Id(2), Q), (Id(3), P), (Id(4), Q), (Id(5), P), (Id(6), Q), (Id(7), P), (Id(8), Q)], [0.0, 90.0]);
+
+        var pripremljeno = new NfpSheetArrangeStrategy(predfiltar).Arrange(s.Ulaz, s.Skup);
+        var naZahtjev = new NfpSheetArrangeStrategy(predfiltar).Arrange(s.Ulaz, s.Izvor, CancellationToken.None);
+
+        pripremljeno.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        naZahtjev.Outcome.ShouldBe(pripremljeno.Outcome);
+        Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
+        naZahtjev.Placements.Select(p => (p.Id, p.BoundingBox)).ShouldBe(pripremljeno.Placements.Select(p => (p.Id, p.BoundingBox)));
+
+        var okviri = naZahtjev.Placements.Select(p => p.BoundingBox).ToList();
+        okviri.Any(a => okviri.Any(b =>
+                Math.Abs(b.MinX - a.MaxX - Razmak) < 1e-6 || Math.Abs(b.MinY - a.MaxY - Razmak) < 1e-6))
+            .ShouldBeTrue("raspored mora sadržavati komade na točno zadanom razmaku (kontakt na granici NFP-a)");
+    }
+
+    /// <summary>
+    /// N5.10: računaju se SAMO zatraženi parovi. Četiri različita dijela, dva kuta: pripremljeni skup ima 8² = 64
+    /// para, a pretraga traži |kutova| · N(N − 1)/2 = 12 (nepomični pod izabranim kutom × pomični pod svakim).
+    /// Isti rezultat kao pripremljeni skup.
+    /// </summary>
+    [Fact]
+    public void IzvorNaZahtjev_RacunaSamoZatrazeneParove()
+    {
+        var s = CetiriRazlicita();
+
+        var pripremljeno = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Skup);
+        var naZahtjev = new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, CancellationToken.None);
+
+        naZahtjev.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        Mapa(naZahtjev).ShouldBe(Mapa(pripremljeno), ignoreOrder: true);
+        s.Skup.NfpCount.ShouldBe(64);
+        s.Izvor.DistinctPairs.ShouldBe(12);
+        s.Kolizija.Poziva.ShouldBe(12, "svaki zatraženi par točno jednom u servis");
+    }
+
+    /// <summary>
+    /// N5.10: prekid tijekom pretrage je STVARAN prekid rada — nakon prekida nijedan novi par se ne računa, nema
+    /// rezultata.
+    /// </summary>
+    [Fact]
+    public void IzvorNaZahtjev_PrekidTijekomPretrage_BacaINeRacunaDalje()
+    {
+        using var cts = new CancellationTokenSource();
+        var s = CetiriRazlicita(n =>
+        {
+            if (n == 3)
+            {
+                cts.Cancel();
+            }
+        });
+
+        Should.Throw<OperationCanceledException>(() => new NfpSheetArrangeStrategy().Arrange(s.Ulaz, s.Izvor, cts.Token));
+        s.Kolizija.Poziva.ShouldBe(3);
+    }
+
+    /// <summary>N5.10: iste ulazne provjere kao pripremljeni skup — pogrešan razmak je greška ugovora, bez izračuna.</summary>
+    [Fact]
+    public void IzvorNaZahtjev_PogresanRazmak_BacaBezIzracuna()
+    {
+        var s = CetiriRazlicita();
+
+        Should.Throw<InvalidOperationException>(
+            () => new NfpSheetArrangeStrategy().Arrange(s.Ulaz with { SpacingBetweenPartsMm = Razmak + 1.0 }, s.Izvor, CancellationToken.None));
+        s.Kolizija.Poziva.ShouldBe(0);
+    }
+
+    /// <summary>N5.10: ponovljeni zahtjev za isti par ne ide ponovno u servis; obris je isti kao u pripremljenom skupu.</summary>
+    [Fact]
+    public void IzvorNaZahtjev_PonovljeniZahtjev_JedanIzracunIstiObris()
+    {
+        var s = CetiriRazlicita();
+        var a = s.Izvor.Variants[0];
+        var b = s.Izvor.Variants[3];
+
+        var prvi = s.Izvor.Get(a, b, CancellationToken.None);
+        var drugi = s.Izvor.Get(a, b, CancellationToken.None);
+
+        drugi.ShouldBeSameAs(prvi);
+        s.Kolizija.Poziva.ShouldBe(1);
+        s.Izvor.Requests.ShouldBe(2);
+        prvi.Outline.ShouldBe(s.Skup.Get(a, b).Outline);
+    }
+
     /// <summary>Drugo pokretanje nad vlastitim rezultatom → <c>NoChange</c>.</summary>
     [Fact]
     public void DrugoPokretanje_NoChange()

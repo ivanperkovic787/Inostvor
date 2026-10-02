@@ -126,7 +126,22 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
     public SheetArrangeResult Arrange(SheetArrangeInput input, PreparedNfpSet prepared)
     {
         NfpArrangeContract.EnsureValid(input, prepared);
+        return Slozi(input, prepared, CancellationToken.None);
+    }
 
+    /// <summary>
+    /// N5.10 (dizajn, još nije produkcijski put): ISTA pretraga nad izvorom NFP-ova na zahtjev. Token putuje do
+    /// izvora; provjerava se i prije svakog komada i kuta, pa je prekid tijekom pretrage stvaran prekid rada.
+    /// </summary>
+    internal SheetArrangeResult Arrange(SheetArrangeInput input, INfpProvider provider, CancellationToken cancellationToken)
+    {
+        NfpArrangeContract.EnsureValid(input, provider);
+        return Slozi(input, provider, cancellationToken);
+    }
+
+    /// <summary>Jedina pretraga — zajednička za pripremljeni skup i izvor na zahtjev (N5.10).</summary>
+    private SheetArrangeResult Slozi(SheetArrangeInput input, INfpProvider nfp, CancellationToken cancellationToken)
+    {
         if (input.Placements.Count == 0)
         {
             return SheetArrangeResult.NoChange();
@@ -155,6 +170,8 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
             foreach (var kut in input.AllowedRotationsDegrees)   // poredak preferencije
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var sirovi = NestingPlacementOrder.Bounds(input, placement.Id, kut);
                 if (Ifp(usable, sirovi) is not { } ifp)
                 {
@@ -162,7 +179,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
                 }
 
                 var pomicni = new NfpVariantKey(placement.PartId, kut);
-                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(prepared.Get(q.Kljuc, pomicni), q.Polozaj)).ToList();
+                var nfpovi = postavljeni.Select(q => Nfp.Pomaknut(nfp.Get(q.Kljuc, pomicni, cancellationToken), q.Polozaj)).ToList();
 
                 if (NajboljiKandidat(ifp, nfpovi) is not { } t)
                 {
