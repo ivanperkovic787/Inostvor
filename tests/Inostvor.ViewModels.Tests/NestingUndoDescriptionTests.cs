@@ -326,6 +326,29 @@ public sealed class NestingUndoDescriptionTests : IDisposable
     }
 
     /// <summary>
+    /// Undo i Redo brišu poruku skočnog statusa — ona opisuje stanje koje je upravo vraćeno ili ponovljeno. Brisanje
+    /// nije korak povijesti.
+    /// </summary>
+    [Fact]
+    public void UndoIRedo_BriseSkocniStatus_BezNovogKoraka()
+    {
+        Create(sRasporedom: true);
+        SelectFirst();
+        _nesting.RemoveSelectedPlacement();
+        _nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+        _nesting.ArrangeStatus.ShouldNotBeEmpty();
+
+        _coordinator.Undo();
+        _nesting.ArrangeStatus.ShouldBeEmpty("Undo");
+        _undo.RedoDescription.ShouldBe("Rasporedi sve", "brisanje statusa ne smije dirati povijest");
+
+        _nesting.ArrangeStatus = "stara poruka";
+        _coordinator.Redo();
+        _nesting.ArrangeStatus.ShouldBeEmpty("Redo");
+        _undo.UndoDescription.ShouldBe("Rasporedi sve");
+    }
+
+    /// <summary>
     /// Restore NE smije ostaviti ime iza sebe. Bez čišćenja bi ime poništene geste sjelo na sljedeću,
     /// posve nepovezanu izmjenu — i tooltip bi lagao uvjerljivo.
     /// </summary>

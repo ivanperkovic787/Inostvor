@@ -200,6 +200,24 @@ public sealed class NestingLockTests
         promjena.ShouldBe(0);
     }
 
+    /// <summary>
+    /// Revizija N5.2 (odluka Ivana): raspored bez promjene više nije tih — skočni status kaže da nema promjena,
+    /// umjesto da samo nestane. I dalje bez commita i bez koraka povijesti.
+    /// </summary>
+    [Fact]
+    public void NoChange_PiseKratkuPoruku_BezKoraka()
+    {
+        var (job, nesting) = Build(komada: 3);
+        nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.Success);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.NoChange);
+
+        nesting.ArrangeStatus.ShouldBe("Raspored je već takav - nema promjena.");
+        promjena.ShouldBe(0);
+    }
+
     /// <summary>Poruka pripada limu: povratak na popis (Natrag) je briše.</summary>
     [Fact]
     public void ZatvaranjeLima_BrisePoruku()

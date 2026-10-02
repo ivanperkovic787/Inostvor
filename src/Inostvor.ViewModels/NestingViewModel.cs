@@ -359,6 +359,17 @@ public sealed partial class NestingViewModel : ObservableObject
         _job.Parts.CollectionChanged += (_, _) => RefreshUnlessLoading(); // uvoz/brisanje pozicije
         _job.Sheets.CollectionChanged += (_, _) => RefreshUnlessLoading();
 
+        // Undo/Redo (i otvaranje projekta) učitavaju dokument: poruka skočnog statusa opisuje stanje koje više ne
+        // postoji, pa se briše. Nije korak povijesti — samo posljedica učitavanja. Dok raspored traje, poruku vodi
+        // operacija (njezin rezultat ionako postaje „Stale").
+        _job.DocumentLoaded += (_, _) =>
+        {
+            if (!IsArranging)
+            {
+                ArrangeStatus = "";
+            }
+        };
+
         // N5.11 M4: zajednički „Prekini" prati obje generirane naredbe za prekid.
         AutoArrangeCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
@@ -1175,6 +1186,9 @@ public sealed partial class NestingViewModel : ObservableObject
     [RelayCommand]
     private void DismissArrangeStatus() => ArrangeStatus = "";
 
+    /// <summary>Poruka za raspored koji se nije promijenio (revizija N5.2: i „bez promjene" se javlja).</summary>
+    private const string NemaPromjena = "Raspored je već takav - nema promjena.";
+
     /// <summary>
     /// Poruka pripada LIMU: kad se otvori drugi lim ili se ode natrag na popis, stara poruka nestaje. Ista instanca
     /// lima (Undo/Redo, izmjena rasporeda) poruku ne briše. Dok raspored traje, poruku vodi operacija (napredak i
@@ -1383,9 +1397,9 @@ public sealed partial class NestingViewModel : ObservableObject
         // 5. Commit.
         var ishod = PredajRaspored(plan, rad.Rezultat!);
 
-        // `NoChange` ne piše poruku (zaključano u N5.2) — ali ovdje mora maknuti privremeni tekst
-        // „u tijeku", inače bi ostao visjeti kao da operacija još traje.
-        if (ishod == SheetArrangeOperationOutcome.NoChange)
+        // Revizija N5.2: `NoChange` raspoređivača piše vlastitu poruku (`PredajRaspored`), pa privremeni tekst
+        // „u tijeku" ne ostaje visjeti. Jedini `NoChange` bez poruke je nestali raspored — tada se tekst briše.
+        if (ishod == SheetArrangeOperationOutcome.NoChange && ArrangeStatus != NemaPromjena)
         {
             ArrangeStatus = "";
         }
@@ -1834,8 +1848,9 @@ public sealed partial class NestingViewModel : ObservableObject
         switch (result.Outcome)
         {
             case SheetArrangeOutcome.NoChange:
-                // Ništa: ni commit, ni korak povijesti, ni poruka. Inače bi i klik na već dobro složen lim
-                // pravio vizualni šum.
+                // Ni commit, ni korak povijesti. Poruka DA (revizija N5.2, odluka Ivana): uz skočni status bez
+                // poruke bi operacija samo „nestala", a operater ne bi znao je li uopće išta napravljeno.
+                ArrangeStatus = NemaPromjena;
                 return SheetArrangeOperationOutcome.NoChange;
 
             case SheetArrangeOutcome.PieceDoesNotFit:

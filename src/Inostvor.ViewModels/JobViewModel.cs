@@ -501,6 +501,12 @@ public sealed partial class JobViewModel : ObservableObject
     /// </summary>
     public event EventHandler? NestingProfileChanged;
 
+    /// <summary>
+    /// Dokument je učitan (otvaranje projekta, Undo, Redo) — javlja se NAKON što je stanje cjelovito, a prije
+    /// reobrade. Za prikaze koji opisuju prijašnje stanje (npr. skočni status rasporeda) i trebaju ga zaboraviti.
+    /// </summary>
+    public event EventHandler? DocumentLoaded;
+
     public void LoadDocument(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -543,6 +549,8 @@ public sealed partial class JobViewModel : ObservableObject
             // „u učitavanju" — inače bi svaka sljedeća promjena tiho prestala osvježavati sučelje.
             IsLoadingDocument = false;
         }
+
+        DocumentLoaded?.Invoke(this, EventArgs.Empty);
 
         // IZVAN zastavice i NAMJERNO zadnje: dokument je sada cjelovit, pa `Reprocessed` nosi završnu obnovu.
         Reprocess();
