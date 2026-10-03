@@ -4662,6 +4662,212 @@ public sealed class NfpSearchProbeTests
         obrisi.Count.ShouldBeGreaterThan(0);
     }
 
+    // ---- C0 — odziv prekida PRIJE implementacije C (samo mjerenje; produkcija nepromijenjena) --------------------
+
+    private static readonly double[] C0VelikiLimPrekidi = [10.0, 30.0, 60.0];
+
+    private static readonly double[] C0GrunfPrekidi = [1.0, 5.0];
+
+    private const double C0VelikiLimCekanjeMinuta = 5.0;
+
+    private const double C0GrunfCekanjeSekundi = 60.0;
+
+    /// <summary>
+    /// C0 (<c>docs/design/C-PREKID-NFP-PARA.md</c> §2.9): koliko se čeka nakon prekida DANAS. (b) veliki lim 59 / 3 s A
+    /// (produkcijski lijeni paralelni izvor + <c>NfpSheetArrangeStrategy</c>), prekid u 10 / 30 / 60 s, svaki put hladno;
+    /// (a) izvorni grunf (A isključen, 22 778 vrhova) × DXFPART5 kroz produkcijski izvor, prekid u 1 / 5 s, tvrdi limit
+    /// 60 s. Bilježi: cancel_at, cancel_requested_at, cancel_observed_at, elapsed_after_cancel, ishod (prekinuto /
+    /// završeno / greška s tipom / timeout). (a) ide ZADNJI: nedovršeni par nastavlja računati u pozadini do kraja procesa.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public async Task C0_OdzivPrekida_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "C0-ODZIV-PREKIDA.md");
+        var redovi = new List<string>();
+        void Pisi(string stanje) => File.WriteAllText(izvjestaj, C0Izvjestaj(stanje, redovi));
+
+        var sviDijelovi = Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(p => (Ime: Path.GetFileNameWithoutExtension(p), Dio: Dxf("DXF/" + Path.GetFileName(p), 1)))
+            .Concat(V1Ostali.Select(f => (Ime: Path.GetFileNameWithoutExtension(f), Dio: Dxf(f, 1))))
+            .ToList();
+        var imena = sviDijelovi.ToDictionary(x => x.Dio.Id, x => x.Ime);
+
+        // ---- (b) veliki lim 59 / 3, s A (produkcijske zadane opcije) ----
+        var (ulaz59, priprema59) = V3Ulaz(sviDijelovi, V1Fiksni);
+        foreach (var t in C0VelikiLimPrekidi)
+        {
+            V3KompaktniGc();
+            var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+            var izvor = new C0Sat(producent.CreateLazyProvider(producent.ResolveVariants(priprema59, CancellationToken.None), paralelno: true), imena);
+            var napredak = new C0Napredak();
+            var m = await C0Izmjeri(
+                ct => new NfpSheetArrangeStrategy().Arrange(ulaz59, izvor, napredak, ct),
+                t,
+                TimeSpan.FromMinutes(C0VelikiLimCekanjeMinuta),
+                () => FormattableString.Invariant($"smješteno {napredak.Done} / {ulaz59.Placements.Count}; {izvor.UTijeku()}"));
+            redovi.Add(C0Redak("59 / 3 s A (raspored)", t, m));
+            Pisi("veliki lim u tijeku");
+        }
+
+        // ---- (a) izvorni grunf × DXFPART5 (A isključen) — ZADNJI ----
+        var grunf = sviDijelovi.Single(x => x.Ime.StartsWith("grunf", StringComparison.Ordinal)).Dio;
+        var part5 = sviDijelovi.Single(x => x.Ime == "DXFPART5").Dio;
+        foreach (var t in C0GrunfPrekidi)
+        {
+            var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+            var razrjesenje = producent.ResolveVariants(
+                new NfpPreparationInput
+                {
+                    Parts =
+                    [
+                        new NfpPartContours { PartId = grunf.Id, Contours = grunf.Konture },
+                        new NfpPartContours { PartId = part5.Id, Contours = part5.Konture },
+                    ],
+                    RotationsDegrees = [0.0],
+                    Options = new NestingGeometryOptions
+                    {
+                        SpacingBetweenPartsMm = Razmak,
+                        TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+                        SimplificationToleranceMm = 0.0,
+                    },
+                },
+                CancellationToken.None);
+            var izvor = producent.CreateLazyProvider(razrjesenje, paralelno: true);
+            var m = await C0Izmjeri(
+                ct => izvor.GetForbiddenTranslations([new NfpVariantKey(part5.Id, 0.0)], new NfpVariantKey(grunf.Id, 0.0), ct),
+                t,
+                TimeSpan.FromSeconds(C0GrunfCekanjeSekundi),
+                () => "jedan par (pomični grunf 22 778 vrhova, nepomični DXFPART5)");
+            redovi.Add(C0Redak("izvorni grunf × DXFPART5 (par)", t, m));
+            Pisi("izvorni grunf u tijeku");
+        }
+
+        Pisi("završeno");
+        redovi.Count.ShouldBe(C0VelikiLimPrekidi.Length + C0GrunfPrekidi.Length);
+    }
+
+    private sealed record C0Mjera(double ZatrazenoS, double? OpazenoS, string Ishod, string StanjePriPrekidu);
+
+    /// <summary>Pokreće rad, traži prekid u <paramref name="prekidNakon"/> s i čeka odziv najviše <paramref name="cekanje"/>.</summary>
+    private static async Task<C0Mjera> C0Izmjeri(Func<CancellationToken, object> rad, double prekidNakon, TimeSpan cekanje, Func<string> stanje)
+    {
+        using var cts = new CancellationTokenSource();
+        var sw = Stopwatch.StartNew();
+        var zadatak = Task.Run(() => rad(cts.Token), cts.Token);
+
+        var preRano = await Task.WhenAny(zadatak, Task.Delay(TimeSpan.FromSeconds(prekidNakon))) == zadatak;
+        if (preRano)
+        {
+            return new C0Mjera(double.NaN, sw.Elapsed.TotalSeconds, "završeno PRIJE prekida — " + C0Ishod(zadatak), stanje());
+        }
+
+        var stanjePriPrekidu = stanje();
+        cts.Cancel();
+        var zatrazeno = sw.Elapsed.TotalSeconds;
+        var stigao = await Task.WhenAny(zadatak, Task.Delay(cekanje)) == zadatak;
+        return stigao
+            ? new C0Mjera(zatrazeno, sw.Elapsed.TotalSeconds, C0Ishod(zadatak), stanjePriPrekidu)
+            : new C0Mjera(zatrazeno, null, FormattableString.Invariant($"**timeout — prekid nije opažen u {cekanje.TotalSeconds:0} s**"), stanjePriPrekidu);
+    }
+
+    private static string C0Ishod(Task zadatak) => zadatak.Status switch
+    {
+        TaskStatus.Canceled => "prekinuto (OperationCanceledException)",
+        TaskStatus.RanToCompletion => "završeno bez prekida",
+        TaskStatus.Faulted => "**greška: " + string.Join(", ", zadatak.Exception!.InnerExceptions.Select(e => e is AggregateException a
+            ? FormattableString.Invariant($"AggregateException [{string.Join(", ", a.InnerExceptions.Select(x => x.GetType().Name))}]")
+            : e.GetType().Name)) + "**",
+        _ => zadatak.Status.ToString(),
+    };
+
+    private static string C0Redak(string scenarij, double prekidNakon, C0Mjera m)
+    {
+        var zatrazeno = double.IsNaN(m.ZatrazenoS) ? "—" : m.ZatrazenoS.ToString("0.00", CultureInfo.InvariantCulture);
+        var opazeno = m.OpazenoS is { } o ? o.ToString("0.00", CultureInfo.InvariantCulture) : "—";
+        var nakon = m.OpazenoS is { } o2 && !double.IsNaN(m.ZatrazenoS) ? (o2 - m.ZatrazenoS).ToString("0.00", CultureInfo.InvariantCulture) : "—";
+        return FormattableString.Invariant(
+            $"| {scenarij} | {prekidNakon:0} | {zatrazeno} | {opazeno} | **{nakon}** | {m.Ishod} | {m.StanjePriPrekidu} |");
+    }
+
+    private static string C0Izvjestaj(string stanje, List<string> redovi)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# C0 — odziv prekida PRIJE implementacije C (mjerenje, produkcija nepromijenjena)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}. Stanje: **{stanje}**. Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}, dretvi: {Environment.ProcessorCount}. Vremena od početka rada; elapsed_after_cancel = cancel_observed_at − cancel_requested_at. Tvrdi limit čekanja: veliki lim {C0VelikiLimCekanjeMinuta:0} min, izvorni grunf {C0GrunfCekanjeSekundi:0} s. Bez kriterija prihvaćanja."));
+        sb.AppendLine();
+        sb.AppendLine("Veliki lim: 59 dijelova / 3 zaključana, 8000 × 4000, [0°, 90°], s A (produkcija), svaki put hladan izvor. Izvorni grunf: A isključen (t = 0), jedan par kroz produkcijski lijeni izvor; nedovršeni par nakon timeouta računa dalje u pozadini (zato ide zadnji).");
+        sb.AppendLine();
+        sb.AppendLine("| scenarij | cancel_at [s] | cancel_requested_at [s] | cancel_observed_at [s] | elapsed_after_cancel [s] | ishod | stanje pri prekidu |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        foreach (var r in redovi)
+        {
+            sb.AppendLine(r);
+        }
+
+        return sb.ToString();
+    }
+
+    private sealed class C0Napredak : IProgress<SheetArrangeProgress>
+    {
+        private int _done;
+
+        public int Done => Volatile.Read(ref _done);
+
+        public void Report(SheetArrangeProgress value) => Volatile.Write(ref _done, value.Done);
+    }
+
+    /// <summary>Mjerni omotač: zna je li poziv izvora u tijeku, koji i koliko dugo. Samo delegira.</summary>
+    private sealed class C0Sat(INfpProvider unutarnji, Dictionary<Guid, string> imena) : INfpProvider
+    {
+        private readonly object _brava = new();
+        private readonly Stopwatch _poziv = new();
+        private string? _trenutni;
+
+        public double SpacingMm => unutarnji.SpacingMm;
+
+        public System.Collections.ObjectModel.ReadOnlyCollection<double> Rotations => unutarnji.Rotations;
+
+        public System.Collections.ObjectModel.ReadOnlyCollection<NfpVariantKey> Variants => unutarnji.Variants;
+
+        public string UTijeku()
+        {
+            lock (_brava)
+            {
+                return _trenutni is null
+                    ? "poziv izvora: nema (pretraga)"
+                    : FormattableString.Invariant($"poziv izvora u tijeku {_poziv.Elapsed.TotalSeconds:0.0} s: {_trenutni}");
+            }
+        }
+
+        public NfpRegion GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+            => GetForbiddenTranslations([stationary], moving, cancellationToken)[0];
+
+        public IReadOnlyList<NfpRegion> GetForbiddenTranslations(IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+        {
+            lock (_brava)
+            {
+                _trenutni = FormattableString.Invariant($"pomični {imena.GetValueOrDefault(moving.PartId, "?")} {moving.RotationDegrees:0}°, nepomičnih {stationary.Count}");
+                _poziv.Restart();
+            }
+
+            try
+            {
+                return unutarnji.GetForbiddenTranslations(stationary, moving, cancellationToken);
+            }
+            finally
+            {
+                lock (_brava)
+                {
+                    _trenutni = null;
+                }
+            }
+        }
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
     [
         ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
