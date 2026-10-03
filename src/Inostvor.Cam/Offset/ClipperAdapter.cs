@@ -114,13 +114,20 @@ internal static class ClipperAdapter
     /// <see cref="MinkowskiDiff"/>, unija po retku (svi četverokuti jednog vrha nepomičnog), zatim stablo
     /// parnih unija. Vraća sve prstenove, kao <see cref="MinkowskiDiff"/>.
     /// </summary>
-    public static List<List<Point2>> MinkowskiDiffBlocks(IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path)
+    /// <remarks>
+    /// C (<c>docs/design/C-PREKID-NFP-PARA.md</c>): token se provjerava po retku pri generiranju četverokuta, PRIJE
+    /// svake unije retka i PRIJE svakog spajanja u stablu — nikad unutar samog <c>Clipper.Union</c>. Prekid baca
+    /// <see cref="OperationCanceledException"/> prije povrata, pa djelomičnog rezultata nema. Algoritam je isti.
+    /// </remarks>
+    public static List<List<Point2>> MinkowskiDiffBlocks(
+        IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path, CancellationToken cancellationToken = default)
     {
-        var retci = MinkowskiDiffQuadRows(ToPath(pattern), ToPath(path));
+        var retci = MinkowskiDiffQuadRows(ToPath(pattern), ToPath(path), cancellationToken);
 
         var dijelovi = new List<Paths64>(retci.Count);
         foreach (var redak in retci)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             dijelovi.Add(Clipper.Union(redak, FillRule.NonZero));
         }
 
@@ -129,6 +136,11 @@ internal static class ClipperAdapter
             var sljedeci = new List<Paths64>((dijelovi.Count + 1) / 2);
             for (var i = 0; i < dijelovi.Count; i += 2)
             {
+                if (i + 1 < dijelovi.Count)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 sljedeci.Add(i + 1 < dijelovi.Count
                     ? Clipper.Union(dijelovi[i], dijelovi[i + 1], FillRule.NonZero)
                     : dijelovi[i]);
@@ -156,7 +168,7 @@ internal static class ClipperAdapter
     }
 
     /// <summary>Četverokuti Clipper2 <c>Minkowski.MinkowskiInternal</c> (razlika, zatvoreno), grupirani po vrhu path-a.</summary>
-    private static List<Paths64> MinkowskiDiffQuadRows(Path64 pattern, Path64 path)
+    private static List<Paths64> MinkowskiDiffQuadRows(Path64 pattern, Path64 path, CancellationToken cancellationToken = default)
     {
         var patLen = pattern.Count;
         var pathLen = path.Count;
@@ -164,6 +176,7 @@ internal static class ClipperAdapter
         var tmp = new List<Path64>(pathLen);
         foreach (var pathPt in path)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var translated = new Path64(patLen);
             foreach (var basePt in pattern)
             {
@@ -178,6 +191,7 @@ internal static class ClipperAdapter
         var h = patLen - 1;
         for (var i = 0; i < pathLen; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var redak = new Paths64(patLen);
             for (var j = 0; j < patLen; j++)
             {

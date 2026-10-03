@@ -118,4 +118,15 @@ public interface INestingCollisionService
     /// područje. Nepomični je onaj koji već leži na limu.</para>
     /// </summary>
     NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving);
+
+    /// <summary>
+    /// C: isto, uz prekid TIJEKOM izračuna para. Prekid baca <see cref="OperationCanceledException"/>; prekinut par se
+    /// ne kešira i ne vraća djelomično. Zadana izvedba (implementacije bez prekida) provjeri token i zove izračun bez
+    /// prekida.
+    /// </summary>
+    NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return GetForbiddenTranslations(stationary, moving);
+    }
 }

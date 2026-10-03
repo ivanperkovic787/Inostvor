@@ -105,3 +105,31 @@ traka nepromijenjeni, bez koraka povijesti.
 1. GO za C0 (sonda, mjerenje „prije").
 2. GO za implementaciju (2.1–2.5) + testovi (2.7–2.8) → gate.
 3. C0 „poslije" + smoke → zaključak.
+
+## 4. Implementacija i zatvaranje (2026-10-03) — **C ZATVOREN**
+
+- **Kod (C1):** `ClipperAdapter.MinkowskiDiffBlocks(..., CancellationToken)` — provjera po retku pri generiranju
+  četverokuta, prije svake unije retka, prije svakog spajanja u stablu (nikad unutar `Clipper.Union`; algoritam isti);
+  `INestingCollisionService` — preopterećenje s tokenom kao default metoda sučelja; `NestingCollisionService` (upis u
+  keš tek nakon potpunog izračuna; interni `CachedPairs` za test); token kroz `LazyNfpProvider` i `PreparePairs`;
+  `AggregateException` sa samim `OperationCanceledException` → jedan `OperationCanceledException`.
+- **Testovi:** `NfpPrekidParaCTests` (5) — paritet s neotkazanim tokenom, otkazan token (adapter, servis bez upisa u
+  keš), izvorni grunf prekid TIJEKOM para (keš prazan), više paralelnih parova → jedan prekid bez upisa. Postojeći C.
+  Gate **2446 / 0 / 0**.
+- **C0 prije → poslije** (`artifacts/nfp-spike/C0-ODZIV-PREKIDA-PRIJE.md` → `C0-ODZIV-PREKIDA.md`):
+
+| scenarij | prije | poslije |
+|---|---|---|
+| 59 / 3 s A, prekid 10 s | 0,06 s | 0,25 s |
+| 59 / 3 s A, prekid 30 s (usred grunf poziva) | 24,4 s | 0,26 s |
+| 59 / 3 s A, prekid 60 s | 1,8 s | 0,04 s |
+| izvorni grunf (bez A), prekid 1 s | > 60 s, nije opažen | 0,00 s |
+| izvorni grunf (bez A), prekid 5 s | > 60 s, nije opažen | 58,5 s (jedna `Clipper.Union` retka ~22 778 četverokuta) |
+
+  Svi ishodi: jedan `OperationCanceledException`, nijedan `AggregateException`.
+- **Poznato ograničenje:** najdulje čekanje = jedna `Clipper.Union` retka. U produkciji obrisi > 2000 vrhova idu kroz
+  A, pa se izvorni grunf ne javlja; vrlo složeni obrisi ispod praga mogli bi imati sporiju uniju retka. Finija
+  granulacija (dijeljenje retka) mijenja strukturu unije — izvan C.
+- **Smoke (aplikacija):** `stvarno_veliki_file.ino`, NFP Presloži lim, „Prekini" tijekom grunfa → „Raspoređivanje je
+  prekinuto. Lim nije promijenjen.", poruka se pojavila odmah (opaženo trenutno), lim ostao prethodni (Row) raspored, bez oznaka. Pod debuggerom VS staje na
+  „Exception User-Unhandled" (Just My Code) na novoj provjeri u `MinkowskiDiffBlocks` — očekivano, nije pad.

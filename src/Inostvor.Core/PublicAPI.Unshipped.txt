@@ -950,6 +950,7 @@ Inostvor.Core.Abstractions.NfpRegion.Bounds.init -> void
 Inostvor.Core.Abstractions.NfpRegion.Forbids(Inostvor.Kernel.Primitives.Point2 translation) -> bool
 Inostvor.Core.Abstractions.INestingCollisionService
 Inostvor.Core.Abstractions.INestingCollisionService.GetForbiddenTranslations(Inostvor.Core.Abstractions.NestingPolygon! stationary, Inostvor.Core.Abstractions.NestingPolygon! moving) -> Inostvor.Core.Abstractions.NfpRegion!
+Inostvor.Core.Abstractions.INestingCollisionService.GetForbiddenTranslations(Inostvor.Core.Abstractions.NestingPolygon! stationary, Inostvor.Core.Abstractions.NestingPolygon! moving, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpRegion!
 Inostvor.Core.Abstractions.SheetArrangeOrientationKey
 Inostvor.Core.Abstractions.SheetArrangeOrientationKey.SheetArrangeOrientationKey() -> void
 Inostvor.Core.Abstractions.SheetArrangeOrientationKey.SheetArrangeOrientationKey(System.Guid PlacementId, double RotationDegrees) -> void

@@ -48,7 +48,17 @@ internal sealed class NestingCollisionService : INestingCollisionService
 
     internal int CacheMisses => Volatile.Read(ref _cacheMisses);
 
+    /// <summary>C: broj UPISANIH parova u kešu — mjerni podatak za test (prekinut par ne smije biti upisan).</summary>
+    internal int CachedPairs => _cache.Count;
+
     public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving)
+        => GetForbiddenTranslations(stationary, moving, CancellationToken.None);
+
+    /// <summary>
+    /// C: prekid TIJEKOM izračuna (<see cref="ClipperAdapter.MinkowskiDiffBlocks"/>). Upis u keš je tek NAKON potpunog
+    /// izračuna — prekinut par se nikad ne kešira.
+    /// </summary>
+    public NfpRegion GetForbiddenTranslations(NestingPolygon stationary, NestingPolygon moving, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stationary);
         ArgumentNullException.ThrowIfNull(moving);
@@ -61,17 +71,18 @@ internal sealed class NestingCollisionService : INestingCollisionService
         }
 
         Interlocked.Increment(ref _cacheMisses);
-        var region = Compute(stationary, moving);
+        cancellationToken.ThrowIfCancellationRequested();
+        var region = Compute(stationary, moving, cancellationToken);
         _cache[key] = region;
         return region;
     }
 
-    private static NfpRegion Compute(NestingPolygon stationary, NestingPolygon moving)
+    private static NfpRegion Compute(NestingPolygon stationary, NestingPolygon moving, CancellationToken cancellationToken)
     {
         // N5.5 C1 (docs/design/N5-5-ODLUKA-C1.md): ista Minkowski-difference unija kao
         // `ClipperAdapter.MinkowskiDiff`, unija po blokovima. Izbor vanjskog prstena (Outer) je nepromijenjen;
         // mikro-listići i otoci blok-unije se zanemaruju kao i dosad sve osim vanjskog prstena.
-        var rings = ClipperAdapter.MinkowskiDiffBlocks(moving.Outline, stationary.Outline);
+        var rings = ClipperAdapter.MinkowskiDiffBlocks(moving.Outline, stationary.Outline, cancellationToken);
         if (rings.Count == 0)
         {
             throw new InvalidOperationException(FormattableString.Invariant(

@@ -80,7 +80,7 @@ internal sealed class LazyNfpProvider : INfpProvider
                 $"Varijanta para {stationary.PartId} pod {stationary.RotationDegrees} / {moving.PartId} pod {moving.RotationDegrees} stupnjeva nije u razrješenju."));
         }
 
-        region = _collision.GetForbiddenTranslations(nepomicni, pomicni);
+        region = _collision.GetForbiddenTranslations(nepomicni, pomicni, cancellationToken);
         _dohvaceni.Add((stationary, moving), region);
         return region;
     }
@@ -140,7 +140,7 @@ internal sealed class LazyNfpProvider : INfpProvider
             var izracunati = new NfpRegion[nedostaju.Count];
             if (nedostaju.Count == 1)
             {
-                izracunati[0] = _collision.GetForbiddenTranslations(nepomicni[0], pomicni);
+                izracunati[0] = _collision.GetForbiddenTranslations(nepomicni[0], pomicni, cancellationToken);
             }
             else
             {
@@ -150,7 +150,12 @@ internal sealed class LazyNfpProvider : INfpProvider
                         0,
                         nedostaju.Count,
                         new ParallelOptions { CancellationToken = cancellationToken },
-                        j => izracunati[j] = _collision.GetForbiddenTranslations(nepomicni[j], pomicni));
+                        j => izracunati[j] = _collision.GetForbiddenTranslations(nepomicni[j], pomicni, cancellationToken));
+                }
+                catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+                {
+                    // C: više parova prekinuto istodobno → JEDAN prekid, ne greška (VM ga prikazuje kao „prekinuto").
+                    throw new OperationCanceledException(cancellationToken);
                 }
                 catch (AggregateException ex) when (ex.InnerExceptions.Count == 1)
                 {

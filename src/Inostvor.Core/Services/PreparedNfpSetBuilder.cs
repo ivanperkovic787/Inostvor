@@ -269,7 +269,7 @@ public sealed class PreparedNfpSetBuilder
 
                 nfps.Add(
                     (stationary, moving),
-                    _collision.GetForbiddenTranslations(resolution.Polygons[stationary], resolution.Polygons[moving]));
+                    _collision.GetForbiddenTranslations(resolution.Polygons[stationary], resolution.Polygons[moving], cancellationToken));
 
                 done++;
                 progress?.Report(new NfpPreparationProgress(done, total));
