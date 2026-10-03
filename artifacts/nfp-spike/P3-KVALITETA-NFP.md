@@ -1,6 +1,6 @@
 # P3 — kvaliteta NFP rasporeda (opisno, bez praga; algoritmi nepromijenjeni)
 
-Generirano: 2026-10-03 08:08. Razmak 5, margina 10, kutovi [0°, 90°]. NFP = lijeni paralelni izvor (produkcijski put), Row = referenca. Debugger: ne, Server GC: ne.
+Generirano: 2026-10-03 08:46. Razmak 5, margina 10, kutovi [0°, 90°]. NFP = lijeni paralelni izvor (produkcijski put), Row = referenca. Debugger: ne, Server GC: ne.
 
 **Definicije.**
 
@@ -16,17 +16,17 @@ Generirano: 2026-10-03 08:08. Razmak 5, margina 10, kutovi [0°, 90°]. NFP = li
 
 | skup | strategija | ishod | smješteno | vrijeme [s] | metal kand. [cm²] | gabarit [mm] | iskorištenje gabarita | najviši MaxY | najveći MaxX |
 |---|---|---|---|---|---|---|---|---|---|
-| sub + fi55 | NFP | Success | 16 / 16 | 0.4 | 533 | 1257 × 55 | 77.1 % | 65 | 1267.5 |
+| sub + fi55 | NFP | Success | 16 / 16 | 0.9 | 533 | 1257 × 55 | 77.1 % | 65 | 1267.5 |
 | sub + fi55 | Row | Success | 16 / 16 | 0.0 | 533 | 1258 × 55 | 77.1 % | 65 | 1267.9 |
-| K — katalog 10 × 4 | NFP | Success | 40 / 40 | 2.2 | 1,850 | 780 × 350 | 67.7 % | 360.4 | 790 |
+| K — katalog 10 × 4 | NFP | Success | 40 / 40 | 3.8 | 1,850 | 780 × 350 | 67.7 % | 360.4 | 790 |
 | K — katalog 10 × 4 | Row | Success | 40 / 40 | 0.0 | 1,850 | 775 × 460 | 51.9 % | 470 | 785 |
-| D — DXFPAR | NFP | Success | 9 / 9 | 14.0 | 1,702 | 1385 × 467 | 26.3 % | 476.6 | 1395 |
+| D — DXFPAR | NFP | Success | 9 / 9 | 12.1 | 1,702 | 1385 × 467 | 26.3 % | 476.6 | 1395 |
 | D — DXFPAR | Row | Success | 9 / 9 | 0.0 | 1,702 | 1921 × 467 | 19.0 % | 476.6 | 1930.8 |
-| LUBANJA — 3 + 12 utora + 2 sub | NFP | Success | 17 / 17 | 5.7 | 584 | 1475 × 188 | 21.0 % | 198.4 | 1485.4 |
+| LUBANJA — 3 + 12 utora + 2 sub | NFP | Success | 17 / 17 | 5.1 | 584 | 1475 × 188 | 21.0 % | 198.4 | 1485.4 |
 | LUBANJA — 3 + 12 utora + 2 sub | Row | Success | 17 / 17 | 0.0 | 584 | 1476 × 208 | 19.0 % | 218.4 | 1485.7 |
-| K + fiksni blok 300 × 300 usred lima | NFP | Success | 40 / 40 (+1 fiksni) | 3.1 | 1,850 | 980 × 640 | 43.8 % | 650 | 990 |
+| K + fiksni blok 300 × 300 usred lima | NFP | Success | 40 / 40 (+1 fiksni) | 3.0 | 1,850 | 980 × 640 | 43.8 % | 650 | 990 |
 | K + fiksni blok 300 × 300 usred lima | Row | Success | 40 / 40 (+1 fiksni) | 0.0 | 1,850 | 980 × 640 | 43.8 % | 650 | 990 |
-| 52 DXF-a | NFP | Success | 52 / 52 | 422.0 | 76,256 | 7980 × 2157 | 44.3 % | 2167 | 7990 |
+| 52 DXF-a | NFP | Success | 52 / 52 | 529.4 | 76,256 | 7980 × 2157 | 44.3 % | 2167 | 7990 |
 | 52 DXF-a | Row | Success | 52 / 52 | 0.0 | 76,256 | 7962 × 3362 | 28.5 % | 3372.4 | 7972 |
 
 ## Prazne zone (raster 5 mm)
@@ -139,3 +139,22 @@ Generirano: 2026-10-03 08:08. Razmak 5, margina 10, kutovi [0°, 90°]. NFP = li
 | 52 DXF-a | Row | 3 | 14.2 | 95 × 15 | 95 | 15 | ne |
 | 52 DXF-a | Row | 4 | 10.2 | 35 × 35 | 35 | 25 | ne |
 | 52 DXF-a | Row | 5 | 8.2 | 35 × 30 | 35 | 25 | ne |
+
+## Spuštanje vrha u postojeće zatvorene zone (treći prolaz, gornja granica bez lančanja)
+
+Za k = 1, 2, … gornjih komada (po MaxY) traži se raspodjela na RAZLIČITE postojeće zatvorene zone u koje stane najmanji komad (svaka zona najviše jedan komad; zona se ne mijenja premještajem; ispražnjeni prostor se ne koristi). Premješteni komad mora u zoni imati gornji rub ≤ MaxY najvišeg preostalog komada (okvir + S, 0° ili 90°, raster ±1 ćelija). Fiksni se ne premještaju. *Novi MaxY* = najniži tako dokazivi; *blokira* = najviši komad koji u toj granici ostaje.
+
+| skup | strategija | iskoristivih zatvorenih zona | stari MaxY | najbolji novi MaxY | premješteno komada | smanjenje [mm] | visina gabarita [mm] | smanjenje visine | blokira |
+|---|---|---|---|---|---|---|---|---|---|
+| sub + fi55 | NFP | 0 | 65 | 65 | 0 | 0 | 55 → 55 | 0,0 % | nema iskoristivih zatvorenih zona |
+| sub + fi55 | Row | 0 | 65 | 65 | 0 | 0 | 55 → 55 | 0,0 % | nema iskoristivih zatvorenih zona |
+| K — katalog 10 × 4 | NFP | 0 | 360.4 | 360.4 | 0 | 0 | 350 → 350 | 0,0 % | nema iskoristivih zatvorenih zona |
+| K — katalog 10 × 4 | Row | 0 | 470 | 470 | 0 | 0 | 460 → 460 | 0,0 % | nema iskoristivih zatvorenih zona |
+| D — DXFPAR | NFP | 2 | 476.6 | 476.6 | 0 | 0 | 467 → 467 | 0.0 % | 1. odozgo: 339 × 467, MaxY 476.6 |
+| D — DXFPAR | Row | 3 | 476.6 | 476.6 | 0 | 0 | 467 → 467 | 0.0 % | 1. odozgo: 339 × 467, MaxY 476.6 |
+| LUBANJA — 3 + 12 utora + 2 sub | NFP | 0 | 198.4 | 198.4 | 0 | 0 | 188 → 188 | 0,0 % | nema iskoristivih zatvorenih zona |
+| LUBANJA — 3 + 12 utora + 2 sub | Row | 0 | 218.4 | 218.4 | 0 | 0 | 208 → 208 | 0,0 % | nema iskoristivih zatvorenih zona |
+| K + fiksni blok 300 × 300 usred lima | NFP | 1 | 650 | 650 | 0 | 0 | 640 → 640 | 0.0 % | 1. odozgo: 300 × 300, MaxY 650 (fiksni) |
+| K + fiksni blok 300 × 300 usred lima | Row | 1 | 650 | 650 | 0 | 0 | 640 → 640 | 0.0 % | 1. odozgo: 300 × 300, MaxY 650 (fiksni) |
+| 52 DXF-a | NFP | 27 | 2167 | 2167 | 0 | 0 | 2157 → 2157 | 0.0 % | 1. odozgo: 496 × 2157, MaxY 2167 |
+| 52 DXF-a | Row | 0 | 3372.4 | 3372.4 | 0 | 0 | 3362 → 3362 | 0,0 % | nema iskoristivih zatvorenih zona |

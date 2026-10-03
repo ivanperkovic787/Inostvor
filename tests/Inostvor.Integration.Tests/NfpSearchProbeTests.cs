@@ -2468,9 +2468,151 @@ public sealed class NfpSearchProbeTests
         public StringBuilder Sazetak { get; } = new();
 
         public StringBuilder Zatvorene { get; } = new();
+
+        public StringBuilder Spustanje { get; } = new();
     }
 
-    private sealed record P3Zona(double Povrsina, Aabb Okvir, double Kvadrat, bool StaneNajmanji);
+    /// <summary>Zatvorena zona s prefiks-sumom svojih ćelija (test punog pravokutnika).</summary>
+    private sealed class P3Zona
+    {
+        private readonly int[] _ps;
+        private readonly int _w;
+        private readonly int _h;
+        private readonly double _c;
+
+        public P3Zona(double povrsina, Aabb okvir, double kvadrat, int[] ps, int w, int h, double c)
+        {
+            Povrsina = povrsina;
+            Okvir = okvir;
+            Kvadrat = kvadrat;
+            _ps = ps;
+            _w = w;
+            _h = h;
+            _c = c;
+        }
+
+        public double Povrsina { get; }
+
+        public Aabb Okvir { get; }
+
+        public double Kvadrat { get; }
+
+        public bool StaneNajmanji { get; set; }
+
+        /// <summary>
+        /// Najniži mogući gornji rub (Y, mm) punog pravokutnika ćelija <paramref name="sirina"/> × <paramref name="visina"/>
+        /// (već uključuje S) u ovoj zoni, u orijentaciji 0° ili 90°; <c>null</c> ako ne stane.
+        /// </summary>
+        public double? NajnizaGornja(double sirina, double visina)
+        {
+            var a = (int)Math.Ceiling(sirina / _c);
+            var b = (int)Math.Ceiling(visina / _c);
+            var prvi = Najniza(a, b);
+            var drugi = Najniza(b, a);
+            return prvi is null ? drugi : drugi is null ? prvi : Math.Min(prvi.Value, drugi.Value);
+        }
+
+        private double? Najniza(int sw, int sh)
+        {
+            if (sw > _w || sh > _h)
+            {
+                return null;
+            }
+
+            for (var j = 0; j + sh <= _h; j++)
+            {
+                for (var i = 0; i + sw <= _w; i++)
+                {
+                    var zbroj = _ps[((j + sh) * (_w + 1)) + i + sw] - _ps[(j * (_w + 1)) + i + sw] - _ps[((j + sh) * (_w + 1)) + i] + _ps[(j * (_w + 1)) + i];
+                    if (zbroj == sw * sh)
+                    {
+                        return Okvir.MinY + ((j + sh) * _c);
+                    }
+                }
+            }
+
+            return null;
+        }
+    }
+
+
+    /// <summary>
+    /// P3 (treći prolaz): gornja granica spuštanja vrha BEZ lančanja. Za k = 1, 2, … gornjih komada (po MaxY) traži
+    /// se raspodjela na RAZLIČITE postojeće zatvorene zone (svaka zona najviše jedan komad; zone se ne mijenjaju
+    /// premještajem) tako da svaki premješteni komad u zoni ima gornji rub ≤ MaxY najvišeg preostalog komada.
+    /// Fiksni se ne premještaju. Vraća najniži tako dokazivi MaxY.
+    /// </summary>
+    private static (double NoviMaxY, int Premjesteno, string Blokira) P3Spustanje(List<(Aabb Okvir, bool Fiksni)> komadi, List<P3Zona> zone)
+    {
+        var poVrhu = komadi.OrderByDescending(x => x.Okvir.MaxY).ToList();
+        var najbolji = poVrhu[0].Okvir.MaxY;
+        var najboljiK = 0;
+        var granica = Math.Min(zone.Count, poVrhu.Count - 1);
+
+        // Najniži gornji rub komada p u zoni z (okvir + S; komad je S/2 ispod gornjeg ruba pravokutnika).
+        var vrh = new double?[granica][];
+        for (var p = 0; p < granica; p++)
+        {
+            vrh[p] = new double?[zone.Count];
+            for (var z = 0; z < zone.Count; z++)
+            {
+                var gornja = zone[z].NajnizaGornja(poVrhu[p].Okvir.Width + Razmak, poVrhu[p].Okvir.Height + Razmak);
+                vrh[p][z] = gornja is null ? null : gornja.Value - (Razmak / 2.0);
+            }
+        }
+
+        for (var k = 1; k <= granica; k++)
+        {
+            if (poVrhu[k - 1].Fiksni)
+            {
+                break;
+            }
+
+            var prag = poVrhu[k].Okvir.MaxY;
+            var par = new int[zone.Count];
+            Array.Fill(par, -1);
+            var upareno = 0;
+            for (var p = 0; p < k; p++)
+            {
+                if (Upari(p, new bool[zone.Count]))
+                {
+                    upareno++;
+                }
+            }
+
+            if (upareno == k && prag < najbolji)
+            {
+                najbolji = prag;
+                najboljiK = k;
+            }
+
+            bool Upari(int p, bool[] vidjeno)
+            {
+                for (var z = 0; z < zone.Count; z++)
+                {
+                    if (vidjeno[z] || vrh[p][z] is not { } v || v > prag + 1e-9)
+                    {
+                        continue;
+                    }
+
+                    vidjeno[z] = true;
+                    if (par[z] < 0 || Upari(par[z], vidjeno))
+                    {
+                        par[z] = p;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        var sljedeci = poVrhu[najboljiK];
+        var blokira = FormattableString.Invariant(
+            $"{najboljiK + 1}. odozgo: {sljedeci.Okvir.Width:0} × {sljedeci.Okvir.Height:0}, MaxY {sljedeci.Okvir.MaxY:0.#}{(sljedeci.Fiksni ? " (fiksni)" : string.Empty)}");
+        return (najbolji, najboljiK, blokira);
+    }
+
 
     private static string P3Izvjestaj(P3Tablice tablice)
     {
@@ -2514,6 +2656,14 @@ public sealed class NfpSearchProbeTests
         sb.AppendLine("| skup | strategija | # | površina [cm²] | okvir š × v [mm] | najveća dimenzija [mm] | najveći prazni kvadrat [mm] | stane najmanji |");
         sb.AppendLine("|---|---|---|---|---|---|---|---|");
         sb.Append(tablice.Zatvorene);
+        sb.AppendLine();
+        sb.AppendLine("## Spuštanje vrha u postojeće zatvorene zone (treći prolaz, gornja granica bez lančanja)");
+        sb.AppendLine();
+        sb.AppendLine("Za k = 1, 2, … gornjih komada (po MaxY) traži se raspodjela na RAZLIČITE postojeće zatvorene zone u koje stane najmanji komad (svaka zona najviše jedan komad; zona se ne mijenja premještajem; ispražnjeni prostor se ne koristi). Premješteni komad mora u zoni imati gornji rub ≤ MaxY najvišeg preostalog komada (okvir + S, 0° ili 90°, raster ±1 ćelija). Fiksni se ne premještaju. *Novi MaxY* = najniži tako dokazivi; *blokira* = najviši komad koji u toj granici ostaje.");
+        sb.AppendLine();
+        sb.AppendLine("| skup | strategija | iskoristivih zatvorenih zona | stari MaxY | najbolji novi MaxY | premješteno komada | smanjenje [mm] | visina gabarita [mm] | smanjenje visine | blokira |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+        sb.Append(tablice.Spustanje);
         return sb.ToString();
     }
 
@@ -2583,6 +2733,7 @@ public sealed class NfpSearchProbeTests
                 $"| {naziv} | {strategija} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count} | {ms / 1000.0:0.0} | — | — | — | — | — |"));
             tablice.Rupe.AppendLine(FormattableString.Invariant($"| {naziv} | {strategija} | — | — | — | — | — | — | — |"));
             tablice.Sazetak.AppendLine(FormattableString.Invariant($"| {naziv} | {strategija} | — | — | — | — | — | — |"));
+            tablice.Spustanje.AppendLine(FormattableString.Invariant($"| {naziv} | {strategija} | — | — | — | — | — | — | — | — |"));
             return;
         }
 
@@ -2591,11 +2742,13 @@ public sealed class NfpSearchProbeTests
         var metalKandidata = 0.0;
         var metalSvih = 0.0;
         var prsteni = new List<List<Point2>>();
+        var komadi = new List<(Aabb Okvir, bool Fiksni)>();
         Aabb? gabarit = null;
         foreach (var p in postavljeni)
         {
             var t = new PlacementTransform(p);
             var metal = 0.0;
+            Aabb? okvirKomada = null;
             foreach (var c in konture[p.PartId])
             {
                 if (c.Kind is not (ContourKind.Outer or ContourKind.Hole))
@@ -2611,9 +2764,11 @@ public sealed class NfpSearchProbeTests
                     prsteni.Add(prsten);
                     var okvir = Aabb.FromPoints(prsten);
                     gabarit = gabarit is { } g ? g.Union(okvir) : okvir;
+                    okvirKomada = okvirKomada is { } ok ? ok.Union(okvir) : okvir;
                 }
             }
 
+            komadi.Add((okvirKomada!.Value, !kandidati.Contains(p.Id)));
             metalSvih += metal;
             if (kandidati.Contains(p.Id))
             {
@@ -2655,6 +2810,18 @@ public sealed class NfpSearchProbeTests
             tablice.Zatvorene.AppendLine(FormattableString.Invariant(
                 $"| {naziv} | {strategija} | {n + 1} | {z.Povrsina / 100.0:N1} | {z.Okvir.Width:0} × {z.Okvir.Height:0} | {Math.Max(z.Okvir.Width, z.Okvir.Height):0} | {z.Kvadrat:0} | {(z.StaneNajmanji ? "da" : "ne")} |"));
         }
+
+        if (iskoristive.Count == 0)
+        {
+            tablice.Spustanje.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {strategija} | 0 | {gab.MaxY:0.#} | {gab.MaxY:0.#} | 0 | 0 | {gab.Height:0} → {gab.Height:0} | 0,0 % | nema iskoristivih zatvorenih zona |"));
+            return;
+        }
+
+        var (noviMaxY, premjesteno, blokira) = P3Spustanje(komadi, iskoristive);
+        var novaVisina = noviMaxY - gab.MinY;
+        tablice.Spustanje.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {strategija} | {iskoristive.Count} | {gab.MaxY:0.#} | {noviMaxY:0.#} | {premjesteno} | {gab.MaxY - noviMaxY:0.#} | {gab.Height:0} → {novaVisina:0} | {(gab.Height - novaVisina) / gab.Height:P1} | {blokira} |"));
     }
 
     private static List<Point2> P3Prsten(Contour c, PlacementTransform t)
@@ -2779,8 +2946,6 @@ public sealed class NfpSearchProbeTests
                 }
             }
 
-            var a = (int)Math.Ceiling(sirina / _c);
-            var b = (int)Math.Ceiling(visina / _c);
             var otvoreno = 0.0;
             var zatvoreno = 0.0;
             var zatvorene = new List<P3Zona>();
@@ -2818,7 +2983,9 @@ public sealed class NfpSearchProbeTests
                 }
 
                 zatvoreno += celije.Count * _c * _c;
-                zatvorene.Add(Zatvorena(celije, a, b));
+                var zona = Zatvorena(celije);
+                zona.StaneNajmanji = zona.NajnizaGornja(sirina, visina) is not null;
+                zatvorene.Add(zona);
             }
 
             zatvorene.Sort((x, y) => y.Povrsina.CompareTo(x.Povrsina));
@@ -2834,7 +3001,7 @@ public sealed class NfpSearchProbeTests
             }
         }
 
-        private P3Zona Zatvorena(List<int> celije, int a, int b)
+        private P3Zona Zatvorena(List<int> celije)
         {
             int minI = int.MaxValue, minJ = int.MaxValue, maxI = int.MinValue, maxJ = int.MinValue;
             foreach (var k in celije)
@@ -2871,34 +3038,14 @@ public sealed class NfpSearchProbeTests
                 }
             }
 
-            var stane = Stane(a, b) || Stane(b, a);
             return new P3Zona(
                 celije.Count * _c * _c,
                 new Aabb(_x0 + (minI * _c), _y0 + (minJ * _c), _x0 + ((maxI + 1) * _c), _y0 + ((maxJ + 1) * _c)),
                 kvadrat * _c,
-                stane);
-
-            bool Stane(int sw, int sh)
-            {
-                if (sw > w || sh > h)
-                {
-                    return false;
-                }
-
-                for (var j = 0; j + sh <= h; j++)
-                {
-                    for (var i = 0; i + sw <= w; i++)
-                    {
-                        var zbroj = ps[((j + sh) * (w + 1)) + i + sw] - ps[(j * (w + 1)) + i + sw] - ps[((j + sh) * (w + 1)) + i] + ps[(j * (w + 1)) + i];
-                        if (zbroj == sw * sh)
-                        {
-                            return true;
-                        }
-                    }
-                }
-
-                return false;
-            }
+                ps,
+                w,
+                h,
+                _c);
         }
 
         /// <summary>Područje (unutar ili izvan gabarita): površina, slobodno, zone silazno po površini, najveći prazni kvadrat [mm].</summary>
