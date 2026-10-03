@@ -80,3 +80,24 @@ zalihom iz tog skupa.
 - **N6.2:** više formata (pravilo redoslijeda iz odluke 2–4).
 - **N6.3:** postojeći otvoreni limovi (odluka 5).
 - Preduvjet: **C** (prekid unutar izračuna para).
+
+## 7. Preduvjet prije N6 implementacije: model margina (zapisano za kasnije, nije otvoreno)
+
+Odluka korisnika: **rub lima (EdgeMargin) i razmak među komadima (PartSpacing) su svojstva konkretnog programa
+rezanja / nestinga, NE `SheetStock`-a.** `SheetStock` opisuje fizičku zalihu. Program ima vrijednosti koje operater
+smije mijenjati, s početnim defaultom prema debljini.
+
+**Stanje danas (iz koda):** obje vrijednosti žive u `NestingProfile` posla (`MarginFromEdge` = 10, `SpacingBetweenParts`
+= 5), jedan profil za cijeli posao; VM ih čita pri rasporedu (IFP, NFP opcije, ručni smještaj). Nema defaulta po
+debljini ni vrijednosti po limu / programu.
+
+**Treba definirati prije N6 koda:**
+1. default EdgeMargin prema debljini;
+2. smije li operater promijeniti EdgeMargin za konkretan program;
+3. jedna vrijednost za sva četiri ruba ili L / R / T / B zasebno;
+4. default i operaterova vrijednost PartSpacing;
+5. što se događa s postojećim placementima nakon promjene margine / razmaka;
+6. kako se vrijednosti prenose na sve limove u N6.
+
+**Ne miješati:** proizvodni PartSpacing nije isto što i A-ov interni `SimplificationToleranceMm = 0,1 mm`
+(konzervativno pojednostavljenje nesting obrisa, `A-POJEDNOSTAVLJENJE-OBRISA.md`).
