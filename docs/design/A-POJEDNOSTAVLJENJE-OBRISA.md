@@ -28,7 +28,13 @@ NestingGeometry = Normalize( Inflate( DP( Tessellate( Orient(Outer) ), t ), S/2 
 O ⊕ S/2 ⊆ DP(O) ⊕ (S/2 + t). Napuhani A-obris sadrži današnji napuhani obris (do arc tolerancije Round spoja, kao i
 danas). Posljedica: stvarni razmak između komada je ≥ S; nikad manji — cijena je samo materijal.
 
-## 2. Proizvodna odluka (NIJE zaključana — čeka V3)
+## 2. Proizvodna odluka
+
+**Stanje nakon V3 (odluka korisnika):** t = 0,1 mm — **GO** kao proizvodna vrijednost; „uvijek" — **NO-GO**, ide se na
+prag; broj praga OTVOREN do razdiobe vrhova (V4). Napomena: V3 je pokazao smjer pogreške (samo prema van) i praktičan
+učinak, ali NE maksimalni stvarni dodatni razmak za svaki slučaj — „0,1–0,2 mm" nije proizvodna specifikacija.
+
+Izvorna pitanja (prije V3):
 
 - Je li t = 0,1 mm prihvatljiv dodatni razmak (izmjereno V2: grunf +0,13 mm vanjski pomak, +0,15 % površine)?
 - Uvijek ili samo iznad praga vrhova (prag bi se birao iz izmjerene razdiobe, ne proizvoljno)?

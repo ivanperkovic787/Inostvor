@@ -4541,6 +4541,127 @@ public sealed class NfpSearchProbeTests
         return sb.ToString();
     }
 
+    // ---- V4 — razdioba broja vrhova tesseliranog obrisa (za prag A; samo mjerenje) -----------------------------
+
+    private static readonly (int Od, int Do)[] V4Razredi =
+        [(0, 100), (100, 300), (300, 600), (600, 1000), (1000, 1500), (1500, 5000), (5000, int.MaxValue)];
+
+    /// <summary>Vrijednost <c>$ACADVER</c> iz HEADER sekcije (npr. AC1015); <c>null</c> ako je nema.</summary>
+    private static string? V4Verzija(string putanja)
+    {
+        var retci = File.ReadAllLines(putanja);
+        for (var i = 0; i + 2 < retci.Length; i++)
+        {
+            if (retci[i].Trim() == "$ACADVER")
+            {
+                return retci[i + 2].Trim();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// V4: za SVE DXF-ove u <c>tests/TestData</c> (osim mape <c>Invalid</c>; uključujući inch inačice) i katalog
+    /// oblika — broj vrhova tesseliranog vanjskog obrisa (0°, tolerancija 0,05), nakon DP(0,1), A obrisa (Inflate S/2 + t)
+    /// i produkcijskog obrisa (Inflate S/2). Podloga za prag A; ništa se ne odlučuje. Produkcija se ne mijenja.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void V4_RazdiobaVrhova_Mjerenje()
+    {
+        var korijen = Path.GetFullPath(Path.Combine(IntegrationChain.ByVendor("."), ".."));
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var geometrija = new NestingGeometryService(Resolver(), Pipeline());
+
+        // Uvoz namjerno odbija (jasnom porukom) stari „entities-only" DXF bez $ACADVER i verzije starije od AutoCAD 2000
+        // (AC1015) — nisu predmet ove sonde; takvi se samo popisuju.
+        var datoteke = Directory.GetFiles(korijen, "*.dxf", SearchOption.AllDirectories)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Where(p => !Path.GetRelativePath(korijen, p).Replace('\\', '/').StartsWith("Invalid/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var bezZaglavlja = datoteke.Where(p => V4Verzija(p) is not { } v || string.CompareOrdinal(v, "AC1015") < 0).ToList();
+        var ulazi = datoteke
+            .Except(bezZaglavlja)
+            .Select(p => (Ime: Path.GetRelativePath(korijen, p).Replace('\\', '/'), Stvori: (Func<Dio>)(() => Dxf(Path.GetRelativePath(IntegrationChain.ByVendor("."), p), 1))))
+            .Concat(KatalogKomadi().Select((d, i) => (Ime: FormattableString.Invariant($"katalog #{i + 1}"), Stvori: (Func<Dio>)(() => d))))
+            .ToList();
+
+        var redovi = new List<(string Ime, string Status, int Tess, int Dp, int A, int Prod)>();
+        foreach (var (ime, stvori) in ulazi)
+        {
+            var dio = stvori();
+            var vanjskih = dio.Konture.Count(c => c.Kind == ContourKind.Outer);
+            if (vanjskih != 1)
+            {
+                redovi.Add((ime, vanjskih == 0 ? "bez vanjske konture (Unresolved)" : FormattableString.Invariant($"{vanjskih} tijela (okvir)"), 0, 0, 0, 0));
+                continue;
+            }
+
+            var vanjska = dio.Konture.First(c => c.Kind == ContourKind.Outer);
+            var tess = V3Tesseliraj(vanjska.Polyline, opcije.TessellationToleranceMm);
+            var dp = V2DouglasPeucker(tess, V3T);
+            var a = V3Obris(dio.Id, dio.Konture, 0.0, opcije, geometrija).Obris.Outline.Count;
+            var prod = geometrija.FromContours(dio.Id, dio.Konture, 0.0, opcije).Polygon?.Outline.Count ?? 0;
+            redovi.Add((ime, "obris", tess.Count, dp.Count, a, prod));
+        }
+
+        var obrisi = redovi.Where(r => r.Status == "obris").ToList();
+        var sb = new StringBuilder();
+        sb.AppendLine("# V4 — razdioba broja vrhova tesseliranog obrisa (podloga za prag A; mjerenje)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. DXF-ovi u `tests/TestData` osim `Invalid/` ({redovi.Count - KatalogKomadi().Count}) + katalog oblika ({KatalogKomadi().Count}). Vanjski obris pod 0°, tesselacija 0,05; DP t = {V3T}; A = Inflate(DP, S/2 + t); produkcija = Inflate(tess, S/2); razmak {Razmak:0}. Prag se računa na **tesseliranom** broju vrhova. Ništa se ne odlučuje."));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Obrisa: {obrisi.Count}; okvirnih / bez obrisa: {redovi.Count - obrisi.Count}."));
+        sb.AppendLine();
+        sb.AppendLine("## Razdioba (tesselirani vrhovi)");
+        sb.AppendLine();
+        sb.AppendLine("| razred | dijelova | A / produkcija (medijan) | najmanji udio u razredu |");
+        sb.AppendLine("|---|---|---|---|");
+        foreach (var (od, @do) in V4Razredi)
+        {
+            var u = obrisi.Where(r => r.Tess >= od && r.Tess < @do).Select(r => (double)r.A / r.Prod).Order().ToList();
+            var gornja = @do == int.MaxValue ? "∞" : @do.ToString(CultureInfo.InvariantCulture);
+            sb.AppendLine(u.Count == 0
+                ? FormattableString.Invariant($"| {od}–{gornja} | 0 | — | — |")
+                : FormattableString.Invariant($"| {od}–{gornja} | {u.Count} | {u[u.Count / 2]:P1} | {u[0]:P1} |"));
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("## Svi obrisi, silazno po tesseliranim vrhovima");
+        sb.AppendLine();
+        sb.AppendLine("| dio | tesselirano | DP (t = 0,1) | A | produkcija | A / produkcija | DP / tesselirano |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        foreach (var r in obrisi.OrderByDescending(r => r.Tess))
+        {
+            var oznaka = r.Tess is >= 600 and < 1500 ? "**" : string.Empty;
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {oznaka}{r.Ime}{oznaka} | {r.Tess:N0} | {r.Dp:N0} | {r.A:N0} | {r.Prod:N0} | {(double)r.A / r.Prod:P1} | {(double)r.Dp / r.Tess:P1} |"));
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("Podebljano: razred 600–1500 tesseliranih vrhova (rupa u dosadašnjim podacima).");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Preskočeno (DXF bez $ACADVER ili stariji od AC1015 — uvoz ga namjerno odbija): {bezZaglavlja.Count} — {string.Join(", ", bezZaglavlja.Select(p => Path.GetRelativePath(korijen, p).Replace('\\', '/')).GroupBy(x => x.Contains('/', StringComparison.Ordinal) ? x[..x.LastIndexOf('/')] : ".").Select(g => FormattableString.Invariant($"{g.Key}: {g.Count()}")))}."));
+        sb.AppendLine();
+        sb.AppendLine("## Bez obrisa (okvir / Unresolved)");
+        sb.AppendLine();
+        foreach (var r in redovi.Where(r => r.Status != "obris"))
+        {
+            sb.AppendLine(FormattableString.Invariant($"- {r.Ime}: {r.Status}"));
+        }
+
+        File.WriteAllText(Path.Combine(ArtifactDir(), "V4-RAZDIOBA-VRHOVA.md"), sb.ToString());
+        obrisi.Count.ShouldBeGreaterThan(0);
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
     [
         ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
