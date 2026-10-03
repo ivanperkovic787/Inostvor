@@ -3245,6 +3245,768 @@ public sealed class NfpSearchProbeTests
             $"| {naziv} | {oznaka} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count} | {ms / 1000.0:0.0} | {gab.MaxY:0.#} | {gab.Width:0} × {gab.Height:0} | {vrh.Okvir.Width:0} × {vrh.Okvir.Height:0}, {vrh.Placement.RotationDegrees:0}° | {pod90} / {rezultat.Placements.Count} | {razlicito} | {dMaxY} | {dVisina} |"));
     }
 
+    // ---- O2a — ovisi li izbor orijentacije o ishodištu crteža (opisno mjerenje; algoritam se NE mijenja) ---------
+
+    private static readonly (string Ime, int Komada)[] O2aSkupD =
+        [("DXFPAR0101", 1), ("DXFPAR0102", 2), ("DXFPAR0103", 2), ("DXFPAR0104", 2), ("DXFPAR0105", 2)];
+
+    /// <summary>
+    /// O2a: isti NFP (lijeni paralelni izvor, produkcijski put) nad istim oblicima u dvije varijante — <b>raw</b>
+    /// (geometrija kako je uvezena) i <b>normalized</b> (ISTA geometrija ČISTO translatirana tako da je minimum okvira
+    /// svih kontura (0, 0); bez skaliranja, rotacije, promjene redoslijeda segmenata, tolerancije ili kutova). Pitanje:
+    /// ovisi li izbor orijentacije o apsolutnom položaju crteža u izvornom koordinatnom sustavu. Bez praga; vremena se
+    /// samo bilježe. Test pada samo ako normalizacija NIJE čista translacija (zaštita sonde).
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void OrijentacijaO2a_IshodisteCrteza_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "O2A-ISHODISTE.md");
+        var skupovi = new List<(string Naziv, List<(string Ime, Dio Dio)> Dijelovi, Aabb Ploha)>
+        {
+            ("D — DXFPAR",
+                [.. O2aSkupD.Select(x => (x.Ime, Dxf("DXF/" + x.Ime + ".dxf", x.Komada)))],
+                Ploha(2000.0, 500.0)),
+            ("52 DXF-a",
+                [.. Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (Path.GetFileNameWithoutExtension(p), Dxf("DXF/" + Path.GetFileName(p), 1)))],
+                new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina)),
+        };
+
+        var osnovno = new StringBuilder();
+        var usporedba = new StringBuilder();
+        var pomaci = new StringBuilder();
+        var promjene = new StringBuilder();
+        var zastita = new List<string>();
+
+        foreach (var (naziv, dijelovi, ploha) in skupovi)
+        {
+            var imena = dijelovi.ToDictionary(x => x.Dio.Id, x => x.Ime);
+            var raw = dijelovi.Select(x => x.Dio).ToList();
+            var norm = raw.Select(d => O2aNormaliziraj(d, zastita, imena[d.Id])).ToList();
+
+            var r = O2aRasporedi(raw, ploha);
+            var n = O2aRasporedi(norm, ploha);
+            O2aOsnovno(osnovno, naziv, "raw", r, imena);
+            O2aOsnovno(osnovno, naziv, "normalized", n, imena);
+
+            // Isti poredak placementa u oba ulaza (isti dijelovi, isti redoslijed) → usporedba po indeksu.
+            var drugiKut = 0;
+            var drugiPolozaj = 0;
+            if (r.Rezultat.Outcome == SheetArrangeOutcome.Success && n.Rezultat.Outcome == SheetArrangeOutcome.Success)
+            {
+                var gr = O2aOkviri(r);
+                var gn = O2aOkviri(n);
+                for (var i = 0; i < gr.Count; i++)
+                {
+                    var (pr, okr) = gr[i];
+                    var (pn, okn) = gn[i];
+                    var kutDrugi = !pr.RotationDegrees.Equals(pn.RotationDegrees);
+                    var polozajDrugi = Math.Abs(okr.MinX - okn.MinX) > 1e-6 || Math.Abs(okr.MinY - okn.MinY) > 1e-6;
+                    drugiKut += kutDrugi ? 1 : 0;
+                    drugiPolozaj += polozajDrugi ? 1 : 0;
+                    if (kutDrugi)
+                    {
+                        promjene.AppendLine(FormattableString.Invariant(
+                            $"| {naziv} | {i + 1} | {imena[pr.PartId]} | {pr.RotationDegrees:0}° → {pn.RotationDegrees:0}° | {okr.Width:0} × {okr.Height:0} → {okn.Width:0} × {okn.Height:0} | {okr.MaxY:0.#} → {okn.MaxY:0.#} |"));
+                    }
+                }
+
+                var gabR = gr.Select(x => x.Okvir).Aggregate((a, b) => a.Union(b));
+                var gabN = gn.Select(x => x.Okvir).Aggregate((a, b) => a.Union(b));
+                usporedba.AppendLine(FormattableString.Invariant(
+                    $"| {naziv} | {(drugiKut > 0 || drugiPolozaj > 0 ? "**raw ≠ normalized**" : "raw = normalized")} | {drugiKut} / {gr.Count} | {drugiPolozaj} / {gr.Count} | {gabR.MaxY:0.#} → {gabN.MaxY:0.#} | {gabN.MaxY - gabR.MaxY:+0.#;-0.#;0} | {gabR.Height:0} → {gabN.Height:0} ({(gabN.Height - gabR.Height) / gabR.Height * 100.0:+0.0;-0.0;0.0} %) |"));
+            }
+            else
+            {
+                usporedba.AppendLine(FormattableString.Invariant(
+                    $"| {naziv} | ishodi {r.Rezultat.Outcome} / {n.Rezultat.Outcome} | — | — | — | — | — |"));
+            }
+
+            // Mehanizam: dijelovi čiji okvir NE počinje u ishodištu po objema osima jednako (x0 ≠ y0).
+            foreach (var d in raw)
+            {
+                var o = O2aOkvir(d.Konture);
+                if (Math.Abs(o.MinX - o.MinY) <= 1e-6)
+                {
+                    continue;
+                }
+
+                pomaci.AppendLine(FormattableString.Invariant(
+                    $"| {naziv} | {imena[d.Id]} | ({o.MinX:0.#}, {o.MinY:0.#}) | {o.MinX - o.MinY:+0.#;-0.#;0} | {o.Width:0} × {o.Height:0} | {O2aKutovi(r, d.Id)} | {O2aKutovi(n, d.Id)} |"));
+            }
+
+            File.WriteAllText(izvjestaj, O2aIzvjestaj(osnovno, usporedba, pomaci, promjene, zastita));
+        }
+
+        File.WriteAllText(izvjestaj, O2aIzvjestaj(osnovno, usporedba, pomaci, promjene, zastita));
+        zastita.ShouldBeEmpty("normalizacija mora biti čista translacija");
+    }
+
+    private static string O2aIzvjestaj(StringBuilder osnovno, StringBuilder usporedba, StringBuilder pomaci, StringBuilder promjene, List<string> zastita)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# O2a — NFP: ovisi li izbor orijentacije o ishodištu crteža (mjerenje, algoritam nepromijenjen)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Razmak {Razmak:0}, margina {Margina:0}, kutovi [0°, 90°]. **raw** = geometrija kako je uvezena; **normalized** = ista geometrija čisto translatirana na minimum okvira (0, 0) (segmenti istim redom, lukovi s istim polumjerom i kutovima). Isti NFP put (lijeni paralelni izvor). Vremena se samo bilježe (Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}). Okviri = okvir metala."));
+        sb.AppendLine();
+        sb.AppendLine(zastita.Count == 0
+            ? "**Zaštita sonde: PROŠLA** — svaka normalizirana geometrija ima minimum okvira (0, 0), iste dimenzije, isti broj kontura i segmenata."
+            : FormattableString.Invariant($"**Zaštita sonde PALA** — {string.Join("; ", zastita)}. Rezultati se ne interpretiraju."));
+        sb.AppendLine();
+        sb.AppendLine("## Usporedba raw prema normalized");
+        sb.AppendLine();
+        sb.AppendLine("| skup | ishod usporedbe | komada s drugim kutom | komada s drugim položajem gabarita | MaxY raw → norm | ΔMaxY [mm] | visina gabarita raw → norm |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        sb.Append(usporedba);
+        sb.AppendLine();
+        sb.AppendLine("## Rasporedi");
+        sb.AppendLine();
+        sb.AppendLine("| skup | varijanta | ishod | smješteno | vrijeme [s] | MaxY | gabarit [mm] | vrh drži (dio, okvir, kut) | komada pod 90° |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
+        sb.Append(osnovno);
+        sb.AppendLine();
+        sb.AppendLine("## Dijelovi kojima okvir ne počinje jednako po objema osima (x0 ≠ y0, raw)");
+        sb.AppendLine();
+        sb.AppendLine("| skup | dio | min okvira raw (x0, y0) | x0 − y0 [mm] | okvir pod 0° | kut raw | kut normalized |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        sb.Append(pomaci);
+        sb.AppendLine();
+        sb.AppendLine("## Komadi s drugim kutom");
+        sb.AppendLine();
+        sb.AppendLine("| skup | # | dio | kut raw → norm | okvir raw → norm | MaxY komada raw → norm |");
+        sb.AppendLine("|---|---|---|---|---|---|");
+        sb.Append(promjene);
+        return sb.ToString();
+    }
+
+    private static (SheetArrangeResult Rezultat, Dictionary<Guid, IReadOnlyList<Contour>> Konture, int Ukupno, double Ms) O2aRasporedi(List<Dio> dijelovi, Aabb ploha)
+    {
+        var (ulaz, priprema, konture) = P3Ulaz(dijelovi, ploha, null, Point2.Origin);
+        var sw = Stopwatch.StartNew();
+        var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var izvor = producent.CreateLazyProvider(producent.ResolveVariants(priprema, CancellationToken.None), paralelno: true);
+        var rezultat = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, null, CancellationToken.None);
+        return (rezultat, konture, ulaz.Placements.Count, sw.Elapsed.TotalMilliseconds);
+    }
+
+    private static List<(Placement Placement, Aabb Okvir)> O2aOkviri(
+        (SheetArrangeResult Rezultat, Dictionary<Guid, IReadOnlyList<Contour>> Konture, int Ukupno, double Ms) r)
+        => [.. r.Rezultat.Placements.Select(p => (p, PlacedMetal.From(p, r.Konture[p.PartId]).Bounds))];
+
+    private static void O2aOsnovno(
+        StringBuilder sb,
+        string naziv,
+        string varijanta,
+        (SheetArrangeResult Rezultat, Dictionary<Guid, IReadOnlyList<Contour>> Konture, int Ukupno, double Ms) r,
+        Dictionary<Guid, string> imena)
+    {
+        if (r.Rezultat.Outcome != SheetArrangeOutcome.Success)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {varijanta} | {r.Rezultat.Outcome} | {r.Rezultat.Placements.Count} / {r.Ukupno} | {r.Ms / 1000.0:0.0} | — | — | — | — |"));
+            return;
+        }
+
+        var okviri = O2aOkviri(r);
+        var gab = okviri.Select(x => x.Okvir).Aggregate((a, b) => a.Union(b));
+        var vrh = okviri.MaxBy(x => x.Okvir.MaxY);
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {varijanta} | {r.Rezultat.Outcome} | {r.Rezultat.Placements.Count} / {r.Ukupno} | {r.Ms / 1000.0:0.0} | {gab.MaxY:0.#} | {gab.Width:0} × {gab.Height:0} | {imena[vrh.Placement.PartId]}, {vrh.Okvir.Width:0} × {vrh.Okvir.Height:0}, {vrh.Placement.RotationDegrees:0}° | {r.Rezultat.Placements.Count(p => p.RotationDegrees.Equals(90.0))} / {r.Rezultat.Placements.Count} |"));
+    }
+
+    private static string O2aKutovi(
+        (SheetArrangeResult Rezultat, Dictionary<Guid, IReadOnlyList<Contour>> Konture, int Ukupno, double Ms) r,
+        Guid partId)
+        => r.Rezultat.Outcome != SheetArrangeOutcome.Success
+            ? "—"
+            : string.Join(", ", r.Rezultat.Placements.Where(p => p.PartId == partId).Select(p => FormattableString.Invariant($"{p.RotationDegrees:0}°")));
+
+    private static Aabb O2aOkvir(IReadOnlyList<Contour> konture) => konture.Select(c => c.Bounds).Aggregate((a, b) => a.Union(b));
+
+    /// <summary>ČISTA translacija svih kontura dijela tako da je minimum okvira (0, 0). Lukovi: isto središte + pomak, isti polumjer i kutovi.</summary>
+    private static Dio O2aNormaliziraj(Dio dio, List<string> zastita, string ime)
+    {
+        var okvir = O2aOkvir(dio.Konture);
+        var pomak = new Vector2(-okvir.MinX, -okvir.MinY);
+        IReadOnlyList<Contour> konture =
+        [
+            .. dio.Konture.Select(c => new Contour(c.Id, new Polyline2([.. c.Polyline.Select(s => O2aPomakni(s, pomak))]), c.Layer, c.Kind, c.ClosedByTolerance)),
+        ];
+
+        var novi = O2aOkvir(konture);
+        if (Math.Abs(novi.MinX) > 1e-9 || Math.Abs(novi.MinY) > 1e-9
+            || Math.Abs(novi.Width - okvir.Width) > 1e-9 || Math.Abs(novi.Height - okvir.Height) > 1e-9
+            || konture.Count != dio.Konture.Count
+            || konture.Where((c, i) => c.Polyline.Count != dio.Konture[i].Polyline.Count || c.Kind != dio.Konture[i].Kind).Any())
+        {
+            zastita.Add(FormattableString.Invariant($"{ime}: okvir ({novi.MinX:0.######}, {novi.MinY:0.######}) {novi.Width:0.######} × {novi.Height:0.######}"));
+        }
+
+        return dio with { Konture = konture };
+    }
+
+    private static ISegment O2aPomakni(ISegment s, Vector2 pomak) => s switch
+    {
+        LineSeg l => new LineSeg(l.StartPoint + pomak, l.EndPoint + pomak),
+        ArcSeg a => new ArcSeg(a.Center + pomak, a.Radius, a.StartAngle, a.SweepAngle),
+        _ => throw new NotSupportedException(s.GetType().Name),
+    };
+
+    // ---- V1 — veliki lim (stvarno_veliki_file.ino): dijagnostika zastoja NFP-a korak po korak -------------------
+
+    private static readonly string[] V1Ostali =
+        ["1.dxf", "100x100_20xHF.dxf", "LUBANJA_VW_200x190.dxf", "fi55.dxf", "grunf_hajduk_800x1000_greske_popravljeno_2.dxf", "hajduk_210x210_plasma.dxf", "sub_93x51.dxf"];
+
+    /// <summary>Zaključani komadi projekta (ime, Position) — kut 0°, bez zrcaljenja.</summary>
+    private static readonly (string Ime, double X, double Y)[] V1Fiksni =
+        [("DXFSHEA1", 2172.0, 10.0), ("DXFSHEA2", 4140.0, 10.0), ("DXFSHEA3", -60.0, 10.0)];
+
+    private const double V1LimitMinuta = 10.0;
+    private const double V1LimitMemorijeGb = 4.0;
+    private const double V1GracijaMinuta = 3.0;
+
+    /// <summary>
+    /// V1: ulaz projekta <c>stvarno_veliki_file.ino</c> (59 dijelova po 1 kom, lim 8000 × 4000, 3 zaključana na svojim
+    /// pozicijama, razmak 5, margina 10, [0°, 90°]) kroz PRODUKCIJSKI NFP put. Produkcija se ne mijenja: izvor je omotan
+    /// testnim dekoratorom koji samo mjeri pozive. A) broj segmenata i vrhova nesting obrisa po dijelu; B) raspored korak
+    /// po korak (vrijeme u izvoru / u pretrazi, novi parovi, najveći NFP, memorija). TVRDI LIMIT: 10 min ili 4 GB radne
+    /// memorije → prekid tokenom; ako se raspoređivač ne odazove u 3 min, izvještaj se zapiše i proces testa se gasi.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public async Task V1_VelikiLim_KorakPoKorak_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "V1-VELIKI-LIM.md");
+        var dijelovi = Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(p => (Ime: Path.GetFileNameWithoutExtension(p), Dio: Dxf("DXF/" + Path.GetFileName(p), 1)))
+            .Concat(V1Ostali.Select(f => (Ime: Path.GetFileNameWithoutExtension(f), Dio: Dxf(f, 1))))
+            .ToList();
+        var imena = dijelovi.ToDictionary(x => x.Dio.Id, x => x.Ime);
+        var konture = dijelovi.ToDictionary(x => x.Dio.Id, x => x.Dio.Konture);
+        var fiksnaImena = V1Fiksni.Select(f => f.Ime).ToHashSet(StringComparer.Ordinal);
+
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+
+        // ---- A) obrisi po dijelu ----
+        var a = new StringBuilder();
+        var geometrija = new NestingGeometryService(Resolver(), Pipeline());
+        foreach (var (ime, dio) in dijelovi
+            .Select(x => (x.Ime, x.Dio, Seg: x.Dio.Konture.Sum(c => c.Polyline.Count)))
+            .OrderByDescending(x => x.Seg)
+            .Select(x => (x.Ime, x.Dio)))
+        {
+            var zatvorenih = dio.Konture.Count(c => c.Kind is ContourKind.Outer or ContourKind.Hole);
+            var segmenata = dio.Konture.Sum(c => c.Polyline.Count);
+            var sw = Stopwatch.StartNew();
+            var o0 = geometrija.FromContours(dio.Id, dio.Konture, 0.0, opcije);
+            var o90 = geometrija.FromContours(dio.Id, dio.Konture, 90.0, opcije);
+            var ms = sw.Elapsed.TotalMilliseconds;
+            var okvir = O2aOkvir(dio.Konture);
+            a.AppendLine(FormattableString.Invariant(
+                $"| {ime}{(fiksnaImena.Contains(ime) ? " (zaključan)" : string.Empty)} | {okvir.Width:0} × {okvir.Height:0} | {dio.Konture.Count} / {zatvorenih} | {segmenata:N0} | {o0.Status} | {o0.Polygon?.Outline.Count ?? 0:N0} | {o90.Polygon?.Outline.Count ?? 0:N0} | {ms:0} |"));
+        }
+
+        // ---- B) ulaz projekta ----
+        var lim = Guid.NewGuid();
+        var placements = new List<Placement>();
+        var fiksni = new List<Placement>();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var (ime, dio) in dijelovi)
+        {
+            if (V1Fiksni.FirstOrDefault(x => x.Ime == ime) is { Ime: not null } f)
+            {
+                var p = new Placement { PartId = dio.Id, SheetId = lim, Position = new Point2(f.X, f.Y) };
+                okviri[new SheetArrangeOrientationKey(p.Id, 0.0)] = PlacementOrientation.Bounds(p with { Position = Point2.Origin }, dio.Konture)!.Value;
+                fiksni.Add(p);
+                continue;
+            }
+
+            var k = new Placement { PartId = dio.Id, SheetId = lim };
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(k.Id, kut)] =
+                    PlacementOrientation.Bounds(k with { Position = Point2.Origin, RotationDegrees = kut }, dio.Konture)!.Value;
+            }
+
+            placements.Add(k);
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina),
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+            Fixed = fiksni,
+        };
+        var ffd = NestingPlacementOrder.Ffd(ulaz).Select(p => imena[p.PartId]).ToList();
+        var priprema = new NfpPreparationInput
+        {
+            Parts = [.. dijelovi.Select(x => new NfpPartContours { PartId = x.Dio.Id, Contours = x.Dio.Konture })],
+            RotationsDegrees = Kutovi,
+            Options = opcije,
+        };
+
+        var mjerac = new V1Mjerac(imena);
+        using var cts = new CancellationTokenSource();
+        var pocetak = Stopwatch.StartNew();
+        string? razlogPrekida = null;
+        double? prekidMs = null;
+        var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+        var izvor = producent.CreateLazyProvider(producent.ResolveVariants(priprema, CancellationToken.None), paralelno: true);
+        var omotan = new V1Izvor(izvor, mjerac);
+
+        string Izvjestaj(string stanje) => V1Izvjestaj(a, ffd, mjerac, stanje, pocetak.Elapsed.TotalMinutes, razlogPrekida);
+
+        var napredak = new V1Napredak(d =>
+        {
+            mjerac.ZavrsiKorak(d.Done, ffd[d.Done - 1], izvor.DistinctPairs);
+            File.WriteAllText(izvjestaj, Izvjestaj("u tijeku"));
+        });
+
+        File.WriteAllText(izvjestaj, Izvjestaj("počinje"));
+        var zadatak = Task.Run(() => new NfpSheetArrangeStrategy().Arrange(ulaz, omotan, napredak, cts.Token));
+
+        while (await Task.WhenAny(zadatak, Task.Delay(500)) != zadatak)
+        {
+            if (razlogPrekida is null)
+            {
+                using var proces = Process.GetCurrentProcess();
+                var gb = proces.WorkingSet64 / (1024.0 * 1024.0 * 1024.0);
+                mjerac.ZabiljeziVrh(gb);
+                if (pocetak.Elapsed.TotalMinutes > V1LimitMinuta)
+                {
+                    razlogPrekida = FormattableString.Invariant($"vremenski limit {V1LimitMinuta:0} min");
+                }
+                else if (gb > V1LimitMemorijeGb)
+                {
+                    razlogPrekida = FormattableString.Invariant($"limit memorije {V1LimitMemorijeGb:0} GB (radna memorija {gb:0.0} GB)");
+                }
+
+                if (razlogPrekida is not null)
+                {
+                    prekidMs = pocetak.Elapsed.TotalMilliseconds;
+                    cts.Cancel();
+                    File.WriteAllText(izvjestaj, Izvjestaj("prekid zatražen"));
+                }
+            }
+            else if (pocetak.Elapsed.TotalMilliseconds - prekidMs!.Value > V1GracijaMinuta * 60_000.0)
+            {
+                File.WriteAllText(izvjestaj, Izvjestaj(FormattableString.Invariant(
+                    $"**raspoređivač se nije odazvao na prekid u {V1GracijaMinuta:0} min — proces testa se gasi**")));
+                Environment.Exit(3);
+            }
+        }
+
+        string kraj;
+        try
+        {
+            var r = await zadatak;
+            kraj = FormattableString.Invariant($"završeno: {r.Outcome}, {r.Placements.Count} / {placements.Count}");
+        }
+        catch (OperationCanceledException)
+        {
+            kraj = FormattableString.Invariant(
+                $"prekinuto ({razlogPrekida}); odaziv na prekid {(pocetak.Elapsed.TotalMilliseconds - (prekidMs ?? 0.0)) / 1000.0:0} s");
+        }
+
+        File.WriteAllText(izvjestaj, Izvjestaj(kraj));
+        File.Exists(izvjestaj).ShouldBeTrue();
+    }
+
+    private static string V1Izvjestaj(StringBuilder a, List<string> ffd, V1Mjerac mjerac, string stanje, double minuta, string? razlogPrekida)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# V1 — veliki lim (stvarno_veliki_file.ino): NFP korak po korak (dijagnostika, produkcija nepromijenjena)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}. Stanje: **{stanje}** nakon {minuta:0.0} min. Limit: {V1LimitMinuta:0} min / {V1LimitMemorijeGb:0} GB radne memorije{(razlogPrekida is null ? string.Empty : " — dosegnut: " + razlogPrekida)}. Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}, dretvi: {Environment.ProcessorCount}. Najveća izmjerena radna memorija: {mjerac.VrhGb:0.00} GB."));
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Lim 8000 × 4000, margina {Margina:0}, razmak {Razmak:0}, kutovi [0°, 90°]; 56 kandidata + 3 zaključana (DXFSHEA1/2/3 na pozicijama iz projekta)."));
+        sb.AppendLine();
+        sb.AppendLine(mjerac.TrenutniPoziv is { } t
+            ? FormattableString.Invariant($"**Poziv izvora u tijeku:** pomični {t.Pomicni}, nepomičnih {t.Nepomicnih}, traje {t.Trajanje:0} s.")
+            : FormattableString.Invariant($"Poziv izvora u tijeku: nema (ako korak traje, vrijeme ide na pretragu kandidata). Zadnji poziv završio prije {mjerac.OdZadnjegPoziva:0} s."));
+        sb.AppendLine();
+        sb.AppendLine("## B) Raspored korak po korak (FFD redoslijed kandidata)");
+        sb.AppendLine();
+        sb.AppendLine("| korak | komad | ukupno [s] | u izvoru NFP [s] | pretraga [s] | novih parova | najveći NFP [vrhova] | ukupno vrhova vraćenih NFP-ova | radna memorija [GB] | GC heap [GB] |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+        sb.Append(mjerac.Koraci);
+        var sljedeci = mjerac.Zavrseno < ffd.Count ? ffd[mjerac.Zavrseno] : "—";
+        sb.AppendLine(FormattableString.Invariant($"| **{mjerac.Zavrseno + 1}** | **{sljedeci}** (u tijeku) | {mjerac.TekuciKorakS:0.0} | {mjerac.TekuciIzvorS:0.0} | | | {mjerac.TekuciMaxVrhova:N0} | {mjerac.TekuciVrhova:N0} | | |"));
+        sb.AppendLine();
+        sb.AppendLine("FFD redoslijed: " + string.Join(", ", ffd.Select((x, i) => FormattableString.Invariant($"{i + 1}. {x}"))));
+        sb.AppendLine();
+        sb.AppendLine("## A) Obrisi po dijelu (silazno po broju segmenata)");
+        sb.AppendLine();
+        sb.AppendLine("| dio | okvir [mm] | kontura / zatvorenih | segmenata | status obrisa | vrhova obrisa 0° | vrhova obrisa 90° | obris 0°+90° [ms] |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.Append(a);
+        return sb.ToString();
+    }
+
+    private sealed class V1Napredak(Action<SheetArrangeProgress> akcija) : IProgress<SheetArrangeProgress>
+    {
+        public void Report(SheetArrangeProgress value)
+        {
+            if (value.Done > 0)
+            {
+                akcija(value);
+            }
+        }
+    }
+
+    /// <summary>Mjerni dekorator izvora: delegira sve, bilježi trajanje poziva i veličinu vraćenih NFP-ova.</summary>
+    private sealed class V1Izvor(INfpProvider unutarnji, V1Mjerac mjerac) : INfpProvider
+    {
+        public double SpacingMm => unutarnji.SpacingMm;
+
+        public System.Collections.ObjectModel.ReadOnlyCollection<double> Rotations => unutarnji.Rotations;
+
+        public System.Collections.ObjectModel.ReadOnlyCollection<NfpVariantKey> Variants => unutarnji.Variants;
+
+        public NfpRegion GetForbiddenTranslations(NfpVariantKey stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+            => GetForbiddenTranslations([stationary], moving, cancellationToken)[0];
+
+        public IReadOnlyList<NfpRegion> GetForbiddenTranslations(IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken)
+        {
+            mjerac.PocniPoziv(moving, stationary.Count);
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var r = unutarnji.GetForbiddenTranslations(stationary, moving, cancellationToken);
+                mjerac.ZavrsiPoziv(sw.Elapsed.TotalSeconds, r.Count == 0 ? 0 : r.Max(x => x.Outline.Count), r.Sum(x => (long)x.Outline.Count));
+                return r;
+            }
+            catch
+            {
+                mjerac.ZavrsiPoziv(sw.Elapsed.TotalSeconds, 0, 0);
+                throw;
+            }
+        }
+    }
+
+    private sealed class V1Mjerac(Dictionary<Guid, string> imena)
+    {
+        private readonly object _brava = new();
+        private readonly Stopwatch _korak = Stopwatch.StartNew();
+        private readonly Stopwatch _odZadnjeg = Stopwatch.StartNew();
+        private readonly Stopwatch _poziv = new();
+        private (string Pomicni, int Nepomicnih)? _trenutni;
+        private int _parovaPrije;
+
+        public StringBuilder Koraci { get; } = new();
+
+        public int Zavrseno { get; private set; }
+
+        public double VrhGb { get; private set; }
+
+        public double TekuciIzvorS { get; private set; }
+
+        public int TekuciMaxVrhova { get; private set; }
+
+        public long TekuciVrhova { get; private set; }
+
+        public double TekuciKorakS => _korak.Elapsed.TotalSeconds;
+
+        public double OdZadnjegPoziva => _odZadnjeg.Elapsed.TotalSeconds;
+
+        public (string Pomicni, int Nepomicnih, double Trajanje)? TrenutniPoziv
+        {
+            get
+            {
+                lock (_brava)
+                {
+                    return _trenutni is { } t ? (t.Pomicni, t.Nepomicnih, _poziv.Elapsed.TotalSeconds) : null;
+                }
+            }
+        }
+
+        public void PocniPoziv(NfpVariantKey moving, int nepomicnih)
+        {
+            lock (_brava)
+            {
+                _trenutni = (FormattableString.Invariant($"{imena.GetValueOrDefault(moving.PartId, "?")} {moving.RotationDegrees:0}°"), nepomicnih);
+                _poziv.Restart();
+            }
+        }
+
+        public void ZavrsiPoziv(double s, int maxVrhova, long vrhova)
+        {
+            lock (_brava)
+            {
+                _trenutni = null;
+                TekuciIzvorS += s;
+                TekuciMaxVrhova = Math.Max(TekuciMaxVrhova, maxVrhova);
+                TekuciVrhova += vrhova;
+                _odZadnjeg.Restart();
+            }
+        }
+
+        public void ZabiljeziVrh(double gb) => VrhGb = Math.Max(VrhGb, gb);
+
+        public void ZavrsiKorak(int done, string komad, int parova)
+        {
+            using var proces = Process.GetCurrentProcess();
+            var gb = proces.WorkingSet64 / (1024.0 * 1024.0 * 1024.0);
+            ZabiljeziVrh(gb);
+            var ukupno = _korak.Elapsed.TotalSeconds;
+            Koraci.AppendLine(FormattableString.Invariant(
+                $"| {done} | {komad} | {ukupno:0.0} | {TekuciIzvorS:0.0} | {ukupno - TekuciIzvorS:0.0} | {parova - _parovaPrije} | {TekuciMaxVrhova:N0} | {TekuciVrhova:N0} | {gb:0.00} | {GC.GetTotalMemory(false) / (1024.0 * 1024.0 * 1024.0):0.00} |"));
+            _parovaPrije = parova;
+            Zavrseno = done;
+            TekuciIzvorS = 0.0;
+            TekuciMaxVrhova = 0;
+            TekuciVrhova = 0;
+            _korak.Restart();
+        }
+    }
+
+    // ---- V2 — složenost nesting obrisa: koliko pomaže konzervativno pojednostavljenje (samo mjerenje) -----------
+
+    private static readonly double[] V2Tolerancije = [0.1, 0.5, 1.0];
+
+    private static readonly string[] V2Partneri = ["DXF/DXFPART5.dxf", "DXF/DXFPAR0111.dxf", "DXF/DXFSHEA1.dxf", "LUBANJA_VW_200x190.dxf"];
+
+    private static readonly string[] V2Uzorci = ["LUBANJA_VW_200x190.dxf", "DXF/DXFPAR0101.dxf", "DXF/DXFPAR0103.dxf", "DXF/DXFSHEA1.dxf", "hajduk_210x210_plasma.dxf"];
+
+    private const double V2LimitParaMinuta = 5.0;
+
+    /// <summary>
+    /// V2: nesting obris (produkcijski <c>FromContours</c>, razmak 5, 0°) pojednostavljen Douglas–Peuckerom uz toleranciju
+    /// t (svaka izvorna točka je unutar t od pojednostavljenog), zatim napuhan za t + 0,01 (zaobljeno, arc tolerance 0,01)
+    /// → KONZERVATIVAN nadskup izvornog. Mjeri: vrhove, odstupanje, nadskup (površina izvornog izvan rezultata) i jedan
+    /// NFP par grunfa (svježi kolizijski servis, bez keša) — vrijeme, vrhove NFP-a, alokacije i vrh radne memorije.
+    /// Produkcija se ne mijenja; ovo NIJE odluka o toleranciji. Izvorni grunf par ide zadnji, s limitom 5 min (inače se
+    /// izvještaj zapiše i proces testa gasi).
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public async Task V2_SlozenostObrisa_Pojednostavljenje_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "V2-SLOZENOST-OBRISA.md");
+        var opcije = new NestingGeometryOptions
+        {
+            SpacingBetweenPartsMm = Razmak,
+            TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+        };
+        var geometrija = new NestingGeometryService(Resolver(), Pipeline());
+
+        NestingPolygon Obris(string datoteka)
+        {
+            var dio = Dxf(datoteka, 1);
+            return geometrija.FromContours(dio.Id, dio.Konture, 0.0, opcije).Polygon!;
+        }
+
+        var grunf = Obris("grunf_hajduk_800x1000_greske_popravljeno_2.dxf");
+        var tablicaA = new StringBuilder();
+        var tablicaB = new StringBuilder();
+        var zastita = new List<string>();
+
+        string Izvjestaj(string stanje) => V2Izvjestaj(tablicaA, tablicaB, zastita, stanje);
+
+        // ---- A) pojednostavljenje: grunf + reprezentativni obrisi ----
+        var varijanteGrunfa = new List<(string Oznaka, NestingPolygon Obris)>();
+        foreach (var (ime, obris) in V2Uzorci.Select(f => (Path.GetFileNameWithoutExtension(f), Obris(f))).Prepend(("grunf", grunf)))
+        {
+            foreach (var t in V2Tolerancije)
+            {
+                var sw = Stopwatch.StartNew();
+                var pojednostavljen = V2DouglasPeucker(obris.Outline, t);
+                var napuhani = ClipperAdapter.InflateClosed(pojednostavljen, t + 0.01, 0.01);
+                var rezultat = napuhani.MaxBy(r => Math.Abs(MathUtil.SignedArea(r)))!;
+                var ms = sw.Elapsed.TotalMilliseconds;
+
+                var izvorni = obris.Outline.ToList();
+                var odstupanjeDp = izvorni.Max(p => MjernaGeometrija.DoPrstena(pojednostavljen, p));
+                var vanjskiPomak = rezultat.Max(p => MjernaGeometrija.DoPrstena(izvorni, p));
+                var povrsinaIzvorne = Math.Abs(MathUtil.SignedArea(izvorni));
+                var izvan = povrsinaIzvorne - ClipperAdapter.IntersectionArea(izvorni, rezultat);
+                if (izvan > 1e-2)
+                {
+                    zastita.Add(FormattableString.Invariant($"{ime} t = {t}: {izvan:0.####} mm² izvornog izvan rezultata"));
+                }
+
+                tablicaA.AppendLine(FormattableString.Invariant(
+                    $"| {ime} | {t:0.0} | {izvorni.Count:N0} | {pojednostavljen.Count:N0} | {rezultat.Count:N0} | {(double)rezultat.Count / izvorni.Count:P1} | {odstupanjeDp:0.###} | {vanjskiPomak:0.###} | {izvan:0.####} | {(Math.Abs(MathUtil.SignedArea(rezultat)) - povrsinaIzvorne) / povrsinaIzvorne:P2} | {ms:0} |"));
+
+                if (ReferenceEquals(obris, grunf))
+                {
+                    varijanteGrunfa.Add((FormattableString.Invariant($"t = {t:0.0}"), obris with
+                    {
+                        Key = obris.Key with { ToleranceMm = t },
+                        Outline = rezultat,
+                        Bounds = Aabb.FromPoints(rezultat),
+                    }));
+                }
+            }
+
+            File.WriteAllText(izvjestaj, Izvjestaj("A u tijeku"));
+        }
+
+        // ---- B) jedan NFP par: nepomični partner, pomični grunf (kao u zastoju) ----
+        var partneri = V2Partneri.Select(f => (Ime: Path.GetFileNameWithoutExtension(f), Obris: Obris(f))).ToList();
+        foreach (var (ime, partner) in partneri)
+        {
+            foreach (var (oznaka, pomicni) in varijanteGrunfa)
+            {
+                var m = await V2Par(partner, pomicni, TimeSpan.FromMinutes(V2LimitParaMinuta));
+                tablicaB.AppendLine(V2Redak(ime, partner, oznaka, pomicni, m));
+                File.WriteAllText(izvjestaj, Izvjestaj("B u tijeku"));
+            }
+        }
+
+        // Izvorni grunf — samo s najmanjim partnerom, zadnji i pod limitom.
+        var (najmanjiIme, najmanji) = partneri.MinBy(p => p.Obris.Outline.Count);
+        File.WriteAllText(izvjestaj, Izvjestaj(FormattableString.Invariant($"izvorni grunf × {najmanjiIme} u tijeku (limit {V2LimitParaMinuta:0} min)")));
+        var izvorniPar = await V2Par(najmanji, grunf, TimeSpan.FromMinutes(V2LimitParaMinuta));
+        tablicaB.AppendLine(V2Redak(najmanjiIme, najmanji, "izvorni", grunf, izvorniPar));
+        if (izvorniPar.Isteklo)
+        {
+            File.WriteAllText(izvjestaj, Izvjestaj(FormattableString.Invariant(
+                $"**izvorni par nije završio u {V2LimitParaMinuta:0} min — proces testa se gasi**")));
+            Environment.Exit(4);
+        }
+
+        File.WriteAllText(izvjestaj, Izvjestaj("završeno"));
+        zastita.ShouldBeEmpty("simplify + inflate mora biti nadskup izvornog obrisa");
+    }
+
+    private sealed record V2Mjera(bool Isteklo, double Sekundi, int VrhovaNfp, double AlociranoGb, double VrhRadneGb, double PocetnaRadnaGb);
+
+    private static async Task<V2Mjera> V2Par(NestingPolygon nepomicni, NestingPolygon pomicni, TimeSpan limit)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        using var proces = Process.GetCurrentProcess();
+        proces.Refresh();
+        var pocetna = proces.WorkingSet64;
+        var vrh = pocetna;
+        var alocirano = GC.GetTotalAllocatedBytes(true);
+        var sw = Stopwatch.StartNew();
+
+        var zadatak = Task.Run(() => new NestingCollisionService().GetForbiddenTranslations(nepomicni, pomicni));
+        while (await Task.WhenAny(zadatak, Task.Delay(50)) != zadatak)
+        {
+            proces.Refresh();
+            vrh = Math.Max(vrh, proces.WorkingSet64);
+            if (sw.Elapsed > limit)
+            {
+                return new V2Mjera(true, sw.Elapsed.TotalSeconds, 0, (GC.GetTotalAllocatedBytes(true) - alocirano) / 1e9, vrh / 1e9, pocetna / 1e9);
+            }
+        }
+
+        var nfp = await zadatak;
+        var sekundi = sw.Elapsed.TotalSeconds;
+        proces.Refresh();
+        vrh = Math.Max(vrh, proces.WorkingSet64);
+        return new V2Mjera(false, sekundi, nfp.Outline.Count, (GC.GetTotalAllocatedBytes(true) - alocirano) / 1e9, vrh / 1e9, pocetna / 1e9);
+    }
+
+    private static string V2Redak(string partner, NestingPolygon nepomicni, string varijanta, NestingPolygon pomicni, V2Mjera m)
+        => FormattableString.Invariant(
+            $"| {partner} ({nepomicni.Outline.Count:N0}) | grunf {varijanta} ({pomicni.Outline.Count:N0}) | {(m.Isteklo ? FormattableString.Invariant($"**> {m.Sekundi:0} (prekinuto)**") : FormattableString.Invariant($"{m.Sekundi:0.00}"))} | {(m.Isteklo ? "—" : m.VrhovaNfp.ToString("N0", CultureInfo.InvariantCulture))} | {m.AlociranoGb:0.00} | {m.PocetnaRadnaGb:0.00} → {m.VrhRadneGb:0.00} |");
+
+    private static string V2Izvjestaj(StringBuilder a, StringBuilder b, List<string> zastita, string stanje)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# V2 — složenost nesting obrisa: konzervativno pojednostavljenje (mjerenje, produkcija nepromijenjena)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}. Stanje: **{stanje}**. Razmak {Razmak:0}, kut 0°, produkcijski `FromContours`. Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}."));
+        sb.AppendLine();
+        sb.AppendLine("Postupak (samo u testu): Douglas–Peucker uz t (svaka izvorna točka unutar t od pojednostavljenog prstena) → napuhavanje za t + 0,01 mm (zaobljeno, arc tolerance 0,01; tetive leže unutar luka do 0,01) → nadskup izvornog obrisa. t = 0,1 je mjerna točka (vrijednost iz S1), **ne odluka**.");
+        sb.AppendLine();
+        sb.AppendLine(zastita.Count == 0
+            ? "**Nadskup: potvrđen** za sve obrise i tolerancije (površina izvornog izvan rezultata ≤ 0,01 mm², granica cjelobrojne rešetke Clippera)."
+            : FormattableString.Invariant($"**Nadskup PAO** — {string.Join("; ", zastita)}."));
+        sb.AppendLine();
+        sb.AppendLine("## A) Pojednostavljenje obrisa");
+        sb.AppendLine();
+        sb.AppendLine("| obris | t [mm] | vrhova izvorno | vrhova nakon DP | vrhova nakon DP + napuhavanja | udio | max odstupanje DP [mm] | max vanjski pomak rezultata [mm] | izvorno izvan rezultata [mm²] | prirast površine | [ms] |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        sb.Append(a);
+        sb.AppendLine();
+        sb.AppendLine("## B) Jedan NFP par (nepomični partner, pomični grunf; svježi servis, bez keša; jedna dretva)");
+        sb.AppendLine();
+        sb.AppendLine("| nepomični (vrhova) | pomični (vrhova) | vrijeme [s] | vrhova NFP-a | alocirano [GB] | radna memorija prije → vrh [GB] |");
+        sb.AppendLine("|---|---|---|---|---|---|");
+        sb.Append(b);
+        return sb.ToString();
+    }
+
+    /// <summary>Douglas–Peucker za ZATVOREN prsten: dijeli se na dvije polovice (vrh 0 i njemu najdalji vrh), iterativno.</summary>
+    private static List<Point2> V2DouglasPeucker(IReadOnlyList<Point2> prsten, double t)
+    {
+        var n = prsten.Count;
+        if (n < 4)
+        {
+            return [.. prsten];
+        }
+
+        var dalji = 0;
+        for (var i = 1; i < n; i++)
+        {
+            if (prsten[i].DistanceTo(prsten[0]) > prsten[dalji].DistanceTo(prsten[0]))
+            {
+                dalji = i;
+            }
+        }
+
+        var zadrzi = new bool[n + 1];
+        zadrzi[0] = zadrzi[dalji] = zadrzi[n] = true;
+        var stog = new Stack<(int Od, int Do)>();
+        stog.Push((0, dalji));
+        stog.Push((dalji, n));
+        while (stog.Count > 0)
+        {
+            var (od, @do) = stog.Pop();
+            var a = prsten[od % n];
+            var b = prsten[@do % n];
+            var najveca = -1.0;
+            var indeks = -1;
+            for (var i = od + 1; i < @do; i++)
+            {
+                var d = MjernaGeometrija.DoDuzine(prsten[i], a, b);
+                if (d > najveca)
+                {
+                    najveca = d;
+                    indeks = i;
+                }
+            }
+
+            if (indeks >= 0 && najveca > t)
+            {
+                zadrzi[indeks] = true;
+                stog.Push((od, indeks));
+                stog.Push((indeks, @do));
+            }
+        }
+
+        var rezultat = new List<Point2>();
+        for (var i = 0; i < n; i++)
+        {
+            if (zadrzi[i])
+            {
+                rezultat.Add(prsten[i]);
+            }
+        }
+
+        return rezultat;
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
     [
         ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
