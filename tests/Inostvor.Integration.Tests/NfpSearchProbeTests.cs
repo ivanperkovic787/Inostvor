@@ -3136,6 +3136,115 @@ public sealed class NfpSearchProbeTests
         }
     }
 
+    // ---- O1 — orijentacija: poredak preferencije kutova (opisno mjerenje; algoritam se NE mijenja) -----------------
+
+    private static readonly double[] KutoviObrnuto = [90.0, 0.0];
+
+    /// <summary>
+    /// O1: isti NFP (lijeni paralelni izvor, produkcijski put), isti ulaz, samo drugi POREDAK
+    /// <c>AllowedRotationsDegrees</c> — <c>[0, 90]</c> (danas) prema <c>[90, 0]</c>. Poredak je preferencija: pri
+    /// izjednačenom (Y, X) pobjeđuje raniji kut. Skupovi D i 52 DXF-a. Iste P3 metrike + vrh, kutovi i razlika prema
+    /// <c>[0, 90]</c>. Bez praga; vremena se samo bilježe.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void OrijentacijaO1_PoredakKutova_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "O1-ORIJENTACIJA.md");
+        var skupovi = new List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha)>
+        {
+            ("D — DXFPAR", [Dxf("DXF/DXFPAR0101.dxf", 1), Dxf("DXF/DXFPAR0102.dxf", 2), Dxf("DXF/DXFPAR0103.dxf", 2), Dxf("DXF/DXFPAR0104.dxf", 2), Dxf("DXF/DXFPAR0105.dxf", 2)], Ploha(2000.0, 500.0)),
+            ("52 DXF-a",
+                [.. Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => Dxf("DXF/" + Path.GetFileName(p), 1))],
+                new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina)),
+        };
+        var varijante = new List<(string Oznaka, double[] Kutovi)> { ("[0, 90]", Kutovi), ("[90, 0]", KutoviObrnuto) };
+
+        var o1 = new StringBuilder();
+        var tablice = new P3Tablice();
+        foreach (var (naziv, dijelovi, ploha) in skupovi)
+        {
+            var (ulazOsnovni, priprema, konture) = P3Ulaz(dijelovi, ploha, null, Point2.Origin);
+            SheetArrangeResult? osnovni = null;
+            foreach (var (oznaka, kutovi) in varijante)
+            {
+                var ulaz = ulazOsnovni with { AllowedRotationsDegrees = kutovi };
+                var sw = Stopwatch.StartNew();
+                var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+                var izvor = producent.CreateLazyProvider(producent.ResolveVariants(priprema, CancellationToken.None), paralelno: true);
+                var rezultat = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, null, CancellationToken.None);
+                var ms = sw.Elapsed.TotalMilliseconds;
+
+                P3Redak(tablice, naziv, "NFP " + oznaka, ulaz, konture, rezultat, ms);
+                O1Redak(o1, naziv, oznaka, ulaz, konture, rezultat, ms, osnovni);
+                osnovni ??= rezultat;
+                File.WriteAllText(izvjestaj, O1Izvjestaj(o1, tablice));
+            }
+        }
+
+        File.WriteAllText(izvjestaj, O1Izvjestaj(o1, tablice));
+        File.Exists(izvjestaj).ShouldBeTrue();
+    }
+
+    private static string O1Izvjestaj(StringBuilder o1, P3Tablice tablice)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# O1 — NFP: poredak preferencije kutova [0, 90] prema [90, 0] (mjerenje, algoritam nepromijenjen)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Razmak {Razmak:0}, margina {Margina:0}. Mijenja se SAMO poredak `AllowedRotationsDegrees` (pri izjednačenom (Y, X) pobjeđuje raniji kut). Svaka varijanta s hladnim izvorom. Vremena se samo bilježe (Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}). Okviri = okvir metala (vanjski obrisi)."));
+        sb.AppendLine();
+        sb.AppendLine("| skup | poredak | ishod | smješteno | vrijeme [s] | MaxY | gabarit [mm] | vrh drži (okvir, kut) | komada pod 90° | drugačiji kut nego [0, 90] | ΔMaxY [mm] | Δ visine gabarita |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
+        sb.Append(o1);
+        sb.AppendLine();
+        sb.Append(P3Izvjestaj(tablice).Replace(
+            "# P3 — kvaliteta NFP rasporeda (opisno, bez praga; algoritmi nepromijenjeni)",
+            "# P3 metrike po varijanti",
+            StringComparison.Ordinal));
+        return sb.ToString();
+    }
+
+    private static void O1Redak(
+        StringBuilder sb,
+        string naziv,
+        string oznaka,
+        SheetArrangeInput ulaz,
+        Dictionary<Guid, IReadOnlyList<Contour>> konture,
+        SheetArrangeResult rezultat,
+        double ms,
+        SheetArrangeResult? osnovni)
+    {
+        if (rezultat.Outcome != SheetArrangeOutcome.Success)
+        {
+            sb.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {oznaka} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count} | {ms / 1000.0:0.0} | — | — | — | — | — | — | — |"));
+            return;
+        }
+
+        var okviri = rezultat.Placements.Select(p => (Placement: p, Okvir: PlacedMetal.From(p, konture[p.PartId]).Bounds)).ToList();
+        var gab = okviri.Select(x => x.Okvir).Aggregate((a, b) => a.Union(b));
+        var vrh = okviri.MaxBy(x => x.Okvir.MaxY);
+        var pod90 = rezultat.Placements.Count(p => p.RotationDegrees.Equals(90.0));
+
+        var razlicito = "—";
+        var dMaxY = "—";
+        var dVisina = "—";
+        if (osnovni is { Outcome: SheetArrangeOutcome.Success } o)
+        {
+            var kutovi = o.Placements.ToDictionary(p => p.Id, p => p.RotationDegrees);
+            razlicito = rezultat.Placements.Count(p => !kutovi[p.Id].Equals(p.RotationDegrees)).ToString(CultureInfo.InvariantCulture);
+            var gab0 = o.Placements.Select(p => PlacedMetal.From(p, konture[p.PartId]).Bounds).Aggregate((a, b) => a.Union(b));
+            dMaxY = FormattableString.Invariant($"{gab.MaxY - gab0.MaxY:+0.#;-0.#;0}");
+            dVisina = FormattableString.Invariant($"{(gab.Height - gab0.Height) / gab0.Height * 100.0:+0.0;-0.0;0.0} %");
+        }
+
+        sb.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {oznaka} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count} | {ms / 1000.0:0.0} | {gab.MaxY:0.#} | {gab.Width:0} × {gab.Height:0} | {vrh.Okvir.Width:0} × {vrh.Okvir.Height:0}, {vrh.Placement.RotationDegrees:0}° | {pod90} / {rezultat.Placements.Count} | {razlicito} | {dMaxY} | {dVisina} |"));
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
     [
         ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
