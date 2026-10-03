@@ -1060,6 +1060,7 @@ const Inostvor.Core.Model.Project.NestingProfile.ArrangeStrategySettingKey = "ar
 Inostvor.Core.Services.PlacedMetal
 Inostvor.Core.Services.PlacedMetal.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
 Inostvor.Core.Services.PlacedMetal.Overlaps(Inostvor.Core.Services.PlacedMetal! other) -> bool
+Inostvor.Core.Services.PlacedMetal.MinimumDistance(Inostvor.Core.Services.PlacedMetal! other, double limit) -> double
 static Inostvor.Core.Services.PlacedMetal.From(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Core.Services.PlacedMetal!
 Inostvor.Core.Services.ManualPlacement
 static Inostvor.Core.Services.ManualPlacement.NextFreeCorner(Inostvor.Kernel.Primitives.Aabb usable, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! obstacles, double width, double height, double spacing) -> Inostvor.Kernel.Primitives.Point2

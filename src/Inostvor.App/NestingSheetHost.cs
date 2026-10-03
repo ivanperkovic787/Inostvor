@@ -26,6 +26,9 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// <summary>Problem (sudar ili izvan lima) — crven OBRIS. Ispuna ostaje boja pozicije.</summary>
     private static readonly SKColor ProblemOutline = new(0xF4, 0x47, 0x47);
 
+    /// <summary>S1: povreda razmaka (bliže od S, bez dodira) — amber OBRIS. Upozorenje; crveni problem ima prednost.</summary>
+    private static readonly SKColor SpacingOutline = new(0xFF, 0xB0, 0x20);
+
     /// <summary>Odabran komad — svijetao, deblji obris: „ovo ćeš pomaknuti ili ukloniti".</summary>
     private static readonly SKColor SelectedOutline = new(0xFF, 0xFF, 0xFF);
 
@@ -175,6 +178,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         var contours = new List<Contour>();
         var groups = new List<SceneFillGroup>();
         var problems = 0;
+        var spacing = 0;
 
         foreach (var placed in _nesting.OpenSheetPlacements)
         {
@@ -210,6 +214,13 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
                 outlineWidth = isSelected ? ProblemOutlineWidth + 3.0f : ProblemOutlineWidth; // da bijelo stane unutra
                 innerOutline = isSelected ? SelectedOutline : null;
             }
+            else if (placed.HasSpacingViolation)
+            {
+                // S1: isti kanal kao problem (vanjski obris), druga boja; odabir ostaje bijela jezgra.
+                outline = SpacingOutline;
+                outlineWidth = isSelected ? ProblemOutlineWidth + 3.0f : ProblemOutlineWidth;
+                innerOutline = isSelected ? SelectedOutline : null;
+            }
             else if (isSelected)
             {
                 outline = SelectedGlow;
@@ -236,16 +247,23 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             {
                 problems++;
             }
+
+            if (placed.HasSpacingViolation)
+            {
+                spacing++;
+            }
         }
 
         // „za provjeru", NE „s problemom": oznaka je gabaritna i daje lažne uzbune na konkavnim oblicima
         // (odluka Ivana). Crveno znači „pogledaj mogući sudar ili izlazak", ne „greška" — i ništa ne brani.
+        // S1: razmak se broji ZASEBNO i prikazuje samo kad ga ima.
+        var razmakTekst = spacing > 0 ? FormattableString.Invariant($" · {spacing} razmak") : string.Empty;
         HudStage = contours.Count == 0
             ? "Prazan lim"
             : problems == 0
-                ? FormattableString.Invariant($"{_nesting.OpenSheetPlacements.Count} kom na limu")
+                ? FormattableString.Invariant($"{_nesting.OpenSheetPlacements.Count} kom na limu{razmakTekst}")
                 : FormattableString.Invariant(
-                    $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru");
+                    $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru{razmakTekst}");
 
         // Lim leži u ishodištu: (0,0) je njegov donji lijevi kut, kao i u `Placement.Position`.
         //

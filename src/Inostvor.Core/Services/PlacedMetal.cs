@@ -50,6 +50,9 @@ public sealed class PlacedMetal
     /// <summary>Stvarni gabarit komada na limu (svi segmenti, kao <see cref="PlacementOrientation.Bounds"/>).</summary>
     public Aabb Bounds { get; }
 
+    /// <summary>Svi segmenti zatvorenih obrisa (za testove pariteta).</summary>
+    internal IEnumerable<ISegment> Segments => _closed.SelectMany(c => c.Polyline);
+
     /// <summary>
     /// Metal komada na limu. Kad dio nema nijedan segment, gabarit je zatečeni <c>Placement.BoundingBox</c>.
     /// </summary>
@@ -96,6 +99,63 @@ public sealed class PlacedMetal
 
         // 3. Sadržavanje: granice se ne sijeku, pa je svaki komad ili cijeli na metalu drugog ili cijeli izvan njega.
         return StartOnMetal(_closed, other) || StartOnMetal(other._closed, this);
+    }
+
+    /// <summary>
+    /// S1: najmanja TOČNA udaljenost granica ovog i drugog komada, zasićena na <paramref name="limit"/> — iznad
+    /// granice vraća točno <paramref name="limit"/> (stvarna udaljenost tamo nije potrebna, a zasićenje drži upit
+    /// jeftinim: okviri i segmenti dalji od trenutnog minimuma se preskaču).
+    ///
+    /// <para><b>Preduvjet:</b> komadi se NE dodiruju (<see cref="Overlaps"/> = false); za par u koliziji rezultat nije
+    /// definiran. Komad bez zatvorenih obrisa mjeri se gabaritom (konzervativno).</para>
+    /// </summary>
+    public double MinimumDistance(PlacedMetal other, double limit)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (double.IsNaN(limit) || limit <= 0.0)
+        {
+            return 0.0;
+        }
+
+        var najbolja = Math.Min(limit, SegmentDistance.Razmak(Bounds, other.Bounds));
+        if (najbolja >= limit || _closed.Count == 0 || other._closed.Count == 0)
+        {
+            return najbolja;
+        }
+
+        najbolja = limit;
+        var petlja = _segmenata <= other._segmenata ? this : other;
+        var drugi = ReferenceEquals(petlja, this) ? other : this;
+        var indeks = drugi.Indeks();
+        var kandidati = new List<ISegment>();
+        foreach (var contour in petlja._closed)
+        {
+            foreach (var segment in contour.Polyline)
+            {
+                if (SegmentDistance.Razmak(segment.Bounds, drugi.Bounds) >= najbolja)
+                {
+                    continue;
+                }
+
+                kandidati.Clear();
+                indeks.Query(segment.Bounds.Inflate(najbolja), kandidati);
+                foreach (var kandidat in kandidati)
+                {
+                    if (SegmentDistance.Razmak(segment.Bounds, kandidat.Bounds) >= najbolja)
+                    {
+                        continue;
+                    }
+
+                    var d = SegmentDistance.Between(segment, kandidat);
+                    if (d < najbolja)
+                    {
+                        najbolja = d;
+                    }
+                }
+            }
+        }
+
+        return najbolja;
     }
 
     /// <summary>

@@ -103,6 +103,13 @@ public sealed class PlacedPartViewModel
 
     public bool HasProblem => HasCollision || IsOutsideSheet;
 
+    /// <summary>
+    /// S1: metal je bliži drugom komadu od razmaka profila (<c>d &lt; S − 0,1 mm</c>, točna udaljenost), a ne dodiruje ga.
+    /// UPOZORENJE, ne problem: NE ulazi u <see cref="HasProblem"/> ni u spremnost G-koda. Par u koliziji se ne mjeri —
+    /// crveno ima prednost (odluka <c>S1-ODLUKA-OZNAKA-RAZMAKA.md</c>).
+    /// </summary>
+    public bool HasSpacingViolation { get; init; }
+
     /// <summary>N5.11 M3: zaključan komad — automatski raspoređivači ga ne miču (ručno povlačenje je dopušteno).</summary>
     public bool IsLocked => Placement.LockedByUser;
 }
@@ -1188,6 +1195,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>Poruka za raspored koji se nije promijenio (revizija N5.2: i „bez promjene" se javlja).</summary>
     private const string NemaPromjena = "Raspored je već takav - nema promjena.";
+
+    /// <summary>S1: τ — povreda razmaka je <c>d &lt; S − τ</c> (izmjereno: NFP sam odstupa do 0,083 mm ispod S).</summary>
+    internal const double SpacingToleranceMm = 0.1;
 
     /// <summary>
     /// Poruka pripada LIMU: kad se otvori drugi lim ili se ode natrag na popis, stara poruka nestaje. Ista instanca
@@ -2678,6 +2688,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // metal ne (K: 20 od 40 → 0 od 40, `N5-9-H1-KOLIZIJA.md`). Par se računa jednom (i < j), označe se obje
         // strane — `Overlaps` je simetričan.
         var collides = new bool[corrected.Count];
+        var parovi = new HashSet<(int, int)>();
         for (var i = 0; i < corrected.Count; i++)
         {
             for (var j = i + 1; j < corrected.Count; j++)
@@ -2686,6 +2697,35 @@ public sealed partial class NestingViewModel : ObservableObject
                 {
                     collides[i] = true;
                     collides[j] = true;
+                    parovi.Add((i, j));
+                }
+            }
+        }
+
+        // S1: POVREDA RAZMAKA — samo parovi BEZ kolizije (crveno ima prednost) čiji su okviri bliži od S; točna
+        // udaljenost zasićena na S. Povreda ⇔ d < S − τ (τ = 0,1 mm: NFP rasporedi sami odstupaju do 0,083 mm ispod S,
+        // izmjereno u S1). S = 0 → nema provjere. Ne ulazi u HasProblem ni u spremnost G-koda.
+        var razmak = Math.Max(0.0, _job.NestingProfile.SpacingBetweenParts);
+        var spacing = new bool[corrected.Count];
+        if (razmak > SpacingToleranceMm)
+        {
+            var prag = razmak - SpacingToleranceMm;
+            for (var i = 0; i < corrected.Count; i++)
+            {
+                for (var j = i + 1; j < corrected.Count; j++)
+                {
+                    var a = corrected[i].Metal;
+                    var b = corrected[j].Metal;
+                    if (parovi.Contains((i, j)) || !a.Bounds.Intersects(b.Bounds, razmak))
+                    {
+                        continue;
+                    }
+
+                    if (a.MinimumDistance(b, razmak) < prag)
+                    {
+                        spacing[i] = true;
+                        spacing[j] = true;
+                    }
                 }
             }
         }
@@ -2699,6 +2739,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 Placement = placement,
                 Item = item,
                 HasCollision = collides[i],
+                HasSpacingViolation = spacing[i],
                 // Bez razriješene plohe (zaliha obrisana) ne tvrdimo ništa o izlasku — nema s čime usporediti.
                 IsOutsideSheet = sheetBox is { } b && !b.Contains(placement.BoundingBox),
 

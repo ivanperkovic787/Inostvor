@@ -813,6 +813,65 @@ public sealed class NestingSpacingS1Tests
 
     private sealed record Dio(Guid Id, IReadOnlyList<Contour> Konture, int Komada);
 
+    // ---- S1 implementacija: paritet produkcijske točne udaljenosti sa sondom ------------------------------------
+
+    /// <summary>
+    /// <c>SegmentDistance.Between</c> (Core, produkcija) daje ISTU udaljenost kao <see cref="SegSeg"/> ove sonde na
+    /// nasumičnim parovima pravac/luk — algoritam je prenesen 1:1.
+    /// </summary>
+    [Fact]
+    public void S1Implementacija_ParitetSaSondom_Nasumicno()
+    {
+        var rnd = new Random(31);
+        for (var n = 0; n < 5000; n++)
+        {
+            var a = NasumicniSegment(rnd);
+            var b = NasumicniSegment(rnd);
+            SegmentDistance.Between(a, b).ShouldBe(SegSeg(a, b).D, 1e-12, FormattableString.Invariant($"par {n}"));
+        }
+    }
+
+    /// <summary>Mirni NFP raspored (K, S = 5) nema nijednu povredu razmaka po pravilu oznake (d &lt; S − 0,1, bez dodira).</summary>
+    [Fact]
+    public void S1Implementacija_MirniNfpRasporedK_BezPovrede()
+    {
+        var raspored = Rasporedi(KatalogKomadi(), 800.0, 800.0, true);
+        raspored.ShouldNotBeNull();
+        var (placements, konture) = raspored.Value;
+        var metal = placements.Select(p => PlacedMetal.From(p, konture[p.PartId])).ToList();
+
+        var povrede = 0;
+        for (var i = 0; i < metal.Count; i++)
+        {
+            for (var j = i + 1; j < metal.Count; j++)
+            {
+                if (metal[i].Overlaps(metal[j]))
+                {
+                    continue;
+                }
+
+                if (metal[i].MinimumDistance(metal[j], S) < S - 0.1)
+                {
+                    povrede++;
+                }
+            }
+        }
+
+        povrede.ShouldBe(0);
+    }
+
+    private static ISegment NasumicniSegment(Random rnd)
+    {
+        var p = new Point2(rnd.NextDouble() * 200.0, rnd.NextDouble() * 200.0);
+        if (rnd.Next(2) == 0)
+        {
+            return new LineSeg(p, new Point2(p.X + ((rnd.NextDouble() - 0.5) * 100.0), p.Y + ((rnd.NextDouble() - 0.5) * 100.0)));
+        }
+
+        var sweep = (0.05 + (rnd.NextDouble() * ((2.0 * Math.PI) - 0.1))) * (rnd.Next(2) == 0 ? 1.0 : -1.0);
+        return new ArcSeg(p, 5.0 + (rnd.NextDouble() * 60.0), rnd.NextDouble() * 2.0 * Math.PI, sweep);
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, double Sirina, double Visina, bool Nfp)> Rasporedi() =>
     [
         ("K — katalog 10 × 4, NFP, lim 800 × 800", KatalogKomadi(), 800.0, 800.0, true),

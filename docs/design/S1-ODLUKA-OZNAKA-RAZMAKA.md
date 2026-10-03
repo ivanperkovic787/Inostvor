@@ -1,6 +1,6 @@
 # S1 — ODLUKA: oznaka povrede razmaka
 
-Status: **ODLUKA ZAKLJUČANA, implementacija zaseban korak (čeka GO).** Datum: 2026-10-03.
+Status: **IMPLEMENTIRANO** (gate 2427 / 0 / 0, smoke prošao — vidi „Implementacija" na kraju). Datum: 2026-10-03.
 Podloga: `artifacts/nfp-spike/S1-POVREDA-RAZMAKA.md` (kontrola prošla; 5 rasporeda + krug u prstenu).
 
 ## Zaključano
@@ -34,3 +34,21 @@ metal) trebala blokirati G-kod — **zasebna odluka**, izvan ove.
 - Render: amber vanjski obris; crveni (problem) ima prednost.
 - Testovi: paritet s S1 sondom na istim primjerima; mirni NFP raspored bez oznake; Δ ≥ 0,2 mm označen; kolizija bez
   amber oznake.
+
+## Implementacija (2026-10-03)
+
+- **Core:** `SegmentDistance` (internal; točna udaljenost pravac–pravac, pravac–luk, luk–luk, 1:1 iz sonde) i
+  `PlacedMetal.MinimumDistance(other, limit)` — zasićeno na `limit`, kandidati iz postojećeg `AabbTree` indeksa,
+  preduvjet: par nije u koliziji.
+- **VM:** `PlacedPartViewModel.HasSpacingViolation`; u `RebuildPlacements` mjere se samo parovi bez kolizije čiji su
+  okviri bliži od S; povreda ⇔ `d < S − 0,1` (`SpacingToleranceMm`); S = 0 → bez provjere.
+  **Invarijante:** `HasSpacingViolation` NE ulazi u `HasProblem` ni u spremnost G-koda; par u koliziji se ne mjeri
+  (komad u koliziji s A i preblizu B nosi obje oznake — crta se crveno).
+- **App:** amber vanjski obris (`#FFB020`) u kanalu problema; crveno ima prednost; odabir = bijela jezgra. HUD:
+  `· N razmak` samo kad je N > 0.
+- **Testovi:** Core 10 (`PlacedMetalDistanceTests`, uključujući paritet indeksa s grubom silom), VM 7
+  (`NestingSpacingViolationTests`), Integration 2 (paritet sa sondom S1 na 5 000 parova; mirni NFP raspored K bez
+  povrede). Postojeći testovi C. Gate **2427 / 0 / 0**.
+- **Smoke:** razmaknuto bez oznake → bliže od S amber, HUD `· 2 razmak` → dodir crveno, `· 2 za provjeru` →
+  razmicanje vraća amber / bez oznake; Undo/Redo po jedan korak; „Presloži lim" (NFP) razmiče primaknute komade;
+  odabir: obični bijeli oreol, amber i crveni s bijelom jezgrom.

@@ -650,6 +650,8 @@ Inostvor.ViewModels.PlacedPartViewModel.IsLocked.get -> bool
 Inostvor.ViewModels.PlacedPartViewModel.CutOrder.get -> int
 Inostvor.ViewModels.PlacedPartViewModel.CutOrder.init -> void
 Inostvor.ViewModels.PlacedPartViewModel.HasProblem.get -> bool
+Inostvor.ViewModels.PlacedPartViewModel.HasSpacingViolation.get -> bool
+Inostvor.ViewModels.PlacedPartViewModel.HasSpacingViolation.init -> void
 Inostvor.ViewModels.NestingViewModel.OpenSheetFor(Inostvor.ViewModels.NestingGroupViewModel! group, Inostvor.Core.Model.Project.SheetStock! stock) -> void
 Inostvor.ViewModels.SheetStripItemViewModel
 Inostvor.ViewModels.SheetStripItemViewModel.SheetStripItemViewModel() -> void
