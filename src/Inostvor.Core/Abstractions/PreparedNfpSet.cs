@@ -75,12 +75,16 @@ public sealed class NfpVariantResolution
     internal NfpVariantResolution(
         double spacingMm,
         double toleranceMm,
+        double simplificationToleranceMm,
+        int simplificationThresholdVertices,
         IEnumerable<NfpVariantKey> variantOrder,
         IEnumerable<KeyValuePair<NfpVariantKey, NestingPolygon>> polygons,
         IEnumerable<Guid> unresolvedPartIds)
     {
         SpacingMm = spacingMm;
         ToleranceMm = toleranceMm;
+        SimplificationToleranceMm = simplificationToleranceMm;
+        SimplificationThresholdVertices = simplificationThresholdVertices;
         Variants = Array.AsReadOnly(variantOrder.ToArray());
         UnresolvedPartIds = Array.AsReadOnly(unresolvedPartIds.ToArray());
         Polygons = polygons.ToFrozenDictionary();
@@ -91,6 +95,12 @@ public sealed class NfpVariantResolution
 
     /// <summary>Tolerancija tessellacije iz koje su obrisi izvedeni. [mm]</summary>
     public double ToleranceMm { get; }
+
+    /// <summary>A: tolerancija pojednostavljenja iz opcija razrješenja. [mm]</summary>
+    public double SimplificationToleranceMm { get; }
+
+    /// <summary>A: prag režima iz opcija razrješenja (tesselirani vrhovi nerotirane vanjske konture).</summary>
+    public int SimplificationThresholdVertices { get; }
 
     /// <summary>Varijante RIJEŠENIH dijelova, deterministički: <c>PartId</c>, pa kanonski kut.</summary>
     public ReadOnlyCollection<NfpVariantKey> Variants { get; }
@@ -134,12 +144,16 @@ internal sealed class PreparedNfpSet : INfpProvider
     internal PreparedNfpSet(
         double spacingMm,
         double toleranceMm,
+        double simplificationToleranceMm,
+        int simplificationThresholdVertices,
         IEnumerable<NfpVariantKey> variantOrder,
         IEnumerable<KeyValuePair<NfpVariantKey, NestingPolygon>> variants,
         IEnumerable<KeyValuePair<(NfpVariantKey Stationary, NfpVariantKey Moving), NfpRegion>> nfps)
     {
         SpacingMm = spacingMm;
         ToleranceMm = toleranceMm;
+        SimplificationToleranceMm = simplificationToleranceMm;
+        SimplificationThresholdVertices = simplificationThresholdVertices;
 
         var order = variantOrder.ToArray();
         Variants = Array.AsReadOnly(order);
@@ -154,6 +168,12 @@ internal sealed class PreparedNfpSet : INfpProvider
 
     /// <summary>Tolerancija tessellacije iz koje su obrisi izvedeni. [mm]</summary>
     public double ToleranceMm { get; }
+
+    /// <summary>A: tolerancija pojednostavljenja iz koje su obrisi izvedeni. [mm]</summary>
+    public double SimplificationToleranceMm { get; }
+
+    /// <summary>A: prag režima iz kojega su obrisi izvedeni.</summary>
+    public int SimplificationThresholdVertices { get; }
 
     /// <summary>Kanonski kutovi prisutni u skupu, uzlazno. Pretraga smije tražiti samo njih.</summary>
     public ReadOnlyCollection<double> Rotations { get; }
@@ -212,6 +232,14 @@ internal sealed class PreparedNfpSet : INfpProvider
         {
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"Pripremljeni skup je za razmak {SpacingMm} i toleranciju {ToleranceMm}, a traži se razmak {options.SpacingBetweenPartsMm} i tolerancija {options.TessellationToleranceMm}."));
+        }
+
+        // A: opcije pojednostavljenja određuju geometriju obrisa — nesklad je ista greška ugovora.
+        if (!options.SimplificationToleranceMm.Equals(SimplificationToleranceMm)
+            || options.SimplificationThresholdVertices != SimplificationThresholdVertices)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Pripremljeni skup je za pojednostavljenje t = {SimplificationToleranceMm} uz prag {SimplificationThresholdVertices}, a traži se t = {options.SimplificationToleranceMm} uz prag {options.SimplificationThresholdVertices}."));
         }
     }
 }

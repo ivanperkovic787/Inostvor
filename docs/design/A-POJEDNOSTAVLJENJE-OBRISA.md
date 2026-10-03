@@ -72,3 +72,71 @@ memorije 4 GiB, test host bez Server GC-a. (Prvi pokušaj V3 bio je nevaljan —
 - Vrhovi: A značajno smanjuje samo predetaljne obrise (grunf 11,6 %, LUBANJA 39,6 %); normalni dijelovi ~95–100 %
   (Round napuhavanje vraća lukove).
 - Vremena i memorija bez Server GC-a; razlika baseline / A na 52 DXF nije interpretirana (redoslijed, GC).
+
+## 5. Zaključane odluke za implementaciju (nakon V4, `artifacts/nfp-spike/V4-RAZDIOBA-VRHOVA.md`)
+
+| odluka | vrijednost |
+|---|---|
+| t | 0,1 mm |
+| prag | > 2000 tesseliranih vrhova (V4: normalni ≤ 352, LUBANJA 720, grunf 16 638–16 641; ništa između 720 i 16 638) |
+| LUBANJA | NE dobiva A |
+| grunf | DA |
+| odluka režima | jednom po dijelu: na tesselaciji NEROTIRANE vanjske konture, prije `Orient`; obje orijentacije u istom režimu |
+| DP / Inflate / spoj | DP prije Inflate; Inflate S/2 + t; Round |
+| ispod praga | točno postojeći put (bitno ista geometrija) |
+| ne dira se | CAD, putanja, H3 kolizija, S1, IFP, Row, prekid (C), Server GC |
+
+## 6. Mini-plan implementacije (čeka GO)
+
+**Core (javni ugovor, PublicAPI):**
+1. `NestingGeometryOptions`: `DefaultSimplificationToleranceMm = 0.1`, `DefaultSimplificationThresholdVertices = 2000`;
+   init svojstva `SimplificationToleranceMm` i `SimplificationThresholdVertices` sa zadanim vrijednostima (produkcijski
+   put ih dobiva bez izmjene pozivatelja; testovi mogu spustiti prag).
+2. `NestingGeometryKey`: init svojstvo `SimplificationToleranceMm` (zadano 0 = postojeći režim) — isti obrazac kao
+   `Mirror`. Postojeći ključevi ostaju bitno isti; A ključ se razlikuje od ne-A ključa iste konture, pa ih keš nikad
+   ne miješa.
+3. `LazyNfpProvider.EnsureCompatible` / `PreparedNfpSet.EnsureCompatible`: uz razmak i toleranciju provjeravaju i
+   `SimplificationToleranceMm` i `SimplificationThresholdVertices` (razrješenje ih pamti kao i razmak/toleranciju).
+
+**Cam (`NestingGeometryService.Build`):**
+4. Nakon odabira jedne `Outer`: `Tessellate(outer.Polyline)` NEROTIRANE konture → broj vrhova > prag ⇒ A režim.
+   Odluka ovisi samo o konturi i opcijama — ista za 0° i 90°.
+5. A režim: `Orient → Tessellate → DP(t) → Inflate(S/2 + t) → Normalize → Polygon` (ključ s t). Ne-A: postojeći kod,
+   nepromijenjen redoslijed i argumenti.
+6. DP: novi `internal static` u `Inostvor.Cam.Nesting` (zatvoreni prsten, iterativno, kao sonda V2/V3); okvirna
+   varijanta (više tijela) nepromijenjena.
+
+**Testovi (novi):**
+- ispod praga: za LUBANJA, DXFPAR0101, katalog — obris JEDNAK prijepisu starog lanca (Tessellate → Inflate(S/2) →
+  Normalize), točka po točka; ključ bez simplifikacije;
+- iznad praga (grunf): A režim pod 0° i 90°, ključ nosi t, broj vrhova ≪ produkcijskog, **nadskup** starog obrisa
+  (površina izvan ≤ 0,05 mm²);
+- režim ne ovisi o kutu: sniženi prag (npr. 100) na dijelu s lukovima — isti režim pod 0° i 90°;
+- ključ: isti dio, A i ne-A (prag sniženjem) → različiti ključevi; `EnsureCompatible` baca na različite opcije
+  simplifikacije;
+- grunf × DXFPART5 jedan NFP par kroz produkcijski put završava (V2: ~3 s; granica u testu velikodušna).
+
+**Postojeći testovi:** očekivano svi C (nijedan gate test ne nosi obris > 2000 vrhova kroz nesting). Mjerne sonde
+V1–V4 koriste produkcijski `FromContours` kao „produkciju" — nakon izmjene njihov stupac „produkcija" za grunf
+znači A; artefakti se ne regeneriraju (zapis stanja prije).
+
+**Smoke:** `stvarno_veliki_file.ino` → Presloži lim (NFP) završava; vrijeme; bez kolizija i amber oznaka; mali
+projekt (npr. 52 DXF ili K) daje isti raspored kao prije.
+
+## 7. Implementacija i zatvaranje (2026-10-03) — **A ZATVOREN**
+
+- **Kod:** `NestingGeometryOptions` (t = 0,1, prag 2000), `NestingGeometryKey.SimplificationToleranceMm` (EFEKTIVNI t:
+  0 za postojeći režim i okvir, t za A), razrješenje i oba izvora pamte t i prag, `EnsureCompatible` baca na nesklad;
+  `NestingGeometryService.Build` — odluka na tesselaciji NEROTIRANE vanjske konture, ispod praga postojeći kod
+  nepromijenjen, iznad `Simplified` (DP → Inflate(S/2 + t)); `NestingOutlineSimplifier` (internal DP).
+- **Testovi:** `NestingSimplificationATests` (14) — ispod praga točka po točka jednako starom lancu (LUBANJA,
+  DXFPAR0101, prsten; 0° / 90°), grunf A + nadskup, režim na granici praga isti za oba kuta, ključ A ≠ ne-A,
+  `EnsureCompatible` (oba izvora), par grunf × DXFPART5 završava. Postojeći testovi nepromijenjeni (C).
+  Gate **2441 / 0 / 0**.
+- **V4 nakon izmjene:** produkcijski obris grunfa = A obris sonde (2 652 / 2 656 / 2 499 vrhova); LUBANJA 886
+  nepromijenjena.
+- **Smoke (aplikacija, Server GC):** `stvarno_veliki_file.ino` (56 + 3 zaključana, 8000 × 4000) — Presloži lim (NFP)
+  **završava za 3 min 47 s** (prije: zastoj > 30 min, 7,5 GB), bez crvenih / amber oznaka. 52 DXF — 50 s, 52 komada,
+  bez oznaka; svi dijelovi ispod praga (put dokazano isti testovima ekvivalencije).
+- **Otvoreno izvan A:** C (prekid unutar izračuna para — inventar gotov, najskuplji poziv u V3 ~25 s); B se ne
+  otvara; CAD pojednostavljenje kontura — parkirana ideja (izvedeni izvor, ADR-039, `ArcFitter`).

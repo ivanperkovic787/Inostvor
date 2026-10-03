@@ -1,6 +1,6 @@
 # V4 — razdioba broja vrhova tesseliranog obrisa (podloga za prag A; mjerenje)
 
-Generirano: 2026-10-03 20:24. DXF-ovi u `tests/TestData` osim `Invalid/` (93) + katalog oblika (10). Vanjski obris pod 0°, tesselacija 0,05; DP t = 0.1; A = Inflate(DP, S/2 + t); produkcija = Inflate(tess, S/2); razmak 5. Prag se računa na **tesseliranom** broju vrhova. Ništa se ne odlučuje.
+Generirano: 2026-10-03 20:34. DXF-ovi u `tests/TestData` osim `Invalid/` (93) + katalog oblika (10). Vanjski obris pod 0°, tesselacija 0,05; DP t = 0.1; A = Inflate(DP, S/2 + t); produkcija = Inflate(tess, S/2); razmak 5. Prag se računa na **tesseliranom** broju vrhova. Ništa se ne odlučuje.
 
 Obrisa: 94; okvirnih / bez obrisa: 9.
 
@@ -14,15 +14,15 @@ Obrisa: 94; okvirnih / bez obrisa: 9.
 | 600–1000 | 1 | 39.6 % | 39.6 % |
 | 1000–1500 | 0 | — | — |
 | 1500–5000 | 0 | — | — |
-| 5000–∞ | 3 | 11.6 % | 11.5 % |
+| 5000–∞ | 3 | 100.0 % | 100.0 % |
 
 ## Svi obrisi, silazno po tesseliranim vrhovima
 
 | dio | tesselirano | DP (t = 0,1) | A | produkcija | A / produkcija | DP / tesselirano |
 |---|---|---|---|---|---|---|
-| ByVendor/grunf_hajduk_800x1000.dxf | 16,641 | 1,372 | 2,656 | 22,783 | 11.7 % | 8.2 % |
-| ByVendor/grunf_boljenesto_700x850.dxf | 16,640 | 1,275 | 2,499 | 21,790 | 11.5 % | 7.7 % |
-| ByVendor/grunf_hajduk_800x1000_greske_popravljeno_2.dxf | 16,638 | 1,371 | 2,652 | 22,778 | 11.6 % | 8.2 % |
+| ByVendor/grunf_hajduk_800x1000.dxf | 16,641 | 1,372 | 2,656 | 2,656 | 100.0 % | 8.2 % |
+| ByVendor/grunf_boljenesto_700x850.dxf | 16,640 | 1,275 | 2,499 | 2,499 | 100.0 % | 7.7 % |
+| ByVendor/grunf_hajduk_800x1000_greske_popravljeno_2.dxf | 16,638 | 1,371 | 2,652 | 2,652 | 100.0 % | 8.2 % |
 | **ByVendor/LUBANJA_VW_200x190.dxf** | 720 | 208 | 351 | 886 | 39.6 % | 28.9 % |
 | ByVendor/DXF/DXFPAR0101.dxf | 352 | 342 | 616 | 628 | 98.1 % | 97.2 % |
 | Decorative/spline_closed.dxf | 256 | 42 | 111 | 515 | 21.6 % | 16.4 % |

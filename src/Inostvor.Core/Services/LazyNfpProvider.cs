@@ -190,5 +190,13 @@ internal sealed class LazyNfpProvider : INfpProvider
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"NFP izvor je za razmak {SpacingMm} i toleranciju {ToleranceMm}, a traži se razmak {options.SpacingBetweenPartsMm} i tolerancija {options.TessellationToleranceMm}."));
         }
+
+        // A: opcije pojednostavljenja određuju geometriju obrisa — nesklad je ista greška ugovora.
+        if (!options.SimplificationToleranceMm.Equals(_resolution.SimplificationToleranceMm)
+            || options.SimplificationThresholdVertices != _resolution.SimplificationThresholdVertices)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"NFP izvor je za pojednostavljenje t = {_resolution.SimplificationToleranceMm} uz prag {_resolution.SimplificationThresholdVertices}, a traži se t = {options.SimplificationToleranceMm} uz prag {options.SimplificationThresholdVertices}."));
+        }
     }
 }

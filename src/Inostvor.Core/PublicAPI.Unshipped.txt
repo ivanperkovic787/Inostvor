@@ -1036,6 +1036,16 @@ Inostvor.Core.Abstractions.NfpVariantResolution.UnresolvedPartIds.get -> System.
 Inostvor.Core.Abstractions.NfpVariantResolution.IsComplete.get -> bool
 Inostvor.Core.Services.PreparedNfpSetBuilder.ResolveVariants(Inostvor.Core.Abstractions.NfpPreparationInput! input, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.NfpVariantResolution!
 const Inostvor.Core.Abstractions.NestingGeometryOptions.DefaultTessellationToleranceMm = 0.05 -> double
+const Inostvor.Core.Abstractions.NestingGeometryOptions.DefaultSimplificationToleranceMm = 0.1 -> double
+const Inostvor.Core.Abstractions.NestingGeometryOptions.DefaultSimplificationThresholdVertices = 2000 -> int
+Inostvor.Core.Abstractions.NestingGeometryOptions.SimplificationToleranceMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryOptions.SimplificationToleranceMm.init -> void
+Inostvor.Core.Abstractions.NestingGeometryOptions.SimplificationThresholdVertices.get -> int
+Inostvor.Core.Abstractions.NestingGeometryOptions.SimplificationThresholdVertices.init -> void
+Inostvor.Core.Abstractions.NestingGeometryKey.SimplificationToleranceMm.get -> double
+Inostvor.Core.Abstractions.NestingGeometryKey.SimplificationToleranceMm.init -> void
+Inostvor.Core.Abstractions.NfpVariantResolution.SimplificationToleranceMm.get -> double
+Inostvor.Core.Abstractions.NfpVariantResolution.SimplificationThresholdVertices.get -> int
 Inostvor.Core.Abstractions.INfpSheetArrangeStrategy
 Inostvor.Core.Services.NfpArrangeContract
 Inostvor.Core.Abstractions.NestingOutlineStatus

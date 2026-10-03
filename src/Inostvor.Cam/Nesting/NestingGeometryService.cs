@@ -41,6 +41,8 @@ internal sealed class NestingGeometryService : INestingGeometryService
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegative(options.SpacingBetweenPartsMm);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.TessellationToleranceMm, 0.0);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.SimplificationToleranceMm);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.SimplificationThresholdVertices);
 
         var entities = _resolver.Resolve(part.Source, dxfSources);
         var contours = _pipeline.Process(entities, ContourBuildSettings.Default).Contours;
@@ -69,6 +71,8 @@ internal sealed class NestingGeometryService : INestingGeometryService
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegative(options.SpacingBetweenPartsMm);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.TessellationToleranceMm, 0.0);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.SimplificationToleranceMm);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.SimplificationThresholdVertices);
         if (!double.IsFinite(rotationDegrees))
         {
             throw new ArgumentOutOfRangeException(nameof(rotationDegrees), rotationDegrees, "Kut mora biti konačan broj.");
@@ -164,6 +168,15 @@ internal sealed class NestingGeometryService : INestingGeometryService
             return Frame(partId, contours, degrees, options);
         }
 
+        // A (docs/design/A-POJEDNOSTAVLJENJE-OBRISA.md): režim se odlučuje JEDNOM PO DIJELU — na tesselaciji NEROTIRANE
+        // vanjske konture, pa isti dio pod 0° i 90° nikad nije u različitim režimima.
+        var simplify = options.SimplificationToleranceMm > 0.0
+            && Tessellate(outer.Polyline, options.TessellationToleranceMm).Count > options.SimplificationThresholdVertices;
+        if (simplify)
+        {
+            return Simplified(partId, outer, degrees, options);
+        }
+
         // Otisak s NEROTIRANE konture: rotacija je zasebno polje ključa.
         var fingerprint = NestingGeometryFingerprinter.Of(outer);
         var oriented = Orient(outer, degrees);
@@ -189,6 +202,37 @@ internal sealed class NestingGeometryService : INestingGeometryService
         // N5.4 §0: ključ nosi OTISAK KONTURE, ne PartId — parametarski oblik se regenerira s istim
         // Id-om, pa bi PartId-ključ nakon izmjene dimenzija vraćao NFP stare geometrije.
         return NestingOutlineResult.Outline(Polygon(partId, Normalize(outline), fingerprint, degrees, options));
+    }
+
+    /// <summary>
+    /// A režim: <c>Orient → Tessellate → DP(t) → Inflate(S/2 + t) → Normalize</c>. Nadskup postojećeg obrisa (vidi
+    /// <see cref="NestingOutlineSimplifier"/>); ključ nosi efektivni t, pa se A i ne-A obris iste konture nikad ne miješaju.
+    /// </summary>
+    private static NestingOutlineResult Simplified(Guid partId, Contour outer, double degrees, NestingGeometryOptions options)
+    {
+        var fingerprint = NestingGeometryFingerprinter.Of(outer);
+        var oriented = Orient(outer, degrees);
+
+        var polygon = Tessellate(oriented.Polyline, options.TessellationToleranceMm);
+        if (polygon.Count < 3)
+        {
+            return NestingOutlineResult.Unresolved;
+        }
+
+        var t = options.SimplificationToleranceMm;
+        var simplified = NestingOutlineSimplifier.DouglasPeucker(polygon, t);
+        if (simplified.Count < 3)
+        {
+            return NestingOutlineResult.Unresolved;
+        }
+
+        var outline = Inflate(simplified, (options.SpacingBetweenPartsMm / 2.0) + t);
+        if (outline is null || outline.Count < 3)
+        {
+            return NestingOutlineResult.Unresolved;
+        }
+
+        return NestingOutlineResult.Outline(Polygon(partId, Normalize(outline), fingerprint, degrees, options, t));
     }
 
     /// <summary>
@@ -250,7 +294,8 @@ internal sealed class NestingGeometryService : INestingGeometryService
         List<Point2> normalized,
         NestingGeometryFingerprint fingerprint,
         double degrees,
-        NestingGeometryOptions options)
+        NestingGeometryOptions options,
+        double simplificationToleranceMm = 0.0)
         => new()
         {
             PartId = partId,
@@ -260,7 +305,11 @@ internal sealed class NestingGeometryService : INestingGeometryService
                 fingerprint,
                 RotationDegrees: degrees,
                 options.SpacingBetweenPartsMm,
-                options.TessellationToleranceMm),
+                options.TessellationToleranceMm)
+            {
+                // A: EFEKTIVNI t — 0 za postojeći režim (i okvir), t za pojednostavljeni obris.
+                SimplificationToleranceMm = simplificationToleranceMm,
+            },
         };
 
     /// <summary>Polyline → točke, lukovi u tetive. Bez ponovljene zadnje točke.</summary>

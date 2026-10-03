@@ -149,6 +149,8 @@ public sealed class PreparedNfpSetBuilder
         return new NfpVariantResolution(
             input.Options.SpacingBetweenPartsMm,
             input.Options.TessellationToleranceMm,
+            input.Options.SimplificationToleranceMm,
+            input.Options.SimplificationThresholdVertices,
             variantOrder,
             polygons,
             unresolved);
@@ -277,6 +279,8 @@ public sealed class PreparedNfpSetBuilder
         return new PreparedNfpSet(
             resolution.SpacingMm,
             resolution.ToleranceMm,
+            resolution.SimplificationToleranceMm,
+            resolution.SimplificationThresholdVertices,
             variants,
             resolution.Polygons,
             nfps);

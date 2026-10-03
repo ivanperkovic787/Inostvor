@@ -38,6 +38,24 @@ public sealed record NestingGeometryOptions
     /// slaganje komada bogato dovoljno.</para>
     /// </summary>
     public double TessellationToleranceMm { get; init; } = DefaultTessellationToleranceMm;
+
+    /// <summary>A: zadana tolerancija konzervativnog pojednostavljenja nesting obrisa. [mm] (odluka nakon V3)</summary>
+    public const double DefaultSimplificationToleranceMm = 0.1;
+
+    /// <summary>A: zadani prag — pojednostavljuje se samo obris čija NEROTIRANA tesselirana vanjska kontura ima VIŠE vrhova. (odluka nakon V4)</summary>
+    public const int DefaultSimplificationThresholdVertices = 2000;
+
+    /// <summary>
+    /// A: tolerancija t konzervativnog pojednostavljenja (Douglas–Peucker prije napuhavanja, napuhavanje za S/2 + t). [mm]
+    /// <c>0</c> isključuje pojednostavljenje. Dio identiteta geometrije — vidi <see cref="NestingGeometryKey.SimplificationToleranceMm"/>.
+    /// </summary>
+    public double SimplificationToleranceMm { get; init; } = DefaultSimplificationToleranceMm;
+
+    /// <summary>
+    /// A: prag režima — obris se pojednostavljuje samo kad tesselirana NEROTIRANA vanjska kontura ima VIŠE od ovoliko vrhova.
+    /// Odluka je jedna po dijelu (ista za sve kutove). Ispod praga je obris točno postojeći.
+    /// </summary>
+    public int SimplificationThresholdVertices { get; init; } = DefaultSimplificationThresholdVertices;
 }
 
 /// <summary>

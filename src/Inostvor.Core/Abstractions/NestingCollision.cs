@@ -51,6 +51,13 @@ public readonly record struct NestingGeometryKey(
     /// je geometrijski otisak slučajno jednak (ključ opisuje transformaciju, ne kanonizira rezultat).
     /// </summary>
     public MirrorMode Mirror { get; init; }
+
+    /// <summary>
+    /// A (konzervativno pojednostavljenje obrisa, <c>docs/design/A-POJEDNOSTAVLJENJE-OBRISA.md</c>): EFEKTIVNA tolerancija
+    /// pojednostavljenja s kojom je obris izveden. [mm] <c>0</c> = postojeći režim (bez pojednostavljenja); &gt; 0 = obris je
+    /// <c>Inflate(DP(tess, t), S/2 + t)</c>. Dio je ključa keša: A i ne-A obris iste konture nikad ne dijele NFP.
+    /// </summary>
+    public double SimplificationToleranceMm { get; init; }
 }
 
 /// <summary>
