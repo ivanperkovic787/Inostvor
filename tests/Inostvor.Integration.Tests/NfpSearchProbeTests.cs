@@ -2391,6 +2391,604 @@ public sealed class NfpSearchProbeTests
     private sealed record Dio(Guid Id, IReadOnlyList<Contour> Konture, int Komada);
 
     /// <summary>Isti skupovi kao N5.6; ON/OFF (M3) samo za sub + fi55 i K.</summary>
+    // ---- P3 — kvaliteta NFP rasporeda (opisno mjerenje; algoritmi se NE mijenjaju) ---------------------------------
+
+    private const double P3Celija = 5.0;
+    private const double P3Tetiva = 0.05;
+
+    /// <summary>
+    /// P3: NFP (lijeni paralelni izvor, produkcijski put) i Row (referenca) na istim skupovima. Mjere: smješteno,
+    /// površina metala, gabarit rasporeda (unija okvira svih postavljenih, uključujući fiksne), iskorištenje gabarita,
+    /// najviši MaxY, i prazne zone na rasteru 5 mm — ODVOJENO unutar gabarita i izvan njega (ostatak korisne plohe).
+    /// Bez praga; test samo zapisuje izvještaj.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void KvalitetaP3_NfpIRow_Mjerenje()
+    {
+        var izvjestaj = Path.Combine(ArtifactDir(), "P3-KVALITETA-NFP.md");
+
+        var skupovi = new List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, Dio? Prepreka, Point2 KutPrepreke)>();
+        foreach (var (naziv, dijelovi, ploha, _) in Skupovi())
+        {
+            skupovi.Add((naziv, dijelovi, ploha, null, Point2.Origin));
+        }
+
+        skupovi.Add((
+            "LUBANJA — 3 + 12 utora + 2 sub",
+            [Dxf("LUBANJA_VW_200x190.dxf", 3), Oblik("std.slot", 12, ("length", 60.0), ("width", 15.0)), Dxf("sub_93x51.dxf", 2)],
+            Ploha(1500.0, 500.0),
+            null,
+            Point2.Origin));
+        skupovi.Add((
+            "K + fiksni blok 300 × 300 usred lima",
+            KatalogKomadi(),
+            Ploha(1000.0, 1000.0),
+            Oblik("std.rectangle", 0, ("width", 300.0), ("height", 300.0), ("corner", 0.0)),
+            new Point2(350.0, 350.0)));
+        skupovi.Add((
+            "52 DXF-a",
+            [.. Directory.GetFiles(IntegrationChain.ByVendor("DXF"), "*.dxf", SearchOption.TopDirectoryOnly)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .Select(p => Dxf("DXF/" + Path.GetFileName(p), 1))],
+            new Aabb(Margina, Margina, 8000.0 - Margina, 4000.0 - Margina),
+            null,
+            Point2.Origin));
+
+        var tablice = new P3Tablice();
+        foreach (var (naziv, dijelovi, ploha, prepreka, kutPrepreke) in skupovi)
+        {
+            var (ulaz, priprema, konture) = P3Ulaz(dijelovi, ploha, prepreka, kutPrepreke);
+
+            var sw = Stopwatch.StartNew();
+            var producent = new PreparedNfpSetBuilder(new NestingGeometryService(Resolver(), Pipeline()), new NestingCollisionService());
+            var izvor = producent.CreateLazyProvider(producent.ResolveVariants(priprema, CancellationToken.None), paralelno: true);
+            var nfp = new NfpSheetArrangeStrategy().Arrange(ulaz, izvor, null, CancellationToken.None);
+            var msNfp = sw.Elapsed.TotalMilliseconds;
+
+            sw.Restart();
+            var row = new RowSheetArrangeStrategy().Arrange(ulaz);
+            var msRow = sw.Elapsed.TotalMilliseconds;
+
+            P3Redak(tablice, naziv, "NFP", ulaz, konture, nfp, msNfp);
+            P3Redak(tablice, naziv, "Row", ulaz, konture, row, msRow);
+            File.WriteAllText(izvjestaj, P3Izvjestaj(tablice));
+        }
+
+        File.WriteAllText(izvjestaj, P3Izvjestaj(tablice));
+        File.Exists(izvjestaj).ShouldBeTrue();
+    }
+
+    private sealed class P3Tablice
+    {
+        public StringBuilder Osnovno { get; } = new();
+
+        public StringBuilder Rupe { get; } = new();
+
+        public StringBuilder Sazetak { get; } = new();
+
+        public StringBuilder Zatvorene { get; } = new();
+    }
+
+    private sealed record P3Zona(double Povrsina, Aabb Okvir, double Kvadrat, bool StaneNajmanji);
+
+    private static string P3Izvjestaj(P3Tablice tablice)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# P3 — kvaliteta NFP rasporeda (opisno, bez praga; algoritmi nepromijenjeni)");
+        sb.AppendLine();
+        sb.AppendLine(FormattableString.Invariant(
+            $"Generirano: {DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Razmak {Razmak:0}, margina {Margina:0}, kutovi [0°, 90°]. NFP = lijeni paralelni izvor (produkcijski put), Row = referenca. Debugger: {(Debugger.IsAttached ? "DA" : "ne")}, Server GC: {(System.Runtime.GCSettings.IsServerGC ? "DA" : "ne")}."));
+        sb.AppendLine();
+        sb.AppendLine("**Definicije.**");
+        sb.AppendLine();
+        sb.AppendLine("- *Gabarit rasporeda* = unija okvira metala SVIH postavljenih komada (kandidati + fiksni), u koordinatama lima.");
+        sb.AppendLine("- *Metal* = površina vanjskih obrisa minus rupe (lukovi tesselirani 0,05 mm). *Iskorištenje gabarita* = metal svih postavljenih / površina gabarita.");
+        sb.AppendLine(FormattableString.Invariant(
+            $"- *Raster* {P3Celija:0} mm preko korisne plohe; ćelija je ZAUZETA ako joj je središte unutar vanjskog obrisa nekog komada ili najviše S/2 = {Razmak / 2.0:0.#} mm od njega (svaki komad posjeduje pola obveznog razmaka, pa razmak nije rupa). Rupe UNUTAR komada broje se kao zauzete."));
+        sb.AppendLine("- *Unutar gabarita* = slobodne ćelije sa središtem u gabaritu; *izvan* = ostatak korisne plohe. Zone = 4-povezane komponente slobodnih ćelija, svaka unutar svog područja (zona ne prelazi granicu gabarita).");
+        sb.AppendLine("- *Najveći prazni kvadrat* = stranica najvećeg kvadrata slobodnih ćelija u području (donja granica na rasteru).");
+        sb.AppendLine("- *Otvoreno / zatvoreno* (drugi prolaz): slobodne ćelije povezuju se 4-susjedstvom preko CIJELE korisne plohe (granica gabarita ih ne dijeli). Komponenta s barem jednom ćelijom izvan gabarita je OTVORENA (spojena s ostatkom lima; broji se samo njezin dio unutar gabarita); komponenta potpuno unutar gabarita je ZATVORENA (omeđena komadima i/ili rubom plohe).");
+        sb.AppendLine("- *Najmanji komad skupa* = kandidat s najmanjim okvirom pod 0°. *Stane* = u zatvorenoj zoni postoji pun pravokutnik ćelija veličine (okvir + S) u jednoj od orijentacija 0°/90° (gabaritno, na rasteru ±1 ćelija; stvarni oblik komada se ne provjerava).");
+        sb.AppendLine();
+        sb.AppendLine("## Osnovno");
+        sb.AppendLine();
+        sb.AppendLine("| skup | strategija | ishod | smješteno | vrijeme [s] | metal kand. [cm²] | gabarit [mm] | iskorištenje gabarita | najviši MaxY | najveći MaxX |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+        sb.Append(tablice.Osnovno);
+        sb.AppendLine();
+        sb.AppendLine("## Prazne zone (raster 5 mm)");
+        sb.AppendLine();
+        sb.AppendLine("| skup | strategija | područje | površina područja [cm²] | slobodno [cm²] | slobodno udio | zona | 3 najveće zone [cm² (š × v mm)] | najveći prazni kvadrat [mm] |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
+        sb.Append(tablice.Rupe);
+        sb.AppendLine();
+        sb.AppendLine("## Otvoreno i zatvoreno unutar gabarita (drugi prolaz)");
+        sb.AppendLine();
+        sb.AppendLine("| skup | strategija | najmanji komad (okvir) [mm] | slobodno unutar gabarita [cm²] | otvoreno [cm²] | zatvoreno [cm²] | zatvorenih zona | zatvorenih gdje stane najmanji: broj / cm² |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.Append(tablice.Sazetak);
+        sb.AppendLine();
+        sb.AppendLine("## Zatvorene zone — 5 najvećih po rasporedu");
+        sb.AppendLine();
+        sb.AppendLine("| skup | strategija | # | površina [cm²] | okvir š × v [mm] | najveća dimenzija [mm] | najveći prazni kvadrat [mm] | stane najmanji |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.Append(tablice.Zatvorene);
+        return sb.ToString();
+    }
+
+    private static (SheetArrangeInput Ulaz, NfpPreparationInput Priprema, Dictionary<Guid, IReadOnlyList<Contour>> Konture) P3Ulaz(
+        List<Dio> dijelovi, Aabb ploha, Dio? prepreka, Point2 kutPrepreke)
+    {
+        List<Dio> svi = prepreka is null ? dijelovi : [.. dijelovi, prepreka];
+        var konture = svi.ToDictionary(d => d.Id, d => d.Konture);
+        var lim = Guid.NewGuid();
+        var placements = dijelovi
+            .SelectMany(d => Enumerable.Repeat(d.Id, d.Komada))
+            .Select(id => new Placement { PartId = id, SheetId = lim })
+            .ToList();
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        foreach (var p in placements)
+        {
+            foreach (var kut in Kutovi)
+            {
+                okviri[new SheetArrangeOrientationKey(p.Id, kut)] =
+                    PlacementOrientation.Bounds(p with { Position = Point2.Origin, RotationDegrees = kut }, konture[p.PartId])!.Value;
+            }
+        }
+
+        var fiksni = new List<Placement>();
+        if (prepreka is not null)
+        {
+            var f = PlacementOrientation.MoveTo(new Placement { PartId = prepreka.Id, SheetId = lim }, prepreka.Konture, kutPrepreke);
+            okviri[new SheetArrangeOrientationKey(f.Id, 0.0)] =
+                PlacementOrientation.Bounds(f with { Position = Point2.Origin }, prepreka.Konture)!.Value;
+            fiksni.Add(f);
+        }
+
+        var ulaz = new SheetArrangeInput
+        {
+            UsableSheetBounds = ploha,
+            SpacingBetweenPartsMm = Razmak,
+            AllowedRotationsDegrees = Kutovi,
+            Placements = placements,
+            OrientedBounds = okviri,
+            Fixed = fiksni,
+        };
+        var priprema = new NfpPreparationInput
+        {
+            Parts = [.. svi.Select(d => new NfpPartContours { PartId = d.Id, Contours = d.Konture })],
+            RotationsDegrees = Kutovi,
+            Options = new NestingGeometryOptions
+            {
+                SpacingBetweenPartsMm = Razmak,
+                TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
+            },
+        };
+        return (ulaz, priprema, konture);
+    }
+
+    private static void P3Redak(
+        P3Tablice tablice,
+        string naziv,
+        string strategija,
+        SheetArrangeInput ulaz,
+        Dictionary<Guid, IReadOnlyList<Contour>> konture,
+        SheetArrangeResult rezultat,
+        double ms)
+    {
+        if (rezultat.Outcome != SheetArrangeOutcome.Success)
+        {
+            tablice.Osnovno.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {strategija} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count} | {ms / 1000.0:0.0} | — | — | — | — | — |"));
+            tablice.Rupe.AppendLine(FormattableString.Invariant($"| {naziv} | {strategija} | — | — | — | — | — | — | — |"));
+            tablice.Sazetak.AppendLine(FormattableString.Invariant($"| {naziv} | {strategija} | — | — | — | — | — | — |"));
+            return;
+        }
+
+        var postavljeni = rezultat.Placements.Concat(ulaz.Fixed).ToList();
+        var kandidati = rezultat.Placements.Select(p => p.Id).ToHashSet();
+        var metalKandidata = 0.0;
+        var metalSvih = 0.0;
+        var prsteni = new List<List<Point2>>();
+        Aabb? gabarit = null;
+        foreach (var p in postavljeni)
+        {
+            var t = new PlacementTransform(p);
+            var metal = 0.0;
+            foreach (var c in konture[p.PartId])
+            {
+                if (c.Kind is not (ContourKind.Outer or ContourKind.Hole))
+                {
+                    continue;
+                }
+
+                var prsten = P3Prsten(c, t);
+                var a = Math.Abs(MathUtil.SignedArea(prsten));
+                metal += c.Kind == ContourKind.Outer ? a : -a;
+                if (c.Kind == ContourKind.Outer)
+                {
+                    prsteni.Add(prsten);
+                    var okvir = Aabb.FromPoints(prsten);
+                    gabarit = gabarit is { } g ? g.Union(okvir) : okvir;
+                }
+            }
+
+            metalSvih += metal;
+            if (kandidati.Contains(p.Id))
+            {
+                metalKandidata += metal;
+            }
+        }
+
+        var gab = gabarit!.Value;
+        var fiksnih = ulaz.Fixed.Count > 0 ? FormattableString.Invariant($" (+{ulaz.Fixed.Count} fiksni)") : string.Empty;
+        tablice.Osnovno.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {strategija} | {rezultat.Outcome} | {rezultat.Placements.Count} / {ulaz.Placements.Count}{fiksnih} | {ms / 1000.0:0.0} | {metalKandidata / 100.0:N0} | {gab.Width:0} × {gab.Height:0} | {metalSvih / (gab.Width * gab.Height):P1} | {gab.MaxY:0.#} | {gab.MaxX:0.#} |"));
+
+        var raster = new P3Raster(ulaz.UsableSheetBounds, P3Celija);
+        foreach (var prsten in prsteni)
+        {
+            raster.Ispuni(prsten);
+            raster.Obrub(prsten, Razmak / 2.0);
+        }
+
+        for (var podrucje = 0; podrucje < 2; podrucje++)
+        {
+            var unutra = podrucje == 0;
+            var (povrsina, slobodno, zone, kvadrat) = raster.Zone(gab, unutra);
+            var najvece = string.Join("; ", zone.Take(3).Select(z => FormattableString.Invariant($"{z.Povrsina / 100.0:N0} ({z.Okvir.Width:0} × {z.Okvir.Height:0})")));
+            tablice.Rupe.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {strategija} | {(unutra ? "unutar gabarita" : "izvan gabarita")} | {povrsina / 100.0:N0} | {slobodno / 100.0:N0} | {(povrsina > 0.0 ? slobodno / povrsina : 0.0):P1} | {zone.Count} | {(najvece.Length == 0 ? "—" : najvece)} | {kvadrat:0} |"));
+        }
+
+        var najmanji = ulaz.Placements
+            .Select(p => ulaz.OrientedBounds[new SheetArrangeOrientationKey(p.Id, 0.0)])
+            .MinBy(o => o.Width * o.Height);
+        var (otvoreno, zatvoreno, zatvorene) = raster.OtvorenoZatvoreno(gab, najmanji.Width + Razmak, najmanji.Height + Razmak);
+        var iskoristive = zatvorene.Where(zona => zona.StaneNajmanji).ToList();
+        tablice.Sazetak.AppendLine(FormattableString.Invariant(
+            $"| {naziv} | {strategija} | {najmanji.Width:0.#} × {najmanji.Height:0.#} | {(otvoreno + zatvoreno) / 100.0:N0} | {otvoreno / 100.0:N0} ({(otvoreno + zatvoreno > 0.0 ? otvoreno / (otvoreno + zatvoreno) : 0.0):P1}) | {zatvoreno / 100.0:N0} ({(otvoreno + zatvoreno > 0.0 ? zatvoreno / (otvoreno + zatvoreno) : 0.0):P1}) | {zatvorene.Count} | {iskoristive.Count} / {iskoristive.Sum(zona => zona.Povrsina) / 100.0:N1} |"));
+        for (var n = 0; n < Math.Min(5, zatvorene.Count); n++)
+        {
+            var z = zatvorene[n];
+            tablice.Zatvorene.AppendLine(FormattableString.Invariant(
+                $"| {naziv} | {strategija} | {n + 1} | {z.Povrsina / 100.0:N1} | {z.Okvir.Width:0} × {z.Okvir.Height:0} | {Math.Max(z.Okvir.Width, z.Okvir.Height):0} | {z.Kvadrat:0} | {(z.StaneNajmanji ? "da" : "ne")} |"));
+        }
+    }
+
+    private static List<Point2> P3Prsten(Contour c, PlacementTransform t)
+    {
+        var tocke = new List<Point2>();
+        foreach (var izvorni in c.Polyline)
+        {
+            var s = t.Apply(izvorni);
+            if (s is ArcSeg luk)
+            {
+                var p = Tessellation.TessellateArc(luk, P3Tetiva);
+                for (var i = 0; i + 1 < p.Count; i++)
+                {
+                    tocke.Add(p[i]);
+                }
+            }
+            else
+            {
+                tocke.Add(s.StartPoint);
+            }
+        }
+
+        return tocke;
+    }
+
+    /// <summary>Raster zauzetosti korisne plohe (samo za P3 mjerenje).</summary>
+    private sealed class P3Raster
+    {
+        private readonly double _x0;
+        private readonly double _y0;
+        private readonly double _c;
+        private readonly int _nx;
+        private readonly int _ny;
+        private readonly bool[] _zauzeto;
+
+        public P3Raster(Aabb ploha, double celija)
+        {
+            _x0 = ploha.MinX;
+            _y0 = ploha.MinY;
+            _c = celija;
+            _nx = (int)Math.Floor(ploha.Width / celija);
+            _ny = (int)Math.Floor(ploha.Height / celija);
+            _zauzeto = new bool[_nx * _ny];
+        }
+
+        private double Cx(int i) => _x0 + ((i + 0.5) * _c);
+
+        private double Cy(int j) => _y0 + ((j + 0.5) * _c);
+
+        /// <summary>Unutrašnjost prstena (scanline kroz središta ćelija, pravilo parnosti).</summary>
+        public void Ispuni(List<Point2> prsten)
+        {
+            var okvir = Aabb.FromPoints(prsten);
+            var j0 = Math.Max(0, (int)Math.Floor(((okvir.MinY - _y0) / _c) - 0.5));
+            var j1 = Math.Min(_ny - 1, (int)Math.Ceiling(((okvir.MaxY - _y0) / _c) - 0.5));
+            var xs = new List<double>();
+            for (var j = j0; j <= j1; j++)
+            {
+                var y = Cy(j);
+                xs.Clear();
+                for (var k = 0; k < prsten.Count; k++)
+                {
+                    var a = prsten[k];
+                    var b = prsten[(k + 1) % prsten.Count];
+                    if ((a.Y <= y) != (b.Y <= y))
+                    {
+                        xs.Add(a.X + ((y - a.Y) / (b.Y - a.Y) * (b.X - a.X)));
+                    }
+                }
+
+                xs.Sort();
+                for (var k = 0; k + 1 < xs.Count; k += 2)
+                {
+                    var i0 = Math.Max(0, (int)Math.Ceiling(((xs[k] - _x0) / _c) - 0.5));
+                    var i1 = Math.Min(_nx - 1, (int)Math.Floor(((xs[k + 1] - _x0) / _c) - 0.5));
+                    for (var i = i0; i <= i1; i++)
+                    {
+                        _zauzeto[(j * _nx) + i] = true;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Pojas širine <paramref name="d"/> oko granice prstena (pola obveznog razmaka).</summary>
+        public void Obrub(List<Point2> prsten, double d)
+        {
+            for (var k = 0; k < prsten.Count; k++)
+            {
+                var a = prsten[k];
+                var b = prsten[(k + 1) % prsten.Count];
+                var i0 = Math.Max(0, (int)Math.Floor(((Math.Min(a.X, b.X) - d - _x0) / _c) - 0.5));
+                var i1 = Math.Min(_nx - 1, (int)Math.Ceiling(((Math.Max(a.X, b.X) + d - _x0) / _c) - 0.5));
+                var j0 = Math.Max(0, (int)Math.Floor(((Math.Min(a.Y, b.Y) - d - _y0) / _c) - 0.5));
+                var j1 = Math.Min(_ny - 1, (int)Math.Ceiling(((Math.Max(a.Y, b.Y) + d - _y0) / _c) - 0.5));
+                for (var j = j0; j <= j1; j++)
+                {
+                    for (var i = i0; i <= i1; i++)
+                    {
+                        if (!_zauzeto[(j * _nx) + i] && MjernaGeometrija.DoDuzine(new Point2(Cx(i), Cy(j)), a, b) <= d)
+                        {
+                            _zauzeto[(j * _nx) + i] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Slobodne ćelije UNUTAR gabarita podijeljene na otvorene (4-povezane, preko cijele plohe, s barem jednom
+        /// slobodnom ćelijom izvan gabarita) i zatvorene (komponenta potpuno unutar gabarita). Za zatvorene: površina,
+        /// okvir, najveći prazni kvadrat i stane li pravokutnik <paramref name="sirina"/> × <paramref name="visina"/>
+        /// (okvir komada + S, u obje orijentacije).
+        /// </summary>
+        public (double Otvoreno, double Zatvoreno, List<P3Zona> Zatvorene) OtvorenoZatvoreno(Aabb gabarit, double sirina, double visina)
+        {
+            var unutra = new bool[_zauzeto.Length];
+            for (var j = 0; j < _ny; j++)
+            {
+                for (var i = 0; i < _nx; i++)
+                {
+                    unutra[(j * _nx) + i] = gabarit.Contains(new Point2(Cx(i), Cy(j)));
+                }
+            }
+
+            var a = (int)Math.Ceiling(sirina / _c);
+            var b = (int)Math.Ceiling(visina / _c);
+            var otvoreno = 0.0;
+            var zatvoreno = 0.0;
+            var zatvorene = new List<P3Zona>();
+            var posjeceno = new bool[_zauzeto.Length];
+            var red = new Queue<int>();
+            var celije = new List<int>();
+            for (var start = 0; start < _zauzeto.Length; start++)
+            {
+                if (_zauzeto[start] || posjeceno[start])
+                {
+                    continue;
+                }
+
+                posjeceno[start] = true;
+                red.Enqueue(start);
+                celije.Clear();
+                var izvan = false;
+                while (red.Count > 0)
+                {
+                    var k = red.Dequeue();
+                    celije.Add(k);
+                    izvan |= !unutra[k];
+                    var i = k % _nx;
+                    var j = k / _nx;
+                    if (i > 0) { Posjeti(k - 1); }
+                    if (i + 1 < _nx) { Posjeti(k + 1); }
+                    if (j > 0) { Posjeti(k - _nx); }
+                    if (j + 1 < _ny) { Posjeti(k + _nx); }
+                }
+
+                if (izvan)
+                {
+                    otvoreno += celije.Count(x => unutra[x]) * _c * _c;
+                    continue;
+                }
+
+                zatvoreno += celije.Count * _c * _c;
+                zatvorene.Add(Zatvorena(celije, a, b));
+            }
+
+            zatvorene.Sort((x, y) => y.Povrsina.CompareTo(x.Povrsina));
+            return (otvoreno, zatvoreno, zatvorene);
+
+            void Posjeti(int k)
+            {
+                if (!_zauzeto[k] && !posjeceno[k])
+                {
+                    posjeceno[k] = true;
+                    red.Enqueue(k);
+                }
+            }
+        }
+
+        private P3Zona Zatvorena(List<int> celije, int a, int b)
+        {
+            int minI = int.MaxValue, minJ = int.MaxValue, maxI = int.MinValue, maxJ = int.MinValue;
+            foreach (var k in celije)
+            {
+                minI = Math.Min(minI, k % _nx);
+                maxI = Math.Max(maxI, k % _nx);
+                minJ = Math.Min(minJ, k / _nx);
+                maxJ = Math.Max(maxJ, k / _nx);
+            }
+
+            var w = maxI - minI + 1;
+            var h = maxJ - minJ + 1;
+            var maska = new bool[w * h];
+            foreach (var k in celije)
+            {
+                maska[(((k / _nx) - minJ) * w) + ((k % _nx) - minI)] = true;
+            }
+
+            // Prefiks-suma za test punog pravokutnika; DP za najveći kvadrat.
+            var ps = new int[(w + 1) * (h + 1)];
+            var dp = new int[w * h];
+            var kvadrat = 0;
+            for (var j = 0; j < h; j++)
+            {
+                for (var i = 0; i < w; i++)
+                {
+                    var m = maska[(j * w) + i] ? 1 : 0;
+                    ps[((j + 1) * (w + 1)) + i + 1] = m + ps[(j * (w + 1)) + i + 1] + ps[((j + 1) * (w + 1)) + i] - ps[(j * (w + 1)) + i];
+                    if (m == 1)
+                    {
+                        dp[(j * w) + i] = i == 0 || j == 0 ? 1 : 1 + Math.Min(dp[(j * w) + i - 1], Math.Min(dp[((j - 1) * w) + i], dp[((j - 1) * w) + i - 1]));
+                        kvadrat = Math.Max(kvadrat, dp[(j * w) + i]);
+                    }
+                }
+            }
+
+            var stane = Stane(a, b) || Stane(b, a);
+            return new P3Zona(
+                celije.Count * _c * _c,
+                new Aabb(_x0 + (minI * _c), _y0 + (minJ * _c), _x0 + ((maxI + 1) * _c), _y0 + ((maxJ + 1) * _c)),
+                kvadrat * _c,
+                stane);
+
+            bool Stane(int sw, int sh)
+            {
+                if (sw > w || sh > h)
+                {
+                    return false;
+                }
+
+                for (var j = 0; j + sh <= h; j++)
+                {
+                    for (var i = 0; i + sw <= w; i++)
+                    {
+                        var zbroj = ps[((j + sh) * (w + 1)) + i + sw] - ps[(j * (w + 1)) + i + sw] - ps[((j + sh) * (w + 1)) + i] + ps[(j * (w + 1)) + i];
+                        if (zbroj == sw * sh)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Područje (unutar ili izvan gabarita): površina, slobodno, zone silazno po površini, najveći prazni kvadrat [mm].</summary>
+        public (double Povrsina, double Slobodno, List<(double Povrsina, Aabb Okvir)> Zone, double Kvadrat) Zone(Aabb gabarit, bool unutra)
+        {
+            var uPodrucju = new bool[_zauzeto.Length];
+            var povrsina = 0.0;
+            var slobodno = 0.0;
+            for (var j = 0; j < _ny; j++)
+            {
+                for (var i = 0; i < _nx; i++)
+                {
+                    if (gabarit.Contains(new Point2(Cx(i), Cy(j))) != unutra)
+                    {
+                        continue;
+                    }
+
+                    povrsina += _c * _c;
+                    if (!_zauzeto[(j * _nx) + i])
+                    {
+                        uPodrucju[(j * _nx) + i] = true;
+                        slobodno += _c * _c;
+                    }
+                }
+            }
+
+            var zone = new List<(double Povrsina, Aabb Okvir)>();
+            var posjeceno = new bool[_zauzeto.Length];
+            var red = new Queue<int>();
+            for (var start = 0; start < uPodrucju.Length; start++)
+            {
+                if (!uPodrucju[start] || posjeceno[start])
+                {
+                    continue;
+                }
+
+                posjeceno[start] = true;
+                red.Enqueue(start);
+                int n = 0, minI = int.MaxValue, minJ = int.MaxValue, maxI = int.MinValue, maxJ = int.MinValue;
+                while (red.Count > 0)
+                {
+                    var k = red.Dequeue();
+                    var i = k % _nx;
+                    var j = k / _nx;
+                    n++;
+                    minI = Math.Min(minI, i);
+                    maxI = Math.Max(maxI, i);
+                    minJ = Math.Min(minJ, j);
+                    maxJ = Math.Max(maxJ, j);
+                    if (i > 0) { Posjeti(k - 1); }
+                    if (i + 1 < _nx) { Posjeti(k + 1); }
+                    if (j > 0) { Posjeti(k - _nx); }
+                    if (j + 1 < _ny) { Posjeti(k + _nx); }
+                }
+
+                zone.Add((n * _c * _c, new Aabb(_x0 + (minI * _c), _y0 + (minJ * _c), _x0 + ((maxI + 1) * _c), _y0 + ((maxJ + 1) * _c))));
+            }
+
+            zone.Sort((a, b) => b.Povrsina.CompareTo(a.Povrsina));
+
+            var dp = new int[_zauzeto.Length];
+            var najveci = 0;
+            for (var j = 0; j < _ny; j++)
+            {
+                for (var i = 0; i < _nx; i++)
+                {
+                    var k = (j * _nx) + i;
+                    if (!uPodrucju[k])
+                    {
+                        continue;
+                    }
+
+                    dp[k] = i == 0 || j == 0 ? 1 : 1 + Math.Min(dp[k - 1], Math.Min(dp[k - _nx], dp[k - _nx - 1]));
+                    najveci = Math.Max(najveci, dp[k]);
+                }
+            }
+
+            return (povrsina, slobodno, zone, najveci * _c);
+
+            void Posjeti(int k)
+            {
+                if (uPodrucju[k] && !posjeceno[k])
+                {
+                    posjeceno[k] = true;
+                    red.Enqueue(k);
+                }
+            }
+        }
+    }
+
     private static List<(string Naziv, List<Dio> Dijelovi, Aabb Ploha, bool Off)> Skupovi() =>
     [
         ("sub + fi55", [Dxf("sub_93x51.dxf", 8), Dxf("fi55.dxf", 8)], Ploha(2000.0, 1000.0), true),
