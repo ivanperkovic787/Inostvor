@@ -433,6 +433,124 @@ public sealed class RowSheetArrangeStrategyTests
             .ShouldBeGreaterThan(0, "traka pokraj bloka se puni");
     }
 
+    // ---- N5.13 R1b: s fiksnima svaki kandidat traži od dna po razinama (docs/design/N5-13-ANALIZA-R1B.md) ---------
+
+    /// <summary>C: očekivane pozicije (MinX, MinY) četiriju komada, sortirano.</summary>
+    private static readonly (double, double)[] OcekivanoC = [(0.0, 0.0), (0.0, 105.0), (305.0, 0.0), (305.0, 105.0)];
+
+    /// <summary>
+    /// A: prečka 100 × 400 od dna + preširok komad (mora iznad prečke) + 8 malih. Mali ponovno koriste zonu UZ prečku
+    /// koju kursor (R1) više ne doseže — prije R1b svih 8 je završilo iznad prečke.
+    /// </summary>
+    [Fact]
+    public void R1b_A_MaliPunePrazninuUzPrecku()
+    {
+        var komadi = new List<(Dio, double)> { (new Dio(600, 150), 0.0) };
+        komadi.AddRange(Enumerable.Range(0, 8).Select(_ => (new Dio(100, 100), 0.0)));
+        var ulaz = SFiksnim(Ulaz(Lim(980, 580), Rot0, [.. komadi]), new Dio(100, 400), new Point2(390, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okviri = Okviri(ulaz, rezultat).ToList();
+        var siroki = okviri.Single(o => o.Width > 500);
+        siroki.MinX.ShouldBe(0.0, 1e-9);
+        siroki.MinY.ShouldBe(405.0, 1e-9, "iznad prečke (400 + razmak) — uz nju ne stane ni lijevo ni desno");
+        okviri.Where(o => o.Width < 500).ShouldAllBe(o => o.MaxY <= 400.0 + 1e-9, "svi mali uz prečku, ne iznad nje");
+    }
+
+    /// <summary>
+    /// B (FUNKCIONALNI dokaz): dvije prepreke različitih visina + širok komad iznad više prepreke + 12 malih. Uz R1 je
+    /// kursor ostao gore i javio lažni „ne stane"; R1b mora složiti svih 12, i to i u prostor IZMEĐU prepreka.
+    /// </summary>
+    [Fact]
+    public void R1b_B_DvijePrepreke_NemaLaznogNeStane()
+    {
+        var komadi = new List<(Dio, double)> { (new Dio(700, 100), 0.0) };
+        komadi.AddRange(Enumerable.Range(0, 12).Select(_ => (new Dio(90, 90), 0.0)));
+        var ulaz = SFiksnim(
+            SFiksnim(Ulaz(Lim(1000, 600), Rot0, [.. komadi]), new Dio(100, 200), new Point2(300, 0)),
+            new Dio(100, 450), new Point2(600, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okviri = Okviri(ulaz, rezultat).ToList();
+        okviri.Count.ShouldBe(13);
+        okviri.Count(o => o.Width < 100 && o.MinX >= 405.0 - 1e-9 && o.MaxX <= 595.0 + 1e-9)
+            .ShouldBeGreaterThanOrEqualTo(2, "prostor između prepreka je iskorišten");
+        foreach (var fiksni in ulaz.Fixed.Select(f => OkvirFiksnog(ulaz, f)))
+        {
+            okviri.ShouldAllBe(o => Udaljenost(o, fiksni) >= Spacing - 1e-9);
+        }
+    }
+
+    /// <summary>
+    /// C (NAMJERNA promjena Row-a s fiksnima, odluka korisnika): prepreka nevažna za raspored. Kasniji manji komadi
+    /// ulaze u prazninu na kraju ranijeg reda — najviši MaxY 205 umjesto 310 (R1). Valjano i niže.
+    /// </summary>
+    [Fact]
+    public void R1b_C_NevaznaPrepreka_NizeIValjano()
+    {
+        var ulaz = SFiksnim(
+            Ulaz(Lim(500, 500), Rot0,
+                (new Dio(300, 100), 0.0), (new Dio(300, 100), 0.0), (new Dio(150, 100), 0.0), (new Dio(150, 100), 0.0)),
+            new Dio(50, 50), new Point2(450, 450));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Outcome.ShouldBe(SheetArrangeOutcome.Success);
+        var okviri = Okviri(ulaz, rezultat).ToList();
+        okviri.Select(o => (o.MinX, o.MinY)).Order().ShouldBe(OcekivanoC);
+        okviri.Max(o => o.MaxY).ShouldBe(205.0, 1e-9);
+    }
+
+    /// <summary>R1b: fiksni se ne vraćaju i ne pomiču; rezultat u ULAZNOM poretku kandidata (isti Id-jevi).</summary>
+    [Fact]
+    public void R1b_RedoslijedIIdentitetiNepromijenjeni()
+    {
+        var komadi = new List<(Dio, double)> { (new Dio(600, 150), 0.0) };
+        komadi.AddRange(Enumerable.Range(0, 8).Select(_ => (new Dio(100, 100), 0.0)));
+        var ulaz = SFiksnim(Ulaz(Lim(980, 580), Rot0, [.. komadi]), new Dio(100, 400), new Point2(390, 0));
+
+        var rezultat = Strategija().Arrange(ulaz);
+
+        rezultat.Placements.Select(p => p.Id).ShouldBe(ulaz.Placements.Select(p => p.Id));
+        rezultat.Placements.ShouldAllBe(p => p.Id != ulaz.Fixed[0].Id);
+    }
+
+    /// <summary>
+    /// R1b MJERENJE (informativno, bez praga): 400 kvadrata + 1 fiksni, vrijeme Row rasporeda. Zapisuje
+    /// <c>artifacts/nfp-spike/N5-13-R1B-VRIJEME.md</c>.
+    /// </summary>
+    [Fact]
+    [Trait("Kategorija", "Mjerenje")]
+    public void R1b_Mjerenje_400Kvadrata()
+    {
+        var komadi = Enumerable.Range(0, 400).Select(_ => (new Dio(100, 100), 0.0)).ToArray();
+        var ulaz = SFiksnim(Ulaz(Lim(3000, 3000), Rot0, komadi), new Dio(100, 2000), new Point2(1450, 0));
+        var bezFiksnih = Ulaz(Lim(3000, 3000), Rot0, komadi);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var s = Strategija().Arrange(ulaz);
+        var msS = sw.Elapsed.TotalMilliseconds;
+        sw.Restart();
+        var b = Strategija().Arrange(bezFiksnih);
+        var msB = sw.Elapsed.TotalMilliseconds;
+
+        var korijen = new DirectoryInfo(AppContext.BaseDirectory);
+        while (korijen is not null && !File.Exists(Path.Combine(korijen.FullName, "Inostvor.sln")))
+        {
+            korijen = korijen.Parent;
+        }
+
+        korijen.ShouldNotBeNull("korijen repozitorija nije pronađen");
+        var dir = Path.Combine(korijen.FullName, "artifacts", "nfp-spike");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "N5-13-R1B-VRIJEME.md"), FormattableString.Invariant(
+            $"# N5.13 R1b — vrijeme Row rasporeda (informativno)\n\n| slučaj | ishod | vrijeme [ms] |\n|---|---|---|\n| 400 × 100 × 100 + prečka 100 × 2000 (R1b, razine) | {s.Outcome} | {msS:0.0} |\n| 400 × 100 × 100 bez fiksnih (kursor, nepromijenjen) | {b.Outcome} | {msB:0.0} |\n"));
+    }
+
     /// <summary>N5.11: oko fiksnih nema mjesta → CannotArrangeAll (sve ili ništa).</summary>
     [Fact]
     public void Fiksni_NemaMjesta_CannotArrangeAll()

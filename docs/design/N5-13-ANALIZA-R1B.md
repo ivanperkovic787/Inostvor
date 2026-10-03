@@ -1,6 +1,6 @@
 # N5.13 — ANALIZA R1b: Row s preprekama ponovno koristi niže zone (bez koda)
 
-Status: **ANALIZA, čeka odluku.** Datum: 2026-10-02. Podloga: N5.12 (R1), smoke 800 × 3000 s okomitom zaključanom
+Status: **ZATVORENO — R1b ugrađen** (puna definicija, promjena C prihvaćena). Datum: 2026-10-03. Podloga: N5.12 (R1), smoke 800 × 3000 s okomitom zaključanom
 prečkom (Row: nakon jednog preširokog komada svi manji završe iznad prečke, desna strana uz dno ostaje prazna).
 
 **Cilj je uzak:** Row s fiksnim preprekama treba ponovno iskoristiti dostupne niže zone koje njegov kursor više ne
@@ -90,7 +90,20 @@ niži (205 < 310), ali **pozicije se razlikuju od R1**. Bez fiksnih (zahtjev 4) 
 
 **Nalaz B mijenja sliku:** R1b nije samo kvaliteta — kursor Row-a i uz R1 može javiti „ne stane" kad mjesta ima.
 
-## 6. Odluke za korisnika
+## 6. Odluka i rezultat
+
+- **Odluka korisnika:** A, B, C ispravni; **puni R1b** (ne ograničeni, ne „prepusti NFP-u"); promjena C prihvaćena
+  kao namjerna semantička promjena Row-a s fiksnima (invarijanta: valjano i determinističko, ne „isto kao prije").
+- **Kod:** `SmjestiOdDna` zamjenjuje `SmjestiOkoFiksnih` (uključujući R1); `Smjesti` (bez fiksnih) nepromijenjen.
+- **Testovi:** `R1b_A_*`, `R1b_B_*` (funkcionalni dokaz — nema lažnog „ne stane"), `R1b_C_*` (MaxY 205),
+  `R1b_RedoslijedIIdentitetiNepromijenjeni`; P1/P2 i `Fiksni_*` C. Gate **2408 / 0 / 0**.
+- **Mjerenje (informativno, Release):** 400 × 100 × 100 + prečka — **561 ms** (R1b); isto bez fiksnih — 1,8 ms
+  (kursor, nepromijenjen). R1b je ~300× skuplji od kursora, ali ispod sekunde za 400 komada; bez praga, bez
+  optimizacije dok se ne pokaže kao usko grlo.
+- **Smoke:** 800 × 3500, okomita zaključana prečka, Row — mali komadi pune obje strane prečke od dna; iznad prečke
+  samo preširok komad 39.
+
+## 7. (Izvorno) odluke za korisnika
 
 1. Jesu li A, B i C dobro postavljeni i očekivanja ispravna?
 2. R1b, ograničeni R1b ili ništa (NFP)?

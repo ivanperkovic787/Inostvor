@@ -90,8 +90,9 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
 
         foreach (var placement in poredak)
         {
+            // N5.13 R1b: s fiksnima svaki kandidat traži od dna (razine), bez kursora; bez fiksnih isti put kao uvijek.
             var smjestaj = sFiksnima
-                ? SmjestiOkoFiksnih(input, usable, postavljeni, cursorX, redY, placement.Id)
+                ? SmjestiOdDna(input, usable, postavljeni, placement.Id)
                 : Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
             if (smjestaj is null)
             {
@@ -163,32 +164,47 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
     }
 
     /// <summary>
-    /// N5.11 M1: smještaj kad na limu postoje FIKSNI komadi. Bez fiksnih se ne koristi (<see cref="Smjesti"/> ostaje
+    /// N5.13 R1b: smještaj kad na limu postoje FIKSNI komadi. Bez fiksnih se ne koristi (<see cref="Smjesti"/> ostaje
     /// bajtno isti put).
     ///
+    /// <para>Za SVAKI kandidat iznova, bez kursora prethodnog komada (jedan monotoni kursor ne doseže niže zone koje se
+    /// otvore iza prepreke — i uz R1 je mogao javiti lažni „ne stane", primjer B u <c>N5-13-ANALIZA-R1B.md</c>):</para>
     /// <list type="number">
-    ///   <item>tekući red: od kursora udesno; komad koji se sudara s nekim okvirom preskače ga — sljedeći x je najmanji
-    ///     desni rub sukobljenih okvira + razmak (pravilo „preskoči zauzeto" kao <c>ManualPlacement</c>, N5.3);</item>
-    ///   <item>red ne prima komad → NOVI RED iznad okvira koji SIJEKU tekući red (pojas visine najnižeg dopuštenog
-    ///     gabarita komada, uz razmak), od lijevog ruba — ne iznad svega na limu;</item>
-    ///   <item>ponavlja se dok red stane po visini. Kvaliteta: ispravno, ne optimalno (kvalitetan put je NFP).</item>
+    ///   <item><b>razine</b> = dno plohe ∪ { vrh svakog postavljenog okvira (fiksni i već smješteni) + razmak }, bez
+    ///     duplikata, samo one na koje komad stane po visini, UZLAZNO;</item>
+    ///   <item>na svakoj razini skeniranje slijeva udesno: proba svih rotacija, na sukobu skok na desni rub sukobljenog
+    ///     + razmak („preskoči zauzeto", N5.3); prvo mjesto koje stane je smještaj;</item>
+    ///   <item>razina je iscrpljena kad skeniranje dođe do desnog ruba bez smještaja; nijedna razina → <c>null</c>.</item>
     /// </list>
+    /// <para>Konačno: razina ≤ broj postavljenih + 1, a na razini svaki skok prelazi desni rub barem jednog okvira, pa x
+    /// strogo raste. Smješteni se ne pomiču; nema vraćanja ni iteracije među kandidatima.</para>
     /// </summary>
-    private static Smjestaj? SmjestiOkoFiksnih(
+    private static Smjestaj? SmjestiOdDna(
         SheetArrangeInput input,
         Aabb usable,
         List<Aabb> postavljeni,
-        double cursorX,
-        double redY,
         Guid placementId)
     {
         var razmak = input.SpacingBetweenPartsMm;
         var minVisina = input.AllowedRotationsDegrees.Min(r => Lokalni(input, placementId, r).Height);
-        var x = cursorX;
-        var y = redY;
 
-        while (y + minVisina <= usable.MaxY + Eps)
+        var razine = new List<double>(postavljeni.Count + 1);
+        foreach (var y in postavljeni.Select(o => o.MaxY + razmak).Prepend(usable.MinY).Order())
         {
+            if (y < usable.MinY - Eps || y + minVisina > usable.MaxY + Eps)
+            {
+                continue;
+            }
+
+            if (razine.Count == 0 || y > razine[^1] + Eps)
+            {
+                razine.Add(y);
+            }
+        }
+
+        foreach (var y in razine)
+        {
+            var x = usable.MinX;
             while (x <= usable.MaxX + Eps)
             {
                 if (Proba(input, usable, postavljeni, new Point2(x, y), placementId) is { } smjestaj)
@@ -198,26 +214,11 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
 
                 if (SljedeciX(input, postavljeni, x, y, placementId) is not { } sljedeci)
                 {
-                    break;   // nijedan okvir ne smeta — komad ne stane u plohu na ovom redu; pomak udesno ne pomaže
+                    break;   // ništa ne smeta, a komad ne stane u plohu na ovoj razini — razina je iscrpljena
                 }
 
                 x = sljedeci;   // sukob znači desni rub + razmak > x, pa x strogo raste
             }
-
-            var presijecaju = postavljeni
-                .Where(o => o.MaxY > y - razmak + Eps && o.MinY < y + minVisina + razmak - Eps)
-                .ToList();
-            if (presijecaju.Count == 0)
-            {
-                return null;   // ništa ne smeta, a komad svejedno ne stane — viši redovi ne pomažu
-            }
-
-            // N5.12 R1: sljedeći red na NAJNIŽOJ stepenici (najmanji MaxY + razmak među okvirima u pojasu), ne iznad
-            // najvišega. Visoka prepreka u pojasu (zaključana prečka, blok) inače gura cijeli red iznad sebe: lažni
-            // „ne stane" (P1) ili prazna traka pokraj bloka (P2). Stepenica je > y, jer svaki ima MaxY > y − razmak,
-            // pa y strogo raste i petlja završava. Put BEZ fiksnih (`Smjesti`) se ne dira.
-            y = presijecaju.Min(o => o.MaxY) + razmak;
-            x = usable.MinX;
         }
 
         return null;
