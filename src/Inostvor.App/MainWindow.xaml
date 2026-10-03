@@ -459,12 +459,8 @@
                   <TextBlock Text="Natrag" />
                 </StackPanel>
               </Button>
-              <AppBarSeparator />
-              <TextBlock Text="Lim" VerticalAlignment="Center"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
-              <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetTitle, Mode=OneWay}"
-                         VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
-
+              <!-- Naziv lima je s trake uklonjen (odluka Ivana): isti podatak stoji u HUD-u lima dolje lijevo, a traci
+                   treba mjesto za gumbe. -->
               <AppBarSeparator />
               <!-- Vidi komentar uz ↶ ↷ na traci popisa grupa. -->
               <Button Command="{x:Bind ViewModel.UndoCommand}"
