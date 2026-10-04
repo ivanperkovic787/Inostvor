@@ -821,3 +821,29 @@ Inostvor.ViewModels.NestingViewModel.ApplySheetSpacingCommand.get -> CommunityTo
 Inostvor.ViewModels.NestingViewModel.ResetSheetSpacingToTechnologyCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.BeginSheetSpacingEdit() -> void
 Inostvor.ViewModels.NestingViewModel.CommitSheetSpacingEdit() -> void
+Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.AllPlaced = 0 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.Partial = 1 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.NothingPlaced = 2 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.NothingToFill = 3 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.Cancelled = 4 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.Stale = 5 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.InvalidGeometry = 6 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.FillGroupOutcome.Unavailable = 7 -> Inostvor.ViewModels.FillGroupOutcome
+Inostvor.ViewModels.NestingViewModel.CanFillGroup(Inostvor.ViewModels.NestingGroupViewModel? group) -> bool
+Inostvor.ViewModels.NestingViewModel.FillGroupAsync(Inostvor.ViewModels.NestingGroupViewModel! group, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.ViewModels.FillGroupOutcome>!
+Inostvor.ViewModels.NestingViewModel.OpenSheetById(System.Guid sheetId) -> bool
+Inostvor.ViewModels.NestingViewModel.FillCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<Inostvor.ViewModels.NestingGroupViewModel?>!
+Inostvor.ViewModels.NestingViewModel.FillCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.NestingSheetTab
+Inostvor.ViewModels.NestingSheetTab.NestingSheetTab(System.Guid sheetId, string! sizeLabel, int number, bool isActive) -> void
+Inostvor.ViewModels.NestingSheetTab.SheetId.get -> System.Guid
+Inostvor.ViewModels.NestingSheetTab.SizeLabel.get -> string!
+Inostvor.ViewModels.NestingSheetTab.Number.get -> int
+Inostvor.ViewModels.NestingSheetTab.IsActive.get -> bool
+Inostvor.ViewModels.NestingSheetTab.NumberText.get -> string!
+Inostvor.ViewModels.NestingViewModel.OpenGroupSheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingSheetTab!>!
+Inostvor.ViewModels.NestingViewModel.HasOpenGroupSheets.get -> bool
+Inostvor.ViewModels.NestingViewModel.CanFillOpenGroup() -> bool
+Inostvor.ViewModels.NestingViewModel.FillOpenGroupCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.FillOpenGroupCancelCommand.get -> System.Windows.Input.ICommand!

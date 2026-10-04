@@ -36,7 +36,7 @@ namespace Inostvor.Core.Services;
 /// <para>Napisano ispočetka, bez pozivanja i bez mijenjanja <see cref="ShelfNestingStrategy"/>: ona ima
 /// vlastitu semantiku više limova, troši zalihu i pogrešno tretira pomak gabarita.</para>
 /// </summary>
-public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
+public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy, ISheetFillStrategy
 {
     /// <summary>
     /// Geometrijska tolerancija za usporedbe. Konstrukcija reda daje razmak TOČNO jednak zadanom
@@ -62,51 +62,19 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
             return SheetArrangeResult.NoChange();
         }
 
-        var usable = input.UsableSheetBounds;
-
-        // 1. STANE LI SVAKI SAM. Radi se PRIJE slaganja: „ne stane ni na prazan lim" je trajno nemoguće
-        //    i operater na to reagira drukčije nego na kolektivni neuspjeh, pa se ishodi ne smiju
-        //    pomiješati. Bez ove provjere bi takav komad završio kao `CannotArrangeAll`.
-        foreach (var placement in input.Placements)
+        // N6.1 (F1): ista petlja kao Fill, uz pravilo „na neuspjeh STANI" — ishodi točno kao prije izdvajanja.
+        var slaganje = Slozi(input, preskoci: false);
+        if (slaganje.NeStaneSam is { } neStane)
         {
-            if (!StaneSam(input, placement.Id, usable))
-            {
-                return SheetArrangeResult.PieceDoesNotFit(placement.Id);
-            }
+            return SheetArrangeResult.PieceDoesNotFit(neStane);
         }
 
-        // 2. FFD poredak — samo za slaganje. Zajedničko pravilo (NestingPlacementOrder), isto kao NFP.
-        var poredak = NestingPlacementOrder.Ffd(input);
-
-        // 3. Slaganje po redovima.
-        // N5.11: fiksni komadi su od početka „postavljeni" — sudar s njima provjerava isti `Sudara`.
-        var postavljeni = new List<Aabb>(poredak.Count + input.Fixed.Count);
-        postavljeni.AddRange(input.Fixed.Select(f => FixedPlacements.Okvir(input, f)));
-        var smjesteni = new Dictionary<Guid, Smjestaj>(poredak.Count);
-        var sFiksnima = input.Fixed.Count > 0;
-
-        var cursorX = usable.MinX;
-        var redY = usable.MinY;
-
-        foreach (var placement in poredak)
+        if (slaganje.Kolektivno)
         {
-            // N5.13 R1b: s fiksnima svaki kandidat traži od dna (razine), bez kursora; bez fiksnih isti put kao uvijek.
-            var smjestaj = sFiksnima
-                ? SmjestiOdDna(input, usable, postavljeni, placement.Id)
-                : Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
-            if (smjestaj is null)
-            {
-                // Nijedan kandidat ni u jednoj dopuštenoj orijentaciji — pojedinačno svi stanu (korak 1),
-                // dakle uzrok je KOLEKTIVAN.
-                return SheetArrangeResult.CannotArrangeAll();
-            }
-
-            smjesteni[placement.Id] = smjestaj.Value;
-            postavljeni.Add(smjestaj.Value.Okvir);
-
-            cursorX = smjestaj.Value.Okvir.MaxX + input.SpacingBetweenPartsMm;
-            redY = smjestaj.Value.Okvir.MinY;
+            return SheetArrangeResult.CannotArrangeAll();
         }
+
+        var smjesteni = slaganje.Smjesteni;
 
         // 4. Rezultat u ORIGINALNOM poretku liste.
         var rezultat = new List<Placement>(input.Placements.Count);
@@ -132,6 +100,95 @@ public sealed class RowSheetArrangeStrategy : ISheetArrangeStrategy
         }
 
         return promijenjeno ? SheetArrangeResult.Success(rezultat) : SheetArrangeResult.NoChange();
+    }
+
+    /// <summary>
+    /// N6.1 (D2, F1): POPUNI — ista petlja kao <see cref="Arrange"/>, ali komad koji ne stane sam ili nema kandidata ide
+    /// u preostale, a slaganje nastavlja (kursor reda se ne pomiče). Smješteni se vraćaju u ULAZNOM poretku.
+    /// </summary>
+    public SheetFillResult Fill(SheetArrangeInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        FixedPlacements.EnsureValid(input);
+
+        var slaganje = Slozi(input, preskoci: true);
+        return SheetFillResults.Iz(input, slaganje.Smjesteni.ToDictionary(
+            k => k.Key, k => (k.Value.Position, k.Value.Rotacija, k.Value.Okvir)));
+    }
+
+    /// <summary>Ishod jedne petlje: smješteni, te (samo kad se ne preskače) prvi uzrok zaustavljanja.</summary>
+    private sealed record Slaganje(Dictionary<Guid, Smjestaj> Smjesteni, Guid? NeStaneSam, bool Kolektivno);
+
+    /// <summary>
+    /// JEDINA petlja slaganja (izdvojena u N6.1 bez promjene koraka): (1) stane li svaki sam, (2) FFD poredak,
+    /// (3) slaganje po redovima. <paramref name="preskoci"/> = false: prvi neuspjeh zaustavlja (Arrange);
+    /// true: neuspjeli komad se preskače (Fill).
+    /// </summary>
+    private static Slaganje Slozi(SheetArrangeInput input, bool preskoci)
+    {
+        var usable = input.UsableSheetBounds;
+
+        // 1. STANE LI SVAKI SAM. Radi se PRIJE slaganja: „ne stane ni na prazan lim" je trajno nemoguće
+        //    i operater na to reagira drukčije nego na kolektivni neuspjeh, pa se ishodi ne smiju
+        //    pomiješati. Bez ove provjere bi takav komad završio kao `CannotArrangeAll`.
+        var neStaju = new HashSet<Guid>();
+        foreach (var placement in input.Placements)
+        {
+            if (!StaneSam(input, placement.Id, usable))
+            {
+                if (!preskoci)
+                {
+                    return new Slaganje([], placement.Id, false);
+                }
+
+                neStaju.Add(placement.Id);
+            }
+        }
+
+        // 2. FFD poredak — samo za slaganje. Zajedničko pravilo (NestingPlacementOrder), isto kao NFP.
+        var poredak = NestingPlacementOrder.Ffd(input);
+
+        // 3. Slaganje po redovima.
+        // N5.11: fiksni komadi su od početka „postavljeni" — sudar s njima provjerava isti `Sudara`.
+        var postavljeni = new List<Aabb>(poredak.Count + input.Fixed.Count);
+        postavljeni.AddRange(input.Fixed.Select(f => FixedPlacements.Okvir(input, f)));
+        var smjesteni = new Dictionary<Guid, Smjestaj>(poredak.Count);
+        var sFiksnima = input.Fixed.Count > 0;
+
+        var cursorX = usable.MinX;
+        var redY = usable.MinY;
+
+        foreach (var placement in poredak)
+        {
+            if (neStaju.Contains(placement.Id))
+            {
+                continue;   // samo u Fill: komad koji ne stane sam ide u preostale bez pokušaja
+            }
+
+            // N5.13 R1b: s fiksnima svaki kandidat traži od dna (razine), bez kursora; bez fiksnih isti put kao uvijek.
+            var smjestaj = sFiksnima
+                ? SmjestiOdDna(input, usable, postavljeni, placement.Id)
+                : Smjesti(input, usable, postavljeni, cursorX, redY, placement.Id);
+            if (smjestaj is null)
+            {
+                // Nijedan kandidat ni u jednoj dopuštenoj orijentaciji — pojedinačno svi stanu (korak 1),
+                // dakle uzrok je KOLEKTIVAN. Fill: komad u preostale, kursor ostaje.
+                if (!preskoci)
+                {
+                    return new Slaganje(smjesteni, null, true);
+                }
+
+                continue;
+            }
+
+            smjesteni[placement.Id] = smjestaj.Value;
+            postavljeni.Add(smjestaj.Value.Okvir);
+
+            cursorX = smjestaj.Value.Okvir.MaxX + input.SpacingBetweenPartsMm;
+            redY = smjestaj.Value.Okvir.MinY;
+        }
+
+        return new Slaganje(smjesteni, null, false);
     }
 
     /// <summary>

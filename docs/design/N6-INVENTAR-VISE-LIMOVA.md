@@ -227,5 +227,9 @@ smještaj, S1; `IsOutsideSheet` gleda rub LIMA. `TechnologySettings` danas ne no
   postojećih projekata; proširenje biblioteke tehnologija; default + fallback 10 / 5; operaterova promjena; Row / NFP /
   IFP / ručni smještaj / S1 čitaju vrijednosti konkretnog lima; NFP ključ i `EnsureCompatible` s vrijednostima lima;
   testovi starih projekata i postojećih placementa.
-- **N6.1** — jedna zaliha → postojeći prazni limovi → novi limovi → `Popuni` → `Unplaced` (odluke (1)–(10)).
-- Kasnije: N6.2 više formata (pravila (2a)–(4) već zaključana), E2 „Dopuni postojeće limove", cleanup Shelfa.
+- **N6.1** — ~~jedna zaliha~~ → postojeći prazni limovi → novi limovi → `Popuni` → ~~`Unplaced`~~ (odluke (1)–(10)).
+  **ZASTARJELO (2026-10-04, `N6-1-INVENTAR-POPUNI.md` D1, D3):** podjela „N6.1 jedna zaliha / N6.2 više formata" je
+  u sukobu sa zaključanim (2b) i s definicijom `DoesNotFitAnyFormat` — **N6.1 obrađuje SVE formate grupe redom (O1)**.
+  Preostalo + razlog nosi rezultat operacije; `NestingLayout.Unplaced` se ne piše.
+- Kasnije: ~~N6.2 više formata~~ (već u N6.1 — N6.2 nema unaprijed određen sadržaj, definira se zasebno), E2
+  „Dopuni postojeće limove", cleanup Shelfa.

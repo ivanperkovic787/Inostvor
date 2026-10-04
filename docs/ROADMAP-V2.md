@@ -109,3 +109,24 @@ RC1 daje dijagnostiku i prijedloge; V2 daje interaktivnu primjenu kao
   leada protiv OKOLNIH kontura (susjedne rupe/dijelovi).
 - **Bolje mjesto pierca kad lead ne stane** — umjesto pierce-na-rezu, probati
   najširu točku slug-a; sad je fallback pierce na početku putanje.
+
+## Zahtjev (zabilježeno 2026-10-04): batch dodjela tehnologije
+
+- **Što:** u Properties nad VIŠESTRUKOM selekcijom (npr. „Odabrano: 59") ponuditi izbor tehnologije koji se
+  primjenjuje na sve odabrane dijelove. Danas se tehnologija bira dio po dio.
+- **Granice (ADR-034 / ADR-036):** to je IZRIČITA operaterova radnja (eksplicitan izbor), ne automatika — batch
+  promjena materijala / debljine i dalje nikad sama ne mijenja tehnologiju. Ponuda = tehnologije kompatibilne sa
+  SVIM odabranima (isti materijal + debljina); kod miješane klasifikacije naredba nije dostupna ili nudi samo
+  zajedničko, uz jasan razlog. Jedna radnja = jedan korak povijesti; reprocess po dijelu kao kod pojedinačne
+  dodjele.
+- **Status:** zabilježeno, nije u N6.1; inventar + mini-plan kad dođe na red.
+
+## Zahtjev (zabilježeno 2026-10-04): početni lim / redoslijed za Popuni
+
+- **Što:** operater želi odabrati lim (npr. upravo dodani 2000 × 1000) od kojeg `Popuni` počinje, a ostatak ide na
+  druge. Danas `Popuni` ide strogo O1 (redoslijed zaliha u dokumentu) — zaključano u N6.1.
+- **Mogućnosti za kasniju odluku:** „Popuni od ovog lima" (otvoreni / odabrani lim prvi, zatim O1) ili ručni
+  redoslijed zaliha u grupi (pomakni gore / dolje). Uz to: navigacija sljedeći / prethodni lim izravno s platna.
+- **Prijedlog korisnika (2026-10-04):** nakon klika na Popuni dijalog s raspoloživim zalihama grupe; redoslijed se
+  slaže strelicama gore / dolje (kao boot order u BIOS-u), početno O1. Kandidat za N6.2.
+- **Status:** zabilježeno, nije u N6.1.

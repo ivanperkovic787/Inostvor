@@ -381,6 +381,8 @@ public sealed partial class NestingViewModel : ObservableObject
         AutoArrangeCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
         ArrangeAllCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();
+        FillCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();   // N6.1
+        FillOpenGroupCancelCommand.CanExecuteChanged += (_, _) => CancelArrangeCommand.NotifyCanExecuteChanged();   // N6.1 §13
 
         Refresh();
     }
@@ -1089,12 +1091,24 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             ArrangeAllCancelCommand.Execute(null);
         }
+
+        if (FillCancelCommand.CanExecute(null))
+        {
+            FillCancelCommand.Execute(null);
+        }
+
+        if (FillOpenGroupCancelCommand.CanExecute(null))
+        {
+            FillOpenGroupCancelCommand.Execute(null);
+        }
     }
 
     private bool CanCancelArrange()
         => AutoArrangeCancelCommand.CanExecute(null)
         || ArrangeSelectionCancelCommand.CanExecute(null)
-        || ArrangeAllCancelCommand.CanExecute(null);
+        || ArrangeAllCancelCommand.CanExecute(null)
+        || FillCancelCommand.CanExecute(null)
+        || FillOpenGroupCancelCommand.CanExecute(null);
 
     /// <summary>
     /// N5.4: naredba je ASINKRONA, s generiranom naredbom za prekid (<c>AutoArrangeCancelCommand</c>).
@@ -1152,6 +1166,8 @@ public sealed partial class NestingViewModel : ObservableObject
             if (_job.SetArrangeStrategy(strategija.Id, $"Raspoređivač: {strategija.DisplayName}"))
             {
                 OnPropertyChanged();
+                FillCommand.NotifyCanExecuteChanged();   // N6.1: Popuni ovisi o tome podržava li raspoređivač popunjavanje
+                FillOpenGroupCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -1174,6 +1190,10 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // N6.0: margina / razmak se ne mijenjaju dok raspored traje (plan je već sastavljen s njima).
         NotifySheetSpacingAvailability();
+
+        // N6.1: Popuni grupe je isključiv s rasporedom lima.
+        FillCommand.NotifyCanExecuteChanged();
+        FillOpenGroupCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -1215,6 +1235,7 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         RefreshSheetSpacing();
+        RebuildSheetTabs();   // N6.1 §13: aktivni lim u traci limova
     }
 
     /// <summary>
@@ -3612,6 +3633,9 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M5: preostale količine su se možda promijenile.
         OnPropertyChanged(nameof(CanArrangeAll));
         ArrangeAllCommand.NotifyCanExecuteChanged();
+
+        // N6.1 §13: raspored se mogao promijeniti (Popuni, Undo, novi lim) — traka limova grupe prati.
+        RebuildSheetTabs();
     }
 
     /// <summary>

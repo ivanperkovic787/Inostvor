@@ -355,6 +355,7 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+
         <!-- OPERACIJE NAD KOMADOM. Bile su osam gumba na traci; sada su ovdje, uz komad na koji djeluju.
              Otvara ih DESNI KLIK na komad (`OnSheetContextMenuRequested`); desni klik na prazno i desno
              POVLAČENJE bilo gdje i dalje paniraju — izbornik ne otima gestu koja je već zauzeta.
@@ -658,6 +659,16 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE8B3;" FontSize="14" />
                   <TextBlock Text="Rasporedi sve" />
+                </StackPanel>
+              </Button>
+
+              <!-- N6.1 §13: POPUNI grupu otvorenog lima - preostale kolicine na prazne pa nove limove, sve zalihe grupe
+                   redom (O1, od prve zalihe, ne od ovog lima). Prekini i poruka su zajednicki s Presloži lim. -->
+              <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}"
+                      ToolTipService.ToolTip="Popuni: preostale komade grupe rasporedi na prazne pa na nove limove, zalihe redom kojim su upisane">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE8A9;" FontSize="14" />
+                  <TextBlock Text="Popuni" />
                 </StackPanel>
               </Button>
             </StackPanel>

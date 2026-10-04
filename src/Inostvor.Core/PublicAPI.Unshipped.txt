@@ -1118,3 +1118,60 @@ Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.init -> void
 Inostvor.Core.Services.SheetNestingDefaults
 static Inostvor.Core.Services.SheetNestingDefaults.Apply(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>! technologies, string! material, double thicknessMm, Inostvor.Core.Model.Project.NestingProfile! profile) -> Inostvor.Core.Model.Project.NestedSheet!
+Inostvor.Core.Abstractions.RemainingPart
+Inostvor.Core.Abstractions.RemainingPart.RemainingPart(System.Guid PartId, int Quantity) -> void
+Inostvor.Core.Abstractions.RemainingPart.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.RemainingPart.PartId.init -> void
+Inostvor.Core.Abstractions.RemainingPart.Quantity.get -> int
+Inostvor.Core.Abstractions.RemainingPart.Quantity.init -> void
+Inostvor.Core.Abstractions.SheetFillOutcome
+Inostvor.Core.Abstractions.SheetFillOutcome.AllPlaced = 0 -> Inostvor.Core.Abstractions.SheetFillOutcome
+Inostvor.Core.Abstractions.SheetFillOutcome.Partial = 1 -> Inostvor.Core.Abstractions.SheetFillOutcome
+Inostvor.Core.Abstractions.SheetFillOutcome.NonePlaced = 2 -> Inostvor.Core.Abstractions.SheetFillOutcome
+Inostvor.Core.Abstractions.SheetFillResult
+Inostvor.Core.Abstractions.SheetFillResult.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.SheetFillResult.Remaining.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>!
+Inostvor.Core.Abstractions.SheetFillResult.Outcome.get -> Inostvor.Core.Abstractions.SheetFillOutcome
+static Inostvor.Core.Abstractions.SheetFillResult.Create(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>! placements, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>! remaining) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Abstractions.ISheetFillStrategy
+Inostvor.Core.Abstractions.ISheetFillStrategy.Fill(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Abstractions.INfpSheetFillStrategy
+Inostvor.Core.Abstractions.INfpSheetFillStrategy.Fill(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Services.RowSheetArrangeStrategy.Fill(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Fill(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Services.NfpSheetArrangeStrategy.Fill(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetFillResult!
+Inostvor.Core.Abstractions.FillRemainderReason
+Inostvor.Core.Abstractions.FillRemainderReason.DoesNotFitAnyFormat = 1 -> Inostvor.Core.Abstractions.FillRemainderReason
+Inostvor.Core.Abstractions.FillRemainderReason.StockExhausted = 2 -> Inostvor.Core.Abstractions.FillRemainderReason
+Inostvor.Core.Abstractions.FillRemainder
+Inostvor.Core.Abstractions.FillRemainder.FillRemainder(System.Guid PartId, int Quantity, Inostvor.Core.Abstractions.FillRemainderReason Reason) -> void
+Inostvor.Core.Abstractions.FillRemainder.PartId.get -> System.Guid
+Inostvor.Core.Abstractions.FillRemainder.PartId.init -> void
+Inostvor.Core.Abstractions.FillRemainder.Quantity.get -> int
+Inostvor.Core.Abstractions.FillRemainder.Quantity.init -> void
+Inostvor.Core.Abstractions.FillRemainder.Reason.get -> Inostvor.Core.Abstractions.FillRemainderReason
+Inostvor.Core.Abstractions.FillRemainder.Reason.init -> void
+Inostvor.Core.Abstractions.FillOperationOutcome
+Inostvor.Core.Abstractions.FillOperationOutcome.AllPlaced = 0 -> Inostvor.Core.Abstractions.FillOperationOutcome
+Inostvor.Core.Abstractions.FillOperationOutcome.Partial = 1 -> Inostvor.Core.Abstractions.FillOperationOutcome
+Inostvor.Core.Abstractions.FillOperationOutcome.NothingPlaced = 2 -> Inostvor.Core.Abstractions.FillOperationOutcome
+Inostvor.Core.Abstractions.FillSheetProgress
+Inostvor.Core.Abstractions.FillSheetProgress.FillSheetProgress() -> void
+Inostvor.Core.Abstractions.FillSheetProgress.FillSheetProgress(int SheetNumber, bool IsNewSheet) -> void
+Inostvor.Core.Abstractions.FillSheetProgress.SheetNumber.get -> int
+Inostvor.Core.Abstractions.FillSheetProgress.SheetNumber.init -> void
+Inostvor.Core.Abstractions.FillSheetProgress.IsNewSheet.get -> bool
+Inostvor.Core.Abstractions.FillSheetProgress.IsNewSheet.init -> void
+Inostvor.Core.Abstractions.FillOperationResult
+Inostvor.Core.Abstractions.FillOperationResult.FilledSheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.NestedSheet!>!
+Inostvor.Core.Abstractions.FillOperationResult.FilledSheets.init -> void
+Inostvor.Core.Abstractions.FillOperationResult.NewSheets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.NestedSheet!>!
+Inostvor.Core.Abstractions.FillOperationResult.NewSheets.init -> void
+Inostvor.Core.Abstractions.FillOperationResult.Remaining.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.FillRemainder!>!
+Inostvor.Core.Abstractions.FillOperationResult.Remaining.init -> void
+Inostvor.Core.Abstractions.FillOperationResult.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Abstractions.FillOperationResult.Outcome.get -> Inostvor.Core.Abstractions.FillOperationOutcome
+Inostvor.Core.Services.SheetFillPlanner
+static Inostvor.Core.Services.SheetFillPlanner.Plan(Inostvor.Core.Model.Project.ManufacturingGroupKey! group, Inostvor.Core.Model.Project.NestingLayout? layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>! remaining, System.Func<Inostvor.Core.Model.Project.SheetStock!, Inostvor.Core.Model.Project.NestedSheet!>! sheetTemplate, System.Func<Inostvor.Core.Model.Project.NestedSheet!, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>!, System.Threading.CancellationToken, Inostvor.Core.Abstractions.SheetFillResult!>! fill, System.Func<Inostvor.Core.Model.Project.NestedSheet!, System.Guid, bool>! fitsAlone, System.Func<System.Guid>? newSheetId = null, System.IProgress<Inostvor.Core.Abstractions.FillSheetProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Inostvor.Core.Abstractions.FillOperationResult!
+Inostvor.Core.Services.SheetFit
+static Inostvor.Core.Services.SheetFit.FitsAlone(Inostvor.Kernel.Primitives.Aabb usable, System.Collections.Generic.IEnumerable<Inostvor.Kernel.Primitives.Aabb>! orientedBounds) -> bool

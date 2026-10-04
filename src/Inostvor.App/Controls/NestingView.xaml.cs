@@ -150,7 +150,8 @@ public sealed class NestingGroupTile
 
     public Visibility GeometryNoteVisibility => GeometryNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>Limovi grupe — klik otvara canvas tog lima (N2b-1).</summary>
+    /// <summary>Limovi grupe — klik otvara canvas tog lima (N2b-1). N6.1 §13: čip po ZALIHI; pojedini limovi su u traci
+    /// limova iznad platna.</summary>
     public IReadOnlyList<NestingSheetChip> Sheets { get; }
 
     public IReadOnlyList<NestingTile> Parts { get; }

@@ -47,7 +47,7 @@ namespace Inostvor.Core.Services;
 ///
 /// <para>Naslijeđena <see cref="Arrange(SheetArrangeInput)"/> je nedopušten poziv (S3).</para>
 /// </summary>
-public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
+public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpSheetFillStrategy
 {
     /// <summary>Stabilan id (ADR-006).</summary>
     public const string StrategyId = "inostvor.arrange.nfp";
@@ -160,16 +160,100 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             return SheetArrangeResult.NoChange();
         }
 
+        // N6.1 (F1): ista petlja kao Fill, uz pravilo „na neuspjeh STANI" — ishodi točno kao prije izdvajanja.
+        var slaganje = Pretrazi(input, nfp, progress, preskoci: false, cancellationToken);
+        if (slaganje.NeStaneSam is { } neStane)
+        {
+            return SheetArrangeResult.PieceDoesNotFit(neStane);
+        }
+
+        if (slaganje.Kolektivno)
+        {
+            return SheetArrangeResult.CannotArrangeAll();
+        }
+
+        var smjesteni = slaganje.Smjesteni;
+
+        // 3. Rezultat u ORIGINALNOM poretku liste.
+        var rezultat = new List<Placement>(input.Placements.Count);
+        var promijenjeno = false;
+        foreach (var izvorni in input.Placements)
+        {
+            var s = smjesteni[izvorni.Id];
+            if (Math.Abs(izvorni.Position.X - s.Polozaj.X) > Eps
+                || Math.Abs(izvorni.Position.Y - s.Polozaj.Y) > Eps
+                || !izvorni.RotationDegrees.Equals(s.Kut))
+            {
+                promijenjeno = true;
+            }
+
+            rezultat.Add(izvorni with { Position = s.Polozaj, RotationDegrees = s.Kut, BoundingBox = s.Okvir });
+        }
+
+        return promijenjeno ? SheetArrangeResult.Success(rezultat) : SheetArrangeResult.NoChange();
+    }
+
+    /// <summary>S3: NFP popunjavanje se NIKAD ne izvršava bez izvora NFP-ova.</summary>
+    public SheetFillResult Fill(SheetArrangeInput input)
+        => throw new InvalidOperationException(
+            "NFP raspoređivač traži izvor NFP-ova: Fill(input, izvor, napredak, token).");
+
+    /// <summary>
+    /// N6.1 (D2, F1): POPUNI nad izvorom NFP-ova — ista pretraga kao <c>Arrange</c>, ali komad bez praznog IFP-a ili
+    /// bez valjanog kandidata ide u preostale, a pretraga nastavlja. Token i napredak kao <c>Arrange</c>.
+    /// </summary>
+    public SheetFillResult Fill(
+        SheetArrangeInput input,
+        INfpProvider provider,
+        IProgress<SheetArrangeProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        NfpArrangeContract.EnsureValid(input, provider);
+        var slaganje = Pretrazi(input, provider, progress, preskoci: true, cancellationToken);
+        return SheetFillResults.Iz(input, slaganje.Smjesteni);
+    }
+
+    /// <summary>SAMO za testove: Fill nad potpunim pripremljenim skupom (referenca, kao interni <c>Arrange</c>).</summary>
+    internal SheetFillResult Fill(SheetArrangeInput input, PreparedNfpSet prepared)
+    {
+        NfpArrangeContract.EnsureValid(input, prepared);
+        return SheetFillResults.Iz(input, Pretrazi(input, prepared, null, preskoci: true, CancellationToken.None).Smjesteni);
+    }
+
+    /// <summary>Ishod jedne pretrage: smješteni, te (samo kad se ne preskače) prvi uzrok zaustavljanja.</summary>
+    private sealed record Slaganje(
+        Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)> Smjesteni,
+        Guid? NeStaneSam,
+        bool Kolektivno);
+
+    /// <summary>
+    /// JEDINA pretraga (izdvojena u N6.1 bez promjene koraka): (1) stane li svaki sam, (2) FFD obrada s kandidatima po
+    /// kutu. <paramref name="preskoci"/> = false: prvi neuspjeh zaustavlja (Arrange); true: neuspjeli se preskače (Fill).
+    /// </summary>
+    private Slaganje Pretrazi(
+        SheetArrangeInput input,
+        INfpProvider nfp,
+        IProgress<SheetArrangeProgress>? progress,
+        bool preskoci,
+        CancellationToken cancellationToken)
+    {
         var usable = input.UsableSheetBounds;
+        var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
         // 1. STANE LI SVAKI SAM — trajni uzrok, prije slaganja (isti redoslijed kao Row).
+        var neStaju = new HashSet<Guid>();
         foreach (var placement in input.Placements)
         {
             var staneSam = input.AllowedRotationsDegrees
                 .Any(r => Ifp(usable, NestingPlacementOrder.Bounds(input, placement.Id, r)) is not null);
             if (!staneSam)
             {
-                return SheetArrangeResult.PieceDoesNotFit(placement.Id);
+                if (!preskoci)
+                {
+                    return new Slaganje(smjesteni, placement.Id, false);
+                }
+
+                neStaju.Add(placement.Id);
             }
         }
 
@@ -184,10 +268,14 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
         // Ključevi postavljenih, u istom poretku — za skupni dohvat parova jednog koraka.
         var kljucevi = postavljeni.Select(q => q.Kljuc).ToList();
-        var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
         foreach (var placement in NestingPlacementOrder.Ffd(input))
         {
+            if (neStaju.Contains(placement.Id))
+            {
+                continue;   // samo u Fill: komad koji ne stane sam ide u preostale bez pokušaja
+            }
+
             (Point2 Polozaj, double Kut, Aabb Sirovi)? najbolji = null;
 
             foreach (var kut in input.AllowedRotationsDegrees)   // poredak preferencije
@@ -225,8 +313,13 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
 
             if (najbolji is not { } izbor)
             {
-                // Pojedinačno svi stanu (korak 1), dakle je uzrok KOLEKTIVAN.
-                return SheetArrangeResult.CannotArrangeAll();
+                // Pojedinačno svi stanu (korak 1), dakle je uzrok KOLEKTIVAN. Fill: komad u preostale, pretraga dalje.
+                if (!preskoci)
+                {
+                    return new Slaganje(smjesteni, null, true);
+                }
+
+                continue;
             }
 
             postavljeni.Add((new NfpVariantKey(placement.PartId, izbor.Kut) { Mirror = placement.Mirror }, izbor.Polozaj));
@@ -237,23 +330,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy
             progress?.Report(new SheetArrangeProgress(smjesteni.Count, ukupno));
         }
 
-        // 3. Rezultat u ORIGINALNOM poretku liste.
-        var rezultat = new List<Placement>(input.Placements.Count);
-        var promijenjeno = false;
-        foreach (var izvorni in input.Placements)
-        {
-            var s = smjesteni[izvorni.Id];
-            if (Math.Abs(izvorni.Position.X - s.Polozaj.X) > Eps
-                || Math.Abs(izvorni.Position.Y - s.Polozaj.Y) > Eps
-                || !izvorni.RotationDegrees.Equals(s.Kut))
-            {
-                promijenjeno = true;
-            }
-
-            rezultat.Add(izvorni with { Position = s.Polozaj, RotationDegrees = s.Kut, BoundingBox = s.Okvir });
-        }
-
-        return promijenjeno ? SheetArrangeResult.Success(rezultat) : SheetArrangeResult.NoChange();
+        return new Slaganje(smjesteni, null, false);
     }
 
     /// <summary>
