@@ -831,6 +831,13 @@ Inostvor.ViewModels.FillGroupOutcome.Stale = 5 -> Inostvor.ViewModels.FillGroupO
 Inostvor.ViewModels.FillGroupOutcome.InvalidGeometry = 6 -> Inostvor.ViewModels.FillGroupOutcome
 Inostvor.ViewModels.FillGroupOutcome.Unavailable = 7 -> Inostvor.ViewModels.FillGroupOutcome
 Inostvor.ViewModels.NestingViewModel.CanFillGroup(Inostvor.ViewModels.NestingGroupViewModel? group) -> bool
+Inostvor.ViewModels.NestingViewModel.CanRemoveSheetStock(System.Guid stockId) -> bool
+Inostvor.ViewModels.NestingViewModel.CanRemoveNestedSheet(System.Guid sheetId) -> bool
+Inostvor.ViewModels.NestingViewModel.RemoveNestedSheet(System.Guid sheetId) -> bool
+Inostvor.ViewModels.NestingViewModel.NestedSheetRemovalWarning(System.Guid sheetId) -> string?
+Inostvor.ViewModels.NestingViewModel.SheetNumberInGroup(System.Guid sheetId) -> int
+Inostvor.ViewModels.NestingViewModel.RemoveSheetStock(System.Guid stockId) -> bool
+Inostvor.ViewModels.NestingViewModel.SheetStockRemovalWarning(System.Guid stockId) -> string?
 Inostvor.ViewModels.NestingViewModel.FillGroupAsync(Inostvor.ViewModels.NestingGroupViewModel! group, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.ViewModels.FillGroupOutcome>!
 Inostvor.ViewModels.NestingViewModel.OpenSheetById(System.Guid sheetId) -> bool
 Inostvor.ViewModels.NestingViewModel.FillCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<Inostvor.ViewModels.NestingGroupViewModel?>!

@@ -19,14 +19,14 @@ public static class SheetFormat
     public static string Title(string material, double thicknessMm)
         => string.Create(CultureInfo.InvariantCulture, $"{material} · {thicknessMm:0.#} mm");
 
-    /// <summary>„2000 × 1000 mm · 2 kom", ili neograničena zaliha.</summary>
+    /// <summary>„2000 × 1000 mm (2 kom)", ili neograničena zaliha.</summary>
     public static string Detail(double width, double height, int quantity)
     {
         var size = string.Create(CultureInfo.InvariantCulture, $"{width:0.#} × {height:0.#} mm");
 
         return quantity <= 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{size} · neograničeno")
-            : string.Create(CultureInfo.InvariantCulture, $"{size} · {quantity} kom");
+            ? string.Create(CultureInfo.InvariantCulture, $"{size} (neograničeno)")
+            : string.Create(CultureInfo.InvariantCulture, $"{size} ({quantity} kom)");
     }
 
     /// <summary>Vidljivo kad je uvjet ispunjen (N2b-1: canvas lima).</summary>

@@ -235,3 +235,14 @@ Funkcionalno radi; korisnik traži drukčiji raspored sučelja (samo App + VM pr
   inačica (DataTemplate u MainWindow, zasebna kontrola, bez vezivanja, gumbi u kodu) ruši XamlCompiler (MSB3073, bez
   dijagnostike); build bez nje prolazi. Uzrok nije utvrđen. VM dio (`OpenGroupSheets`, `NestingSheetTab`, testovi) ostaje
   spreman. Zaseban zadatak: dijagnostika rušenja (Windows dnevnik / drugi WindowsAppSDK) pa traka.
+
+## §14 Otvoreno nakon smokea (2026-10-04)
+
+- **BUG — broj u listiću čipa kasni.** Redni broj lima (listić ispred dimenzija) pojavljuje se tek nakon spremanja
+  projekta. **Dogovoreno ponašanje:** broj se mora pojaviti čim se s lima vratimo na ekran grupa i limova.
+  **Hipoteza (neprovjereno):** `NestingView.Rebuild()` se okida samo na `Groups`/`Unclassified.CollectionChanged`;
+  postavljanje komada na lim ne mijenja te kolekcije, pa se čipovi ne grade iznova dok ih nešto drugo (npr. spremanje)
+  ne osvježi. Popravak tek nakon inventara okidača i GO.
+- **Brisanje zalihe / Ukloni lim iz rasporeda** — u kodu (`NestingViewModel.Zaliha.cs`, desni klik na čip), čeka gate
+  2549 i smoke. „Dodaj lim" postao vlastiti Undo korak (A).
+- **Prazan lim** (samo otvoren) nema redni broj; ne briše se automatski (nosi N6.0 postavke).

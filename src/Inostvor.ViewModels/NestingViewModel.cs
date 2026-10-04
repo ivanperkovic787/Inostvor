@@ -3689,6 +3689,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 : existing.Quantity + definition.Quantity;
 
             _job.Sheets[existingIndex] = existing with { Quantity = merged };
+            _job.NotifyEditedWithoutReprocess("Dodaj lim");
             return;
         }
 
@@ -3700,6 +3701,10 @@ public sealed partial class NestingViewModel : ObservableObject
             Height = definition.Height,
             Quantity = definition.Quantity,
         });
+
+        // N6.1: vlastiti korak povijesti. Bez njega bi snimka „prije" sljedećeg koraka (npr. Obriši zalihu) bila
+        // stanje BEZ ovog lima, pa bi Undo te izmjene tiho izgubio i dodani lim.
+        _job.NotifyEditedWithoutReprocess("Dodaj lim");
     }
 
     private bool CanAddSheet(NestingGroupViewModel? group) => group is not null && _sheetDialog is not null;

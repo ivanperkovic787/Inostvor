@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Project;
 using Inostvor.Rendering;
 using Inostvor.ViewModels;
@@ -71,13 +72,26 @@ public sealed class NestingTile : INotifyPropertyChanged
 /// </summary>
 public sealed class NestingSheetChip
 {
-    public NestingSheetChip(int groupIndex, Guid stockId, string label, bool isOverConsumed)
+    public NestingSheetChip(int groupIndex, Guid stockId, string label, bool isOverConsumed, Guid? sheetId = null, string number = "")
     {
         GroupIndex = groupIndex;
         StockId = stockId;
         Label = label;
         IsOverConsumed = isOverConsumed;
+        SheetId = sheetId;
+        Number = number;
     }
+
+    /// <summary>
+    /// N6.1: KONKRETNI materijalizirani lim (<c>NestedSheet.Id</c>) — klik ga otvara po Id-u. <c>null</c> = zaliha još nema
+    /// lim ove grupe; klik ga materijalizira postojećim putem (<c>OpenSheetFor</c>).
+    /// </summary>
+    public Guid? SheetId { get; }
+
+    /// <summary>N6.1: redni broj lima unutar zalihe kroz cijelu grupu (upisan u listić ispred dimenzija); prazno dok lim nije materijaliziran.</summary>
+    public string Number { get; }
+
+    public Visibility NumberVisibility => Number.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>A1: raspored traži više limova ove zalihe nego što ih ima. Čip to nosi kao diskretan znak.</summary>
     public bool IsOverConsumed { get; }
@@ -219,8 +233,7 @@ public sealed partial class NestingView : UserControl
                 group.SharedNote,
                 group.GeometryNote,
                 group.StockWarning,
-                [.. group.Sheets.Select(s => new NestingSheetChip(
-                    i, s.Id, SheetFormat.Detail(s.Width, s.Height, s.Quantity), over.Contains(s.Id)))],
+                Chips(i, group, over),
                 [.. group.Parts.Select(Tile)]));
         }
 
@@ -232,6 +245,42 @@ public sealed partial class NestingView : UserControl
 
         Bindings.Update(); // UnclassifiedVisibility je računat — bez ovoga ostaje na staroj vrijednosti
         UpdateSelection();
+    }
+
+    /// <summary>
+    /// N6.1: čip po MATERIJALIZIRANOM limu (<c>NestedSheet.Id</c>), redom rasporeda; svaki nosi redni broj kroz grupu
+    /// (podebljan u listiću). Zaliha bez lima ove grupe zadržava čip koji lim materijalizira (staro ponašanje).
+    /// </summary>
+    private List<NestingSheetChip> Chips(int groupIndex, NestingGroupViewModel group, HashSet<Guid> over)
+    {
+        var limovi = _job.NestingLayout?.Sheets ?? [];
+        var chips = new List<NestingSheetChip>();
+        var redni = 0;   // redni broj lima kroz CIJELU grupu (1, 2, 3, …), ne po zalihi
+        foreach (var stock in group.Sheets)
+        {
+            var label = SheetFormat.Detail(stock.Width, stock.Height, stock.Quantity);
+            var vlastiti = limovi.Where(l => l.MachineId == group.Key.MachineId && l.SheetStockId == stock.Id).ToList();
+            if (vlastiti.Count == 0)
+            {
+                chips.Add(new NestingSheetChip(groupIndex, stock.Id, label, over.Contains(stock.Id)));
+                continue;
+            }
+
+            foreach (var lim in vlastiti)
+            {
+                // Prazan lim (samo otvoren i pogledan) nema redni broj — broje se limovi s komadima.
+                var broj = lim.Placements.Count > 0 ? (++redni).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+                chips.Add(new NestingSheetChip(
+                    groupIndex,
+                    stock.Id,
+                    label,
+                    over.Contains(stock.Id),
+                    lim.Id,
+                    broj));
+            }
+        }
+
+        return chips;
     }
 
     private static NestingTile Tile(NestingPartViewModel part)
@@ -377,14 +426,123 @@ public sealed partial class NestingView : UserControl
     /// </summary>
     private void OnSheetChipClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: NestingSheetChip chip })
+        if (sender is FrameworkElement { DataContext: NestingSheetChip chip })
+        {
+            OpenChip(chip);
+        }
+    }
+
+    /// <summary>
+    /// N6.1: desni klik na čip — Otvori lim / Obriši zalihu. Izbornik se gradi u kodu (bez flyouta u predlošku).
+    /// </summary>
+    private void OnSheetChipRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: NestingSheetChip chip } element)
         {
             return;
         }
 
+        var otvori = new MenuFlyoutItem { Text = "Otvori lim", Icon = new FontIcon { Glyph = "\uE8E5" } };
+        otvori.Click += (_, _) => OpenChip(chip);
+
+        var obrisi = new MenuFlyoutItem
+        {
+            Text = "Obriši zalihu…",
+            Icon = new FontIcon { Glyph = "\uE74D" },
+            IsEnabled = _main.Nesting.CanRemoveSheetStock(chip.StockId),
+        };
+        obrisi.Click += (_, _) => RemoveStock(chip.StockId);
+
+        var izbornik = new MenuFlyout();
+        izbornik.Items.Add(otvori);
+        izbornik.Items.Add(new MenuFlyoutSeparator());
+
+        // Čip materijaliziranog lima: uklanjanje baš tog lima (zaliha ostaje).
+        if (chip.SheetId is { } sheetId)
+        {
+            var ukloni = new MenuFlyoutItem
+            {
+                Text = "Ukloni lim iz rasporeda…",
+                Icon = new FontIcon { Glyph = "\uE738" },
+                IsEnabled = _main.Nesting.CanRemoveNestedSheet(sheetId),
+            };
+            ukloni.Click += (_, _) => RemoveSheet(sheetId);
+            izbornik.Items.Add(ukloni);
+        }
+
+        izbornik.Items.Add(obrisi);
+        izbornik.ShowAt(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz izbornika: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void RemoveStock(Guid stockId)
+    {
+        try
+        {
+            var upozorenje = _main.Nesting.SheetStockRemovalWarning(stockId);
+            if (upozorenje is null)
+            {
+                return;
+            }
+
+            var potvrda = await App.Services.GetRequiredService<IMessageService>()
+                .ConfirmAsync("Obriši zalihu", upozorenje).ConfigureAwait(true);
+
+            if (potvrda)
+            {
+                _main.Nesting.RemoveSheetStock(stockId);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Brisanje zalihe u Nestingu nije uspjelo.");
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz izbornika: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void RemoveSheet(Guid sheetId)
+    {
+        try
+        {
+            var upozorenje = _main.Nesting.NestedSheetRemovalWarning(sheetId);
+            if (upozorenje is null)
+            {
+                return;
+            }
+
+            var potvrda = await App.Services.GetRequiredService<IMessageService>()
+                .ConfirmAsync("Ukloni lim iz rasporeda", upozorenje).ConfigureAwait(true);
+
+            if (potvrda)
+            {
+                _main.Nesting.RemoveNestedSheet(sheetId);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Uklanjanje lima iz rasporeda nije uspjelo.");
+        }
+    }
+
+    private void OpenChip(NestingSheetChip chip)
+    {
         var groups = _main.Nesting.Groups;
         if (chip.GroupIndex < 0 || chip.GroupIndex >= groups.Count)
         {
+            return;
+        }
+
+        // N6.1: materijalizirani lim se otvara po STABILNOM Id-u; zaliha bez lima ide starim putem (materijalizacija).
+        if (chip.SheetId is { } sheetId)
+        {
+            _main.Nesting.OpenSheetById(sheetId);
             return;
         }
 

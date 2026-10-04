@@ -80,7 +80,20 @@ public sealed partial class NestingViewModel
         => group is not null
         && _arrange is not null
         && !IsArranging
-        && _arrange.Resolve(ArrangeStrategyIdOf(_job.NestingProfile)) is ISheetFillStrategy;
+        && _arrange.Resolve(ArrangeStrategyIdOf(_job.NestingProfile)) is ISheetFillStrategy
+        && !GroupHasPlacements(group);
+
+    /// <summary>
+    /// N6.1 (odluka korisnika nakon smokea): Popuni se pokreće SAMO nad grupom čiji su limovi potpuno prazni — nakon Popuni
+    /// više se ne može pokrenuti dok se limovi ne isprazne (Undo ili uklanjanje komada). Pojedini lim se preslaže
+    /// naredbom Presloži lim (samo komadi tog lima). PRIJELAZNO rješenje — konačna semantika ponovnog Popuni dolazi kasnije.
+    /// </summary>
+    private bool GroupHasPlacements(NestingGroupViewModel group)
+    {
+        var zalihe = MatchingSheets(group.Key).Select(s => s.Id).ToHashSet();
+        return (_job.NestingLayout?.Sheets ?? [])
+            .Any(s => s.MachineId == group.Key.MachineId && zalihe.Contains(s.SheetStockId) && s.Placements.Count > 0);
+    }
 
     // ---- §13: Popuni s trake otvorenog lima i traka limova grupe -------------------------------------------
 
@@ -134,6 +147,7 @@ public sealed partial class NestingViewModel
 
         OnPropertyChanged(nameof(HasOpenGroupSheets));
         FillOpenGroupCommand.NotifyCanExecuteChanged();
+        FillCommand.NotifyCanExecuteChanged();   // N6.1: Popuni ovisi i o tome jesu li limovi grupe prazni
     }
 
     /// <summary>N6.1: naredba s generiranim prekidom (<c>FillCancelCommand</c>), isti obrazac kao Presloži lim.</summary>
@@ -154,6 +168,11 @@ public sealed partial class NestingViewModel
 
         if (!CanFillGroup(group))
         {
+            if (!IsArranging && GroupHasPlacements(group))
+            {
+                ArrangeStatus = "Popuni je moguć samo dok su limovi grupe prazni. Pojedini lim preslaži naredbom Presloži lim.";
+            }
+
             return FillGroupOutcome.Unavailable;
         }
 

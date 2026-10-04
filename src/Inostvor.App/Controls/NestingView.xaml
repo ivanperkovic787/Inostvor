@@ -88,10 +88,17 @@
                     <DataTemplate x:DataType="local:NestingSheetChip">
                       <Button Margin="0,0,6,0" Padding="10,3" FontSize="12"
                               Click="OnSheetChipClick"
+                              RightTapped="OnSheetChipRightTapped"
                               ToolTipService.ToolTip="Otvori lim">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                          <FontIcon Glyph="&#xE7C3;" FontSize="12" />
-                          <TextBlock Text="{x:Bind Label}" />
+                          <!-- N6.1: redni broj lima upisan u listic ispred dimenzija. -->
+                          <Grid Width="18" Height="18" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE7C3;" FontSize="18" />
+                            <TextBlock Text="{x:Bind Number}" FontSize="10" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0"
+                                       Visibility="{x:Bind NumberVisibility}" />
+                          </Grid>
+                          <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
                           <!-- A1: ova zaliha je prekoracena - znak stoji na limu kojeg se tice. -->
                           <FontIcon Glyph="&#xE7BA;" FontSize="12"
                                     Visibility="{x:Bind WarningVisibility}"

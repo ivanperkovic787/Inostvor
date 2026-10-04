@@ -77,20 +77,33 @@ public sealed class NestingFillGroupTests
     // ---- Postojeći limovi ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task LimSKomadima_Netaknut_KomadiSeBroje()
+    public async Task LimSKomadima_PopuniNedostupan()
     {
+        // A (prijelazno pravilo): Popuni samo dok su limovi grupe potpuno prazni.
         var zaliha = Zaliha(600, 600, kolicina: 0);
         var h = Harness.Build([zaliha], ("A", 100, 100, 5));
         h.Nesting.OpenSheetFor(h.Nesting.Groups[0], zaliha);
         h.Nesting.PlaceOnOpenSheet(h.Nesting.OpenSheetParts[0]);
-        var postojeci = h.Job.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        var prije = h.Job.NestingLayout;
 
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeFalse();
+        h.Nesting.CanFillOpenGroup().ShouldBeFalse();
+        (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.Unavailable);
+
+        h.Job.NestingLayout.ShouldBeSameAs(prije);
+        h.Nesting.ArrangeStatus.ShouldContain("Presloži lim");
+    }
+
+    [Fact]
+    public async Task NakonPraznjenja_PopuniPonovnoDostupan()
+    {
+        var h = Harness.Build([Zaliha(600, 600, kolicina: 0)], ("A", 100, 100, 2));
         (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.AllPlaced);
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeFalse();
 
-        var limovi = h.Job.NestingLayout!.Sheets;
-        limovi[0].ShouldBeSameAs(postojeci, "lim s komadima se ne dira");
-        limovi.Count.ShouldBe(2);
-        limovi[1].Placements.Count.ShouldBe(4, "preostalo = 5 − 1 postavljen");
+        h.Job.NestingLayout = null;
+
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeTrue();
     }
 
     [Fact]
@@ -186,15 +199,125 @@ public sealed class NestingFillGroupTests
     }
 
     [Fact]
-    public async Task SveVecRasporedeno_NothingToFill()
+    public async Task SveVecRasporedeno_DrugoPokretanjeNedostupno()
     {
+        // A (prijelazno pravilo): nakon Popuni limovi nisu prazni → drugo pokretanje nedostupno.
         var h = Harness.Build([Zaliha(600, 600, kolicina: 0)], ("A", 100, 100, 2));
         await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
         var prije = h.Job.NestingLayout;
 
-        (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.NothingToFill);
+        (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.Unavailable);
 
         h.Job.NestingLayout.ShouldBeSameAs(prije);
+    }
+
+    // ---- Brisanje zalihe ---------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ObrisiZalihu_BriseNjeneLimove_KomadiCekajuRaspored()
+    {
+        var mala = Zaliha(300, 300, kolicina: 1);
+        var velika = Zaliha(2000, 1000, kolicina: 0);
+        var h = Harness.Build([mala, velika], ("A", 100, 100, 12));
+        (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.AllPlaced);
+        var naMaloj = h.Job.NestingLayout!.Sheets.Where(s => s.SheetStockId == mala.Id).Sum(s => s.Placements.Count);
+        naMaloj.ShouldBeGreaterThan(0);
+        h.Nesting.OpenSheetById(h.Job.NestingLayout.Sheets.First(s => s.SheetStockId == mala.Id).Id).ShouldBeTrue();
+
+        var upozorenje = h.Nesting.SheetStockRemovalWarning(mala.Id);
+        upozorenje.ShouldNotBeNull();
+        upozorenje.ShouldContain("300 × 300 mm (1 kom)");
+        upozorenje.ShouldContain($"Uklonit će se 1 nestani lim s {naMaloj} komada, u 1 grupi.");
+
+        h.Nesting.RemoveSheetStock(mala.Id).ShouldBeTrue();
+
+        h.Job.Sheets.ShouldNotContain(s => s.Id == mala.Id);
+        h.Job.NestingLayout!.Sheets.ShouldNotContain(s => s.SheetStockId == mala.Id);
+        h.Job.NestingLayout.Sheets.Where(s => s.SheetStockId == velika.Id).Sum(s => s.Placements.Count)
+            .ShouldBe(12 - naMaloj, "limovi druge zalihe se ne diraju");
+        h.Nesting.OpenSheet.ShouldBeNull("otvoreni lim obrisane zalihe se zatvara");
+    }
+
+    [Fact]
+    public async Task ObrisiZalihu_SviLimoviGrupe_PopuniPonovnoDostupan()
+    {
+        var zaliha = Zaliha(600, 600, kolicina: 0);
+        var druga = Zaliha(1000, 1000, kolicina: 0);
+        var h = Harness.Build([zaliha, druga], ("A", 100, 100, 3));
+        await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeFalse();
+
+        h.Nesting.RemoveSheetStock(zaliha.Id).ShouldBeTrue();
+
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeTrue("komadi čekaju raspored na novi lim");
+    }
+
+    [Fact]
+    public async Task ObrisiZalihu_DokRadTraje_Nedostupno()
+    {
+        using var blok = new BlokirajucaStrategija();
+        var zaliha = Zaliha(600, 600, kolicina: 0);
+        var h = Harness.Build([zaliha], [("A", 100, 100, 6)], blok);
+
+        var zadatak = h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
+        blok.Usla.Wait(TimeSpan.FromSeconds(10)).ShouldBeTrue();
+
+        h.Nesting.CanRemoveSheetStock(zaliha.Id).ShouldBeFalse();
+        h.Nesting.RemoveSheetStock(zaliha.Id).ShouldBeFalse();
+        h.Nesting.SheetStockRemovalWarning(zaliha.Id).ShouldBeNull();
+
+        blok.Pusti.Set();
+        await zadatak;
+        h.Job.Sheets.ShouldContain(s => s.Id == zaliha.Id);
+    }
+
+    [Fact]
+    public void ObrisiZalihu_BezLimova_UpozorenjeKazeDaNemaLimova()
+    {
+        var zaliha = Zaliha(600, 600, kolicina: 2);
+        var h = Harness.Build([zaliha], ("A", 100, 100, 1));
+
+        h.Nesting.SheetStockRemovalWarning(zaliha.Id)!.ShouldContain("nema nestanih limova");
+        h.Nesting.RemoveSheetStock(zaliha.Id).ShouldBeTrue();
+        h.Job.Sheets.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task UkloniLim_SamoTajLim_ZalihaIOstaliOstaju()
+    {
+        var zaliha = Zaliha(300, 300, kolicina: 0);
+        var h = Harness.Build([zaliha], ("A", 100, 100, 8));
+        await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
+        var limovi = h.Job.NestingLayout!.Sheets;
+        limovi.Count.ShouldBe(2);
+        var drugi = limovi[1];
+        var prvi = limovi[0];
+        h.Nesting.OpenSheetById(drugi.Id).ShouldBeTrue();
+
+        h.Nesting.SheetNumberInGroup(drugi.Id).ShouldBe(2);
+        var upozorenje = h.Nesting.NestedSheetRemovalWarning(drugi.Id);
+        upozorenje.ShouldNotBeNull();
+        upozorenje.ShouldStartWith("Ukloniti lim 2 (300 × 300 mm) iz rasporeda?");
+        upozorenje.ShouldContain($"{drugi.Placements.Count} raspoređen");
+
+        h.Nesting.RemoveNestedSheet(drugi.Id).ShouldBeTrue();
+
+        h.Job.Sheets.ShouldContain(s => s.Id == zaliha.Id, "zaliha ostaje");
+        h.Job.NestingLayout!.Sheets.ShouldHaveSingleItem().ShouldBeSameAs(prvi, "ostali limovi se ne diraju");
+        h.Nesting.OpenSheet.ShouldBeNull("otvoreni lim je uklonjen");
+    }
+
+    [Fact]
+    public async Task UkloniLim_NepostojeciLim_Nedostupno()
+    {
+        var zaliha = Zaliha(600, 600, kolicina: 0);
+        var h = Harness.Build([zaliha], ("A", 100, 100, 2));
+        await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
+        var lim = h.Job.NestingLayout!.Sheets[0];
+
+        h.Nesting.CanRemoveNestedSheet(lim.Id).ShouldBeTrue();
+        h.Nesting.CanRemoveNestedSheet(Guid.NewGuid()).ShouldBeFalse("nepostojeći lim");
+        h.Nesting.NestedSheetRemovalWarning(Guid.NewGuid()).ShouldBeNull();
     }
 
     // ---- Dostupnost ----------------------------------------------------------------------------------
@@ -223,7 +346,7 @@ public sealed class NestingFillGroupTests
 
         blok.Pusti.Set();
         (await zadatak).ShouldBe(FillGroupOutcome.AllPlaced);
-        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeTrue();
+        h.Nesting.CanFillGroup(h.Nesting.Groups[0]).ShouldBeFalse("A: nakon Popuni limovi nisu prazni");
     }
 
     // ---- Otvaranje po Id -----------------------------------------------------------------------------
