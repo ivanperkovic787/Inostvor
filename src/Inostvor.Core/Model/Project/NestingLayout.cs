@@ -11,6 +11,22 @@ public sealed record UnplacedPart
 }
 
 /// <summary>
+/// N6.0: odakle je vrijednost margine / razmaka LIMA. Odlučuje se pri stvaranju lima i nakon toga se NE računa ponovno
+/// (lim je jedini autoritet); operaterova promjena je <see cref="Manual"/>.
+/// </summary>
+public enum NestingValueSource
+{
+    /// <summary>Preuzeto iz biblioteke tehnologija (materijal + debljina) pri stvaranju lima.</summary>
+    Technology = 0,
+
+    /// <summary>Tehnologija nema vrijednost — preuzeto iz profila posla (legacy fallback) pri stvaranju ili migraciji.</summary>
+    Fallback = 1,
+
+    /// <summary>Operater je promijenio vrijednost.</summary>
+    Manual = 2,
+}
+
+/// <summary>
 /// Jedan fizički lim u nesting rasporedu, iz zalihe <see cref="SheetStock"/>, s postavljenim
 /// dijelovima. Trajni domenski objekt (ADR-011).
 /// </summary>
@@ -92,6 +108,25 @@ public sealed record NestedSheet
 
     /// <summary>Iskorištenost lima [0..1] — udio površine pokriven dijelovima.</summary>
     public double Utilization { get; init; }
+
+    /// <summary>
+    /// N6.0: margina od ruba OVOG lima (jedna vrijednost za sva četiri ruba). [mm] Postavlja se pri stvaranju lima
+    /// (tehnologija → profil posla) i nakon toga je lim JEDINI autoritet — nikad se implicitno ne računa ponovno.
+    /// Zadano 10 vrijedi samo za limove nastale izvan nesting toka (virtualni okvir); migracija v2→v3 je upisuje iz profila.
+    /// </summary>
+    public double EdgeMarginMm { get; init; } = 10.0;
+
+    /// <summary>N6.0: izvor <see cref="EdgeMarginMm"/>.</summary>
+    public NestingValueSource EdgeMarginSource { get; init; } = NestingValueSource.Fallback;
+
+    /// <summary>
+    /// N6.0: UKUPAN razmak između komada na OVOM limu. [mm] Isto pravilo autoriteta kao <see cref="EdgeMarginMm"/>.
+    /// Ulazi u Row, NFP (obris, ključ, kompatibilnost), ručni smještaj i oznaku povrede razmaka (S1).
+    /// </summary>
+    public double PartSpacingMm { get; init; } = 5.0;
+
+    /// <summary>N6.0: izvor <see cref="PartSpacingMm"/>.</summary>
+    public NestingValueSource PartSpacingSource { get; init; } = NestingValueSource.Fallback;
 }
 
 /// <summary>

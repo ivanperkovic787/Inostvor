@@ -1171,6 +1171,9 @@ public sealed partial class NestingViewModel : ObservableObject
         ArrangeSelectionCommand.NotifyCanExecuteChanged();
         ArrangeAllCommand.NotifyCanExecuteChanged();
         CancelArrangeCommand.NotifyCanExecuteChanged();
+
+        // N6.0: margina / razmak se ne mijenjaju dok raspored traje (plan je već sastavljen s njima).
+        NotifySheetSpacingAvailability();
     }
 
     /// <summary>
@@ -1210,6 +1213,8 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             ArrangeStatus = "";
         }
+
+        RefreshSheetSpacing();
     }
 
     /// <summary>
@@ -1596,6 +1601,18 @@ public sealed partial class NestingViewModel : ObservableObject
         OpsegRasporeda Opseg,
         IReadOnlyList<Placement> Novi);
 
+    /// <summary>Naziv dijela komada (novog ili već na limu) za poruku operateru; <c>null</c> ako se ne može razriješiti.</summary>
+    private string? NazivPozicije(PlanRasporeda plan, Guid? placementId)
+    {
+        if (placementId is not { } id)
+        {
+            return null;
+        }
+
+        var komad = plan.Novi.FirstOrDefault(n => n.Id == id) ?? plan.Lim.Placements.FirstOrDefault(p => p.Id == id);
+        return komad is null ? null : _job.Parts.FirstOrDefault(p => p.Part.Id == komad.PartId)?.Part.Name;
+    }
+
     /// <summary>
     /// Priprema na UI dretvi: domenske provjere prije raspoređivača i sastavljanje ulaza.
     ///
@@ -1668,7 +1685,8 @@ public sealed partial class NestingViewModel : ObservableObject
             return (SheetArrangeOperationOutcome.InvalidSheet, null);   // zaliha obrisana → nema plohe
         }
 
-        var margin = Math.Max(0.0, profile.MarginFromEdge);
+        // N6.0: margina i razmak su svojstvo LIMA (autoritet nakon materijalizacije), ne profila posla.
+        var margin = Math.Max(0.0, sheet.EdgeMarginMm);
         var usable = new Aabb(
             sheetBox.MinX + margin, sheetBox.MinY + margin,
             sheetBox.MaxX - margin, sheetBox.MaxY - margin);
@@ -1734,7 +1752,7 @@ public sealed partial class NestingViewModel : ObservableObject
         var strategija = _arrange
             .Resolve(ArrangeStrategyIdOf(profile));
 
-        var razmak = Math.Max(0.0, profile.SpacingBetweenParts);
+        var razmak = Math.Max(0.0, sheet.PartSpacingMm);
         var ulaz = new SheetArrangeInput
         {
             UsableSheetBounds = usable,
@@ -1864,14 +1882,12 @@ public sealed partial class NestingViewModel : ObservableObject
                 return SheetArrangeOperationOutcome.NoChange;
 
             case SheetArrangeOutcome.PieceDoesNotFit:
-                // `FailedPlacementId` se NE gubi samo zato što je javni ishod enum — poruka ga nosi.
-                // Naziv dijela se ne dohvaća: Id je dovoljan, a lookup samo radi teksta bio bi novi put.
-                ArrangeStatus = result.FailedPlacementId is { } neuspjeli
-                    ? plan.Novi.FirstOrDefault(n => n.Id == neuspjeli) is { } noviKomad
-                        ? FormattableString.Invariant(
-                            $"Pozicija {_job.Parts.FirstOrDefault(p => p.Part.Id == noviKomad.PartId)?.Part.Name} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
-                        : FormattableString.Invariant(
-                            $"Komad {neuspjeli} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
+                // `FailedPlacementId` se NE gubi samo zato što je javni ishod enum — poruka nosi NAZIV pozicije, i za
+                // novi komad i za komad koji već leži na limu (operateru Id ne znači ništa). Bez naziva (dio obrisan)
+                // → općenita poruka; Id se nikad ne prikazuje.
+                ArrangeStatus = NazivPozicije(plan, result.FailedPlacementId) is { } naziv
+                    ? FormattableString.Invariant(
+                        $"Pozicija {naziv} ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.")
                     : "Jedan komad ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.";
                 return SheetArrangeOperationOutcome.PieceDoesNotFit;
 
@@ -2305,6 +2321,161 @@ public sealed partial class NestingViewModel : ObservableObject
             : FormattableString.Invariant($"{o.X:0.#}, {o.Y:0.#}")
         : "";
 
+    // ---- N6.0: margina i razmak LIMA ----------------------------------------------------------------
+
+    /// <summary>
+    /// N6.0 (D3/D4): margina od ruba i razmak komada OTVORENOG lima, kao tekst za flyout uz Nul-točku. Tekst, ne
+    /// broj: polje prima „5,5" i prazno; parsira se u naredbi (isti obrazac kao A2.2).
+    /// </summary>
+    [ObservableProperty]
+    private string _sheetEdgeMarginText = "";
+
+    /// <inheritdoc cref="SheetEdgeMarginText"/>
+    [ObservableProperty]
+    private string _sheetPartSpacingText = "";
+
+    /// <summary>Uređivanje traži otvoren lim i da raspored ne traje.</summary>
+    public bool CanEditSheetSpacing => OpenSheet is not null && !IsArranging;
+
+    /// <summary>Sadržaj gumba na traci, npr. „Margina 10 · Razmak 5". Prazno kad lim nije otvoren.</summary>
+    public string SheetSpacingLabel => OpenSheet is { } s
+        ? FormattableString.Invariant($"Margina {s.EdgeMarginMm:0.##} · Razmak {s.PartSpacingMm:0.##}")
+        : "";
+
+    /// <summary>Izvor margine za prikaz (D4: sprema se izvor, tekst se izvodi).</summary>
+    public string SheetEdgeMarginSourceText => OpenSheet is { } s ? IzvorTekst(s.EdgeMarginSource) : "";
+
+    /// <summary>Izvor razmaka za prikaz.</summary>
+    public string SheetPartSpacingSourceText => OpenSheet is { } s ? IzvorTekst(s.PartSpacingSource) : "";
+
+    private static string IzvorTekst(NestingValueSource izvor) => izvor switch
+    {
+        NestingValueSource.Technology => "iz tehnologije",
+        NestingValueSource.Manual => "ručno",
+        _ => "zadano (profil posla)",
+    };
+
+    /// <summary>
+    /// N6.0: postavi marginu i razmak OTVORENOG lima. Vrijednost koja se promijenila dobiva izvor <c>Manual</c>;
+    /// nepromijenjena zadržava svoj izvor. Jedan poziv = jedan korak povijesti; bez promjene nema koraka.
+    ///
+    /// <para>M5: komadi se NE pomiču — obnova samo preračuna S1 (amber) s novim razmakom. Novi razmak ulazi u
+    /// sljedeći raspored / ručni smještaj; NFP ključ nosi razmak, pa se keš različitih razmaka nikad ne miješa.</para>
+    /// </summary>
+    public void SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm)
+    {
+        if (!CanEditSheetSpacing || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        if (!double.IsFinite(edgeMarginMm) || edgeMarginMm < 0.0 || !double.IsFinite(partSpacingMm) || partSpacingMm < 0.0)
+        {
+            RefreshSheetSpacing();   // neispravna vrijednost → prikaz se vraća na stvarno stanje, bez promjene
+            return;
+        }
+
+        var updated = sheet with
+        {
+            EdgeMarginMm = edgeMarginMm,
+            EdgeMarginSource = edgeMarginMm == sheet.EdgeMarginMm ? sheet.EdgeMarginSource : NestingValueSource.Manual,
+            PartSpacingMm = partSpacingMm,
+            PartSpacingSource = partSpacingMm == sheet.PartSpacingMm ? sheet.PartSpacingSource : NestingValueSource.Manual,
+        };
+
+        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima");
+    }
+
+    /// <summary>Primijeni upisane vrijednosti bez zatvaranja flyouta (gumb Primijeni ili Enter).</summary>
+    [RelayCommand(CanExecute = nameof(CanEditSheetSpacing))]
+    private void ApplySheetSpacing() => CommitSheetSpacingEdit();
+
+    /// <summary>
+    /// N6.0 (odluka A): otvaranje flyouta — polja se UVIJEK pune stvarnim vrijednostima lima. Polja su samo
+    /// privremeni editor; autoritet je <see cref="NestedSheet"/>.
+    /// </summary>
+    public void BeginSheetSpacingEdit() => RefreshSheetSpacing();
+
+    /// <summary>
+    /// N6.0 (odluka A): zatvaranje flyouta (i Primijeni / Enter). Valjan i promijenjen unos se primjenjuje kao JEDAN
+    /// korak povijesti; nevaljan se odbacuje; bez promjene nema koraka. U SVAKOM slučaju polja nakon poziva prikazuju
+    /// točno vrijednosti lima — invarijanta: nakon zatvaranja UI ne može pokazivati ništa drugo od <see cref="NestedSheet"/>.
+    /// </summary>
+    public void CommitSheetSpacingEdit()
+    {
+        if (CanEditSheetSpacing
+            && TryParseCoordinate(SheetEdgeMarginText, out var margina)
+            && TryParseCoordinate(SheetPartSpacingText, out var razmak))
+        {
+            SetOpenSheetSpacing(margina, razmak);
+        }
+
+        RefreshSheetSpacing();
+    }
+
+    /// <summary>
+    /// N6.0 (D4): „Vrati na tehnologiju" — ponovno primijeni TRENUTNU zadanu vrijednost (tehnologija za materijal +
+    /// debljinu grupe lima, inače profil posla). Jedini put kojim se lim nakon materijalizacije ponovno puni iz
+    /// tehnologije — i to samo na izričit zahtjev operatera.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanEditSheetSpacing))]
+    private void ResetSheetSpacingToTechnology()
+    {
+        if (!CanEditSheetSpacing
+            || OpenSheet is not { } sheet
+            || _job.NestingLayout is not { } layout
+            || OpenSheetGroupKey is not { } key)
+        {
+            return;
+        }
+
+        var updated = SheetNestingDefaults.Apply(sheet, _job.Technologies, key.Material, key.ThicknessMm, _job.NestingProfile);
+        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima (tehnologija)");
+    }
+
+    private void ApplySheetSpacing(NestingLayout layout, NestedSheet sheet, NestedSheet updated, string description)
+    {
+        if (updated.EdgeMarginMm == sheet.EdgeMarginMm
+            && updated.EdgeMarginSource == sheet.EdgeMarginSource
+            && updated.PartSpacingMm == sheet.PartSpacingMm
+            && updated.PartSpacingSource == sheet.PartSpacingSource)
+        {
+            RefreshSheetSpacing();   // ništa novo → nema koraka povijesti
+            return;
+        }
+
+        // `countsChanged: false` — broj komada se ne mijenja; obnova preračuna S1 s razmakom LIMA (M5: bez pomaka).
+        ReplaceSheet(layout, updated, countsChanged: false, description: description);
+        RefreshSheetSpacing();
+    }
+
+    /// <summary>Polja i oznake flyouta iz stvarnog stanja lima (otvaranje, izmjena, Undo, zatvaranje).</summary>
+    private void RefreshSheetSpacing()
+    {
+        if (OpenSheet is { } s)
+        {
+            SheetEdgeMarginText = s.EdgeMarginMm.ToString("0.###", CultureInfo.InvariantCulture);
+            SheetPartSpacingText = s.PartSpacingMm.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            SheetEdgeMarginText = "";
+            SheetPartSpacingText = "";
+        }
+
+        OnPropertyChanged(nameof(SheetSpacingLabel));
+        OnPropertyChanged(nameof(SheetEdgeMarginSourceText));
+        OnPropertyChanged(nameof(SheetPartSpacingSourceText));
+        NotifySheetSpacingAvailability();
+    }
+
+    private void NotifySheetSpacingAvailability()
+    {
+        OnPropertyChanged(nameof(CanEditSheetSpacing));
+        ApplySheetSpacingCommand.NotifyCanExecuteChanged();
+        ResetSheetSpacingToTechnologyCommand.NotifyCanExecuteChanged();
+    }
+
     // ---- A2.2: numerički unos pozicije --------------------------------------------------------------
 
     /// <summary>
@@ -2541,7 +2712,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <see cref="ManualPlacement.NextFreeCorner"/> (Core).
     ///
     /// <para>Ista geometrijska politika kao automatsko raspoređivanje: korisna ploha = lim umanjen za
-    /// <c>MarginFromEdge</c>, razmak = <c>SpacingBetweenParts</c> iz profila posla (prije: fiksnih 10 mm od kuta
+    /// <c>EdgeMarginMm</c>, razmak = <c>PartSpacingMm</c> LIMA (N6.0; prije profil posla, još prije fiksnih 10 mm od kuta
     /// lima). Prepreke su STVARNI okviri postojećih komada iz geometrije (<see cref="PlacementOrientation.Bounds"/>,
     /// ista mjera kao <c>PlacedMetal.Bounds</c>), pa zastarjeli pohranjeni <c>BoundingBox</c> ne kvari odluku; dio
     /// bez geometrije zadržava pohranjeni okvir.</para>
@@ -2552,8 +2723,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     private Point2 NextFreeCorner(NestedSheet sheet, double width, double height)
     {
-        var profile = _job.NestingProfile;
-        var margin = Math.Max(0.0, profile.MarginFromEdge);
+        var margin = Math.Max(0.0, sheet.EdgeMarginMm);
 
         // Bez razriješene zalihe nema plohe: degenerirana ploha u (margina, margina) — svaki komad ide u novi red
         // i dobiva oznaku, kao i prije (tada se računalo sa širinom 0).
@@ -2571,7 +2741,7 @@ public sealed partial class NestingViewModel : ObservableObject
             .ToList();
 
         return ManualPlacement.NextFreeCorner(
-            usable, obstacles, width, height, Math.Max(0.0, profile.SpacingBetweenParts));
+            usable, obstacles, width, height, Math.Max(0.0, sheet.PartSpacingMm));
     }
 
     /// <summary>
@@ -2705,7 +2875,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // S1: POVREDA RAZMAKA — samo parovi BEZ kolizije (crveno ima prednost) čiji su okviri bliži od S; točna
         // udaljenost zasićena na S. Povreda ⇔ d < S − τ (τ = 0,1 mm: NFP rasporedi sami odstupaju do 0,083 mm ispod S,
         // izmjereno u S1). S = 0 → nema provjere. Ne ulazi u HasProblem ni u spremnost G-koda.
-        var razmak = Math.Max(0.0, _job.NestingProfile.SpacingBetweenParts);
+        var razmak = Math.Max(0.0, sheet.PartSpacingMm);   // N6.0: razmak otvorenog LIMA
         var spacing = new bool[corrected.Count];
         if (razmak > SpacingToleranceMm)
         {
@@ -3343,11 +3513,18 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             // N2c, odluka A1: dimenzije se NE kopiraju — autoritet je zaliha, a kopija bi bila drugi izvor
             // iste istine koji zastari čim operater promijeni lim.
-            existing = new NestedSheet
-            {
-                SheetStockId = stock.Id,
-                MachineId = group.Key.MachineId,
-            };
+            // N6.0 (D1): margina i razmak se upisuju SAMO OVDJE, pri stvaranju — tehnologija za materijal + debljinu
+            // grupe, inače profil posla (Fallback). Poslije je lim jedini autoritet; ništa ih implicitno ne računa ponovno.
+            existing = SheetNestingDefaults.Apply(
+                new NestedSheet
+                {
+                    SheetStockId = stock.Id,
+                    MachineId = group.Key.MachineId,
+                },
+                _job.Technologies,
+                group.Key.Material,
+                group.Key.ThicknessMm,
+                _job.NestingProfile);
 
             _job.NestingLayout = layout with { Sheets = [.. layout.Sheets, existing] };
         }

@@ -78,6 +78,35 @@ public sealed class NestingAutoArrangeTests
         nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.PieceDoesNotFit);
     }
 
+    /// <summary>Komad koji već leži na limu i ne stane: poruka nosi NAZIV pozicije, ne Id komada.</summary>
+    [Fact]
+    public void KomadNaLimuNeStane_PorukaNosiNazivPozicije()
+    {
+        var (_, nesting) = Build(sheet: 200, side: 300, komada: 1);
+        var id = nesting.OpenSheet!.Placements.ShouldHaveSingleItem().Id;
+
+        nesting.ArrangeOpenSheet().ShouldBe(SheetArrangeOperationOutcome.PieceDoesNotFit);
+
+        nesting.ArrangeStatus.ShouldBe("Pozicija Kvadrat ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.");
+        nesting.ArrangeStatus.ShouldNotContain(id.ToString());
+    }
+
+    /// <summary>Novi komad (preostala količina, „Rasporedi sve") koji ne stane: poruka nosi naziv pozicije, kao i dosad.</summary>
+    [Fact]
+    public void NoviKomadNeStane_PorukaNosiNazivPozicije()
+    {
+        var (_, nesting) = Build(sheet: 200, side: 300, komada: 1);
+        var c = nesting.OpenSheet!.Placements.ShouldHaveSingleItem().BoundingBox.Center;
+        nesting.BeginDrag(c);   // klik = odabir
+        nesting.EndDrag(c);
+        nesting.RemoveSelectedPlacement();   // količina 1 ostaje nepostavljena → „Rasporedi sve" gradi NOVI komad
+        nesting.OpenSheet!.Placements.ShouldBeEmpty();
+
+        nesting.ArrangeAllOnOpenSheet().ShouldBe(SheetArrangeOperationOutcome.PieceDoesNotFit);
+
+        nesting.ArrangeStatus.ShouldBe("Pozicija Kvadrat ne stane na korisnu plohu ni u jednoj dopuštenoj orijentaciji.");
+    }
+
     [Fact]
     public void SviPojedinacnoStanu_AliNeZajedno_CannotArrangeAll()
     {

@@ -67,6 +67,21 @@ public sealed class NestingNfpArrangeTests
         nesting.IsArranging.ShouldBeFalse();
     }
 
+    /// <summary>N6.0: NFP izvor nosi razmak LIMA — ručno promijenjen razmak lima, ne profil posla.</summary>
+    [Fact]
+    public async Task Nfp_IzvorNosiRazmakLima()
+    {
+        using var strategija = new NfpStrategija();
+        var (job, nesting, _) = Build(strategija);
+        nesting.SetOpenSheetSpacing(nesting.OpenSheet!.EdgeMarginMm, 7.0);
+        job.NestingProfile.SpacingBetweenParts.ShouldNotBe(7.0, "preduvjet: lim i profil se razlikuju");
+
+        (await nesting.ArrangeOpenSheetAsync(CancellationToken.None).WaitAsync(Rok))
+            .ShouldBe(SheetArrangeOperationOutcome.Success);
+
+        strategija.ZadnjiIzvor!.SpacingMm.ShouldBe(7.0);
+    }
+
     // ---- N5.11 M3: zrcaljeni kandidat i zaključani komad na NFP putu --------------------------------------
 
     /// <summary>

@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         // ADR-045 A-8.2b.3: registriraj lanac migracija formata projekta. ProjectStore ih razrješava kroz
         // IEnumerable<IProjectMigration>; v1→v2 pretvara legacy PathRuleDef → ConditionRuleDef PRIJE deserijalizacije.
         services.AddSingleton<IProjectMigration, PathRulesV1ToV2Migration>();
+        services.AddSingleton<IProjectMigration, SheetNestingParametersV2ToV3Migration>();   // N6.0: margina / razmak na lim
         services.AddSingleton<IProjectStore, ProjectStore>();
         services.AddSingleton<IAutoSaveService>(new AutoSaveService(appDataDirectory));
 

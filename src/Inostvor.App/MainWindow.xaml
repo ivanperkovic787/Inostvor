@@ -572,6 +572,46 @@
                 </DropDownButton.Flyout>
               </DropDownButton>
 
+              <!-- N6.0 (D3): MARGINA I RAZMAK su svojstvo OVOG lima (ne profila posla). Gumb pokazuje vrijednosti,
+                   flyout ih uređuje uz oznaku izvora (tehnologija / zadano / ručno). Promjena ne pomiče komade —
+                   razmak odmah vrijedi za oznake razmaka, a oba za sljedeći raspored i ručni smještaj. -->
+              <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanEditSheetSpacing, Mode=OneWay}"
+                              ToolTipService.ToolTip="Margina od ruba i razmak komada za ovaj lim">
+                <TextBlock Text="{x:Bind ViewModel.Nesting.SheetSpacingLabel, Mode=OneWay}" FontSize="12" />
+                <DropDownButton.Flyout>
+                  <!-- Odluka A: polja su privremeni editor. Otvaranje ih puni stanjem lima; zatvaranje (klik izvan,
+                       uključujući klik na Presloži lim) primjenjuje valjanu izmjenu PRIJE bilo koje druge naredbe. -->
+                  <Flyout Placement="Bottom" Opening="OnSheetSpacingFlyoutOpening" Closing="OnSheetSpacingFlyoutClosing">
+                    <StackPanel MinWidth="220" Spacing="6">
+                      <TextBlock Text="Margina od ruba (mm)" FontSize="12" />
+                      <TextBox Text="{x:Bind ViewModel.Nesting.SheetEdgeMarginText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               KeyDown="OnSheetSpacingKeyDown" />
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.SheetEdgeMarginSourceText, Mode=OneWay}" FontSize="11"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                      <TextBlock Text="Razmak komada (mm)" FontSize="12" Margin="0,4,0,0" />
+                      <TextBox Text="{x:Bind ViewModel.Nesting.SheetPartSpacingText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               KeyDown="OnSheetSpacingKeyDown" />
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.SheetPartSpacingSourceText, Mode=OneWay}" FontSize="11"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                      <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Content="Primijeni"
+                              Command="{x:Bind ViewModel.Nesting.ApplySheetSpacingCommand}"
+                              ToolTipService.ToolTip="Postavi upisane vrijednosti za ovaj lim (Enter)" />
+
+                      <Border Height="1" Margin="2,4,2,2"
+                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              Background="Transparent" BorderThickness="0" Padding="8,6"
+                              Content="Vrati na tehnologiju"
+                              Command="{x:Bind ViewModel.Nesting.ResetSheetSpacingToTechnologyCommand}"
+                              ToolTipService.ToolTip="Ponovno primijeni trenutne vrijednosti tehnologije za materijal i debljinu ovog lima" />
+                    </StackPanel>
+                  </Flyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+
               <!-- N4c: strategija redoslijeda rezanja KOMADA. Odabir sam ništa ne mijenja — red se prekraja tek
                    naredbom, jer je raspored operaterov rad i ne smije nestati jednim promašenim klikom. -->
               <AppBarSeparator />

@@ -44,6 +44,8 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         _amperage = entry.Amperage;
         _defaultMachineProfileId = entry.DefaultMachineProfileId;
         _defaultPostProcessorId = entry.DefaultPostProcessorId;
+        _edgeMarginMm = entry.EdgeMarginMm ?? double.NaN;
+        _partSpacingMm = entry.PartSpacingMm ?? double.NaN;
 
         _process = s.Process;
         _kerfWidth = s.KerfWidth;
@@ -89,6 +91,18 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _defaultPostProcessorId;
+
+    /// <summary>
+    /// N6.0 (D2): zadana margina od ruba za NOVE limove ovog materijala i debljine. <c>NaN</c> = prazno polje =
+    /// nije zadano (<c>null</c> u zapisu) → novi lim uzima profil posla. Nije u <c>TechnologySettings</c>, pa ne
+    /// ulazi u otisak dijela.
+    /// </summary>
+    [ObservableProperty]
+    private double _edgeMarginMm;
+
+    /// <summary>N6.0 (D2): zadani razmak komada za nove limove; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _partSpacingMm;
 
     [ObservableProperty]
     private CutProcess _process;
@@ -244,6 +258,8 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         Amperage = Amperage,
         DefaultMachineProfileId = DefaultMachineProfileId,
         DefaultPostProcessorId = DefaultPostProcessorId,
+        EdgeMarginMm = double.IsNaN(EdgeMarginMm) ? null : EdgeMarginMm,
+        PartSpacingMm = double.IsNaN(PartSpacingMm) ? null : PartSpacingMm,
         Settings = _original.Settings with
         {
             Process = Process,

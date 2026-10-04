@@ -136,7 +136,7 @@ public sealed class PathRulePersistenceTests : IDisposable
         }
 
         // Učitaj kroz store S REGISTRIRANOM migracijom (kao u DI).
-        var loaded = await new ProjectStore([new PathRulesV1ToV2Migration()]).LoadAsync(path);
+        var loaded = await new ProjectStore([new PathRulesV1ToV2Migration(), new SheetNestingParametersV2ToV3Migration()]).LoadAsync(path);
 
         // Top-level SmallCircle(20) → MaxArcDiameter=20; part-level SmallHole(15) → Kind=Hole + MinSize=15.
         var top = loaded.Document.Technology.PathRules;

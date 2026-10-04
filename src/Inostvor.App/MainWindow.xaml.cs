@@ -320,6 +320,31 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void OnArrangeSelectionClick(object sender, RoutedEventArgs e) => PlacementFlyout.Hide();
 
+    /// <summary>N6.0 (odluka A): otvaranje flyouta margine / razmaka — polja se pune stvarnim stanjem lima.</summary>
+    private void OnSheetSpacingFlyoutOpening(object sender, object e) => ViewModel.Nesting.BeginSheetSpacingEdit();
+
+    /// <summary>
+    /// N6.0 (odluka A): zatvaranje flyouta primjenjuje valjanu izmjenu. `Closing` (ne `Closed`) — događa se na
+    /// pritisak izvan flyouta, dakle PRIJE klika na naredbu (npr. Presloži lim), pa ona radi s novim vrijednostima.
+    /// </summary>
+    private void OnSheetSpacingFlyoutClosing(FlyoutBase sender, FlyoutBaseClosingEventArgs args)
+        => ViewModel.Nesting.CommitSheetSpacingEdit();
+
+    /// <summary>N6.0: Enter u polju margine / razmaka primjenjuje vrijednosti (isti obrazac kao A2.2).</summary>
+    private void OnSheetSpacingKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (ViewModel.Nesting.ApplySheetSpacingCommand.CanExecute(null))
+        {
+            ViewModel.Nesting.ApplySheetSpacingCommand.Execute(null);
+        }
+    }
+
     /// <summary>
     /// A2.2: Enter u polju koordinate premješta komad — isti obrazac kao u Single Partu, gdje se upisani kut i
     /// koordinate potvrđuju tipkom, ne samo gumbom. Bez toga se nakon tipkanja mora tražiti miš.

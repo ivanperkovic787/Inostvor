@@ -808,3 +808,16 @@ Inostvor.ViewModels.NestingViewModel.CanChangeArrangeStrategy.get -> bool
 Inostvor.ViewModels.JobViewModel.NestingProfileChanged -> System.EventHandler?
 Inostvor.ViewModels.JobViewModel.DocumentLoaded -> System.EventHandler?
 Inostvor.ViewModels.ProjectExplorerViewModel.DeleteCurrentPart() -> System.Threading.Tasks.Task?
+Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginText.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginText.set -> void
+Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.set -> void
+Inostvor.ViewModels.NestingViewModel.CanEditSheetSpacing.get -> bool
+Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!
+Inostvor.ViewModels.NestingViewModel.SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm) -> void
+Inostvor.ViewModels.NestingViewModel.ApplySheetSpacingCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.ResetSheetSpacingToTechnologyCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.BeginSheetSpacingEdit() -> void
+Inostvor.ViewModels.NestingViewModel.CommitSheetSpacingEdit() -> void

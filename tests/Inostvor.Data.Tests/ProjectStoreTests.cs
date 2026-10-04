@@ -52,7 +52,7 @@ public sealed class ProjectStoreTests : IDisposable
         await store.SaveAsync(Document(dxf), path);
         var loaded = await store.LoadAsync(path);
 
-        loaded.FormatVersion.ShouldBe(2); // ADR-045 A-8.2b.3: tekući format je v2 (PathRules = ConditionRuleDef)
+        loaded.FormatVersion.ShouldBe(3); // N6.0: tekući format je v3 (margina / razmak na limu)
         var doc = loaded.Document;
         doc.Name.ShouldBe("Testni projekt");
         doc.Technology.KerfWidth.ShouldBe(1.7);
@@ -327,7 +327,7 @@ public sealed class ProjectStoreTests : IDisposable
             }
         }
 
-        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+        var loaded = (await new ProjectStore([new SheetNestingParametersV2ToV3Migration()]).LoadAsync(path)).Document;
 
         loaded.NestingLayout!.Sheets.ShouldHaveSingleItem().WorkOrigin.ShouldBe(Point2.Origin);
     }
@@ -366,7 +366,7 @@ public sealed class ProjectStoreTests : IDisposable
             }
         }
 
-        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+        var loaded = (await new ProjectStore([new SheetNestingParametersV2ToV3Migration()]).LoadAsync(path)).Document;
 
         var sheet = loaded.NestingLayout!.Sheets.ShouldHaveSingleItem();
         sheet.CutOrderStrategyId.ShouldBe("");
@@ -417,7 +417,7 @@ public sealed class ProjectStoreTests : IDisposable
         }
 
         // A-8.2b.3: v1 → treba lanac do v2; ovaj projekt nema PathRules pa je v1→v2 migracija no-op.
-        var loaded = (await new ProjectStore([new PathRulesV1ToV2Migration()]).LoadAsync(path)).Document;
+        var loaded = (await new ProjectStore([new PathRulesV1ToV2Migration(), new SheetNestingParametersV2ToV3Migration()]).LoadAsync(path)).Document;
 
         loaded.Parts.ShouldHaveSingleItem().RotationDegrees.ShouldBe(0);
     }
@@ -483,11 +483,11 @@ public sealed class ProjectStoreTests : IDisposable
         }
 
         // A-8.2b.3: lanac v0 → v1 (RenameTitle) → v2 (PathRules; no-op jer nema pravila) → dokaz da walk ide do Current.
-        var store = new ProjectStore([new RenameTitleMigration(), new PathRulesV1ToV2Migration()]);
+        var store = new ProjectStore([new RenameTitleMigration(), new PathRulesV1ToV2Migration(), new SheetNestingParametersV2ToV3Migration()]);
         var loaded = await store.LoadAsync(path);
 
         loaded.Document.Name.ShouldBe("Stari projekt");
-        loaded.FormatVersion.ShouldBe(2);
+        loaded.FormatVersion.ShouldBe(3);
     }
 
     [Fact]

@@ -185,6 +185,28 @@
           <NumberBox Value="{x:Bind ViewModel.Editor.OvercutLength, Mode=TwoWay}" Minimum="0" SmallChange="0.1" />
         </StackPanel>
 
+        <!-- N6.0 (D2): zadane vrijednosti za NOVE limove ovog materijala i debljine. Prazno = nije zadano, novi lim
+             uzima profil posla (10 / 5). Postojeći limovi se NE mijenjaju — na limu postoji Vrati na tehnologiju. -->
+        <TextBlock Text="NESTING (zadano za nove limove)" Margin="0,6,0,0"
+                   Style="{ThemeResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Margina od ruba (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.EdgeMarginMm, Mode=TwoWay}" Minimum="0" SmallChange="1"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Razmak komada (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.PartSpacingMm, Mode=TwoWay}" Minimum="0" SmallChange="0.5"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+        </Grid>
+
         <!-- ADR-045 A-8.3.5: snapshot Path Rules je dio konfiguracije tehnologije → mora biti VIDLJIV.
              Read-only prikaz + Ukloni; uređivanje je u Biblioteci Path Rules (bez drugog editora iste semantike). -->
         <TextBlock Text="PATH RULES" Margin="0,10,0,0"

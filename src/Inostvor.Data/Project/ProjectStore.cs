@@ -29,7 +29,7 @@ internal sealed class ProjectStore : IProjectStore
 
     // ADR-045 A-8.2b.3: v2 = PathRules storage je ConditionRuleDef (WHEN→THEN). Stari v1 (.ino s legacy PathRuleDef)
     // se pri Loadu migrira kroz PathRulesV1ToV2Migration PRIJE deserijalizacije u ConditionRuleDef.
-    public int CurrentFormatVersion => 2;
+    public int CurrentFormatVersion => 3;
 
     /// <summary>
     /// ADR-035 Inc 1: sprema uz OPCIONALNE izvedene cacheve — Layer 2 per-part (<c>cache/part-toolpaths.json</c>)

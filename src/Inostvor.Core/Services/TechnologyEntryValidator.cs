@@ -43,6 +43,15 @@ public static class TechnologyEntryValidator
         NonNegative("Ulaz duž. (mm)", s.LeadInLength, errors);
         NonNegative("Izlaz duž. (mm)", s.LeadOutLength, errors);
         NonNegative("Overcut (mm)", s.OvercutLength, errors);
+        if (entry.EdgeMarginMm is { } margina)
+        {
+            NonNegative("Margina od ruba (mm)", margina, errors);
+        }
+
+        if (entry.PartSpacingMm is { } razmak)
+        {
+            NonNegative("Razmak komada (mm)", razmak, errors);
+        }
 
         return errors.Count == 0 ? ValidationResult.Valid : new ValidationResult { Errors = errors };
     }

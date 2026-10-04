@@ -1100,3 +1100,21 @@ Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.get -> Inostvor.Core.Model.
 Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.init -> void
 Inostvor.Core.Abstractions.NfpPreparationInput.AdditionalVariants.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpVariantKey>!
 Inostvor.Core.Abstractions.NfpPreparationInput.AdditionalVariants.init -> void
+Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestingValueSource.Technology = 0 -> Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestingValueSource.Fallback = 1 -> Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestingValueSource.Manual = 2 -> Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestedSheet.EdgeMarginMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.EdgeMarginMm.init -> void
+Inostvor.Core.Model.Project.NestedSheet.EdgeMarginSource.get -> Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestedSheet.EdgeMarginSource.init -> void
+Inostvor.Core.Model.Project.NestedSheet.PartSpacingMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.PartSpacingMm.init -> void
+Inostvor.Core.Model.Project.NestedSheet.PartSpacingSource.get -> Inostvor.Core.Model.Project.NestingValueSource
+Inostvor.Core.Model.Project.NestedSheet.PartSpacingSource.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.init -> void
+Inostvor.Core.Services.SheetNestingDefaults
+static Inostvor.Core.Services.SheetNestingDefaults.Apply(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>! technologies, string! material, double thicknessMm, Inostvor.Core.Model.Project.NestingProfile! profile) -> Inostvor.Core.Model.Project.NestedSheet!

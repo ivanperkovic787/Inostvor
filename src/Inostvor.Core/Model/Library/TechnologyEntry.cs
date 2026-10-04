@@ -42,6 +42,16 @@ public sealed record TechnologyEntry : IIdentifiable
     /// <summary>Preferirani postprocesor za ovu tehnologiju (null = izvedi iz stroja).</summary>
     public string? DefaultPostProcessorId { get; init; }
 
+    /// <summary>
+    /// N6.0: zadana margina od ruba lima za ovaj materijal i debljinu. [mm] <c>null</c> = nije zadano (fallback).
+    /// Namjerno NIJE u <see cref="TechnologySettings"/>: ona ulazi u otisak dijela, a nesting default ne smije pokrenuti
+    /// reobradu putanja.
+    /// </summary>
+    public double? EdgeMarginMm { get; init; }
+
+    /// <summary>N6.0: zadani razmak između komada za ovaj materijal i debljinu. [mm] <c>null</c> = nije zadano.</summary>
+    public double? PartSpacingMm { get; init; }
+
     public IReadOnlyDictionary<string, string> Extra { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 }
