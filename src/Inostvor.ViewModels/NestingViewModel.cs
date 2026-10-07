@@ -3567,7 +3567,21 @@ public sealed partial class NestingViewModel : ObservableObject
         RebuildPlacements();
     }
 
-    /// <summary>„← Natrag" s canvasa na popis grupa. Raspored ostaje — zatvaranje prikaza ništa ne briše.</summary>
+    /// <summary>
+    /// N6.1 §14: „← Natrag" s canvasa na popis grupa — zatvori lim pa IZNOVA izračunaj sve što grupe prikazuju
+    /// (čipovi s rednim brojem, zaliha, površina, upozorenja). Uređivanje lima ne zove <see cref="Refresh"/>, pa bi
+    /// popis grupa inače ostao zastario do sljedeće nepovezane obnove.
+    /// <para><see cref="CloseSheet"/> ostaje čisto zatvaranje i NE zove <see cref="Refresh"/>: <c>Refresh</c> sam zove
+    /// <c>CloseSheet</c> kad lim nestane, pa bi obrnuto bila petlja.</para>
+    /// </summary>
+    [RelayCommand]
+    public void BackToGroups()
+    {
+        CloseSheet();
+        Refresh();
+    }
+
+    /// <summary>Zatvaranje prikaza lima. Raspored ostaje — zatvaranje ništa ne briše. Ne obnavlja grupe (vidi <see cref="BackToGroups"/>).</summary>
     [RelayCommand]
     private void CloseSheet()
     {

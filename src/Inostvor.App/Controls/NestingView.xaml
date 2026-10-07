@@ -95,6 +95,7 @@
                           <Grid Width="18" Height="18" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xE7C3;" FontSize="18" />
                             <TextBlock Text="{x:Bind Number}" FontSize="10" FontWeight="Bold"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0"
                                        Visibility="{x:Bind NumberVisibility}" />
                           </Grid>

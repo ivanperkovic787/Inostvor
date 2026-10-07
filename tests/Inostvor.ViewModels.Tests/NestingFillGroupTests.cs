@@ -320,6 +320,32 @@ public sealed class NestingFillGroupTests
         h.Nesting.NestedSheetRemovalWarning(Guid.NewGuid()).ShouldBeNull();
     }
 
+    // ---- §14: povratak na grupe ---------------------------------------------------------------------
+
+    [Fact]
+    public void BackToGroups_ZatvaraLimIObnavljaGrupe()
+    {
+        var zaliha = Zaliha(600, 600, kolicina: 3);
+        var h = Harness.Build([zaliha], ("A", 100, 100, 5));
+        h.Nesting.OpenSheetFor(h.Nesting.Groups[0], zaliha);
+        h.Nesting.PlaceOnOpenSheet(h.Nesting.OpenSheetParts[0]);
+        var prije = h.Nesting.Groups[0];
+
+        h.Nesting.BackToGroups();
+
+        h.Nesting.OpenSheet.ShouldBeNull();
+        var poslije = h.Nesting.Groups.ShouldHaveSingleItem();
+        poslije.ShouldNotBeSameAs(prije, "grupa se izračunava iznova nad izmijenjenim stanjem");
+        var lim = h.Job.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        lim.Placements.Count.ShouldBe(1);
+        var potrosnja = poslije.StockUsage.ShouldHaveSingleItem();
+        potrosnja.StockId.ShouldBe(zaliha.Id);
+        potrosnja.Materialized.ShouldBe(1);
+        potrosnja.Available.ShouldBe(3);
+        poslije.TotalQuantity.ShouldBe(5);
+        h.Nesting.SheetNumberInGroup(lim.Id).ShouldBe(1, "lim s komadom nosi redni broj čim smo na grupama");
+    }
+
     // ---- Dostupnost ----------------------------------------------------------------------------------
 
     [Fact]

@@ -180,8 +180,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(HasParts))]
     private void EnterNestingMode()
     {
-        Nesting.Refresh();      // zateci trenutno stanje klasifikacije pri ulasku
-        Nesting.OpenSheet = null; // N2b-1: ulazak uvijek počinje na popisu grupa, ne na limu iz prošlog posjeta
+        // N2b-1: ulazak uvijek počinje na popisu grupa, ne na limu iz prošlog posjeta. N6.1 §14: istim putem kao
+        // „← Natrag" — puno zatvaranje lima pa obnova grupa nad trenutnim stanjem.
+        Nesting.BackToGroups();
         WorkspaceMode = WorkspaceMode.Nesting;
     }
 

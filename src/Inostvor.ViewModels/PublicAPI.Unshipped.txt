@@ -840,6 +840,7 @@ Inostvor.ViewModels.NestingViewModel.RemoveSheetStock(System.Guid stockId) -> bo
 Inostvor.ViewModels.NestingViewModel.SheetStockRemovalWarning(System.Guid stockId) -> string?
 Inostvor.ViewModels.NestingViewModel.FillGroupAsync(Inostvor.ViewModels.NestingGroupViewModel! group, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.ViewModels.FillGroupOutcome>!
 Inostvor.ViewModels.NestingViewModel.OpenSheetById(System.Guid sheetId) -> bool
+Inostvor.ViewModels.NestingViewModel.BackToGroups() -> void
 Inostvor.ViewModels.NestingViewModel.FillCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<Inostvor.ViewModels.NestingGroupViewModel?>!
 Inostvor.ViewModels.NestingViewModel.FillCancelCommand.get -> System.Windows.Input.ICommand!
 Inostvor.ViewModels.NestingSheetTab

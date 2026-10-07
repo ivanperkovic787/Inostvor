@@ -454,7 +454,7 @@
                         HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Command="{x:Bind ViewModel.Nesting.CloseSheetCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
+              <Button Command="{x:Bind ViewModel.Nesting.BackToGroupsCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE72B;" FontSize="14" />
                   <TextBlock Text="Natrag" />
