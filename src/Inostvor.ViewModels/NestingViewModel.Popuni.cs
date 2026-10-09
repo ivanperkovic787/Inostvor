@@ -609,9 +609,11 @@ public sealed partial class NestingViewModel
             return string.Create(CultureInfo.InvariantCulture, $"Ništa nije raspoređeno ({ukupno} komada). Ostalo: {string.Join(", ", ostalo)}.");
         }
 
+        var novi = rezultat.NewSheets.Count;
+        var prazni = rezultat.FilledSheets.Count;
         var limovi = string.Create(
             CultureInfo.InvariantCulture,
-            $"Popunjeno limova: {rezultat.NewSheets.Count + rezultat.FilledSheets.Count} ({rezultat.NewSheets.Count} novih, {rezultat.FilledSheets.Count} praznih popunjeno)");
+            $"Popunjeno limova: {novi + prazni} ({novi} {CroatianPlural.Of(novi, "novi", "nova", "novih")}, {prazni} {CroatianPlural.Of(prazni, "prazan popunjen", "prazna popunjena", "praznih popunjeno")})");
 
         return rezultat.Outcome == FillOperationOutcome.AllPlaced
             ? string.Create(CultureInfo.InvariantCulture, $"{limovi} - svih {ukupno} komada.")

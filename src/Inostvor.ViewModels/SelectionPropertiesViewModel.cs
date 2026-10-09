@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Machines;
 
 namespace Inostvor.ViewModels;
@@ -9,7 +10,8 @@ namespace Inostvor.ViewModels;
 /// (getter vraća <c>null</c>, <c>*Mixed</c> zastavica je <c>true</c>; UI prikaže „— različito —").
 /// Set → JEDNA batch transakcija kroz <see cref="JobViewModel"/> motor (Inkrement 1). VM ne posjeduje
 /// domensko stanje — čita iz Partova, piše kroz Job. Batchabilno: Material/Thickness/Machine/Quantity
-/// (ADR-036 A); Technology se NIKAD ne dira (ADR-034), G2 se preračuna po dijelu kroz reprocess.
+/// (ADR-036 A); promjena klasifikacije NIKAD ne dira tehnologiju (ADR-034), G2 se preračuna po dijelu kroz
+/// reprocess. Tehnologija se mijenja SAMO izričitim izborom (N6.1), uz isti materijal i debljinu svih odabranih.
 /// </summary>
 public sealed class SelectionPropertiesViewModel : ObservableObject
 {
@@ -126,6 +128,44 @@ public sealed class SelectionPropertiesViewModel : ObservableObject
         }
     }
 
+    // ---- Technology ---- (N6.1: IZRIČITA grupna dodjela; samo uz isti materijal I debljinu svih odabranih)
+
+    /// <summary>Grupna dodjela je moguća samo kad su materijal i debljina svima isti (inače bi se ponudio krivi recept).</summary>
+    public bool CanSetTechnology => _selection.Count > 0 && !MaterialMixed && !ThicknessMixed;
+
+    /// <summary>Objašnjenje kad je birač onemogućen; prazno kad je dodjela moguća.</summary>
+    public string TechnologyHint => CanSetTechnology
+        ? ""
+        : "Za tehnologiju odaberi pozicije istog materijala i debljine.";
+
+    /// <summary>Kompatibilne tehnologije (isti kriterij kao za jedan dio); prazno kad se materijal ili debljina razlikuju.</summary>
+    public IReadOnlyList<TechnologyEntry> AvailableTechnologies
+        => CanSetTechnology ? _selection[0].AvailableTechnologies : [];
+
+    public bool TechnologyMixed => !AllSame(p => p.Part.TechnologyId);
+
+    /// <summary>Id tehnologije za ComboBox (SelectedValuePath="Id"). <c>null</c> = različito ili bez tehnologije.</summary>
+    public Guid? TechnologyId
+    {
+        get => TechnologyMixed || _selection.Count == 0 || _selection[0].Part.TechnologyId == Guid.Empty
+            ? null
+            : _selection[0].Part.TechnologyId;
+        set
+        {
+            if (value is not Guid id || !CanSetTechnology || (!TechnologyMixed && id == TechnologyId)) // anti-petlja
+            {
+                return;
+            }
+
+            var entry = AvailableTechnologies.FirstOrDefault(t => t.Id == id);
+            if (entry is not null)
+            {
+                _job.BatchSetTechnology(_selection, entry);
+                RaiseAll();
+            }
+        }
+    }
+
     // ---- Quantity ---- (NIJE u Technology lookup ključu; ADR-034: ne dira tehnologiju)
     public bool QuantityMixed => !AllSame(p => p.Part.Quantity);
 
@@ -177,5 +217,10 @@ public sealed class SelectionPropertiesViewModel : ObservableObject
         OnPropertyChanged(nameof(Quantity));
         OnPropertyChanged(nameof(QuantityValue));
         OnPropertyChanged(nameof(QuantityMixed));
+        OnPropertyChanged(nameof(CanSetTechnology));
+        OnPropertyChanged(nameof(TechnologyHint));
+        OnPropertyChanged(nameof(AvailableTechnologies));
+        OnPropertyChanged(nameof(TechnologyMixed));
+        OnPropertyChanged(nameof(TechnologyId));
     }
 }

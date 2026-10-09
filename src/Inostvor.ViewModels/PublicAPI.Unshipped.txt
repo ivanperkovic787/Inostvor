@@ -213,6 +213,13 @@ Inostvor.ViewModels.JobViewModel.BatchSetMaterial(System.Collections.Generic.IRe
 Inostvor.ViewModels.JobViewModel.BatchSetThickness(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, double thicknessMm) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetMachine(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Machines.MachineProfile? machine) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetQuantity(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, int quantity) -> void
+Inostvor.ViewModels.JobViewModel.BatchSetTechnology(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
+Inostvor.ViewModels.SelectionPropertiesViewModel.CanSetTechnology.get -> bool
+Inostvor.ViewModels.SelectionPropertiesViewModel.TechnologyHint.get -> string!
+Inostvor.ViewModels.SelectionPropertiesViewModel.AvailableTechnologies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
+Inostvor.ViewModels.SelectionPropertiesViewModel.TechnologyMixed.get -> bool
+Inostvor.ViewModels.SelectionPropertiesViewModel.TechnologyId.get -> System.Guid?
+Inostvor.ViewModels.SelectionPropertiesViewModel.TechnologyId.set -> void
 Inostvor.ViewModels.SelectionPropertiesViewModel
 Inostvor.ViewModels.SelectionPropertiesViewModel.SelectionPropertiesViewModel(Inostvor.ViewModels.JobViewModel! job, System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! selection) -> void
 Inostvor.ViewModels.SelectionPropertiesViewModel.Count.get -> int

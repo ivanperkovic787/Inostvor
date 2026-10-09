@@ -265,6 +265,18 @@ public sealed partial class JobViewModel : ObservableObject
     public void BatchSetMachine(IReadOnlyList<PartItemViewModel> targets, MachineProfile? machine)
         => BatchApply(targets, t => t.Machine = machine);
 
+    /// <summary>
+    /// N6.1 (zahtjev Ivana): IZRIČITA grupna dodjela tehnologije. Recept se primjenjuje svakom dijelu
+    /// (<see cref="PartItemViewModel.ApplyTechnology"/> — klasifikaciju NE mijenja), JEDNA obrada = jedan Undo korak.
+    /// ADR-034 pravilo „batch ne dira tehnologiju" vrijedi za promjene klasifikacije; ovo je izričit izbor.
+    /// Kompatibilnost (isti materijal i debljina) provjerava pozivatelj (<see cref="SelectionPropertiesViewModel"/>).
+    /// </summary>
+    public void BatchSetTechnology(IReadOnlyList<PartItemViewModel> targets, TechnologyEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        BatchApply(targets, t => t.ApplyTechnology(entry));
+    }
+
     /// <summary>ADR-036: batch Quantity nad selekcijom. Quantity NIJE u Technology lookup ključu (ADR-034) — ne dira tehnologiju.</summary>
     public void BatchSetQuantity(IReadOnlyList<PartItemViewModel> targets, int quantity)
         => BatchApply(targets, t => t.Quantity = quantity);

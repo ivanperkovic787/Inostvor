@@ -348,6 +348,16 @@
                   ItemsSource="{x:Bind AvailableMachines}"
                   SelectedValue="{x:Bind MachineId, Mode=TwoWay}" />
 
+        <!-- N6.1: grupna tehnologija — samo uz isti materijal i debljinu svih odabranih (inače onemogućeno + objašnjenje). -->
+        <TextBlock Text="Tehnologija" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  DisplayMemberPath="Name" SelectedValuePath="Id"
+                  IsEnabled="{x:Bind CanSetTechnology, Mode=OneWay}"
+                  ItemsSource="{x:Bind AvailableTechnologies, Mode=OneWay}"
+                  SelectedValue="{x:Bind TechnologyId, Mode=TwoWay}" />
+        <TextBlock Text="{x:Bind TechnologyHint, Mode=OneWay}" FontSize="11"
+                   Foreground="#B0B0B0" TextWrapping="Wrap" />
+
         <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
         <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
                    PlaceholderText="— različito —" SpinButtonPlacementMode="Inline" />

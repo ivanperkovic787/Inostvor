@@ -918,6 +918,117 @@ public sealed class JobViewModelTests
         a.Part.Technology.ShouldBeSameAs(snapshotA); // Quantity ne dira tehnologiju
     }
 
+    // ---- N6.1: grupna dodjela tehnologije ---------------------------------------------------------------
+
+    [Fact]
+    public void Selection_Tehnologija_IstiMaterijalIDebljina_KompatibilnePrimijeniNaSve_JednaObrada()
+    {
+        var t2 = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Čelik 2mm", Material = "Čelik", ThicknessMm = 2.0 };
+        var t5 = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Čelik 5mm", Material = "Čelik", ThicknessMm = 5.0 };
+        var vm = Build(out _, technologies: [t2, t5]);
+        var a = vm.AddShapePart(RingId);
+        var b = vm.AddShapePart(RingId);
+        foreach (var p in new[] { a, b })
+        {
+            p.Material = "Čelik";
+            p.ThicknessMm = 2.0;
+        }
+
+        var sel = new SelectionPropertiesViewModel(vm, [a, b]);
+        sel.CanSetTechnology.ShouldBeTrue();
+        sel.TechnologyHint.ShouldBeEmpty();
+        sel.AvailableTechnologies.ShouldHaveSingleItem().Id.ShouldBe(t2.Id, "samo kompatibilne s materijalom i debljinom");
+        sel.TechnologyId.ShouldBeNull();
+
+        var obrada = 0;
+        vm.Reprocessed += (_, _) => obrada++;
+
+        sel.TechnologyId = t2.Id;
+
+        obrada.ShouldBe(1, "jedna obrada = jedan Undo korak za cijelu grupu");
+        a.Part.TechnologyId.ShouldBe(t2.Id);
+        b.Part.TechnologyId.ShouldBe(t2.Id);
+        sel.TechnologyMixed.ShouldBeFalse();
+        sel.TechnologyId.ShouldBe(t2.Id);
+        a.Part.Material.ShouldBe("Čelik", "klasifikacija se ne mijenja");
+        b.Part.ThicknessMm.ShouldBe(2.0);
+    }
+
+    [Fact]
+    public void Selection_Tehnologija_RazlicitaDebljina_Onemogucena()
+    {
+        var t2 = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Čelik 2mm", Material = "Čelik", ThicknessMm = 2.0 };
+        var vm = Build(out _, technologies: [t2]);
+        var a = vm.AddShapePart(RingId);
+        var b = vm.AddShapePart(RingId);
+        a.Material = "Čelik";
+        a.ThicknessMm = 2.0;
+        b.Material = "Čelik";
+        b.ThicknessMm = 3.0;
+
+        var sel = new SelectionPropertiesViewModel(vm, [a, b]);
+
+        sel.CanSetTechnology.ShouldBeFalse();
+        sel.TechnologyHint.ShouldNotBeEmpty();
+        sel.AvailableTechnologies.ShouldBeEmpty();
+
+        sel.TechnologyId = t2.Id;   // ni izravno postavljanje ne smije proći
+
+        a.Part.TechnologyId.ShouldBe(Guid.Empty);
+        b.Part.TechnologyId.ShouldBe(Guid.Empty);
+    }
+
+    [Fact]
+    public void Selection_Tehnologija_Razlicite_Mixed()
+    {
+        var x = new TechnologyEntry { Id = Guid.NewGuid(), Name = "X", Material = "Čelik", ThicknessMm = 2.0 };
+        var y = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Y", Material = "Čelik", ThicknessMm = 2.0 };
+        var vm = Build(out _, technologies: [x, y]);
+        var a = vm.AddShapePart(RingId);
+        var b = vm.AddShapePart(RingId);
+        foreach (var p in new[] { a, b })
+        {
+            p.Material = "Čelik";
+            p.ThicknessMm = 2.0;
+        }
+
+        a.SelectedTechnology = x;
+        b.SelectedTechnology = y;
+
+        var sel = new SelectionPropertiesViewModel(vm, [a, b]);
+
+        sel.TechnologyMixed.ShouldBeTrue();
+        sel.TechnologyId.ShouldBeNull();
+        sel.CanSetTechnology.ShouldBeTrue("isti materijal i debljina — može se ujednačiti");
+
+        sel.TechnologyId = y.Id;
+
+        a.Part.TechnologyId.ShouldBe(y.Id);
+        sel.TechnologyMixed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Selection_Tehnologija_PromjenaDebljinePoslije_NeMijenjaTehnologiju()
+    {
+        var t2 = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Čelik 2mm", Material = "Čelik", ThicknessMm = 2.0 };
+        var vm = Build(out _, technologies: [t2]);
+        var a = vm.AddShapePart(RingId);
+        var b = vm.AddShapePart(RingId);
+        foreach (var p in new[] { a, b })
+        {
+            p.Material = "Čelik";
+            p.ThicknessMm = 2.0;
+        }
+
+        var sel = new SelectionPropertiesViewModel(vm, [a, b]);
+        sel.TechnologyId = t2.Id;
+
+        sel.ThicknessMm = 5.0;
+
+        a.Part.TechnologyId.ShouldBe(t2.Id, "promjena klasifikacije ne mijenja dodijeljenu tehnologiju (ADR-034)");
+        b.Part.TechnologyId.ShouldBe(t2.Id);
+    }
+
     private static JobViewModel Build(
         out IJobProcessor job,
         Func<Part, PartResult>? resultFor = null,

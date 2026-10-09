@@ -248,8 +248,8 @@ public sealed partial class NestingView : UserControl
     }
 
     /// <summary>
-    /// N6.1: čip po MATERIJALIZIRANOM limu (<c>NestedSheet.Id</c>), redom rasporeda; svaki nosi redni broj kroz grupu
-    /// (podebljan u listiću). Zaliha bez lima ove grupe zadržava čip koji lim materijalizira (staro ponašanje).
+    /// N6.1: čip po limu S KOMADIMA (<c>NestedSheet.Id</c>), redom rasporeda, s rednim brojem kroz grupu; prazni limovi
+    /// zalihe dijele jedan čip bez broja. Zaliha bez lima ove grupe zadržava čip koji lim materijalizira (staro ponašanje).
     /// </summary>
     private List<NestingSheetChip> Chips(int groupIndex, NestingGroupViewModel group, HashSet<Guid> over)
     {
@@ -266,17 +266,23 @@ public sealed partial class NestingView : UserControl
                 continue;
             }
 
-            foreach (var lim in vlastiti)
+            // Limovi s komadima: svaki svoj čip, s rednim brojem kroz grupu.
+            foreach (var lim in vlastiti.Where(l => l.Placements.Count > 0))
             {
-                // Prazan lim (samo otvoren i pogledan) nema redni broj — broje se limovi s komadima.
-                var broj = lim.Placements.Count > 0 ? (++redni).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
                 chips.Add(new NestingSheetChip(
                     groupIndex,
                     stock.Id,
                     label,
                     over.Contains(stock.Id),
                     lim.Id,
-                    broj));
+                    (++redni).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+
+            // N6.1 (odluka Ivana): PRAZNI limovi iste zalihe = NAJVIŠE JEDAN čip bez broja, koji otvara prvi prazni lim.
+            // Samo prikaz — prazni limovi ostaju u rasporedu (nul-točka, margina, razmak), Popuni ih i dalje koristi.
+            if (vlastiti.FirstOrDefault(l => l.Placements.Count == 0) is { } prazan)
+            {
+                chips.Add(new NestingSheetChip(groupIndex, stock.Id, label, over.Contains(stock.Id), prazan.Id));
             }
         }
 

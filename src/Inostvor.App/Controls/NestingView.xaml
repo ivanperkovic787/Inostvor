@@ -67,11 +67,12 @@
                      sam bira hoce li dodati lim ili maknuti komade. Stoji uz zalihu, jer se ovdje i odlucuje. -->
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                             Visibility="{x:Bind StockWarningVisibility}">
+                  <!-- N6.1 (odluka Ivana): manjak zalihe je CRVEN — ne smije se previdjeti. -->
                   <FontIcon Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"
-                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                   <TextBlock Text="{x:Bind StockWarning}" FontSize="11" TextWrapping="Wrap"
                              VerticalAlignment="Center"
-                             Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                             Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                 </StackPanel>
                 <TextBlock Text="{x:Bind GeometryNote}" FontSize="11" TextWrapping="Wrap"
                            Visibility="{x:Bind GeometryNoteVisibility}"
