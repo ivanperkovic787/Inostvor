@@ -178,7 +178,8 @@ public sealed class NestingGCodeExportTests
         PlaceAll(h.Nesting);
 
         h.Nesting.ExportSheetGCodeCommand.CanExecute(null).ShouldBeFalse();
-        h.Nesting.ExportSheetGCodeBlockedReason.ShouldContain("nema izrađenu putanju");
+        // A (nova semantika): razlog navodi SVE pozicije bez putanje odjednom.
+        h.Nesting.ExportSheetGCodeBlockedReason.ShouldBe("Pozicije A, B nemaju izrađenu putanju reza.");
     }
 
     /// <summary>Zatvaranje lima gasi naredbu — inače bi ostala omogućena nad limom koji se više ne gleda.</summary>

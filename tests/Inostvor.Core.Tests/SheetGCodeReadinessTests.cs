@@ -251,6 +251,34 @@ public sealed class SheetGCodeReadinessTests
         readiness.Ready.ShouldBeFalse();
         readiness.BlockedReason.ShouldContain("B");
     }
+
+    /// <summary>
+    /// SVI problemi odjednom (zahtjev Ivana): operater vidi cijeli popis, ne jednu po jednu poziciju. Više komada
+    /// iste pozicije broji se jednom.
+    /// </summary>
+    [Fact]
+    public void ViseProblema_SviNavedeniOdjednom()
+    {
+        var mine = Machine();
+        var other = Machine() with { Id = Guid.NewGuid(), Name = "Plasma 2" };
+        var a = PartOf(mine, "A");
+        var b = PartOf(mine, "B");
+        var c = PartOf(mine, "C");
+        var d = PartOf(other, "D");
+        var sheet = SheetWith(MachineId, a, b, b, c, d);
+
+        var readiness = Evaluate(
+            sheet,
+            (a, ResultOf(a)),
+            (b, ResultOf(b, withToolpath: false)),
+            (c, ResultOf(c, withToolpath: false)),
+            (d, ResultOf(d)));
+
+        readiness.Ready.ShouldBeFalse();
+        readiness.BlockedReason.ShouldContain("Pozicije B, C nemaju izrađenu putanju reza.");
+        readiness.BlockedReason.ShouldContain("Pozicija D pripada drugom stroju od lima.");
+        readiness.BlockedReason.ShouldNotContain("Pozicija A ");
+    }
 }
 
 /// <summary>

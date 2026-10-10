@@ -64,7 +64,15 @@ public static class SheetGCodeReadinessEvaluator
             return Blocked("Lim nema određen stroj.");
         }
 
+        // SVI problemi odjednom (zahtjev Ivana): operater ne smije popravljati jednu poziciju pa tek onda saznati za
+        // sljedeću. Svaka pozicija se broji JEDNOM (više komada iste pozicije = jedan problem), prvim razlogom
+        // istim redom kao prije: stroj → putanja → tehnologija.
         MachineProfile? machine = null;
+        var otherMachine = new List<string>();
+        var noToolpath = new List<string>();
+        var incompatible = new List<string>();
+        var machinesDiffer = false;
+        var seen = new HashSet<Guid>();
 
         foreach (var placement in sheet.Placements)
         {
@@ -73,25 +81,29 @@ public static class SheetGCodeReadinessEvaluator
                 return Blocked("Na limu stoji pozicija koja više ne postoji u poslu.");
             }
 
+            if (!seen.Add(part.Id))
+            {
+                continue;
+            }
+
             if (part.Machine is null || part.Machine.Id != sheet.MachineId)
             {
-                return Blocked(string.Create(
-                    CultureInfo.InvariantCulture, $"Pozicija {part.Name} pripada drugom stroju od lima."));
+                otherMachine.Add(part.Name);
+                continue;
             }
 
             if (!input.Results.TryGetValue(placement.PartId, out var result)
                 || !result.HasToolpath
                 || result.Toolpaths.Count == 0)
             {
-                return Blocked(string.Create(
-                    CultureInfo.InvariantCulture, $"Pozicija {part.Name} nema izrađenu putanju reza."));
+                noToolpath.Add(part.Name);
+                continue;
             }
 
             if (!TechnologyCompatibility.IsCompatible(part))
             {
-                return Blocked(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Pozicija {part.Name}: tehnologija ne odgovara materijalu i debljini."));
+                incompatible.Add(part.Name);
+                continue;
             }
 
             // Prvi snapshot postaje mjerilo; svaki sljedeći mora mu biti proizvodno jednak. NE bira se
@@ -102,11 +114,40 @@ public static class SheetGCodeReadinessEvaluator
             }
             else if (!MachineProduction.AreEquivalent(machine, part.Machine))
             {
-                return Blocked("Strojevi na limu nisu međusobno usklađeni — ponovno odaberi stroj za pozicije.");
+                machinesDiffer = true;
             }
         }
 
-        return new SheetGCodeReadiness { Ready = true, Machine = machine };
+        var reasons = new List<string>();
+        if (otherMachine.Count > 0)
+        {
+            reasons.Add(otherMachine.Count == 1
+                ? string.Create(CultureInfo.InvariantCulture, $"Pozicija {otherMachine[0]} pripada drugom stroju od lima.")
+                : string.Create(CultureInfo.InvariantCulture, $"Pozicije {string.Join(", ", otherMachine)} pripadaju drugom stroju od lima."));
+        }
+
+        if (noToolpath.Count > 0)
+        {
+            reasons.Add(noToolpath.Count == 1
+                ? string.Create(CultureInfo.InvariantCulture, $"Pozicija {noToolpath[0]} nema izrađenu putanju reza.")
+                : string.Create(CultureInfo.InvariantCulture, $"Pozicije {string.Join(", ", noToolpath)} nemaju izrađenu putanju reza."));
+        }
+
+        if (incompatible.Count > 0)
+        {
+            reasons.Add(incompatible.Count == 1
+                ? string.Create(CultureInfo.InvariantCulture, $"Pozicija {incompatible[0]}: tehnologija ne odgovara materijalu i debljini.")
+                : string.Create(CultureInfo.InvariantCulture, $"Pozicije {string.Join(", ", incompatible)}: tehnologija ne odgovara materijalu i debljini."));
+        }
+
+        if (machinesDiffer)
+        {
+            reasons.Add("Strojevi na limu nisu međusobno usklađeni — ponovno odaberi stroj za pozicije.");
+        }
+
+        return reasons.Count > 0
+            ? Blocked(string.Join("\n", reasons))
+            : new SheetGCodeReadiness { Ready = true, Machine = machine };
     }
 
     private static SheetGCodeReadiness Blocked(string reason)

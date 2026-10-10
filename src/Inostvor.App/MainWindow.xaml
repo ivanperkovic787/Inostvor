@@ -706,6 +706,13 @@
                              Context="{x:Bind NestingSheetHost}" ShowReference="True"
                              ContextMenuRequested="OnSheetContextMenuRequested" />
 
+        <!-- RAZLOG BLOKADE G-KODA lima: siv gumb ne prikazuje tooltip, pa je razlog bio nevidljiv. Crveno, gore desno
+             ispod Extents/Selected/Kerf; prazan tekst = ništa se ne vidi. Ne hvata klikove. -->
+        <TextBlock Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,44,14,0"
+                   MaxWidth="420" TextWrapping="Wrap" TextAlignment="Right" FontSize="12" IsHitTestVisible="False"
+                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                   Text="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}" />
+
         <!-- SKOČNI STATUS rasporeda (napredak, Prekidam…, uspjeh, greške, prekid) — na dnu platna, preko crne
              podloge; prije je bio tekst u traci i rezao se. Ostaje do sljedeće operacije ili ×, sam ne nestaje.
              Bez semantičkih boja. Ne hvata klikove: Grid nema pozadinu, podloga i tekst su IsHitTestVisible=False,
