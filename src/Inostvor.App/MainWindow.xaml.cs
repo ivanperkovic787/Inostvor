@@ -41,6 +41,13 @@ public sealed partial class MainWindow : Window
                 SinglePartCanvas.RequestFit();
             }
 
+            // Povratak iz Single Parta na OTVORENI lim: canvas lima je bio skriven (0×0) — uklopi ga ponovno.
+            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsNestingMode
+                && ViewModel.Nesting.HasOpenSheet)
+            {
+                NestingSheetCanvas.RequestFit();
+            }
+
             // Nalaz 6.4: Window.Title nije DependencyProperty i ne može se x:Bind-ati — jedini put je
             // ručno postavljanje na promjenu. Statusna traka se veže normalno (x:Bind na ProjectStateText).
             if (e.PropertyName == nameof(MainViewModel.WindowTitle))
@@ -306,6 +313,9 @@ public sealed partial class MainWindow : Window
     /// je pogođen komad: <c>PrepareContextMenu</c> to javi i usput pripremi selekciju, a ako nije pogođeno
     /// ništa, desni klik prođe bez ikakvog traga — kao i dosad.
     /// </summary>
+    /// <summary>„Otvori u Single Part" (naredbu izvršava Command): paleta je light-dismiss, pa se zatvara izričito.</summary>
+    private void OnOpenSinglePartFromSheetClick(object sender, RoutedEventArgs e) => PlacementFlyout.Hide();
+
     private void OnSinglePartContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
         // Neodabrana kontura → postaje jedini odabir; odabrana → odabir ostaje; prazno + odabir → izbornik za odabir;

@@ -187,7 +187,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     }
 
     [RelayCommand]
-    private void EnterSinglePart() => WorkspaceMode = WorkspaceMode.SinglePart;
+    private void EnterSinglePart()
+    {
+        SetReturnToNestingSheet(false);
+        WorkspaceMode = WorkspaceMode.SinglePart;
+    }
 
     // ADR-037 §5: GLAVNI ulaz u Single Part mode (izbornik/toolbar). Pravilo po broju OZNAČENIH pozicija
     // (Selection; izvor — stablo ili traka — nebitan, ADR-036):
@@ -223,11 +227,62 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         }
 
         _selection.SetActive(target); // ADR-037 O2: Current=target; SelectedItems nepromijenjeni
+        SetReturnToNestingSheet(false);
         WorkspaceMode = WorkspaceMode.SinglePart;
     }
 
     [RelayCommand]
     private void BackToJob() => WorkspaceMode = WorkspaceMode.Job;
+
+    // ---- Single Part s nesting lima ----------------------------------------------------------------------
+    //
+    // Ulaz s lima pamti povratak: „← Natrag" iz Single Parta tada vodi na ISTI otvoreni lim (bez BackToGroups),
+    // inače u Job kao i dosad. Izmjene dijela u Single Partu (izostavljanje, nul-točka, tehnologija…) idu na Part,
+    // pa ih lim vidi; rotacija Single Parta je orijentacija pripreme (ADR-035 P2) i ne pomiče komad na limu.
+
+    private bool _returnToNestingSheet;
+
+    /// <summary>Tooltip gumba „← Natrag" u Single Partu — kamo vodi.</summary>
+    public string SinglePartBackTooltip => _returnToNestingSheet ? "Natrag na lim" : "Natrag na Job";
+
+    private bool CanOpenSinglePartFromSheet() => Nesting.SelectedPlacementPart is not null;
+
+    /// <summary>Izbornik lima: otvori dio JEDINOG odabranog komada u Single Partu.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenSinglePartFromSheet))]
+    private void OpenSinglePartFromSheet()
+    {
+        if (Nesting.SelectedPlacementPart is { } part)
+        {
+            OpenSinglePartFor(part, fromSheet: true);
+        }
+    }
+
+    /// <summary>Ulaz u Single Part za zadani dio; <paramref name="fromSheet"/> = povratak na otvoreni lim.</summary>
+    internal void OpenSinglePartFor(Part part, bool fromSheet)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        _selection.SetActive(part); // ADR-037 O2: Current = dio; SelectedItems nepromijenjeni
+        SetReturnToNestingSheet(fromSheet);
+        WorkspaceMode = WorkspaceMode.SinglePart;
+    }
+
+    /// <summary>„← Natrag" iz Single Parta: na lim ako se s njega ušlo, inače u Job.</summary>
+    [RelayCommand]
+    private void BackFromSinglePart()
+    {
+        var toSheet = _returnToNestingSheet;
+        SetReturnToNestingSheet(false);
+        WorkspaceMode = toSheet ? WorkspaceMode.Nesting : WorkspaceMode.Job;
+    }
+
+    private void SetReturnToNestingSheet(bool value)
+    {
+        if (_returnToNestingSheet != value)
+        {
+            _returnToNestingSheet = value;
+            OnPropertyChanged(nameof(SinglePartBackTooltip));
+        }
+    }
 
     private void UpdateHudScale()
     {
@@ -1032,6 +1087,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         Nesting = new NestingViewModel(
             _job, sheetDialog, sheetComposer, postCatalog, fileSave, gcodeViewer,
             () => _session.Document.Name, sheetCutOrder, sheetArrange, nfpBuilder, dispatcher);
+
+        // „Otvori u Single Part" s lima prati odabir komada (točno jedan).
+        Nesting.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NestingViewModel.SelectedPlacementPart))
+            {
+                OpenSinglePartFromSheetCommand.NotifyCanExecuteChanged();
+            }
+        };
 
         _undoService.StateChanged += (_, _) =>
         {

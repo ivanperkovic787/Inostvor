@@ -674,6 +674,13 @@ public sealed partial class NestingViewModel : ObservableObject
 
     public bool HasSelectedPlacement => _selected.Count > 0;
 
+    /// <summary>
+    /// Dio jedinog odabranog komada na limu (ulaz „Otvori u Single Part"); <c>null</c> kad nije odabran točno jedan.
+    /// </summary>
+    public Part? SelectedPlacementPart => SelectedPlacementId is { } id
+        ? OpenSheetPlacements.FirstOrDefault(p => p.Placement.Id == id)?.Item.Part
+        : null;
+
     public int SelectedPlacementCount => _selected.Count;
 
     /// <summary>
@@ -701,6 +708,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         OnPropertyChanged(nameof(SelectedPlacementIds));
         OnPropertyChanged(nameof(SelectedPlacementId));
+        OnPropertyChanged(nameof(SelectedPlacementPart));
         OnPropertyChanged(nameof(HasSelectedPlacement));
         OnPropertyChanged(nameof(SelectedPlacementCount));
         OnPropertyChanged(nameof(RemoveSelectionLabel));

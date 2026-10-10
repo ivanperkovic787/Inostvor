@@ -380,6 +380,70 @@ public sealed class MainViewModelTests : IDisposable
     /// <c>Parts.CollectionChanged</c> gumbi ostali zasivljeni i NAKON prvog uvoza — kvar koji je lakše
     /// napraviti nego primijetiti.
     /// </summary>
+    // ---- Single Part s nesting lima ----
+
+    private (MainViewModel Vm, Part Part) VmSOtvorenimLimom()
+    {
+        var vm = Create();
+        var stock = new SheetStock { Material = "Čelik", ThicknessMm = 2.0, Width = 1000, Height = 500, Quantity = 1 };
+        var part = new Part
+        {
+            Name = "P",
+            Source = PartSource.FromShape("x", new Dictionary<string, double>()),
+            Material = "Čelik",
+            ThicknessMm = 2.0,
+            Machine = TestMachine,
+        };
+        _job.LoadDocument(new ProjectDocument { Name = "T", Parts = [part], Sheets = [stock] });
+        vm.EnterNestingModeCommand.Execute(null);
+        vm.Nesting.OpenSheetFor(vm.Nesting.Groups[0], stock);
+        vm.Nesting.OpenSheet.ShouldNotBeNull();
+        return (vm, part);
+    }
+
+    [Fact]
+    public void SinglePartSLima_NatragVracaNaIstiLim()
+    {
+        var (vm, part) = VmSOtvorenimLimom();
+        var lim = vm.Nesting.OpenSheet!.Id;
+
+        vm.OpenSinglePartFor(part, fromSheet: true);
+
+        vm.IsSinglePartMode.ShouldBeTrue();
+        (_selection.Current as Part)!.Id.ShouldBe(part.Id);
+        vm.SinglePartBackTooltip.ShouldBe("Natrag na lim");
+
+        vm.BackFromSinglePartCommand.Execute(null);
+
+        vm.IsNestingMode.ShouldBeTrue();
+        vm.Nesting.OpenSheet.ShouldNotBeNull("lim se ne zatvara — povratak je na njega, ne na popis grupa");
+        vm.Nesting.OpenSheet!.Id.ShouldBe(lim);
+        vm.SinglePartBackTooltip.ShouldBe("Natrag na Job");
+    }
+
+    [Fact]
+    public void SinglePartObicniUlaz_NatragVodiUJob()
+    {
+        var (vm, part) = VmSOtvorenimLimom();
+        vm.OpenSinglePartFor(part, fromSheet: true);
+        vm.BackFromSinglePartCommand.Execute(null);
+
+        vm.EnterSinglePartCommand.Execute(null);   // drugi, obični ulaz briše povratak na lim
+        vm.SinglePartBackTooltip.ShouldBe("Natrag na Job");
+        vm.BackFromSinglePartCommand.Execute(null);
+
+        vm.IsJobMode.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void OtvoriUSinglePart_BezOdabranogKomada_Nedostupno()
+    {
+        var (vm, _) = VmSOtvorenimLimom();
+
+        vm.Nesting.SelectedPlacementPart.ShouldBeNull();
+        vm.OpenSinglePartFromSheetCommand.CanExecute(null).ShouldBeFalse();
+    }
+
     [Fact]
     public void UlazUModove_ZakljucanDokNemaNijednePozicije_OtkljucanNakonUvoza()
     {

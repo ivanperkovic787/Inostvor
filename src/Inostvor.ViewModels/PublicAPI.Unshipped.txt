@@ -625,6 +625,7 @@ Inostvor.ViewModels.NestingViewModel.RemoveSelectionLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.CanMoveSelectionForward.get -> bool
 Inostvor.ViewModels.NestingViewModel.CanMoveSelectionBackward.get -> bool
 Inostvor.ViewModels.NestingViewModel.HasSelectedPlacement.get -> bool
+Inostvor.ViewModels.NestingViewModel.SelectedPlacementPart.get -> Inostvor.Core.Model.Project.Part?
 Inostvor.ViewModels.NestingViewModel.PlaceOnOpenSheet(Inostvor.ViewModels.SheetStripItemViewModel! item) -> void
 Inostvor.ViewModels.NestingViewModel.RemoveSelectedPlacement() -> void
 Inostvor.ViewModels.NestingViewModel.BeginDrag(Inostvor.Kernel.Primitives.Point2 world, double edgeTolerance = 0, double bandThreshold = 0) -> bool
@@ -734,6 +735,9 @@ Inostvor.ViewModels.MainViewModel.IsSinglePartMode.get -> bool
 Inostvor.ViewModels.MainViewModel.EnterSinglePartCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.MainViewModel.EnterSinglePartModeCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.MainViewModel.BackToJobCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.MainViewModel.BackFromSinglePartCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.MainViewModel.OpenSinglePartFromSheetCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.MainViewModel.SinglePartBackTooltip.get -> string!
 Inostvor.ViewModels.ScaleBar
 static Inostvor.ViewModels.ScaleBar.Compute(double pixelsPerMm) -> (string! Label, double Pixels)
 Inostvor.ViewModels.PostProcessorResolver

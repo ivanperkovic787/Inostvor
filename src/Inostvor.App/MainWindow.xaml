@@ -215,7 +215,9 @@
       </Grid.RowDefinitions>
       <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
                   Background="{ThemeResource LayerFillColorDefaultBrush}">
-        <Button Command="{x:Bind ViewModel.BackToJobCommand}" ToolTipService.ToolTip="Natrag na Job">
+        <!-- Single Part: „← Natrag" vodi na nesting lim ako se s njega ušlo, inače u Job. -->
+        <Button Command="{x:Bind ViewModel.BackFromSinglePartCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.SinglePartBackTooltip, Mode=OneWay}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE72B;" FontSize="14" />
             <TextBlock Text="Natrag" />
@@ -368,6 +370,12 @@
                kao paleta alata. Cijena: nema navigacije tipkovnicom kakvu MenuFlyout ima — svjesno. -->
           <Flyout x:Name="PlacementFlyout" Placement="BottomEdgeAlignedRight">
             <StackPanel MinWidth="210" Spacing="1">
+              <!-- Ulaz u Single Part za dio odabranog komada; „← Natrag" vraća na ovaj lim. -->
+              <Button Style="{StaticResource PlacementMenuButton}"
+                      Command="{x:Bind ViewModel.OpenSinglePartFromSheetCommand}"
+                      Click="OnOpenSinglePartFromSheetClick"
+                      Content="Otvori u Single Part" />
+              <Border Height="1" Margin="4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
               <!-- NAMJERNO TEKST, ne FontIcon: kružne strelice u Segoe MDL2 (E10E/E10D) su ikone za Undo i
                    Redo, pa su u prvoj verziji čitane kao poništavanje (nalaz Ivana). -->
               <Button Style="{StaticResource PlacementMenuButton}"
