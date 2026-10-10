@@ -130,3 +130,10 @@ RC1 daje dijagnostiku i prijedloge; V2 daje interaktivnu primjenu kao
 - **Prijedlog korisnika (2026-10-04):** nakon klika na Popuni dijalog s raspoloživim zalihama grupe; redoslijed se
   slaže strelicama gore / dolje (kao boot order u BIOS-u), početno O1. Kandidat za N6.2.
 - **Status:** zabilježeno, nije u N6.1.
+
+## Poznat problem (zabilježeno 2026-10-09): ručno postavljanje u izostavljenu rupu
+
+Ručno postavljanje/pomicanje komada u Nestingu provjerava sudar preko `PlacedMetal.From`, koji SVE rupe tretira kao
+slobodan prostor — i one izostavljene iz rezanja (`Part.ExcludedContourIds`). Komad se tako može ručno staviti u rupu
+koja se neće izrezati. Automatski raspored (NFP) nije pogođen (radi s vanjskim obrisom). Popravak je zasebna odluka o
+pravilima nestinga (npr. proslijediti izostavljene Id-ove u `PlacedMetal.From`), NIJE dio grafičkog izostavljanja kontura.

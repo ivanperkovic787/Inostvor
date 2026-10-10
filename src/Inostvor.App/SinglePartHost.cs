@@ -18,10 +18,17 @@ namespace Inostvor.App;
 /// (preko Single Part panela) i slaže <see cref="RenderScene"/>. Vlastiti Viewport/Simulation, odvojeni
 /// od Joba (jedan izvor istine po workspaceu). Simulacija (play/stop) dolazi u 2·C-3b.
 /// </summary>
-public sealed class SinglePartHost : ICanvasHost
+public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
 {
     private readonly SinglePartPanelViewModel _panel;
     private SinglePartViewModel? _subscribed; // trenutačni Current na koji smo pretplaćeni (za odjavu)
+
+    // Grafički odabir kontura: zadnje nacrtane (postavljene) konture i Id-ovi izostavljenih — scena se iz njih
+    // slaže iznova kad se promijeni SAMO odabir/okvir, bez ponovnog računanja dijela.
+    private List<Contour> _sceneContours = [];
+    private IReadOnlyList<int> _excludedIds = [];
+    private Guid _scenePartId;
+    private Aabb? _scenePartBounds;
 
     // ADR-035 (2·C-3b3): panel VM injektiran DIREKTNO (DI singleton), ne više iz Job Workspace panela.
     // Single Part je zaseban workspace mode; Job „Single Part" tab je uklonjen (nema dvije ulazne točke).
@@ -41,8 +48,39 @@ public sealed class SinglePartHost : ICanvasHost
         };
 
         Viewport.RedrawRequested += (_, _) => UpdateHudScale();
+
+        // Promjena odabira/okvira → samo nova scena, BEZ diranja kamere i bez reobrade.
+        _panel.ContourSelection.Changed += (_, _) => PushScene(keepView: true);
+
         ResubscribeAndRebuild();
     }
+
+    // ---- ICanvasPointerHandler: lijeva tipka = odabir kontura (pan ostaje na srednjoj/desnoj) ----
+
+    public bool PointerPressed(Point2 world) => PointerPressed(world, ctrl: false);
+
+    public bool PointerPressed(Point2 world, bool ctrl)
+    {
+        if (_panel.Current is null || _sceneContours.Count == 0)
+        {
+            return false;
+        }
+
+        _panel.ContourSelection.Press(world, ctrl, Viewport.Camera.Scale);
+        return true;
+    }
+
+    public void PointerMoved(Point2 world) => _panel.ContourSelection.Move(world);
+
+    public void PointerReleased(Point2 world) => _panel.ContourSelection.Release(world);
+
+    /// <summary>Delete nad Single Part canvasom nema značenja (izostavljanje ide kroz izbornik).</summary>
+    public void DeleteRequested()
+    {
+    }
+
+    /// <summary>Desni klik: priprema odabir za izbornik; <c>true</c> = otvori izbornik (vidi ContourSelection).</summary>
+    public bool PrepareContourMenu(Point2 world) => _panel.ContourSelection.PrepareContextMenu(world, Viewport.Camera.Scale);
 
     /// <summary>Panel VM za Single Part kontrole — DataContext desnog panela u Single Part modu.</summary>
     public SinglePartPanelViewModel Panel => _panel;
@@ -123,6 +161,11 @@ public sealed class SinglePartHost : ICanvasHost
             HudName = string.Empty;
             HudFootprint = string.Empty;
             HudStage = string.Empty;
+            _sceneContours = [];
+            _excludedIds = [];
+            _scenePartId = Guid.Empty;
+            _scenePartBounds = null;
+            _panel.ContourSelection.SetContours([]);
             Viewport.SetScene(RenderScene.Empty); // zadnje
             return;
         }
@@ -139,6 +182,9 @@ public sealed class SinglePartHost : ICanvasHost
             contours.Add(placed);
             partAabb = partAabb is null ? placed.Bounds : partAabb.Value.Union(placed.Bounds);
         }
+
+        // Za odabir kontura: SAMO konture dijela (obris lima je Kind=Open i ne smije biti odabirljiv).
+        var partContours = new List<Contour>(contours);
 
         // Okvir se dodaje TEK SAD jer virtualni okvir treba bbox dijela (v. SheetOutline). Insert(0) čuva
         // dosadašnji redoslijed crtanja (okvir prvi, ispod geometrije).
@@ -169,7 +215,46 @@ public sealed class SinglePartHost : ICanvasHost
         // Nalaz 7.1 (M2): status dolazi iz VM-a (jedini dom teksta), NE iz „je li nešto nacrtano". Prije je HUD
         // zaključivao iz crteža, pa je uz zastarjelu putanju pisalo „Putanja spremna".
         HudStage = vm.ToolpathStatusText;
-        Viewport.SetScene(new RenderScene(contours, [])); // ZADNJE → paint čita gornje stanje
+
+        // Izostavljanje (i ostale izmjene iste pozicije koje ne mijenjaju njezin gabarit) NE smiju resetirati
+        // pogled — operater je možda zumirao na sitne rupe. Nova pozicija ili promijenjen gabarit → uklopi.
+        var keepView = vm.PartId == _scenePartId && _scenePartBounds == partAabb;
+        _scenePartId = vm.PartId;
+        _scenePartBounds = partAabb;
+        _sceneContours = contours;
+        _excludedIds = vm.ExcludedContourIds;
+
+        // Odabir zadržava samo Id-ove koji i dalje postoje (reobrada, Undo/Redo).
+        _panel.ContourSelection.SetContours(partContours);
+        PushScene(keepView); // ZADNJE → paint čita gornje stanje
+    }
+
+    /// <summary>
+    /// Scena iz zadnjih kontura + izostavljene (iscrtkano, rupa ispunjena metalom) + odabir + okvir. Odabir/okvir
+    /// mijenjaju samo overlay, pa kamera ostaje gdje jest.
+    /// </summary>
+    private void PushScene(bool keepView)
+    {
+        if (_sceneContours.Count == 0)
+        {
+            return;
+        }
+
+        var selection = _panel.ContourSelection;
+        var scene = new RenderScene(_sceneContours, [], _excludedIds)
+        {
+            SelectedContourIds = [.. selection.SelectedIds],
+            SelectionRect = selection.Band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null,
+        };
+
+        if (keepView)
+        {
+            Viewport.SetSceneKeepingView(scene);
+        }
+        else
+        {
+            Viewport.SetScene(scene);
+        }
     }
 
     private void UpdateHudScale()

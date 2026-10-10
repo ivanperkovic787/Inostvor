@@ -657,7 +657,8 @@ public sealed partial class PartItemViewModel : ObservableObject
     {
         _result = result;
         _previewScene = result is { Contours.Count: > 0 }
-            ? new Rendering.Scene.RenderScene(result.Contours, [])
+            // Izostavljene konture idu u preview (sličice, Nesting lim): iscrtkane, a rupa ispunjena metalom.
+            ? new Rendering.Scene.RenderScene(result.Contours, [], [.. _part.ExcludedContourIds.Select(c => c.Value)])
             : Rendering.Scene.RenderScene.Empty;
         OnPropertyChanged(nameof(HasResult));
         OnPropertyChanged(nameof(Status));

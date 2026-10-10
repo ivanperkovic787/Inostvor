@@ -246,3 +246,19 @@ Funkcionalno radi; korisnik traži drukčiji raspored sučelja (samo App + VM pr
 - **Brisanje zalihe / Ukloni lim iz rasporeda** — u kodu (`NestingViewModel.Zaliha.cs`, desni klik na čip), čeka gate
   2549 i smoke. „Dodaj lim" postao vlastiti Undo korak (A).
 - **Prazan lim** (samo otvoren) nema redni broj; ne briše se automatski (nosi N6.0 postavke).
+
+## §15 ZATVORENO (2026-10-09) — gate 2554
+
+Opaženi smoke (Ivan):
+- Popuni preko svih formata grupe, napredak, Prekini (raspored netaknut, nema Undo koraka „Popuni", Popuni ponovno aktivan).
+- Poruka s oba razloga (DXFPAR10: „ne stane ni na jedan format" + „zaliha potrošena"); gramatika „N nova / N prazan popunjen".
+- Popuni samo nad praznim limovima grupe (prijelazno pravilo); Presloži lim za pojedini lim.
+- Čipovi: lim s komadima = svoj čip s crvenim rednim brojem kroz grupu; prazni limovi zalihe = jedan čip bez broja.
+- §14: povratak na grupe (`BackToGroups`) obnavlja grupe — broj vidljiv odmah.
+- Desni klik na čip: Otvori lim · Ukloni lim iz rasporeda… · Obriši zalihu… (potvrda s opsegom, jedan Undo korak); Dodaj lim je Undo korak.
+- Natrag fiksiran lijevo na traci lima (G-code desno).
+- Grupna dodjela tehnologije u panelu Pozicije (samo isti materijal i debljina, jedan Undo korak).
+- Upozorenje o manjku zalihe crveno.
+
+Otvoreno izvan N6.1: traka limova (XamlCompiler), N6.2 dijalog redoslijeda zaliha, konačna semantika ponovnog Popuni,
+čip „novi lim" uz zalihu bez praznih limova (traži VM).

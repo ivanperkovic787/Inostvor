@@ -330,7 +330,7 @@ public sealed class SceneRenderer : IDisposable
                 }
 
                 var highlighted = showSelection && item.Contour.Id == highlightedContourId;
-                var excluded = scene.IsExcluded(item.Contour.Id);
+                var excluded = scene.IsExcluded(item.Contour); // Id (jedan dio) ili instanca (lim)
                 SKPaint paint;
                 if (excluded)
                 {
@@ -418,6 +418,20 @@ public sealed class SceneRenderer : IDisposable
                 if (item.Contour.Id == highlightedContourId && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
                 {
                     DrawSegment(canvas, camera, item, overlay);
+                }
+            }
+        }
+
+        // Grafički odabir kontura (Single Part): isti overlay kao jednostruko isticanje, za SKUP kontura. Izostavljena
+        // odabrana kontura zadržava iscrtkanost (vidi se i da je odabrana i da se ne reže).
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.SelectedContourIds.Count > 0)
+        {
+            foreach (var item in _visibleBuffer)
+            {
+                if (scene.IsContourSelected(item.Contour.Id) && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                {
+                    DrawSegment(canvas, camera, item,
+                        scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _highlightStroke);
                 }
             }
         }
@@ -570,13 +584,15 @@ public sealed class SceneRenderer : IDisposable
         {
             foreach (var group in scene.FillGroups)
             {
-                DrawFillGroup(canvas, camera, group.Contours, group.Color);
+                DrawFillGroup(canvas, camera, group.Contours, group.Color, scene); // lim: izostavljene po instanci
             }
 
             return;
         }
 
-        DrawFillGroup(canvas, camera, scene.Contours, FillOverride ?? FillColor);
+        // Izostavljena RUPA se ne reže → ostaje metal: ne ulazi u even-odd ispunu (obris joj ostaje iscrtkan).
+        // Samo prikaz; geometrija i putanja se ne diraju. Grupe (Nesting) ne nose izostavljanje — ondje bez promjene.
+        DrawFillGroup(canvas, camera, scene.Contours, FillOverride ?? FillColor, scene);
     }
 
     /// <summary>
@@ -661,7 +677,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     private void DrawFillGroup(
-        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, SKColor color)
+        SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, SKColor color, RenderScene? exclusions = null)
     {
         using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
         var any = false;
@@ -670,6 +686,11 @@ public sealed class SceneRenderer : IDisposable
             if (contour.Kind is not (ContourKind.Outer or ContourKind.Hole))
             {
                 continue;
+            }
+
+            if (contour.Kind == ContourKind.Hole && exclusions is not null && exclusions.IsExcluded(contour))
+            {
+                continue; // izostavljena rupa = metal
             }
 
             if (AppendClosedContour(path, camera, contour))

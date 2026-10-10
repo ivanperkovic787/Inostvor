@@ -1008,6 +1008,27 @@ public sealed class JobViewModelTests
     }
 
     [Fact]
+    public void PreviewScena_NosiIzostavljeneKonture()
+    {
+        // Sličice i Nesting lim crtaju iz PreviewScene — izostavljena rupa mora i ondje biti metal (iscrtkana).
+        static Inostvor.Kernel.Primitives.Point2 P(double x, double y) => new(x, y);
+        var rupa = new Inostvor.Core.Model.Geometry.Contour(3, new Inostvor.Kernel.Primitives.Polyline2(
+        [
+            new Inostvor.Kernel.Primitives.LineSeg(P(0, 0), P(5, 0)),
+            new Inostvor.Kernel.Primitives.LineSeg(P(5, 0), P(5, 5)),
+            new Inostvor.Kernel.Primitives.LineSeg(P(5, 5), P(0, 5)),
+            new Inostvor.Kernel.Primitives.LineSeg(P(0, 5), P(0, 0)),
+        ]), "0", Inostvor.Core.Model.Geometry.ContourKind.Hole, false);
+        var vm = Build(out _, resultFor: p => CleanResult(p.Id) with { Contours = [rupa] });
+        var item = vm.AddShapePart(RingId);
+        item.PreviewScene.IsExcluded(3).ShouldBeFalse();
+
+        item.ExcludeContour(3);
+
+        item.PreviewScene.IsExcluded(3).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Selection_Tehnologija_PromjenaDebljinePoslije_NeMijenjaTehnologiju()
     {
         var t2 = new TechnologyEntry { Id = Guid.NewGuid(), Name = "Čelik 2mm", Material = "Čelik", ThicknessMm = 2.0 };

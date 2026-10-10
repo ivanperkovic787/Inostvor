@@ -101,6 +101,44 @@ public sealed class RenderScene
     /// <summary>Kontura isključena iz reza (REZATI/NE REZATI) — crta se prigušeno.</summary>
     public bool IsExcluded(int contourId) => _excludedContourIds.Contains(contourId);
 
+    private readonly HashSet<Contour> _excludedContours = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Izostavljene konture po INSTANCI — za scene s više dijelova (Nesting lim), gdje Id konture nije jedinstven
+    /// (dva komada oba imaju konturu 2). Uspoređuje se po referenci, pa se komadi ne miješaju.
+    /// </summary>
+    public IReadOnlyCollection<Contour> ExcludedContours
+    {
+        get => _excludedContours;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _excludedContours = new HashSet<Contour>(value, ReferenceEqualityComparer.Instance);
+        }
+    }
+
+    /// <summary>Je li kontura izostavljena — po Id-u (scena jednog dijela) ILI po instanci (scena lima).</summary>
+    public bool IsExcluded(Contour contour)
+    {
+        ArgumentNullException.ThrowIfNull(contour);
+        return _excludedContourIds.Contains(contour.Id) || _excludedContours.Contains(contour);
+    }
+
+    private readonly HashSet<int> _selectedContourIds = [];
+
+    /// <summary>
+    /// Grafički odabir kontura (Single Part) — UI overlay u boji selekcije, preko prigušenog prikaza izostavljenih.
+    /// Ne mijenja geometriju ni putanju. Prazno (zadano) = ništa se dodatno ne ističe.
+    /// </summary>
+    public IReadOnlyCollection<int> SelectedContourIds
+    {
+        get => _selectedContourIds;
+        init => _selectedContourIds = [.. value];
+    }
+
+    /// <summary>Je li kontura u grafičkom odabiru.</summary>
+    public bool IsContourSelected(int contourId) => _selectedContourIds.Contains(contourId);
+
     public IReadOnlyList<SceneSegment> Segments { get; }
 
     /// <summary>

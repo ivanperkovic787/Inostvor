@@ -94,6 +94,67 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
         Current?.ResetOriginCommand.Execute(null);
     }
 
+    // ---- Grafički odabir i izostavljanje kontura ----------------------------------------------------------
+    //
+    // Odabir živi na PANELU (ne na Currentu): izostavljanje reprocesira → Current se rekreira, a odabir mora
+    // preživjeti. Briše se pri promjeni pozicije; nakon reobrade/Undo/Redo host predaje nove konture i
+    // ContourSelection zadržava samo Id-ove koji i dalje postoje.
+
+    private PartItemViewModel? _item;
+
+    /// <summary>Odabrane konture na Single Part crtežu (samo prikaz — ne mijenja dokument).</summary>
+    public ContourSelection ContourSelection { get; } = new();
+
+    /// <summary>Koliko odabranih kontura se još reže — na njih djeluje „Izostavi iz rezanja".</summary>
+    public int ExcludableSelectedCount
+        => _item is { } item ? ContourSelection.SelectedIds.Count(id => !item.IsContourExcluded(id)) : 0;
+
+    /// <summary>Koliko odabranih kontura je izostavljeno — na njih djeluje „Vrati u rezanje".</summary>
+    public int IncludableSelectedCount
+        => _item is { } item ? ContourSelection.SelectedIds.Count(item.IsContourExcluded) : 0;
+
+    /// <summary>„Odaberi sve rupe iste veličine" ima smisla samo uz barem jednu odabranu KRUŽNU rupu.</summary>
+    public bool CanSelectSameSizeHoles => ContourSelection.HasSelectedCircularHole;
+
+    /// <summary>
+    /// Izostavi odabrane konture koje se još režu — JEDAN <c>Edit</c> (postojeći <c>ExcludeContours</c>) = jedna
+    /// reobrada = jedan Undo korak. Već izostavljene se ne diraju.
+    /// </summary>
+    public void ExcludeSelectedContours()
+    {
+        if (_item is not { } item)
+        {
+            return;
+        }
+
+        var ids = ContourSelection.SelectedIds.Where(id => !item.IsContourExcluded(id)).ToList();
+        if (ids.Count > 0)
+        {
+            item.ExcludeContours(ids);
+        }
+    }
+
+    /// <summary>Vrati odabrane izostavljene konture u rezanje — jedan <c>Edit</c>, jedna reobrada, jedan Undo korak.</summary>
+    public void IncludeSelectedContours()
+    {
+        if (_item is not { } item)
+        {
+            return;
+        }
+
+        var ids = ContourSelection.SelectedIds.Where(item.IsContourExcluded).ToList();
+        if (ids.Count > 0)
+        {
+            item.IncludeContours(ids);
+        }
+    }
+
+    /// <summary>Zamijeni odabir svim kružnim rupama istog polumjera (±0,01 mm) kao odabrane kružne rupe.</summary>
+    public void SelectSameSizeHoles() => ContourSelection.SelectSameSizeCircularHoles();
+
+    /// <summary>Poništi odabir kontura (bez promjene dokumenta).</summary>
+    public void ClearContourSelection() => ContourSelection.Clear();
+
     /// <summary>Ima li odabranu poziciju (panel prikazuje tok umjesto praznog stanja).</summary>
     public bool HasPart => Current is not null;
 
@@ -119,18 +180,22 @@ public sealed partial class SinglePartPanelViewModel : ObservableObject
         // Živi Part iz posla po Id-u (odabir nosi snapshot; izvor istine je PartItemViewModel.Part).
         var selected = _selection.Current as Part;
         var item = selected is null ? null : _job.Parts.FirstOrDefault(p => p.Part.Id == selected.Id);
+        _item = item;
         if (item is null)
         {
             Current = null;
             SelectedOriginAnchor = null;
+            ContourSelection.Clear();
             _lastPartId = Guid.Empty;
             return;
         }
 
-        // Highlight sidra vrijedi samo unutar iste pozicije; nova pozicija → očisti (reprocess iste = zadrži).
+        // Highlight sidra i odabir kontura vrijede samo unutar iste pozicije; nova pozicija → očisti
+        // (reprocess iste = zadrži).
         if (_lastPartId != item.Part.Id)
         {
             SelectedOriginAnchor = null;
+            ContourSelection.Clear();
             _lastPartId = item.Part.Id;
         }
 

@@ -20,6 +20,12 @@ public interface ICanvasPointerHandler
     /// </summary>
     bool PointerPressed(Point2 world);
 
+    /// <summary>
+    /// Pritisak lijeve tipke uz stanje tipke Ctrl (višestruki odabir). Zadana implementacija zanemaruje Ctrl i zove
+    /// <see cref="PointerPressed(Point2)"/> — host koji ga ne treba (Nesting) ponaša se točno kao dosad.
+    /// </summary>
+    bool PointerPressed(Point2 world, bool ctrl) => PointerPressed(world);
+
     void PointerMoved(Point2 world);
 
     void PointerReleased(Point2 world);

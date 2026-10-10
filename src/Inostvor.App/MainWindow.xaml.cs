@@ -29,6 +29,9 @@ public sealed partial class MainWindow : Window
         SinglePartUndoButton.Command = ViewModel.UndoCommand;
         SinglePartRedoButton.Command = ViewModel.RedoCommand;
 
+        // Grafičko izostavljanje kontura: desni KLIK na Single Part crtežu. Izbornik se gradi u kodu (bez XAML-a).
+        SinglePartCanvas.ContextMenuRequested += OnSinglePartContextMenuRequested;
+
         // ADR-035 2·C-3: pri ulasku u Single Part mode canvas tek postaje vidljiv (0×0 → stvarna veličina).
         // RequestFit uklopi scenu na PRVOM crtanju sa stvarnom veličinom (deterministički, u OnPaintSurface).
         ViewModel.PropertyChanged += (_, e) =>
@@ -303,6 +306,54 @@ public sealed partial class MainWindow : Window
     /// je pogođen komad: <c>PrepareContextMenu</c> to javi i usput pripremi selekciju, a ako nije pogođeno
     /// ništa, desni klik prođe bez ikakvog traga — kao i dosad.
     /// </summary>
+    private void OnSinglePartContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
+    {
+        // Neodabrana kontura → postaje jedini odabir; odabrana → odabir ostaje; prazno + odabir → izbornik za odabir;
+        // prazno bez odabira → ništa.
+        if (!SinglePartHost.PrepareContourMenu(e.World))
+        {
+            return;
+        }
+
+        var panel = SinglePartHost.Panel;
+        var excludable = panel.ExcludableSelectedCount;
+        var includable = panel.IncludableSelectedCount;
+
+        var exclude = new MenuFlyoutItem
+        {
+            Text = excludable > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Izostavi iz rezanja ({excludable})") : "Izostavi iz rezanja",
+            Icon = new FontIcon { Glyph = "" },
+            IsEnabled = excludable > 0,
+        };
+        exclude.Click += (_, _) => panel.ExcludeSelectedContours();
+
+        var include = new MenuFlyoutItem
+        {
+            Text = includable > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Vrati u rezanje ({includable})") : "Vrati u rezanje",
+            Icon = new FontIcon { Glyph = "" },
+            IsEnabled = includable > 0,
+        };
+        include.Click += (_, _) => panel.IncludeSelectedContours();
+
+        var sameSize = new MenuFlyoutItem
+        {
+            Text = "Odaberi sve rupe iste veličine (kružne)",
+            IsEnabled = panel.CanSelectSameSizeHoles,
+        };
+        sameSize.Click += (_, _) => panel.SelectSameSizeHoles();
+
+        var clear = new MenuFlyoutItem { Text = "Poništi odabir" };
+        clear.Click += (_, _) => panel.ClearContourSelection();
+
+        var menu = new MenuFlyout();
+        menu.Items.Add(exclude);
+        menu.Items.Add(include);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(sameSize);
+        menu.Items.Add(clear);
+        menu.ShowAt(SinglePartCanvas, new FlyoutShowOptions { Position = e.Position });
+    }
+
     private void OnSheetContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
         if (!ViewModel.Nesting.PrepareContextMenu(e.World))

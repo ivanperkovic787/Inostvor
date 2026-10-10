@@ -176,6 +176,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         // popisu grupa i u traci (`PartColor`). Problematičan komad (sudar / izvan lima) dobiva crvenkastu
         // ispunu: problem nadjačava identitet, a obris i dalje nosi vrstu konture.
         var contours = new List<Contour>();
+        var excludedContours = new List<Contour>();   // izostavljene po INSTANCI (Id nije jedinstven preko komada)
         var groups = new List<SceneFillGroup>();
         var problems = 0;
         var spacing = 0;
@@ -185,6 +186,9 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             var transform = new PlacementTransform(placed.Placement);
             var placedContours = placed.Item.PreviewScene.Contours.Select(transform.Apply).ToList();
             contours.AddRange(placedContours);
+
+            // Izostavljanje je stanje DIJELA (Part.ExcludedContourIds) — na limu: iscrtkano, rupa ispunjena metalom.
+            excludedContours.AddRange(placedContours.Where(c => placed.Item.IsContourExcluded(c.Id)));
 
             // ISPUNA JE UVIJEK BOJA POZICIJE — ista u popisu grupa, u traci i na limu. To je pravilo, pa ni
             // problem ni odabir je ne smiju zamijeniti: prije je komad sa sudarom postajao crven i gubio
@@ -274,6 +278,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         {
             Sheet = sheetBounds,
             FillGroups = groups,
+            ExcludedContours = excludedContours,
 
             // Korak B: gabarit STVARNOG REZA. Host ga ne računa — dolazi gotov iz ViewModela, izveden iz iste
             // putanje koja se crta, pa se okvir i putanja ne mogu razići.

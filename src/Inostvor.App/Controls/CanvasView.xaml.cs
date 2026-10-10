@@ -270,7 +270,9 @@ public sealed partial class CanvasView : UserControl
             && Context is ICanvasPointerHandler handler
             && Context is { } ctx)
         {
-            if (handler.PointerPressed(ToWorld(ctx, point.Position)))
+            // Ctrl ide hostu za višestruki odabir; host bez potrebe za njim (Nesting) dobiva staru metodu.
+            var ctrl = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
+            if (handler.PointerPressed(ToWorld(ctx, point.Position), ctrl))
             {
                 _isCanvasGesture = true;
                 Canvas.CapturePointer(e.Pointer);

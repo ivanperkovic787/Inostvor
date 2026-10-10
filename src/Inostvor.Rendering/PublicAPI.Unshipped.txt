@@ -60,6 +60,12 @@ Inostvor.Rendering.Scene.SceneFillGroup.Color.get -> SkiaSharp.SKColor
 Inostvor.Rendering.Scene.SceneFillGroup.Color.init -> void
 Inostvor.Rendering.Scene.RenderScene.SelectionRect.get -> Inostvor.Rendering.Scene.SceneSelectionRect?
 Inostvor.Rendering.Scene.RenderScene.SelectionRect.init -> void
+Inostvor.Rendering.Scene.RenderScene.SelectedContourIds.get -> System.Collections.Generic.IReadOnlyCollection<int>!
+Inostvor.Rendering.Scene.RenderScene.SelectedContourIds.init -> void
+Inostvor.Rendering.Scene.RenderScene.IsContourSelected(int contourId) -> bool
+Inostvor.Rendering.Scene.RenderScene.ExcludedContours.get -> System.Collections.Generic.IReadOnlyCollection<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Rendering.Scene.RenderScene.ExcludedContours.init -> void
+Inostvor.Rendering.Scene.RenderScene.IsExcluded(Inostvor.Core.Model.Geometry.Contour! contour) -> bool
 Inostvor.Rendering.Scene.SceneSelectionRect
 Inostvor.Rendering.Scene.SceneSelectionRect.SceneSelectionRect(Inostvor.Kernel.Primitives.Aabb Bounds, bool IsCrossing) -> void
 Inostvor.Rendering.Scene.SceneSelectionRect.Bounds.get -> Inostvor.Kernel.Primitives.Aabb

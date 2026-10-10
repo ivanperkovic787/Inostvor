@@ -151,6 +151,12 @@ public sealed partial class SinglePartViewModel : ObservableObject
 
     public string PartName => _part.Name;
 
+    /// <summary>Id pozicije (host po njemu razlikuje „ista pozicija, nova obrada" od „druga pozicija").</summary>
+    public Guid PartId => _part.Id;
+
+    /// <summary>Konture izostavljene iz reza (ADR-024) — prikaz ih crta iscrtkano, a rupu ispunjava metalom.</summary>
+    public IReadOnlyList<int> ExcludedContourIds => [.. _part.ExcludedContourIds.Select(c => c.Value)];
+
     [ObservableProperty] private bool _geometryOk;
     [ObservableProperty] private string _material = "";
     [ObservableProperty] private double _thicknessMm;

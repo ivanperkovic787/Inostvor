@@ -31,6 +31,34 @@ public sealed class RenderSceneTests
     }
 
     [Fact]
+    public void IzostavljeneKonture_PoInstanci_NeMijesajuIsteIdeveRazlicitihKomada()
+    {
+        // Nesting lim: dva komada, oba imaju konturu Id 2. Izostavljena je samo ona prvog komada.
+        static Contour Rupa(double x0) => new(2, new Polyline2(
+        [
+            new LineSeg(new Point2(x0, 0), new Point2(x0 + 5, 0)),
+            new LineSeg(new Point2(x0 + 5, 0), new Point2(x0 + 5, 5)),
+            new LineSeg(new Point2(x0 + 5, 5), new Point2(x0, 5)),
+            new LineSeg(new Point2(x0, 5), new Point2(x0, 0)),
+        ]), "0", ContourKind.Hole, false);
+
+        var prvi = Rupa(0);
+        var drugi = Rupa(50);
+        var scene = new RenderScene([prvi, drugi], []) { ExcludedContours = [prvi] };
+
+        scene.IsExcluded(prvi).ShouldBeTrue();
+        scene.IsExcluded(drugi).ShouldBeFalse("isti Id, drugi komad — ne smije se pomiješati");
+        scene.IsExcluded(2).ShouldBeFalse("skup po Id-u je prazan");
+    }
+
+    [Fact]
+    public void IzostavljeneKonture_PoIdu_JedanDio()
+    {
+        var scene = new RenderScene(Scene().Contours, [], [Scene().Contours[0].Id]);
+        scene.IsExcluded(scene.Contours[0]).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Bounds_ObuhvacajuSvuGeometriju()
     {
         var scene = Scene();

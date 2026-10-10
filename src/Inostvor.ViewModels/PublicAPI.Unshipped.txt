@@ -416,6 +416,8 @@ static Inostvor.ViewModels.ServiceCollectionExtensions.AddInostvorExplorer(this 
 Inostvor.ViewModels.SinglePartViewModel
 Inostvor.ViewModels.SinglePartViewModel.SinglePartViewModel(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources, Inostvor.Core.Abstractions.IPartProcessor! processor, Inostvor.Core.Abstractions.IPartFingerprintService! fingerprints, Inostvor.Core.Abstractions.ISheetProgramComposer! composer, System.Func<System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!>! profiles, Inostvor.Sdk.Post.IPostProcessorCatalog! postCatalog, Inostvor.Core.Abstractions.IFileSaveService! fileSave, string! jobName, double marginMm = 10, System.Func<Inostvor.Core.Model.Project.PausePolicy!>? pausePolicy = null, System.Action<Inostvor.Core.Model.Library.TechnologyEntry!>? persistApply = null, System.Func<System.Guid, string!, Inostvor.Core.Model.Project.PartToolpathEntry?>? findValidToolpath = null, System.Action<Inostvor.Core.Model.Project.PartToolpathEntry!>? storeToolpath = null, System.Action<double>? persistRotation = null, System.Action<Inostvor.Kernel.Primitives.Point2>? persistOrigin = null, System.Action? persistRemove = null, System.Action<string?>? persistAcknowledgement = null, System.Action<string!>? persistMaterial = null, System.Action<double>? persistThickness = null, System.Func<System.Collections.Generic.IReadOnlyList<string!>!>? materials = null, Inostvor.Core.Abstractions.IGCodeViewer? gcodeViewer = null, System.Action<string!>? logWarning = null) -> void
 Inostvor.ViewModels.SinglePartViewModel.PartName.get -> string!
+Inostvor.ViewModels.SinglePartViewModel.PartId.get -> System.Guid
+Inostvor.ViewModels.SinglePartViewModel.ExcludedContourIds.get -> System.Collections.Generic.IReadOnlyList<int>!
 Inostvor.ViewModels.SinglePartViewModel.MachineName.get -> string!
 Inostvor.ViewModels.SinglePartViewModel.SetSheet(Inostvor.Core.Model.Project.SheetStock? sheet) -> void
 Inostvor.ViewModels.SinglePartViewModel.GeometryOk.get -> bool
@@ -640,6 +642,37 @@ Inostvor.ViewModels.NestingViewModel.PlacementsChanged -> System.EventHandler?
 Inostvor.ViewModels.ViewportViewModel.SetSceneKeepingView(Inostvor.Rendering.Scene.RenderScene! scene) -> void
 Inostvor.ViewModels.ICanvasPointerHandler
 Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world) -> bool
+Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl) -> bool
+Inostvor.ViewModels.ContourSelection
+Inostvor.ViewModels.ContourSelection.ContourSelection() -> void
+Inostvor.ViewModels.ContourSelection.Changed -> System.EventHandler?
+Inostvor.ViewModels.ContourSelection.SelectedIds.get -> System.Collections.Generic.IReadOnlyCollection<int>!
+Inostvor.ViewModels.ContourSelection.Count.get -> int
+Inostvor.ViewModels.ContourSelection.Band.get -> Inostvor.ViewModels.SelectionBandState?
+Inostvor.ViewModels.ContourSelection.IsSelected(int contourId) -> bool
+static Inostvor.ViewModels.ContourSelection.IsSelectable(Inostvor.Core.Model.Geometry.Contour! contour) -> bool
+Inostvor.ViewModels.ContourSelection.SetContours(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> void
+Inostvor.ViewModels.ContourSelection.Clear() -> void
+Inostvor.ViewModels.ContourSelection.HitTest(Inostvor.Kernel.Primitives.Point2 world, double toleranceMm) -> int?
+Inostvor.ViewModels.ContourSelection.FindInBand(Inostvor.Kernel.Primitives.Aabb band, bool crossing) -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.ContourSelection.Press(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, double scale) -> void
+Inostvor.ViewModels.ContourSelection.Move(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.ContourSelection.Release(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.ContourSelection.PrepareContextMenu(Inostvor.Kernel.Primitives.Point2 world, double scale) -> bool
+Inostvor.ViewModels.ContourSelection.HasSelectedCircularHole.get -> bool
+Inostvor.ViewModels.ContourSelection.SelectSameSizeCircularHoles() -> void
+static Inostvor.ViewModels.ContourSelection.CircleRadius(Inostvor.Core.Model.Geometry.Contour! contour) -> double?
+const Inostvor.ViewModels.ContourSelection.PickTolerancePixels = 6 -> double
+const Inostvor.ViewModels.ContourSelection.BandThresholdPixels = 4 -> double
+const Inostvor.ViewModels.ContourSelection.SameRadiusToleranceMm = 0.01 -> double
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.ContourSelection.get -> Inostvor.ViewModels.ContourSelection!
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.ExcludableSelectedCount.get -> int
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.IncludableSelectedCount.get -> int
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.CanSelectSameSizeHoles.get -> bool
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.ExcludeSelectedContours() -> void
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.IncludeSelectedContours() -> void
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.SelectSameSizeHoles() -> void
+Inostvor.ViewModels.Workspace.SinglePartPanelViewModel.ClearContourSelection() -> void
 Inostvor.ViewModels.ICanvasPointerHandler.PointerMoved(Inostvor.Kernel.Primitives.Point2 world) -> void
 Inostvor.ViewModels.ICanvasPointerHandler.PointerReleased(Inostvor.Kernel.Primitives.Point2 world) -> void
 Inostvor.ViewModels.ICanvasPointerHandler.DeleteRequested() -> void
