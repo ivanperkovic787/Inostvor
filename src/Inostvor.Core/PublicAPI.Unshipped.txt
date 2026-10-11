@@ -1198,3 +1198,4 @@ Inostvor.Core.Services.SourceChangeState.Unreadable = 4 -> Inostvor.Core.Service
 Inostvor.Core.Services.SourceChangeDetector
 Inostvor.Core.Services.SourceChangeDetector.SourceChangeDetector(Inostvor.Core.Abstractions.IFileHashService! fileHash) -> void
 Inostvor.Core.Services.SourceChangeDetector.Check(Inostvor.Core.Model.Project.GeometryProvenance? provenance) -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Abstractions.IDxfWorkingCopyStore.Write(string! fileName, System.ReadOnlySpan<byte> content) -> string!

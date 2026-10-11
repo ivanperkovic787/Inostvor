@@ -262,6 +262,17 @@ Temelj za pravilo iz §2: bez njega „Spremi u JOB" i „Spremi u izvornu datot
 > `PartItemViewModel` (oznaka izvora), `App/Controls/PropertiesView.xaml` (Izvor + Provjeri izvor).
 > Testovi: `Data.Tests/GeometryIdentityTests.cs`, `ViewModels.Tests/JobGeometryOwnershipTests.cs`.
 > Izvan opsega G4: „Ponovno uvezi iz izvora" (čeka O3).
+>
+> **G5 (2026-10-11):** ✅ zatvoren — gate 2629 prolaznih / 0 palih (+21 G5 testova); ručni smoke nema (nema UI-a do C5). `JobViewModel.ReplacePartGeometry` + `IDxfWorkingCopyStore.Write`;
+> `ToDocument` piše samo referencirane izvore (čisti dokument, nikad disk). Odluke: **D1** zamjena briše sve
+> `ExcludedContourIds` i vraća broj (O17 slučajevi pripremljeni u testu, bez preslikavanja); **D2** nul-točka i
+> rotacija ostaju; **D3** placement ostaje, bez preslagivanja. Provjereno čitanjem: `Placement.BoundingBox` je
+> spremljeni izvedeni podatak — prikaz, pogađanje, izlazak s lima, kolizija, redoslijed rezanja i okvirni odabir
+> čitaju okvir preračunat iz trenutnih kontura (`NestingViewModel` „GABARIT SE IZVODI IZ GEOMETRIJE"); spremljeni
+> okvir je samo zamjena za dio bez geometrije. Zato se pri zamjeni ne ažurira; test `D3_…` to potvrđuje.
+> Layer-2 ključ (`SinglePartFingerprint.ToolpathValidity`) sadrži CAM otisak → nova verzija ga invalidira.
+> Atomarnost: zapis i hash prije izmjene; pad obrade → povrat zapisa dijela i izvora, bez koraka povijesti.
+> Testovi: `ViewModels.Tests/JobGeometryVersionTests.cs`. **O1(a): svi uvjeti iz §2.4 potvrđeni testovima — čeka prihvaćanje vlasnika.**
 
 - **G1 — jedinstveni identitet izvora (P5, O2).** Unos po Id-u, migracija starih projekata.
   KP: dva DXF-a istog imena/različitog sadržaja nakon spremi/učitaj daju ispravne dijelove; stari `.ino` se otvara.

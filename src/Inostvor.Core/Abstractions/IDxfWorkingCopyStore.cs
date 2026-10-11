@@ -21,4 +21,10 @@ public interface IDxfWorkingCopyStore
     /// postoji, datoteka još ne). Koristi je učitavanje projekta za raspakiravanje izvora.
     /// </summary>
     string NewPath(string fileName);
+
+    /// <summary>
+    /// G5: zapisuje NOVU verziju geometrije u novu, jedinstvenu datoteku i vraća njezinu putanju. Postojeće
+    /// datoteke se nikad ne prepisuju — stara verzija ostaje dostupna Undo povijesti.
+    /// </summary>
+    string Write(string fileName, ReadOnlySpan<byte> content);
 }

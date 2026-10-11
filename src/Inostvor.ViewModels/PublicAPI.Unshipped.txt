@@ -906,3 +906,4 @@ Inostvor.ViewModels.PartItemViewModel.SourceState.get -> Inostvor.Core.Services.
 Inostvor.ViewModels.PartItemViewModel.SourceStateText.get -> string!
 Inostvor.ViewModels.PartItemViewModel.HasSourceWarning.get -> bool
 Inostvor.ViewModels.PartItemViewModel.CheckSourceCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.JobViewModel.ReplacePartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int

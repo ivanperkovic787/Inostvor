@@ -54,6 +54,17 @@ internal sealed class DxfWorkingCopyStore : IDxfWorkingCopyStore, IDisposable
         return Path.Combine(directory, Path.GetFileName(fileName));
     }
 
+    public string Write(string fileName, ReadOnlySpan<byte> content)
+    {
+        var target = NewPath(fileName);
+        using (var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(content);
+        }
+
+        return target;
+    }
+
     /// <summary>Otpušta bravu; kopije ostaju na disku i čisti ih tek sljedeće čišćenje nakon 24 h.</summary>
     public void Dispose() => _lock.Dispose();
 

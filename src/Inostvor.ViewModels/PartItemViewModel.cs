@@ -725,6 +725,16 @@ public sealed partial class PartItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Findings));
     }
 
+    /// <summary>
+    /// G5: zamjenjuje zapis dijela BEZ okidanja reobrade. Koristi ga samo <see cref="JobViewModel"/> pri zamjeni
+    /// geometrije, koji sam pokreće JEDNU reobradu i, ako ona ne uspije, vraća prijašnji zapis istim putem.
+    /// </summary>
+    internal void ReplacePartRecord(Part updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        _part = updated;
+    }
+
     private void Edit(Part updated)
     {
         if (_suppressEdit)

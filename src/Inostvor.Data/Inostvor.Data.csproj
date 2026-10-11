@@ -14,5 +14,7 @@
   <!-- Implementacije su internal (registrira ih AddInostvorData). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Data.Tests" />
+    <!-- G5: testovi posla (JobViewModel) spremaju i učitavaju kroz stvarni ProjectStore. -->
+    <InternalsVisibleTo Include="Inostvor.ViewModels.Tests" />
   </ItemGroup>
 </Project>

@@ -17,5 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Inostvor.ViewModels\Inostvor.ViewModels.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Geometry\Inostvor.Geometry.csproj" />
+    <!-- G5: lanac zamjena → spremi → Undo → spremi → učitaj ide kroz STVARNI ProjectStore i radno spremište. -->
+    <ProjectReference Include="..\..\src\Inostvor.Data\Inostvor.Data.csproj" />
   </ItemGroup>
 </Project>

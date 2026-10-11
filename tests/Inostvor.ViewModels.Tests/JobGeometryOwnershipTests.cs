@@ -46,6 +46,13 @@ public sealed class JobGeometryOwnershipTests : IDisposable
             var dir = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
             return Path.Combine(dir, fileName);
         }
+
+        public string Write(string fileName, ReadOnlySpan<byte> content)
+        {
+            var target = NewPath(fileName);
+            File.WriteAllBytes(target, content.ToArray());
+            return target;
+        }
     }
 
     private string WriteSource(string name, string content)

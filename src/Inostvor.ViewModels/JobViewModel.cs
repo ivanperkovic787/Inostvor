@@ -358,6 +358,77 @@ public sealed partial class JobViewModel : ObservableObject
     }
 
     /// <summary>
+    /// G5 — ZAMJENA GEOMETRIJE dijela novom, NEPROMJENJIVOM verzijom (ROADMAP-FAZE §2.4).
+    ///
+    /// <para>Nova verzija = nova datoteka u radnom spremištu + novi <see cref="ProjectDxfSource"/> (novi Id, Sha nad
+    /// zapisanim bajtovima). Dio zadržava identitet i sve odluke (<c>Part.Id</c>, tehnologija, količina, stroj,
+    /// materijal, debljina, podrijetlo, nul-točka, rotacija — D2); mijenja se samo <c>DxfSourceId</c>. Novi Id i
+    /// Sha mijenjaju fingerprint, pa slijedi nova obrada bez ručne invalidacije cachea.</para>
+    ///
+    /// <para>D1 (O17, sigurna varijanta): Id kontura su sekvencijalni (<c>ContourBuilder</c>), pa bi stare oznake
+    /// „NE REZATI" mogle pogoditi DRUGE konture. Zato se sve brišu; povratna vrijednost je njihov broj.</para>
+    ///
+    /// <para>ATOMARNOST: zapis datoteke i hash rade se PRIJE ijedne izmjene posla — ako padnu, posao je netaknut.
+    /// Ako padne reobrada, zapis dijela i popis izvora vraćaju se na prijašnje stanje i iznimka se prosljeđuje;
+    /// korak povijesti ne nastaje (<c>Reprocessed</c> se ne javlja). Stara verzija se ne briše s diska.</para>
+    /// </summary>
+    /// <returns>Broj obrisanih oznaka izostavljenih kontura.</returns>
+    public int ReplacePartGeometry(PartItemViewModel item, string fileName, ReadOnlySpan<byte> dxfContent)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        if (!Parts.Contains(item))
+        {
+            throw new ArgumentException("Pozicija ne pripada ovom poslu.", nameof(item));
+        }
+
+        if (item.Part.Source.Kind != PartSourceKind.Dxf)
+        {
+            throw new InvalidOperationException("Geometrija se može zamijeniti samo poziciji iz DXF-a.");
+        }
+
+        if (_workingCopies is null)
+        {
+            throw new InvalidOperationException("Zamjena geometrije traži radno spremište sesije.");
+        }
+
+        // 1) Sve što može pasti zbog diska — PRIJE izmjene posla.
+        var path = _workingCopies.Write(fileName, dxfContent);
+        var sha = _fileHash.HashFile(path);
+
+        // 2) Primjena (pamti se točno ono što se mijenja, za povrat).
+        var previousPart = item.Part;
+        var previousSources = _dxfSources.ToList();
+        var version = ProjectDxfSource.Create(Path.GetFileName(fileName), path, sha);
+        var cleared = previousPart.ExcludedContourIds.Count;
+
+        _dxfSources.Add(version);
+        item.ReplacePartRecord(previousPart with
+        {
+            Source = PartSource.FromDxf(version.Id),
+            ExcludedContourIds = [],
+        });
+        PruneDxfSources();
+        _pendingEditDescription = "Zamjena geometrije";
+
+        // 3) Jedna reobrada = jedan korak povijesti. Pad → povrat, bez koraka.
+        try
+        {
+            Reprocess();
+        }
+        catch
+        {
+            item.ReplacePartRecord(previousPart);
+            _dxfSources.Clear();
+            _dxfSources.AddRange(previousSources);
+            _pendingEditDescription = null;
+            throw;
+        }
+
+        return cleared;
+    }
+
+    /// <summary>
     /// G4 (O18): provjerava izvorne datoteke svih DXF dijelova i postavlja oznaku. NIŠTA ne mijenja u poslu —
     /// ni geometriju, ni podrijetlo, ni dokument (nije korak povijesti, ne prlja projekt).
     /// </summary>
@@ -501,10 +572,19 @@ public sealed partial class JobViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(baseDocument);
 
-        // Union DXF izvora: čuvamo i izvore baznog dokumenta (npr. legacy „Otvori DXF" tok) i
-        // izvore dijelova Explorera; dedup po stabilnom Id-u (ADR-006).
+        // G5 — SAMODOSTATAN I ČIST DOKUMENT: pišu se TOČNO izvori na koje pokazuje neki dio (union baznog
+        // dokumenta i posla, dedup po stabilnom Id-u, ADR-006). Nekorištene verzije geometrije (nakon zamjene
+        // ili brisanja dijela) i duplikati iz migracije starih projekata ne ulaze ni u .ino ni u Undo snimku.
+        //
+        // Ovo čisti samo DOKUMENT, nikad disk: datoteke verzija ostaju u radnom spremištu sesije, pa Undo
+        // snimka koja ih još referencira uvijek ima s čega čitati (G2/G5).
+        var referenced = Parts
+            .Where(p => p.Part.Source.Kind == PartSourceKind.Dxf)
+            .Select(p => p.Part.Source.DxfSourceId)
+            .ToHashSet();
         var sources = baseDocument.DxfSources
             .Concat(_dxfSources)
+            .Where(s => referenced.Contains(s.Id))
             .GroupBy(s => s.Id)
             .Select(g => g.First())
             .ToList();
