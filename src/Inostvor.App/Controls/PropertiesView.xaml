@@ -23,6 +23,26 @@
         <TextBlock Text="{x:Bind TypeLabel}" FontSize="11"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+        <!--
+          G3/G4: podrijetlo geometrije i SAMO OZNAKA stanja izvora (O18). JOB uvijek reže po svojoj kopiji;
+          ponovni uvoz iz izvora je zasebna odluka (O3) i ovdje ga namjerno nema.
+        -->
+        <StackPanel Spacing="4" Visibility="{x:Bind IsDxf, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="Izvor" Style="{ThemeResource CaptionTextBlockStyle}" />
+          <TextBlock Text="{x:Bind SourceLabel}" FontSize="11" TextWrapping="Wrap"
+                     IsTextSelectionEnabled="True"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="{x:Bind SourceStateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="{x:Bind HasSourceWarning, Mode=OneWay, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+          <TextBlock Text="{x:Bind SourceStateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                     Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                     Visibility="{x:Bind HasSourceWarning, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+          <Button Content="Provjeri izvor" HorizontalAlignment="Stretch"
+                  Command="{x:Bind CheckSourceCommand}"
+                  ToolTipService.ToolTip="Usporedi izvornu datoteku s kopijom u JOB-u. Ništa se ne mijenja." />
+        </StackPanel>
+
         <!-- Dimenzije parametarskog oblika (ADR-017) — uređivanje → živa regeneracija -->
         <StackPanel Spacing="8" Visibility="{x:Bind HasShapeParameters, Converter={StaticResource BoolToVis}}">
           <TextBlock Text="Dimenzije" Style="{ThemeResource CaptionTextBlockStyle}" />

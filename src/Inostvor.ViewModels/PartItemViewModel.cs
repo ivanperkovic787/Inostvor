@@ -144,6 +144,52 @@ public sealed partial class PartItemViewModel : ObservableObject
     /// <summary>Je li dio parametarski oblik (ima uredive dimenzije).</summary>
     public bool IsShape => _part.Source.Kind == PartSourceKind.Shape;
 
+    /// <summary>G3/G4: je li dio iz DXF-a (samo takav ima izvornu datoteku i oznaku izvora).</summary>
+    public bool IsDxf => _part.Source.Kind == PartSourceKind.Dxf;
+
+    /// <summary>G3: izvorna datoteka iz podrijetla dijela, ili opis kad podrijetlo nije zapisano.</summary>
+    public string SourceLabel => _part.Provenance?.OriginalPath ?? "Izvor nepoznat (stariji projekt)";
+
+    private SourceChangeState _sourceState;
+
+    /// <summary>
+    /// G4 (O18): zadnje poznato stanje izvorne datoteke. SAMO OZNAKA — postavlja je <see cref="JobViewModel"/>
+    /// provjerom; geometrija dijela se nikad ne mijenja zbog nje.
+    /// </summary>
+    public SourceChangeState SourceState
+    {
+        get => _sourceState;
+        internal set
+        {
+            if (SetProperty(ref _sourceState, value))
+            {
+                OnPropertyChanged(nameof(SourceStateText));
+                OnPropertyChanged(nameof(HasSourceWarning));
+            }
+        }
+    }
+
+    /// <summary>G4: tekst oznake izvora za Properties.</summary>
+    public string SourceStateText => _sourceState switch
+    {
+        SourceChangeState.Unchanged => "Izvorna datoteka je nepromijenjena.",
+        SourceChangeState.Changed => "Izvorna datoteka je promijenjena nakon uvoza. JOB i dalje koristi svoju kopiju.",
+        SourceChangeState.Missing => "Izvorna datoteka nije pronađena. JOB i dalje koristi svoju kopiju.",
+        SourceChangeState.Unreadable => "Izvorna datoteka se ne može pročitati. JOB i dalje koristi svoju kopiju.",
+        _ => _part.Provenance is null ? string.Empty : "Izvor još nije provjeren.",
+    };
+
+    /// <summary>G4: izvor se razlikuje od JOB-ove kopije ili nije dostupan.</summary>
+    public bool HasSourceWarning => _sourceState is SourceChangeState.Changed
+        or SourceChangeState.Missing or SourceChangeState.Unreadable;
+
+    /// <summary>G4: poveznica na provjeru u poslu (postavlja <see cref="JobViewModel"/>).</summary>
+    internal Action<PartItemViewModel>? SourceCheck { get; init; }
+
+    /// <summary>G4: ponovno provjeri izvornu datoteku ovog dijela. Ne mijenja dio.</summary>
+    [RelayCommand]
+    private void CheckSource() => SourceCheck?.Invoke(this);
+
     /// <summary>Uredive dimenzije oblika (prazno za DXF) — ADR-017 A4. Commit → reobrada.</summary>
     public IReadOnlyList<ShapeParameterItemViewModel> ShapeParameters { get; }
 

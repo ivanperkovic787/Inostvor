@@ -524,7 +524,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             PartItemViewModel? migrated = null;
             foreach (var source in loaded.Document.DxfSources)
             {
-                migrated = _job.AddDxfPart(source.SourcePath);
+                migrated = _job.AddDxfPartFromProjectCopy(source.SourcePath); // G3: podrijetlo nepoznato
             }
 
             if (migrated is not null)
@@ -536,6 +536,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // Nalaz 10.2a: povijest prethodnog projekta se briše, ovo stanje je nova polazna točka.
         _undoCoordinator.Reset();
 
+        // G4 (O18): pri otvaranju se provjeravaju izvorne datoteke — SAMO oznaka, JOB se ne mijenja.
+        var changedSources = _job.CheckSources();
+
         // Prikaži ime DATOTEKE (npr. "ino1.ino"), ne naziv projekta (koji je često "Bez naziva").
         var fileName = Path.GetFileName(path);
         if (_logger.IsEnabled(LogLevel.Information))
@@ -544,7 +547,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
                 "Projekt otvoren: {File} (format v{Version}, {Sources} DXF izvora).",
                 fileName, loaded.FormatVersion, loaded.Document.DxfSources.Count);
         }
-        StatusText = FormattableString.Invariant($"Projekt otvoren: {fileName}");
+        StatusText = changedSources == 0
+            ? FormattableString.Invariant($"Projekt otvoren: {fileName}")
+            : FormattableString.Invariant($"Projekt otvoren: {fileName} · izvor promijenjen ili nedostupan: {changedSources}");
         ProjectDisplayName = fileName; // 6.4
         _session.MarkClean();
     }

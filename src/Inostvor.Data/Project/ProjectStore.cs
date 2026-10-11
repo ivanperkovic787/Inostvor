@@ -10,7 +10,8 @@ namespace Inostvor.Data.Project;
 /// .ino format (ADR-005, ADR-006): ZIP kontejner s
 ///   manifest.json  — {"formatVersion": N}
 ///   project.json   — ProjectDocument (enumi kao stringovi, uvlačeno)
-///   dxf/&lt;ime&gt;    — ORIGINALNI bajtovi uvezenih DXF-ova
+///   dxf/&lt;id&gt;/&lt;ime&gt; — bajtovi JOB-ovih kopija DXF-ova (G1: unos po Id-u izvora; stari projekti
+///                    imaju dxf/&lt;ime&gt; i čitaju se dalje — ime unosa je zapisano u SourcePath)
 ///   cache/toolpath.json — OPCIONALNI izvedeni podaci (nije izvor istine)
 /// Odabran je ZIP+JSON jer je čitljiv standardnim alatima i za 10+ godina;
 /// derivirani podaci se ne spremaju (regeneriraju se deterministički iz izvora).
@@ -20,12 +21,23 @@ namespace Inostvor.Data.Project;
 internal sealed class ProjectStore : IProjectStore
 {
     private readonly IReadOnlyList<IProjectMigration> _migrations;
+    private readonly IDxfWorkingCopyStore? _workingCopies;
 
-    public ProjectStore(IEnumerable<IProjectMigration> migrations)
+    /// <param name="migrations">Lanac migracija formata.</param>
+    /// <param name="workingCopies">
+    /// G2: radno spremište sesije — učitani izvori raspakiraju se u njega (zaštićeno od čišćenja dok sesija živi).
+    /// <c>null</c> (testovi) = vlastiti privremeni direktorij po učitavanju, kao prije.
+    /// </param>
+    public ProjectStore(IEnumerable<IProjectMigration> migrations, IDxfWorkingCopyStore? workingCopies = null)
     {
         ArgumentNullException.ThrowIfNull(migrations);
         _migrations = migrations.OrderBy(m => m.FromVersion).ToList();
+        _workingCopies = workingCopies;
     }
+
+    /// <summary>G1: ime unosa u kontejneru jedinstveno po Id-u izvora — dva izvora istog imena ne mogu se sudariti.</summary>
+    internal static string EntryNameFor(ProjectDxfSource source)
+        => "dxf/" + source.Id.ToString("N") + "/" + source.FileName;
 
     // ADR-045 A-8.2b.3: v2 = PathRules storage je ConditionRuleDef (WHEN→THEN). Stari v1 (.ino s legacy PathRuleDef)
     // se pri Loadu migrira kroz PathRulesV1ToV2Migration PRIJE deserijalizacije u ConditionRuleDef.
@@ -58,11 +70,12 @@ internal sealed class ProjectStore : IProjectStore
                     $"{{\n  \"formatVersion\": {CurrentFormatVersion}\n}}\n"));
             }
 
-            // DXF izvori: kopiraj originalne bajtove; u dokumentu putanja postaje ime u kontejneru.
+            // DXF izvori: kopiraj bajtove JOB-ove kopije (G2: SourcePath je kopija, ne izvorna datoteka);
+            // u dokumentu putanja postaje ime unosa u kontejneru (G1: po Id-u izvora).
             var containedSources = new List<ProjectDxfSource>();
             foreach (var source in document.DxfSources)
             {
-                var entryName = "dxf/" + source.FileName;
+                var entryName = EntryNameFor(source);
                 var entry = zip.CreateEntry(entryName);
                 await using (var target = entry.Open())
                 await using (var origin = File.OpenRead(source.SourcePath))
@@ -159,20 +172,49 @@ internal sealed class ProjectStore : IProjectStore
         // JEDINSTVENOST: Environment.TickCount64 ima rezoluciju ~15 ms, pa dva otvaranja
         // projekta u istom trenutku dobiju ISTI direktorij i drugo puca s "file in use".
         // GUID to isključuje.
-        var sessionRoot = Path.Combine(Path.GetTempPath(), "Inostvor", "projects");
+        var sessionRoot = DxfWorkingCopyStore.DefaultRoot();
         CleanupStaleExtractions(sessionRoot);
 
-        var extractDir = Path.Combine(sessionRoot,
-            Path.GetFileNameWithoutExtension(path) + "_" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(extractDir);
+        string? extractDir = null;
+        string NewTarget(string fileName)
+        {
+            if (_workingCopies is not null)
+            {
+                return _workingCopies.NewPath(fileName);
+            }
+
+            extractDir ??= Directory.CreateDirectory(Path.Combine(sessionRoot,
+                Path.GetFileNameWithoutExtension(path) + "_" + Guid.NewGuid().ToString("N")[..8])).FullName;
+            var directory = Directory.CreateDirectory(Path.Combine(extractDir, Guid.NewGuid().ToString("N"))).FullName;
+            return Path.Combine(directory, Path.GetFileName(fileName));
+        }
+
+        // G1 (P5): svaki izvor dobiva VLASTITU datoteku. Stari projekti mogu imati više unosa ISTOG imena
+        // (ZipArchive ih je dopuštao), a raspakiranje s overwrite je tada svim izvorima davalo isti sadržaj.
+        // Unosi istog imena troše se REDOM kojim su zapisani — tim istim redom kojim su izvori u dokumentu.
+        var entriesByName = new Dictionary<string, Queue<ZipArchiveEntry>>(StringComparer.Ordinal);
+        foreach (var entry in zip.Entries)
+        {
+            if (!entriesByName.TryGetValue(entry.FullName, out var queue))
+            {
+                queue = new Queue<ZipArchiveEntry>();
+                entriesByName[entry.FullName] = queue;
+            }
+
+            queue.Enqueue(entry);
+        }
 
         var extracted = new List<ProjectDxfSource>();
         foreach (var source in document.DxfSources)
         {
-            var entry = zip.GetEntry(source.SourcePath)
-                ?? throw new InvalidDataException($"U projektu nedostaje '{source.SourcePath}'.");
-            var target = Path.Combine(extractDir, source.FileName);
-            entry.ExtractToFile(target, overwrite: true);
+            if (!entriesByName.TryGetValue(source.SourcePath, out var queue) || queue.Count == 0)
+            {
+                throw new InvalidDataException($"U projektu nedostaje '{source.SourcePath}'.");
+            }
+
+            var entry = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+            var target = NewTarget(source.FileName);
+            entry.ExtractToFile(target, overwrite: false);
             extracted.Add(source with { SourcePath = target });
         }
 
@@ -239,7 +281,7 @@ internal sealed class ProjectStore : IProjectStore
     /// svako otvaranje projekta trajno ostavljalo direktorij u %Temp%. Greške se tiho
     /// progutaju — čišćenje smeća nikad ne smije spriječiti otvaranje projekta.
     /// </summary>
-    private static void CleanupStaleExtractions(string sessionRoot)
+    internal static void CleanupStaleExtractions(string sessionRoot)
     {
         try
         {
@@ -254,6 +296,13 @@ internal sealed class ProjectStore : IProjectStore
             {
                 try
                 {
+                    // G2: direktorij žive sesije (zauzeta brava) se NE dira, koliko god star bio — njegove kopije
+                    // su JOB-ova geometrija i povijest izmjena još radi s njima.
+                    if (DxfWorkingCopyStore.IsInUse(dir))
+                    {
+                        continue;
+                    }
+
                     if (Directory.GetLastWriteTimeUtc(dir) < cutoff)
                     {
                         Directory.Delete(dir, recursive: true);

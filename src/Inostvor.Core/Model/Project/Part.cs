@@ -125,4 +125,11 @@ public sealed record Part
     /// Default 0 = izvorna orijentacija (postojeći projekti bez polja → 0).
     /// </summary>
     public double RotationDegrees { get; init; }
+
+    /// <summary>
+    /// G3: podrijetlo geometrije (izvorna datoteka i njezin hash pri uvozu). <c>null</c> = izvor nepoznat
+    /// (stari projekti, oblici iz kataloga). NAMJERNO nije dio <c>PartProcessingFingerprint</c>: podrijetlo ne
+    /// mijenja ono što CAM radi — geometrija se uvijek čita iz JOB-ove kopije.
+    /// </summary>
+    public GeometryProvenance? Provenance { get; init; }
 }

@@ -4,6 +4,7 @@ using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
 
 namespace Inostvor.ViewModels;
 
@@ -28,6 +29,15 @@ public sealed partial class JobViewModel : ObservableObject
     private readonly IManufacturingReportBuilder _reportBuilder;
     private readonly IFileHashService _fileHash;
     private readonly IPartStageResolver _stageResolver;
+    private readonly IDxfWorkingCopyStore? _workingCopies;
+    private readonly SourceChangeDetector _sourceDetector;
+
+    /// <summary>
+    /// G4: zadnje poznato stanje izvora po <c>Part.Id</c>. Živi u poslu, ne u <see cref="PartItemViewModel"/>-u,
+    /// jer <see cref="LoadDocument"/> (Undo/Redo) gradi nove stavke — bez ovoga bi oznaka nestala na svaki Undo.
+    /// Nije dio dokumenta: to je opažanje diska, ne odluka.
+    /// </summary>
+    private readonly Dictionary<Guid, SourceChangeState> _sourceStates = [];
 
     private readonly List<ProjectDxfSource> _dxfSources = [];
     private bool _reprocessing;
@@ -40,7 +50,8 @@ public sealed partial class JobViewModel : ObservableObject
         IManufacturingReportBuilder reportBuilder,
         IFileHashService fileHash,
         IPartStageResolver stageResolver,
-        IMachineProfileRepository? machines = null)
+        IMachineProfileRepository? machines = null,
+        IDxfWorkingCopyStore? workingCopies = null)
     {
         ArgumentNullException.ThrowIfNull(jobProcessor);
         ArgumentNullException.ThrowIfNull(shapeCatalog);
@@ -55,6 +66,8 @@ public sealed partial class JobViewModel : ObservableObject
         _fileHash = fileHash;
         _stageResolver = stageResolver;
         _machines = machines;
+        _workingCopies = workingCopies;
+        _sourceDetector = new SourceChangeDetector(fileHash);
 
         // ADR-045 A-8.3.6e: IsTechnologyStale je IZVEDEN iz biblioteke tehnologija, a mijenja se u DRUGOM panelu
         // (npr. primjenom Path Rules na tehnologiju). Bez ove pretplate Properties nikad ne pročita getter ponovno,
@@ -281,11 +294,26 @@ public sealed partial class JobViewModel : ObservableObject
     public void BatchSetQuantity(IReadOnlyList<PartItemViewModel> targets, int quantity)
         => BatchApply(targets, t => t.Quantity = quantity);
 
-    private PartItemViewModel AddDxfPartCore(string filePath)
+    /// <summary>
+    /// Migracija starog projekta bez dijelova (ADR-024): izvor je već raspakirana kopija iz <c>.ino</c>, pa se
+    /// podrijetlo NE zapisuje — privremena putanja nije izvorna datoteka (G3: izvor nepoznat).
+    /// </summary>
+    internal PartItemViewModel AddDxfPartFromProjectCopy(string filePath)
+    {
+        var item = AddDxfPartCore(filePath, recordProvenance: false);
+        Reprocess();
+        return item;
+    }
+
+    private PartItemViewModel AddDxfPartCore(string filePath, bool recordProvenance = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        var sha = _fileHash.HashFile(filePath);
+        // G2 (P7): JOB dobiva VLASTITU kopiju odmah pri uvozu. Izvorna datoteka se čita samo ovdje; resolver,
+        // hash i spremanje projekta rade nad kopijom. Hash se računa nad KOPIJOM — Sha uvijek opisuje bajtove
+        // koje JOB stvarno koristi. Bez radnog spremišta (testovi) ponašanje je staro: SourcePath = izvor.
+        var workingPath = _workingCopies?.CopyIn(filePath) ?? filePath;
+        var sha = _fileHash.HashFile(workingPath);
 
         // Dedup po SADRŽAJU (Sha256), ne po putanji: isti DXF se ne dodaje dvaput — bilo koja
         // kopija/lokacija, i NAKON reotvaranja projekta (izvor je tad raspakiran na drugu
@@ -300,14 +328,72 @@ public sealed partial class JobViewModel : ObservableObject
             }
         }
 
-        var source = ProjectDxfSource.Create(Path.GetFileName(filePath), filePath, sha);
+        var source = ProjectDxfSource.Create(Path.GetFileName(filePath), workingPath, sha);
         _dxfSources.Add(source);
 
-        return AddPartCore(new Part
+        // G3: podrijetlo — izvorna putanja i hash sadržaja koji je JOB preuzeo.
+        var provenance = recordProvenance
+            ? new GeometryProvenance
+            {
+                OriginalPath = filePath,
+                Format = "DXF",
+                Sha256 = sha,
+                RecordedAtUtc = DateTime.UtcNow,
+            }
+            : null;
+
+        var part = new Part
         {
             Name = Path.GetFileNameWithoutExtension(filePath),
             Source = PartSource.FromDxf(source.Id),
-        });
+            Provenance = provenance,
+        };
+
+        if (provenance is not null)
+        {
+            _sourceStates[part.Id] = SourceChangeState.Unchanged; // upravo pročitano
+        }
+
+        return AddPartCore(part);
+    }
+
+    /// <summary>
+    /// G4 (O18): provjerava izvorne datoteke svih DXF dijelova i postavlja oznaku. NIŠTA ne mijenja u poslu —
+    /// ni geometriju, ni podrijetlo, ni dokument (nije korak povijesti, ne prlja projekt).
+    /// </summary>
+    /// <returns>Broj dijelova čiji je izvor promijenjen, nestao ili nečitljiv.</returns>
+    public int CheckSources()
+    {
+        var flagged = 0;
+        foreach (var item in Parts)
+        {
+            if (CheckSourceCore(item) is SourceChangeState.Changed or SourceChangeState.Missing or SourceChangeState.Unreadable)
+            {
+                flagged++;
+            }
+        }
+
+        return flagged;
+    }
+
+    /// <summary>G4: provjera izvora jednog dijela (gumb u Properties).</summary>
+    internal void CheckSource(PartItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        CheckSourceCore(item);
+    }
+
+    private SourceChangeState CheckSourceCore(PartItemViewModel item)
+    {
+        if (item.Part.Source.Kind != PartSourceKind.Dxf)
+        {
+            return SourceChangeState.Unknown;
+        }
+
+        var state = _sourceDetector.Check(item.Part.Provenance);
+        _sourceStates[item.Part.Id] = state;
+        item.SourceState = state;
+        return state;
     }
 
     /// <summary>
@@ -676,7 +762,9 @@ public sealed partial class JobViewModel : ObservableObject
             machinesProvider: () => _machines?.GetAll() ?? [])   // ADR-033: biblioteka strojeva za birač
         {
             TechnologyName = ResolveTechnologyName(part.TechnologyId),
+            SourceCheck = CheckSource,
         };
+        item.SourceState = _sourceStates.GetValueOrDefault(part.Id, SourceChangeState.Unknown);
         return item;
     }
 

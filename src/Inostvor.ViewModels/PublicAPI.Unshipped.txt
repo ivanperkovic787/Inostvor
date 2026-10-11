@@ -189,7 +189,7 @@ Inostvor.ViewModels.PartItemViewModel.SetOriginToCornerCommand.get -> CommunityT
 Inostvor.ViewModels.PartItemViewModel.SetOriginToCenterCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.PartItemViewModel.ResetOriginCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.JobViewModel
-Inostvor.ViewModels.JobViewModel.JobViewModel(Inostvor.Core.Abstractions.IJobProcessor! jobProcessor, Inostvor.Core.Abstractions.IShapeTemplateCatalog! shapeCatalog, Inostvor.Core.Abstractions.ITechnologyRepository! technologies, Inostvor.Core.Abstractions.IManufacturingReportBuilder! reportBuilder, Inostvor.Core.Abstractions.IFileHashService! fileHash, Inostvor.Core.Abstractions.IPartStageResolver! stageResolver, Inostvor.Core.Abstractions.IMachineProfileRepository? machines = null) -> void
+Inostvor.ViewModels.JobViewModel.JobViewModel(Inostvor.Core.Abstractions.IJobProcessor! jobProcessor, Inostvor.Core.Abstractions.IShapeTemplateCatalog! shapeCatalog, Inostvor.Core.Abstractions.ITechnologyRepository! technologies, Inostvor.Core.Abstractions.IManufacturingReportBuilder! reportBuilder, Inostvor.Core.Abstractions.IFileHashService! fileHash, Inostvor.Core.Abstractions.IPartStageResolver! stageResolver, Inostvor.Core.Abstractions.IMachineProfileRepository? machines = null, Inostvor.Core.Abstractions.IDxfWorkingCopyStore? workingCopies = null) -> void
 Inostvor.ViewModels.JobViewModel.Parts.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.PartItemViewModel!>!
 Inostvor.ViewModels.JobViewModel.Sheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.Core.Model.Project.SheetStock!>!
 Inostvor.ViewModels.JobViewModel.DxfSources.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>!
@@ -899,3 +899,10 @@ Inostvor.ViewModels.NestingViewModel.HasOpenGroupSheets.get -> bool
 Inostvor.ViewModels.NestingViewModel.CanFillOpenGroup() -> bool
 Inostvor.ViewModels.NestingViewModel.FillOpenGroupCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.FillOpenGroupCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.JobViewModel.CheckSources() -> int
+Inostvor.ViewModels.PartItemViewModel.IsDxf.get -> bool
+Inostvor.ViewModels.PartItemViewModel.SourceLabel.get -> string!
+Inostvor.ViewModels.PartItemViewModel.SourceState.get -> Inostvor.Core.Services.SourceChangeState
+Inostvor.ViewModels.PartItemViewModel.SourceStateText.get -> string!
+Inostvor.ViewModels.PartItemViewModel.HasSourceWarning.get -> bool
+Inostvor.ViewModels.PartItemViewModel.CheckSourceCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!

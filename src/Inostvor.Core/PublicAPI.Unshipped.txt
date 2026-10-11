@@ -1175,3 +1175,26 @@ Inostvor.Core.Services.SheetFillPlanner
 static Inostvor.Core.Services.SheetFillPlanner.Plan(Inostvor.Core.Model.Project.ManufacturingGroupKey! group, Inostvor.Core.Model.Project.NestingLayout? layout, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.SheetStock!>! stock, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>! remaining, System.Func<Inostvor.Core.Model.Project.SheetStock!, Inostvor.Core.Model.Project.NestedSheet!>! sheetTemplate, System.Func<Inostvor.Core.Model.Project.NestedSheet!, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.RemainingPart!>!, System.Threading.CancellationToken, Inostvor.Core.Abstractions.SheetFillResult!>! fill, System.Func<Inostvor.Core.Model.Project.NestedSheet!, System.Guid, bool>! fitsAlone, System.Func<System.Guid>? newSheetId = null, System.IProgress<Inostvor.Core.Abstractions.FillSheetProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Inostvor.Core.Abstractions.FillOperationResult!
 Inostvor.Core.Services.SheetFit
 static Inostvor.Core.Services.SheetFit.FitsAlone(Inostvor.Kernel.Primitives.Aabb usable, System.Collections.Generic.IEnumerable<Inostvor.Kernel.Primitives.Aabb>! orientedBounds) -> bool
+Inostvor.Core.Model.Project.GeometryProvenance
+Inostvor.Core.Model.Project.GeometryProvenance.OriginalPath.get -> string!
+Inostvor.Core.Model.Project.GeometryProvenance.OriginalPath.init -> void
+Inostvor.Core.Model.Project.GeometryProvenance.Format.get -> string!
+Inostvor.Core.Model.Project.GeometryProvenance.Format.init -> void
+Inostvor.Core.Model.Project.GeometryProvenance.Sha256.get -> string!
+Inostvor.Core.Model.Project.GeometryProvenance.Sha256.init -> void
+Inostvor.Core.Model.Project.GeometryProvenance.RecordedAtUtc.get -> System.DateTime
+Inostvor.Core.Model.Project.GeometryProvenance.RecordedAtUtc.init -> void
+Inostvor.Core.Model.Project.Part.Provenance.get -> Inostvor.Core.Model.Project.GeometryProvenance?
+Inostvor.Core.Model.Project.Part.Provenance.init -> void
+Inostvor.Core.Abstractions.IDxfWorkingCopyStore
+Inostvor.Core.Abstractions.IDxfWorkingCopyStore.CopyIn(string! originalPath) -> string!
+Inostvor.Core.Abstractions.IDxfWorkingCopyStore.NewPath(string! fileName) -> string!
+Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeState.Unknown = 0 -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeState.Unchanged = 1 -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeState.Changed = 2 -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeState.Missing = 3 -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeState.Unreadable = 4 -> Inostvor.Core.Services.SourceChangeState
+Inostvor.Core.Services.SourceChangeDetector
+Inostvor.Core.Services.SourceChangeDetector.SourceChangeDetector(Inostvor.Core.Abstractions.IFileHashService! fileHash) -> void
+Inostvor.Core.Services.SourceChangeDetector.Check(Inostvor.Core.Model.Project.GeometryProvenance? provenance) -> Inostvor.Core.Services.SourceChangeState
