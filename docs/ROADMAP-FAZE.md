@@ -189,7 +189,7 @@ navodi (datoteka je nepromijenjena, ništa se ne gubi).
 | O13 | DWG spremanje | F3 | Samo ako AC1018 i AC1032 prođu §1.3; inače samo čitanje + Spremi kao DXF. ODA SDK (komercijalan, godišnja članarina) zasebna odluka; LibreDWG (GPLv3) se ne preporučuje. |
 | O14 | SVG knjižnica i mjerilo | F4 | Uvoz putanja s potvrdom mjerila; knjižnica nakon provjere licence (Svg.Skia MIT, ovisnosti dijelom MS-PL) ili vlastiti parser. |
 | O15 | Nemodelirani entiteti pri spremanju | C1 | Prenositi; inače popis prije spremanja. Nikad tihi gubitak. |
-| O16 | DWG/SVG uvoz u JOB | F5 | Pretvorba u JOB-ovu DXF kopiju (O1a) + provenance izvornog formata. |
+| O16 | DWG/SVG uvoz u JOB | F5 | **DWG odlučeno (2026-10-12, ADR-047 §10.2):** JOB čuva izvorne DWG bajtove (`ProjectDxfSource.Format`), izmjena geometrije stvara DXF verziju. SVG otvoreno. |
 | O17 | Izostavljene konture nakon izmjene geometrije | C5 | Činjenica iz koda: `ContourBuilder` dodjeljuje Id redom (`nextId++` po sloju i lancu), pa svaka izmjena može pomaknuti Id-eve **i nepromijenjenih** kontura. Opcije: (a) poništiti sve uz upozorenje; (b) **preslikati po geometrijskom potpisu** — kontura čiji se normalizirani potpis (vrsta, zatvorenost, gabarit, duljina, vrhovi zaokruženi na toleranciju) nalazi u novoj geometriji ostaje izostavljena; izostavljene konture koje su promijenjene ili obrisane navode se korisniku. → **(b)**; (a) samo ako se potpis pokaže nepouzdanim (test u C5a). |
 | O18 | Prikaz „izvor promijenjen" u JOB-u | G4 | Provjera hasha pri otvaranju projekta i na zahtjev; samo oznaka + naredba „Ponovno uvezi" (O3); nikad automatski. |
 | O19 | Odnos tri radnje spremanja | C5 | Revidirano prema vlasniku: radnje su **neovisne** (§2.5) — „Spremi u izvornu" ne piše u JOB, „Spremi kao" ne mijenja ni JOB ni vezu; „Poveži dio s ovom datotekom" je zasebna radnja. → **neovisne**. |
@@ -301,6 +301,9 @@ B1 naslov grupe (O8) · B2 izostavljena rupa u nestingu (O7, tek nakon odluke) �
 planer sa zadanim redoslijedom; zelen build s trakom.
 
 ### C0 — arhitektura CAD-a, formata i granice CAD ↔ JOB (⚖️)
+> **DWG uvoz — stanje 2026-10-12:** C0.1b i C0.2 zatvoreni (C0.2: 32 PROLAZ, 1 NEPOTVRĐENO). Odluke B2 (i), T7 (a),
+> T8 (`Inostvor.Import.Common`) prihvaćene — ADR-047 §10. Sljedeće: F0 (fingerprint) → R0 → R1 → R2 → R3, svaka
+> uz zaseban GO. Produkcijska integracija i DWG pisanje: NO-GO.
 - **Implementira se:** ADR (novi broj) + spike R-4 (izolirani test-projekt).
 - **Sadržaj ADR-a:** model iz §2 (pojmovi, pravila, vlasništvo); interni CAD model (LINE, ARC, CIRCLE, LWPOLYLINE s
   bulgeom, slojevi); dva konteksta dokumenta (samostalni / dio u JOB-u) i njihove naredbe spremanja; tri radnje

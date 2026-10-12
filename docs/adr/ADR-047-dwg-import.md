@@ -1,8 +1,9 @@
 # ADR-047 — DWG uvoz (ACadSharp) i zajednička pretvorba CAD entiteta u reznu geometriju
 
-**Status:** PRIJEDLOG (PROPOSED), revizija 3 (2026-10-12: dodani rezultati C0.2, §3) — vlasnik 2026-10-11: prihvaćeni D1, D2, D4, D5, D6, D8; D3 u načelu
-(granice §4); D7 u načelu (model izvora §5 otvoren); T7 i T8 otvoreni. **NO-GO** za produkcijski kod,
-`Inostvor.Import.Common` i ACadSharp u produkcijskom rješenju. **DWG pisanje: NO-GO** (O13 otvoren).
+**Status:** PRIJEDLOG (PROPOSED), revizija 4 — vlasnik 2026-10-12: C0.2 zatvoren; **B2 = (i), T7 = (a), T8 =
+`Inostvor.Import.Common` prihvaćeni** (§10). Ranije (2026-10-11): D1, D2, D4, D5, D6, D8 prihvaćeni; D3 i D7 u
+načelu. **NO-GO** za produkcijsku integraciju do završetka odobrenih faza (§4.5) i pregleda rezultata. Sljedeće:
+odluka F0 (fingerprint, §5.4), zatim R0 — svaka uz zaseban GO. **DWG pisanje: NO-GO** (O13 otvoren).
 **Datum:** 2026-10-11
 **Dokazi:** `docs/design/C0-DWG-SPIKE.md` (istraživanje), `docs/design/C0-1-ACADSHARP-READ-SPIKE.md` (§11: 18 crteža,
 17 PROLAZ, 1 NEPOTVRĐENO, 0 NE PROLAZI; put „ACadSharp DXF → netDxf" odbačen).
@@ -101,7 +102,7 @@ reimplementirati.
 - Novi projekt **`Inostvor.Import.Common`** (bez vanjskih paketa; ovisi o Core + Kernel), referenciraju ga oba
   importer plugina. Ne u Kernel (Kernel ostaje čista geometrija bez pojma „CAD entitet") i ne u Core (Core ne smije
   znati pravila uvoza).
-- Konačna odluka o projektu tek nakon pregleda ovisnosti (T8) — projekt se **ne stvara** u ovoj fazi.
+- **T8 prihvaćen (2026-10-12)** — vidi §10.3. Projekt se stvara tek u fazi R1, uz njezin GO.
 
 ### 4.5 Odvojene faze (refaktor ≠ promjena ponašanja)
 
@@ -116,7 +117,7 @@ Napomena za R1: postojeći kod tretira `Ellipse.StartAngle/EndAngle` iz netDxf-a
 to u netDxf-u kut, djelomične elipse danas mogu biti netočne. R1 to **čuva** (behavior-preserving); provjera i
 eventualni ispravak su zaseban zadatak s vlastitim testom (E1 iz C0.2 to može otkriti).
 
-## 5. JOB-ova kopija za DWG dio (T7 — otvoreno, odluka vlasnika)
+## 5. JOB-ova kopija za DWG dio (T7 — odlučeno 2026-10-12: opcija (a), §10.2)
 
 ### 5.1 Postojeći model (pregledano, bez izmjena)
 - `ProjectDxfSource(Guid Id, string FileName, string SourcePath, string Sha256)` — pozicijski record; JSON bez
@@ -151,6 +152,27 @@ eventualni ispravak su zaseban zadatak s vlastitim testom (E1 iz C0.2 to može o
 promijeni geometriju ostavila bi **valjan** base-toolpath cache spremljen u `.ino` (stara putanja za novu
 geometriju). Prijedlog: fingerprint dobiva član `importer=<ime>@<verzija paketa>` za DXF i DWG; jednokratno
 poništava postojeće cacheve (prihvatljivo, mjeri se). Uvodi se u fazi R1 ili zasebno — **ne** tiho uz R3.
+
+### 5.4 F0 — identitet importera u fingerprintu (prijedlog za odluku prije R0)
+**Činjenice iz koda (pregledano, bez izmjena):**
+- `PartFingerprintService` za DXF dio upisuje `dxf=<DxfSourceId>:<Sha256>`; importer i njegova verzija ne ulaze.
+- Perzistirani base-toolpath cache (`BaseToolpathCacheSnapshot`) i `PartToolpathCache` odbacuju se **samo** pri
+  promjeni globalnog `CacheKey.PipelineVersion` (`ProjectStore` r. ~246; `SinglePartFingerprint.ToolpathValidity`).
+- Posljedica: nadogradnja netDxf-a/ACadSharpa ili promjena vlastite konverzije koja promijeni geometriju, bez
+  ručnog povećanja `PipelineVersion`, ostavlja staru putanju valjanom za isti izvorni crtež.
+
+**Opcije:**
+| | Opis | Za | Protiv |
+|---|---|---|---|
+| F0-a | Samo disciplina: svaka promjena importera povećava `PipelineVersion` | Bez koda | Oslanja se na pamćenje; nadogradnja paketa može promijeniti geometriju neprimjetno; poništava i cache neovisan o uvozu (oblici) |
+| **F0-b** | Fingerprint dobiva član `import=<format>:<importerId>@<ImportGeometryVersion>+<verzija paketa>` za CAD dijelove; `ImportGeometryVersion` je ručna konstanta po importeru/zajedničkoj konverziji, verzija paketa se čita iz assemblyja | Nadogradnja paketa automatski poništava (konzervativno); vlastite promjene preko konstante; oblici netaknuti; DXF i DWG odvojeni | Jednokratni promašaj svih DXF cacheva pri uvođenju; Core ne smije znati importere → potreban apstraktan izvor pečata (npr. `IImportIdentityProvider` koji daje resolver) |
+| F0-c | Kao F0-b, ali bez verzije paketa (samo konstanta) | Manje promašaja | Isti rizik kao F0-a za nadogradnju paketa |
+
+**Preporuka: F0-b.** Testovi (prije koda): isti izvor + drukčiji pečat → drukčiji fingerprint; dio iz oblika
+neovisan o pečatu; perzistirani unos sa starim pečatom se ne koristi (preračun, ne greška); DXF i DWG s istim
+bajtovima nikad isti pečat; jednokratni promašaj pri uvođenju izmjeren i dokumentiran. Provjeriti uklanja li se
+neupotrijebljen unos iz snapshota pri spremanju (rast `.ino`). Uvodi se kao **zasebna faza F0** sa svojim GO-om —
+ne unutar R1 (R1 ne smije mijenjati ni geometriju ni fingerprint).
 
 ## 6. Regresijski testovi (obavezni prije GO-a za integraciju)
 
@@ -193,3 +215,49 @@ padne na dopunskim testovima).
 6. G5 `ReplacePartGeometry` stvara izvor preko `ProjectDxfSource.Create` → uz (a) nova verzija mora izričito biti `Dxf`.
 7. Postojeći DXF korpus za R0: 151 datoteka u `tests/TestData` (uklj. `Nested/*` blokove, `Decorative/ellipse_*`,
    `Decorative/spline_*`, `Simple/units_*`, `Simple/rectangle_lines_R2000…R2018`).
+
+## 10. Odluke vlasnika 2026-10-12
+
+**C0.2:** zatvoren uz ograničenja iz `C0-2-PLAN-DOPUNE-UZORKA.md` §7. Produkcijska integracija i DWG pisanje: NO-GO.
+
+### 10.1 B2 — neuniformna skala: opcija (i)
+Lukovi pod neuniformnom skalom teseliraju se kao pravi eliptični luk unutar 0,01 mm uz upozorenje
+`NONUNIFORM_SCALE` (isto kao današnji DXF uvoz). Uvjeti za budući importer:
+- bez tihe aproksimacije geometrije;
+- upozorenje vidljivo korisniku;
+- zatvorenost, broj i smjer kontura sačuvani;
+- regresijski test mjeri odstupanje (Hausdorff prema analitičkoj elipsi) i ponavlja se nakon svake promjene
+  ACadSharpa ili zajedničke konverzije.
+Ovo je odluka o ponašanju, ne dopuštenje za implementaciju.
+
+### 10.2 T7 — JOB čuva izvorni DWG: opcija (a)
+- `.ino` čuva izvorne DWG bajtove, ne izvedeni DXF.
+- `ProjectDxfSource` dobiva `Format`, zadano DXF (stari projekti se čitaju nepromijenjeno).
+- `DxfSources` i postojeći JSON ključ ostaju nepromijenjeni.
+- Nova verzija formata projekta: stara verzija INOSTVOR-a novi projekt **kontrolirano odbija**.
+- Resolver bira importer prema spremljenom `Format`.
+- Izmjena geometrije DWG dijela stvara novu **DXF** verziju; Undo vraća prethodnu DWG verziju.
+- **Prije implementacije** potvrditi životni ciklus izvora kroz G2–G5: serijalizacija, fingerprint (F0), promjena
+  izvora (G4), Undo/Redo (G5) i neuspjeh pri spremanju — promjena nikad ne ostavlja projekt djelomično izmijenjen.
+
+### 10.3 T8 — `Inostvor.Import.Common`
+Novi projekt bez vanjskih paketa, ovisi o Core i Kernel, koriste ga oba importera. Granica:
+- **Adapteri (netDxf, ACadSharp):** otvaranje datoteke, provjera formata i verzije, greške parsera, preslikavanje
+  bibliotečnih tipova u neutralne primitive (uključujući sirove atribute sloja).
+- **Zajednička konverzija:** sve što utječe na reznu geometriju — transformacije, slojevi, jedinice, degeneracije,
+  aproksimacija, konačne konture.
+- Adapter **ne odlučuje** što se reže.
+- **R13/R14 `Layer.IsOn`:** rješava se izričitim pravilom kompatibilnosti (verzija → koji atribut sloja je
+  pouzdan) u zajedničkoj konverziji + regresijski test na R14 crtežu. Zaključak se **ne** generalizira na
+  isključene slojeve — taj slučaj nije izmjeren.
+
+### 10.4 Redoslijed (svaka faza zaseban GO)
+0. **F0** — odluka i test identiteta importera u fingerprintu (§5.4).
+1. **R0** — zlatna baza svih postojećih DXF datoteka iz `tests/TestData` prije izmjena, deterministički izvještaj.
+   Skup se definira izričitim pravilom (praćene datoteke; bez `dwg dopuna/` i `examples dwg dxf/`) i popisom
+   s brojem — brojke u dokumentima (151/152) uskladiti s popisom.
+2. **R1** — refaktor DXF uvoza u zajedničku konverziju bez promjene izlaza: egzaktne koordinate, isti
+   `PipelineVersion`; svako odstupanje = faza ne prolazi.
+3. **R2** — zajednička teselacija krivulja: zasebna analiza razlika, `PipelineVersion` + 1; ne spaja se s R1.
+4. **R3** — ACadSharp adapter, usmjeravanje po formatu izvora (T7), testovi za potvrđene značajke i
+   dokumentirana ograničenja.

@@ -167,3 +167,6 @@ za sve. ACadSharp 2.3.1-beta; spike izvan rješenja.
 **Nepokriveno:** stari POLYLINE (2D/3D), N3 proxy objekti, N4, dinamički blokovi, proizvoljne 3D normale (osim −Z
 zrcaljenja), isključeni slojevi u R13/R14, DWG R13 (AC1012) i 2004/2010 u kombinaciji sa svim značajkama. Prolaz
 vrijedi samo za gore navedene značajke i verzije.
+
+**Status: ZATVORENO (vlasnik, 2026-10-12)** uz gornja ograničenja. Odluke B2/T7/T8 i redoslijed F0 → R0 → R1 →
+R2 → R3: ADR-047 §10.
