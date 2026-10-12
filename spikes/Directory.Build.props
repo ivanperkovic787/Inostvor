@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    IZOLACIJA SPIKEOVA: ova datoteka NAMJERNO zaustavlja nasljeđivanje korijenskog Directory.Build.props
+    (strogi analizatori, central package management, PublicAPI). Spikeovi nisu dio Inostvor.sln i ne
+    utječu na aplikaciju. Referencirani Inostvor projekti grade se po svojim (korijenskim) pravilima.
+  -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -174,7 +174,7 @@ navodi (datoteka je nepromijenjena, ništa se ne gubi).
 ### 3.2 Čekaju vlasnika
 | # | Odluka | Blokira | Opcije → preporuka |
 |---|---|---|---|
-| O1 | Oblik JOB-ove kopije geometrije | G2, G5, C5 | (a) **verzionirani DXF u `.ino`** uz invarijantu nepromjenjivih verzija (§2.4) — postojeći put, bez novog modela. (b) entiteti u `project.json` (novi `PartSourceKind`) — paralelni put do kontura i nova migracija. → **(a) kao smjer; potvrda nakon G5** (verzije, Undo, čišćenje pri spremanju dokazani testom). |
+| O1 | Oblik JOB-ove kopije geometrije | G2, G5, C5 | (a) **verzionirani DXF u `.ino`** uz invarijantu nepromjenjivih verzija (§2.4) — postojeći put, bez novog modela. (b) entiteti u `project.json` (novi `PartSourceKind`) — paralelni put do kontura i nova migracija. → ✅ **(a) DONESENO 2026-10-11** (vlasnik, nakon G5: 2629/0). |
 | O2 | Identitet izvora u `.ino` | G1 | Unos po Id-u (`dxf/<Id>.dxf`), `FileName` samo za prikaz, migracija starih → **da**. |
 | O3 | Ažuriranje dijela iz izmijenjenog izvora | C5, G4 | Izričito „Ponovno uvezi iz izvora" / „Pošalji ponovno" s izborom zamijeni (isti `Part.Id`, tehnologija, količina) ili novi dio → **da, bez automatike**. |
 | O4 | Tehnologija nakon izmjene TEXT-a | T3 | Ostaje → **da**. |
@@ -272,7 +272,7 @@ Temelj za pravilo iz §2: bez njega „Spremi u JOB" i „Spremi u izvornu datot
 > okvir je samo zamjena za dio bez geometrije. Zato se pri zamjeni ne ažurira; test `D3_…` to potvrđuje.
 > Layer-2 ključ (`SinglePartFingerprint.ToolpathValidity`) sadrži CAM otisak → nova verzija ga invalidira.
 > Atomarnost: zapis i hash prije izmjene; pad obrade → povrat zapisa dijela i izvora, bez koraka povijesti.
-> Testovi: `ViewModels.Tests/JobGeometryVersionTests.cs`. **O1(a): svi uvjeti iz §2.4 potvrđeni testovima — čeka prihvaćanje vlasnika.**
+> Testovi: `ViewModels.Tests/JobGeometryVersionTests.cs`. **O1(a) prihvaćen kao konačna odluka (vlasnik, 2026-10-11).** C0 DWG istraživanje: `docs/design/C0-DWG-SPIKE.md`.
 
 - **G1 — jedinstveni identitet izvora (P5, O2).** Unos po Id-u, migracija starih projekata.
   KP: dva DXF-a istog imena/različitog sadržaja nakon spremi/učitaj daju ispravne dijelove; stari `.ino` se otvara.

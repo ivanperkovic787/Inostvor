@@ -1,0 +1,6 @@
+<Project>
+  <!-- Spikeovi ne koriste central package management (vidi Directory.Build.props u ovoj mapi). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
