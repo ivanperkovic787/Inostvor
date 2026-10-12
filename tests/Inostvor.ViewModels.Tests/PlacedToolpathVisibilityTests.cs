@@ -98,7 +98,7 @@ public sealed class PlacedToolpathVisibilityTests
         part,
         dxfSources: [],
         FakeProcessor(),
-        new PartFingerprintService(),
+        TestFingerprints.Create(),
         new SheetProgramComposer(new ToolpathTransformService()),
         () => [profile],
         Substitute.For<IPostProcessorCatalog>(),

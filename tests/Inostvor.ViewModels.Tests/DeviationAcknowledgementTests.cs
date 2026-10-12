@@ -95,7 +95,7 @@ public sealed class DeviationAcknowledgementTests
     private static SinglePartViewModel Vm(
         Part part, IPartProcessor processor, Func<IReadOnlyList<TechnologyEntry>> profiles,
         Action<string?>? persistAcknowledgement = null) => new(
-        part, dxfSources: [], processor, new PartFingerprintService(),
+        part, dxfSources: [], processor, TestFingerprints.Create(),
         new SheetProgramComposer(new ToolpathTransformService()),
         profiles, Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(),
         jobName: "Job", persistAcknowledgement: persistAcknowledgement);
@@ -148,7 +148,7 @@ public sealed class DeviationAcknowledgementTests
     {
         var profile = Profile(5.0);
         var part = TechnologyApplication.Apply(NewPart(), profile, DateTime.UtcNow);
-        var fingerprint = new PartFingerprintService().Compute(part, []).Value;
+        var fingerprint = TestFingerprints.Create().Compute(part, []).Value;
 
         var reopened = Vm(part with { DeviationAcknowledgedFingerprint = fingerprint }, ProcessorWithDeviation(), () => [profile]);
 

@@ -75,7 +75,7 @@ public sealed class Adr035BaseToolpathBoundaryTests
 
     private static PartProcessor Processor(CountingGenerator generator, InMemoryBaseToolpathCache cache, GeometryPipelineResult? geometry = null)
         => new(new FakeResolver(), new FakePipeline(geometry ?? Geometry(0)), generator, [], new FakeLead(),
-               new PartFingerprintService(), cache);
+               TestFingerprints.Create(), cache);
 
     [Fact] // #1 — cold: Generate pozvan; ponovni Process istog dijela: cache-hit, Generate NIJE pozvan, isti program
     public void SplitEkvivalencija_ColdGenerira_HitPreskace_IstiProgram()
@@ -98,7 +98,7 @@ public sealed class Adr035BaseToolpathBoundaryTests
     public void SeedanCache_NeZoveGenerate()
     {
         var part = Part();
-        var key = new PartFingerprintService().Compute(part, []);
+        var key = TestFingerprints.Create().Compute(part, []);
         var seeded = new ToolpathProgram([], [], Tech, new ToolpathStatistics(42, 0, 0, 0, 0, 7));
         var cache = new InMemoryBaseToolpathCache();
         cache.Store(key, seeded);
@@ -120,7 +120,7 @@ public sealed class Adr035BaseToolpathBoundaryTests
         Processor(gen, cache).Process(part, []);
 
         gen.Calls.ShouldBe(1);
-        var key = new PartFingerprintService().Compute(part, []);
+        var key = TestFingerprints.Create().Compute(part, []);
         cache.TryGet(key, out var stored).ShouldBeTrue();
         stored.ShouldNotBeNull();
     }

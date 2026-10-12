@@ -1,5 +1,18 @@
 # Changelog
 
+## Neobjavljeno
+
+### Identitet importera u otisku CAD dijela (F0, ADR-047 §5.4)
+
+- Otisak DXF dijela i ključ projektnog cachea sada sadrže identitet uvoza: format, importer, verziju naših pravila
+  pretvorbe i verziju paketa (netDxf, čita se iz assemblyja). Nadogradnja biblioteke ili promjena pravila uvoza
+  automatski poništava spremljene putanje tog dijela; dijelovi iz kataloga oblika nisu pogođeni.
+- **Posljedica pri prvom otvaranju starijih projekata:** putanje DXF dijelova jednom se preračunaju (oblici se
+  uzimaju iz cachea). Izvori, tehnologija i dijelovi ostaju netaknuti.
+- **G7 potvrde odstupanja na DXF dijelovima prestaju vrijediti** — operater mora ponovno pregledati rezultat i
+  potvrditi odstupanje u Single Partu prije izvoza G-koda. Potvrde se namjerno ne prenose: vrijede samo za točno
+  onaj rezultat koji je pregledan.
+
 ## v1.0.0-rc1 — Release Candidate 1
 
 Prva zamrznuta baseline. Fokus RC1: kvaliteta, stabilnost i pouzdanost — bez novih

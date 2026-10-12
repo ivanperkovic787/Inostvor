@@ -17,7 +17,7 @@ namespace Inostvor.Core.Tests;
 /// </summary>
 public sealed class PathRuleFingerprintTests
 {
-    private readonly PartFingerprintService _service = new();
+    private readonly PartFingerprintService _service = TestFingerprints.Create();
     private static readonly ProjectDxfSource[] NoSources = [];
 
     private static TechnologySettings TechRules(params ConditionRuleDef[] defs)

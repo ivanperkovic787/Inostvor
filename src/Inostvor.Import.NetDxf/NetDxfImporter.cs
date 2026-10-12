@@ -45,6 +45,13 @@ namespace Inostvor.Import.NetDxf;
 /// </summary>
 internal sealed class NetDxfImporter : IDxfImporter
 {
+    /// <summary>
+    /// F0 (ADR-047 §5.4): ručna verzija NAŠIH pravila uvoza/pretvorbe (OCS, blokovi, jedinice, teselacija, slojevi, degeneracije).
+    /// POVEĆATI pri svakoj promjeni ovog importera koja može promijeniti <c>ImportedEntity</c>; tada se NE dira
+    /// <c>CacheKey.PipelineVersion</c> (on pokriva sve nakon <c>ImportedEntity</c>).
+    /// </summary>
+    internal const int ConversionRulesVersion = 1;
+
     private readonly ImportSettings _settings;
 
     public NetDxfImporter(ImportSettings? settings = null) => _settings = settings ?? ImportSettings.Default;

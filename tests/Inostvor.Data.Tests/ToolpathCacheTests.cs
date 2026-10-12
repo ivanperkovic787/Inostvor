@@ -14,6 +14,9 @@ public sealed class ToolpathCacheTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    // F0 (C): ključ projektnog cachea s DXF izvorima traži identitet importera — bez njega se cache nikad ne prihvaća.
+    private static ProjectStore Store() => new([], importIdentities: TestFingerprints.Identities);
+
     private string WriteDxf(string name, string content)
     {
         var path = Path.Combine(_dir, name);
@@ -46,11 +49,11 @@ public sealed class ToolpathCacheTests : IDisposable
         var dxf = WriteDxf("a.dxf", "SADRZAJ");
         var doc = Document(dxf);
         var cache = new ToolpathCache(
-            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology), CacheKey.PipelineVersion, Program());
+            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology, TestFingerprints.Identities), CacheKey.PipelineVersion, Program());
         var path = Path.Combine(_dir, "p.ino");
 
-        await new ProjectStore([]).SaveAsync(doc, path, cache);
-        var loaded = await new ProjectStore([]).LoadAsync(path);
+        await Store().SaveAsync(doc, path, cache);
+        var loaded = await Store().LoadAsync(path);
 
         loaded.Cache.ShouldNotBeNull();
         var moves = loaded.Cache.Program.Sequences.ShouldHaveSingleItem().Moves;
@@ -67,9 +70,9 @@ public sealed class ToolpathCacheTests : IDisposable
         var dxf = WriteDxf("a.dxf", "ORIGINAL");
         var doc = Document(dxf);
         var cache = new ToolpathCache(
-            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology), CacheKey.PipelineVersion, Program());
+            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology, TestFingerprints.Identities), CacheKey.PipelineVersion, Program());
         var path = Path.Combine(_dir, "p.ino");
-        await new ProjectStore([]).SaveAsync(doc, path, cache);
+        await Store().SaveAsync(doc, path, cache);
 
         // Simulacija izmjene DXF-a: hash u dokumentu više ne odgovara cacheu.
         var changedDxf = WriteDxf("b.dxf", "IZMIJENJENO");
@@ -78,9 +81,9 @@ public sealed class ToolpathCacheTests : IDisposable
             DxfSources = [ProjectDxfSource.Create("a.dxf", changedDxf, CacheKey.HashFile(changedDxf))],
         };
         var path2 = Path.Combine(_dir, "p2.ino");
-        await new ProjectStore([]).SaveAsync(changedDoc, path2, cache); // stari (nevaljan) cache
+        await Store().SaveAsync(changedDoc, path2, cache); // stari (nevaljan) cache
 
-        var loaded = await new ProjectStore([]).LoadAsync(path2);
+        var loaded = await Store().LoadAsync(path2);
 
         loaded.Cache.ShouldBeNull(); // hash se ne poklapa → regeneracija
     }
@@ -91,14 +94,14 @@ public sealed class ToolpathCacheTests : IDisposable
         var dxf = WriteDxf("a.dxf", "SADRZAJ");
         var doc = Document(dxf);
         var cache = new ToolpathCache(
-            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology), CacheKey.PipelineVersion, Program());
+            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology, TestFingerprints.Identities), CacheKey.PipelineVersion, Program());
 
         // Isti DXF, DRUGI kerf → drugi hash ulaza.
         var changed = doc with { Technology = doc.Technology with { KerfWidth = 2.5 } };
         var path = Path.Combine(_dir, "p.ino");
-        await new ProjectStore([]).SaveAsync(changed, path, cache);
+        await Store().SaveAsync(changed, path, cache);
 
-        (await new ProjectStore([]).LoadAsync(path)).Cache.ShouldBeNull();
+        (await Store().LoadAsync(path)).Cache.ShouldBeNull();
     }
 
     [Fact]
@@ -107,13 +110,13 @@ public sealed class ToolpathCacheTests : IDisposable
         var dxf = WriteDxf("a.dxf", "SADRZAJ");
         var doc = Document(dxf);
         var stale = new ToolpathCache(
-            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology),
+            CacheKey.ComputeInputHash(doc.DxfSources, doc.Technology, TestFingerprints.Identities),
             CacheKey.PipelineVersion - 1, // stariji algoritam
             Program());
         var path = Path.Combine(_dir, "p.ino");
-        await new ProjectStore([]).SaveAsync(doc, path, stale);
+        await Store().SaveAsync(doc, path, stale);
 
-        (await new ProjectStore([]).LoadAsync(path)).Cache.ShouldBeNull();
+        (await Store().LoadAsync(path)).Cache.ShouldBeNull();
     }
 
     [Fact]
@@ -121,9 +124,9 @@ public sealed class ToolpathCacheTests : IDisposable
     {
         var dxf = WriteDxf("a.dxf", "SADRZAJ");
         var path = Path.Combine(_dir, "p.ino");
-        await new ProjectStore([]).SaveAsync(Document(dxf), path, cache: null);
+        await Store().SaveAsync(Document(dxf), path, cache: null);
 
-        var loaded = await new ProjectStore([]).LoadAsync(path);
+        var loaded = await Store().LoadAsync(path);
 
         loaded.Cache.ShouldBeNull();
         loaded.Document.Name.ShouldBe("Cache test");
@@ -136,13 +139,13 @@ public sealed class ToolpathCacheTests : IDisposable
         var sources = new[] { ProjectDxfSource.Create("a.dxf", dxf, CacheKey.HashFile(dxf)) };
         var tech = TechnologySettings.Default;
 
-        var a = CacheKey.ComputeInputHash(sources, tech);
-        var b = CacheKey.ComputeInputHash(sources, tech);
+        var a = CacheKey.ComputeInputHash(sources, tech, TestFingerprints.Identities);
+        var b = CacheKey.ComputeInputHash(sources, tech, TestFingerprints.Identities);
         a.ShouldBe(b); // deterministički
 
-        CacheKey.ComputeInputHash(sources, tech with { KerfWidth = 9.9 }).ShouldNotBe(a);
-        CacheKey.ComputeInputHash(sources, tech with { CutOrderStrategyId = "nearest-neighbor" }).ShouldNotBe(a);
-        CacheKey.ComputeInputHash(sources, tech with { EnableArcFitting = false }).ShouldNotBe(a);
-        CacheKey.ComputeInputHash(sources, tech with { LeadInLength = 7 }).ShouldNotBe(a);
+        CacheKey.ComputeInputHash(sources, tech with { KerfWidth = 9.9 }, TestFingerprints.Identities).ShouldNotBe(a);
+        CacheKey.ComputeInputHash(sources, tech with { CutOrderStrategyId = "nearest-neighbor" }, TestFingerprints.Identities).ShouldNotBe(a);
+        CacheKey.ComputeInputHash(sources, tech with { EnableArcFitting = false }, TestFingerprints.Identities).ShouldNotBe(a);
+        CacheKey.ComputeInputHash(sources, tech with { LeadInLength = 7 }, TestFingerprints.Identities).ShouldNotBe(a);
     }
 }

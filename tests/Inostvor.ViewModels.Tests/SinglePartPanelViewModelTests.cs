@@ -73,7 +73,7 @@ public sealed class SinglePartPanelViewModelTests
     public void Factory_SastaviTok_ZaZadaniPart()
     {
         var factory = new SinglePartViewModelFactory(
-            FakePartProcessor(), new PartFingerprintService(),
+            FakePartProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>());
 
@@ -237,7 +237,7 @@ public sealed class SinglePartPanelViewModelTests
         selection = new SelectionService();
         var session = new ProjectSession(new ProjectDocument { Name = "Posao" });
         var factory = new SinglePartViewModelFactory(
-            FakePartProcessor(), new PartFingerprintService(),
+            FakePartProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>());
 

@@ -315,7 +315,7 @@ public sealed class JobGeometryVersionTests : IDisposable
     [Fact]
     public void Fingerprint_NovaVerzija_PromasajCachea_StaraOstajeValjanaZaUndo()
     {
-        var fingerprints = new PartFingerprintService();
+        var fingerprints = TestFingerprints.Create();
         var inner = Substitute.For<IPartProcessor>();
         inner.Process(Arg.Any<Part>(), Arg.Any<IReadOnlyList<ProjectDxfSource>>())
             .Returns(ci => new PartResult { PartId = ci.Arg<Part>().Id, Validation = new ValidationReport([]) });

@@ -100,7 +100,7 @@ public sealed class SinglePartViewModelTests
             NewPart(),
             dxfSources: [],
             processor,
-            new PartFingerprintService(),
+            TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()],
             catalog,
@@ -121,7 +121,7 @@ public sealed class SinglePartViewModelTests
         Part part,
         Func<Guid, string, PartToolpathEntry?>? findValidToolpath = null,
         Action<PartToolpathEntry>? storeToolpath = null)
-        => new(part, [], FakeProcessor(), new PartFingerprintService(), new SheetProgramComposer(new ToolpathTransformService()),
+        => new(part, [], FakeProcessor(), TestFingerprints.Create(), new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Ograda2026",
             findValidToolpath: findValidToolpath, storeToolpath: storeToolpath);
 
@@ -177,7 +177,7 @@ public sealed class SinglePartViewModelTests
         var part = TechnologyApplication.Apply(NewPart(), Profile(), DateTime.UtcNow);
 
         var vm = new SinglePartViewModel(
-            part, [], FakeProcessor(hasToolpath: false), new PartFingerprintService(),
+            part, [], FakeProcessor(hasToolpath: false), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(),
             "Ograda2026", findValidToolpath: (_, _) => null);
@@ -237,7 +237,7 @@ public sealed class SinglePartViewModelTests
             NewPart(),
             dxfSources: [],
             FakeProcessor(),
-            new PartFingerprintService(),
+            TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()],
             Substitute.For<IPostProcessorCatalog>(),
@@ -284,7 +284,7 @@ public sealed class SinglePartViewModelTests
         var part = NewPart() with { RotationDegrees = 90 };
 
         var vm = new SinglePartViewModel(
-            part, [], FakeProcessor(), new PartFingerprintService(),
+            part, [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job");
 
@@ -300,7 +300,7 @@ public sealed class SinglePartViewModelTests
 
         // 1) Rotiraj na 90 (persist zapiše 90), pa kreiraj putanju → entry ključan na rotaciji 90.
         var vm = new SinglePartViewModel(
-            part, [], FakeProcessor(), new PartFingerprintService(),
+            part, [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             storeToolpath: e => emitted = e, persistRotation: d => persistedRotation = d);
@@ -313,7 +313,7 @@ public sealed class SinglePartViewModelTests
         // 2) „Save/Load": Part sad nosi rotaciju 90 (persist ju je zapisao). Simuliramo reopen istog dijela.
         var reloadedPart = part with { RotationDegrees = persistedRotation!.Value };
         var reopened = new SinglePartViewModel(
-            reloadedPart, [], FakeProcessor(), new PartFingerprintService(),
+            reloadedPart, [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             findValidToolpath: (id, fp) => emitted!.PartId == id && emitted.ValidityFingerprint == fp ? emitted : null);
@@ -327,7 +327,7 @@ public sealed class SinglePartViewModelTests
     {
         double? persisted = null;
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistRotation: d => persisted = d);
@@ -345,7 +345,7 @@ public sealed class SinglePartViewModelTests
     {
         Point2? persisted = null;
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistOrigin: o => persisted = o);
@@ -363,7 +363,7 @@ public sealed class SinglePartViewModelTests
     {
         Point2? persisted = null;
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistOrigin: o => persisted = o);
@@ -381,7 +381,7 @@ public sealed class SinglePartViewModelTests
     {
         Point2? persisted = null;
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistOrigin: o => persisted = o);
@@ -399,7 +399,7 @@ public sealed class SinglePartViewModelTests
     {
         Point2? persisted = null;
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistOrigin: o => persisted = o);
@@ -416,7 +416,7 @@ public sealed class SinglePartViewModelTests
         Point2? persisted = null;
         var part = NewPart() with { OriginOffset = new Point2(5, 5) };
         var vm = new SinglePartViewModel(
-            part, [], FakeProcessor(), new PartFingerprintService(),
+            part, [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job",
             persistOrigin: o => persisted = o);
@@ -518,7 +518,7 @@ public sealed class SinglePartViewModelTests
         var fileSave = Substitute.For<IFileSaveService>();
         var catalog = Substitute.For<IPostProcessorCatalog>();
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], catalog, fileSave, "Ograda2026",
             pausePolicy: () => new PausePolicy { Enabled = true, IntervalMinutes = 1 });
@@ -567,7 +567,7 @@ public sealed class SinglePartViewModelTests
             Settings = TechnologySettings.Default,
         };
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [p1, p2], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Job");
 

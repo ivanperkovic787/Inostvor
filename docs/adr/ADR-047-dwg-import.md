@@ -153,7 +153,7 @@ promijeni geometriju ostavila bi **valjan** base-toolpath cache spremljen u `.in
 geometriju). Prijedlog: fingerprint dobiva član `importer=<ime>@<verzija paketa>` za DXF i DWG; jednokratno
 poništava postojeće cacheve (prihvatljivo, mjeri se). Uvodi se u fazi R1 ili zasebno — **ne** tiho uz R3.
 
-### 5.4 F0 — identitet importera u fingerprintu (prijedlog za odluku prije R0)
+### 5.4 F0 — identitet importera u fingerprintu (odlučeno 2026-10-12: F0-b; implementacija `docs/design/F0-IDENTITET-IMPORTERA-PLAN.md`)
 **Činjenice iz koda (pregledano, bez izmjena):**
 - `PartFingerprintService` za DXF dio upisuje `dxf=<DxfSourceId>:<Sha256>`; importer i njegova verzija ne ulaze.
 - Perzistirani base-toolpath cache (`BaseToolpathCacheSnapshot`) i `PartToolpathCache` odbacuju se **samo** pri

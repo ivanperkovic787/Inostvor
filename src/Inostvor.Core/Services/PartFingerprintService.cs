@@ -13,6 +13,17 @@ namespace Inostvor.Core.Services;
 /// </summary>
 public sealed class PartFingerprintService : IPartFingerprintService
 {
+    private readonly IImportIdentityProvider _importIdentities;
+
+    /// <param name="importIdentities">
+    /// F0 (ADR-047 §5.4): identitet importera ulazi u otisak CAD dijela. Obavezan — bez zadane ili „nepoznate" vrijednosti.
+    /// </param>
+    public PartFingerprintService(IImportIdentityProvider importIdentities)
+    {
+        ArgumentNullException.ThrowIfNull(importIdentities);
+        _importIdentities = importIdentities;
+    }
+
     public PartProcessingFingerprint Compute(Part part, IReadOnlyList<ProjectDxfSource> dxfSources)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -23,17 +34,21 @@ public sealed class PartFingerprintService : IPartFingerprintService
 
         if (part.Source.Kind == PartSourceKind.Dxf)
         {
-            string sha = "";
+            ProjectDxfSource? found = null;
             foreach (var source in dxfSources)
             {
                 if (source.Id == part.Source.DxfSourceId)
                 {
-                    sha = source.Sha256;
+                    found = source;
                     break;
                 }
             }
 
-            builder.Append("dxf=").Append(part.Source.DxfSourceId).Append(':').Append(sha).Append('\n');
+            builder.Append("dxf=").Append(part.Source.DxfSourceId).Append(':').Append(found?.Sha256 ?? "").Append('\n');
+
+            // F0: identitet pretvorbe (format, importer, naša pravila, verzija paketa). Samo CAD grana — oblici ga ne dobivaju.
+            // Nepostojeći izvor nema što uvesti; dio se ionako ne može razriješiti, pa je izričit „none" dovoljan.
+            builder.Append(found is null ? "import=none" : _importIdentities.GetIdentity(found).Canonical()).Append('\n');
         }
         else
         {

@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private readonly IPartProcessor _partProcessor;
     private readonly IMessageService _messages;
     private readonly IImportClassificationDialog? _importDialog; // ADR-033 korak 4
+    private readonly IImportIdentityProvider? _importIdentities; // F0: ključ projektnog cachea (ADR-006)
     private readonly IBaseToolpathCache? _baseToolpaths;         // ADR-035 Inc 1 (6b-1): Layer-1 cache
     private readonly ISinglePartPicker? _singlePartPicker;       // ADR-037 §5: birač pozicije (0 ili >1 označeno)
     private readonly IMarkerDxfExporter _markerExporter;
@@ -358,8 +359,14 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return null;
         }
 
+        // F0: bez identiteta importera ključ za DXF izvore ne postoji → ne spremati (nikad ključ bez importera).
+        if (_project.DxfSources.Count > 0 && _importIdentities is null)
+        {
+            return null;
+        }
+
         return new ToolpathCache(
-            CacheKey.ComputeInputHash(_project.DxfSources, ActiveTechnology),
+            CacheKey.ComputeInputHash(_project.DxfSources, ActiveTechnology, _importIdentities),
             CacheKey.PipelineVersion,
             LastToolpath);
     }
@@ -1052,7 +1059,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         ISheetCutOrderStrategyProvider? sheetCutOrder = null,   // N4c: strategije redoslijeda komada
         ISheetArrangeStrategyProvider? sheetArrange = null,   // N5.2b: automatski raspored otvorenog lima
         PreparedNfpSetBuilder? nfpBuilder = null,            // N5.4: NFP priprema, samo za INfpSheetArrangeStrategy
-        IDispatcherService? dispatcher = null)               // N5.4: napredak i prekid na UI dretvi
+        IDispatcherService? dispatcher = null,               // N5.4: napredak i prekid na UI dretvi
+        IImportIdentityProvider? importIdentities = null)    // F0: null = projektni cache s DXF izvorima se ne sprema
     {
         ArgumentNullException.ThrowIfNull(undoService);
         ArgumentNullException.ThrowIfNull(importer);
@@ -1082,6 +1090,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         _markerExporter = markerExporter;
         _logger = logger;
         _importDialog = importDialog;
+        _importIdentities = importIdentities;
         _baseToolpaths = baseToolpaths; // ADR-035 Inc 1 (6b-1): Layer-1 cache za snapshot (Save) + seed (Open)
         _singlePartPicker = singlePartPicker; // ADR-037 §5: birač pozicije kad selekcija nije jednoznačna
         _gcodeViewer = gcodeViewer;           // 10.6: null u testovima — pregled je tada no-op

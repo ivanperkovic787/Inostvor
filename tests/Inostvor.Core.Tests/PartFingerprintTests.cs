@@ -15,7 +15,7 @@ namespace Inostvor.Core.Tests;
 /// </summary>
 public sealed class PartFingerprintServiceTests
 {
-    private readonly PartFingerprintService _service = new();
+    private readonly PartFingerprintService _service = TestFingerprints.Create();
     private static readonly ProjectDxfSource[] NoSources = [];
 
     private static Part ShapePart(double thickness = 3.0) => new()
@@ -164,7 +164,7 @@ public sealed class CachingPartProcessorTests
     private static CachingPartProcessor Build(out SpyPartProcessor spy)
     {
         spy = new SpyPartProcessor();
-        return new CachingPartProcessor(spy, new PartFingerprintService());
+        return new CachingPartProcessor(spy, TestFingerprints.Create());
     }
 
     [Fact]

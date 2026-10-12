@@ -16,7 +16,7 @@ namespace Inostvor.Core.Tests;
 /// </summary>
 public sealed class Adr035ToolpathFingerprintTests
 {
-    private static readonly PartFingerprintService Fp = new();
+    private static readonly PartFingerprintService Fp = TestFingerprints.Create();
 
     private static Part BasePart()
     {

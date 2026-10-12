@@ -22,17 +22,27 @@ internal sealed class ProjectStore : IProjectStore
 {
     private readonly IReadOnlyList<IProjectMigration> _migrations;
     private readonly IDxfWorkingCopyStore? _workingCopies;
+    private readonly IImportIdentityProvider? _importIdentities;
 
     /// <param name="migrations">Lanac migracija formata.</param>
     /// <param name="workingCopies">
     /// G2: radno spremište sesije — učitani izvori raspakiraju se u njega (zaštićeno od čišćenja dok sesija živi).
     /// <c>null</c> (testovi) = vlastiti privremeni direktorij po učitavanju, kao prije.
     /// </param>
-    public ProjectStore(IEnumerable<IProjectMigration> migrations, IDxfWorkingCopyStore? workingCopies = null)
+    /// <param name="importIdentities">
+    /// F0 (ADR-047 §5.4): identitet importera ulazi u ključ projektnog cachea (ADR-006). <c>null</c> = cache projekta
+    /// s DXF izvorima se NE prihvaća (sigurno: preračun, nikad stara putanja); projekt bez izvora se ne mijenja.
+    /// U aplikaciji ga DI uvijek daje (Import.NetDxf).
+    /// </param>
+    public ProjectStore(
+        IEnumerable<IProjectMigration> migrations,
+        IDxfWorkingCopyStore? workingCopies = null,
+        IImportIdentityProvider? importIdentities = null)
     {
         ArgumentNullException.ThrowIfNull(migrations);
         _migrations = migrations.OrderBy(m => m.FromVersion).ToList();
         _workingCopies = workingCopies;
+        _importIdentities = importIdentities;
     }
 
     /// <summary>G1: ime unosa u kontejneru jedinstveno po Id-u izvora — dva izvora istog imena ne mogu se sudariti.</summary>
@@ -334,7 +344,7 @@ internal sealed class ProjectStore : IProjectStore
     /// JSON ili nedostajuća datoteka → null (tiha regeneracija). Cache nikad ne smije
     /// uzrokovati grešku otvaranja projekta.
     /// </summary>
-    private static ToolpathCache? ReadValidCache(ZipArchive zip, ProjectDocument document)
+    private ToolpathCache? ReadValidCache(ZipArchive zip, ProjectDocument document)
     {
         var entry = zip.GetEntry("cache/toolpath.json");
         if (entry is null)
@@ -351,7 +361,12 @@ internal sealed class ProjectStore : IProjectStore
                 return null;
             }
 
-            var expected = CacheKey.ComputeInputHash(document.DxfSources, document.Technology);
+            if (document.DxfSources.Count > 0 && _importIdentities is null)
+            {
+                return null; // F0: bez identiteta importera ključ se ne može provjeriti → nikad prihvatiti
+            }
+
+            var expected = CacheKey.ComputeInputHash(document.DxfSources, document.Technology, _importIdentities);
             return string.Equals(cache.InputHash, expected, StringComparison.Ordinal) ? cache : null;
         }
         catch (JsonException)

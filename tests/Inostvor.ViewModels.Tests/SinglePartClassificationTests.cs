@@ -73,7 +73,7 @@ public sealed class SinglePartClassificationTests
         thicknesses = t;
 
         return new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [], Substitute.For<IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(), "Ograda2026",
             persistMaterial: v => m.Add(v),

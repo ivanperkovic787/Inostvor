@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Core.Model.Project;
@@ -15,6 +16,9 @@ public static class CacheKey
     /// Verzija CAM cjevovoda — POVEĆATI pri svakoj promjeni koja može promijeniti
     /// izlaz (kerf, arc fitting, leadovi, redoslijed, IR). Time se svi postojeći
     /// cachevi automatski odbacuju; NIJE potrebna migracija projekata.
+    /// F0 (ADR-047 §5.4): granica je lista <c>ImportedEntity</c>. Promjene PRIJE nje (paket, pravila uvoza/pretvorbe CAD-a)
+    /// NE diraju ovaj broj nego <see cref="Inostvor.Core.Abstractions.ImportIdentity.RulesVersion"/> importera; promjene
+    /// NAKON nje (i katalog oblika) diraju samo ovaj broj. Svaka promjena povećava točno jedan brojač.
     /// </summary>
     // v10: nalaz 7.4 (A) — u Single Partu bez lima nula DIJELA je nula PROGRAMA. Placement više ne normalizira
     //      dio po bounding boxu, pa se odabrana nul-točka doista prenosi u koordinate izlaza. MIJENJA G-kod.
@@ -38,15 +42,27 @@ public static class CacheKey
     /// Tehnologija ulazi kao njena kanonska tekstualna reprezentacija (record →
     /// deterministički ToString je nepouzdan, pa se polja ispisuju eksplicitno).
     /// </summary>
-    public static string ComputeInputHash(IReadOnlyList<ProjectDxfSource> sources, TechnologySettings technology)
+    /// <remarks>
+    /// F0 (ADR-047 §5.4): svaki izvor nosi i identitet importera — promjena paketa ili naših pravila uvoza mijenja hash.
+    /// Projekt bez DXF izvora daje IDENTIČAN hash kao prije F0 (provider se tada ne poziva i smije biti <c>null</c>).
+    /// Za projekt s izvorima <c>null</c> provider baca <see cref="InvalidOperationException"/>: pozivatelj tada cache
+    /// ne smije ni spremiti ni prihvatiti.
+    /// </remarks>
+    public static string ComputeInputHash(
+        IReadOnlyList<ProjectDxfSource> sources, TechnologySettings technology, IImportIdentityProvider? importIdentities)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(technology);
+        if (sources.Count > 0 && importIdentities is null)
+        {
+            throw new InvalidOperationException("Projekt ima DXF izvore, a identitet importera nije dostupan (F0).");
+        }
 
         var builder = new StringBuilder();
         foreach (var source in sources)
         {
-            builder.Append(source.FileName).Append('|').Append(source.Sha256).Append('\n');
+            builder.Append(source.FileName).Append('|').Append(source.Sha256).Append('|')
+                .Append(importIdentities!.GetIdentity(source).Canonical()).Append('\n');
         }
 
         builder.Append(CanonicalTechnology(technology));

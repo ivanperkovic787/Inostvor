@@ -134,7 +134,7 @@ public sealed class GCodePreviewTests
         List<string> warnings)
     {
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], catalog, fileSave, "Ograda2026",
             gcodeViewer: viewer,
@@ -220,7 +220,7 @@ public sealed class GCodePreviewTests
     {
         // Isti gate kao izvoz: ono što se ne smije izvesti, ne smije se ni pogledati.
         var vm = new SinglePartViewModel(
-            NewPart(), [], FakeProcessor(), new PartFingerprintService(),
+            NewPart(), [], FakeProcessor(), TestFingerprints.Create(),
             new SheetProgramComposer(new ToolpathTransformService()),
             () => [Profile()], Catalog(new CountingPost()), Substitute.For<IFileSaveService>(), "Ograda2026",
             gcodeViewer: new FakeViewer());

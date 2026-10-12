@@ -85,7 +85,7 @@ public sealed class PathRuleSetApplicationTests
         var basePart = new Part { Name = "P", Source = PartSource.FromShape("s", new Dictionary<string, double>()) };
         var part = TechnologyApplication.Apply(basePart, techWithRules, DateTime.UtcNow);
 
-        var fp = new PartFingerprintService();
+        var fp = TestFingerprints.Create();
         var before = fp.Compute(part, []);
 
         _ = ruleSet with { Rules = [Arc(30, 0.5)] }; // „uredi biblioteku"

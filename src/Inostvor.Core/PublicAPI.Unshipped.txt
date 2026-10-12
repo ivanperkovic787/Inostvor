@@ -149,7 +149,7 @@ Inostvor.Core.Abstractions.PartProcessingFingerprint.Value.init -> void
 Inostvor.Core.Abstractions.IPartFingerprintService
 Inostvor.Core.Abstractions.IPartFingerprintService.Compute(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartProcessingFingerprint
 Inostvor.Core.Services.PartFingerprintService
-Inostvor.Core.Services.PartFingerprintService.PartFingerprintService() -> void
+Inostvor.Core.Services.PartFingerprintService.PartFingerprintService(Inostvor.Core.Abstractions.IImportIdentityProvider! importIdentities) -> void
 Inostvor.Core.Services.PartFingerprintService.Compute(Inostvor.Core.Model.Project.Part! part, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! dxfSources) -> Inostvor.Core.Abstractions.PartProcessingFingerprint
 Inostvor.Core.Services.ValidationResult
 Inostvor.Core.Services.ValidationResult.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -1199,3 +1199,14 @@ Inostvor.Core.Services.SourceChangeDetector
 Inostvor.Core.Services.SourceChangeDetector.SourceChangeDetector(Inostvor.Core.Abstractions.IFileHashService! fileHash) -> void
 Inostvor.Core.Services.SourceChangeDetector.Check(Inostvor.Core.Model.Project.GeometryProvenance? provenance) -> Inostvor.Core.Services.SourceChangeState
 Inostvor.Core.Abstractions.IDxfWorkingCopyStore.Write(string! fileName, System.ReadOnlySpan<byte> content) -> string!
+Inostvor.Core.Abstractions.ImportIdentity
+Inostvor.Core.Abstractions.ImportIdentity.ImportIdentity(string! format, string! importerId, int rulesVersion, string! packageVersion) -> void
+Inostvor.Core.Abstractions.ImportIdentity.Format.get -> string!
+Inostvor.Core.Abstractions.ImportIdentity.ImporterId.get -> string!
+Inostvor.Core.Abstractions.ImportIdentity.RulesVersion.get -> int
+Inostvor.Core.Abstractions.ImportIdentity.PackageVersion.get -> string!
+Inostvor.Core.Abstractions.ImportIdentity.Canonical() -> string!
+Inostvor.Core.Abstractions.IImportIdentityProvider
+Inostvor.Core.Abstractions.IImportIdentityProvider.GetIdentity(Inostvor.Core.Model.Project.ProjectDxfSource! source) -> Inostvor.Core.Abstractions.ImportIdentity!
+*REMOVED*static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! sources, Inostvor.Core.Model.Toolpath.TechnologySettings! technology) -> string!
+static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! sources, Inostvor.Core.Model.Toolpath.TechnologySettings! technology, Inostvor.Core.Abstractions.IImportIdentityProvider? importIdentities) -> string!

@@ -103,7 +103,7 @@ public sealed class SinglePartAdoptsJobToolpathTests
         part,
         dxfSources: [],
         processor,
-        new PartFingerprintService(),
+        TestFingerprints.Create(),
         new SheetProgramComposer(new ToolpathTransformService()),
         () => [profile],
         Substitute.For<IPostProcessorCatalog>(),
