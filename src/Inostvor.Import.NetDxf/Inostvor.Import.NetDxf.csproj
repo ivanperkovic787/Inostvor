@@ -9,6 +9,8 @@
     <ProjectReference Include="..\Inostvor.Kernel\Inostvor.Kernel.csproj" />
     <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
     <ProjectReference Include="..\Inostvor.Sdk\Inostvor.Sdk.csproj" />
+    <!-- R1: pravila pretvorbe žive u zajedničkom projektu; adapter samo čita netDxf. -->
+    <ProjectReference Include="..\Inostvor.Import.Common\Inostvor.Import.Common.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="netDxf" />
@@ -17,6 +19,7 @@
   <!-- Implementacije su internal (registrira ih AddInostvorImport). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Import.NetDxf.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Import.Common.Tests" />
     <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
     <InternalsVisibleTo Include="Inostvor.Benchmarks" />
   </ItemGroup>

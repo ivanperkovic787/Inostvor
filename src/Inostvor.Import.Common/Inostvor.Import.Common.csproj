@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    R1 (ADR-047 §4, §10.3): zajednička pretvorba neutralnih CAD primitiva u reznu geometriju (ImportedEntity).
+    BEZ vanjskih paketa — ovisi samo o Core i Kernel. Sve je internal (D-R1-1): javna površina ostaje zamrznuta,
+    a uvid imaju samo adapteri i testovi.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Inostvor.Kernel\Inostvor.Kernel.csproj" />
+    <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.Import.NetDxf" />
+    <InternalsVisibleTo Include="Inostvor.Import.Common.Tests" />
+  </ItemGroup>
+</Project>

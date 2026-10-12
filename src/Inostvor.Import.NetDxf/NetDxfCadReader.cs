@@ -1,0 +1,128 @@
+using netDxf;
+using netDxf.Blocks;
+using netDxf.Entities;
+using netDxf.Units;
+using Inostvor.Import.Common;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Import.NetDxf;
+
+/// <summary>
+/// R1 (ADR-047 §10.3): preslikava netDxf model u neutralne CAD primitive. SAMO kopira vrijednosti — nema
+/// aritmetike, transformacija, filtriranja, odluka o slojevima ni upozorenja (to je <see cref="CadConversion"/>).
+/// Redoslijed je redoslijed parsera: <c>doc.Entities.All</c>, pa <c>Block.Entities</c>.
+/// Granica tipova je ISTA kao u pretvorbi prije R1 (isti redoslijed provjera tipova); sve ostalo je
+/// <see cref="CadUnsupported"/> s nazivom netDxf tipa.
+/// </summary>
+internal sealed class NetDxfCadReader
+{
+    // Blok se preslikava jednom i dijeli među INSERT-ima; lijeno (tek kad pretvorba dođe do INSERT-a).
+    private readonly Dictionary<Block, Lazy<CadBlock>> _blocks = new(ReferenceEqualityComparer.Instance);
+
+    private NetDxfCadReader()
+    {
+    }
+
+    public static CadDocument Read(DxfDocument doc)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var reader = new NetDxfCadReader();
+        var units = doc.DrawingVariables.InsUnits;
+        var entities = doc.Entities.All.Select(reader.ReadEntity).ToList();
+        return new CadDocument(MapUnits(units), units.ToString(), entities);
+    }
+
+    private static CadUnits MapUnits(DrawingUnits units) => units switch
+    {
+        DrawingUnits.Millimeters => CadUnits.Millimeters,
+        DrawingUnits.Centimeters => CadUnits.Centimeters,
+        DrawingUnits.Meters => CadUnits.Meters,
+        DrawingUnits.Inches => CadUnits.Inches,
+        DrawingUnits.Feet => CadUnits.Feet,
+        DrawingUnits.Unitless => CadUnits.Unitless,
+        _ => CadUnits.Other,
+    };
+
+    private CadEntity ReadEntity(EntityObject entity)
+    {
+        var handle = entity.Handle;
+        var layerName = entity.Layer?.Name;
+        var frozen = entity.Layer is not null && entity.Layer.IsFrozen;
+        var visible = entity.Layer is null || entity.Layer.IsVisible;
+        var normal = Point3(entity.Normal);
+        var typeName = entity.GetType().Name;
+
+        switch (entity)
+        {
+            case Insert insert:
+                return new CadInsert(handle, layerName, frozen, visible, normal, typeName,
+                    BlockOf(insert), Point3(insert.Position), insert.Scale.X, insert.Scale.Y, insert.Rotation);
+
+            case Line line:
+                return new CadLine(handle, layerName, frozen, visible, normal, typeName,
+                    Point3(line.StartPoint), Point3(line.EndPoint));
+
+            case Circle circle:
+                return new CadCircle(handle, layerName, frozen, visible, normal, typeName,
+                    Point3(circle.Center), circle.Radius);
+
+            case Arc arc:
+                return new CadArc(handle, layerName, frozen, visible, normal, typeName,
+                    Point3(arc.Center), arc.Radius, arc.StartAngle, arc.EndAngle);
+
+            case Polyline2D poly:
+                return new CadPolyline2D(handle, layerName, frozen, visible, normal, typeName,
+                    poly.Vertexes.Select(v => new CadPolylineVertex(v.Position.X, v.Position.Y, v.Bulge)).ToList(),
+                    poly.IsClosed);
+
+            case Polyline3D poly3:
+                return new CadPolyline3D(handle, layerName, frozen, visible, normal, typeName,
+                    poly3.Vertexes.Select(Point3).ToList(), poly3.IsClosed);
+
+            case Spline spline:
+                return new CadSpline(handle, layerName, frozen, visible, normal, typeName,
+                    precision => SamplePolygon(spline, precision), spline.IsClosed);
+
+            case Ellipse ellipse:
+                return new CadEllipse(handle, layerName, frozen, visible, normal, typeName,
+                    Point3(ellipse.Center), ellipse.MajorAxis, ellipse.MinorAxis, ellipse.Rotation,
+                    ellipse.StartAngle, ellipse.EndAngle, ellipse.IsFullEllipse);
+
+            default:
+                return new CadUnsupported(handle, layerName, frozen, visible, normal, typeName);
+        }
+    }
+
+    private Lazy<CadBlock> BlockOf(Insert insert)
+    {
+        // Pristup insert.Block i njegovom sadržaju odgađa se do trenutka u kojem ga je pretvorba i prije R1 čitala.
+        return new Lazy<CadBlock>(() =>
+        {
+            var block = insert.Block;
+            if (!_blocks.TryGetValue(block, out var lazy))
+            {
+                lazy = new Lazy<CadBlock>(
+                    () => new CadBlock(block.Name, Point3(block.Origin), block.Entities.Select(ReadEntity).ToList()),
+                    LazyThreadSafetyMode.None);
+                _blocks[block] = lazy;
+            }
+
+            return lazy.Value;
+        }, LazyThreadSafetyMode.None);
+    }
+
+    /// <summary>netDxf evaluator splinea (D-R1-2): poligonalni vrhovi za zadanu preciznost, samo X/Y.</summary>
+    private static List<Point2> SamplePolygon(Spline spline, int precision)
+    {
+        var raw = spline.PolygonalVertexes(precision);
+        var pts = new List<Point2>(raw.Count);
+        foreach (var v in raw)
+        {
+            pts.Add(new Point2(v.X, v.Y));
+        }
+
+        return pts;
+    }
+
+    private static CadPoint3 Point3(Vector3 v) => new(v.X, v.Y, v.Z);
+}

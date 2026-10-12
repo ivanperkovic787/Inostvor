@@ -1,0 +1,104 @@
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Import.Common;
+
+/// <summary>
+/// R1 (ADR-047 §4.2, §10.3): neutralni CAD primitivi. Nose SIROVE vrijednosti točno kako ih daje parser — bez
+/// preračuna, filtriranja i odluka. Sva pravila (OCS, INSERT, slojevi, jedinice, degeneracije, teselacija,
+/// upozorenja) primjenjuje <see cref="CadConversion"/>.
+/// </summary>
+internal readonly record struct CadPoint3(double X, double Y, double Z);
+
+/// <summary>Jedinice crteža kako ih parser prepoznaje; <see cref="Other"/> nosi izvorni naziv u <see cref="CadDocument.UnitsName"/>.</summary>
+internal enum CadUnits
+{
+    Unitless,
+    Millimeters,
+    Centimeters,
+    Meters,
+    Inches,
+    Feet,
+    Other,
+}
+
+/// <summary>Dokument: jedinice i entiteti modelskog prostora redoslijedom parsera.</summary>
+internal sealed record CadDocument(CadUnits Units, string UnitsName, IReadOnlyList<CadEntity> Entities);
+
+/// <summary>
+/// Zajednička svojstva svakog entiteta. <see cref="LayerName"/> je <c>null</c> kad entitet nema sloj (tada vrijedi
+/// sloj „0" i ne provjerava se skrivenost). <see cref="TypeName"/> je naziv tipa u parseru (za poruku o nepodržanom).
+/// </summary>
+internal abstract record CadEntity(
+    string? Handle,
+    string? LayerName,
+    bool LayerFrozen,
+    bool LayerVisible,
+    CadPoint3 Normal,
+    string TypeName);
+
+internal sealed record CadLine(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    CadPoint3 Start, CadPoint3 End)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+internal sealed record CadCircle(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    CadPoint3 Center, double Radius)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>Kutovi u stupnjevima, kako ih daje parser.</summary>
+internal sealed record CadArc(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    CadPoint3 Center, double Radius, double StartAngleDeg, double EndAngleDeg)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>Vrh 2D polilinije: položaj u OCS-u i bulge prema sljedećem vrhu.</summary>
+internal readonly record struct CadPolylineVertex(double X, double Y, double Bulge);
+
+internal sealed record CadPolyline2D(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    IReadOnlyList<CadPolylineVertex> Vertices, bool IsClosed)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+internal sealed record CadPolyline3D(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    IReadOnlyList<CadPoint3> Vertices, bool IsClosed)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>
+/// SPLINE: evaluator krivulje ostaje parserov (D-R1-2) — <see cref="SamplePolygon"/>(n) vraća n-točkastu
+/// poligonalnu aproksimaciju u lokalnim koordinatama. Adaptivnu petlju vodi <see cref="CadConversion"/>.
+/// Poziva se LIJENO, tek kad pretvorba dođe do entiteta (isti trenutak kao prije R1).
+/// </summary>
+internal sealed record CadSpline(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    Func<int, List<Point2>> SamplePolygon, bool IsClosed)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>
+/// ELLIPSE doslovno prema netDxf semantici (D-R1-5): <see cref="MajorAxisFull"/>/<see cref="MinorAxisFull"/> su PUNE
+/// duljine osi; <see cref="StartAngleDeg"/>/<see cref="EndAngleDeg"/> pretvorba koristi kao PARAMETAR elipse —
+/// sumnja ADR-047 §9, popravak je zasebna odluka izvan R1.
+/// </summary>
+internal sealed record CadEllipse(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    CadPoint3 Center, double MajorAxisFull, double MinorAxisFull, double RotationDeg,
+    double StartAngleDeg, double EndAngleDeg, bool IsFull)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>
+/// INSERT. Blok se razrješava LIJENO (<see cref="Block"/>) — tek kad pretvorba prođe provjeru sloja, OCS-a i dubine,
+/// kao prije R1; time ni ciklični blokovi ne razmotavaju se pri čitanju.
+/// </summary>
+internal sealed record CadInsert(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    Lazy<CadBlock> Block, CadPoint3 Position, double ScaleX, double ScaleY, double RotationDeg)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>Definicija bloka: ime, ishodište i entiteti redoslijedom parsera.</summary>
+internal sealed record CadBlock(string Name, CadPoint3 Origin, IReadOnlyList<CadEntity> Entities);
+
+/// <summary>Entitet koji pretvorba ne podržava (dobiva <c>UNSUPPORTED_ENTITY</c> nakon provjera sloja i OCS-a).</summary>
+internal sealed record CadUnsupported(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);

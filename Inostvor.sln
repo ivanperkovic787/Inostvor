@@ -52,6 +52,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Integration.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Benchmarks", "benchmarks\Inostvor.Benchmarks\Inostvor.Benchmarks.csproj", "{96B75301-445C-43F2-B51D-6B8EA3293621}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Import.Common", "src\Inostvor.Import.Common\Inostvor.Import.Common.csproj", "{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inostvor.Import.Common.Tests", "tests\Inostvor.Import.Common.Tests\Inostvor.Import.Common.Tests.csproj", "{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -146,6 +150,14 @@ Global
 		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Debug|x64.Build.0 = Debug|Any CPU
 		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Release|x64.ActiveCfg = Release|Any CPU
 		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5}.Release|x64.Build.0 = Release|Any CPU
+		{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30}.Debug|x64.Build.0 = Debug|Any CPU
+		{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30}.Release|x64.ActiveCfg = Release|Any CPU
+		{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30}.Release|x64.Build.0 = Release|Any CPU
+		{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42}.Debug|x64.Build.0 = Debug|Any CPU
+		{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42}.Release|x64.ActiveCfg = Release|Any CPU
+		{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -173,5 +185,7 @@ Global
 		{0D2EE088-A828-4D8F-8149-88335238F828} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 		{5C8E01D7-3AF2-4B69-9E14-D06B2C7A81F5} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 		{96B75301-445C-43F2-B51D-6B8EA3293621} = {E0FFD4A4-286E-4574-9438-438635DE07CA}
+		{7A3C9E21-4B6D-4F0A-9C1E-2D5B8F6A1C30} = {993FAC19-4DE4-4D55-8431-D9C55BBAF1C8}
+		{B4E81F57-2C3A-4D9B-8E6F-0A1D7C5E9B42} = {3D9012D9-1B70-41CD-BCAD-3727550BB312}
 	EndGlobalSection
 EndGlobal

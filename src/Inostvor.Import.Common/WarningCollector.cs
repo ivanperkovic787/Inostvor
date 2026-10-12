@@ -1,8 +1,11 @@
 using Inostvor.Core.Model.Import;
 
-namespace Inostvor.Import.NetDxf;
+namespace Inostvor.Import.Common;
 
-/// <summary>Sakuplja upozorenja s gornjom granicom — patološke datoteke ne smiju zatrpati memoriju.</summary>
+/// <summary>
+/// Sakuplja upozorenja s gornjom granicom — patološke datoteke ne smiju zatrpati memoriju.
+/// R1: premješteno doslovno iz Inostvor.Import.NetDxf (dio zajedničke pretvorbe).
+/// </summary>
 internal sealed class WarningCollector
 {
     private readonly List<ImportWarning> _items;
