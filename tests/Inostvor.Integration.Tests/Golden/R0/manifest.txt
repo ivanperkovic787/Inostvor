@@ -1,0 +1,180 @@
+﻿tests/TestData/ByVendor/1.dxf
+tests/TestData/ByVendor/100x100_20xHF.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0100.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0101.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0102.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0103.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0104.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0105.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0106.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0107.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0108.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0109.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0110.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0111.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0112.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0113.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0114.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0115.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0116.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0117.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0118.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0119.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0120.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0121.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0122.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0123.dxf
+tests/TestData/ByVendor/DXF/DXFPAR0124.dxf
+tests/TestData/ByVendor/DXF/DXFPAR10.dxf
+tests/TestData/ByVendor/DXF/DXFPAR11.dxf
+tests/TestData/ByVendor/DXF/DXFPART0.dxf
+tests/TestData/ByVendor/DXF/DXFPART1.dxf
+tests/TestData/ByVendor/DXF/DXFPART2.dxf
+tests/TestData/ByVendor/DXF/DXFPART3.dxf
+tests/TestData/ByVendor/DXF/DXFPART4.dxf
+tests/TestData/ByVendor/DXF/DXFPART5.dxf
+tests/TestData/ByVendor/DXF/DXFPART6.dxf
+tests/TestData/ByVendor/DXF/DXFPART7.dxf
+tests/TestData/ByVendor/DXF/DXFPART8.dxf
+tests/TestData/ByVendor/DXF/DXFPART9.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC0.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC1.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC2.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC3.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC4.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC5.dxf
+tests/TestData/ByVendor/DXF/DXFPUNC6.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA1.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA2.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA3.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA4.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA5.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA6.dxf
+tests/TestData/ByVendor/DXF/DXFSHEA7.dxf
+tests/TestData/ByVendor/DXF/F-757-LB.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0100.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0101.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0102.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0103.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0104.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0105.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0106.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0107.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0108.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0109.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0110.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0111.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0112.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0113.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0114.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0115.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0116.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0117.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0118.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0119.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0120.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0121.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0122.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0123.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR0124.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR10.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPAR11.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART0.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART1.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART2.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART3.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART4.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART5.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART6.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART7.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART8.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPART9.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC0.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC1.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC2.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC3.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC4.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC5.dxf
+tests/TestData/ByVendor/DXF/inch/DXFPUNC6.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA1.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA2.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA3.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA4.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA5.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA6.dxf
+tests/TestData/ByVendor/DXF/inch/DXFSHEA7.dxf
+tests/TestData/ByVendor/DXF/inch/F-757-LB.dxf
+tests/TestData/ByVendor/DXFPAR10.DXF
+tests/TestData/ByVendor/LUBANJA_VW_200x190.dxf
+tests/TestData/ByVendor/LUBANJA_sub_200x190.dxf
+tests/TestData/ByVendor/New.dxf
+tests/TestData/ByVendor/dwg dopuna/N1_bez_reza.dxf
+tests/TestData/ByVendor/dwg dopuna/N2_mjesovito.dxf
+tests/TestData/ByVendor/dwg dopuna/blocks_3_levels.dxf
+tests/TestData/ByVendor/dwg dopuna/ellipse_arc.dxf
+tests/TestData/ByVendor/dwg dopuna/ellipse_full.dxf
+tests/TestData/ByVendor/dwg dopuna/insert_layer0_inherit.dxf
+tests/TestData/ByVendor/dwg dopuna/insert_mirrored.dxf
+tests/TestData/ByVendor/dwg dopuna/insert_nonuniform_scale.dxf
+tests/TestData/ByVendor/dwg dopuna/insert_scale2_rot90.dxf
+tests/TestData/ByVendor/dwg dopuna/units_inches_line4in.dxf
+tests/TestData/ByVendor/examples dwg dxf/4-2.dxf
+tests/TestData/ByVendor/examples dwg dxf/8-2.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPAR10.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPAR11.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART0.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART1.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART2.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART3.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART4.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART5.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART6.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART7.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART8.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPART9.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPUNC0.dxf
+tests/TestData/ByVendor/examples dwg dxf/DXFPUNC1.dxf
+tests/TestData/ByVendor/examples dwg dxf/GROBNICA_15.dxf
+tests/TestData/ByVendor/fi55.dxf
+tests/TestData/ByVendor/grunf_boljenesto_700x850.dxf
+tests/TestData/ByVendor/grunf_hajduk_800x1000.dxf
+tests/TestData/ByVendor/grunf_hajduk_800x1000_greske_popravljeno_2.dxf
+tests/TestData/ByVendor/hajduk_210x210_plasma.dxf
+tests/TestData/ByVendor/sub_93x51.dxf
+tests/TestData/ByVendor/test smoke/1.dxf
+tests/TestData/ByVendor/test smoke/LUBANJA_VW_200x190.dxf
+tests/TestData/ByVendor/test1.dxf
+tests/TestData/Decorative/ellipse_arc.dxf
+tests/TestData/Decorative/ellipse_full.dxf
+tests/TestData/Decorative/spline_closed.dxf
+tests/TestData/Decorative/spline_wave.dxf
+tests/TestData/Holes/flange_6_bolts.dxf
+tests/TestData/Holes/plate_two_holes.dxf
+tests/TestData/Invalid/degenerate_entities.dxf
+tests/TestData/Invalid/not_a_dxf.dxf
+tests/TestData/Invalid/r12_rectangle.dxf
+tests/TestData/Invalid/truncated.dxf
+tests/TestData/LargeFiles/grid_2000_circles.dxf
+tests/TestData/Nested/blocks_3_levels.dxf
+tests/TestData/Nested/insert_layer0_inherit.dxf
+tests/TestData/Nested/insert_mirrored.dxf
+tests/TestData/Nested/insert_nonuniform_scale.dxf
+tests/TestData/Nested/insert_scale2_rot90.dxf
+tests/TestData/OpenContours/large_gap_05.dxf
+tests/TestData/OpenContours/open_polyline.dxf
+tests/TestData/OpenContours/small_gap_002.dxf
+tests/TestData/Regression/kerf_removes_tiny_hole.dxf
+tests/TestData/Regression/kerf_split_dumbbell.dxf
+tests/TestData/Regression/leads_small_holes.dxf
+tests/TestData/Simple/arc_ccw.dxf
+tests/TestData/Simple/circle.dxf
+tests/TestData/Simple/l_profile.dxf
+tests/TestData/Simple/rect_lwpolyline_closed.dxf
+tests/TestData/Simple/rectangle_lines_R2000.dxf
+tests/TestData/Simple/rectangle_lines_R2004.dxf
+tests/TestData/Simple/rectangle_lines_R2010.dxf
+tests/TestData/Simple/rectangle_lines_R2013.dxf
+tests/TestData/Simple/rectangle_lines_R2018.dxf
+tests/TestData/Simple/slot_lwpolyline_bulge.dxf
+tests/TestData/Simple/units_inches_line4in.dxf
+tests/TestData/Simple/units_unitless.dxf
