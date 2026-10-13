@@ -21,8 +21,41 @@ internal enum CadUnits
     Other,
 }
 
-/// <summary>Dokument: jedinice i entiteti modelskog prostora redoslijedom parsera.</summary>
-internal sealed record CadDocument(CadUnits Units, string UnitsName, IReadOnlyList<CadEntity> Entities);
+/// <summary>
+/// Dokument: jedinice i entiteti modelskog prostora redoslijedom parsera.
+/// RG korak C-a: <see cref="Solids"/> nosi ACIS tijela koja adapter čita izravno iz DXF-a (parser ih odbacuje).
+/// U C-a ih <see cref="CadConversion"/> NE koristi — izlaz uvoza je nepromijenjen; potrošnja dolazi u koraku D.
+/// </summary>
+internal sealed record CadDocument(CadUnits Units, string UnitsName, IReadOnlyList<CadEntity> Entities, CadSolids? Solids = null);
+
+/// <summary>
+/// RG (docs/design/RG-REGION-PLAN.md §4, §6): REGION iz sekcije ENTITIES kako ga adapter izravno pročita.
+/// <see cref="SatLines"/> su kodovi 1 (kod 3 pripojen prethodnom retku) s UKLONJENIM DXF caret-escapeom; AutoCAD
+/// zamjena znakova ACIS teksta NIJE uklonjena (to radi <c>Acis</c> u Common). <see cref="LayerName"/> je kod 8
+/// (zadano „0"); stanje sloja iz tablice slojeva parsera; <see cref="PaperSpace"/> = kod 67 = 1.
+/// </summary>
+internal sealed record CadRegion(
+    string? Handle, string LayerName, bool LayerFrozen, bool LayerVisible, bool PaperSpace, IReadOnlyList<string> SatLines);
+
+/// <summary>RG: 3DSOLID ili BODY iz sekcije ENTITIES — nepodržano, bez geometrije.</summary>
+internal sealed record CadSolidEntity(
+    string TypeName, string? Handle, string LayerName, bool LayerFrozen, bool LayerVisible, bool PaperSpace);
+
+/// <summary>RG: REGION, 3DSOLID ili BODY u definiciji bloka (ime iz koda 2 zapisa BLOCK); u ovoj fazi bez SAT-a.</summary>
+internal sealed record CadBlockSolid(string BlockName, string TypeName, string? Handle, string LayerName);
+
+/// <summary>
+/// RG: sva izravno pročitana ACIS tijela, redom pojavljivanja u datoteci. <see cref="ScanError"/> je opis razloga ako
+/// izravno čitanje nije bilo moguće (npr. binarni DXF) — tada su popisi prazni; uvoz se zbog toga NE prekida.
+/// </summary>
+internal sealed record CadSolids(
+    IReadOnlyList<CadRegion> Regions,
+    IReadOnlyList<CadSolidEntity> Entities,
+    IReadOnlyList<CadBlockSolid> BlockSolids,
+    string? ScanError)
+{
+    public static CadSolids Failed(string reason) => new([], [], [], reason);
+}
 
 /// <summary>
 /// Zajednička svojstva svakog entiteta. <see cref="LayerName"/> je <c>null</c> kad entitet nema sloj (tada vrijedi

@@ -103,7 +103,10 @@ internal sealed class NetDxfImporter : IDxfImporter
 
             // R1: čitanje neutralnog modela i zajednička pretvorba ostaju u ISTOM try/catch opsegu kao prije —
             // iznimka bilo gdje u njima daje istu Fail poruku.
-            return CadConversion.Convert(NetDxfCadReader.Read(doc), _settings);
+            // RG C-a: ACIS tijela koja netDxf odbacuje čitaju se izravno i prilažu dokumentu. Pretvorba ih u C-a NE
+            // koristi (izlaz nepromijenjen); čitanje nikad ne baca.
+            var document = NetDxfCadReader.Read(doc) with { Solids = DxfSolidScanner.Scan(filePath, doc) };
+            return CadConversion.Convert(document, _settings);
         }
         catch (TimeoutException ex)
         {

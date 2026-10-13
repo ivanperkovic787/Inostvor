@@ -263,6 +263,23 @@ Sve stavke potvrđuju testovi (RG-13, postojeći F0 testovi).
   - rub s `sense reversed` se odbija (`KRIVULJA_NEPODRZANA`), jer na uzorku nema takvog (svih 1566 je `forward`);
   - intcurve smije imati samo `forward`.
 - **Smjer lukova** je provjeren na stvarnim podacima: svih 25 lukova pokriva isti dio kružnice kao pripadni ARC u proročanstvu.
+- **Rezultat B:** commit `8a816f1`, gate 2913/0 dvaput.
+
+**Korak C podijeljen (vlasnik): C-a sada, RG-8 / RG-11 / RG-12 prelaze u D.**
+- **Nalaz koji je doveo do podjele:**
+  - upozorenja smije stvarati samo `CadConversion` (test `Arhitektura_AdapterBezPravila`);
+  - parser ne smije zvati adapter (RG-9);
+  - svako novo upozorenje mijenja izlaz uvoza, pa traži podizanje verzija i identiteta (D).
+- **Opseg C-a:**
+  - `DxfSolidScanner` (adapter) izravno čita REGION / 3DSOLID / BODY iz ENTITIES i BLOCKS:
+    - handle, sloj (stanje iz netDxf tablice slojeva), kod 67;
+    - ime bloka;
+    - za REGION u ENTITIES kodove 1/3 s uklonjenim caret-escapeom.
+  - Model je neutralan (`CadRegion`, `CadSolidEntity`, `CadBlockSolid`, `CadSolids`) i priložen je kao `CadDocument.Solids`. `CadConversion` ga **ne koristi**, pa je izlaz uvoza bajt-identičan.
+  - Čitanje nikad ne prekida uvoz; kod binarnog DXF-a i grešaka vraća `ScanError`.
+- **Otvoreno za D:**
+  - Sloj REGION-a traži se u netDxf tablici po imenu. Za DXF prije 2007 datoteka se dekodira bajt-u-znak, pa bi se ne-ASCII ime sloja moglo ne podudarati s netDxf-ovim. Tada vrijedi „sloj nije nađen" (vidljiv, nezamrznut), kao za entitet bez sloja.
+  - Pravilo za taj slučaj odlučuje se u D.
 | B | `Import.Common/Acis`: dešifriranje, parser, topologija, provjere, NURBS + RG-5/6/7 sintetski | zeleno |
 | C | adapter: sirovo skeniranje ENTITIES i BLOCKS, `CadRegion` + RG-8/9/11/12 | zeleno |
 | D | `CadConversion` + upozorenja + Core konstante + verzije 3/r3 + RG-3/3b/4/13 | zeleno; R0 crveno **samo** na `LUBANJA_sub` |

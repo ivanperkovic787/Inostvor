@@ -481,7 +481,7 @@ public sealed class AcisRegionReaderTests
 
     // ---- stvarni uzorak (testno čitanje DXF-a; u produkciji to radi adapter u koraku C) ----
 
-    private static List<List<string>> LubanjaRegions()
+    internal static List<List<string>> LubanjaRegions()
     {
         var path = System.IO.Path.Combine(RepoRoot(), "tests", "TestData", "ByVendor", "LUBANJA_sub_200x190.dxf");
         var lines = File.ReadAllLines(path, Encoding.Latin1);
@@ -569,7 +569,7 @@ public sealed class AcisRegionReaderTests
         return result;
     }
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(System.IO.Path.Combine(dir.FullName, "Inostvor.sln")))
