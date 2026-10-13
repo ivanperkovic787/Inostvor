@@ -46,7 +46,8 @@ internal sealed class NetDxfImporter : IDxfImporter
     /// R1 (D-R1-3): uključuje i zajedničku pretvorbu — promjena <c>CadConversionRules.Version</c> MORA podići i ovu
     /// vrijednost (zaštitni test fiksira par).
     /// </summary>
-    internal const int ConversionRulesVersion = 1;
+    // v2: E1 — usklađeno s CadConversionRules.Version 2 (granice eliptičnog luka).
+    internal const int ConversionRulesVersion = 2;
 
     private readonly ImportSettings _settings;
 

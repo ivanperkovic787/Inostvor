@@ -19,7 +19,10 @@ namespace Inostvor.Import.Common;
 /// </summary>
 internal static class CadConversionRules
 {
-    public const int Version = 1;
+    // v1: R1 — pravila premještena doslovno iz NetDxfImporter-a (izlaz identičan R0).
+    // v2: E1 — granice eliptičnog luka po IZRIČITOJ semantici (CadEllipseBounds); polarni kut netDxf-a pretvara se u
+    //     parametar t = atan2(a·sin θ, b·cos θ). Mijenja krajeve lukova izvan osi (R0: sub_93x51, LUBANJA_sub).
+    public const int Version = 2;
 }
 
 /// <summary>
@@ -466,7 +469,7 @@ internal sealed class CadConversion
     /// Uzorkovanje elipse s korakom izvedenim iz najmanjeg polumjera zakrivljenosti
     /// (b²/a na krajevima velike osi) — sagitta tetive ostaje unutar tolerancije.
     /// NAPOMENA: MajorAxisFull/MinorAxisFull su PUNE duljine osi (ne polu-osi).
-    /// StartAngleDeg/EndAngleDeg se koriste kao parametar (sumnja ADR-047 §9; R1 ne mijenja).
+    /// E1: granice se pretvaraju u parametar prema njihovoj izričitoj semantici (<see cref="ToParameter"/>).
     /// </summary>
     private List<Point2> SampleEllipse(CadEllipse ellipse)
     {
@@ -477,8 +480,8 @@ internal sealed class CadConversion
             return [];
         }
 
-        var startParam = MathUtil.DegToRad(ellipse.StartAngleDeg);
-        var endParam = MathUtil.DegToRad(ellipse.EndAngleDeg);
+        var startParam = ToParameter(ellipse.Bounds, ellipse.Start, a, b);
+        var endParam = ToParameter(ellipse.Bounds, ellipse.End, a, b);
         double range;
         if (ellipse.IsFull)
         {
@@ -514,6 +517,24 @@ internal sealed class CadConversion
         }
 
         return points;
+    }
+
+    /// <summary>
+    /// E1: granica luka → parametar elipse t (radijani). Polarni kut θ točke na elipsi (poluosi a, b) odgovara
+    /// parametru t = atan2(a·sin θ, b·cos θ); na osima i kod kružnice t = θ. Nema grananja po vrijednosti kuta.
+    /// </summary>
+    private static double ToParameter(CadEllipseBounds bounds, double value, double a, double b)
+    {
+        switch (bounds)
+        {
+            case CadEllipseBounds.PolarAngleDegrees:
+                var theta = MathUtil.DegToRad(value);
+                return Math.Atan2(a * Math.Sin(theta), b * Math.Cos(theta));
+            case CadEllipseBounds.ParameterRadians:
+                return value;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(bounds), bounds, "Nepoznata semantika granica elipse.");
+        }
     }
 
     // ------------------------------------------------------------------ pomoćne

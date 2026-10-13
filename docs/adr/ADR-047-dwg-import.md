@@ -113,7 +113,7 @@ reimplementirati.
 | **R2 — zajednička teselacija krivulja** (zasebna odluka) | Vlastiti NURBS/elipsa u mapperu za oba formata. | Izvještaj razlika na svim DXF-ovima sa SPLINE/ELLIPSE (Hausdorff, broj segmenata); `PipelineVersion` +1. | Samo izmjerena i odobrena razlika teselacije. |
 | **R3 — ACadSharp adapter** (nakon R1, uz C0.2 rezultate) | `Inostvor.Import.AcadSharp`, router po formatu, model izvora (§5). | Regresijski parovi DWG/DXF (§6). | — (DXF izlaz nepromijenjen) |
 
-Napomena za R1: postojeći kod tretira `Ellipse.StartAngle/EndAngle` iz netDxf-a kao **parametre** elipse. Ako je
+**Zatvoreno (E1, 2026-10-12):** sumnja potvrđena i ispravljena — netDxf `StartAngle/EndAngle` su polarni kutovi; neutralni model nosi izričitu semantiku (`CadEllipseBounds`), pretvorba radi t = atan2(a·sin θ, b·cos θ). Vidi `docs/design/E1-ELIPSA-STARTANGLE-ISTRAZIVANJE.md`, `E1-ELIPSA-PLAN.md`. Izvorna napomena: Napomena za R1: postojeći kod tretira `Ellipse.StartAngle/EndAngle` iz netDxf-a kao **parametre** elipse. Ako je
 to u netDxf-u kut, djelomične elipse danas mogu biti netočne. R1 to **čuva** (behavior-preserving); provjera i
 eventualni ispravak su zaseban zadatak s vlastitim testom (E1 iz C0.2 to može otkriti).
 

@@ -86,7 +86,8 @@ internal sealed class NetDxfCadReader
             case Ellipse ellipse:
                 return new CadEllipse(handle, layerName, frozen, visible, normal, typeName,
                     Point3(ellipse.Center), ellipse.MajorAxis, ellipse.MinorAxis, ellipse.Rotation,
-                    ellipse.StartAngle, ellipse.EndAngle, ellipse.IsFullEllipse);
+                    // E1: netDxf StartAngle/EndAngle su POLARNI kutovi (potvrđeno testom T-E1) — predaju se kakvi jesu.
+                    CadEllipseBounds.PolarAngleDegrees, ellipse.StartAngle, ellipse.EndAngle, ellipse.IsFullEllipse);
 
             default:
                 return new CadUnsupported(handle, layerName, frozen, visible, normal, typeName);

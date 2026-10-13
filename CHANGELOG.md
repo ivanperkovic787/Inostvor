@@ -2,6 +2,15 @@
 
 ## Neobjavljeno
 
+### Ispravak eliptičnih lukova u DXF uvozu (E1, ADR-047 §9)
+
+- Krajevi eliptičnog luka bili su na pogrešnom mjestu (do ~2,9 mm): polarni kut iz netDxf-a koristio se kao parametar
+  elipse. Lukovi sada počinju i završavaju točno gdje ih je crtač nacrtao, pa se konture koje su do sada ostajale
+  otvorene zatvaraju (npr. `sub_93x51`: 16 otvorenih → 0, 4 nove rupe). Pune elipse i lukovi na osima nisu pogođeni.
+- Verzija pravila uvoza 1 → 2, identitet `import=DXF:netDxf@r2+3.0.1`: **putanje svih DXF dijelova jednom se preračunaju**,
+  a **G7 potvrde odstupanja na DXF dijelovima treba ponovno dati**.
+- Poznato ograničenje (otvoreno, faza RG): DXF entiteti `REGION` (ACIS) se ne uvoze i trenutačno se gube bez upozorenja.
+
 ### Identitet importera u otisku CAD dijela (F0, ADR-047 §5.4)
 
 - Otisak DXF dijela i ključ projektnog cachea sada sadrže identitet uvoza: format, importer, verziju naših pravila

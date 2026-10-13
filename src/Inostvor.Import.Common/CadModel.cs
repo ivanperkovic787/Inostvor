@@ -76,14 +76,26 @@ internal sealed record CadSpline(
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
 /// <summary>
-/// ELLIPSE doslovno prema netDxf semantici (D-R1-5): <see cref="MajorAxisFull"/>/<see cref="MinorAxisFull"/> su PUNE
-/// duljine osi; <see cref="StartAngleDeg"/>/<see cref="EndAngleDeg"/> pretvorba koristi kao PARAMETAR elipse —
-/// sumnja ADR-047 §9, popravak je zasebna odluka izvan R1.
+/// E1: IZRIČITA semantika granica eliptičnog luka. Adapter predaje vrijednost kakvu daje parser i kaže što ona znači;
+/// pretvorbu u parametar radi isključivo <see cref="CadConversion"/>.
+/// </summary>
+internal enum CadEllipseBounds
+{
+    /// <summary>Polarni kut krajnje točke od središta, u stupnjevima, u lokalnom okviru elipse (netDxf <c>StartAngle</c>/<c>EndAngle</c>).</summary>
+    PolarAngleDegrees,
+
+    /// <summary>Parametar elipse t u radijanima, točka = (a·cos t, b·sin t) (DXF kodovi 41/42; ACadSharp <c>StartParameter</c>/<c>EndParameter</c>).</summary>
+    ParameterRadians,
+}
+
+/// <summary>
+/// ELLIPSE: <see cref="MajorAxisFull"/>/<see cref="MinorAxisFull"/> su PUNE duljine osi; <see cref="RotationDeg"/> je kut
+/// velike osi. <see cref="Start"/>/<see cref="End"/> su granice luka sa semantikom <see cref="Bounds"/> (E1, ADR-047 §9).
 /// </summary>
 internal sealed record CadEllipse(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
     CadPoint3 Center, double MajorAxisFull, double MinorAxisFull, double RotationDeg,
-    double StartAngleDeg, double EndAngleDeg, bool IsFull)
+    CadEllipseBounds Bounds, double Start, double End, bool IsFull)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
 /// <summary>

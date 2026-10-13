@@ -56,6 +56,15 @@ internal static class R0Baseline
     public static bool IsBlessMode
         => string.Equals(Environment.GetEnvironmentVariable(BlessVariable), "1", StringComparison.Ordinal);
 
+    /// <summary>E1 (C): popis datoteka za selektivni blagoslov (relativno na tests/TestData, odvojeno s ';').</summary>
+    public const string BlessOnlyVariable = "INOSTVOR_R0_BLESS_ONLY";
+
+    public static IReadOnlySet<string> BlessOnly
+        => (Environment.GetEnvironmentVariable(BlessOnlyVariable) ?? "")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Replace('\\', '/'))
+            .ToHashSet(StringComparer.Ordinal);
+
     public static string AbsolutePath(string relative) => Path.Combine(TestDataRoot, relative.Replace('/', Path.DirectorySeparatorChar));
 
     public static bool IsDxf(string path) => path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase);

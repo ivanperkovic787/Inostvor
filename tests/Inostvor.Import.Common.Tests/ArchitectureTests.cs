@@ -67,17 +67,20 @@ public sealed class ArchitectureTests
         defined.ShouldNotContain("CadConversion");
     }
 
-    /// <summary>D-R1-3: par verzija pravila i kanonski identitet uvoza ostaju nepromijenjeni u R1.</summary>
+    /// <summary>
+    /// D-R1-3: par verzija pravila i kanonski identitet uvoza dižu se ZAJEDNO.
+    /// E1 (B, namjerno): (1, 1, r1) → (2, 2, r2) — ispravak granica eliptičnog luka.
+    /// </summary>
     [Fact]
     public void Verzija_ParFiksiran()
     {
-        CadConversionRules.Version.ShouldBe(1);
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(1);
+        CadConversionRules.Version.ShouldBe(2);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(2);
 
         new NetDxfImportIdentityProvider()
             .GetIdentity(ProjectDxfSource.Create("a.dxf", "a.dxf"))
             .Canonical()
-            .ShouldBe("import=DXF:netDxf@r1+3.0.1");
+            .ShouldBe("import=DXF:netDxf@r2+3.0.1");
     }
 
     private static (HashSet<string> TypeRefs, HashSet<string> MemberRefs) References(string assemblyPath)

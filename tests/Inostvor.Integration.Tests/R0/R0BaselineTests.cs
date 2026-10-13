@@ -279,9 +279,13 @@ public sealed class R0BaselineTests
     // ---- blagoslov ----
 
     /// <summary>
-    /// Jednokratni blagoslov (tools/bless-r0.ps1, <c>INOSTVOR_R0_BLESS=1</c>). Zapisuje sažetak i SAMO promijenjene zapise,
-    /// pa namjerno PADA s pregledom (statusi, svi FAIL/EXCEPTION, veličina) — ne može se slučajno pozeleniti.
-    /// Bez varijable ne radi ništa.
+    /// Blagoslov (tools/bless-r0.ps1, <c>INOSTVOR_R0_BLESS=1</c>). Bez varijable ne radi ništa. Uvijek namjerno PADA s
+    /// pregledom — ne može se slučajno pozeleniti.
+    /// <list type="bullet">
+    /// <item>Prvi (opći) blagoslov: samo dok baza NE postoji.</item>
+    /// <item>E1 (C): kad baza postoji, dopušten je SAMO selektivni blagoslov (<c>INOSTVOR_R0_BLESS_ONLY</c>). Računaju se
+    /// SVE datoteke; ako se išta izvan popisa razlikuje (ulaz, L1, L2, redak sažetka) — pad PRIJE ijednog zapisivanja.</item>
+    /// </list>
     /// </summary>
     [Fact]
     public void Blagoslov_ZapisujeBazuIPada()
@@ -294,6 +298,19 @@ public sealed class R0BaselineTests
         var manifest = R0Baseline.ReadManifest();
         manifest.ShouldNotBeEmpty("manifest.txt nedostaje — generirati iz git ls-files prije blagoslova");
 
+        var only = R0Baseline.BlessOnly;
+        var stored = R0Baseline.ReadBaseline();
+        if (stored.Count > 0 && only.Count == 0)
+        {
+            Assert.Fail("OPĆI BLAGOSLOV BLOKIRAN — baza postoji; dopušten je samo selektivni blagoslov s popisom (-Only). Ništa nije zapisano.");
+        }
+
+        if (only.Count > 0)
+        {
+            SelectiveBless(manifest, only, stored);
+            return;
+        }
+
         var rows = new List<R0Summary>();
         var changed = 0;
         foreach (var file in manifest)
@@ -304,17 +321,7 @@ public sealed class R0BaselineTests
             changed += R0Baseline.WriteRecordIfChanged(file, "L2", result.L2) ? 1 : 0;
         }
 
-        var identity = new NetDxfImportIdentityProvider().GetIdentity(ProjectDxfSource.Create("r0.dxf", "r0.dxf"));
-        R0Baseline.WriteBaseline(rows,
-        [
-            "R0 zlatna baza v1 — docs/design/R0-ZLATNA-BAZA-PLAN.md",
-            "commit\t" + (Environment.GetEnvironmentVariable(R0Baseline.CommitVariable) ?? "nepoznat"),
-            "runtime\t" + RuntimeInformation.FrameworkDescription,
-            "netDxf\t" + identity.PackageVersion,
-            "ConversionRulesVersion\t" + NetDxfImporter.ConversionRulesVersion.ToString(CultureInfo.InvariantCulture),
-            "PipelineVersion\t" + CacheKey.PipelineVersion.ToString(CultureInfo.InvariantCulture) + " (samo kontekst)",
-            "iskljuceno\t" + string.Join(" ; ", R0Baseline.ExcludedPrefixes) + " (razlozi: plan §4.1)",
-        ]);
+        R0Baseline.WriteBaseline(rows, Header(null));
 
         var report = new StringBuilder();
         report.Append("BAZA ZAPISANA — pregledaj prije prihvaćanja (namjerni pad).\n");
@@ -326,8 +333,7 @@ public sealed class R0BaselineTests
 
         report.Append(string.Create(CultureInfo.InvariantCulture,
             $"Ukupno entiteta: {rows.Sum(r => r.Entities)}; segmenata: {rows.Sum(r => r.Segments)}; vanjskih/rupa/otvorenih: {rows.Sum(r => r.Outer)}/{rows.Sum(r => r.Hole)}/{rows.Sum(r => r.Open)}\n"));
-        var bytes = R0Baseline.RecordsTotalBytes();
-        report.Append(string.Create(CultureInfo.InvariantCulture, $"Veličina zapisa (gz): {bytes / 1024.0 / 1024.0:0.00} MB{(bytes > 15L * 1024 * 1024 ? "  >>> PREKORAČENO 15 MB — STOP, ne commitati" : "")}\n"));
+        AppendSize(report);
         report.Append("FAIL / EXCEPTION:\n");
         foreach (var row in rows.Where(r => !string.Equals(r.Status, "OK", StringComparison.Ordinal)))
         {
@@ -336,6 +342,111 @@ public sealed class R0BaselineTests
             report.Append("  ").Append(row.Path).Append(" — ").Append(row.Status).Append(" — ").Append(error).Append('\n');
         }
 
+        FinishReport(report);
+    }
+
+    /// <summary>E1 (C): selektivni blagoslov — provjera SVIH datoteka prije ikakvog zapisivanja.</summary>
+    private static void SelectiveBless(List<string> manifest, IReadOnlySet<string> only, Dictionary<string, R0Summary> stored)
+    {
+        var unknown = only.Where(o => !manifest.Contains(o, StringComparer.Ordinal)).ToList();
+        if (unknown.Count > 0)
+        {
+            Assert.Fail("SELEKTIVNI BLAGOSLOV PREKINUT — datoteke s popisa nisu u manifestu: " + string.Join(", ", unknown) + ". Ništa nije zapisano.");
+        }
+
+        var results = manifest.Select(f => R0Canonical.Compute(f, R0Baseline.AbsolutePath(f))).ToList();
+
+        // 1) Provjera izvan popisa — bez ijednog zapisivanja.
+        var violations = new StringBuilder();
+        foreach (var result in results.Where(r => !only.Contains(r.Summary.Path)))
+        {
+            var path = result.Summary.Path;
+            if (!stored.TryGetValue(path, out var row) || row != result.Summary)
+            {
+                violations.Append(path).Append(": redak sažetka se razlikuje\n");
+            }
+
+            foreach (var (level, actual) in new[] { ("L1", result.L1), ("L2", result.L2) })
+            {
+                var expected = R0Baseline.ReadRecord(path, level);
+                if (!string.Equals(expected, actual, StringComparison.Ordinal))
+                {
+                    var diff = expected is null ? "zapis nedostaje" : string.Join(" | ", R0RecordDiff.Compare(expected, actual).Differences.Take(3));
+                    violations.Append(path).Append(' ').Append(level).Append(": ").Append(diff).Append('\n');
+                }
+            }
+        }
+
+        if (violations.Length > 0)
+        {
+            Assert.Fail("SELEKTIVNI BLAGOSLOV PREKINUT (STOP) — razlike IZVAN dopuštenog popisa; ništa nije zapisano.\n" + violations);
+        }
+
+        // 2) Zapisivanje samo dopuštenih datoteka.
+        var report = new StringBuilder();
+        report.Append("SELEKTIVNI BLAGOSLOV ZAPISAN — pregledaj prije prihvaćanja (namjerni pad).\n");
+        report.Append(string.Create(CultureInfo.InvariantCulture,
+            $"Provjereno datoteka: {results.Count}; izvan popisa identično: {results.Count - only.Count}; dopušteno: {string.Join(", ", only.Order(StringComparer.Ordinal))}\n"));
+        foreach (var result in results.Where(r => only.Contains(r.Summary.Path)))
+        {
+            var path = result.Summary.Path;
+            stored.TryGetValue(path, out var before);
+            report.Append("== ").Append(path).Append('\n');
+            foreach (var (level, actual) in new[] { ("L1", result.L1), ("L2", result.L2) })
+            {
+                var old = R0Baseline.ReadRecord(path, level);
+                var diff = old is null ? null : R0RecordDiff.Compare(old, actual);
+                var written = R0Baseline.WriteRecordIfChanged(path, level, actual);
+                report.Append("  ").Append(level).Append(written ? " zapisan" : " bez promjene");
+                if (diff is not null)
+                {
+                    report.Append(string.Create(CultureInfo.InvariantCulture, $"; razlika {diff.Total}: "))
+                        .Append(string.Join(", ", diff.CountByKind.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "×" + k.Value.ToString(CultureInfo.InvariantCulture))));
+                }
+
+                report.Append('\n');
+            }
+
+            var s = result.Summary;
+            report.Append(string.Create(CultureInfo.InvariantCulture,
+                $"  konture vanjske/rupe/otvorene: {before?.Outer}/{before?.Hole}/{before?.Open} → {s.Outer}/{s.Hole}/{s.Open}; entiteti {before?.Entities} → {s.Entities}; segmenti {before?.Segments} → {s.Segments}; upozorenja {before?.Warnings} → {s.Warnings}\n"));
+        }
+
+        R0Baseline.WriteBaseline(results.Select(r => r.Summary), Header(only));
+        AppendSize(report);
+        FinishReport(report);
+    }
+
+    private static List<string> Header(IReadOnlySet<string>? only)
+    {
+        var identity = new NetDxfImportIdentityProvider().GetIdentity(ProjectDxfSource.Create("r0.dxf", "r0.dxf"));
+        var commit = Environment.GetEnvironmentVariable(R0Baseline.CommitVariable) ?? "nepoznat";
+        var header = new List<string>
+        {
+            "R0 zlatna baza v1 — docs/design/R0-ZLATNA-BAZA-PLAN.md",
+            "commit\t" + commit + (only is null ? "" : " + radne izmjene (selektivni blagoslov)"),
+            "runtime\t" + RuntimeInformation.FrameworkDescription,
+            "netDxf\t" + identity.PackageVersion,
+            "ConversionRulesVersion\t" + NetDxfImporter.ConversionRulesVersion.ToString(CultureInfo.InvariantCulture),
+            "PipelineVersion\t" + CacheKey.PipelineVersion.ToString(CultureInfo.InvariantCulture) + " (samo kontekst)",
+            "iskljuceno\t" + string.Join(" ; ", R0Baseline.ExcludedPrefixes) + " (razlozi: plan §4.1)",
+        };
+        if (only is not null)
+        {
+            header.Add("selektivni blagoslov\t" + string.Join(" ; ", only.Order(StringComparer.Ordinal)) + " (E1, docs/design/E1-ELIPSA-PLAN.md)");
+        }
+
+        return header;
+    }
+
+    private static void AppendSize(StringBuilder report)
+    {
+        var bytes = R0Baseline.RecordsTotalBytes();
+        report.Append(string.Create(CultureInfo.InvariantCulture, $"Veličina zapisa (gz): {bytes / 1024.0 / 1024.0:0.00} MB{(bytes > 15L * 1024 * 1024 ? "  >>> PREKORAČENO 15 MB — STOP, ne commitati" : "")}\n"));
+    }
+
+    private static void FinishReport(StringBuilder report)
+    {
         var summaryPath = Path.Combine(R0Baseline.DiagnosticsRoot, "blagoslov-sazetak.txt");
         Directory.CreateDirectory(R0Baseline.DiagnosticsRoot);
         File.WriteAllText(summaryPath, report.ToString());
