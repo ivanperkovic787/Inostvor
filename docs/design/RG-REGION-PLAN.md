@@ -280,6 +280,39 @@ Sve stavke potvrđuju testovi (RG-13, postojeći F0 testovi).
 - **Otvoreno za D:**
   - Sloj REGION-a traži se u netDxf tablici po imenu. Za DXF prije 2007 datoteka se dekodira bajt-u-znak, pa bi se ne-ASCII ime sloja moglo ne podudarati s netDxf-ovim. Tada vrijedi „sloj nije nađen" (vidljiv, nezamrznut), kao za entitet bez sloja.
   - Pravilo za taj slučaj odlučuje se u D.
+- **Rezultat C-a:** commit `30ccbc1`, gate 2920/0 dvaput.
+
+**Korak D — izvedba (GO vlasnika; sloj koji se ne nađe = opcija 1a):**
+- `CadConversion` (pravila v3) radi sljedeće:
+  - REGION-e obrađuje nakon svih entiteta parsera, redom datoteke.
+  - Paper space preskače bez upozorenja (RG-11).
+  - REGION na skrivenom ili zamrznutom sloju javlja kao `HIDDEN_LAYER_SKIPPED`, bez čitanja SAT-a (RG-11).
+  - Inače poziva `AcisRegionReader`. Ishod je jedan `ImportedEntity` (`REGION`, handle) po petlji ili `REGION_UNSUPPORTED [razlog]`.
+  - Lukovi idu kroz `SegmentTransform`, a spline kroz istu adaptivnu petlju kao netDxf SPLINE (`SPLINE_TESSELLATED` po rubu).
+  - 3DSOLID/BODY javlja kao `UNSUPPORTED_ENTITY` (RG-8).
+  - Tijela u bloku javlja pri razvoju INSERT-a, jednom po (blok, handle) (RG-12 / RG-D10).
+  - Na kraju dodaje najviše jedan `REGION_IMPORTED`. Sloj koji nije nađen samo se navodi u tom sažetku i u poruci odbijanja, bez novog upozorenja.
+- Ako se ACIS tijela uopće ne mogu pročitati (`ScanError`, npr. binarni DXF), ne javlja se ništa, jer nema dokaza da tijela postoje.
+- Core javni API dobiva `RegionUnsupported` i `RegionImported`. Verzije 3/3, identitet `r3`.
+- Ključ cachea s r3 različit je od onog s r2 (test).
+- **Testovi:**
+  - Common: `RgConversionTests` (RG-8, RG-11, RG-12, sve ili ništa, jedinice, sloj koji nije nađen).
+  - Integration: `RgStepDTests`. RG-3 uparuje konture po sloju i gabaritu, provjerava klasu, Hausdorff i površinu, a jedina dodatna kontura je artefakt. Upozorenja = proročanstvo + 1 sažetak. RG-3b i RG-4 se provjeravaju s REGION-ima.
+- **Izmjene B:**
+  - `Verzija_ParFiksiran`: (3, 3, r3).
+  - `RgScannerTests` (C-a bajt-identičnost → importer koristi tijela; datoteka bez tijela i dalje identična, netDxf entiteti identični i istim redom).
+  - `RgMeasurement`: korak A mjeri stanje bez REGION entiteta.
+- **R0:** u D očekivano pada točno jedan test, `Datoteka_IdenticnaBazi(ByVendor/LUBANJA_sub_200x190.dxf)`. Blagoslov je u E.
+- **Gate D:** 2936 testova, 2935 prolazi, a pada samo očekivani R0 test. Dokazi su sačuvani prije blagoslova.
+
+**Korak E (GO vlasnika; D i E se commitaju zajedno nakon potpuno zelenog gatea):**
+- `$ApprovedOnly` sadrži samo `ByVendor/LUBANJA_sub_200x190.dxf`.
+- Zaglavlje baze nosi oznaku „RG".
+- **Nalaz pri prvom pokušaju:** zaštita je ispravno stala jer je git (od koraka A) pratio i `dwg dopuna/LUBANJA_sub_200x190_no_regions.dxf`, a ta je mapa isključena iz R0.
+- **Rješenje (vlasnik, opcija a):** skup ulaza provjerava test, nad SKUPOM R0, nakon isključenja (`R0Baseline.CompareManifests`, testovi `R0ManifestTests`).
+  - Razlika u skupu R0 = STOP prije zapisivanja.
+  - Sirova razlika se ispisuje i bilježi u zaglavlje `baseline.tsv` („manifest izvan R0").
+  - `manifest.txt` se ne mijenja.
 | B | `Import.Common/Acis`: dešifriranje, parser, topologija, provjere, NURBS + RG-5/6/7 sintetski | zeleno |
 | C | adapter: sirovo skeniranje ENTITIES i BLOCKS, `CadRegion` + RG-8/9/11/12 | zeleno |
 | D | `CadConversion` + upozorenja + Core konstante + verzije 3/r3 + RG-3/3b/4/13 | zeleno; R0 crveno **samo** na `LUBANJA_sub` |

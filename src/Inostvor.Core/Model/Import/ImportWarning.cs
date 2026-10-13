@@ -20,4 +20,10 @@ public static class ImportWarningCodes
     public const string SplineTessellated = "SPLINE_TESSELLATED";
     public const string EllipseTessellated = "ELLIPSE_TESSELLATED";
     public const string WarningLimitReached = "WARNING_LIMIT_REACHED";
+
+    /// <summary>RG: REGION nije uvezen (cijeli, sve ili ništa); poruka nosi stabilan token razloga u uglatim zagradama.</summary>
+    public const string RegionUnsupported = "REGION_UNSUPPORTED";
+
+    /// <summary>RG: sažetak uvezenih REGION-a — najviše jednom po uvozu datoteke.</summary>
+    public const string RegionImported = "REGION_IMPORTED";
 }

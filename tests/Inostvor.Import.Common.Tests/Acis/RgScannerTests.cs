@@ -33,7 +33,7 @@ public sealed class RgScannerTests
         solids.ScanError.ShouldBeNull();
         string.Join(' ', solids.Regions.Select(r => r.Handle)).ShouldBe(LubanjaHandles);
         solids.Regions.Select(r => r.Handle).Distinct().Count().ShouldBe(14);
-        solids.Regions.ShouldAllBe(r => r.LayerName == "0" && !r.LayerFrozen && r.LayerVisible && !r.PaperSpace);
+        solids.Regions.ShouldAllBe(r => r.LayerName == "0" && r.LayerFound && !r.LayerFrozen && r.LayerVisible && !r.PaperSpace);
         solids.Entities.ShouldBeEmpty();
         solids.BlockSolids.ShouldBeEmpty();
 
@@ -59,25 +59,39 @@ public sealed class RgScannerTests
     }
 
     /// <summary>
-    /// Bajt-identičnost: STVARNI izlaz uvoza (sve upozorenja, entiteti i segmenti s točnim bitovima) jednak je
-    /// s priloženim tijelima i bez njih, i jednak izlazu cijelog importera. (Za svih 153 datoteke to isto provjerava R0.)
+    /// STVARNI izlaz uvoza (upozorenja, entiteti, segmenti s točnim bitovima). Importer = pretvorba S priloženim
+    /// tijelima. RG-D (izmjena B, namjerna): u C-a je izlaz s tijelima bio jednak izlazu bez njih; od D se razlikuje
+    /// TOČNO za datoteku s REGION-ima, i to samo dodatkom (izlaz bez tijela je prefiks: isti netDxf entiteti istim redom).
+    /// Datoteka bez tijela ostaje bajt-identična.
     /// </summary>
     [Theory]
-    [InlineData(Lubanja)]
-    [InlineData("sub_93x51.dxf")]
-    public void RGC_IzlazUvozaNepromijenjen(string file)
+    [InlineData(Lubanja, true)]
+    [InlineData("sub_93x51.dxf", false)]
+    public void RGC_IzlazUvoza_ImporterKoristiTijela(string file, bool hasRegions)
     {
         var path = ByVendor(file);
         var doc = DxfDocument.Load(path);
         var cad = NetDxfCadReader.Read(doc);
 
-        var without = Canonical(CadConversion.Convert(cad, ImportSettings.Default));
-        var with = Canonical(CadConversion.Convert(cad with { Solids = DxfSolidScanner.Scan(path, doc) }, ImportSettings.Default));
+        var withoutResult = CadConversion.Convert(cad, ImportSettings.Default);
+        var withResult = CadConversion.Convert(cad with { Solids = DxfSolidScanner.Scan(path, doc) }, ImportSettings.Default);
         var importer = Canonical(new NetDxfImporter().Import(path));
 
-        without.Length.ShouldBeGreaterThan(1000);
-        with.ShouldBe(without);
-        importer.ShouldBe(without);
+        importer.ShouldBe(Canonical(withResult));
+        if (!hasRegions)
+        {
+            Canonical(withResult).ShouldBe(Canonical(withoutResult));
+            return;
+        }
+
+        var n = withoutResult.Entities.Count;
+        withResult.Entities.Count.ShouldBe(n + 14, "14 petlji REGION-a dodano na kraj");
+        for (var i = 0; i < n; i++)
+        {
+            EntityText(withResult.Entities[i]).ShouldBe(EntityText(withoutResult.Entities[i]), "netDxf entitet " + i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        withResult.Entities.Skip(n).ShouldAllBe(e => e.SourceType == "REGION");
     }
 
     // ---- sintetski DXF: ENTITIES, BLOCKS, slojevi, paper space ----
@@ -170,11 +184,12 @@ public sealed class RgScannerTests
 
     // ---- pomoćno ----
 
-    private static (bool Frozen, bool Visible) Layers(string name) => name switch
+    private static (bool Found, bool Frozen, bool Visible) Layers(string name) => name switch
     {
-        "L1" => (true, true),
-        "L2" => (false, false),
-        _ => (false, true),
+        "L1" => (true, true, true),
+        "L2" => (true, false, false),
+        "0" => (true, false, true),
+        _ => (false, false, true),
     };
 
     private static string Describe(CadRegion r)
@@ -214,16 +229,24 @@ public sealed class RgScannerTests
 
         foreach (var e in r.Entities)
         {
-            sb.Append("entity|").Append(e.SourceType).Append('|').Append(e.Layer).Append('|').Append(e.Handle).Append('\n');
-            foreach (var s in e.Segments)
+            sb.Append(EntityText(e));
+        }
+
+        return sb.ToString();
+    }
+
+    private static string EntityText(ImportedEntity e)
+    {
+        var sb = new StringBuilder();
+        sb.Append("entity|").Append(e.SourceType).Append('|').Append(e.Layer).Append('|').Append(e.Handle).Append('\n');
+        foreach (var s in e.Segments)
+        {
+            sb.Append(s switch
             {
-                sb.Append(s switch
-                {
-                    LineSeg l => "L " + N(l.StartPoint.X) + " " + N(l.StartPoint.Y) + " " + N(l.EndPoint.X) + " " + N(l.EndPoint.Y),
-                    ArcSeg a => "A " + N(a.Center.X) + " " + N(a.Center.Y) + " " + N(a.Radius) + " " + N(a.StartAngle) + " " + N(a.SweepAngle),
-                    _ => "? " + s.GetType().Name,
-                }).Append('\n');
-            }
+                LineSeg l => "L " + N(l.StartPoint.X) + " " + N(l.StartPoint.Y) + " " + N(l.EndPoint.X) + " " + N(l.EndPoint.Y),
+                ArcSeg a => "A " + N(a.Center.X) + " " + N(a.Center.Y) + " " + N(a.Radius) + " " + N(a.StartAngle) + " " + N(a.SweepAngle),
+                _ => "? " + s.GetType().Name,
+            }).Append('\n');
         }
 
         return sb.ToString();

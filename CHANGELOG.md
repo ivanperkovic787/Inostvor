@@ -2,6 +2,19 @@
 
 ## Neobjavljeno
 
+### Uvoz DXF entiteta REGION (RG, docs/design/RG-REGION-PLAN.md)
+
+- `REGION` (ACIS, SAT 400 — DXF 2000) uvozi se kao zatvorena, ulančana kontura: jedna ploha s jednom petljom, rubovi
+  dužina, kružni luk i spline. Sve ostalo (rupe u REGION-u, više ploha, eliptični lukovi, druge SAT verzije, binarni
+  ACIS) **odbija se cijelo** uz upozorenje `REGION_UNSUPPORTED` s razlogom — nikad djelomična kontura.
+- `3DSOLID` i `BODY` (u crtežu i u blokovima) javljaju se kao `UNSUPPORTED_ENTITY`; REGION u bloku kao
+  `REGION_UNSUPPORTED [U_BLOKU]` — jednom po izvornom entitetu, bez obzira na broj umetanja. Sažetak: `REGION_IMPORTED`.
+- Verzija pravila uvoza 2 → 3, identitet `import=DXF:netDxf@r3+3.0.1`: **putanje svih DXF dijelova jednom se
+  preračunaju**, a **G7 potvrde odstupanja na DXF dijelovima treba ponovno dati**.
+- Ograničenje: ContourBuilder i dalje spaja segmente po sloju; za REGION-e koji se dodiruju u vrhu jamstvo jedne konture
+  po petlji provjereno je samo na uzorku (zasebna faza). Kodna stranica: ne-ASCII ime sloja u DXF-u prije 2007 može se
+  ne pronaći — tada se REGION tretira kao vidljiv (navedeno u sažetku).
+
 ### Ispravak eliptičnih lukova u DXF uvozu (E1, ADR-047 §9)
 
 - Krajevi eliptičnog luka bili su na pogrešnom mjestu (do ~2,9 mm): polarni kut iz netDxf-a koristio se kao parametar
@@ -9,7 +22,7 @@
   otvorene zatvaraju (npr. `sub_93x51`: 16 otvorenih → 0, 4 nove rupe). Pune elipse i lukovi na osima nisu pogođeni.
 - Verzija pravila uvoza 1 → 2, identitet `import=DXF:netDxf@r2+3.0.1`: **putanje svih DXF dijelova jednom se preračunaju**,
   a **G7 potvrde odstupanja na DXF dijelovima treba ponovno dati**.
-- Poznato ograničenje (otvoreno, faza RG): DXF entiteti `REGION` (ACIS) se ne uvoze i trenutačno se gube bez upozorenja.
+- Poznato ograničenje (zatvoreno fazom RG): DXF entiteti `REGION` (ACIS) se nisu uvozili i gubili su se bez upozorenja.
 
 ### Identitet importera u otisku CAD dijela (F0, ADR-047 §5.4)
 

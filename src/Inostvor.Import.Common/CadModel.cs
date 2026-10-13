@@ -23,8 +23,8 @@ internal enum CadUnits
 
 /// <summary>
 /// Dokument: jedinice i entiteti modelskog prostora redoslijedom parsera.
-/// RG korak C-a: <see cref="Solids"/> nosi ACIS tijela koja adapter čita izravno iz DXF-a (parser ih odbacuje).
-/// U C-a ih <see cref="CadConversion"/> NE koristi — izlaz uvoza je nepromijenjen; potrošnja dolazi u koraku D.
+/// RG: <see cref="Solids"/> nosi ACIS tijela koja adapter čita izravno iz DXF-a (parser ih odbacuje); pravila
+/// (uvoz petlji, upozorenja) primjenjuje <see cref="CadConversion"/> (od koraka D, verzija pravila 3).
 /// </summary>
 internal sealed record CadDocument(CadUnits Units, string UnitsName, IReadOnlyList<CadEntity> Entities, CadSolids? Solids = null);
 
@@ -35,7 +35,8 @@ internal sealed record CadDocument(CadUnits Units, string UnitsName, IReadOnlyLi
 /// (zadano „0"); stanje sloja iz tablice slojeva parsera; <see cref="PaperSpace"/> = kod 67 = 1.
 /// </summary>
 internal sealed record CadRegion(
-    string? Handle, string LayerName, bool LayerFrozen, bool LayerVisible, bool PaperSpace, IReadOnlyList<string> SatLines);
+    string? Handle, string LayerName, bool LayerFrozen, bool LayerVisible, bool PaperSpace, IReadOnlyList<string> SatLines,
+    bool LayerFound = true);
 
 /// <summary>RG: 3DSOLID ili BODY iz sekcije ENTITIES — nepodržano, bez geometrije.</summary>
 internal sealed record CadSolidEntity(

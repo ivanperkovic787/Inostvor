@@ -10,15 +10,17 @@
 # Koraci:
 #   1. provjera: HEAD = ocekivani commit; tests/TestData/ bez izmjena (iskljucene mape se ne gledaju);
 #      bez -Only i src/ mora biti cist; s -Only src/ smije imati radne izmjene (ispravak koji se blagoslivlja)
-#   2. manifest iz git ls-files; s -Only mora ostati IDENTICAN postojecem (inace STOP)
+#   2. manifest iz git ls-files; s -Only skup R0 (nakon iskljucenja mapa) mora ostati IDENTICAN postojecem - provjerava
+#      test prije ikakvog zapisivanja (inace STOP); sirova razlika u iskljucenim mapama ispisuje se i biljezi u zaglavlje
 #   3. dotnet test samo blagoslova - test NAMJERNO pada i ispisuje sazetak
 param(
     [Parameter(Mandatory = $true)][string]$ExpectedCommit,
     [string]$Only = ""
 )
 
-# E1 (vlasnik, 2026-10-12): jedine datoteke koje selektivni blagoslov smije prepisati.
-$ApprovedOnly = @("ByVendor/sub_93x51.dxf", "ByVendor/LUBANJA_sub_200x190.dxf")
+# RG korak E (vlasnik, GO za E): jedina datoteka koju selektivni blagoslov smije prepisati.
+# Povijest: E1 (2026-10-12) - ByVendor/sub_93x51.dxf i ByVendor/LUBANJA_sub_200x190.dxf.
+$ApprovedOnly = @("ByVendor/LUBANJA_sub_200x190.dxf")
 
 $ErrorActionPreference = "Stop"
 # Git ispisuje UTF-8; bez ovoga Windows PowerShell 5.1 kvari ne-ASCII imena datoteka u manifestu.
@@ -59,12 +61,23 @@ if ($onlyList.Count -eq 0) {
 $manifest = Join-Path $root "tests\Inostvor.Integration.Tests\Golden\R0\manifest.txt"
 New-Item -ItemType Directory -Force -Path (Split-Path $manifest) | Out-Null
 $fresh = @(git -c core.quotepath=off ls-files tests/TestData | Where-Object { $_ -match '(?i)\.dxf$' })
+$freshFile = Join-Path $root "tests\Inostvor.Integration.Tests\bin\r0-svjez-manifest.txt"
 if ($onlyList.Count -gt 0) {
+    # RG-E (vlasnik, opcija a): skup ulaza provjerava TEST nad skupom R0 (nakon iskljucenja mapa) i prekida PRIJE
+    # zapisivanja ako se on razlikuje. Ovdje se samo ispisuje sirova razlika; manifest.txt se ne mijenja.
     $existing = @(Get-Content -Encoding UTF8 $manifest | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-    if (Compare-Object $existing $fresh) {
-        Write-Error "Manifest iz gita razlikuje se od postojeceg - skup ulaza se promijenio. STOP."
+    $rawDiff = @(Compare-Object $existing $fresh)
+    if ($rawDiff.Count -gt 0) {
+        Write-Host "Sirova razlika git / manifest.txt (odlucuje skup R0 u testu; manifest.txt se ne mijenja):"
+        foreach ($d in $rawDiff) {
+            if ($d.SideIndicator -eq "=>") { Write-Host ("  + samo u gitu: " + $d.InputObject) }
+            else { Write-Host ("  - samo u manifest.txt: " + $d.InputObject) }
+        }
+    } else {
+        Write-Host "Manifest nepromijenjen: $($fresh.Count) pracenih DXF datoteka (prije iskljucenja)."
     }
-    Write-Host "Manifest nepromijenjen: $($fresh.Count) pracenih DXF datoteka (prije iskljucenja)."
+    New-Item -ItemType Directory -Force -Path (Split-Path $freshFile) | Out-Null
+    $fresh | Set-Content -Encoding utf8 $freshFile
 } else {
     $fresh | Set-Content -Encoding utf8 $manifest
     Write-Host "Manifest: $($fresh.Count) pracenih DXF datoteka (prije iskljucenja) -> $manifest"
@@ -75,6 +88,7 @@ New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 $env:INOSTVOR_R0_BLESS = "1"
 $env:INOSTVOR_R0_COMMIT = $head
 $env:INOSTVOR_R0_BLESS_ONLY = ($onlyList -join ";")
+$env:INOSTVOR_R0_FRESH_MANIFEST = $freshFile
 # PowerShell 5.1: uz "Stop" i preusmjeravanje *> svaki redak stderr-a postaje prekidna greska (NativeCommandError),
 # pa skripta pukne prije sazetka. Za dotnet test vrijedi izlazni kod, ne stderr.
 $ErrorActionPreference = "Continue"
@@ -87,6 +101,7 @@ finally {
     Remove-Item Env:\INOSTVOR_R0_BLESS -ErrorAction SilentlyContinue
     Remove-Item Env:\INOSTVOR_R0_COMMIT -ErrorAction SilentlyContinue
     Remove-Item Env:\INOSTVOR_R0_BLESS_ONLY -ErrorAction SilentlyContinue
+    Remove-Item Env:\INOSTVOR_R0_FRESH_MANIFEST -ErrorAction SilentlyContinue
     $ErrorActionPreference = "Stop"
 }
 

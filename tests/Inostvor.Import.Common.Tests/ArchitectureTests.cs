@@ -92,17 +92,31 @@ public sealed class ArchitectureTests
     /// <summary>
     /// D-R1-3: par verzija pravila i kanonski identitet uvoza dižu se ZAJEDNO.
     /// E1 (B, namjerno): (1, 1, r1) → (2, 2, r2) — ispravak granica eliptičnog luka.
+    /// RG (B, namjerno): (2, 2, r2) → (3, 3, r3) — uvoz REGION-a i upozorenja za ACIS tijela.
     /// </summary>
     [Fact]
     public void Verzija_ParFiksiran()
     {
-        CadConversionRules.Version.ShouldBe(2);
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(2);
+        CadConversionRules.Version.ShouldBe(3);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(3);
 
         new NetDxfImportIdentityProvider()
             .GetIdentity(ProjectDxfSource.Create("a.dxf", "a.dxf"))
             .Canonical()
-            .ShouldBe("import=DXF:netDxf@r2+3.0.1");
+            .ShouldBe("import=DXF:netDxf@r3+3.0.1");
+    }
+
+    /// <summary>RG: izlaz pravila v3 ne smije se zamijeniti za rezultat v2 — ključ cachea ulaza se razlikuje.</summary>
+    [Fact]
+    public void Verzija_R3NeDijeliKljucCacheaSR2()
+    {
+        var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dxf", "C:/x/a.dxf", "abc123");
+        var technology = Inostvor.Core.Model.Toolpath.TechnologySettings.Default;
+
+        var r2 = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 2));
+        var r3 = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", NetDxfImporter.ConversionRulesVersion));
+
+        r3.ShouldNotBe(r2);
     }
 
     private static (HashSet<string> TypeRefs, HashSet<string> MemberRefs) References(string assemblyPath)

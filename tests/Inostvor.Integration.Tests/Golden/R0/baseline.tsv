@@ -1,11 +1,12 @@
 # R0 zlatna baza v1 — docs/design/R0-ZLATNA-BAZA-PLAN.md
-# commit	455acb7c73980a8141fb43346bb3629be99d24e0 + radne izmjene (selektivni blagoslov)
+# commit	30ccbc135f9cf28c5c97e3eda985e96e3534decb + radne izmjene (selektivni blagoslov)
 # runtime	.NET 9.0.17
 # netDxf	3.0.1
-# ConversionRulesVersion	2
+# ConversionRulesVersion	3
 # PipelineVersion	11 (samo kontekst)
 # iskljuceno	ByVendor/dwg dopuna/ ; ByVendor/examples dwg dxf/ (razlozi: plan §4.1)
-# selektivni blagoslov	ByVendor/LUBANJA_sub_200x190.dxf ; ByVendor/sub_93x51.dxf (E1, docs/design/E1-ELIPSA-PLAN.md)
+# selektivni blagoslov	ByVendor/LUBANJA_sub_200x190.dxf (RG, docs/design/RG-REGION-PLAN.md)
+# manifest izvan R0	+ tests/TestData/ByVendor/dwg dopuna/LUBANJA_sub_200x190_no_regions.dxf (samo u gitu; manifest.txt nepromijenjen)
 # putanja	velicina	sha256_ulaza	status	entiteti	segmenti	upozorenja	sha256_L1	vanjske	rupe	otvorene	sha256_L2
 ByVendor/1.dxf	31254	78eaf1388568d30f09f832d7a816ce0d0ca1106857c7be963ac3d3b7dc73c479	OK	2	10	2	f12bc74e7c2cae811d3f24625d7797ad1e9942074c53874177bf0c37483d17bd	1	1	0	656cfe2f9e24bc23d4d7cdaff3ed25ea555ee4fed813514ac885865322a70bde
 ByVendor/100x100_20xHF.dxf	39182	c67472a9b427c2fa1166ff8822410bb8329f6004bc9e91767a01369c2e78f03e	OK	64	64	0	c540b77a8175037ae65319429e723777076b1da3bf6b470e6d171d4a0d7610a7	1	19	0	d9ea99b78c316736d7a70311b7194c49dfd00b4a821ab228e7ca106a116600e6
@@ -115,7 +116,7 @@ ByVendor/DXF/inch/DXFSHEA7.dxf	741	c9c2497c4c4be528b10fa031b2c080f9b0c32d82c809c
 ByVendor/DXF/inch/F-757-LB.dxf	18500	f2c8fb35f2a073c43f3b949e2e19b472e61b83faf5729fed47182c87940ac5ac	FAIL	0	0	0	edc3a157b7deda1927b3a56dab0bd05e90fb6b1202ffc2fec51b973cdf2e37c8	0	0	0	85ff87f3c881035dd500d9ddcd5317bd75bd9e46ef04c9e68a503ff0e7adfcd8
 ByVendor/DXFPAR10.DXF	1332	86dbba656222576aff1559bc767525ce576c5e2b40808f82269bc151a5e8fbc2	FAIL	0	0	0	7d181b33d7747ca569793d45769c1f62ddb11b78b67b8b51fad4f0cf8483dd91	0	0	0	5e7f6fe2e33049b8ef6435105a29fb449bd51e7efb90d589a7a28bc9a961f184
 ByVendor/LUBANJA_VW_200x190.dxf	481535	f9e8cfd68b88daebb0418a4dd75bcb76b5665aea6ed3595b6fea065fe05d900a	OK	1700	2465	2	2d4813ed90d3a465c007f7af998069c5d99883e6d8331d2004ad757c6d04fe9c	1	20	0	03333eef9f2358efe239c92607733f4909b78147835877f4c0fa6e5f96fd90fa
-ByVendor/LUBANJA_sub_200x190.dxf	790618	8fcddb8efa41c3f10d2355dddd5a7fdabc94659efdc0e9747a438fa42666f1cd	OK	975	1091	10	b64598d26164b29690c51c26f3749f247d81cd886da6f35ab3063953adc0400f	6	0	0	e53e67607d3d5147b5d93c8f4ba204d976b80760829b32f2798f05cb57ff0f3f
+ByVendor/LUBANJA_sub_200x190.dxf	790618	8fcddb8efa41c3f10d2355dddd5a7fdabc94659efdc0e9747a438fa42666f1cd	OK	989	4145	35	755b2e3435a1f223f8212be5289653b9d65decad79bc1172d00ae89180d86350	2	18	0	1c26cddabbe8b2f551faf90910c43efbbedd807ae1affdf9218aedb51f4a91cb
 ByVendor/New.dxf	325310	ca648a4fd4c8eb5063a36c0e8be5ea9ccdfab078708928e6adc8f5333d477bac	FAIL	0	0	0	35dc61c4c38f882c5ebad939cf3f2ef0bf0633ace7c4bf11584ad369c182714e	0	0	0	ef7cc61673e6d53b4958575dc57d89a12b97268f4157d55fc363dee0751dd6ea
 ByVendor/fi55.dxf	26288	ff6d69a60c94572455cae9f8ae2ac987be21490e4fd0fec1d1dbf565e5880547	OK	1	1	0	f84fdb4abd00bdfe8478fb051260385062cf5ae68e599776fa65461c4f8fda41	1	0	0	270f14efb4c8a3da59cdffe1270e713b59befd4e909cb0e37a56a4d487d6f0e0
 ByVendor/grunf_boljenesto_700x850.dxf	1430901	30b4bb820b31df53b9289b4b2249bfc14e875990e65b91b5671644f27bdf4b89	OK	2978	97365	201	cb36a7897fe3d66e8d2cbd76e362b18f6613138a5c93b0ebe5ceb02b503a6b20	1	175	0	c7ca39a5267c631cdebca1e81ff32c73ba542a9a2e8d7e7681f01dd3147d915b

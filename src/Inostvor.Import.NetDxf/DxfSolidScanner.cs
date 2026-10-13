@@ -42,7 +42,7 @@ internal static class DxfSolidScanner
     /// Čitanje nad recima datoteke (testabilno bez netDxf dokumenta). Vrijednost se reže samo za strukturne kodove;
     /// retci SAT-a (1/3) zadržavaju razmake.
     /// </summary>
-    internal static CadSolids ScanLines(IReadOnlyList<string> lines, Func<string, (bool Frozen, bool Visible)> layerState)
+    internal static CadSolids ScanLines(IReadOnlyList<string> lines, Func<string, (bool Found, bool Frozen, bool Visible)> layerState)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(layerState);
@@ -72,10 +72,10 @@ internal static class DxfSolidScanner
                 return;
             }
 
-            var (frozen, visible) = layerState(layer);
+            var (found, frozen, visible) = layerState(layer);
             if (string.Equals(p.Type, "REGION", StringComparison.Ordinal))
             {
-                regions.Add(new CadRegion(p.Handle, layer, frozen, visible, p.PaperSpace, p.Sat));
+                regions.Add(new CadRegion(p.Handle, layer, frozen, visible, p.PaperSpace, p.Sat, found));
             }
             else
             {
@@ -227,10 +227,11 @@ internal static class DxfSolidScanner
         return text.Split('\n');
     }
 
-    private static (bool Frozen, bool Visible) LayerState(DxfDocument doc, string name)
+    /// <summary>RG-D (vlasnik 1a): sloj koji se ne nađe = vidljiv i nezamrznut (kao entitet bez sloja), uz oznaku za dijagnostiku.</summary>
+    private static (bool Found, bool Frozen, bool Visible) LayerState(DxfDocument doc, string name)
         => doc.Layers.TryGetValue(name, out var layer) && layer is not null
-            ? (layer.IsFrozen, layer.IsVisible)
-            : (false, true);
+            ? (true, layer.IsFrozen, layer.IsVisible)
+            : (false, false, true);
 
     private sealed class Pending(string type, string? blockName)
     {

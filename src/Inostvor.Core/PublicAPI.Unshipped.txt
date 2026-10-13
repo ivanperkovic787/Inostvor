@@ -1210,3 +1210,5 @@ Inostvor.Core.Abstractions.IImportIdentityProvider
 Inostvor.Core.Abstractions.IImportIdentityProvider.GetIdentity(Inostvor.Core.Model.Project.ProjectDxfSource! source) -> Inostvor.Core.Abstractions.ImportIdentity!
 *REMOVED*static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! sources, Inostvor.Core.Model.Toolpath.TechnologySettings! technology) -> string!
 static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.ProjectDxfSource!>! sources, Inostvor.Core.Model.Toolpath.TechnologySettings! technology, Inostvor.Core.Abstractions.IImportIdentityProvider? importIdentities) -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.RegionImported = "REGION_IMPORTED" -> string!
+const Inostvor.Core.Model.Import.ImportWarningCodes.RegionUnsupported = "REGION_UNSUPPORTED" -> string!

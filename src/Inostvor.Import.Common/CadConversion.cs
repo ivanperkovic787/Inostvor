@@ -6,6 +6,7 @@
 // Nijedan tip iz konkretne CAD biblioteke ne smije se pojaviti u ovom projektu.
 // ============================================================================
 using Inostvor.Core.Model.Import;
+using Inostvor.Import.Common.Acis;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Kernel.Transforms;
@@ -22,7 +23,10 @@ internal static class CadConversionRules
     // v1: R1 — pravila premještena doslovno iz NetDxfImporter-a (izlaz identičan R0).
     // v2: E1 — granice eliptičnog luka po IZRIČITOJ semantici (CadEllipseBounds); polarni kut netDxf-a pretvara se u
     //     parametar t = atan2(a·sin θ, b·cos θ). Mijenja krajeve lukova izvan osi (R0: sub_93x51, LUBANJA_sub).
-    public const int Version = 2;
+    // v3: RG — REGION (SAT 400, jedna ploha / jedna petlja) uvozi se kao zatvorene ulančane petlje (jedan ImportedEntity
+    //     po petlji, na kraju, redom datoteke); REGION_UNSUPPORTED / REGION_IMPORTED; 3DSOLID/BODY i tijela u blokovima
+    //     javljaju se (jednom po izvornom entitetu). R0: samo LUBANJA_sub (docs/design/RG-REGION-PLAN.md).
+    public const int Version = 3;
 }
 
 /// <summary>
@@ -31,7 +35,13 @@ internal static class CadConversionRules
 /// </summary>
 internal sealed class CadConversion
 {
+    private const string SplineTessellatedMessage = "SPLINE tesselliran u linijske segmente.";
+
     private readonly ImportSettings _settings;
+
+    // RG: tijela u blokovima javljaju se JEDNOM po izvornom entitetu (RG-D10), neovisno o broju INSERT-a.
+    private readonly HashSet<(string Block, string Handle)> _reportedBlockSolids = [];
+    private CadSolids? _solids;
 
     private CadConversion(ImportSettings settings) => _settings = settings;
 
@@ -52,11 +62,15 @@ internal sealed class CadConversion
 
         var entities = new List<ImportedEntity>();
         var blockStack = new HashSet<string>(StringComparer.Ordinal);
+        _solids = doc.Solids;
 
         foreach (var entity in doc.Entities)
         {
             MapEntity(entity, rootMatrix, inheritedLayer: null, sourcePrefix: string.Empty, entities, warnings, blockStack, depth: 0);
         }
+
+        // RG: REGION-i (i 3DSOLID/BODY) koje parser odbacuje — NAKON svih entiteta parsera, redom datoteke.
+        MapSolids(doc.Solids, rootMatrix, entities, warnings);
 
         var layers = entities.Select(e => e.Layer).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         return ImportResult.Ok(entities, warnings.Items, unitsName, scale, layers);
@@ -223,6 +237,7 @@ internal sealed class CadConversion
 
             var total = local * matrix;
             var childPrefix = string.IsNullOrEmpty(sourcePrefix) ? "INSERT/" : sourcePrefix + "INSERT/";
+            ReportBlockSolids(blockName, warnings);
 
             foreach (var child in block.Entities)
             {
@@ -426,9 +441,12 @@ internal sealed class CadConversion
     /// poligona ne konvergira. Evaluator (poligonalna aproksimacija za zadani broj točaka)
     /// je parserov (D-R1-2); ovdje je samo petlja.
     /// </summary>
-    private static List<Point2> SampleSpline(CadSpline spline)
+    private static List<Point2> SampleSpline(CadSpline spline) => SampleAdaptive(spline.SamplePolygon);
+
+    /// <summary>Adaptivna petlja nad bilo kojim evaluatorom (n točaka); RG: dijele je netDxf SPLINE i SAT intcurve.</summary>
+    private static List<Point2> SampleAdaptive(Func<int, List<Point2>> sample)
     {
-        List<Point2> Sample(int precision) => spline.SamplePolygon(precision);
+        List<Point2> Sample(int precision) => sample(precision);
 
         static double PolyLength(List<Point2> pts)
         {
@@ -534,6 +552,224 @@ internal sealed class CadConversion
                 return value;
             default:
                 throw new ArgumentOutOfRangeException(nameof(bounds), bounds, "Nepoznata semantika granica elipse.");
+        }
+    }
+
+    // ------------------------------------------------------------------ RG: ACIS tijela (REGION, 3DSOLID, BODY)
+
+    /// <summary>
+    /// RG (docs/design/RG-REGION-PLAN.md §3–§5). REGION: paper space se ne uvozi (RG-11); skriven/zamrznut sloj →
+    /// <c>HIDDEN_LAYER_SKIPPED</c> bez čitanja SAT-a; inače SAT → <see cref="AcisRegionReader"/> → jedan
+    /// <see cref="ImportedEntity"/> po petlji ILI <c>REGION_UNSUPPORTED</c> s razlogom (sve ili ništa).
+    /// 3DSOLID/BODY → <c>UNSUPPORTED_ENTITY</c> (RG-8). Na kraju najviše jedan <c>REGION_IMPORTED</c>.
+    /// </summary>
+    private void MapSolids(CadSolids? solids, in Matrix3x2d matrix, List<ImportedEntity> output, WarningCollector warnings)
+    {
+        if (solids is null)
+        {
+            return;
+        }
+
+        int imported = 0, loops = 0, rejected = 0, layerNotFound = 0;
+        foreach (var region in solids.Regions)
+        {
+            if (region.PaperSpace || CadMarkerLayers.IsMarkerLayer(region.LayerName))
+            {
+                continue;
+            }
+
+            if (region.LayerFrozen || !region.LayerVisible)
+            {
+                warnings.Add(
+                    ImportWarningCodes.HiddenLayerSkipped,
+                    FormattableString.Invariant($"Entitet na zamrznutom/skrivenom layeru '{region.LayerName}' preskočen."),
+                    region.Handle);
+                continue;
+            }
+
+            var result = AcisRegionReader.Read(region.SatLines);
+            string reason;
+            string detail;
+            if (result.IsAccepted)
+            {
+                var mapped = new List<ImportedEntity>(result.Loops.Count);
+                var splineEdges = 0;
+                var failure = MapRegionLoops(region, result.Loops, matrix, mapped, ref splineEdges);
+                if (failure is null)
+                {
+                    output.AddRange(mapped);
+                    for (var i = 0; i < splineEdges; i++)
+                    {
+                        warnings.Add(ImportWarningCodes.SplineTessellated, SplineTessellatedMessage, region.Handle);
+                    }
+
+                    imported++;
+                    loops += mapped.Count;
+                    if (!region.LayerFound)
+                    {
+                        layerNotFound++;
+                    }
+
+                    continue;
+                }
+
+                reason = AcisRejectReason.SatInvalid;
+                detail = failure;
+            }
+            else
+            {
+                reason = result.RejectReason!;
+                var full = result.RejectDetail ?? "";
+                var prefix = reason + ": ";
+                detail = full.StartsWith(prefix, StringComparison.Ordinal) ? full[prefix.Length..] : full;
+            }
+
+            rejected++;
+            var note = region.LayerFound ? "" : " (sloj nije nađen u tablici slojeva)";
+            warnings.Add(
+                ImportWarningCodes.RegionUnsupported,
+                FormattableString.Invariant($"REGION {region.Handle} (sloj {region.LayerName}){note} nije uvezen [{reason}]: {detail}"),
+                region.Handle);
+        }
+
+        foreach (var solid in solids.Entities)
+        {
+            if (solid.PaperSpace || CadMarkerLayers.IsMarkerLayer(solid.LayerName))
+            {
+                continue;
+            }
+
+            if (solid.LayerFrozen || !solid.LayerVisible)
+            {
+                warnings.Add(
+                    ImportWarningCodes.HiddenLayerSkipped,
+                    FormattableString.Invariant($"Entitet na zamrznutom/skrivenom layeru '{solid.LayerName}' preskočen."),
+                    solid.Handle);
+                continue;
+            }
+
+            warnings.Add(
+                ImportWarningCodes.UnsupportedEntity,
+                FormattableString.Invariant($"Entitet tipa '{solid.TypeName}' nije podržan i preskočen je."),
+                solid.Handle);
+        }
+
+        if (imported > 0)
+        {
+            var message = FormattableString.Invariant($"Uvezeno {imported} REGION-a ({loops} petlji); odbijeno {rejected}.");
+            if (layerNotFound > 0)
+            {
+                // Vlasnik (RG-D, 1a): informativno, u postojećem sažetku — ne kao zasebno upozorenje.
+                message += FormattableString.Invariant($" Sloj nije nađen u tablici slojeva za {layerNotFound} REGION-a — tretirani kao vidljivi i nezamrznuti.");
+            }
+
+            warnings.Add(ImportWarningCodes.RegionImported, message);
+        }
+    }
+
+    /// <summary>Petlje → segmenti kroz postojeća pravila (matrica, transformacija luka, adaptivno uzorkovanje). Vraća razlog neuspjeha ili null.</summary>
+    private string? MapRegionLoops(
+        CadRegion region, IReadOnlyList<AcisLoop> loops, in Matrix3x2d matrix, List<ImportedEntity> mapped, ref int splineEdges)
+    {
+        foreach (var loop in loops)
+        {
+            var segments = new List<ISegment>();
+            foreach (var curve in loop.Curves)
+            {
+                switch (curve)
+                {
+                    case AcisLine line:
+                    {
+                        var p1 = matrix.TransformPoint(new Point2(line.Start.X, line.Start.Y));
+                        var p2 = matrix.TransformPoint(new Point2(line.End.X, line.End.Y));
+                        if (p1.DistanceTo(p2) < Tolerance.Geometric)
+                        {
+                            return "dužina degenerirala pod transformacijom";
+                        }
+
+                        segments.Add(new LineSeg(p1, p2));
+                        break;
+                    }
+
+                    case AcisArc arc:
+                    {
+                        var raw = new ArcSeg(new Point2(arc.Center.X, arc.Center.Y), arc.Radius, arc.StartAngle, arc.Sweep);
+                        var transformed = SegmentTransform.Transform(raw, matrix, _settings.TessellationTolerance, out _);
+                        if (transformed.Count == 0)
+                        {
+                            return "luk degenerirao pod transformacijom";
+                        }
+
+                        segments.AddRange(transformed);
+                        break;
+                    }
+
+                    case AcisSpline spline:
+                    {
+                        var points = SampleAdaptive(spline.SamplePolygon);
+                        var added = 0;
+                        var previous = matrix.TransformPoint(points[0]);
+                        for (var i = 1; i < points.Count; i++)
+                        {
+                            var current = matrix.TransformPoint(points[i]);
+                            if (previous.DistanceTo(current) >= Tolerance.Geometric)
+                            {
+                                segments.Add(new LineSeg(previous, current));
+                                previous = current;
+                                added++;
+                            }
+                        }
+
+                        if (added == 0)
+                        {
+                            return "spline degenerirao pri teselaciji";
+                        }
+
+                        splineEdges++;
+                        break;
+                    }
+
+                    default:
+                        return "nepoznata vrsta ruba " + curve.GetType().Name;
+                }
+            }
+
+            mapped.Add(new ImportedEntity(segments, region.LayerName, "REGION", region.Handle));
+        }
+
+        return null;
+    }
+
+    /// <summary>RG-12 / RG-D10: tijela u bloku koji se upravo razvija — jednom po izvornom entitetu (blok + handle).</summary>
+    private void ReportBlockSolids(string blockName, WarningCollector warnings)
+    {
+        if (_solids is null)
+        {
+            return;
+        }
+
+        foreach (var solid in _solids.BlockSolids)
+        {
+            if (!string.Equals(solid.BlockName, blockName, StringComparison.OrdinalIgnoreCase)
+                || !_reportedBlockSolids.Add((solid.BlockName, solid.Handle ?? "")))
+            {
+                continue;
+            }
+
+            if (string.Equals(solid.TypeName, "REGION", StringComparison.Ordinal))
+            {
+                warnings.Add(
+                    ImportWarningCodes.RegionUnsupported,
+                    FormattableString.Invariant($"REGION {solid.Handle} u bloku {blockName} nije uvezen [{AcisRejectReason.InBlock}]"),
+                    solid.Handle);
+            }
+            else
+            {
+                warnings.Add(
+                    ImportWarningCodes.UnsupportedEntity,
+                    FormattableString.Invariant($"Entitet tipa '{solid.TypeName}' nije podržan i preskočen je (u bloku {blockName})."),
+                    solid.Handle);
+            }
         }
     }
 

@@ -74,22 +74,44 @@ internal static class R0Baseline
 
     /// <summary>Manifest = izlaz <c>git ls-files</c>; vraća relativne putanje (na tests/TestData) DXF-ova bez isključenih, ordinalno.</summary>
     public static List<string> ReadManifest()
-    {
-        if (!File.Exists(ManifestPath))
-        {
-            return [];
-        }
+        => File.Exists(ManifestPath) ? EffectiveManifest(File.ReadAllLines(ManifestPath)) : [];
 
-        return File.ReadAllLines(ManifestPath)
-            .Select(l => l.Trim().Trim('"').Replace('\\', '/'))
-            .Where(l => l.Length > 0)
+    /// <summary>RG-E: putanja svježeg popisa iz <c>git ls-files</c> koji skripta blagoslova predaje testu.</summary>
+    public const string FreshManifestVariable = "INOSTVOR_R0_FRESH_MANIFEST";
+
+    /// <summary>Skup R0 iz sirovih redaka manifesta: relativno na tests/TestData, samo DXF, bez isključenih mapa, ordinalno.</summary>
+    public static List<string> EffectiveManifest(IEnumerable<string> rawLines)
+        => RawManifest(rawLines)
             .Select(l => l.StartsWith(ManifestPrefix, StringComparison.Ordinal) ? l[ManifestPrefix.Length..] : l)
             .Where(IsDxf)
             .Where(l => !IsExcluded(l))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(l => l, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// RG-E: usporedba spremljenog manifesta i svježeg popisa iz gita. Odlučuje SKUP R0 (nakon isključenja); sirova
+    /// razlika (npr. nova datoteka u isključenoj mapi) samo se bilježi.
+    /// </summary>
+    public static R0ManifestDiff CompareManifests(IEnumerable<string> storedRaw, IEnumerable<string> freshRaw)
+    {
+        var stored = RawManifest(storedRaw);
+        var fresh = RawManifest(freshRaw);
+        var effectiveStored = EffectiveManifest(stored);
+        var effectiveFresh = EffectiveManifest(fresh);
+        return new R0ManifestDiff(
+            stored.Except(fresh, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
+            fresh.Except(stored, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
+            effectiveStored.Except(effectiveFresh, StringComparer.Ordinal).ToList(),
+            effectiveFresh.Except(effectiveStored, StringComparer.Ordinal).ToList(),
+            effectiveFresh.Count);
     }
+
+    private static List<string> RawManifest(IEnumerable<string> lines)
+        => lines.Select(l => l.Trim().Trim('"').Replace('\\', '/'))
+            .Where(l => l.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>DXF-ovi na disku (bez isključenih), relativno, ordinalno.</summary>
     public static List<string> ReadDisk()
@@ -185,6 +207,22 @@ internal static class R0Baseline
         Directory.CreateDirectory(GoldenRoot);
         File.WriteAllText(BaselinePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
+}
+
+/// <summary>RG-E: razlika manifesta — sirova (sve praćene datoteke) i djelotvorna (skup R0).</summary>
+internal sealed record R0ManifestDiff(
+    IReadOnlyList<string> OnlyStored,
+    IReadOnlyList<string> OnlyFresh,
+    IReadOnlyList<string> EffectiveOnlyStored,
+    IReadOnlyList<string> EffectiveOnlyFresh,
+    int EffectiveCount)
+{
+    public bool EffectiveIdentical => EffectiveOnlyStored.Count == 0 && EffectiveOnlyFresh.Count == 0;
+
+    /// <summary>Retci za zaglavlje baseline.tsv: sirove razlike izvan skupa R0.</summary>
+    public IEnumerable<string> Notes()
+        => OnlyFresh.Select(p => "manifest izvan R0\t+ " + p + " (samo u gitu; manifest.txt nepromijenjen)")
+            .Concat(OnlyStored.Select(p => "manifest izvan R0\t- " + p + " (samo u manifest.txt)"));
 }
 
 /// <summary>Jedan redak sažetka zlatne baze.</summary>

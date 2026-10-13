@@ -89,8 +89,10 @@ internal sealed class RgMeasurement
             throw new InvalidOperationException("Uvoz nije uspio: " + m.Current.Error + " / " + m.Oracle.Error);
         }
 
-        m.CurrentContours = Build(m.Current);
-        m.OracleContours = Build(m.Oracle);
+        // RG-D (izmjena B, namjerna): od koraka D uvoz sadrži i petlje REGION-a (na kraju). Mjerenje koraka A ostaje
+        // mjerenje stanja BEZ REGION-a — njihovi entiteti se izuzimaju; ostali entiteti su bajt-identični (RgScannerTests).
+        m.CurrentContours = Build(m.Current.Entities.Where(e => !string.Equals(e.SourceType, "REGION", StringComparison.Ordinal)).ToList());
+        m.OracleContours = Build(m.Oracle.Entities);
 
         foreach (var region in RgSatReference.ReadRegions(IntegrationChain.ByVendor(SubFile)))
         {
@@ -106,9 +108,9 @@ internal sealed class RgMeasurement
         return m;
     }
 
-    private static IReadOnlyList<Contour> Build(ImportResult import)
+    internal static IReadOnlyList<Contour> Build(IReadOnlyList<ImportedEntity> entities)
     {
-        var built = new ContourBuilder().Build(import.Entities, ContourBuildSettings.Default);
+        var built = new ContourBuilder().Build(entities, ContourBuildSettings.Default);
         return new ContourClassifier().Classify(built.Contours);
     }
 
@@ -346,7 +348,7 @@ internal sealed class RgMeasurement
     {
         var sb = new StringBuilder();
         sb.Append("RG korak A — mjerenje (docs/design/RG-REGION-PLAN.md §7)\n\n");
-        Counts(sb, "TRENUTNO (" + SubFile + ", REGION-i se gube)", CurrentContours);
+        Counts(sb, "TRENUTNO (" + SubFile + ", bez REGION entiteta)", CurrentContours);
         Counts(sb, "PROROČANSTVO (" + OracleFile + ")", OracleContours);
 
         sb.Append(Inv($"Artefakt: kontura {ArtifactContour?.Id.ToString(CultureInfo.InvariantCulture) ?? "-"}, kandidata u proročanstvu {ArtifactCandidates}\n\n"));
@@ -400,7 +402,7 @@ internal sealed class RgMeasurement
 
     // ---- geometrija ----
 
-    private static RgPointIndex<(int ContourId, int Segment)> StartPointIndex(IReadOnlyList<Contour> contours)
+    internal static RgPointIndex<(int ContourId, int Segment)> StartPointIndex(IReadOnlyList<Contour> contours)
     {
         var index = new RgPointIndex<(int ContourId, int Segment)>();
         foreach (var c in contours)

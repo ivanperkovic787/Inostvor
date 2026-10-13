@@ -47,7 +47,8 @@ internal sealed class NetDxfImporter : IDxfImporter
     /// vrijednost (zaštitni test fiksira par).
     /// </summary>
     // v2: E1 — usklađeno s CadConversionRules.Version 2 (granice eliptičnog luka).
-    internal const int ConversionRulesVersion = 2;
+    // v3: RG — usklađeno s CadConversionRules.Version 3 (REGION, 3DSOLID/BODY; docs/design/RG-REGION-PLAN.md).
+    internal const int ConversionRulesVersion = 3;
 
     private readonly ImportSettings _settings;
 
@@ -103,8 +104,8 @@ internal sealed class NetDxfImporter : IDxfImporter
 
             // R1: čitanje neutralnog modela i zajednička pretvorba ostaju u ISTOM try/catch opsegu kao prije —
             // iznimka bilo gdje u njima daje istu Fail poruku.
-            // RG C-a: ACIS tijela koja netDxf odbacuje čitaju se izravno i prilažu dokumentu. Pretvorba ih u C-a NE
-            // koristi (izlaz nepromijenjen); čitanje nikad ne baca.
+            // RG: ACIS tijela koja netDxf odbacuje čitaju se izravno i prilažu dokumentu; pravila su u CadConversion.
+            // Čitanje nikad ne baca.
             var document = NetDxfCadReader.Read(doc) with { Solids = DxfSolidScanner.Scan(filePath, doc) };
             return CadConversion.Convert(document, _settings);
         }

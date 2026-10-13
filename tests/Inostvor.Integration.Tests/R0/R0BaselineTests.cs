@@ -354,6 +354,20 @@ public sealed class R0BaselineTests
             Assert.Fail("SELEKTIVNI BLAGOSLOV PREKINUT — datoteke s popisa nisu u manifestu: " + string.Join(", ", unknown) + ". Ništa nije zapisano.");
         }
 
+        // RG-E: skup ulaza provjerava se nad SKUPOM R0 (nakon isključenja); sirova razlika samo se bilježi u zaglavlje.
+        var freshPath = Environment.GetEnvironmentVariable(R0Baseline.FreshManifestVariable);
+        if (string.IsNullOrEmpty(freshPath) || !File.Exists(freshPath))
+        {
+            Assert.Fail("SELEKTIVNI BLAGOSLOV PREKINUT — svjež popis iz gita nije predan (" + R0Baseline.FreshManifestVariable + "). Ništa nije zapisano.");
+        }
+
+        var manifestDiff = R0Baseline.CompareManifests(File.ReadAllLines(R0Baseline.ManifestPath), File.ReadAllLines(freshPath!));
+        if (!manifestDiff.EffectiveIdentical)
+        {
+            Assert.Fail("SELEKTIVNI BLAGOSLOV PREKINUT (STOP) — skup R0 se promijenio; ništa nije zapisano.\nSamo u manifest.txt: "
+                + string.Join(", ", manifestDiff.EffectiveOnlyStored) + "\nSamo u gitu: " + string.Join(", ", manifestDiff.EffectiveOnlyFresh));
+        }
+
         var results = manifest.Select(f => R0Canonical.Compute(f, R0Baseline.AbsolutePath(f))).ToList();
 
         // 1) Provjera izvan popisa — bez ijednog zapisivanja.
@@ -412,12 +426,18 @@ public sealed class R0BaselineTests
                 $"  konture vanjske/rupe/otvorene: {before?.Outer}/{before?.Hole}/{before?.Open} → {s.Outer}/{s.Hole}/{s.Open}; entiteti {before?.Entities} → {s.Entities}; segmenti {before?.Segments} → {s.Segments}; upozorenja {before?.Warnings} → {s.Warnings}\n"));
         }
 
-        R0Baseline.WriteBaseline(results.Select(r => r.Summary), Header(only));
+        report.Append(string.Create(CultureInfo.InvariantCulture, $"Skup R0: {manifestDiff.EffectiveCount} datoteka, identičan manifest.txt; sirove razlike izvan R0: {manifestDiff.OnlyFresh.Count + manifestDiff.OnlyStored.Count}\n"));
+        foreach (var note in manifestDiff.Notes())
+        {
+            report.Append("  ").Append(note.Replace('\t', ' ')).Append('\n');
+        }
+
+        R0Baseline.WriteBaseline(results.Select(r => r.Summary), Header(only, manifestDiff.Notes()));
         AppendSize(report);
         FinishReport(report);
     }
 
-    private static List<string> Header(IReadOnlySet<string>? only)
+    private static List<string> Header(IReadOnlySet<string>? only, IEnumerable<string>? manifestNotes = null)
     {
         var identity = new NetDxfImportIdentityProvider().GetIdentity(ProjectDxfSource.Create("r0.dxf", "r0.dxf"));
         var commit = Environment.GetEnvironmentVariable(R0Baseline.CommitVariable) ?? "nepoznat";
@@ -433,7 +453,12 @@ public sealed class R0BaselineTests
         };
         if (only is not null)
         {
-            header.Add("selektivni blagoslov\t" + string.Join(" ; ", only.Order(StringComparer.Ordinal)) + " (E1, docs/design/E1-ELIPSA-PLAN.md)");
+            header.Add("selektivni blagoslov\t" + string.Join(" ; ", only.Order(StringComparer.Ordinal)) + " (RG, docs/design/RG-REGION-PLAN.md)");
+        }
+
+        if (manifestNotes is not null)
+        {
+            header.AddRange(manifestNotes);
         }
 
         return header;
