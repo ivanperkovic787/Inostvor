@@ -243,6 +243,26 @@ Sve stavke potvrđuju testovi (RG-13, postojeći F0 testovi).
 - RG-4 potvrđuje ciljno stanje u proročanstvu: prsten je rupa u masci.
 - Mjerenje se zapisuje u `rg-korak-a-mjerenje.txt` u izlaznoj mapi testova.
 - Proročanstvo (`dwg dopuna/LUBANJA_sub_200x190_no_regions.dxf`) mora ući u git zajedno s korakom A. Mapa je isključena iz R0, pa se manifest ne mijenja.
+- **Rezultat A (commit `b045b34`, gate 2872/0 dvaput):**
+  - proročanstvo ima 19 kontura (1 vanjska, 18 rupa, 0 otvorenih) = 5 uparenih + 14 petlji;
+  - Hausdorff svih 5 parova je 0;
+  - RG-3b: svih 14 petlji → po 1 kontura;
+  - RG-4: prsten (4 konture) je u proročanstvu rupa.
+
+**Korak B — izvedba (GO vlasnika, samo `Import.Common/Acis` + testovi):**
+- `AcisRegionReader.Read(retci)` prima retke **bez** caret-escapea (posao adaptera) i dešifrira ih. Vraća `AcisRegionResult`: ILI točno jednu zatvorenu, ulančanu `AcisLoop`, ILI razlog iz `AcisRejectReason` bez ijedne petlje. Nikad ne baca zbog sadržaja ulaza.
+- Izlaz su vlastiti neutralni rubovi (`AcisLine`, `AcisArc` sa središtem, polumjerom, početnim kutom i sweepom s predznakom, `AcisSpline` s de Boor evaluatorom). Preslikavanje u `Cad*` / `CadConversion` (uključujući jedinice, teselaciju i upozorenja) dolazi u koraku D. U B se ništa ne spaja na pipeline.
+- **Dodatne provjere** (strože od §2, ništa šire):
+  - broj zapisa iz zaglavlja mora odgovarati stvarnom;
+  - zaglavlje mora najaviti 1 tijelo;
+  - zapis mora biti zaključen s `#`;
+  - prev/next coedge-ova moraju biti usklađeni;
+  - povratne reference petlja→ploha i coedge→petlja moraju biti ispravne;
+  - coedge ne smije imati partnera;
+  - shell i body ne smiju imati wire, a body ne smije imati transformaciju;
+  - rub s `sense reversed` se odbija (`KRIVULJA_NEPODRZANA`), jer na uzorku nema takvog (svih 1566 je `forward`);
+  - intcurve smije imati samo `forward`.
+- **Smjer lukova** je provjeren na stvarnim podacima: svih 25 lukova pokriva isti dio kružnice kao pripadni ARC u proročanstvu.
 | B | `Import.Common/Acis`: dešifriranje, parser, topologija, provjere, NURBS + RG-5/6/7 sintetski | zeleno |
 | C | adapter: sirovo skeniranje ENTITIES i BLOCKS, `CadRegion` + RG-8/9/11/12 | zeleno |
 | D | `CadConversion` + upozorenja + Core konstante + verzije 3/r3 + RG-3/3b/4/13 | zeleno; R0 crveno **samo** na `LUBANJA_sub` |

@@ -68,6 +68,28 @@ public sealed class ArchitectureTests
     }
 
     /// <summary>
+    /// RG korak B (plan §6): ACIS se dekodira SAMO u <c>Import.Common/Acis</c>. Adapter ne referencira nijedan Acis tip
+    /// ni član i ne definira vlastiti; svi Acis tipovi su internal (javna površina ostaje zamrznuta).
+    /// </summary>
+    [Fact]
+    public void Arhitektura_AdapterNeDekodiraAcis()
+    {
+        var (typeRefs, memberRefs) = References(typeof(NetDxfImporter).Assembly.Location);
+        typeRefs.Where(t => t.StartsWith("Acis", StringComparison.Ordinal)).ShouldBeEmpty("adapter referencira Acis tip");
+        memberRefs.Where(m => m.StartsWith("Acis", StringComparison.Ordinal)).ShouldBeEmpty("adapter poziva Acis član");
+
+        typeof(NetDxfImporter).Assembly.GetTypes()
+            .Where(t => t.Name.Contains("Acis", StringComparison.OrdinalIgnoreCase) || t.Name.StartsWith("Sat", StringComparison.Ordinal))
+            .Select(t => t.FullName)
+            .ShouldBeEmpty("adapter definira vlastiti ACIS/SAT tip");
+
+        typeof(global::Inostvor.Import.Common.Acis.AcisRegionReader).Assembly.GetTypes()
+            .Where(t => string.Equals(t.Namespace, "Inostvor.Import.Common.Acis", StringComparison.Ordinal) && t.IsVisible)
+            .Select(t => t.FullName)
+            .ShouldBeEmpty("Acis tipovi moraju biti internal");
+    }
+
+    /// <summary>
     /// D-R1-3: par verzija pravila i kanonski identitet uvoza dižu se ZAJEDNO.
     /// E1 (B, namjerno): (1, 1, r1) → (2, 2, r2) — ispravak granica eliptičnog luka.
     /// </summary>
