@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R3-A — kopija C0.1 spikea za ACadSharp 3.8.0 (stabilna). NIJE u Inostvor.sln, NIJE referenciran iz aplikacije.
+       Izvorni spike C0-1-DwgReadSpike (2.3.1-beta) ostaje nepromijenjen kao osnovica usporedbe. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Samo za usporedbu: postojeći INOSTVOR uvoz DXF-a i gradnja kontura (koriste se, ne mijenjaju se). -->
+    <ProjectReference Include="..\..\src\Inostvor.Import.NetDxf\Inostvor.Import.NetDxf.csproj" />
+    <ProjectReference Include="..\..\src\Inostvor.Geometry\Inostvor.Geometry.csproj" />
+  </ItemGroup>
+</Project>
