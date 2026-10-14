@@ -24,7 +24,7 @@ namespace Inostvor.Import.Common.Tests;
 /// </summary>
 public sealed class R3PeriodicSplineDiagnosticTests
 {
-    private static readonly string[] Samples = ["S1_Closed.dxf", "S1_Coincident_open.dxf", "S2_rational.dxf"];
+    private static readonly string[] Samples = ["S1_Closed.dxf", "S1_Coincident_open.dxf", "S2_rational.dxf", "S3_periodic_deg2.dxf"];
     private static readonly int[] Precisions = [32, 256];
 
     private readonly ITestOutputHelper _output;

@@ -1,0 +1,38 @@
+{
+  "S1_Closed": {
+    "entities": 0,
+    "segments": 0,
+    "segmentsSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+    "success": true,
+    "warnings": [
+      "DEGENERATE_ENTITY | SPLINE bez upotrebljive geometrije presko\u010Den. | 22D"
+    ]
+  },
+  "S1_Coincident_open": {
+    "entities": 1,
+    "segments": 256,
+    "segmentsSha256": "7DB271A5977CE91B7BE6B813C28E0D47BE6805F972421BC5449341BB6A30158A",
+    "success": true,
+    "warnings": [
+      "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 1BE"
+    ]
+  },
+  "S2_rational": {
+    "entities": 1,
+    "segments": 256,
+    "segmentsSha256": "074F44A2A604732D886255A31D5DB38FCC88DED65BCDBE4EF24EAA7D68D115F4",
+    "success": true,
+    "warnings": [
+      "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 1BE"
+    ]
+  },
+  "S3_periodic_deg2": {
+    "entities": 1,
+    "segments": 256,
+    "segmentsSha256": "9511CD29C15697816D0DA41DFDBC1EF64F3E9DB356B092B4C5350020574715C9",
+    "success": true,
+    "warnings": [
+      "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 22D"
+    ]
+  }
+}

@@ -30,7 +30,11 @@ if (args.Length < 1)
 
 var folder = Path.GetFullPath(args[0]);
 // Uzorci: argumenti nakon mape; bez njih S1 i S2.
-string[] samples = args.Length > 1 ? args[1..] : ["S1_Closed", "S2_rational"];
+// P-B0: opcija --json=<putanja> zapisuje sirove DWG nizove (ACadSharp) kao fiksturu za .NET testove.
+var jsonOut = args.Skip(1).FirstOrDefault(a => a.StartsWith("--json=", StringComparison.Ordinal))?["--json=".Length..];
+var sampleArgs = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+string[] samples = sampleArgs.Length > 0 ? sampleArgs : ["S1_Closed", "S2_rational"];
+var dwgFixture = new SortedDictionary<string, object>(StringComparer.Ordinal);
 const int SampleCount = 10_000;
 const double RelativeTolerance = 1e-9;
 
@@ -95,6 +99,21 @@ foreach (var name in samples)
     {
         report.AppendLine($"  - P{i} = ({P[i].X:R}, {P[i].Y:R}, {P[i].Z:R}), w = {w[i]:R}");
     }
+
+    dwgFixture[name] = new
+    {
+        dwg = Path.GetFileName(dwgPath),
+        dwgSha256 = shaDwg,
+        acadVersion = doc.Header.Version.ToString(),
+        handle = s.Handle.ToString("X", CultureInfo.InvariantCulture),
+        flags = s.Flags.ToString(),
+        isClosed = s.IsClosed,
+        isPeriodic = s.IsPeriodic,
+        degree = p,
+        knots = t,
+        controlPoints = P.Select(c => new[] { c.X, c.Y, c.Z }).ToArray(),
+        weights = s.Weights.ToArray(),
+    };
 
     var r = raw.Values.Single();
     report.AppendLine();
@@ -193,6 +212,22 @@ report.AppendLine(decided
     : "**NEODLUČEN** — " + string.Join("; ", undecidedReasons.Concat(acceptedPerSample.Select(kv => $"{kv.Key}: prolaze [{string.Join(", ", kv.Value)}], očekivano {expectedPerSample[kv.Key]}"))));
 report.AppendLine();
 report.AppendLine("Napomena: rezultat vrijedi za ispitane uzorke; potvrđuje konvenciju poravnanja, ne opću ispravnost pretvorbe svih periodičnih splineova.");
+
+if (jsonOut is not null)
+{
+    var fixture = new
+    {
+        generator = "spikes/R3PA-PeriodicAlignment (--json)",
+        acadSharp = typeof(CadDocument).Assembly.GetName().Version?.ToString(),
+        convention = "PeriodicOnePeriod: n control points, n+1 knots t0..tn as returned by ACadSharp; alignment s = (n - p) mod n (P-A2)",
+        samples = dwgFixture,
+    };
+    var json = System.Text.Json.JsonSerializer.Serialize(fixture, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(jsonOut))!);
+    File.WriteAllText(jsonOut, json.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", new UTF8Encoding(false));
+    report.AppendLine();
+    report.AppendLine("DWG fikstura zapisana: " + Path.GetFullPath(jsonOut));
+}
 
 var reportPath = Path.Combine(outDir, "rezultati.md");
 File.WriteAllText(reportPath, report.ToString(), new UTF8Encoding(false));

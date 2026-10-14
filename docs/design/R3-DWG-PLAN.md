@@ -445,7 +445,7 @@ Zaključak (razlikovanje prema uputi vlasnika):
 Za DWG (§10) isti nalaz: ACadSharp vraća periodični zapis (S1: 6 cp/7 čvorova; S2: 9 cp/10 čvorova), zastavice ispravno.
 Popravak (opseg, kriteriji, verzija pravila) **nije odobren** — zaseban prijedlog.
 
-## 12. Prijedlog: periodični SPLINE (P-korak; čeka pregled — bez implementacije, bez commita)
+## 12. Prijedlog: periodični SPLINE (P-koraci; §12.3–12.8 ažurirano nakon P-A2 — čeka pregled, bez implementacije)
 
 ### 12.1 Činjenice na kojima prijedlog počiva
 
@@ -474,136 +474,143 @@ enum CadSplineForm
 - `PeriodicOnePeriod` implicira `Closure = Closed` (izvor `SourceFlag`). Kombinacija s `Open`/`Unknown` je neispravan ulaz → odbijanje.
 - Adapter samo kaže koji je oblik; ne računa ništa.
 
-### 12.3 Zajednički evaluator (zahtjev 3)
+### 12.3 P-B: zajednički model i evaluator (ažurirano nakon P-A2)
 
-Prijedlog **nije** pretvorba u stegnuti zapis (umetanje čvorova), nego **periodično proširenje** u standardni (nestegnuti)
-NURBS koji `NurbsCurve` već računa (F5):
+**Model** (`CadModel.cs`): uz postojeće `Closure`/`ClosureSource`, `CadSpline` dobiva izričiti oblik zapisa:
 
-- kontrolne točke: P0 … P(n−1), zatim P0 … P(p−1) → n + p točaka (isto za težine);
-- čvorovi: t0 … tn, prošireni periodično s obje strane, t(i+n) = t(i) + T → (n + p) + p + 1 čvorova;
-- domena [t_p, t_(n+p)] nakon pomaka indeksa = jedan period, isti parametarski raspon kao AutoCAD (S1: 0 … 4711,4019).
+| `CadSplineForm` | Značenje podataka | Tko ga predaje (dokazano) |
+|---|---|---|
+| `Standard` | broj čvorova = n + p + 1; domena [t_p, t_n]; postojeće značenje | netDxf adapter (svi današnji); DXF periodični iz sirovog čitanja (S1, S2, S3: 70 bit 1+2, čvorova n + p + 1) |
+| `PeriodicOnePeriod` | n kontrolnih točaka, n + 1 čvorova t0 … tn, period T = tn − t0; **konvencija AutoCAD/ACadSharp**: proširenje s pomakom s = (n − p) mod n | DWG adapter (R3-C), samo unutar dokazanog opsega (§12.7) |
 
-Zašto proširenje, a ne stegnuti zapis:
+Invarijante, koje provjerava Common, a ne adapter:
 
-- egzaktno je (ista krivulja, isti parametar, bez nove aritmetike u evaluatoru);
-- stegnuti zapis traži Boehmovo umetanje čvorova. To je dodatna matematika koja bi se morala posebno dokazati, a donosi
-  samo drugačiji zapis iste krivulje.
+- `PeriodicOnePeriod` zahtijeva `Closure = Closed`, inače se spline odbija;
+- n ≥ p + 1;
+- točno n + 1 čvorova, svi konačni i neopadajući, T > 0;
+- težina 0 ili n, sve konačne i > 0;
+- stupanj 1 … 10.
 
-**Nije pretpostavljeno, nego se mjeri prije implementacije (korak P-A):**
+**Evaluator** (`NurbsCurve.cs`): nova tvornička metoda `TryCreatePeriodic(degree, knots, points, weights, …)`.
+Ona samo **gradi proširene nizove** i poziva postojeću provjeru i konstruktor:
 
-- poravnanje indeksa kontrolnih točaka prema čvorovima (ciklički pomak s ∈ 0 … n−1) i smjer proširenja čvorova;
-- prihvaća se samo ako **točno jedan** pomak daje istu krivulju kao sirovi DXF istog crteža, i to **u istom parametru**:
-  max |C_DWG(u) − C_DXF(u)| ≤ 1e-9 · gabarit na 10 000 jednoliko raspoređenih u;
-- pomak mora biti isti za S1 (neracionalni) i S2 (racionalni);
-- inače STOP i nova odluka (tada se razmatra Boehm ili odbijanje DWG periodičnih splineova).
+- kontrolne točke i težine: Q[i] = P[(i + s) mod n], s = (n − p) mod n, za i = 0 … n + p − 1 (P-A2, 3/3 uzorka);
+- čvorovi: E[j] = t[(j − p) mod n] + ⌊(j − p)/n⌋ · T, za j = 0 … n + 2p;
+- domena [E[p], E[n + p]] = [t0, tn], dakle isti parametar kao u AutoCAD-u i DXF-u.
 
-Implementacija: jedna nova tvornička metoda u `NurbsCurve` (npr. `TryCreatePeriodic`) gradi proširene nizove i poziva
-postojeći konstruktor. `Evaluate`, `Sample`, de Boor i R2 put ostaju **netaknuti** (R2 diferencijalni test 3078 mora ostati isti).
+`Evaluate`, `Sample`, de Boor, racionalna grana i R2 put **ostaju netaknuti**.
 
-### 12.4 DXF adapter (zahtjev 2)
+U `CadConversion.TryCreateCurve` grana po obliku:
 
-Problem: netDxf za neke periodične splineove (S1) gubi izvorne podatke već pri učitavanju (F4). Iz preoblikovanih podataka
-izvornik se ne može vratiti, pa netDxf ne može biti izvor geometrije za takve splineove.
+- `Standard` ide kao danas;
+- `PeriodicOnePeriod` ide preko `TryCreatePeriodic`.
 
-Prijedlog — **usko izravno čitanje, samo periodični SPLINE** (ne opći DXF parser):
+Uzorkovanje je za oba oblika isto: R2-D6 za `Closed`, adaptivna petlja nepromijenjena.
 
-- **Okidač:** sirovi SPLINE s bitom 2 (periodičan) u kodu 70, uparen s netDxf entitetom po handleu. Za sve ostale splineove
-  ostaje netDxf put **nepromijenjen** (R0 bit-identičan, F6).
-- **Mjesto:** isti prolaz kroz datoteku koji već postoji za REGION (`DxfSolidScanner`), proširen čitanjem SPLINE kodova:
-  5, 70, 71, 72, 73, 74, 40, 41, 10/20/30, u ENTITIES i BLOCKS. Nema drugog čitanja datoteke. Binarni DXF: izravno čitanje
-  nije moguće → postupa se kao kod neispravnog ulaza.
-- **Što adapter predaje:** sirove podatke (oblik `Standard`, F1), `Closure = Closed`, izvor `SourceFlag`. Sloj, normala,
-  blok i handle dolaze od netDxf entiteta kao i dosad.
-- **Validacija prije predaje** (sve mora vrijediti):
-  - handle jedinstven i nađen i u netDxf dokumentu;
-  - 72 = broj kodova 40, 73 = broj točaka 10/20/30;
+Zašto proširenje, a ne pretvorba u stegnuti zapis:
+
+- proširenje je egzaktno i ne uvodi novu aritmetiku u evaluator;
+- pomak je izmjeren, a ne pretpostavljen;
+- Boehmovo umetanje čvorova ostaje neispitana alternativa, ne odbačena.
+
+### 12.4 P-C: DXF put — izvorni periodični podaci bez netDxf preoblikovanja
+
+- **Okidač:** sirovi SPLINE kojem su u kodu 70 postavljeni **bit 1 i bit 2** (zatvoren + periodičan), uparen s netDxf
+  entitetom po handleu.
+  - Samo bit 2 bez bita 1 nije viđen u uzorcima → odbijanje (neprovjereno).
+  - Svi ostali splineovi idu netDxf putem bez promjene (R0, F6).
+- **Mjesto:** postojeći prolaz `DxfSolidScanner` (jedno čitanje datoteke, ENTITIES i BLOCKS) dobiva usko čitanje SPLINE kodova
+  5, 70, 71, 72, 73, 74, 40, 41, 10/20/30. Nema općeg DXF parsera.
+- **Što adapter predaje:** oblik `Standard` (sirovi DXF periodični zapis je standardni, F1), sirove kontrolne točke, čvorove i težine,
+  `Closure = Closed`, izvor `SourceFlag`. Sloj, normala, blok i handle dolaze od netDxf entiteta.
+- **Validacija prije predaje:**
+  - handle jedinstven u datoteci i prisutan u netDxf dokumentu;
+  - 72 = broj kodova 40;
+  - 73 = broj trojki 10/20/30 (svaka trojka potpuna);
   - 41 izostavljen ili točno 73 vrijednosti;
-  - stupanj 1 … 10, sve vrijednosti konačne.
+  - 71 između 1 i 10;
+  - sve vrijednosti konačne.
+- **Neispravan ulaz:** `DEGENERATE_ENTITY` „Periodični SPLINE: izvorni podaci nečitljivi ili neispravni — preskočen.".
+  - Nema povratka na netDxf podatke i nema djelomične geometrije.
+  - Kvar čitača ne ruši uvoz.
+  - Binarni DXF: periodični splineovi se odbijaju istom porukom (izravno čitanje nije moguće).
 
-  Provjeru n + p + 1 i neopadajuće čvorove radi `NurbsCurve` kao i dosad.
-- **Neispravan ulaz:** spline se **odbija** s novom porukom pod postojećim kodom `DEGENERATE_ENTITY`:
-  „Periodični SPLINE: izvorni podaci nečitljivi ili neispravni — preskočen." Nema povratka na netDxf podatke (oni su
-  dokazano mogli biti pogrešni) i nema djelomične geometrije. Kvar čitača ne ruši uvoz (isto pravilo kao REGION).
-- **S2** (netDxf ga ne preoblikuje) ide istim putem. Podaci su jednaki, a zatvorenost je i dosad bila `Closed`, pa izlaz
-  mora ostati **bajt-identičan** današnjem. To je test.
+### 12.5 Testovi i referentne provjere (ažurirano: odluka vlasnika o opsegu)
 
-### 12.5 Referentni testovi i kriteriji prihvaćanja (zahtjev 4)
+**Neovisna referenca** (ne isti kod kao onaj koji se provjerava):
 
-Referentne vrijednosti (prihvaćaju se samo uz potvrdu iz AutoCAD-a):
+- generator `tools/r3-reference/periodic_refs.py` (ezdxf 1.4.4, verzija se bilježi u izlazu) iz **sirovih DXF** podataka
+  S1, S2 i S3 računa:
+  - točke C(u) na 257 jednoliko raspoređenih vrijednosti u;
+  - tangente na početku i kraju;
+  - površinu (Green, Gauss–Legendre po rasponima čvorova);
+  - duljinu (Gauss–Legendre);
+  - gabarit (gusto uzorkovanje).
+- Izlaz je fiksni JSON u testnim podacima, a generator i ulazni SHA-256 zapisuju se u isti JSON.
+- DWG periodični nizovi za P-B testove dolaze iz spikea P-A (sirovi ACadSharp ispis) kao fiksni JSON s izvorom i SHA-om DWG-a.
+  Test projekt time ne ovisi o ACadSharpu.
 
-| Uzorak | Površina | Opseg | Gabarit | Status |
-|---|---|---|---|---|
-| S1_Closed (mm) | 1 837 048,3859 mm² | 4933,7743 mm | (1182,589; 151,371) – (2704,597; 1718,704) | **potvrđeno** (`LIST`) |
-| S2_rational (in → mm) | izračun: 331,8826 in² = 214 118,4 mm² | izračun: 68,2367 in = 1733,212 mm | (16,190; −7,009) – (42,597; 10,810) in | **potvrđeno** (`LIST`: Area 331,8825 in², Circumference 68,2368 in, „Planar, Rational, Periodic", 9 cp, raspon 0 … 64,7136) |
+| # | Provjera | Kriterij |
+|---|---|---|
+| T1 | Geometrija: `NurbsCurve` (oba oblika) prema referentnim točkama u istom u | max odstupanje ≤ 1e-9 · dijagonala gabarita |
+| T2 | DXF ↔ DWG: `Standard` iz sirovog DXF-a prema `PeriodicOnePeriod` iz DWG nizova, 10 000 u | ≤ 1e-9 · dijagonala |
+| T3 | Parametarski raspon | [t0, tn] DWG = [K_p, K_m] DXF = `LIST` raspon (S1: 0 … 4711,4019; S2: 0 … 64,7136; S3: 0 … 7) |
+| T4 | Zatvaranje | |C(start) − C(end)| ≤ 1e-9 · dijagonala; smjer tangente na šavu prema referenci ≤ 1e-7 rad (konačne razlike, h = 1e-6 · T) |
+| T5 | Gabarit | prema referenci ≤ 1e-6 · dijagonala |
+| T6 | Duljina, površina | gusti poligon (2¹⁸ točaka) iz `NurbsCurve` prema kvadraturi: relativno ≤ 1e-8 (površina) i ≤ 1e-7 (duljina) |
+| T7 | `LIST` (kontrola) | površina i duljina relativno ≤ 1e-5 (S1, S2, S3) |
+| T8 | Racionalnost (S2) | T1 prolazi s težinama; ista krivulja **bez težina** odstupa > 1e-3 · dijagonala (dokaz da se težine koriste) |
+| T9 | Uzorkovanje | R2-D6; jedna zatvorena kontura po splineu; broj segmenata = završni n; nema segmenta kraćeg od praga `ContourBuilder`-a; Hausdorff prema referentnom poligonu ≤ tolerancija teselacije |
+| T10 | Otvoreni i postojeći | R2 diferencijalni test 3078 nepromijenjen; S1_Coincident_open, S2 i S3 izlaz **bajt-identičan** karakterizaciji `dxf-characterization.json` (P-B0); namjerno se mijenja samo S1 |
+| T11 | Neispravni podaci (sintetski) | `PeriodicOnePeriod`: n ≤ p, čvorova ≠ n + 1, T ≤ 0, opadajući čvorovi, krive težine, NaN, `Closure ≠ Closed`. DXF: pogrešan 72/73, nepotpuna trojka, 41 krivog broja, dupli handle, binarni DXF. Svi slučajevi → odbijanje uz poruku, bez rušenja i bez djelomične geometrije |
+| T12 | Kompatibilnost | R0 153/153 bit-identičan; svi postojeći testovi zeleni; gate dvaput |
 
-Kriteriji (svi obavezni):
+T6 i T7 sami ne dokazuju krivulju (dvije krivulje mogu imati sličnu površinu i duljinu). Odlučuju T1–T4, a T6 i T7 su dodatne provjere.
 
-1. **Krivulja** (`NurbsCurve` izravno, bez teselacije):
-   - površina i opseg prema `LIST`-u relativno ≤ 1e-6;
-   - gabarit ≤ 1e-3 mm;
-   - C(start) = C(end) ≤ 1e-9 · gabarit;
-   - jedinične tangente na šavu jednake (kut ≤ 1e-9 rad), jer periodičan znači glatko zatvoren.
-2. **DXF ↔ DWG:** isti uzorak iz oba izvora, max |C_DXF(u) − C_DWG(u)| ≤ 1e-9 · gabarit (P-A dokaz), a nakon uvoza ista
-   kontura: broj, vrsta, smjer, Hausdorff ≤ 0,01 mm.
-3. **Uzorkovanje:**
-   - R2-D6 (zatvoreno, bez ponovljene krajnje točke);
-   - točno jedna zatvorena kontura po splineu;
-   - broj segmenata = završni n adaptivne petlje;
-   - nijedan segment kraći od praga `ContourBuilder`-a;
-   - Hausdorff prema gustom uzorku (2048) ≤ tolerancija teselacije.
-4. **S1 DXF:** uvezen (1 entitet, 1 zatvorena kontura), bez `DEGENERATE_ENTITY`.
-5. **S2 DXF:** izlaz bajt-identičan današnjem; S1_Coincident_open nepromijenjen.
-6. **Neispravan ulaz:** sintetski DXF-ovi (pogrešan 72/73, krive težine, nekonačna vrijednost, binarni DXF, nedostajući
-   handle) → odbijanje s novom porukom, bez rušenja, bez djelomične geometrije.
-7. **Kompatibilnost:**
-   - R0 153/153 bit-identičan;
-   - R2 diferencijalni 3078 nepromijenjen;
-   - svi postojeći testovi zeleni, gate dvaput.
+### 12.6 Verzioniranje i cache
 
-Zapažanje (nije dokaz poravnanja, samo trag za P-A): u oba `LIST`-a prva AutoCAD-ova periodična kontrolna točka
-jednaka je sirovoj DXF točki s indeksom p = 3 (S1: (1065,0488; 25,4653); S2: (24,2473; 6,7849), težina 2). Poravnanje za
-DWG podatke ipak se utvrđuje mjerenjem u P-A, jer redoslijed koji vraća ACadSharp nije provjeren.
+- **P-B** (model i evaluator) ne mijenja DXF izlaz (nijedan DXF ne daje `PeriodicOnePeriod`), pa verzija pravila ostaje **4**.
+  Dokaz: R0 bit-identičan, T10.
+- **P-C** mijenja DXF izlaz za ulaze koji su se dosad odbijali (S1). Prijedlog:
+  - `CadConversionRules.Version` i `NetDxfImporter.ConversionRulesVersion` **4 → 5**;
+  - DXF identitet `import=DXF:netDxf@r5+3.0.1`;
+  - posljedica: DXF dijelovi se jednom preračunaju, a G7 potvrde treba ponovno dati (CHANGELOG).
+- **DWG** (R3-C): `import=DWG:ACadSharp.a1@r5+3.8.0`.
+- **`PipelineVersion` 11 nepromijenjen**: ništa nakon `ImportedEntity` se ne mijenja.
 
-### 12.6 Verzioniranje (zahtjev 6 — prijedlog)
+### 12.7 Opseg podrške (izričito, nije univerzalno)
 
-- DXF izlaz se mijenja za ulaze koji su se dosad odbijali (S1), pa `ImportedEntity` za isti DXF može biti drukčiji.
-  Po F0 pravilu to znači **`CadConversionRules.Version` 4 → 5** i `NetDxfImporter.ConversionRulesVersion` 4 → 5.
-  Identitet postaje `import=DXF:netDxf@r5+3.0.1`.
-- Posljedica za korisnika (kao u R2): putanje DXF dijelova jednom se preračunaju; G7 potvrde na DXF dijelovima treba
-  ponovno dati.
-- DWG identitet (R3-D8): `import=DWG:ACadSharp.a1@r5+3.8.0`. DWG još nije izdan, pa nema starog cachea.
-- `PipelineVersion` 11 nepromijenjen; R0 se ne blagoslivlja (mora ostati bit-identičan).
-- Alternativa bez dizanja verzije ne postoji: isti DXF bi bez promjene pečata davao novi rezultat iz starog cachea.
+Dokazano mjerenjem (S1, S2, S3):
 
-### 12.7 Koraci (svaki zaseban GO)
+- AutoCAD LT 2013, DWG/DXF AC1027;
+- ACadSharp 3.8.0;
+- periodični splineovi stupnja **2 i 3**, neracionalni i racionalni;
+- kontrolne točke zadane izravno ili iz fit metode, ako je zapisan CV oblik.
 
-| Korak | Sadržaj | Vrata | STOP |
+| Ulaz | Ponašanje |
+|---|---|
+| DXF, 70 bit 1 + bit 2, tekstualni | izvorni podaci (§12.4) |
+| DXF, samo bit 2; binarni DXF s periodičnim | odbijanje uz poruku |
+| DWG periodični, AC1027, stupanj 2–3, n + 1 čvorova | `PeriodicOnePeriod` (R3-C) |
+| DWG periodični, druga verzija ili drugi stupanj | **odluka R3-D10**: prijedlog je `UNSUPPORTED_ENTITY` „periodični SPLINE izvan provjerenog opsega (stupanj …, verzija …)" dok se ne izmjeri uzorak |
+| DWG samo fit točke (bez cp) | `UNSUPPORTED_ENTITY` |
+| DWG standardni CV bez zastavice zatvoren/periodičan | zatvorenost: **R3-D7, i dalje otvoreno**. Dokaz za prijedlog `Open` (`SourceFlag`): 90/90 takvih (GROBNICA 18, LUBANJA 72) ima u DXF-u 70 bez bita 1 i 2, a podaci su isti do 1,1e-13 |
+
+### 12.8 Koraci i datoteke
+
+| Korak | Sadržaj | Datoteke | Vrata |
 |---|---|---|---|
-| **P-A — mjerenje** | spike: izvoz sirovih DWG nizova S1/S2 i usporedba proširenja (svi pomaci s) sa sirovim DXF-om u istom parametru; vlasnik daje `LIST` za S2 | jedan pomak, isti za S1 i S2, ≤ 1e-9 · gabarit; S2 referenca potvrđena | nijedan ili više pomaka; razlika S1/S2 |
-| **P-B — model + evaluator** | `CadSplineForm`, `NurbsCurve.TryCreatePeriodic`, sintetski testovi (fiksture iz P-A, označene izvorom) | kriterij 1 i 3 na fiksturama; R2 diferencijalni test i R0 nepromijenjeni | bilo koja R0 razlika |
-| **P-C — DXF izravno čitanje** | proširenje `DxfSolidScanner`; adapter za periodične; verzija 5 | kriteriji 4–7; gate dvaput | R0 razlika; S2 nije bajt-identičan |
-| **R3-C** | DWG adapter koristi `PeriodicOnePeriod` | kriterij 2 na pravom DWG putu | — |
+| **P-B0** — reference i karakterizacija (bez produkcije) | generator referenci (ezdxf); JSON fiksture (DXF reference, DWG nizovi); karakterizacijski test **današnjeg** izlaza (S1 odbijen, S1_Coincident, S2) | `tools/r3-reference/periodic_refs.py`, `tests/TestData/Generated/R3/periodic-refs.json`, `…/periodic-dwg-raw.json`, `tests/Inostvor.Import.Common.Tests/R3PeriodicCharacterizationTests.cs` (A) | testovi zeleni na današnjem kodu; R0 nepromijenjen |
+| **P-B** — model i evaluator | `CadSplineForm`, `TryCreatePeriodic`, grananje u `TryCreateCurve` | `CadModel.cs`, `NurbsCurve.cs`, `CadConversion.cs`, `NetDxfCadReader.cs` (predaje `Standard`); testovi `NurbsCurveTests` (A, T11), novi `R3PeriodicSplineTests` (A, T1–T9 na fiksturama), `R3ClosureTests`/`R2DifferentialTests` (B, mehanička prilagodba) | T1–T9, T11 (model), T12; verzija 4 |
+| **P-C** — DXF izvorno čitanje | usko čitanje u `DxfSolidScanner`; adapter za periodične; verzija 5 | `DxfSolidScanner.cs`, `NetDxfCadReader.cs`, `NetDxfImporter.cs`, `CadConversion.cs` (`CadConversionRules.Version`); `ArchitectureTests` (B: par 5/5, r4 prema r5); karakterizacija S1 → uvezen (B, namjerna promjena) | T10, T11 (DXF), T12; CHANGELOG; ADR-047 |
+| **R3-C** | DWG adapter (`PeriodicOnePeriod`, opseg §12.7) | novi projekt (zaseban GO) | T2 na pravom DWG putu |
 
-### 12.8 Datoteke (planirano, ništa još nije mijenjano)
+U svakom koraku vrijedi STOP ako:
 
-- **Produkcija (P-B/P-C):**
-  - `src/Inostvor.Import.Common/CadModel.cs`
-  - `src/Inostvor.Import.Common/NurbsCurve.cs`
-  - `src/Inostvor.Import.Common/CadConversion.cs` (uključuje `CadConversionRules.Version`)
-  - `src/Inostvor.Import.NetDxf/DxfSolidScanner.cs`
-  - `src/Inostvor.Import.NetDxf/NetDxfCadReader.cs`
-  - `src/Inostvor.Import.NetDxf/NetDxfImporter.cs`
-- **Testovi:**
-  - `NurbsCurveTests` (periodično proširenje, A);
-  - novi `PeriodicSplineTests` (Import.Common, S1/S2 reference i neispravan ulaz, A);
-  - `ArchitectureTests` (par 5/5, r4 prema r5, B);
-  - `R2DifferentialTests` (bez promjene).
-- **Dokumenti:** ovaj plan, `CHANGELOG.md`, ADR-047 (oblik zapisa splinea).
-- **Već u radnoj mapi (dijagnostika, bez commita):**
-  - `R3PeriodicSplineDiagnosticTests.cs`
-  - `spikes/R3A-DwgReadSpike380/Program.cs`
-  - §10–12 ovog plana i napomena u R2 planu
-  - uzorci S1, S2, S6 (bez `S2_rational.bak`)
+- se R0 razlikuje i za jedan bajt;
+- se R2 diferencijalni test promijeni;
+- se S2 ili S1_Coincident izlaz promijeni prije P-C ili u P-C (osim zapisanih);
+- bilo koja referentna provjera padne (tolerancije se ne ublažavaju).
 
 ### 12.9 Otvoreno
 
@@ -611,7 +618,7 @@ DWG podatke ipak se utvrđuje mjerenjem u P-A, jer redoslijed koji vraća ACadSh
 - Spline zadan samo fit točkama iz DWG-a (S1_Coincident_open): ostaje nepodržan (`UNSUPPORTED_ENTITY`), nije dio ovog prijedloga.
 - Periodični spline u binarnom DXF-u: odbija se (12.4); bez uzorka.
 
-### 12.10 P-A — rezultat (2026-10-14; spike `spikes/R3PA-PeriodicAlignment`, nije u commitu)
+### 12.10 P-A — rezultat (2026-10-14; spike `spikes/R3PA-PeriodicAlignment`, commit 31b0637)
 
 Metoda (§12.3, vlasnikovi kriteriji):
 
@@ -701,3 +708,58 @@ Opseg zaključka:
 - **nije** dokazana opća ispravnost pretvorbe za sve periodične splineove, npr. neuniformni stupanj 2, stupanj > 3,
   druge verzije DWG-a ili splineove iz drugih CAD-ova;
 - dosljedno s konvencijom netDxf `NurbsEvaluator` (zadnjih p točaka na početak), ali to je zapažanje, ne dokaz.
+
+### 12.12 Odluke vlasnika nakon pregleda P-B (2026-10-14)
+
+- **R3-D10 — GO, strogo:** DWG periodični spline podržan je samo za AC1027, ACadSharp 3.8.0, stupanj 2–3, u granicama
+  testiranih primjera.
+  - Izvan toga: izričito nepodržan uz razlog. Nikad se ne tretira tiho kao standardni i nikad ne ide na netDxf podatke.
+  - Proširenje traži nove uzorke i zasebno odobrenje.
+- **R3-D7 — GO:** standardni DWG spline bez zastavica zatvoren/periodičan smatra se otvorenim (dokaz 90/90).
+  - Periodični spline obrađuje se samo unutar R3-D10.
+  - Spline samo s fit točkama: nepodržan uz razlog.
+  - Neispravni ili proturječni podaci: odbijanje.
+  - Geometrijski zatvoren otvoreni spline se **ne** proglašava periodičnim.
+- **Python/ezdxf — GO** isključivo za generiranje fiksnih referenci (ne runtime, ne build).
+- **Obvezna pojašnjenja za P-B** (prije GO-a za P-B):
+  1. `TryCreatePeriodic` gradi **i** proširene kontrolne točke/težine **i** prošireni vektor čvorova (§12.3). Ne smije
+     samo premjestiti točke uz postojeći vektor. Testovi uspoređuju točke u istom parametru.
+  2. Težine (S2) moraju biti poravnate sa svojim točkama i dokazano sudjelovati u evaluaciji (T8). Provjera broja težina nije dovoljna.
+  3. DXF izravno čitanje (P-C) mora biti odvojeno od REGION logike. Ako ne može jednoznačno identificirati ili provjeriti
+     entitet, odbija ga i nikad ne miješa djelomične sirove podatke s netDxf podacima.
+  4. Identitet DWG-a dosljedno u cacheu i provenanceu. Prije P-C provjeriti da se cache iz starih pravila ne može
+     ponovno upotrijebiti pod novim identitetom.
+- **Primarni kriteriji** (bilo koji pad = STOP, i kad se površina i opseg podudaraju):
+  - točke u istom parametru ≤ 1e-9 · dijagonala;
+  - DXF ↔ DWG: ista domena i iste točke;
+  - zatvaranje i šav prema neovisnoj referenci, bez pretpostavke o redu glatkoće;
+  - S2: težine sudjeluju.
+  Gabarit, površina, duljina i `LIST` (≤ 1e-5) su dodatne provjere.
+
+### 12.13 P-B0 — izvedeno (GO 2026-10-14; bez produkcijskih izmjena)
+
+- Generator `tools/r3-reference/periodic_refs.py`, izlaz `tests/TestData/References/R3/periodic-refs.json`:
+  - pokrenut s ezdxf 1.4.4, numpy 2.2.6, Python 3.10.12;
+  - determinističan (dva pokretanja daju bajt-identičan izlaz);
+  - sirovi podaci ezdxf-a = izravno čitanje DXF teksta, inače generator staje.
+
+  | Uzorak | Površina / `LIST` (rel.) | Duljina / `LIST` (rel.) | Šav | Kut tangenti na šavu | Učinak težina |
+  |---|---|---|---|---|---|
+  | S1 | 1 837 048,385856 (2,4e-11) | 4933,775358 (2,1e-7) | 9,4e-13 | 0 | — |
+  | S2 (in) | 331,882553 (1,6e-7) | 68,236690 (1,6e-6) | 8,9e-16 | 0 | 1,408 in (4,4 % dijagonale) |
+  | S3 | 2 803 606,151570 (1,1e-11) | 6156,306764 (3,6e-6) | 0 | 0 | — |
+
+- DWG fikstura `periodic-dwg-raw.json`: zapisuje je spike R3PA (`--json`) iz ACadSharpa 3.8.0, bez obrade.
+- Karakterizacija `R3PeriodicCharacterizationTests` (A):
+  - snimka današnjeg DXF izlaza za S1, S1_Coincident, S2 i S3 (`dxf-characterization.json`);
+  - test cjelovitosti referenci (SHA-256 uzoraka u obje fiksture).
+- **Nalaz za S3** (dijagnostika `R3PeriodicSplineDiagnosticTests`, S3 dodan u popis):
+  - netDxf S3 **ne** preoblikuje: 9 cp, 12 čvorova = sirovo, `IsClosedPeriodic=False`, `IsClosed=True`;
+  - krivulja iz sirovih podataka prema netDxf poligonu: 9,4e-13;
+  - današnji uvoz S3 (1 entitet, 256 segmenata) je dakle **geometrijski ispravan**, kao i S2.
+  - Posljedica za P-C: T10 se proširuje — **S2, S3 i S1_Coincident moraju ostati bajt-identični**; namjerno se mijenja samo S1.
+  - Zapažanje (hipoteza, ne dokaz): netDxf je preoblikovao samo S1, jedini periodični uzorak izrađen fit metodom
+    (70 = 3339 sadrži bitove 256 i 1024; ACadSharp `Flags1 = MethodFitPoints`). Okidač P-C ne ovisi o tome — vrijedi za
+    sve periodične (bit 1 + bit 2).
+- Stanje: build 0/0; karakterizacija 2/2 (snimka zapisana uz namjeran pad pri snimanju); R0 169/169; SHA uzoraka isti;
+  `git diff -- src` prazan. Puni gate nije pokretan.
