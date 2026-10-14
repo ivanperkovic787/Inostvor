@@ -61,77 +61,28 @@ internal sealed record AcisSpline(CadPoint3 Start, CadPoint3 End, AcisBSpline Cu
     }
 }
 
-/// <summary>Neracionalni B-spline s punim vektorom čvorova (de Boor). Samo za SAT; netDxf splineovi se ne diraju.</summary>
+/// <summary>
+/// Neracionalni B-spline SAT intcurve-a. R2 (R2-D2): tanki omotač zajedničkog <see cref="NurbsCurve"/> — jedan matematički
+/// kod za sve izvore; neracionalna grana je doslovno dosadašnji de Boor (izlaz REGION-a bit-identičan).
+/// </summary>
 internal sealed class AcisBSpline
 {
-    private readonly double[] _knots;
-    private readonly CadPoint3[] _points;
+    private readonly NurbsCurve _curve;
 
     public AcisBSpline(int degree, IReadOnlyList<double> knots, IReadOnlyList<CadPoint3> controlPoints)
     {
         ArgumentNullException.ThrowIfNull(knots);
         ArgumentNullException.ThrowIfNull(controlPoints);
-        if (degree < 1 || controlPoints.Count < degree + 1 || knots.Count != controlPoints.Count + degree + 1)
-        {
-            throw new ArgumentException("Neispravan B-spline: stupanj, broj kontrolnih točaka i čvorova ne odgovaraju.", nameof(knots));
-        }
-
-        for (var i = 1; i < knots.Count; i++)
-        {
-            if (!(knots[i] >= knots[i - 1]))
-            {
-                throw new ArgumentException("Čvorovi B-splinea nisu neopadajući.", nameof(knots));
-            }
-        }
-
-        Degree = degree;
-        _knots = [.. knots];
-        _points = [.. controlPoints];
-        if (!(End > Start))
-        {
-            throw new ArgumentException("Prazna domena B-splinea.", nameof(knots));
-        }
+        _curve = NurbsCurve.Create(degree, knots, controlPoints);
     }
 
-    public int Degree { get; }
+    public int Degree => _curve.Degree;
 
-    public double Start => _knots[Degree];
+    public double Start => _curve.Start;
 
-    public double End => _knots[_points.Length];
+    public double End => _curve.End;
 
-    public CadPoint3 Evaluate(double u)
-    {
-        var p = Degree;
-        var n = _points.Length;
-        u = Math.Clamp(u, Start, End);
-        var k = p;
-        while (k < n - 1 && _knots[k + 1] <= u)
-        {
-            k++;
-        }
-
-        var d = new CadPoint3[p + 1];
-        for (var j = 0; j <= p; j++)
-        {
-            d[j] = _points[j + k - p];
-        }
-
-        for (var r = 1; r <= p; r++)
-        {
-            for (var j = p; j >= r; j--)
-            {
-                var i = j + k - p;
-                var span = _knots[i + p - r + 1] - _knots[i];
-                var alpha = span > 0.0 ? (u - _knots[i]) / span : 0.0;
-                d[j] = new CadPoint3(
-                    ((1.0 - alpha) * d[j - 1].X) + (alpha * d[j].X),
-                    ((1.0 - alpha) * d[j - 1].Y) + (alpha * d[j].Y),
-                    ((1.0 - alpha) * d[j - 1].Z) + (alpha * d[j].Z));
-            }
-        }
-
-        return d[p];
-    }
+    public CadPoint3 Evaluate(double u) => _curve.Evaluate(u);
 }
 
 /// <summary>Zatvorena, ulančana petlja: kraj svakog ruba = početak sljedećeg, kraj zadnjeg = početak prvog.</summary>

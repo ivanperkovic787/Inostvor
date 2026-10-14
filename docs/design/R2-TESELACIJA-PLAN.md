@@ -98,6 +98,21 @@
   - završni n i broj segmenata jednaki za svih 3078 splineova;
   - pravilo za geometrijski zatvoren spline prema R2-D6.
 
+## 8b. Korak B — izvedba (GO vlasnika; odluke D1, D2, D3, D4 i D6 zaključane)
+- **`Import.Common/NurbsCurve`** (internal) radi sljedeće:
+  - provjerava podatke (`TryCreate` vraća razlog i nikad ne baca; namijenjeno za `DEGENERATE_ENTITY` u C);
+  - računa de Boor: neracionalna grana je doslovno dosadašnji `AcisBSpline` (bit-identično), a racionalna radi u homogenim koordinatama;
+  - uzorkuje: otvoreno s obje krajnje točke, zatvoreno korakom (b−a)/n bez krajnje točke (R2-D6).
+- `AcisBSpline` je tanki omotač nad `NurbsCurve` (R2-D2).
+- Adapter, verzije, identitet i R0 nisu dirani; izlaz uvoza mora ostati bajt-identičan (R0 u gateu).
+- **Testovi** (`NurbsCurveTests`) uspoređuju s neovisnom definicijom Cox–de Boor:
+  - nejednoliki čvorovi, stupnjevi 1–3;
+  - težine 1 bit-identične kao bez težina; `AcisBSpline` bit-identičan zajedničkom evaluatoru;
+  - racionalna četvrtina i puna kružnica (radijus 1 ± 1e-12);
+  - otvoreno i zatvoreno uzorkovanje;
+  - periodični (omotani) spline: samo evaluacija nad zadanim čvorovima i zatvorenost, bez tvrdnje o DXF semantici;
+  - 10 vrsta neispravnih podataka.
+
 ## 9. Odluke za tebe
 | # | Pitanje | Prijedlog |
 |---|---|---|
