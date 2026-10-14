@@ -69,6 +69,15 @@ public sealed class R2DifferentialTests
                 }
 
                 measured++;
+                // R3-B: adapter predaje izričitu zatvorenost — nikad Unknown, porijeklo ParserRule, ista vrijednost kao netDxf IsClosed.
+                if (cad.Closure == CadClosure.Unknown || cad.ClosureSource != CadClosureSource.ParserRule
+                    || (cad.Closure == CadClosure.Closed) != net.IsClosed)
+                {
+                    failures.Add(Inv($"{relative} {handle}: zatvorenost {cad.Closure}/{cad.ClosureSource} ≠ netDxf IsClosed={net.IsClosed}"));
+                    continue;
+                }
+
+                var isClosed = cad.Closure == CadClosure.Closed;
                 if (!CadConversion.TryCreateCurve(cad, out var curve))
                 {
                     failures.Add(relative + " " + handle + ": zajednički evaluator odbija podatke koje netDxf uvozi");
@@ -77,7 +86,7 @@ public sealed class R2DifferentialTests
 
                 foreach (var n in Precisions)
                 {
-                    var ours = curve!.Sample(n, cad.IsClosed);
+                    var ours = curve!.Sample(n, isClosed);
                     var theirs = NetPoints(net, n);
                     if (ours.Count != theirs.Count)
                     {
@@ -93,7 +102,7 @@ public sealed class R2DifferentialTests
                     }
                 }
 
-                var ourAdaptive = CadConversion.SampleAdaptive(n => curve!.Sample(n, cad.IsClosed));
+                var ourAdaptive = CadConversion.SampleAdaptive(n => curve!.Sample(n, isClosed));
                 var theirAdaptive = CadConversion.SampleAdaptive(n => NetPoints(net, n));
                 finalN[theirAdaptive.Count] = finalN.GetValueOrDefault(theirAdaptive.Count) + 1;
                 if (ourAdaptive.Count != theirAdaptive.Count)
@@ -101,8 +110,8 @@ public sealed class R2DifferentialTests
                     failures.Add(Inv($"{relative} {handle}: završni n {ourAdaptive.Count} ≠ netDxf {theirAdaptive.Count}"));
                 }
 
-                var ourSegments = CadConversion.BuildSampledSegments(ourAdaptive, cad.IsClosed, Matrix3x2d.Identity).Count;
-                var theirSegments = CadConversion.BuildSampledSegments(theirAdaptive, cad.IsClosed, Matrix3x2d.Identity).Count;
+                var ourSegments = CadConversion.BuildSampledSegments(ourAdaptive, isClosed, Matrix3x2d.Identity).Count;
+                var theirSegments = CadConversion.BuildSampledSegments(theirAdaptive, isClosed, Matrix3x2d.Identity).Count;
                 if (ourSegments != theirSegments)
                 {
                     failures.Add(Inv($"{relative} {handle}: segmenata {ourSegments} ≠ netDxf {theirSegments}"));

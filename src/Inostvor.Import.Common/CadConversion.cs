@@ -176,6 +176,14 @@ internal sealed class CadConversion
 
             case CadSpline spline:
             {
+                if (spline.Closure == CadClosure.Unknown)
+                {
+                    // R3-B PRIVREMENO (R3-D7 otvoren): nepoznata zatvorenost se NE pretpostavlja ni otvorenom ni zatvorenom;
+                    // spline se odbija (fail-closed). DXF adapter nikad ne predaje Unknown (arhitekturni test).
+                    warnings.Add(ImportWarningCodes.UnsupportedEntity, "SPLINE nepoznate zatvorenosti preskočen.", spline.Handle);
+                    break;
+                }
+
                 if (!TryCreateCurve(spline, out var curve))
                 {
                     // R2-D3: neispravni podaci splinea — postojeći kod i poruka, entitet preskočen.
@@ -184,7 +192,7 @@ internal sealed class CadConversion
                 }
 
                 MapSampledCurve(
-                    SampleSpline(curve!, spline.IsClosed), spline.IsClosed, spline, "SPLINE",
+                    SampleSpline(curve!, spline.Closure == CadClosure.Closed), spline.Closure == CadClosure.Closed, spline, "SPLINE",
                     ImportWarningCodes.SplineTessellated, "SPLINE tesselliran u linijske segmente.",
                     matrix, layer, sourcePrefix, output, warnings);
                 break;

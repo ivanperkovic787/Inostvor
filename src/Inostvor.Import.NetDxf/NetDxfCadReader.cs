@@ -80,13 +80,15 @@ internal sealed class NetDxfCadReader
                     poly3.Vertexes.Select(Point3).ToList(), poly3.IsClosed);
 
             case Spline spline:
-                // R2: sirovi podaci (bez netDxf evaluatora); IsClosed se prepisuje bez vlastite odluke.
+                // R2: sirovi podaci (bez netDxf evaluatora). R3-B: netDxf IsClosed se prepisuje bez vlastite odluke kao
+                // Closed/Open s porijeklom ParserRule — nikad Unknown (isti bool kao prije → DXF izlaz nepromijenjen).
                 return new CadSpline(handle, layerName, frozen, visible, normal, typeName,
                     spline.Degree,
                     (spline.Knots ?? []).ToArray(),
                     (spline.ControlPoints ?? []).Select(Point3).ToArray(),
                     (spline.Weights ?? []).ToArray(),
-                    spline.IsClosed);
+                    spline.IsClosed ? CadClosure.Closed : CadClosure.Open,
+                    CadClosureSource.ParserRule);
 
             case Ellipse ellipse:
                 return new CadEllipse(handle, layerName, frozen, visible, normal, typeName,

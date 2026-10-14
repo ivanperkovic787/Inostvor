@@ -65,7 +65,7 @@ DXF ──netDxf────► NetDxfCadReader  ──────────�
   - INSERT rotacija u radijanima, isto;
   - elipsa: `CadEllipseBounds.ParameterRadians` (već postoji iz E1).
 - **SPLINE:** sirovi podaci u `CadSpline` (R2), evaluator `NurbsCurve`. Zatvorenost određuje Common (R3-D3), ne biblioteka.
-- **Slojevi:** adapter predaje sirove atribute (`IsOn`, `IsFrozen`, verziju datoteke). Pravilo „R13/R14: `IsOn` se ne koristi" živi u `CadConversion` (ADR §10.3).
+- **Slojevi:** adapter predaje sirove atribute (`IsOn`, `IsFrozen`). ~~Pravilo „R13/R14: `IsOn` se ne koristi"~~ otpada: ACadSharp 3.8.0 čita `IsOn` točno (§9.4); isključen sloj na R14 potvrđuje uzorak S7 (§10.3).
 - **REGION/3DSOLID/BODY:** u R3 samo `UNSUPPORTED_ENTITY` / `REGION_UNSUPPORTED [SAT_VERZIJA ili SAB_BINARNO]` prema onome što ACadSharp izloži. Uvoz REGION-a iz DWG-a je zaseban korak tek nakon mjerenja (1.3).
 - **Router po formatu (T7, ADR §9.1):**
   - `ProjectDxfSource.Format` (zadano DXF); `PartGeometryResolver` i predprovjera u `MainViewModel` idu kroz router.
@@ -252,3 +252,154 @@ Preporuka je fiksirati **točno ACadSharp 3.8.0**, ne raspon verzija. Paket se p
   - tiho oštećen DWG;
   - spline sa zastavicom zatvoren a P0 ≠ Pn.
 - Za uzorke: vlasnik crta u LT 2013 ili se rade sintetički i označavaju kao sintetički. DWG koji je napisao ACadSharp, a zatim ga ACadSharp čita, je kružni dokaz i ne vrijedi kao potvrda.
+
+## 10. R3-B — prijedlog nakon odluka vlasnika (2026-10-14; čeka pregled, nema GO)
+
+Odluke vlasnika nakon R3-A:
+
+- **R3-D1:** uvjetni GO za točno 3.8.0, uz provjeru identiteta i reproducibilni restore.
+- **R3-D3:** pravilo „prva = zadnja kontrolna točka ≤ 1e-12" **odbijeno** kao opće pravilo. Traži se izričita semantika
+  zatvorenosti sa stanjem „nepoznato" i zasebno definiranim pravilom zaključivanja.
+- **Uzorci:** neprovjereno ostaje neprovjereno. Prioritet uzoraka određen je u §10.4.
+
+### 10.1 Paket (R3-D1) — identitet provjeren
+
+| Stavka | Vrijednost | Kako je provjereno |
+|---|---|---|
+| Paket | `ACadSharp` **3.8.0** (točno, bez raspona; `[3.8.0]` u `Directory.Packages.props`) | — |
+| Izvor | nuget.org; catalog `2026.09.21.13.36.31/acadsharp.3.8.0.json`; repozitorij `github.com/DomCR/ACadSharp`, commit `3a1c66b9932f9e2dbfbbf3f03660c97d52e49b02` | catalog API nuget.org |
+| Veličina | 3 867 881 B | lokalna datoteka = `packageSize` u catalogu |
+| SHA-512 (base64) | `UTVXEbBMJO4mgeaA9DSC9rH/Fv92QvxL4TU8sBaFMUt60gczfhfdCSpkFTeTEYeos9rXqHAW4I5Z142WvITEIA==` | lokalno izračunato = `packageHash` u catalogu (**podudara se**) |
+| SHA-256 | `3B7D0E4643CB1494F3B974E902EC558077FE7242D764D24B03EC7E14CDF5D705` | lokalno izračunato (nuget.org ga ne objavljuje; bilježi se za naš zapis) |
+| Potpis | `.signature.p7s` u paketu | provjera u R3-B: `dotnet nuget verify --all` (izvršava vlasnik) |
+| Ovisnosti za net9.0 | nema | catalog `dependencyGroups` |
+
+Reproducibilni restore (prijedlog, R3-D6): `RestorePackagesWithLockFile` **samo** za novi projekt
+`Inostvor.Import.AcadSharp` (i njegov test projekt). `packages.lock.json` bilježi `contentHash` (SHA-512) pa
+`dotnet restore --locked-mode` pada ako se paket razlikuje. Ostali projekti ostaju kako jesu, jer zaključavanje cijelog
+rješenja mijenja opseg.
+
+Identitet ≠ ispravnost: ispravnost 3.8.0 dokazana je samo na C0.2 korpusu (§9.4) i na uzorcima iz §10.4.
+
+### 10.2 Neutralni model zatvorenosti splinea (R3-D3, nova verzija)
+
+`CadSpline.IsClosed` (bool) zamjenjuje se izričitom semantikom (obrazac E1):
+
+```
+enum CadClosure { Open, Closed, Unknown }
+enum CadClosureSource { ParserRule, SourceFlag, None }
+// CadSpline(..., CadClosure Closure, CadClosureSource ClosureSource)
+```
+
+| Adapter | Što predaje | Zašto |
+|---|---|---|
+| netDxf (DXF) | `Closed`/`Open` iz netDxf `IsClosed`, izvor `ParserRule` | **isti bool kao danas** → isto uzorkovanje (R2-D6) → DXF bit-identičan. Pravilo parsera dokumentira se kakvo jest (P0 = Pn, |Δ| ≤ 1e-12 po komponenti, `MathHelper.Epsilon`), ne proglašava se općim |
+| ACadSharp (DWG) | `Closed` (izvor `SourceFlag`) samo ako je zastavica Closed ili Periodic postavljena **i** uzorak S1 (§10.4) pokaže da ACadSharp tu zastavicu čita iz DWG-a; inače `Unknown` (izvor `None`) | R3-A: ACadSharp iz DWG-a ne vraća sve zastavice (planarnost 18/18 izgubljena) → odsutnost zastavice ne dokazuje otvorenost |
+
+**Pravilo zaključivanja za `Unknown` (odluka R3-D7, prijedlog U1):**
+
+- Common uzorkuje krivulju kao **otvorenu**: cijela domena s krajnjom točkom, bez pretpostavke zatvaranja. Geometrija je
+  ono što krivulja jest; ako se krivulja stvarno zatvara, zatvara je postojeći `ContourBuilder` istom tolerancijom spajanja
+  kao i svaki drugi entitet.
+- Nema geometrijske heuristike na kontrolnim točkama. Nema tihe zamjene.
+- Svako `Unknown` se broji, pa se u uvoz upisuje jedna informativna napomena (novi kod `SPLINE_CLOSURE_UNKNOWN`, Core `ImportWarning` + PublicAPI). DXF put ga nikad ne emitira.
+- Razlika prema `Closed`: samo položaj uzoraka (R2-D6 bez krajnje točke prema otvorenom s krajnjom točkom). Mjeri se na
+  S1 paru DWG ↔ DXF (Hausdorff ≤ 0,01 mm). Ako prag ne prolazi → STOP i nova odluka.
+- Alternativa U2: odbiti `Unknown` spline. Ne preporučujem jer bi to odbilo svih 18 splineova iz GROBNICA_15.
+
+Utjecaj na DXF i verzije:
+
+- DXF adapter predaje isti bool, a grana `Unknown` za DXF je nedostižna. Arhitekturni test dokazuje da `NetDxfCadReader` nikad ne predaje `Unknown`.
+- Dokazi da se DXF izlaz ne mijenja: R0 153/153 bit-identičan; R2 diferencijalni test (3078) nepromijenjen.
+- `CadConversionRules.Version` **ostaje 4** jer se DXF izlaz ne mijenja, a DWG izlaz još ne postoji. Ako bilo što od navedenog padne → STOP. Tada dizanje 4 → 5 ide samo uz zasebno odobrenje.
+
+### 10.3 Granice podrške u prvoj iteraciji (izričite)
+
+| Slučaj | R3 ponašanje | Uvjet za promjenu statusa |
+|---|---|---|
+| REGION (DWG) | `REGION_UNSUPPORTED` s oznakom SAT/SAB i `ModelerFormatVersion`; bez geometrije | RG iz DXF-a ne prenosi se automatski; DWG REGION tek uz uzorak S5 i zaseban GO |
+| 3DSOLID, BODY | `UNSUPPORTED_ENTITY` po tipu i broju | nema plana u R3 |
+| Proxy, `UnknownEntity` | `UNSUPPORTED_ENTITY` (tip `PROXY`/DXF ime); **proxy grafika se ne koristi** (`IgnoreProxyGraphics = true`) | nema plana u R3 |
+| Stari POLYLINE 2D (bez bulgea / s bulgeom) | **neprovjereno** → `UNSUPPORTED_ENTITY` dok S3 ne prođe; nakon S3 preslikava se u postojeći `CadPolyline` | S3 PROLAZ |
+| POLYLINE 3D, mreže | `UNSUPPORTED_ENTITY` | — |
+| Normala = (0,0,−1) | **neprovjereno** → postojeće OCS pravilo iz Commona tek nakon S4 PROLAZ; do tada `UNSUPPORTED_NORMAL` | S4 PROLAZ |
+| Normala kosa (nije ±Z) | `UNSUPPORTED_NORMAL` (isto kao DXF) | — |
+| Racionalni spline | **neprovjereno** → `NurbsCurve` racionalna grana postoji (R2), ali DWG put tek nakon S2 | S2 PROLAZ |
+| Zatvoren / periodičan spline | prema §10.2 | S1 |
+| Jedinice cm, m | **neprovjereno** dok S6 ne prođe | S6 PROLAZ |
+| Oštećen DWG | iznimka → `ImportResult.Fail`; tiho oštećenje = dokumentiran neprovjeren rizik | — |
+| R13/R14 `IsOn` | pravilo „ne koristi `IsOn`" **otpada** (3.8.0 čita točno, §9.4); isključen sloj potvrđuje se uzorkom S7 | S7; bez S7 → upozorenje da isključenost na R14 nije provjerena |
+
+### 10.4 Uzorci (izrađuje vlasnik u LT 2013; svaki kao DWG + DXF istog crteža, poznate dimenzije)
+
+| # | Uzorak | Kako u LT 2013 (provjeriti na licu mjesta) | Očekivano | Prioritet |
+|---|---|---|---|---|
+| S1 | zatvoren spline | `SPLINE` → opcija **Close**; drugi crtež: otvoren spline kojem je zadnja točka snapom na prvu | DWG zastavica Closed/Periodic čitljiva? Oba crteža: konture DWG = DXF ≤ 0,01 mm | obavezno |
+| S2 | racionalni spline | `SPLINE` (metoda CV) + `SPLINEDIT` → uređivanje težine vrha; ako LT ne nudi težine → **neprovjereno**, zapisati ograničenje | težine ≠ 1 vidljive u DXF-u (kod 41); DWG = DXF ≤ 0,01 mm | obavezno ako LT može |
+| S3 | stari POLYLINE | `PLINETYPE` = 0, zatim `PLINE` s jednim lukom; ili `CONVERTPOLY` → Heavy | DWG daje `Polyline2D`; konture = DXF | visok |
+| S4 | normala −Z | `UCS` → X → 180, zatim `CIRCLE` i `ARC`; `UCS` → World | normala (0,0,−1) u DWG-u i DXF-u; konture = DXF | visok |
+| S5 | REGION | `REGION` od zatvorene polilinije (ako LT nudi naredbu) | `Region` + SAT/SAB oznaka; samo upozorenje | srednji |
+| S6 | cm i m | dva crteža: `INSUNITS` = 5 (cm) i 6 (m); pravokutnik 10 × 5 jedinica | 100 × 50 mm i 10 000 × 5 000 mm | obavezno |
+| S7 | isključen sloj, R14 | sloj OFF i sloj FROZEN s po jednim krugom; `SAVEAS` R14 ako LT 2013 to nudi, inače najstarija dostupna verzija | entiteti na OFF/FROZEN sloju se ne uvoze, uz isto ponašanje kao DXF | srednji |
+| — | 3DSOLID, proxy | LT ih ne može izraditi | ostaju izvan iteracije (§10.3) | — |
+| — | oštećen DWG | samo kopije, SHA izvornika prije = poslije (već u R3-A) | negativni test u R3-C | postoji |
+
+Uzorci idu u `tests/TestData/ByVendor/DWG/` (nova mapa, R3-D5: zasebna granica). Rezultati vrijede za te uzorke, ne
+kao univerzalna kompatibilnost.
+
+### 10.5 Cache identitet DWG-a (bez dizanja DXF pravila i `PipelineVersion`)
+
+- DWG: `import=DWG:ACadSharp@r4+3.8.0`. To je novi pečat (F0 T4: nikad isti kao DXF). Nadogradnja paketa sama mijenja pečat.
+- Promjena samo DWG adaptera (preslikavanje), bez promjene Commona → **odluka R3-D8**:
+  - **(a, preporuka)** revizija adaptera u `ImporterId`: `ACadSharp.a1` → `import=DWG:ACadSharp.a1@r4+3.8.0`. Dizanje revizije poništava samo DWG cache;
+  - (b) dizanje zajedničkog `CadConversionRules.Version`. To bi nepotrebno poništilo i DXF cache, pa ga ne predlažem.
+- DXF `import=DXF:netDxf@r4+3.0.1`, `PipelineVersion` 11 i format projekta ostaju nepromijenjeni u R3-B (format v4 je R3-D).
+
+### 10.6 Opseg koraka R3-B (kad dobije GO)
+
+1. `CadClosure`/`CadClosureSource` u `CadSpline`; netDxf adapter predaje `Closed`/`Open` + `ParserRule`; grana `Unknown` (U1) u Commonu.
+2. Arhitekturni test: `NetDxfCadReader` nikad ne predaje `Unknown`.
+3. Sintetski testovi Commona: `Unknown` uzorkuje se otvoreno. `Closed` i `Open` daju isti rezultat kao danas, bajt po bajt.
+4. Brisanje R13/R14 `IsOn` pravila iz plana (§2): u Commonu ga nema, postojalo je samo u spikeu.
+5. Nema adaptera, nema paketa u rješenju (paket ulazi u R3-C), nema `ImportWarning` koda dok ne odlučiš R3-D7.
+
+Vrata: R0 153/153 bit-identičan; R2 diferencijalni test 3078 nepromijenjen; gate dva puta.
+STOP: bilo koja R0 razlika; potreba za dizanjem pravila 4 → 5.
+
+### 10.7 Odluke za tebe
+
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| R3-D6 | lock datoteka samo za novi projekt i njegove testove | da |
+| R3-D7 | pravilo za `Unknown` zatvorenost | U1 (otvoreno uzorkovanje + napomena `SPLINE_CLOSURE_UNKNOWN`) |
+| R3-D8 | identitet promjene samo DWG adaptera | (a) revizija u `ImporterId` |
+| R3-D9 | redoslijed | uzorci S1, S6 (obavezni) prije R3-C; R3-B može ići bez njih jer ne dira DWG put |
+
+### 10.8 R3-B — izvedeno (GO 2026-10-14, s ograničenjima vlasnika)
+
+Odluke: R3-D6 GO (lock samo novi projekt), R3-D7 **model prihvaćen, ponašanje `Unknown` NIJE** (čeka S1), R3-D8 GO
+(`import=DWG:ACadSharp.a1@r4+3.8.0`), R3-D9 GO.
+
+Pravila revizije adaptera (R3-D8): `a1` je početna semantička revizija; svaka promjena adaptera koja može promijeniti
+uvezenu geometriju ili njezinu interpretaciju diže reviziju; čisti refaktor ne; verzija paketa i revizija zajedničkih
+pravila ostaju zasebne komponente; DXF `r4` nepromijenjen.
+
+Izvedeno:
+
+- `CadClosure` (`Open`/`Closed`/`Unknown`) i `CadClosureSource` (`ParserRule`/`SourceFlag`/`None`) u `CadSpline`.
+- netDxf adapter: `IsClosed` → `Closed`/`Open`, porijeklo `ParserRule`; nikad `Unknown`.
+- Common: `Closed` → R2-D6, `Open` → otvoreno (isto kao prije). **`Unknown` → privremeno odbijanje** (fail-closed):
+  `UNSUPPORTED_ENTITY` „SPLINE nepoznate zatvorenosti preskočen.", bez geometrije. To nije konačna politika R3-D7, nego
+  najsigurnije privremeno ponašanje dok S1 ne odluči. Postojeći kod upozorenja → nema promjene PublicAPI-ja.
+- Testovi: novi `R3ClosureTests` (A); `R2DifferentialTests` (B — mehanička prilagodba na novi model + nova provjera da
+  adapter na svih 3078 splineova predaje `ParserRule` i istu vrijednost kao netDxf `IsClosed`, nikad `Unknown`).
+
+Nije izvedeno (namjerno):
+
+- projekt `Inostvor.Import.AcadSharp`, paket i `packages.lock.json` — ulaze u R3-C (lock bez projekta nije moguć);
+- adapter, router, aplikacija, `ImportWarning` kodovi, verzije pravila, `PipelineVersion`, format projekta.
+- Potpis paketa (`dotnet nuget verify --all`, 2026-10-14, izlaz 0): **Repository** potpis
+  „NuGet.org Repository by Microsoft", certifikat SHA-256 `1F4B311D9ACC115C8DC8018B5A49E00FCE6DA8E2855F9F014CA6F34570BC482D`,
+  vrijedi 2024-02-23 … 2027-05-19. Content hash (SHA-512, bez potpisa):
+  `XXyrcCaLvWZbswq8Y5lOobtDPgL1SugD17SzpYqEgwSaePo3yTgovFYkEgz7+cX8LWFqcGfCKpUQL+3n8WPdQA==` — ovu vrijednost
+  `packages.lock.json` bilježi kao `contentHash` (R3-C). Catalog `packageHash` (§10.1) je hash cijele datoteke s potpisom.

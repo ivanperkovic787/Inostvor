@@ -102,13 +102,41 @@ internal sealed record CadPolyline3D(
 /// <summary>
 /// SPLINE — R2 (docs/design/R2-TESELACIJA-PLAN.md §8c): SIROVI podaci krivulje (puni vektor čvorova, kontrolne točke,
 /// težine; prazne težine = neracionalno). Evaluator je zajednički <see cref="NurbsCurve"/> u Common (R2-D2).
-/// <see cref="IsClosed"/> adapter prepisuje od parsera bez vlastite odluke; pravilo uzorkovanja zatvorenog splinea
-/// (R2-D6) primjenjuje <see cref="CadConversion"/>.
+/// R3-B (docs/design/R3-DWG-PLAN.md §10.2): zatvorenost je IZRIČITA — <see cref="Closure"/> (otvoren / zatvoren /
+/// nepoznato) i <see cref="ClosureSource"/> (odakle je vrijednost). Adapter predaje što parser kaže i kako to zna;
+/// pravilo uzorkovanja zatvorenog splinea (R2-D6) i postupanje s nepoznatim primjenjuje <see cref="CadConversion"/>.
 /// </summary>
 internal sealed record CadSpline(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
-    int Degree, IReadOnlyList<double> Knots, IReadOnlyList<CadPoint3> ControlPoints, IReadOnlyList<double> Weights, bool IsClosed)
+    int Degree, IReadOnlyList<double> Knots, IReadOnlyList<CadPoint3> ControlPoints, IReadOnlyList<double> Weights,
+    CadClosure Closure, CadClosureSource ClosureSource)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>R3-B: zatvorenost krivulje kako je adapter zna. <see cref="Unknown"/> nije „otvoren".</summary>
+internal enum CadClosure
+{
+    /// <summary>Izvor kaže da je krivulja otvorena.</summary>
+    Open,
+
+    /// <summary>Izvor kaže da je krivulja zatvorena (uzorkovanje po R2-D6).</summary>
+    Closed,
+
+    /// <summary>Izvor ne daje pouzdan podatak. Postupanje je privremeno (R3-D7, čeka uzorak S1).</summary>
+    Unknown,
+}
+
+/// <summary>R3-B: porijeklo vrijednosti <see cref="CadClosure"/>.</summary>
+internal enum CadClosureSource
+{
+    /// <summary>Pravilo parsera (netDxf <c>Spline.IsClosed</c>: prva = zadnja kontrolna točka, |Δ| ≤ <c>MathHelper.Epsilon</c> po komponenti).</summary>
+    ParserRule,
+
+    /// <summary>Zastavica zapisana u datoteci (npr. DWG/DXF zatvoren/periodičan), kad je dokazano pouzdano čitljiva.</summary>
+    SourceFlag,
+
+    /// <summary>Nema izvora (uz <see cref="CadClosure.Unknown"/>).</summary>
+    None,
+}
 
 /// <summary>
 /// E1: IZRIČITA semantika granica eliptičnog luka. Adapter predaje vrijednost kakvu daje parser i kaže što ona znači;
