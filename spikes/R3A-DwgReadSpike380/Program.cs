@@ -49,7 +49,8 @@ var pairs = new List<(string Dwg, string? Dxf, string Label)>
      Path.Combine(repoRoot, "tests", "TestData", "ByVendor", "fi55.dxf"), "fi55 (repozitorij)"),
 };
 // Isti korpus kao osnovica (C0.2) — samo čitanje iz mape izvornog spikea.
-var inputDir = Path.Combine(repoRoot, "spikes", "C0-1-DwgReadSpike", "ulaz");
+// R3-A dopuna (S1/S2/S6): opcionalni argument = druga ulazna mapa (samo čitanje); bez argumenta isti korpus kao osnovica.
+var inputDir = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.Combine(repoRoot, "spikes", "C0-1-DwgReadSpike", "ulaz");
 if (Directory.Exists(inputDir))
 {
     foreach (var dwg in Directory.GetFiles(inputDir, "*.dwg").Order(StringComparer.OrdinalIgnoreCase))
@@ -500,6 +501,7 @@ static void R3aMeasurements(StringBuilder report, CadDocument doc, string? dxfPa
     // ---- SPLINE: zastavice prema geometriji (pravilo netDxf: |Δ| ≤ 1e-12 po komponenti, prva = zadnja kontrolna točka) ----
     var splines = all.Where(x => x.E is Spline).ToList();
     var dxfFlags = dxfPath is null ? null : RawSplineFlags(dxfPath);
+    var dxfData = dxfPath is null ? null : RawSplineData(dxfPath);
     report.AppendLine($"- SPLINE: {splines.Count}");
     foreach (var (owner, e) in splines.Take(40))
     {
@@ -522,6 +524,16 @@ static void R3aMeasurements(StringBuilder report, CadDocument doc, string? dxfPa
         var handle = Hex(e);
         var dxf70 = dxfFlags is null ? "—" : dxfFlags.TryGetValue(handle, out var f) ? f.ToString(CultureInfo.InvariantCulture) : "handle nije u DXF-u";
         report.AppendLine($"  - {owner} {handle}: Flags={s.Flags}, Flags1={s.Flags1}, IsClosed={s.IsClosed}, IsPeriodic={s.IsPeriodic}, stupanj={s.Degree}, cp={n}, čvorova={s.Knots.Count}, fit={s.FitPoints.Count}, HasValidKnotCount={s.HasValidKnotCount}, racionalan={rational}, |P0−Pn|={gap:0.###E+0}, geometrijski zatvoren={geomClosed}, PolygonalVertexes(64)={poly}, DXF 70={dxf70}");
+        // Sirovi podaci DWG (ACadSharp) prema DXF-u istog crteža (po handleu): jesu li čvorovi, kontrolne točke i težine isti?
+        if (dxfData is not null && dxfData.TryGetValue(handle, out var raw))
+        {
+            static double MaxDiff(IReadOnlyList<double> a, IReadOnlyList<double> b)
+                => a.Count != b.Count ? double.NaN : a.Count == 0 ? 0 : a.Zip(b, (x, y) => Math.Abs(x - y)).Max();
+            var dwgCp = cps.SelectMany(c => new[] { c.X, c.Y, c.Z }).ToList();
+            var dwgW = s.Weights.Count == 0 ? Enumerable.Repeat(1.0, n).ToList() : s.Weights.ToList();
+            var dxfW = raw.Weights.Count == 0 ? Enumerable.Repeat(1.0, raw.ControlPoints.Count / 3).ToList() : raw.Weights;
+            report.AppendLine($"    · DWG↔DXF: stupanj {s.Degree}/{raw.Degree}, čvorova {s.Knots.Count}/{raw.Knots.Count} max|Δ|={MaxDiff(s.Knots, raw.Knots):0.###E+0}, cp {n}/{raw.ControlPoints.Count / 3} max|Δ|={MaxDiff(dwgCp, raw.ControlPoints):0.###E+0}, težine {s.Weights.Count}/{raw.Weights.Count} max|Δ|={MaxDiff(dwgW, dxfW):0.###E+0}, fit {s.FitPoints.Count}/{raw.FitCount}");
+        }
     }
 
     // ---- slojevi: DWG (ACadSharp) prema referentnom DXF-u (sirovi 70/62; isključen = 62 < 0) ----
@@ -686,6 +698,47 @@ static Dictionary<string, int> RawSplineFlags(string path)
         if (handle is not null)
         {
             result.TryAdd(handle, flags ?? 0);
+        }
+    }
+
+    return result;
+}
+
+/// <summary>Sirovi SPLINE podaci iz DXF teksta po handleu: 71 stupanj, 40 čvorovi, 41 težine, 10/20/30 kontrolne točke, 74 broj fit točaka.</summary>
+static Dictionary<string, (int Degree, List<double> Knots, List<double> Weights, List<double> ControlPoints, int FitCount)> RawSplineData(string path)
+{
+    var lines = File.ReadAllLines(path, Encoding.Latin1);
+    var result = new Dictionary<string, (int, List<double>, List<double>, List<double>, int)>(StringComparer.OrdinalIgnoreCase);
+    static double D(string v) => double.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture);
+    for (var i = 0; i + 1 < lines.Length; i += 2)
+    {
+        if (lines[i].Trim() != "0" || lines[i + 1].Trim() != "SPLINE")
+        {
+            continue;
+        }
+
+        string? handle = null;
+        int degree = 0, fit = 0;
+        var knots = new List<double>();
+        var weights = new List<double>();
+        var cps = new List<double>();
+        for (var j = i + 2; j + 1 < lines.Length && lines[j].Trim() != "0"; j += 2)
+        {
+            var v = lines[j + 1].Trim();
+            switch (lines[j].Trim())
+            {
+                case "5": handle ??= v; break;
+                case "71": degree = int.Parse(v, CultureInfo.InvariantCulture); break;
+                case "74": fit = int.Parse(v, CultureInfo.InvariantCulture); break;
+                case "40": knots.Add(D(v)); break;
+                case "41": weights.Add(D(v)); break;
+                case "10": case "20": case "30": cps.Add(D(v)); break;
+            }
+        }
+
+        if (handle is not null)
+        {
+            result.TryAdd(handle, (degree, knots, weights, cps, fit));
         }
     }
 

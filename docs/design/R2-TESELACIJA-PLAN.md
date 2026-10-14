@@ -176,3 +176,9 @@
 | R2-D4 | Pragovi diferencijalnog testa | odrediti nakon A, na izmjerenim brojevima |
 | R2-D5 | Granica R0 od 15 MB | odluka tek ako D pokaže prekoračenje |
 | R2-D6 | Spline s jednakom prvom i zadnjom kontrolnom točkom (netDxf `IsClosed`) | (a) isto pravilo kao netDxf: korak (b−a)/n, bez krajnje točke, plus segment zatvaranja. R0 tada ostaje praktički nepromijenjen. |
+
+## Naknadni nalaz (2026-10-14)
+
+Periodični SPLINE iz AutoCAD-a (`S1_Closed.dxf`, izvan R0): od koraka C/D (`8415fae`) odbija se kao `DEGENERATE_ENTITY`; prije se
+uvozio, ali s geometrijom koja odstupa do 285 mm (netDxf preoblikuje periodične podatke pri učitavanju). Mjerenje i
+zaključak: `docs/design/R3-DWG-PLAN.md` §11. Popravak nije odobren.
