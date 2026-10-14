@@ -982,7 +982,7 @@ Uzorak S2 (DWG nizovi, n = 9, p = 3, s = 6). Izvorne težine su w[0] = w[1] = 2,
 - R0 i R2 diferencijalni test bez razlike;
 - svi primarni kriteriji B1–B8 moraju proći, a pad bilo kojeg znači STOP.
 
-### 12.15 P-B — izvedeno (GO 2026-10-15)
+### 12.15 P-B — izvedeno (GO 2026-10-15; commit `53f696e`)
 
 Produkcija samo u `Import.Common`:
 
@@ -1029,3 +1029,223 @@ Nepromjenjivost:
 Otvoreno za odluku vlasnika: B6 udaljenost referenca → poligon (do 0,1 mm) posljedica je postojećeg R2 pravila
 uzorkovanja (najviše 256 točaka, konvergencija duljine 1e-3), ne P-B. Produkcija nema brojčanu toleranciju teselacije,
 pa vrijednost nije uvjetovana testom.
+
+### 12.16 P-C — konačni plan (čeka pregled; bez implementacije)
+
+Odluke vlasnika uz P-B (2026-10-15):
+
+- P-B je prihvaćen.
+- Prag teselacije se zasad ne uvodi. Odstupanja do 0,1 mm (§12.15, B6) zabilježena su; prag je zasebna odluka (proizvodna
+  geometrija i svi korisnici poligonalnog prikaza) i nije dio P-C.
+
+**1. Čitanje DXF-a — samo sirovi periodični SPLINE, odvojeno od REGION logike.**
+
+- Nova klasa `DxfPeriodicSplineReader` (Import.NetDxf), **zasebna od `DxfSolidScanner`**. REGION kod se ne dira.
+- Poziva se iz `NetDxfImporter` samo ako netDxf dokument sadrži barem jedan SPLINE (u crtežu ili u bloku). Za takve
+  datoteke to je jedno dodatno čitanje; trošak se mjeri na R0 i prijavljuje.
+- Čita samo odjeljke ENTITIES i BLOCKS i samo zapise `0/SPLINE`, s kodovima 5, 70, 71, 72, 73, 74, 40, 41, 10/20/30.
+  Ostali entiteti i kodovi se preskaču bez tumačenja.
+- U rezultat ulaze **samo** zapisi s bitom 2 (periodičan) u kodu 70. Svi ostali splineovi idu netDxf putem bez promjene.
+- Izlaz je mapa handle → `RawPeriodicSpline` (stupanj, čvorovi, kontrolne točke, težine, kod 70) **ili** razlog odbijanja.
+  Čitač nikad ne baca: kvar čitanja daje razlog odbijanja za sve periodične, a nikad djelomične podatke.
+- Binarni DXF ne čita (nema tekstualnog oblika). Ponašanje ostaje **današnje** (vidi točku 2).
+
+**2. Pravila po splineu u adapteru (`NetDxfCadReader`, novi preopterećeni `Read(doc, rawPeriodic)`):**
+
+| Stanje | Što adapter predaje | Ishod u pretvorbi |
+|---|---|---|
+| Handle **nije** u mapi i netDxf `IsClosedPeriodic = false` | kao danas (netDxf podaci, `Standard`, `ParserRule`) | **bez promjene** (R0, S1_Coincident, svi neperiodični) |
+| Handle u mapi, zapis valjan | sirovi podaci, `Standard`, `Closure = Closed`, `SourceFlag` | uzorkovanje kao danas za zatvoren standardni spline (S1 ispravljen; S2, S3 isti podaci kao danas) |
+| Handle u mapi, zapis neispravan ili izvan opsega (V-DXF tablica) | neutralni zapis odbijanja (`CadRejected`, novo u Commonu) | `DEGENERATE_ENTITY` „Periodični SPLINE: izvorni podaci nečitljivi ili neispravni (‹razlog›) — preskočen.", bez geometrije |
+| netDxf `IsClosedPeriodic = true`, a handle nije u mapi (npr. binarni DXF, kvar čitanja) | `CadRejected` | ista poruka uz razlog „izvorni podaci nedostupni" |
+
+- **Nema povratka na netDxf podatke** ni u jednom slučaju odbijanja.
+- Zadnji red danas već završava odbijanjem (`DEGENERATE_ENTITY` „SPLINE bez upotrebljive geometrije", jer netDxf-ovi
+  preoblikovani čvorovi nisu n + p + 1). Mijenja se samo tekst poruke, ne ishod.
+
+**V-DXF provjere sirovog zapisa** (prva koja padne daje razlog):
+
+1. handle jedinstven u datoteci, inače se odbijaju **svi** zapisi s tim handleom;
+2. bit 1 (zatvoren) postavljen uz bit 2; samo bit 2 je „neprovjereno";
+3. 71 ∈ 1 … 10;
+4. 72 = broj kodova 40;
+5. 73 = broj točaka, svaka trojka potpuna i u redu 10 → 20 → 30;
+6. 41 izostavljen ili točno 73 vrijednosti;
+7. sve vrijednosti konačne i parsirane invarijantno.
+
+Brojanje n + p + 1, neopadajuće čvorove i pozitivne težine nakon toga provjerava postojeći `NurbsCurve.TryCreate`
+(poruka „SPLINE bez upotrebljive geometrije preskočen.", kao i danas).
+
+**3. Očekivani rezultati:**
+
+- **S1:** uvezen, 1 entitet, 1 zatvorena kontura, 256 segmenata. Dokaz:
+  - vrhovi = `NurbsCurve` nad sirovim DXF-om u parametrima R2-D6 (≤ 1e-9 · dijagonala);
+  - ta krivulja = neovisna referenca (B2, već zeleno);
+  - `LIST` ≤ 1e-5 (sekundarno).
+- **S2, S3, S1_Coincident:** izlaz bajt-identičan snimci `dxf-characterization.json`.
+- Snimka se ponovno snima **samo za S1** (novi filtar `INOSTVOR_R3_CHAR_RECORD_ONLY=S1_Closed`, uz namjeran pad kao i dosad).
+  `git diff` snimke smije pokazati promjenu **samo** u bloku `S1_Closed`.
+- Sintetski DXF-ovi za svaku V-DXF provjeru, u `tests/TestData/Generated/R3/` (izvan R0): odbijanje s točnim razlogom,
+  bez iznimke i bez geometrije. Uz to binarni DXF s periodičnim splineom, ako se može napraviti, inače se zapisuje kao neprovjereno.
+
+**4. Verzija i identitet:**
+
+- `CadConversionRules.Version` i `NetDxfImporter.ConversionRulesVersion` **4 → 5**;
+- `import=DXF:netDxf@r5+3.0.1`;
+- `PipelineVersion` **11** nepromijenjen.
+- **Cache:** identitet ulazi u otisak dijela (`PartFingerprintService` → `ImportIdentity.Canonical()`), pa cache iz r4 nema
+  isti ključ kao r5. To već dokazuje `Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom`, koji se prilagođava (B: r4 prema r5).
+- `ArchitectureTests.Verzija_ParFiksiran`: B (5, 5, r5).
+- CHANGELOG: DXF dijelovi se jednom preračunaju, a G7 potvrde na DXF dijelovima treba ponovno dati. Ispravljen je uvoz
+  periodičnog SPLINE-a (AutoCAD fit metoda), koji se dosad odbijao.
+
+**5. R0:**
+
+- nijedan R0 crtež nema periodični SPLINE (R2-A: 3078/3078 bez bita 1 i 2), a S1 nije u R0 (`dwg dopuna` je isključen);
+- R0 mora ostati **153/153 bit-identičan**, bez blagoslova;
+- dopuštena promjena izlaza ograničena je na S1;
+- zaglavlje `baseline.tsv` i dalje navodi `ConversionRulesVersion 4` jer bilježi stanje pri blagoslovu. Zapisi su
+  valjani i pod v5, pa se zaglavlje ne prepisuje bez blagoslova (napomena u CHANGELOG-u i ovdje);
+- R2 diferencijalni test (3078) nepromijenjen.
+
+**6. Odvojenost:** nema DWG adaptera, ACadSharp ovisnosti u rješenju ni promjena routera i aplikacije. R3-C je zasebna faza.
+
+**Datoteke P-C (planirano):**
+
+- **Produkcija:**
+  - `src/Inostvor.Import.NetDxf/DxfPeriodicSplineReader.cs` (novo);
+  - `NetDxfCadReader.cs`, `NetDxfImporter.cs` (verzija 5 i poziv čitača);
+  - `src/Inostvor.Import.Common/CadModel.cs` (`CadRejected`);
+  - `CadConversion.cs` (grana za `CadRejected`, `CadConversionRules.Version` 5).
+- **Testovi:**
+  - `DxfPeriodicSplineReaderTests` (A: V-DXF i valjani S1/S2/S3);
+  - `R3PeriodicDxfImportTests` (A: S1 prema referenci, S2/S3/S1_Coincident bajt-identični);
+  - `R3PeriodicCharacterizationTests` (C: filtar snimanja po uzorku);
+  - `ArchitectureTests` (B);
+  - `dxf-characterization.json` (B: samo blok S1).
+- **Testni podaci:** `tests/TestData/Generated/R3/*.dxf` (sintetski, označeni).
+- **Dokumenti:** CHANGELOG, ADR-047 (oblik zapisa, izvorno čitanje), ovaj plan.
+
+**Vrata P-C:**
+
+- build 0/0;
+- svi novi testovi zeleni;
+- S1 prema referenci;
+- diff snimke samo za S1;
+- R0 153/153 bit-identičan;
+- R2 diferencijalni test nepromijenjen;
+- gate dvaput;
+- `git diff --check`;
+- izmjereno vrijeme R0 uvoza prije i poslije.
+
+**STOP** ako se promijeni bilo koji R0 zapis, bilo koji blok snimke osim S1, ili ako S1 ne prolazi referencu.
+
+#### 12.16a Zaključane tri točke (STOP za P-C do pregleda)
+
+**A. Jednoznačno povezivanje sirovog zapisa s netDxf entitetom.**
+
+Čitač indeksira **sve** zapise `0/SPLINE` (ENTITIES i BLOCKS) po kodu 5: handle → (kod 70, kod 8 sloj, kod 71 stupanj,
+broj pojava). Podatke krivulje (40/41/10–30) čuva **samo** za periodične (bit 2). Povezivanje netDxf `Spline` entiteta
+(u crtežu i u definicijama blokova; INSERT-ovi dijele isti objekt bloka, pa i isti handle):
+
+| # | Uvjet | Ishod |
+|---|---|---|
+| P1 | handle netDxf entiteta postoji u indeksu **točno jednom** | dalje na P2 |
+| P2 | sirovi zapis nije periodičan (bit 2 = 0) | **današnji put** (netDxf podaci), bez promjene |
+| P3 | periodičan, a stupanj (71) i sloj (8) **jednaki** netDxf entitetu | povezano → sirovi podaci (V-DXF 1–7) |
+| P4 | periodičan, a stupanj ili sloj se razlikuju | odbijanje „povezivanje nejednoznačno (stupanj/sloj)" |
+| P5 | handle se u datoteci pojavljuje više puta | odbijanje **svih** entiteta s tim handleom: „dvostruki handle" |
+| P6 | handle netDxf entiteta ne postoji u indeksu | ako datoteka ima **ijedan** periodični sirovi zapis koji nije povezan (bez koda 5 ili handle bez para) → odbijanje „povezivanje nejednoznačno"; inače današnji put. Uz to, netDxf `IsClosedPeriodic = true` bez para uvijek ide u odbijanje (danas već odbijen) |
+| P7 | periodični sirovi zapis bez para u netDxf dokumentu | broji se. Ako je > 0, aktivira P6 za sve nepovezane netDxf splineove te datoteke |
+
+- Kod 5 je za SPLINE obavezan od R13 nadalje; SPLINE ne postoji u R12. Datoteka koja to krši je izvan opsega i ide u
+  odbijanje, nikad u nagađanje.
+- **Dokaz povezivanja na postojećim podacima** (test A u P-C): na svih 153 R0 crteža i na S1, S2, S3 i S1_Coincident
+  svaki netDxf `Spline` je P1 + (P2 ili P3), a P4–P7 = 0. Za R0 to znači 3078/3078 povezanih kao neperiodični (P2).
+
+**B. Mjerenje dodatnog prolaza kroz R0.**
+
+- **Korak P-C0** (prije bilo koje produkcijske izmjene, mjerni test kategorije Mjerenje): uvoz svih 153 R0 crteža
+  `NetDxfImporter`-om, 1 zagrijavanje i 5 ponavljanja.
+  - Bilježi medijan i najgori ukupni zid po ponavljanju, broj datoteka sa SPLINE-om (koje bi aktivirale čitač) i
+    stroj/runtime.
+  - Rezultat se upisuje ovdje kao **osnovica** (P-C0 je zaseban mali GO ili dio P-C GO-a, po odluci vlasnika).
+- **Nakon P-C** isti test na istom stroju, plus zasebno vrijeme samog `DxfPeriodicSplineReader`-a nad istim datotekama.
+- **Kriterij:** medijan ukupnog R0 uvoza poraste za **≤ 5 %**.
+  - Ako je više → STOP i odluka (npr. jedan zajednički prolaz s `DxfSolidScanner`-om, što bi diralo REGION kod pa traži zasebno odobrenje).
+  - Ishod se prijavljuje u svakom slučaju, s apsolutnim i relativnim brojevima.
+
+**C. Cache iz r4 ne može se iskoristiti kao rezultat r5.**
+
+Identitet pretvorbe ulazi u **oba** cache sloja:
+
+| Sloj | Ključ | Kako r4 ≠ r5 |
+|---|---|---|
+| Spremljeni cache projekta (`ProjectStore`) | `CacheKey.ComputeInputHash(izvori, tehnologija, identitet)`. Pri učitavanju se uspoređuje s očekivanim (`ProjectStore` r. 369–370); nejednakost → cache odbačen (`null`) | identitet `…@r4…` ≠ `…@r5…` → drugi hash → cache se ne koristi |
+| Layer-1 cache putanje (`PartProcessor`, ADR-035) | `PartProcessingFingerprint` iz `PartFingerprintService`, koji uključuje redak `import=<identitet.Canonical()>` | drugi otisak → promašaj → generator se ponovno izvodi |
+
+Dokazni testovi u P-C (B = izmjena postojećih, A = novi):
+
+- `ArchitectureTests.Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom` (B): `ComputeInputHash` s
+  `NetDxfImportIdentityProvider("3.0.1", 4)` ≠ s trenutnom verzijom (5); `ConversionRulesVersion` = 5.
+- `ArchitectureTests.Verzija_ParFiksiran` (B): (5, 5, `import=DXF:netDxf@r5+3.0.1`).
+- **Novi A (Data):** projekt spremljen s cacheom pod identitetom r4, zatim učitan s providerom r5. Cache mora biti odbačen
+  (`null`), a projekt i izvori netaknuti. Obrnuto (r5 → r4) isto. Ista verzija → cache se koristi (kontrola). Proširuje
+  postojeći obrazac `F0ProjectCacheIdentityTests` stvarnim verzijama 4 i 5, ne apstraktnim promjenama.
+- **Novi A (Core):** isti dio s identitetom r4 i r5 → različit `PartProcessingFingerprint`. Layer-1 cache napunjen pod r4
+  → pod r5 promašaj i generator pozvan točno jednom (brojač). Proširuje obrazac `F0ImportIdentityTests.PromjenaIdentiteta_StaraPutanjaSeNeKoristi`.
+- G7 potvrde vezane su uz otisak dijela, pa se nakon prijelaza na r5 ne prenose. To ide u CHANGELOG i već je pokriveno istim otiskom.
+
+Granice P-C se ne mijenjaju (§12.16): nema DWG-a, `PipelineVersion` 11, R0 bit-identičan, promjena izlaza samo za S1.
+
+#### 12.16b Uža semantika odbijanja (zamjenjuje P6 i P7 iz §12.16a; vlasnik 2026-10-15)
+
+Načelo: odbija se **samo** ono što je konkretno nejednoznačno ili neispravno. Ostali jednoznačno povezani splineovi idu
+uobičajenim putem. Par se nikad ne nagađa i netDxf geometrija se nikad ne koristi kao zamjena za prepoznati periodični zapis.
+
+| # | Slučaj | Ishod |
+|---|---|---|
+| P6′ | periodični sirovi zapis koji se ne može jednoznačno povezati (bez koda 5, handle bez para u netDxf dokumentu, ili P5) | odbija se **taj zapis**: dijagnostika `DEGENERATE_ENTITY` „Periodični SPLINE bez jednoznačnog para — preskočen." (uz handle ako postoji) |
+| P7′ | netDxf `Spline` bez para u indeksu (handle nije u datoteci) | odbija se **samo** ako postoji konkretna dvosmislenost: (a) netDxf `IsClosedPeriodic = true`, ili (b) postoji nepovezani periodični sirovi zapis (P6′) s **istim stupnjem i istim slojem**, pa bi to mogao biti njegov par. Inače današnji put |
+| — | P1–P5 | nepromijenjeni (§12.16a) |
+
+- Odbijanje nikad ne zahvaća entitet koji je jednoznačno povezan (P1 + P2 ili P3). Isto vrijedi za entitet bez para koji nema konkretnu dvosmislenost (P7′ inače).
+- Dvosmislenost (b) je konzervativna: zapis i entitet koji bi mogli biti isti objekt nikad se ne spajaju nagađanjem, nego se odbijaju **oboje**.
+
+**Sintetski testovi** (P-C, A). DXF-ovi izvedeni tekstualnom izmjenom `S2_rational.dxf`, s generatorom
+`tools/r3-reference/synthetic_periodic_dxf.py`, u `tests/TestData/Generated/R3/` (izvan R0, označeni kao sintetski):
+
+| Test | Sadržaj | Očekivano |
+|---|---|---|
+| U1 | S2 periodični (povezan) + otvoreni CV spline na drugom sloju, s vlastitim handleom | oba uvezena; otvoreni bajt-identičan istom splineu u datoteci bez periodičnog |
+| U2 | periodični zapis bez koda 5 (P6′) + valjan otvoreni spline na **drugom** sloju / stupnju bez para u indeksu | periodični odbijen (P6′); otvoreni **uvezen** (nema dvosmislenosti) |
+| U3 | kao U2, ali otvoreni spline ima **isti** stupanj i sloj kao nepovezani periodični | oba odbijena (P6′ + P7′b), s točnim razlozima |
+| U4 | neispravan periodični zapis (npr. 72 ≠ broj 40) + valjan povezan otvoreni spline | periodični odbijen (V-DXF); otvoreni uvezen bez promjene |
+| U5 | dvostruki handle na periodičnom zapisu + nepovezani valjan spline s drugim handleom | entiteti s dvostrukim handleom odbijeni (P5); drugi uvezen |
+
+Kriterij za U1–U5: broj uvezenih entiteta i upozorenja točno prema tablici. Uvezeni neperiodični spline daje isti
+izlaz kao isti spline uvezen sam (bajt-identičan potpis segmenata).
+
+### 12.17 P-C0 — mjerenje osnovice (GO 2026-10-15; samo mjerenje)
+
+- Test `tests/Inostvor.Integration.Tests/R3/R3PcR0TimingTests.cs` (Mjerenje): uvoz svih 153 R0 crteža, 1 zagrijavanje
+  i 5 ponavljanja, s medijanom, najgorim i najboljim ukupnim vremenom.
+- Bilježi broj datoteka sa zapisom `0/SPLINE` u tekstu (kandidati za čitač), stroj (`PROCESSOR_IDENTIFIER`, jezgre,
+  arhitektura), OS, runtime i konfiguraciju. Izvještaj: `r3-pc0-r0-vrijeme.txt`.
+- **Rezultat (2026-10-15, prije P-C):**
+
+  | Mjera | Vrijednost |
+  |---|---|
+  | datoteka | 153; sa zapisom `0/SPLINE` (kandidati za čitač): **8** |
+  | ponavljanja [ms] | 2515,4 · 2588,0 · 2351,1 · 2333,8 · 1960,6 (+1 zagrijavanje) |
+  | medijan / najgore / najbolje | **2351,1** / 2588,0 / 1960,6 ms |
+  | stroj | Intel64 Family 6 Model 186 Stepping 3, 12 jezgri, X64 |
+  | OS / runtime / konfiguracija | Windows 10.0.26200 / .NET 9.0.17 / Release |
+
+- **Nalaz:** raspon ponavljanja je 1960–2588 ms, tj. otprilike −17 % do +10 % oko medijana. To je **veće od kriterija ≤ 5 %**,
+  pa usporedba medijana „prije/poslije" sama po sebi ne može pouzdano razlikovati 5 % usporenja od šuma.
+- **Prijedlog (odluka vlasnika, kriterij se ne mijenja bez nje):**
+  1. Primarni kriterij je **izravno izmjereno vrijeme samog čitača** nad svih 153 datoteke (1 zagrijavanje, 5 ponavljanja,
+     medijan) ≤ 5 % medijana osnovice (≤ 117,6 ms). Čitač je jedini novi rad, pa je to izravna mjera dodatnog prolaza.
+  2. Usporedba ukupnog medijana prije i poslije ostaje **sekundarna i informativna**, uz 15 ponavljanja na istom stroju.
+  3. Ako (1) prelazi 5 % → STOP i odluka (npr. zajednički prolaz s `DxfSolidScanner`).
