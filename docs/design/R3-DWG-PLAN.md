@@ -610,3 +610,94 @@ DWG podatke ipak se utvrđuje mjerenjem u P-A, jer redoslijed koji vraća ACadSh
 - Zašto netDxf S1 preoblikuje, a S2 ne: nije potrebno za popravak, jer okidač je zastavica, ne ponašanje netDxf-a.
 - Spline zadan samo fit točkama iz DWG-a (S1_Coincident_open): ostaje nepodržan (`UNSUPPORTED_ENTITY`), nije dio ovog prijedloga.
 - Periodični spline u binarnom DXF-u: odbija se (12.4); bez uzorka.
+
+### 12.10 P-A — rezultat (2026-10-14; spike `spikes/R3PA-PeriodicAlignment`, nije u commitu)
+
+Metoda (§12.3, vlasnikovi kriteriji):
+
+- svi ciklički pomaci s ∈ 0 … n−1: 6 za S1, 9 za S2, ukupno 15;
+- periodično proširenje E[j] = t[(j−p) mod n] + ⌊(j−p)/n⌋·T, Q[i] = P[(i+s) mod n];
+- usporedba sa sirovim DXF-om u istom parametru na 10 000 vrijednosti u;
+- prag 1e-9 · dijagonala gabarita;
+- domena DWG = domena DXF na oba uzorka (|Δ| = 0);
+- SHA izvornika prije = poslije.
+
+| Uzorak | n, p | Pomak koji prolazi | Max odstupanje (relativno) | Drugi najbolji pomak | Ostali pomaci |
+|---|---|---|---|---|---|
+| S1_Closed | 6, 3 | **s = 3** (jedini) | 1,5e-12 mm (7e-16) | s = 2: 909 mm (0,42) | 0,42 … 0,84 |
+| S2_rational | 9, 3 | **s = 6** (jedini) | 3,6e-14 in (1,1e-15) | s = 5: 10,5 in (0,33) | 0,33 … 0,83 |
+
+**Presuda po unaprijed zadanom kriteriju: NEODLUČEN.** Svaki uzorak ima točno jedan prolazni pomak, i to s razmakom od
+~15 redova veličine, ali **brojčano različit** (3 i 6). Kriterij „isti pomak za oba uzorka" nije ispunjen.
+
+Zapažanje (nije presuda, kriterij se ne mijenja naknadno): u oba uzorka prolazni pomak je s = n − p (6 − 3 = 3; 9 − 3 = 6),
+tj. Q[i] = P[(i − p) mod n] — zadnjih p točaka ide na početak. To je ista konvencija koju netDxf `NurbsEvaluator`
+koristi za periodične splineove. Kriterij „isti s" bio je loše postavljen za uzorke s različitim n (moja greška u
+prijedlogu): apsolutni pomak ne može biti isti kad je n različit, a pravilo poravnanja izraženo preko n i p može.
+Prihvaćanje pravila s = n − p traži **novu odluku vlasnika** i, po potrebi, novo unaprijed definirano mjerenje
+(npr. dodatni periodični uzorak s drugim n i/ili stupnjem), ne naknadnu reinterpretaciju ovog.
+
+### 12.11 P-A2 — kriterij ZAMRZNUT prije mjerenja (GO 2026-10-14)
+
+- **Kriterij:** za svaki uzorak prolazi **točno jedan** ciklički pomak, i on je jednak **s = (n − p) mod n**
+  (n = broj kontrolnih točaka DWG periodičnog zapisa, p = stupanj).
+  - Prag ostaje 1e-9 · dijagonala gabarita, uz 10 000 vrijednosti u i usporedbu u istom parametru.
+  - Ako bilo koji uzorak ne ispuni kriterij → **NEODLUČEN**; formula se ne mijenja.
+- **Uzorci:**
+  - S1_Closed i S2_rational;
+  - najmanje jedan **novi neovisni** periodični spline: po mogućnosti stupnja 2 i s n različitim od 6 i 9, izrađen u LT 2013, potvrđen `LIST`-om („Periodic"), spremljen kao DWG + DXF istog crteža.
+- **Bilježi se po uzorku:**
+  - broj ispitanih pomaka;
+  - prolazni pomaci i očekivani (n − p) mod n;
+  - apsolutno i relativno odstupanje najboljeg pomaka;
+  - apsolutno i relativno odstupanje sljedećeg najboljeg pomaka, s omjerom.
+- **Opseg:** samo spike `spikes/R3PA-PeriodicAlignment` i ovaj plan.
+  - Nema produkcijskog koda, promjene pravila (ostaje 4 / `r4`), promjene R0 ni commita.
+  - SHA izvornih uzoraka se provjerava prije i poslije.
+- **Ako prođe:** to je dokaz konvencije poravnanja na ispitanim uzorcima, a ne opća potvrda pretvorbe.
+- **Ako ne prođe:** R3-C izričito odbija DWG periodične splineove uz upozorenje; DXF popravak se razmatra odvojeno.
+
+#### 12.11a S3 uzorak i provjera DXF strane (prije P-A2 mjerenja)
+
+`S3_periodic_deg2` (LT 2013, vlasnik):
+
+- `LIST`: Order 3, „Planar, Non-Rational, Periodic", 7 cp, raspon 0 … 7, Area 2 803 606,1516, Circumference 6156,3287.
+- Sirovi DXF: 70 = 2059 (zatvoren, periodičan, planaran), stupanj 2, 9 cp (= n + p), 12 čvorova 0,0,0,1,…,7,7,7.
+
+Neovisni evaluator (ezdxf, sirovi DXF; duljina Gaussovom kvadraturom po rasponima čvorova):
+
+| Uzorak | Površina: izračun / `LIST` | Rel. razlika | Duljina: izračun / `LIST` | Rel. razlika |
+|---|---|---|---|---|
+| S1 | 1 837 048,3856 / ,3859 | 2e-10 | 4933,77536 / 4933,7743 | 2,1e-7 |
+| S2 (in) | 331,8826 / 331,8825 | 3e-7 (zaokruženje `LIST`-a) | 68,23669 / 68,2368 | 1,6e-6 |
+| S3 | 2 803 606,1511 / ,1516 | 2e-10 | 6156,30676 / 6156,3287 | **3,6e-6** |
+
+Nalaz za kriterij 12.5/1 (ne za P-A2):
+
+- površina se s `LIST`-om slaže do ~2e-10, a duljina iz `LIST`-a odstupa i do 3,6e-6. Duljina iz `LIST`-a je
+  vjerojatno numerička aproksimacija AutoCAD-a (S1 manja, S3 veća od kvadrature);
+- kriterij „opseg relativno ≤ 1e-6 prema `LIST`-u" iz §12.5 zato **ne bi prošao ni za neovisni evaluator**.
+  Treba ga revidirati (npr. referenca za duljinu = neovisna kvadratura, a `LIST` samo kontrolno ≤ 1e-5). To je odluka
+  vlasnika prije implementacijskog koraka; P-A2 kriterij se ne mijenja.
+
+#### 12.11b P-A2 — rezultat (zamrznuti kriterij, bez naknadnih izmjena)
+
+Spike `spikes/R3PA-PeriodicAlignment` (nepraćen), ACadSharp 3.8.0, 10 000 vrijednosti u, prag 1e-9 · dijagonala gabarita.
+Domena DWG = DXF na sva tri uzorka (|Δ| = 0). SHA izvornika prije = poslije.
+
+| Uzorak | n, p | Ispitano pomaka | Prolaze | (n − p) mod n | Najbolji: aps. / rel. | Sljedeći najbolji: aps. / rel. | Omjer |
+|---|---|---|---|---|---|---|---|
+| S1_Closed | 6, 3 | 6 | {3} | 3 | 1,5e-12 mm / 7,0e-16 | s = 2: 909 mm / 0,42 | 6e14 |
+| S2_rational | 9, 3 | 9 | {6} | 6 | 3,6e-14 in / 1,1e-15 | s = 5: 10,5 in / 0,33 | 3e14 |
+| S3_periodic_deg2 (neovisni, p = 2) | 7, 2 | 7 | {5} | 5 | 1,8e-12 mm / 6,5e-16 | s = 6: 1052 mm / 0,37 | 6e14 |
+
+**Presuda: PROLAZ.** Za svaki uzorak prolazi točno jedan pomak i on je jednak (n − p) mod n. To uključuje neovisni uzorak
+drugog stupnja s drugim n, koji nije sudjelovao u izvođenju pravila.
+
+Opseg zaključka:
+
+- dokazana je **konvencija poravnanja** DWG periodičnog zapisa (ACadSharp 3.8.0, AutoCAD 2013 / AC1027) prema DXF zapisu
+  na tri uzorka: stupnjevi 2 i 3, neracionalni i racionalni;
+- **nije** dokazana opća ispravnost pretvorbe za sve periodične splineove, npr. neuniformni stupanj 2, stupanj > 3,
+  druge verzije DWG-a ili splineove iz drugih CAD-ova;
+- dosljedno s konvencijom netDxf `NurbsEvaluator` (zadnjih p točaka na početak), ali to je zapažanje, ne dokaz.
