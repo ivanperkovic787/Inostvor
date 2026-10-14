@@ -763,3 +763,269 @@ Opseg zaključka:
     sve periodične (bit 1 + bit 2).
 - Stanje: build 0/0; karakterizacija 2/2 (snimka zapisana uz namjeran pad pri snimanju); R0 169/169; SHA uzoraka isti;
   `git diff -- src` prazan. Puni gate nije pokretan.
+
+### 12.14 `TryCreatePeriodic` — precizan algoritam i dokazni testovi (za pregled prije GO-a za P-B; bez koda)
+
+P-B0 je commitan kao `7f7f9a5`. Ovdje se zaključava algoritam; implementacija tek uz zaseban GO.
+
+**Ulaz** (`CadSplineForm.PeriodicOnePeriod`, kako ga DWG adapter predaje bez obrade):
+
+- stupanj p;
+- čvorovi t[0 … n] (n + 1 vrijednosti);
+- kontrolne točke P[0 … n−1];
+- težine w[0 … n−1] ili prazno;
+- `Closure`.
+
+**Provjere.** Redom; prva koja padne daje razlog, a spline se odbija bez geometrije:
+
+| # | Uvjet | Razlog (u poruci) |
+|---|---|---|
+| V1 | `Closure = Closed` | „periodični zapis bez oznake zatvorenosti" |
+| V2 | 1 ≤ p ≤ 10 | „stupanj izvan 1 … 10" |
+| V3 | n ≥ p + 1 | „premalo kontrolnih točaka za stupanj" |
+| V4 | broj čvorova = n + 1 | „broj čvorova nije n + 1" |
+| V5 | čvorovi i koordinate konačni; čvorovi neopadajući | „nekonačne vrijednosti ili opadajući čvorovi" |
+| V6 | T = t[n] − t[0] > 0 | „prazan period" |
+| V7 | nijedna vrijednost čvora (ciklički, t[0] ≡ t[n]) se ne ponavlja više od p puta | „višestrukost čvora veća od stupnja (neprovjereno)" |
+| V8 | težina 0 ili n; sve konačne i > 0 | „neispravne težine" |
+
+V7 je konzervativna granica dokazanog opsega (uzorci imaju jednostruke unutarnje čvorove), ne matematička nužnost.
+
+Poruka: `DEGENERATE_ENTITY` „Periodični SPLINE: ‹razlog› — preskočen.". Do nje može doći samo s DWG puta (R3-C); DXF
+nikad ne predaje `PeriodicOnePeriod`.
+
+**Konstrukcija** (egzaktna; nema aproksimacije ni umetanja čvorova):
+
+1. s = (n − p) mod n (P-A2: 3/3 uzorka, jedini prolazni pomak, razmak ~14 redova veličine).
+2. Proširene kontrolne točke i težine, ukupno n + p:
+
+   Q[i] = P[(i + s) mod n], W[i] = w[(i + s) mod n], i = 0 … n + p − 1
+
+   Kako je s = n − p, to je isto što i zadnjih p točaka staviti ispred svih n:
+   [P(n−p) … P(n−1), P0 … P(n−1)]. Svaka težina ide **uz svoju** točku (isti indeks).
+3. Prošireni čvorovi, ukupno n + 2p + 1:
+
+   E[j] = t[m − q·n] + q·T, gdje je m = j − p i q = ⌊m / n⌋ (dolje, i za negativne m), za j = 0 … n + 2p
+
+   Iz toga slijedi:
+   - E[0 … p−1] = t[n−p … n−1] − T;
+   - E[p … p+n] = t[0 … n] (izvorni period, nepromijenjen);
+   - E[p+n+1 … n+2p] = t[1 … p] + T.
+4. Rezultat je standardni zapis (n + p točaka, (n + p) + p + 1 čvorova). Predaje se **postojećoj** provjeri `Validate` i
+   **postojećem** konstruktoru `NurbsCurve`. Pravilo „sve težine 1 = neracionalno" ostaje isto.
+
+**Zašto je to ista parametarska krivulja:**
+
+- domena `NurbsCurve` je [E[p], E[n+p]] = [t[0], t[n]], dakle isti parametar kao kod AutoCAD-a (`LIST` raspon) i kod
+  DXF standardnog zapisa (P-A2: domena DWG = DXF, |Δ| = 0);
+- na svakom rasponu [E[k], E[k+1]] krivulja ovisi samo o p + 1 susjednih točaka i 2p susjednih čvorova. Proširenje
+  ponavlja točno one točke i čvorove koje periodičnost zahtijeva preko šava;
+- dokaz za ove uzorke je mjerenje, ne izvod: P-A2 daje isto C(u) kao sirovi DXF do 1e-15 relativno na 10 000 u.
+
+**Zatvaranje i šav:** C(t[0]) = C(t[n]) slijedi iz periodičnosti, a numerički se provjerava (T4). Red glatkoće na šavu
+se ne pretpostavlja: tangente na oba kraja uspoređuju se s **neovisnom** referencom (`periodic-refs.json` → `start`/`end`),
+ne međusobno.
+
+**Uzorkovanje:** isto kao `Standard` + `Closed`, R2-D6: n_s točaka u = t[0] + T·j/n_s, j = 0 … n_s − 1, segment zatvaranja
+dodaje `BuildSampledSegments`. Adaptivna petlja je nepromijenjena.
+
+**Dokazni testovi P-B** (novi `R3PeriodicSplineTests`, A; reference samo iz `periodic-refs.json`, nikad iz `NurbsCurve`):
+
+| Test | Ulaz | Dokazuje | Kriterij |
+|---|---|---|---|
+| B1 | DWG nizovi (`periodic-dwg-raw.json`) → `TryCreatePeriodic` | ista krivulja kao neovisna referenca u **istom u** (257 točaka) | ≤ 1e-9 · dijagonala (S1, S2, S3) |
+| B2 | DXF sirovi standardni zapis (`periodic-refs.json` → `raw`) → postojeći `TryCreate` | P-C ulaz daje istu krivulju (priprema za P-C) | isto kao B1 |
+| B3 | B1 prema B2 na 10 000 u | DWG = DXF, ista domena | ≤ 1e-9 · dijagonala; domena |Δ| = 0 |
+| B4 | B1 | šav: |C(t0) − C(tn)|; tangente na oba kraja prema referenci | ≤ 1e-9 · dijagonala; kut ≤ 1e-7 rad (konačne razlike) |
+| B5 | S2: (a) s težinama, (b) bez težina, (c) težine ciklički pomaknute za 1 prema točkama | težine sudjeluju i poravnate su sa svojim točkama | (a) prolazi B1; (b) i (c) odstupaju > 1e-3 · dijagonala |
+| B6 | B1, uzorkovanje kroz `CadConversion` | jedna zatvorena kontura; segmenata = završni n; nema segmenta kraćeg od praga; Hausdorff prema referentnom poligonu | prema §12.5 T9 |
+| B7 | sintetski neispravni periodični ulazi (V1–V8, po jedan na uvjet) | odbijanje s točnim razlogom, bez iznimke | poruka = tablica gore |
+| B8 | dodatne provjere | gabarit; površina i duljina iz gustog poligona prema kvadraturi; `LIST` | §12.5 T5–T7 |
+
+**Kako se dokazuje da se S2 i S3 ne mijenjaju, a S1 ispravlja:**
+
+- **P-B** ne dira DXF put (netDxf adapter i dalje predaje `Standard` iz netDxf podataka). `R3PeriodicCharacterizationTests`
+  ostaje zelen **bez ikakve promjene snimke** (sva četiri uzorka, uključujući S1 odbijen). Ako se snimka mijenja → STOP.
+- **P-C** (zaseban GO): snimka se ponovno snima **samo za S1** (filtar uzorka u načinu snimanja).
+  - `git diff` snimke mora pokazati promjenu samo u bloku `S1_Closed`. Blokovi S1_Coincident, S2 i S3 moraju biti
+    bajt-identični (T10).
+  - Novi S1 izlaz dokazuje se referencom (B2, B6 kroz DXF put), ne snimkom.
+- R0 153/153 bit-identičan i R2 diferencijalni test 3078 nepromijenjen u oba koraka.
+
+**Datoteke P-B** (planirano):
+
+- `CadModel.cs` (`CadSplineForm`, polje `Form`);
+- `NurbsCurve.cs` (`TryCreatePeriodic`; ništa drugo);
+- `CadConversion.cs` (grananje po obliku i poruka za V1–V8);
+- `NetDxfCadReader.cs` (predaje `Standard`; mehanički);
+- testovi:
+  - `R3PeriodicSplineTests` (A);
+  - `NurbsCurveTests` (A, V1–V8);
+  - `R3ClosureTests`, `R2DifferentialTests`, `R3PeriodicSplineDiagnosticTests` (B, mehanička prilagodba konstruktora).
+
+Pravila 4 / `r4`, `PipelineVersion` 11 i R0 ostaju nepromijenjeni.
+
+#### 12.14a Dopuna nakon pregleda (STOP za P-B do potvrde)
+
+**1. Razdvajanje generičke valjanosti i podržanog opsega (odabrana mogućnost 1 vlasnika).**
+
+| Sloj | Što provjerava | Što ne radi |
+|---|---|---|
+| `NurbsCurve.TryCreatePeriodic` (Import.Common, neutralno) | samo **matematičku valjanost** zapisa: V1–V8, stupanj 1 … 10 | ne zna za DWG verziju, ACadSharp ni R3-D10 |
+| DWG adapter (R3-C, `Inostvor.Import.AcadSharp`) | **podržani opseg R3-D10**, prije predaje Commonu: AC1027, ACadSharp 3.8.0, stupanj ∈ {2, 3}, n + 1 čvorova, zastavice Closed + Periodic | izvan opsega ne predaje `PeriodicOnePeriod`, nego `UNSUPPORTED_ENTITY` „periodični SPLINE izvan provjerenog opsega (stupanj ‹p›, verzija ‹v›)" |
+
+- Common za stupnjeve 1 i 4–10 **ne tvrdi** ispravnost na stvarnim crtežima. Takav ulaz nikad ne dolazi iz produkcije,
+  jer ga adapter filtrira.
+- Generička valjanost u Commonu ne proširuje podršku.
+- Dokaz da adapter ne propušta nedopuštene stupnjeve i verzije pripada **R3-C** (test A1 tamo):
+  - sintetski periodični entiteti stupnja 1, 4 i 10;
+  - verzija ≠ AC1027;
+  - svi moraju dati `UNSUPPORTED_ENTITY` s razlogom;
+  - nijedan ne smije stići do `TryCreatePeriodic`, što se dokazuje brojačem poziva u testu ili arhitekturnim testom.
+- U P-B, B7 testira V2 na granicama generičke valjanosti (stupanj 0 i 11 → odbijanje).
+
+**2. Izvod konstrukcije (zašto je `E[j]` ista krivulja, a ne samo mjerenje).**
+
+Periodična B-spline krivulja stupnja p s n točaka i periodom T definira se nad beskonačnim nizom čvorova
+τ_k = t[k mod n] + ⌊k/n⌋·T (k ∈ ℤ) i beskonačnim nizom točaka P_k = P[k mod n]:
+
+C(u) = Σ_k N_{k,p}(u) · P_k (racionalno: homogeno, s W_k = w[k mod n]),
+
+gdje je N_{k,p} standardna B-spline baza nad τ s nosačem [τ_k, τ_{k+p+1}).
+
+- Za u ∈ [t0, tn) = [τ_0, τ_n) nenulte su samo baze s k = −p … n−1, ukupno n + p.
+- Te baze koriste čvorove τ_{−p} … τ_{n+p}, ukupno n + 2p + 1.
+- Pomak indeksa za p (i = k + p, j = k + p) daje točno:
+  - Q[i] = P_{i−p} = P[(i − p) mod n] = P[(i + s) mod n] uz s = (n − p) mod n;
+  - W[i] = w[(i − p) mod n];
+  - E[j] = τ_{j−p} = t[(j−p) mod n] + ⌊(j−p)/n⌋·T.
+
+Standardna krivulja (Q, W, E) na domeni [E[p], E[n+p]] = [t0, tn] je stoga **po konstrukciji jednaka** periodičnoj, u
+istom parametru: ista baza, iste točke, isti u.
+
+Što je dokazano izvodom, a što mjerenjem:
+
+- izvod vrijedi **uz pretpostavku** da točka P[k] pripada bazi koja počinje na čvoru t[k], tj. konvenciji indeksiranja ACadSharp/AutoCAD zapisa;
+- tu konvenciju ne daje matematika, nego format. **P-A2 ju je izmjerio:** jedini prolazni pomak je upravo s = (n − p) mod n
+  ≡ −p, točno vrijednost koju izvod predviđa za tu konvenciju, na 3/3 uzorka i s razmakom ~14 redova veličine;
+- P-A2 spike koristi **istu** formulu za E[j] (`E[j] = t[m − q·n] + q·T`, q = ⌊m/n⌋). Mjerenje je dakle provjerilo baš
+  ovu konstrukciju, a ne neku sličnu.
+
+**3. Zaključani kriteriji P-B** (primarni; pad = STOP bez obzira na sekundarne):
+
+- **B1 / B2 — cijela domena, uključujući čvorove i krajeve.** Referentni skup u svakog uzorka sadrži:
+  - 257 jednoliko raspoređenih vrijednosti;
+  - **svaki različiti čvor** t_k u domeni te t_k ± δ (δ = 1e-6 · T, odrezano na domenu);
+  - oba kraja domene;
+  - kriterij: ≤ 1e-9 · dijagonala.
+
+  Za to se **generator referenci proširuje** (`knotPoints` u `periodic-refs.json`) i JSON ponovno generira. To je
+  izmjena testnih podataka tipa C (infrastruktura), prijavljuje se, a postojeći podaci u JSON-u moraju ostati
+  bajt-identični (dodaje se samo novo polje).
+- **B3 — DXF ↔ DWG po točkama**, ne po površini ili duljini: isti u-skup kao B1 plus 10 000 jednoliko raspoređenih u;
+  domena |Δ| = 0; ≤ 1e-9 · dijagonala.
+- **B5 — težine (S2):**
+  - (a) s težinama prolazi B1;
+  - (b) bez težina odstupa > 1e-3 · dijagonala;
+  - (c) težine ciklički pomaknute za 1 prema točkama odstupaju > 1e-3 · dijagonala;
+  - (d) svaka pojedinačna težina promijenjena na 1 daje odstupanje > 0 **samo** u području utjecaja svoje točke.
+    Lokalnost se provjerava na referentnim u izvan nosača: |Δ| ≤ 1e-12 · dijagonala.
+- **B7 — po jedan test za svaki V1–V8**, uz točan razlog; V2 na granicama 0 i 11.
+- **Nepromjenjivost u P-B:**
+  - `dxf-characterization.json` bajt-identičan;
+  - pravila 4 / `r4`, cache identiteti i `PipelineVersion` 11 nepromijenjeni;
+  - produkcijski DXF uvoz daje isti izlaz (R0 153/153, R2 diferencijalni 3078);
+  - nema DWG uvoza.
+- **Sekundarno** (ne može nadomjestiti primarno): gabarit, površina i duljina iz kvadrature, `LIST` ≤ 1e-5.
+
+#### 12.14b Zaključane precizacije (pregled vlasnika 2026-10-15)
+
+**1. `knotPoints` u `periodic-refs.json` (odabrana preporuka vlasnika).**
+
+- Polje `knotPoints` dodaje se u **isti** JSON. Datoteka se time namjerno mijenja, pa njezin hash **nije** kriterij.
+- Kriterij je da sve postojeće vrijednosti i značenje ostanu iste: svako polje iz verzije `7f7f9a5` ima istu vrijednost.
+  - Provjera je strukturna: dubinska usporedba svih postojećih ključeva i vrijednosti, uz izuzetak `knotPoints`.
+  - Izvodi je skripta uz generator, `tools/r3-reference/compare_refs.py <stari> <novi>`, na stari JSON iz gita (`git show 7f7f9a5:…`).
+  - Ishod mora biti „0 razlika u postojećim poljima".
+- Novi SHA-256 datoteke i rezultat usporedbe upisuju se u README referenci. Promjena je tipa C (testna infrastruktura).
+- `knotPoints` po uzorku sadrži:
+  - za svaki različiti čvor t_k u [t0, tn]: u ∈ {t_k − δ, t_k, t_k + δ}, uz δ = 1e-6 · T, odrezano na domenu i bez duplikata;
+  - za svaku vrijednost u: C(u) iz istog neovisnog evaluatora (ezdxf, sirovi DXF).
+
+**2. B5(d) — lokalnost težine, s izričitom potporom.**
+
+Uzorak S2 (DWG nizovi, n = 9, p = 3, s = 6). Izvorne težine su w[0] = w[1] = 2, ostale 1.
+
+- **Izbor indeksa:** izvorni k = 0 (težina 2 ≠ 1).
+  - U proširenom zapisu pojavljuje se na **jednom** indeksu: i = (k − s) mod n = (k + p) mod n = 3. Druga moguća pojava,
+    i + n = 12, je izvan 0 … n + p − 1 = 11.
+  - Duplikati postoje samo za k ∈ {n − p … n − 1} = {6, 7, 8}, pa k = 0 nema duplikata.
+  - Test to provjerava izravno: W[3] = 2 i Q[3] = P[0], a nijedan drugi i nema (i + s) mod n = 0.
+- **Potpora baze** N_{3,3} u proširenom vektoru čvorova E je [E[3], E[7]) = [t[0], t[4]] = [0; 23,844845510251936].
+  - Leži unutar domene [0; 64,71362225244182], bez prelaska šava. Test to izračuna iz E, ne iz konstante.
+  - Opće pravilo (za buduće uzorke): ako se k pojavljuje dvaput (k ≥ n − p), potpora je unija obje potpore presječena s [t0, tn].
+- **Promjena:** samo w[0] := 1, uz iste točke i čvorove. Krivulja C₀ je izvorna, C₁ izmijenjena.
+- **Kriteriji:**
+  - **izvan potpore** (u iz B1 skupa i 10 000 jednoliko raspoređenih u, za koje vrijedi u < E[3] ili u > E[7]):
+    max |C₁(u) − C₀(u)| ≤ 1e-12 · dijagonala. Na krajevima potpore N_{3,3} = 0, a de Boor ondje ne koristi Q[3];
+  - **unutar potpore** (64 jednoliko raspoređenih u u otvorenom intervalu (E[3], E[7])):
+    max |C₁(u) − C₀(u)| > 1e-3 · dijagonala, dakle promjena stvarno djeluje;
+  - **sidro:** C₀ prolazi B1 prema neovisnoj referenci, pa se lokalnost ne mjeri na pogrešnoj krivulji.
+- Test ne tvrdi da je racionalna krivulja globalno nepromjenjiva. Tvrdi samo lokalnost utjecaja jedne težine unutar potpore njezine baze.
+
+**Granice P-B (nepromjenjive):**
+
+- samo zajednički model, `TryCreatePeriodic` i pripadajući testovi;
+- nema DWG adaptera ni uvoza;
+- pravila 4 / `r4`, cache identiteti i `PipelineVersion` 11 nepromijenjeni;
+- `dxf-characterization.json` bajt-identičan;
+- R0 i R2 diferencijalni test bez razlike;
+- svi primarni kriteriji B1–B8 moraju proći, a pad bilo kojeg znači STOP.
+
+### 12.15 P-B — izvedeno (GO 2026-10-15)
+
+Produkcija samo u `Import.Common`:
+
+- `CadSplineForm` i polje `CadSpline.Form` (zadano `Standard`, pa DXF adapter ostaje nepromijenjen);
+- `NurbsCurve.TryCreatePeriodic` (V2–V8) i `ExtendPeriodic`. Unutar izvornog perioda koriste se doslovno t[0 … n]
+  (bez t0 + T), pa je kraj domene točno tn;
+- `CadConversion`: grana `PeriodicOnePeriod` (V1, poruka „Periodični SPLINE: ‹razlog› — preskočen.").
+
+Testovi:
+
+- novi `R3PeriodicSplineTests` (37 testova, A);
+- `R2DifferentialTests` (B: dodana provjera oblika `Standard`).
+
+Reference:
+
+- `knotPoints` (69 točaka);
+- `compare_refs.py` prema `7f7f9a5`: **0 razlika** u postojećim poljima (pokrenuto u okruženju asistenta nad datotekom
+  iz `git show`);
+- novi SHA `88D9B4EB…33CF7`.
+
+| Kriterij | S1 | S2 | S3 | Prag | Ishod |
+|---|---|---|---|---|---|
+| B1 DWG → referenca (276/285/279 u) | 1,37e-12 | 2,89e-14 | 1,44e-12 | 1e-9 · dij. (2,2e-6 / 3,2e-8 / 2,8e-6) | PROLAZ |
+| B2 DXF sirovi → referenca | 1,02e-12 | 2,13e-14 | 9,38e-13 | isto | PROLAZ |
+| B3 DWG ↔ DXF (domena |Δ| = 0) | 1,53e-12 | 3,59e-14 | 1,83e-12 | isto | PROLAZ |
+| B4 šav / kut tangente početak, kraj | 2,3e-13 / 6,5e-11, 4,2e-11 | 4,4e-16 / 2,0e-10, 9,3e-12 | 0 / 3,2e-12, 1,1e-11 | 1e-9 · dij. / 1e-7 rad | PROLAZ |
+| B5 (b) bez težina / (c) pomaknute | — | 1,41 / 1,73 in | — | > 3,2e-2 in | PROLAZ |
+| B5d i = 3, potpora [0; 23,8448]: izvan (6492 u) / unutar (64 u) | — | 0 / 1,12 in | — | ≤ 3,2e-11 / > 3,2e-2 | PROLAZ |
+| B6 segmenata / vrh–krivulja | 256 / 0 | 256 / 0 | 256 / 0 | = n / ≤ 1e-9 · dij. | PROLAZ |
+| B6 referenca → poligon (informativno) | 0,0999 mm | 0,0385 mm | 0,0702 mm | nema praga | — |
+| B7 (13 + V1 + valjan) | | | | točan razlog | PROLAZ |
+| B8 gabarit / površina / duljina (rel.) | 4,5e-13 / 9,4e-11 / 2,7e-11 | 3,6e-15 / 1,1e-10 / 3,8e-11 | 1,4e-12 / 9,9e-11 / 2,7e-11 | 1e-6 · dij. / 1e-8 / 1e-7 | PROLAZ |
+| B8 `LIST` površina / duljina | 1,2e-10 / 2,1e-7 | 1,6e-7 / 1,6e-6 | 1,1e-10 / 3,6e-6 | ≤ 1e-5 | PROLAZ |
+
+Nepromjenjivost:
+
+- `dxf-characterization.json` bez razlike (git diff prazan), karakterizacija 2/2;
+- R2 diferencijalni test (3078) prolazi;
+- R0 169/169;
+- **puni gate dvaput: 3005/0** (2968 + 37 novih);
+- pravila 4 / `r4`, identiteti i `PipelineVersion` 11 nepromijenjeni; nema DWG adaptera ni P-C izmjena;
+- `git diff --check` 0.
+
+Otvoreno za odluku vlasnika: B6 udaljenost referenca → poligon (do 0,1 mm) posljedica je postojećeg R2 pravila
+uzorkovanja (najviše 256 točaka, konvergencija duljine 1e-3), ne P-B. Produkcija nema brojčanu toleranciju teselacije,
+pa vrijednost nije uvjetovana testom.

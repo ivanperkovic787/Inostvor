@@ -174,6 +174,29 @@ internal sealed class CadConversion
                 MapPolyline3D(poly3, matrix, layer, sourcePrefix, output, warnings);
                 break;
 
+            case CadSpline { Form: CadSplineForm.PeriodicOnePeriod } periodic:
+            {
+                // R3 P-B (§12.14): V1 ovdje, V2–V8 u NurbsCurve.TryCreatePeriodic. Samo DWG put (R3-C) predaje ovaj oblik.
+                NurbsCurve? curve = null;
+                var problem = periodic.Closure != CadClosure.Closed ? "periodični zapis bez oznake zatvorenosti" : null;
+                if (problem is null)
+                {
+                    _ = NurbsCurve.TryCreatePeriodic(periodic.Degree, periodic.Knots, periodic.ControlPoints, periodic.Weights, out curve, out problem);
+                }
+
+                if (problem is not null || curve is null)
+                {
+                    warnings.Add(ImportWarningCodes.DegenerateEntity, "Periodični SPLINE: " + (problem ?? "neispravni podaci") + " — preskočen.", periodic.Handle);
+                    break;
+                }
+
+                MapSampledCurve(
+                    SampleSpline(curve, isClosed: true), true, periodic, "SPLINE",
+                    ImportWarningCodes.SplineTessellated, "SPLINE tesselliran u linijske segmente.",
+                    matrix, layer, sourcePrefix, output, warnings);
+                break;
+            }
+
             case CadSpline spline:
             {
                 if (spline.Closure == CadClosure.Unknown)
@@ -473,7 +496,9 @@ internal sealed class CadConversion
     /// </summary>
     /// <summary>R2: zajednički evaluator nad sirovim podacima (isti put za DXF i, u R3, DWG).</summary>
     internal static bool TryCreateCurve(CadSpline spline, out NurbsCurve? curve)
-        => NurbsCurve.TryCreate(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _);
+        => spline.Form == CadSplineForm.PeriodicOnePeriod
+            ? NurbsCurve.TryCreatePeriodic(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _)
+            : NurbsCurve.TryCreate(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _);
 
     /// <summary>R2: uzorkovanje splinea — R2-D6 za zatvorene (korak (b − a)/n, bez krajnje točke), adaptivna petlja nepromijenjena.</summary>
     internal static List<Point2> SampleSpline(NurbsCurve curve, bool isClosed) => SampleAdaptive(n => curve.Sample(n, isClosed));

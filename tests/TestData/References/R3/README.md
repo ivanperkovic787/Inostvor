@@ -30,3 +30,11 @@ Ulazni SHA-256:
 | S2_rational | `5F4EB6B66916106C8AF37A2C379EF73355F7FAA74A110CCE74E377F76EF6EFAE` | `20CEDA47789162073FBA22B7F4108B543900426FD15BD8EC4F480E6CA99DC14E` |
 | S3_periodic_deg2 | `97F93ADA3EC1F7CA45C5A4D197BE5E6717E605259DAFED6F9923DA8DA80FE55A` | `5DE8317EEF1BACE5E16695DD41F909D510EB6C20E3CDC4E897206AFC94107C54` |
 | S1_Coincident_open (samo karakterizacija) | `A577672A8C7E7211E30E3D0604404E33DBE48657B9A0AD5E3252E63205FF10F1` | — |
+
+## P-B: `knotPoints` (2026-10-15)
+
+- `periodic-refs.json` dobiva polje `samples.<uzorak>.knotPoints` (S1: 19, S2: 28, S3: 22 točke; t_k − δ, t_k, t_k + δ,
+  δ = 1e-6 · T, plus krajevi domene) i `parameters.knotDeltaRelative`. Isti generator, isti alati.
+- Postojeća polja **nepromijenjena**: `tools/r3-reference/compare_refs.py` prema verziji iz `7f7f9a5` → „razlika u
+  postojećim poljima: 0".
+- Novi SHA-256 datoteke: `88D9B4EB78E16EB29D3CF4C78AC36D76B0F4A732B19B33B5AEB92011F8833CF7` (namjerna promjena, tip C).

@@ -36,6 +36,7 @@ N_POINTS = 257
 GL_ORDER = 20
 GL_SUBDIV = 50
 BBOX_SAMPLES = 262145
+KNOT_DELTA_REL = 1e-6  # P-B (par. 12.14b): tocke t_k - d, t_k, t_k + d, d = KNOT_DELTA_REL * T
 
 SAMPLES = ["S1_Closed", "S2_rational", "S3_periodic_deg2"]
 
@@ -110,7 +111,7 @@ def main(folder: Path, out: Path) -> None:
         "ezdxf": ezdxf.__version__,
         "numpy": np.__version__,
         "parameters": {"points": N_POINTS, "gaussOrder": GL_ORDER, "gaussSubdivisionsPerSpan": GL_SUBDIV,
-                       "bboxSamples": BBOX_SAMPLES},
+                       "bboxSamples": BBOX_SAMPLES, "knotDeltaRelative": KNOT_DELTA_REL},
         "formulas": {
             "area": "1/2 * integral (x*y' - y*x') du over [K_p, K_m]; Gauss-Legendre per knot span",
             "length": "integral |C'(u)| du over [K_p, K_m]; Gauss-Legendre per knot span",
@@ -194,6 +195,16 @@ def main(folder: Path, out: Path) -> None:
             "listRelativeDifference": {"area": abs(abs(area) - lst["area"]) / lst["area"],
                                        "length": abs(length - lst["circumference"]) / lst["circumference"]},
         }
+        # P-B (par. 12.14b): reference oko svakog razlicitog cvora u domeni i na krajevima. Novo polje; postojeca polja
+        # ostaju bajt-jednaka (provjera: compare_refs.py prema 7f7f9a5).
+        delta = KNOT_DELTA_REL * (u1 - u0)
+        kus = set()
+        for t in sorted(set(knots)):
+            if u0 <= t <= u1:
+                for c in (t - delta, t, t + delta):
+                    kus.add(min(max(c, u0), u1))
+        kus.update((u0, u1))
+        data["samples"][name]["knotPoints"] = [{"u": u, "point": list(curve.point(u))} for u in sorted(kus)]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=1, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")
     for name, smp in data["samples"].items():

@@ -70,7 +70,8 @@ public sealed class R2DifferentialTests
 
                 measured++;
                 // R3-B: adapter predaje izričitu zatvorenost — nikad Unknown, porijeklo ParserRule, ista vrijednost kao netDxf IsClosed.
-                if (cad.Closure == CadClosure.Unknown || cad.ClosureSource != CadClosureSource.ParserRule
+                // R3 P-B: i uvijek oblik Standard (DXF nikad ne predaje PeriodicOnePeriod).
+                if (cad.Form != CadSplineForm.Standard || cad.Closure == CadClosure.Unknown || cad.ClosureSource != CadClosureSource.ParserRule
                     || (cad.Closure == CadClosure.Closed) != net.IsClosed)
                 {
                     failures.Add(Inv($"{relative} {handle}: zatvorenost {cad.Closure}/{cad.ClosureSource} ≠ netDxf IsClosed={net.IsClosed}"));

@@ -109,8 +109,24 @@ internal sealed record CadPolyline3D(
 internal sealed record CadSpline(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
     int Degree, IReadOnlyList<double> Knots, IReadOnlyList<CadPoint3> ControlPoints, IReadOnlyList<double> Weights,
-    CadClosure Closure, CadClosureSource ClosureSource)
+    CadClosure Closure, CadClosureSource ClosureSource, CadSplineForm Form = CadSplineForm.Standard)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>
+/// R3 P-B (docs/design/R3-DWG-PLAN.md §12.3, §12.14): IZRIČIT oblik zapisa podataka splinea. Brojevi točaka i čvorova
+/// tumače se SAMO pravilom vlastitog oblika.
+/// </summary>
+internal enum CadSplineForm
+{
+    /// <summary>Standardni NURBS: čvorova = n + p + 1, domena [t_p, t_n] (DXF, netDxf; uključujući DXF zapis periodičnog).</summary>
+    Standard,
+
+    /// <summary>
+    /// Jedan period (AutoCAD/ACadSharp DWG): n točaka, n + 1 čvorova t0 … tn, period T = tn − t0. Točka P[k] pripada bazi
+    /// koja počinje na čvoru t[k] (izmjereno P-A2). Pretvorba: <see cref="NurbsCurve.TryCreatePeriodic"/>.
+    /// </summary>
+    PeriodicOnePeriod,
+}
 
 /// <summary>R3-B: zatvorenost krivulje kako je adapter zna. <see cref="Unknown"/> nije „otvoren".</summary>
 internal enum CadClosure
