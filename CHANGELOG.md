@@ -2,6 +2,15 @@
 
 ## Neobjavljeno
 
+### Vlastiti evaluator splinea u DXF uvozu (R2, docs/design/R2-TESELACIJA-PLAN.md)
+
+- SPLINE se više ne uzorkuje evaluatorom biblioteke netDxf, nego zajedničkim evaluatorom INOSTVOR-a (isti kod će
+  koristiti i DWG uvoz). Na svih 3078 splineova iz testnih crteža rezultat se od dosadašnjeg razlikuje najviše
+  ~1e-12 mm, uz isti broj segmenata — geometrija reza je praktički ista.
+- Verzija pravila uvoza 3 → 4, identitet `import=DXF:netDxf@r4+3.0.1`: **putanje svih DXF dijelova jednom se
+  preračunaju**, a **G7 potvrde odstupanja na DXF dijelovima treba ponovno dati**.
+- Spline s neispravnim podacima (čvorovi, težine) prijavljuje se kao `DEGENERATE_ENTITY` i preskače.
+
 ### Uvoz DXF entiteta REGION (RG, docs/design/RG-REGION-PLAN.md)
 
 - `REGION` (ACIS, SAT 400 — DXF 2000) uvozi se kao zatvorena, ulančana kontura: jedna ploha s jednom petljom, rubovi

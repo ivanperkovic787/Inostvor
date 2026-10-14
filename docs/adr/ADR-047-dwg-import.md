@@ -110,7 +110,7 @@ reimplementirati.
 |---|---|---|---|
 | **R0 — zlatna baza** | Prije ikakve izmjene: test koji za svaki DXF iz `tests/TestData` (danas 151 datoteka) zapisuje izlaz `IDxfImporter` (entiteti, segmenti s koordinatama, sloj, tip izvora, kodovi upozorenja) i iz njega konture. | Baza je zapisana i zelena na postojećem kodu. | — |
 | **R1 — behavior-preserving refaktor DXF uvoza** | Pravila iz `NetDxfImporter` → zajednički mapper; netDxf adapter → neutralni primitivi. **Teselacija splinea i dalje netDxf-ova** (`PolygonalVertexes`), predana mapperu kao uzorkovač adaptera; elipsa ostaje postojeći kod 1:1. | R0 baza **identična** (koordinate egzaktno, ne unutar tolerancije); svi postojeći testovi zeleni; `PipelineVersion` se ne mijenja. | **Nikakva.** |
-| **R2 — zajednička teselacija krivulja** (zasebna odluka) | Vlastiti NURBS/elipsa u mapperu za oba formata. | Izvještaj razlika na svim DXF-ovima sa SPLINE/ELLIPSE (Hausdorff, broj segmenata); `PipelineVersion` +1. | Samo izmjerena i odobrena razlika teselacije. |
+| **R2 — zajednička teselacija krivulja** (zasebna odluka) | Vlastiti NURBS u mapperu za oba formata (elipsa je u Common od R1/E1). | Izvještaj razlika na svim DXF-ovima sa SPLINE-om (odstupanje točke, završni n, broj segmenata); **verzija pravila uvoza +1** (F0: promjena pretvorbe CAD krivulja mijenja `ImportedEntity`), `PipelineVersion` nepromijenjen. *Ispravak 2026-10-14 (R2-D1): ranije je ovdje pisalo „`PipelineVersion` +1", u sukobu s F0.* | Samo izmjerena i odobrena razlika teselacije. |
 | **R3 — ACadSharp adapter** (nakon R1, uz C0.2 rezultate) | `Inostvor.Import.AcadSharp`, router po formatu, model izvora (§5). | Regresijski parovi DWG/DXF (§6). | — (DXF izlaz nepromijenjen) |
 
 **Zatvoreno (E1, 2026-10-12):** sumnja potvrđena i ispravljena — netDxf `StartAngle/EndAngle` su polarni kutovi; neutralni model nosi izričitu semantiku (`CadEllipseBounds`), pretvorba radi t = atan2(a·sin θ, b·cos θ). Vidi `docs/design/E1-ELIPSA-STARTANGLE-ISTRAZIVANJE.md`, `E1-ELIPSA-PLAN.md`. Izvorna napomena: Napomena za R1: postojeći kod tretira `Ellipse.StartAngle/EndAngle` iz netDxf-a kao **parametre** elipse. Ako je
@@ -258,6 +258,6 @@ Novi projekt bez vanjskih paketa, ovisi o Core i Kernel, koriste ga oba importer
    s brojem — brojke u dokumentima (151/152) uskladiti s popisom.
 2. **R1** — refaktor DXF uvoza u zajedničku konverziju bez promjene izlaza: egzaktne koordinate, isti
    `PipelineVersion`; svako odstupanje = faza ne prolazi.
-3. **R2** — zajednička teselacija krivulja: zasebna analiza razlika, `PipelineVersion` + 1; ne spaja se s R1.
+3. **R2** — zajednička teselacija krivulja: zasebna analiza razlika, verzija pravila uvoza + 1 (ispravak R2-D1; `PipelineVersion` nepromijenjen); ne spaja se s R1.
 4. **R3** — ACadSharp adapter, usmjeravanje po formatu izvora (T7), testovi za potvrđene značajke i
    dokumentirana ograničenja.

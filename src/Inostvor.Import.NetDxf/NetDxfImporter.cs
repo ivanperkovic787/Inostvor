@@ -8,7 +8,7 @@
 //   - doc.Entities.All : IEnumerable<EntityObject>
 //   - doc.DrawingVariables.InsUnits : netDxf.Units.DrawingUnits
 //   - Line, Arc (stupnjevi, uvijek CCW), Circle, Polyline2D (Vertexes: Position/Bulge,
-//     IsClosed), Polyline3D, Spline (PolygonalVertexes(int), IsClosed), Ellipse
+//     IsClosed), Polyline3D, Spline (Degree, Knots, ControlPoints, Weights, IsClosed — R2: bez PolygonalVertexes), Ellipse
 //     (MajorAxis/MinorAxis = PUNE duljine osi, Rotation/StartAngle/EndAngle stupnjevi,
 //     IsFullEllipse), Insert (Block.Origin/Entities, Position, Scale, Rotation)
 //   - EntityObject.Layer (Name/IsVisible/IsFrozen), .Handle, .Normal
@@ -48,7 +48,8 @@ internal sealed class NetDxfImporter : IDxfImporter
     /// </summary>
     // v2: E1 — usklađeno s CadConversionRules.Version 2 (granice eliptičnog luka).
     // v3: RG — usklađeno s CadConversionRules.Version 3 (REGION, 3DSOLID/BODY; docs/design/RG-REGION-PLAN.md).
-    internal const int ConversionRulesVersion = 3;
+    // v4: R2 — usklađeno s CadConversionRules.Version 4 (vlastiti evaluator splinea; docs/design/R2-TESELACIJA-PLAN.md).
+    internal const int ConversionRulesVersion = 4;
 
     private readonly ImportSettings _settings;
 

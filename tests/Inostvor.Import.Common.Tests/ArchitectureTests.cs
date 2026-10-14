@@ -93,30 +93,44 @@ public sealed class ArchitectureTests
     /// D-R1-3: par verzija pravila i kanonski identitet uvoza dižu se ZAJEDNO.
     /// E1 (B, namjerno): (1, 1, r1) → (2, 2, r2) — ispravak granica eliptičnog luka.
     /// RG (B, namjerno): (2, 2, r2) → (3, 3, r3) — uvoz REGION-a i upozorenja za ACIS tijela.
+    /// R2 (B, namjerno): (3, 3, r3) → (4, 4, r4) — vlastiti evaluator splinea.
     /// </summary>
     [Fact]
     public void Verzija_ParFiksiran()
     {
-        CadConversionRules.Version.ShouldBe(3);
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(3);
+        CadConversionRules.Version.ShouldBe(4);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(4);
 
         new NetDxfImportIdentityProvider()
             .GetIdentity(ProjectDxfSource.Create("a.dxf", "a.dxf"))
             .Canonical()
-            .ShouldBe("import=DXF:netDxf@r3+3.0.1");
+            .ShouldBe("import=DXF:netDxf@r4+3.0.1");
     }
 
-    /// <summary>RG: izlaz pravila v3 ne smije se zamijeniti za rezultat v2 — ključ cachea ulaza se razlikuje.</summary>
+    /// <summary>
+    /// Izlaz trenutnih pravila ne smije se zamijeniti za rezultat prethodnih — ključ cachea ulaza se razlikuje.
+    /// RG (B): r3 ≠ r2. R2 (B, namjerno): uspoređuje se trenutna verzija (r4) s prethodnom (r3).
+    /// </summary>
     [Fact]
-    public void Verzija_R3NeDijeliKljucCacheaSR2()
+    public void Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom()
     {
         var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dxf", "C:/x/a.dxf", "abc123");
         var technology = Inostvor.Core.Model.Toolpath.TechnologySettings.Default;
 
-        var r2 = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 2));
-        var r3 = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", NetDxfImporter.ConversionRulesVersion));
+        var previous = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 3));
+        var current = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", NetDxfImporter.ConversionRulesVersion));
 
-        r3.ShouldNotBe(r2);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(4);
+        current.ShouldNotBe(previous);
+    }
+
+    /// <summary>R2: adapter ne uzorkuje splineove — nijedna referenca na netDxf <c>Spline::PolygonalVertexes</c>.</summary>
+    [Fact]
+    public void Arhitektura_AdapterBezNetDxfEvaluatoraSplinea()
+    {
+        var (_, memberRefs) = References(typeof(NetDxfImporter).Assembly.Location);
+
+        memberRefs.ShouldNotContain("Spline::PolygonalVertexes", "adapter i dalje koristi netDxf evaluator splinea");
     }
 
     private static (HashSet<string> TypeRefs, HashSet<string> MemberRefs) References(string assemblyPath)

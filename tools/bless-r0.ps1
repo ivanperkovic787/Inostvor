@@ -18,9 +18,17 @@ param(
     [string]$Only = ""
 )
 
-# RG korak E (vlasnik, GO za E): jedina datoteka koju selektivni blagoslov smije prepisati.
-# Povijest: E1 (2026-10-12) - ByVendor/sub_93x51.dxf i ByVendor/LUBANJA_sub_200x190.dxf.
-$ApprovedOnly = @("ByVendor/LUBANJA_sub_200x190.dxf")
+# R2 korak D (vlasnik, GO za D): jedine datoteke koje selektivni blagoslov smije prepisati (sest datoteka sa SPLINE).
+# Povijest: E1 (2026-10-12) - ByVendor/sub_93x51.dxf i ByVendor/LUBANJA_sub_200x190.dxf;
+#           RG korak E - ByVendor/LUBANJA_sub_200x190.dxf.
+$ApprovedOnly = @(
+    "ByVendor/grunf_boljenesto_700x850.dxf",
+    "ByVendor/grunf_hajduk_800x1000.dxf",
+    "ByVendor/hajduk_210x210_plasma.dxf",
+    "ByVendor/sub_93x51.dxf",
+    "Decorative/spline_closed.dxf",
+    "Decorative/spline_wave.dxf"
+)
 
 $ErrorActionPreference = "Stop"
 # Git ispisuje UTF-8; bez ovoga Windows PowerShell 5.1 kvari ne-ASCII imena datoteka u manifestu.

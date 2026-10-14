@@ -113,6 +113,60 @@
   - periodični (omotani) spline: samo evaluacija nad zadanim čvorovima i zatvorenost, bez tvrdnje o DXF semantici;
   - 10 vrsta neispravnih podataka.
 
+## 8c. Korak C — prijedlog za pregled (bez GO-a)
+**Opseg:**
+1. **`CadSpline`** nosi sirove podatke umjesto netDxf-ova uzorkovača (`Func<int, List<Point2>>`): `Degree`, `Knots`, `ControlPoints`, `Weights` (prazno = neracionalno) i `IsClosed`.
+   - Adapter **kopira** vrijednost netDxf `IsClosed`, kao i danas, bez vlastite odluke.
+   - Pravilo R2-D6 primjenjuje Common na tu oznaku.
+2. **Adapter** više ne zove `PolygonalVertexes`. Arhitekturni test zabranjuje i referencu `Spline::PolygonalVertexes` i delegat uzorkovanja u adapteru.
+3. **Pretvorba:**
+   - `NurbsCurve.TryCreate`; za neispravne podatke `DEGENERATE_ENTITY` s postojećom porukom „SPLINE bez upotrebljive geometrije preskočen." i preskok (R2-D3);
+   - uzorkovanje `NurbsCurve.Sample(n, IsClosed)` kroz **istu** adaptivnu petlju i isti `MapSampledCurve` (segment zatvaranja za zatvorene);
+   - `SPLINE_TESSELLATED` nepromijenjen.
+4. **Verzije:** pravila 3 → 4, identitet `r4`, test ključa cachea (r4 ≠ r3), `PipelineVersion` 11. ADR-047 §4.5 se ispravlja prema F0 pravilu.
+
+**Diferencijalni test (obvezujući pragovi R2-D4):**
+- **Skup:** isti kao u koraku A, tj. svi SPLINE-ovi koji se stvarno uvoze iz R0. Izvor istine su entiteti uvoza tipa …SPLINE po handleu.
+  - Očekuje se točno 3078 splineova, a test tvrdi broj.
+  - Ako se skup promijeni (više ili manje splineova), test **pada**; ništa se tiho ne isključuje.
+- **Isto uzorkovanje na obje strane:**
+  - produkcijski uzorkovač iz Common (`NurbsCurve.Sample` s istim `IsClosed` i R2-D6) protiv netDxf `PolygonalVertexes(n)`, za n = 32, 64, 128, 256;
+  - zatim produkcijska adaptivna petlja (`CadConversion.SampleAdaptive`, postaje `internal`) s oba izvora točaka.
+  - Test ne prepisuje petlju; koristi produkcijsku funkciju.
+- **Pragovi po splineu, za svih 3078:**
+  - najveće odstupanje točke ≤ 1e-9 mm, uz isti broj točaka;
+  - jednak završni n;
+  - jednak broj segmenata (pravilo `MapSampledCurve`).
+- **Izvještaj bez prikrivanja:** u svakom prolazu zapisuje se najveće odstupanje, broj splineova po završnom n i popis svih koji krše prag.
+  - Pragovi se **ne smiju** mijenjati da bi test prošao. Pad = STOP i nalaz tebi.
+- **Smještaj:** `Inostvor.Import.Common.Tests`, jer ima pristup Common i adapteru. Test je u gateu (procjena ≈ 2 s). Ako bude sporiji od 5 s, javljam prije premještanja.
+
+**Očekivani učinak na R0 (mjeri se u D):** promjena bitova samo u 6 datoteka sa stvarno uvezenim SPLINE-ovima (oba grunf, hajduk_210x210, sub_93x51, spline_wave, spline_closed). U A je odstupanje bilo ≤ 5,1e-13 mm, uz iste n i iste segmente.
+- LUBANJA_sub i LUBANJA_VW nemaju uvezenih SPLINE-ova, a REGION splineovi su već na zajedničkom evaluatoru (B, bit-identično).
+- **Rizik veličine:** grunf zapisi se prepisuju, a R0 ima 14,82 / 15 MB. Prije blagoslova u D mjerim novu veličinu; ako prelazi granicu, STOP i tvoja odluka (R2-D5).
+
+**Vrata C:** gate zelen osim R0 razlike, i to **samo** u tih 6 datoteka; diferencijalni test zelen; arhitekturni testovi zeleni. Commit tek zajedno s D (kao RG D + E).
+
+**C — izvedba (GO vlasnika, uvjeti 1–7):**
+- **Model i adapter:** `CadSpline` sa sirovim podacima; adapter bez `PolygonalVertexes` (`Arhitektura_AdapterBezNetDxfEvaluatoraSplinea`).
+- **Pretvorba (`CadConversion`):**
+  - `TryCreateCurve`; neispravni podaci → `DEGENERATE_ENTITY`;
+  - `SampleSpline` = `SampleAdaptive(NurbsCurve.Sample(n, IsClosed))`;
+  - `SampleAdaptive` i `BuildSampledSegments` (doslovno izdvojeno iz `MapSampledCurve`) su `internal`, pa ih test koristi bez prepisivanja.
+- **Verzije:** 4/4, `r4`, `Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom` (r4 ≠ r3).
+- **Dokumenti:** ADR-047 §4.5 i §10 ispravljeni (R2-D1); CHANGELOG.
+- **Diferencijalni test** `R2DifferentialTests` (Common.Tests, u gateu): točno 3078, pragovi R2-D4, izvještaj `r2-korak-c-diferencijal.txt`.
+- **Izmjene B:** `Verzija_ParFiksiran` (4, 4, r4); test ključa cachea uspoređuje trenutnu s prethodnom verzijom.
+
+## 8d. Korak D — analiza prije blagoslova (`R2StepDAnalysisTests`, kategorija `Mjerenje`)
+- **Usporedba po datoteci:** svih 6 datoteka uspoređeno je sa spremljenim zapisom, sve razlike.
+  - Sažetak je isti u svih 6 (entiteti, segmenti, upozorenja, vanjske/rupe/otvorene).
+  - Nema viška ni manjka zapisa, nema promjene poretka ni klase konture.
+- **Vrste razlika:** samo koordinate segmenata (`seg`/`cseg` x1, y1, x2, y2) te `finding.x`/`finding.y` u oba grunf crteža (položaj nalaza na tim koordinatama).
+- **Najveće |Δ|:** 5,7e-13 mm (prag 1e-9).
+- **Veličina R0:** 14,820 → 14,821 MB (granica 15 MB).
+- **Blagoslov:** samo 6 datoteka, `-ExpectedCommit 639112b` (commit koraka B).
+
 ## 9. Odluke za tebe
 | # | Pitanje | Prijedlog |
 |---|---|---|

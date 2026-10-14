@@ -453,7 +453,7 @@ public sealed class R0BaselineTests
         };
         if (only is not null)
         {
-            header.Add("selektivni blagoslov\t" + string.Join(" ; ", only.Order(StringComparer.Ordinal)) + " (RG, docs/design/RG-REGION-PLAN.md)");
+            header.Add("selektivni blagoslov\t" + string.Join(" ; ", only.Order(StringComparer.Ordinal)) + " (R2, docs/design/R2-TESELACIJA-PLAN.md)");
         }
 
         if (manifestNotes is not null)

@@ -80,8 +80,13 @@ internal sealed class NetDxfCadReader
                     poly3.Vertexes.Select(Point3).ToList(), poly3.IsClosed);
 
             case Spline spline:
+                // R2: sirovi podaci (bez netDxf evaluatora); IsClosed se prepisuje bez vlastite odluke.
                 return new CadSpline(handle, layerName, frozen, visible, normal, typeName,
-                    precision => SamplePolygon(spline, precision), spline.IsClosed);
+                    spline.Degree,
+                    (spline.Knots ?? []).ToArray(),
+                    (spline.ControlPoints ?? []).Select(Point3).ToArray(),
+                    (spline.Weights ?? []).ToArray(),
+                    spline.IsClosed);
 
             case Ellipse ellipse:
                 return new CadEllipse(handle, layerName, frozen, visible, normal, typeName,
@@ -110,19 +115,6 @@ internal sealed class NetDxfCadReader
 
             return lazy.Value;
         }, LazyThreadSafetyMode.None);
-    }
-
-    /// <summary>netDxf evaluator splinea (D-R1-2): poligonalni vrhovi za zadanu preciznost, samo X/Y.</summary>
-    private static List<Point2> SamplePolygon(Spline spline, int precision)
-    {
-        var raw = spline.PolygonalVertexes(precision);
-        var pts = new List<Point2>(raw.Count);
-        foreach (var v in raw)
-        {
-            pts.Add(new Point2(v.X, v.Y));
-        }
-
-        return pts;
     }
 
     private static CadPoint3 Point3(Vector3 v) => new(v.X, v.Y, v.Z);

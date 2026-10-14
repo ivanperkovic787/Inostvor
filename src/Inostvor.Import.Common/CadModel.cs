@@ -100,13 +100,14 @@ internal sealed record CadPolyline3D(
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
 /// <summary>
-/// SPLINE: evaluator krivulje ostaje parserov (D-R1-2) — <see cref="SamplePolygon"/>(n) vraća n-točkastu
-/// poligonalnu aproksimaciju u lokalnim koordinatama. Adaptivnu petlju vodi <see cref="CadConversion"/>.
-/// Poziva se LIJENO, tek kad pretvorba dođe do entiteta (isti trenutak kao prije R1).
+/// SPLINE — R2 (docs/design/R2-TESELACIJA-PLAN.md §8c): SIROVI podaci krivulje (puni vektor čvorova, kontrolne točke,
+/// težine; prazne težine = neracionalno). Evaluator je zajednički <see cref="NurbsCurve"/> u Common (R2-D2).
+/// <see cref="IsClosed"/> adapter prepisuje od parsera bez vlastite odluke; pravilo uzorkovanja zatvorenog splinea
+/// (R2-D6) primjenjuje <see cref="CadConversion"/>.
 /// </summary>
 internal sealed record CadSpline(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
-    Func<int, List<Point2>> SamplePolygon, bool IsClosed)
+    int Degree, IReadOnlyList<double> Knots, IReadOnlyList<CadPoint3> ControlPoints, IReadOnlyList<double> Weights, bool IsClosed)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
 /// <summary>

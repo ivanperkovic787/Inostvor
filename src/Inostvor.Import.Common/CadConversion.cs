@@ -26,7 +26,9 @@ internal static class CadConversionRules
     // v3: RG — REGION (SAT 400, jedna ploha / jedna petlja) uvozi se kao zatvorene ulančane petlje (jedan ImportedEntity
     //     po petlji, na kraju, redom datoteke); REGION_UNSUPPORTED / REGION_IMPORTED; 3DSOLID/BODY i tijela u blokovima
     //     javljaju se (jednom po izvornom entitetu). R0: samo LUBANJA_sub (docs/design/RG-REGION-PLAN.md).
-    public const int Version = 3;
+    // v4: R2 — SPLINE se uzorkuje zajedničkim evaluatorom (NurbsCurve) nad sirovim podacima umjesto netDxf-ovog;
+    //     zatvoreni po R2-D6; neispravni podaci → DEGENERATE_ENTITY (docs/design/R2-TESELACIJA-PLAN.md).
+    public const int Version = 4;
 }
 
 /// <summary>
@@ -173,11 +175,20 @@ internal sealed class CadConversion
                 break;
 
             case CadSpline spline:
+            {
+                if (!TryCreateCurve(spline, out var curve))
+                {
+                    // R2-D3: neispravni podaci splinea — postojeći kod i poruka, entitet preskočen.
+                    warnings.Add(ImportWarningCodes.DegenerateEntity, "SPLINE bez upotrebljive geometrije preskočen.", spline.Handle);
+                    break;
+                }
+
                 MapSampledCurve(
-                    SampleSpline(spline), spline.IsClosed, spline, "SPLINE",
+                    SampleSpline(curve!, spline.IsClosed), spline.IsClosed, spline, "SPLINE",
                     ImportWarningCodes.SplineTessellated, "SPLINE tesselliran u linijske segmente.",
                     matrix, layer, sourcePrefix, output, warnings);
                 break;
+            }
 
             case CadEllipse ellipse:
                 MapSampledCurve(
@@ -405,6 +416,24 @@ internal sealed class CadConversion
             return;
         }
 
+        var segments = BuildSampledSegments(localPoints, isClosed, matrix);
+
+        if (segments.Count == 0)
+        {
+            warnings.Add(ImportWarningCodes.DegenerateEntity, FormattableString.Invariant($"{sourceType} degenerirao pri tessellaciji."), source.Handle);
+            return;
+        }
+
+        warnings.Add(warningCode, warningMessage, source.Handle);
+        output.Add(new ImportedEntity(segments, layer, sourcePrefix + sourceType, source.Handle));
+    }
+
+    /// <summary>
+    /// Segmenti iz uzoraka (preskok točaka bližih od <see cref="Tolerance.Geometric"/>, segment zatvaranja za zatvorene).
+    /// R2: izdvojeno doslovno iz <see cref="MapSampledCurve"/> da diferencijalni test broji segmente ISTIM pravilom.
+    /// </summary>
+    internal static List<ISegment> BuildSampledSegments(List<Point2> localPoints, bool isClosed, in Matrix3x2d matrix)
+    {
         var segments = new List<ISegment>(localPoints.Count);
         var previous = matrix.TransformPoint(localPoints[0]);
         var first = previous;
@@ -424,14 +453,7 @@ internal sealed class CadConversion
             segments.Add(new LineSeg(previous, first));
         }
 
-        if (segments.Count == 0)
-        {
-            warnings.Add(ImportWarningCodes.DegenerateEntity, FormattableString.Invariant($"{sourceType} degenerirao pri tessellaciji."), source.Handle);
-            return;
-        }
-
-        warnings.Add(warningCode, warningMessage, source.Handle);
-        output.Add(new ImportedEntity(segments, layer, sourcePrefix + sourceType, source.Handle));
+        return segments;
     }
 
     // ------------------------------------------------------------------ uzorkovanje krivulja
@@ -441,10 +463,18 @@ internal sealed class CadConversion
     /// poligona ne konvergira. Evaluator (poligonalna aproksimacija za zadani broj točaka)
     /// je parserov (D-R1-2); ovdje je samo petlja.
     /// </summary>
-    private static List<Point2> SampleSpline(CadSpline spline) => SampleAdaptive(spline.SamplePolygon);
+    /// <summary>R2: zajednički evaluator nad sirovim podacima (isti put za DXF i, u R3, DWG).</summary>
+    internal static bool TryCreateCurve(CadSpline spline, out NurbsCurve? curve)
+        => NurbsCurve.TryCreate(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _);
 
-    /// <summary>Adaptivna petlja nad bilo kojim evaluatorom (n točaka); RG: dijele je netDxf SPLINE i SAT intcurve.</summary>
-    private static List<Point2> SampleAdaptive(Func<int, List<Point2>> sample)
+    /// <summary>R2: uzorkovanje splinea — R2-D6 za zatvorene (korak (b − a)/n, bez krajnje točke), adaptivna petlja nepromijenjena.</summary>
+    internal static List<Point2> SampleSpline(NurbsCurve curve, bool isClosed) => SampleAdaptive(n => curve.Sample(n, isClosed));
+
+    /// <summary>
+    /// Adaptivna petlja nad bilo kojim evaluatorom (n točaka); dijele je SPLINE i SAT intcurve. R2: <c>internal</c> da
+    /// diferencijalni test koristi ISTU petlju (bez prepisivanja).
+    /// </summary>
+    internal static List<Point2> SampleAdaptive(Func<int, List<Point2>> sample)
     {
         List<Point2> Sample(int precision) => sample(precision);
 
