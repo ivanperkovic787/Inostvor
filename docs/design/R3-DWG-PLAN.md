@@ -1594,21 +1594,185 @@ izmjena ni sublicenciranja; softver je „as is", bez jamstva.
 
 ### 15.2 Pregled `Inostvor.sln` (+237 redaka u `c64cd80`)
 
-Stanje radne kopije (418 redaka, 26 projekata):
+Stanje u `c64cd80` (418 redaka, 26 projekata; zamijenjeno u `7f38d70`, vidi dolje):
 
-- `SolutionConfigurationPlatforms` sada ima 6 konfiguracija: Debug/Release × Any CPU, x64, x86.
+- `SolutionConfigurationPlatforms` imao je 6 konfiguracija: Debug/Release × Any CPU, x64, x86.
 - Svaki projekt ima 12 redaka u `ProjectConfigurationPlatforms` (6 × ActiveCfg/Build.0); x64/x86 se za sve biblioteke
   i testove preslikavaju na **Any CPU**; jedino `Inostvor.App` ima `Debug|x64 → Debug|x64` i `Release|x64 → Release|x64`.
 - Dva nova projekta pravilno su ugniježđena (`src`, `tests`).
 
-Procjena: rast odgovara ponašanju `dotnet sln add` kad doda x64/x86 platforme u rješenje (≈ 8 novih redaka × 24
-postojeća projekta + 2 × 12 za nove + deklaracije). Funkcionalno nema učinka na `dotnet build/test` (zadano Any CPU,
-gate zelen dvaput). **Nije potvrđeno** je li x64 preslikavanje za App postojalo i prije — provjeriti diffom:
+**Riješeno (`7f38d70`).** Diff prema `c64cd80~1` pokazao je da je rješenje prije R3-C imalo SAMO platformu x64
+(App x64 → x64, ostali x64 → Any CPU); `dotnet sln add` dodao je Any CPU i x86, pa se App gradio kao Any CPU
+(`bin\Release\…\win-x64`). Commit `7f38d70` vratio je `.sln` na stanje `c64cd80~1` + samo 14 dodanih redaka (dva
+nova projekta, x64 → Any CPU); izlaz aplikacije opet `bin\x64\Release\…`, gate zelen dvaput. Pravilo za ubuduće:
+nove projekte u `.sln` dodavati ručno (ne `dotnet sln add`), uz provjeru diffa „0 uklonjenih redaka".
+
+## 16. R3-E — plan uključivanja DWG uvoza u aplikaciju (GO samo za inventar i plan, 2026-10-16; bez koda)
+
+### 16.1 Inventar — postojeće stanje (provjereno u kodu)
+
+| Područje | Stanje | Mjesto |
+|---|---|---|
+| Kompozicijski korijen | `AddInostvorImport()` registrira `IImportPlugin` (netDxf), `IDxfImporter` = **zadnji registrirani** `IImportPlugin.CreateImporter()`, `IImportIdentityProvider` = netDxf, `IMarkerDxfExporter` | `src/Inostvor.Import.NetDxf/ServiceCollectionExtensions.cs`; poziv u `App.xaml.cs:75` |
+| Inicijalizacija plugina | `foreach (GetServices<IImportPlugin>()) Initialize(host)` | `App.xaml.cs:206` |
+| Potrošači `IDxfImporter` (jedna instanca) | `PartGeometryResolver` (geometrija dijela, ADR-010), `MainViewModel.ProcessDxfAsync` (validacija pri uvozu; upozorenja → log/konzola, prvih 20) | `Core/Services/PartGeometryResolver.cs`, `ViewModels/MainViewModel.cs:1480` |
+| Potrošači `IImportIdentityProvider` | `PartFingerprintService` (otisak dijela), `ProjectStore` (ključ cachea), `MainViewModel` | `Core/Services`, `Data/Project/ProjectStore.cs` |
+| Izvor u projektu | `ProjectDxfSource(Id, FileName, SourcePath, Sha256)` — **nema polja formata**; `FileName` (s ekstenzijom) čuva se kroz radnu kopiju (`DxfWorkingCopyStore.CopyIn`) i arhivu projekta (`dxf/{id}/{FileName}`) | `Core/Model/Project/ProjectDocument.cs`, `Data/Project/*` |
+| Birači datoteka | `[".dxf"]` tvrdo u `MainViewModel.OpenDxfAsync` i `JobExplorerProvider` („Dodaj DXF") | `MainViewModel.cs:1315`, `Explorer/ExplorerProviders.cs:25` |
+| Podrijetlo geometrije | `GeometryProvenance.Format = "DXF"` tvrdo; `PartItemViewModel.TypeLabel` „DXF" | `JobViewModel.cs:339`, `PartItemViewModel.cs:142` |
+| Izvoz oznaka grešaka (ADR-029) | piše DXF iz **kontura** (ne iz izvora) → radi i za DWG dio | `MainViewModel.ExportGapReportAsync` |
+| `AboutInfo.Licenses` | 10 zapisa (uključuje i razvojne: xUnit, Shouldly, BenchmarkDotNet); **ne prikazuje se nigdje u UI-ju** | `ViewModels/AboutInfo.cs` |
+| Obavijesti trećih strana | **ne postoje** (nijedna `NOTICE`/`THIRD-PARTY` datoteka) | — |
+| Distribucija | App: unpackaged, self-contained (`WindowsPackageType=None`, `WindowsAppSDKSelfContained`), x64; **nema publish profila ni instalacijskog postupka** u repozitoriju | `Inostvor.App.csproj` |
+| Testovi kompozicije | nema testa DI-ja aplikacije; `IntegrationChain` gradi lanac ručno (`new NetDxfImporter()`) | `tests/Inostvor.Integration.Tests/IntegrationChain.cs` |
+
+**Nalazi bitni za plan:**
+
+1. Registracija drugog `IImportPlugin` danas bi **tiho zamijenila** DXF importer (`GetRequiredService` vraća zadnju registraciju) — razlog zašto R3-C nije dodao DI.
+2. Format izvora određuje se samo ekstenzijom `FileName` (pouzdano sačuvana kroz kopije i arhivu). Korpus ima i velika slova (`.DWG`).
+3. Obveza MIT obavijesti postoji već danas i za postojeće distribuirane komponente (netDxf, SkiaSharp, CommunityToolkit, Microsoft.Data.Sqlite — MIT; Serilog, Dapper — Apache-2.0; Clipper2 — BSL-1.0), a nije ispunjena. R3-E to otkriva; opseg je odluka R3-D19.
+4. Upozorenja uvoza (uključujući `UNSUPPORTED_ENTITY` s razlogom) danas su vidljiva samo u konzoli/logu pri uvozu; `PartGeometryResolver` ih pri reobradi ne prosljeđuje.
+
+### 16.2 Predložena arhitektura (odluke R3-D17, R3-D18)
 
 ```
-git show c64cd80 -- Inostvor.sln | Select-String -Pattern '^-[^-]'
-git show c64cd80 -- Inostvor.sln | Select-String -Pattern '^\+.*9ACE19F1'
+IImportPlugin (netDxf, ".dxf")  ┐                        ┌─► IDxfImporter            (usmjerivač po ekstenziji)
+IImportPlugin (ACadSharp,".dwg")├─► ImportRouter (Sdk) ──┤
+IImportIdentitySource (oba)     ┘   provjera pri startu  └─► IImportIdentityProvider (usmjerivač po FileName)
 ```
 
-Ako prva naredba ne pokaže obrisane retke, a druga pokaže samo nove x86/x64 retke, promjena je čisto aditivna i nema
-razloga za zaseban commit.
+- **`ImportRouter`** (novi, `Inostvor.Sdk.Import`, javno → `PublicAPI.Unshipped`): gradi se iz SVIH `IImportPlugin`.
+  - Ekstenzije se normaliziraju (mala slova, s točkom). **Ista ekstenzija u dva plugina → `InvalidOperationException` pri pokretanju** (fail-fast, nikad „zadnji pobjeđuje").
+  - `Import(path)`: ekstenzija → importer; nepoznata ekstenzija → `ImportResult.Fail("Format '<ext>' nije podržan …")`.
+  - `SupportedExtensions` (za birače datoteka) — jedan izvor istine umjesto tvrdog `[".dxf"]`.
+- **Identitet:** novo neobvezno sučelje `IImportIdentitySource` (Sdk) s `CreateIdentityProvider()`; implementiraju ga oba plugina. Usmjerivač identiteta bira po ekstenziji `ProjectDxfSource.FileName`; plugin bez izvora identiteta → greška pri pokretanju (F0: nikad otisak bez identiteta). `IImportPlugin` se **ne mijenja** (zamrznut RC1).
+- **Registracija:**
+  - `AddInostvorImport()` (netDxf): i dalje registrira plugin i `IMarkerDxfExporter`; `IDxfImporter`/`IImportIdentityProvider` **prelaze u usmjerivač** (isto ponašanje za `.dxf`, dokaz R0).
+  - novo `AddInostvorDwgImport()` (AcadSharp, javno → `PublicAPI`): registrira samo plugin.
+  - novo `AddInostvorImportRouting()` (Sdk): registrira usmjerivače kao `IDxfImporter` i `IImportIdentityProvider`. Poziva se jednom u `App.xaml.cs`.
+- **Alternativa (odbačena u prijedlogu):** ključne DI registracije (`AddKeyedSingleton(".dwg")`) — skriva pravila u DI-ju, teže za test i ne daje provjeru duplikata.
+
+### 16.3 Aplikacija — izmjene ponašanja (odluka R3-D20)
+
+| Mjesto | Danas | Prijedlog |
+|---|---|---|
+| Birač u `MainViewModel` i Exploreru | `[".dxf"]` | `ImportRouter.SupportedExtensions` (`.dxf`, `.dwg`) |
+| Natpis „Dodaj DXF", status poruke | „DXF" | „Dodaj crtež (DXF/DWG)"; poruke s imenom formata |
+| `GeometryProvenance.Format` | `"DXF"` | iz ekstenzije (`DXF`/`DWG`) |
+| `PartItemViewModel.TypeLabel` | „DXF" | iz ekstenzije izvora |
+| Nazivi tipova u kodu (`ProjectDxfSource`, `IDxfImporter`) | — | **ne mijenjaju se** (zamrznuta javna površina, perzistencija) |
+
+### 16.4 Licence i distribucija (R3-D14 provedba, odluke R3-D19, R3-D22)
+
+- `THIRD-PARTY-NOTICES.txt` (u `src/Inostvor.App`, `Content` s `CopyToOutputDirectory` i `CopyToPublishDirectory`):
+  doslovni MIT tekst **ACadSharp** (Copyright (c) 2021 Albert Domenech; verzija 3.8.0, commit `3a1c66b`) i
+  **CSUtilities** (Copyright (c) 2020 Albert Domenech; ugrađen u ACadSharp.dll, commit `b1f53ee`).
+  Izvor teksta: LICENSE datoteke na tim commitima (§15.1) — preuzete, ne prepisane iz sjećanja.
+- `AboutInfo.Licenses`: `new("ACadSharp", "MIT")`, `new("CSUtilities (ugrađen u ACadSharp)", "MIT")`.
+- **R3-D19 (opseg):** (a) samo ACadSharp + CSUtilities (minimum R3-E); (b) i sve ostale komponente koje se distribuiraju
+  (netDxf, SkiaSharp, CommunityToolkit, Sqlite, Serilog, Dapper, Clipper2, Windows App SDK) — ispravlja postojeći propust.
+  Prijedlog: **(a) u R3-E, (b) kao zasebna kratka faza odmah nakon**, da R3-E ostane ograničen.
+- **R3-D22 (provjera paketa):** u repozitoriju nema publish postupka. Prijedlog: definirati referentnu naredbu
+  `dotnet publish src\Inostvor.App -c Release -r win-x64 -p:Platform=x64 -o artifacts\publish` i provjeru (PowerShell
+  u `tools/`, ne u gateu) da izlaz sadrži `Inostvor.exe`, `ACadSharp.dll`, `Inostvor.Import.AcadSharp.dll`,
+  `Inostvor.Import.NetDxf.dll`, `netDxf.dll` i `THIRD-PARTY-NOTICES.txt` s oba teksta (SHA-256 bloka teksta = izvor).
+
+### 16.5 Granice podrške (nepromijenjene; R3-D15, R3-D16)
+
+- ELLIPSE (DWG), dinamički blokovi, MINSERT, XCLIP, normala −Z, stari POLYLINE, REGION/3DSOLID/BODY, proxy → `UNSUPPORTED_ENTITY` s razlogom; nikad zamjenska geometrija.
+- **Izvješćivanje (odluka R3-D21):** danas se razlog vidi samo u konzoli/logu (prvih 20). Prijedlog: zadržati to i dodati
+  sažetak u statusnu poruku uvoza („Učitano: x.dwg — N entiteta preskočeno, detalji u konzoli"), uz test da poruka
+  nepodržanog entiteta s razlogom stiže u log. Bez novog UI panela u R3-E.
+
+### 16.6 Testovi (E-T; A = novi)
+
+| Test | Razina | Sadržaj | Kriterij |
+|---|---|---|---|
+| E-T1 | Sdk | usmjerivač: `.dxf`/`.DXF` → netDxf, `.dwg`/`.DWG` → ACadSharp, nepoznata ekstenzija → `Fail` | točan importer po imenu; `Fail` bez entiteta |
+| E-T2 | Sdk | **konkurentska registracija**: dva plugina s `.dxf` (bilo kojim redoslijedom) | iznimka pri izgradnji s imenima oba plugina; nikad tiha zamjena |
+| E-T3 | Sdk | redoslijed registracije ne utječe na izbor (DXF prvi / DWG prvi) | isti importer za istu ekstenziju |
+| E-T4 | Sdk/Core | usmjerivač identiteta: `.dxf` → `import=DXF:netDxf@r5+3.0.1` (bajt-isti kao danas), `.dwg` → `import=DWG:ACadSharp.a1@r5+3.8.0`; plugin bez identiteta → greška pri startu | kanonski redci; `CacheKey.ComputeInputHash` za DXF izvor **jednak vrijednosti prije R3-E** (fiksni ulaz) |
+| E-T5 | kompozicija | DI kao u aplikaciji (bez WinUI): `AddInostvorImport` + `AddInostvorDwgImport` + `AddInostvorImportRouting` | `IDxfImporter` je usmjerivač; 2 plugina inicijalizirana; DXF i DWG dio iz korpusa uvezen ispravnim importerom |
+| E-T6 | integracija | **stvarni aplikacijski lanac** (`PartGeometryResolver` → konture → validacija → putanja → G-kod) za DWG iz korpusa (npr. `insert_scale2_rot90.dwg`, `S1_Closed.dwg`, `N2_mjesovito_2018.dwg`) | G-kod nastaje; konture = T-C2 referenca DXF para |
+| E-T7 | ViewModels | `JobViewModel.AddDxfParts([".dwg"])` + spremi/otvori projekt (`ProjectStore`) | `FileName`/ekstenzija sačuvani; identitet DWG; cache ključ DWG ≠ DXF istog crteža; reotvaranje daje iste konture |
+| E-T8 | ViewModels | uvoz DWG-a s elipsom (`ellipse_full.dwg`) | uspjeh; poruka `UNSUPPORTED_ENTITY` s razlogom R3-D15 u logu; status javlja preskočene entitete; 0 zamjenske geometrije |
+| E-T9 | regresija | R0 153/153 **kroz usmjerivač** (`IntegrationChain.ImportFile` → router) + karakterizacija + R2/P-C | bit-identično; reference bez promjene |
+| E-T10 | arhitektura | App referencira AcadSharp samo kroz `AddInostvorDwgImport`; Common bez ACadSharpa; usmjerivač bez geometrijske logike | refleksija nad referencama |
+| E-T11 | licence | `AboutInfo.Licenses` sadrži oba zapisa; `THIRD-PARTY-NOTICES.txt` u izlazu builda App-a sadrži oba MIT teksta | test nad izlaznom mapom + publish provjera (R3-D22) |
+
+Prilagodba postojećih testova (B, namjerno): `TC9_AplikacijaIDrugiProjekti_BezReferenceNaDwgAdapter` mijenja se u „samo App
+(kompozicijski korijen) smije referencirati adapter"; obrazloženje u commitu.
+
+### 16.7 Koraci implementacije (nakon GO-a; svaki s gateom)
+
+1. **E1 — usmjerivač i identitet (Sdk + adapteri), bez App-a:** `ImportRouter`, `IImportIdentitySource`, `AddInostvorImportRouting`, `AddInostvorDwgImport`; E-T1…E-T5, E-T9, E-T10. DXF izlaz bit-identičan.
+2. **E2 — aplikacija:** `App.xaml.cs` (registracije), birači, natpisi, `GeometryProvenance.Format`, `TypeLabel`, status sažetak; E-T6…E-T8; ručni smoke (uvoz DWG-a, spremi/otvori).
+3. **E3 — licence i paket:** `THIRD-PARTY-NOTICES.txt`, `AboutInfo`, publish provjera; E-T11; puni gate dvaput, `git diff --check`.
+4. Dokumentacija: ovaj plan (§16 → stanje), CHANGELOG (korisnička promjena: „uvoz DWG-a (R14–2018), s ograničenjima"), ADR-047 dopuna.
+
+### 16.8 Rizici i STOP
+
+| Rizik | Mjera | STOP |
+|---|---|---|
+| DXF tiho promijenjen usmjeravanjem | R0 kroz router, karakterizacija, E-T4 hash | bilo koja razlika |
+| Dvostruka registracija ekstenzije | E-T2 fail-fast | tihi izbor |
+| Cache stari ↔ novi | identitet DXF nepromijenjen; DWG nov ključ | promjena DXF ključa |
+| Platforma App-a | provjera izlaza `bin\x64\Release` u gate naredbama | drugi izlaz |
+| Distribucija bez obavijesti | E-T11 + publish provjera | nedostaje tekst licence |
+| Licenca drugih komponenti | R3-D19 | — (odluka, ne STOP) |
+
+### 16.9 Odluke za tebe prije GO-a za implementaciju
+
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| R3-D17 | mjesto i oblik usmjerivača | `ImportRouter` u `Inostvor.Sdk.Import`, fail-fast na dupliku, izbor po ekstenziji |
+| R3-D18 | identitet po formatu | novo `IImportIdentitySource` (Sdk), izbor po ekstenziji `FileName`; bez polja formata u `ProjectDxfSource` |
+| R3-D19 | opseg obavijesti | (a) ACadSharp + CSUtilities u R3-E; (b) ostale komponente zasebno odmah nakon |
+| R3-D20 | korisnički natpisi i podrijetlo | kako u §16.3; nazivi tipova u kodu ostaju |
+| R3-D21 | izvješćivanje o nepodržanom | log/konzola + sažetak u statusu, bez novog panela |
+| R3-D22 | provjera distribucije | referentna `dotnet publish` naredba + skripta provjere u `tools/` (izvan gatea) |
+
+### 16.10 Odluke vlasnika (2026-10-16) i obvezni kriteriji — GO za R3-E (E1 → E2 → E3, svaki sa svojim gateom)
+
+| # | Odluka | Uvjet |
+|---|---|---|
+| R3-D17 | GO — `ImportRouter` u `Inostvor.Sdk` | duplikat ekstenzije → jasna greška pri pokretanju; nikad izbor po redoslijedu registracije |
+| R3-D18 | GO — `IImportIdentitySource`, izbor po ekstenziji (i `.DXF`/`.DWG`) | identitet DXF-a i njegov cache ključ bajt-isti |
+| R3-D19 | GO uz ograničenje — u R3-E puni MIT tekstovi ACadSharp + CSUtilities i dva zapisa u `AboutInfo.Licenses` | ostale komponente: **zasebna, obvezna faza prije javne distribucije** |
+| R3-D20 | GO — „Dodaj crtež (DXF/DWG)", format iz ekstenzije | nazive tipova u kodu ne mijenjati bez potrebe |
+| R3-D21 | GO uz preciziranje — log/konzola + sažetak u statusu, bez panela | sažetak broji **sve** nepodržane entitete (ne samo prvih 20) i razlog se čuva i **pri ponovnoj obradi** |
+| R3-D22 | GO — referentni `dotnet publish` + skripta u `tools/`, izvan gatea | skripta provjerava **stvarne izlazne datoteke** (komponente i licencne obavijesti) |
+
+**Obvezni kriteriji prihvaćanja:**
+
+1. **DXF regresija:** netDxf je odabran za `.dxf` neovisno o redoslijedu registracije; R0, karakterizacija, identitet i cache ključ DXF-a nepromijenjeni.
+2. **DWG end-to-end:** DWG → stvarni aplikacijski lanac → normalan `Part`, tehnologija, G-kod; spremanje i ponovno otvaranje projekta (`.ino`).
+3. **Nepodržano:** ELLIPSE (R3-D15), dinamički blokovi, REGION, 3DSOLID — nepodržani s konkretnim razlogom; nema tihog izostavljanja.
+4. **Distribucija:** dva zapisa licenci nisu dokaz pokrivenosti svih ovisnosti; R3-E smije zatvoriti svoj gate, ali **javna distribucija čeka** cjelokupan popis licenci i obavijesti (R3-D19 b).
+5. **Platforma:** `.sln` ostaje samo x64 (`7f38d70`); novi projekti ručno, diff bez uklonjenih redaka.
+6. **Dokumentacija:** ispravak §15.2 i ovaj §16 ulaze u prvi smisleni commit R3-E (E1).
+
+### 16.11 E1 — provedba (usmjerivač i identitet, bez izmjena aplikacije)
+
+- `Inostvor.Sdk`: `IImportIdentitySource`, `ImportRouter` (`IDxfImporter` + `IImportIdentityProvider`),
+  `ImportRoutingServiceCollectionExtensions.AddInostvorImportRouting()` (idempotentno, `TryAdd`); referenca na
+  `Microsoft.Extensions.DependencyInjection.Abstractions` (već u CPM-u).
+- netDxf: plugin implementira `IImportIdentitySource`; `AddInostvorImport()` registrira plugin (`TryAddEnumerable`),
+  izvoznik oznaka i **usmjerivač** (umjesto izravnog `IDxfImporter`/`IImportIdentityProvider`). Aplikacija se ne mijenja:
+  s jednim pluginom usmjerivač za `.dxf` daje isti importer i isti identitet.
+- AcadSharp: plugin implementira `IImportIdentitySource`; javni `AddInostvorDwgImport()` (+ `PublicAPI.*.txt`); u E1
+  **nije pozvan** iz aplikacije.
+- Testovi (Integration, `R3/R3eRouterTests.cs`): E-T1…E-T5, E-T9 (svih R0 datoteka kroz usmjerivač = izravni netDxf,
+  L1/L2 bajt-isto), E-T10 (Sdk bez geometrije i adaptera). `R0Canonical.Compute` dobiva neobvezni importer (C).
+- Lock datoteke AcadSharp projekata mijenjaju se zbog nove tranzitivne ovisnosti (DI.Abstractions preko Sdk-a); ACadSharp
+  zapis mora ostati isti.
+
+### 16.12 E1 — gate (2026-10-16)
+
+- Restore + `--locked-mode` za oba AcadSharp projekta: prolaz; ACadSharp u lock datoteci nepromijenjen (`[3.8.0]`,
+  content hash `XXyrcCaL…dQA==`); lock datoteke dobile su tranzitivnu DI.Abstractions (očekivano).
+- Build Release: 0 upozorenja, 0 grešaka; izlaz aplikacije `bin\x64\Release\…` (x64 sačuvan); `Inostvor.sln` bez izmjene.
+- `R3eRouterTests` (E-T1…E-T5, E-T9, E-T10): 29/29; R0 filter 171/171 (uključuje E-T9: svih 153 R0 crteža kroz
+  usmjerivač bajt-isto kao izravni netDxf).
+- Puni gate dvaput zelen (Integration 440/440, AcadSharp 71/71, Common 189/189, ostali nepromijenjeni).
+- Reference, ByVendor i R0 golden bez razlike; `git diff --check` čist.

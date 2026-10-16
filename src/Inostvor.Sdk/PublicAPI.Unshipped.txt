@@ -53,3 +53,14 @@ Inostvor.Sdk.Post.PostSequence.Name.get -> string!
 Inostvor.Sdk.Post.PostSequence.Name.init -> void
 Inostvor.Sdk.Post.PostSequence.Steps.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Sdk.Post.PostSequenceStep!>!
 Inostvor.Sdk.Post.PostSequence.Steps.init -> void
+Inostvor.Sdk.Import.IImportIdentitySource
+Inostvor.Sdk.Import.IImportIdentitySource.CreateIdentityProvider() -> Inostvor.Core.Abstractions.IImportIdentityProvider!
+Inostvor.Sdk.Import.ImportRouter
+Inostvor.Sdk.Import.ImportRouter.GetIdentity(Inostvor.Core.Model.Project.ProjectDxfSource! source) -> Inostvor.Core.Abstractions.ImportIdentity!
+Inostvor.Sdk.Import.ImportRouter.Import(string! filePath) -> Inostvor.Core.Model.Import.ImportResult!
+Inostvor.Sdk.Import.ImportRouter.ImporterFor(string! filePath) -> Inostvor.Core.Abstractions.IDxfImporter?
+Inostvor.Sdk.Import.ImportRouter.ImportRouter(System.Collections.Generic.IEnumerable<Inostvor.Sdk.Import.IImportPlugin!>! plugins) -> void
+Inostvor.Sdk.Import.ImportRouter.Name.get -> string!
+Inostvor.Sdk.Import.ImportRouter.SupportedExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.Sdk.Import.ImportRoutingServiceCollectionExtensions
+static Inostvor.Sdk.Import.ImportRoutingServiceCollectionExtensions.AddInostvorImportRouting(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

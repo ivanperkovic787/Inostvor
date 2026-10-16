@@ -157,7 +157,8 @@
           "Inostvor.Core": "[1.0.0-rc1, )",
           "Inostvor.Import.Common": "[1.0.0-rc1, )",
           "Inostvor.Kernel": "[1.0.0-rc1, )",
-          "Inostvor.Sdk": "[1.0.0-rc1, )"
+          "Inostvor.Sdk": "[1.0.0-rc1, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[9.0.0, )"
         }
       },
       "inostvor.import.common": {
@@ -175,6 +176,7 @@
         "dependencies": {
           "Inostvor.Core": "[1.0.0-rc1, )",
           "Inostvor.Kernel": "[1.0.0-rc1, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[9.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[9.0.0, )"
         }
       },

@@ -26,7 +26,10 @@ internal static class R0Canonical
 
     private const string TimeoutMarker = "prekinut nakon";
 
-    public static R0Result Compute(string relative, string absolutePath)
+    public static R0Result Compute(string relative, string absolutePath) => Compute(relative, absolutePath, null);
+
+    /// <summary>R3-E (E-T9): isti kanonski zapis kroz zadani importer (npr. usmjerivač); <c>null</c> = netDxf kao prije.</summary>
+    public static R0Result Compute(string relative, string absolutePath, Inostvor.Core.Abstractions.IDxfImporter? importer)
     {
         var bytes = File.ReadAllBytes(absolutePath);
         var inputSha = R0Baseline.Sha256Hex(bytes);
@@ -36,7 +39,7 @@ internal static class R0Canonical
         string? error = null;
         try
         {
-            import = new NetDxfImporter().Import(absolutePath);
+            import = (importer ?? new NetDxfImporter()).Import(absolutePath);
             status = import.Success ? "OK" : "FAIL";
             error = import.Success ? null : import.Error;
         }

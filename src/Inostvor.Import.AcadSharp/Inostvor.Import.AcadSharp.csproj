@@ -2,7 +2,7 @@
   <!--
     R3-C (docs/design/R3-DWG-PLAN.md §13): DWG adapter nad ACadSharpom. SAMO preslikava ACadSharp model u neutralne
     CAD zapise (Inostvor.Import.Common); sva pravila rezne geometrije su u CadConversion.
-    NIJE referenciran iz Inostvor.App i NIJE registriran u DI (R3-C granica; router i aplikacija su R3-D/R3-E).
+    R3-E: javna ulazna točka AddInostvorDwgImport (izbor po ekstenziji radi ImportRouter u Inostvor.Sdk).
     ACadSharp je zaključan na TOČNO 3.8.0 (Directory.Packages.props) i lock datotekom (R3-D6).
   -->
   <PropertyGroup>
@@ -19,6 +19,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ACadSharp" />
+    <!-- R3-E: AddInostvorDwgImport (javna ulazna točka modula). -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
   <!-- Sve je internal; uvid imaju samo testovi. -->
   <ItemGroup>

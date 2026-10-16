@@ -1,6 +1,7 @@
 using Inostvor.Core.Abstractions;
 using Inostvor.Sdk.Import;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Inostvor.Import.NetDxf;
 
@@ -15,10 +16,11 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IImportPlugin, NetDxfImportPlugin>();
-        services.AddSingleton<IDxfImporter>(sp => sp.GetRequiredService<IImportPlugin>().CreateImporter());
-        services.AddSingleton<IImportIdentityProvider, NetDxfImportIdentityProvider>(); // F0: identitet uvoza u otisku CAD dijela
-        services.AddSingleton<IMarkerDxfExporter, NetDxfMarkerExporter>(); // ADR-029: izvoz DXF-a s oznakama grešaka
+        // R3-E (R3-D17): plugin se registrira idempotentno; IDxfImporter i IImportIdentityProvider (F0) daje USMJERIVAČ
+        // nad svim pluginima — nikad „zadnji registrirani plugin". S jednim pluginom ponašanje za .dxf je isto kao prije.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IImportPlugin, NetDxfImportPlugin>());
+        services.AddInostvorImportRouting();
+        services.TryAddSingleton<IMarkerDxfExporter, NetDxfMarkerExporter>(); // ADR-029: izvoz DXF-a s oznakama grešaka
 
         return services;
     }

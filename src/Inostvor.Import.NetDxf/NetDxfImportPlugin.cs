@@ -6,8 +6,11 @@ using Inostvor.Sdk.Import;
 
 namespace Inostvor.Import.NetDxf;
 
-/// <summary>Registracija netDxf importera kroz plugin kontrakt (isti put kao budući vanjski plugini).</summary>
-internal sealed class NetDxfImportPlugin : IImportPlugin
+/// <summary>
+/// Registracija netDxf importera kroz plugin kontrakt (isti put kao budući vanjski plugini). R3-E: daje i identitet
+/// uvoza (<see cref="IImportIdentitySource"/>) — isti <see cref="NetDxfImportIdentityProvider"/> kao prije usmjerivača.
+/// </summary>
+internal sealed class NetDxfImportPlugin : IImportPlugin, IImportIdentitySource
 {
     private ILogger? _logger;
 
@@ -30,4 +33,6 @@ internal sealed class NetDxfImportPlugin : IImportPlugin
     }
 
     public IDxfImporter CreateImporter() => new NetDxfImporter(ImportSettings.Default);
+
+    public IImportIdentityProvider CreateIdentityProvider() => new NetDxfImportIdentityProvider();
 }

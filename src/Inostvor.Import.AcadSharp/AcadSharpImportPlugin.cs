@@ -7,10 +7,11 @@ using Microsoft.Extensions.Logging;
 namespace Inostvor.Import.AcadSharp;
 
 /// <summary>
-/// R3-C: DWG importer kroz plugin kontrakt. Postoji, ali u R3-C NIJE registriran ni u DI ni u aplikaciji
-/// (usmjeravanje <c>.dxf</c>/<c>.dwg</c> je R3-D; dok ga nema, drugi <c>IImportPlugin</c> u DI-ju bi zamijenio DXF importer).
+/// R3-C/R3-E: DWG importer kroz plugin kontrakt; daje i identitet uvoza (<see cref="IImportIdentitySource"/>).
+/// Registrira ga <see cref="ServiceCollectionExtensions.AddInostvorDwgImport"/>; izbor po ekstenziji radi
+/// <see cref="ImportRouter"/> (nikad „zadnji registrirani plugin").
 /// </summary>
-internal sealed class AcadSharpImportPlugin : IImportPlugin
+internal sealed class AcadSharpImportPlugin : IImportPlugin, IImportIdentitySource
 {
     private ILogger? _logger;
 
@@ -33,4 +34,6 @@ internal sealed class AcadSharpImportPlugin : IImportPlugin
     }
 
     public IDxfImporter CreateImporter() => new AcadSharpImporter(ImportSettings.Default);
+
+    public IImportIdentityProvider CreateIdentityProvider() => new AcadSharpImportIdentityProvider();
 }
