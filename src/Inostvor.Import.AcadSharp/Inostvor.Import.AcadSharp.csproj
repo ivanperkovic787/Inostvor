@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    R3-C (docs/design/R3-DWG-PLAN.md §13): DWG adapter nad ACadSharpom. SAMO preslikava ACadSharp model u neutralne
+    CAD zapise (Inostvor.Import.Common); sva pravila rezne geometrije su u CadConversion.
+    NIJE referenciran iz Inostvor.App i NIJE registriran u DI (R3-C granica; router i aplikacija su R3-D/R3-E).
+    ACadSharp je zaključan na TOČNO 3.8.0 (Directory.Packages.props) i lock datotekom (R3-D6).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- CA1031: uvoz je granica sustava — SVE iznimke čitača pretvaraju se u ImportResult.Fail (kao netDxf adapter). -->
+    <NoWarn>$(NoWarn);CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Inostvor.Kernel\Inostvor.Kernel.csproj" />
+    <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
+    <ProjectReference Include="..\Inostvor.Sdk\Inostvor.Sdk.csproj" />
+    <ProjectReference Include="..\Inostvor.Import.Common\Inostvor.Import.Common.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" />
+  </ItemGroup>
+  <!-- Sve je internal; uvid imaju samo testovi. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.Import.AcadSharp.Tests" />
+    <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
+  </ItemGroup>
+</Project>

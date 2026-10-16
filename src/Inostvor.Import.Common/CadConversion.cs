@@ -155,8 +155,9 @@ internal sealed class CadConversion
 
             case CadArc arc:
             {
-                var start = MathUtil.DegToRad(arc.StartAngleDeg);
-                var sweep = MathUtil.NormalizeAngle(MathUtil.DegToRad(arc.EndAngleDeg) - start);
+                // R3-D13: stupnjevi (netDxf) — ista aritmetika kao prije; radijani (ACadSharp) — bez pretvorbe.
+                var start = ToRadians(arc.StartAngle, arc.AngleUnit);
+                var sweep = MathUtil.NormalizeAngle(ToRadians(arc.EndAngle, arc.AngleUnit) - start);
                 if (sweep * arc.Radius < Tolerance.Geometric)
                 {
                     // DXF ARC s jednakim kutovima: dogovorno puni krug, uz upozorenje.
@@ -236,6 +237,14 @@ internal sealed class CadConversion
                     matrix, layer, sourcePrefix, output, warnings);
                 break;
 
+            case CadUnsupported { Reason: { } reason } unsupported:
+                // R3-D13: razlog adaptera u poruci (samo DWG put; DXF ga ne postavlja).
+                warnings.Add(
+                    ImportWarningCodes.UnsupportedEntity,
+                    FormattableString.Invariant($"Entitet tipa '{unsupported.TypeName}' nije podržan ({reason}) i preskočen je."),
+                    unsupported.Handle);
+                break;
+
             default:
                 warnings.Add(
                     ImportWarningCodes.UnsupportedEntity,
@@ -244,6 +253,10 @@ internal sealed class CadConversion
                 break;
         }
     }
+
+    /// <summary>R3-D13: jedina pretvorba jedinice kuta. Stupnjevi kroz <see cref="MathUtil.DegToRad"/> (doslovno kao prije).</summary>
+    private static double ToRadians(double angle, CadAngleUnit unit)
+        => unit == CadAngleUnit.Degrees ? MathUtil.DegToRad(angle) : angle;
 
     // ------------------------------------------------------------------ pojedinačni mapperi
 
@@ -282,7 +295,7 @@ internal sealed class CadConversion
             // Blok koordinate → world: p' = InsertPos + Rot·Scale·(p − BasePoint)
             var local = Matrix3x2d.CreateTranslation(-block.Origin.X, -block.Origin.Y)
                       * Matrix3x2d.CreateScale(insert.ScaleX, insert.ScaleY)
-                      * Matrix3x2d.CreateRotation(MathUtil.DegToRad(insert.RotationDeg))
+                      * Matrix3x2d.CreateRotation(ToRadians(insert.Rotation, insert.RotationUnit))
                       * Matrix3x2d.CreateTranslation(insert.Position.X, insert.Position.Y);
 
             var total = local * matrix;

@@ -80,11 +80,24 @@ internal sealed record CadCircle(
     CadPoint3 Center, double Radius)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
-/// <summary>Kutovi u stupnjevima, kako ih daje parser.</summary>
+/// <summary>
+/// Kutovi kako ih daje parser; R3-C (R3-D13): jedinica je IZRIČITA (<see cref="AngleUnit"/> — netDxf stupnjevi, ACadSharp
+/// radijani). Pretvorbu u radijane radi isključivo <see cref="CadConversion"/>.
+/// </summary>
 internal sealed record CadArc(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
-    CadPoint3 Center, double Radius, double StartAngleDeg, double EndAngleDeg)
+    CadPoint3 Center, double Radius, double StartAngle, double EndAngle, CadAngleUnit AngleUnit = CadAngleUnit.Degrees)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
+/// <summary>R3-C (R3-D13): jedinica kuta kako je zapisana u izvoru.</summary>
+internal enum CadAngleUnit
+{
+    /// <summary>Stupnjevi (netDxf: ARC StartAngle/EndAngle, INSERT Rotation).</summary>
+    Degrees,
+
+    /// <summary>Radijani (ACadSharp: Arc.StartAngle/EndAngle, Insert.Rotation).</summary>
+    Radians,
+}
 
 /// <summary>Vrh 2D polilinije: položaj u OCS-u i bulge prema sljedećem vrhu.</summary>
 internal readonly record struct CadPolylineVertex(double X, double Y, double Bulge);
@@ -183,13 +196,13 @@ internal sealed record CadEllipse(
 /// </summary>
 internal sealed record CadInsert(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
-    Lazy<CadBlock> Block, CadPoint3 Position, double ScaleX, double ScaleY, double RotationDeg)
+    Lazy<CadBlock> Block, CadPoint3 Position, double ScaleX, double ScaleY, double Rotation,
+    CadAngleUnit RotationUnit = CadAngleUnit.Degrees)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
 /// <summary>Definicija bloka: ime, ishodište i entiteti redoslijedom parsera.</summary>
 internal sealed record CadBlock(string Name, CadPoint3 Origin, IReadOnlyList<CadEntity> Entities);
 
-/// <summary>Entitet koji pretvorba ne podržava (dobiva <c>UNSUPPORTED_ENTITY</c> nakon provjera sloja i OCS-a).</summary>
 /// <summary>
 /// R3 P-C (docs/design/R3-DWG-PLAN.md §12.16): entitet koji je ADAPTER odbio s konkretnim razlogom (npr. periodični SPLINE
 /// bez jednoznačnog ili ispravnog izvornog zapisa). Pretvorba javlja <c>DEGENERATE_ENTITY</c> s <see cref="Message"/> i ne
@@ -199,6 +212,11 @@ internal sealed record CadRejected(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName, string Message)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
 
+/// <summary>
+/// Entitet koji pretvorba ne podržava (dobiva <c>UNSUPPORTED_ENTITY</c> nakon provjera sloja i OCS-a). R3-C (R3-D13):
+/// neobavezni <see cref="Reason"/> ulazi u poruku; bez njega je poruka doslovno ista kao prije (DXF).
+/// </summary>
 internal sealed record CadUnsupported(
-    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName)
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName,
+    string? Reason = null)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);

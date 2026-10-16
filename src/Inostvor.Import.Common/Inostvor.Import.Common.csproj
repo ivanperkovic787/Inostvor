@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Import.NetDxf" />
+    <InternalsVisibleTo Include="Inostvor.Import.AcadSharp" />
+    <InternalsVisibleTo Include="Inostvor.Import.AcadSharp.Tests" />
     <InternalsVisibleTo Include="Inostvor.Import.Common.Tests" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R3-C (docs/design/R3-DWG-PLAN.md §13.5): testovi DWG adaptera (T-C1, T-C3, T-C4, T-C5, T-C6, T-C7, T-C8, T-C9, R3-D12).
+       Lock datoteka kao i produkcijski projekt (R3-D6). -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- CA1707: underscore u nazivima testova je konvencija (Metoda_Scenarij_Očekivanje) -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
+  </ItemGroup>
+</Project>

@@ -17,5 +17,7 @@
     <ProjectReference Include="..\..\src\Inostvor.Geometry\Inostvor.Geometry.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Cam\Inostvor.Cam.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Post\Inostvor.Post.csproj" />
+    <!-- R3-C T-C2: DWG ↔ DXF parovi kroz produkcijski DWG adapter (samo testovi; aplikacija ga ne referencira). -->
+    <ProjectReference Include="..\..\src\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
   </ItemGroup>
 </Project>

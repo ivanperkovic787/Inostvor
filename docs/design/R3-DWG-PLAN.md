@@ -1250,7 +1250,7 @@ izlaz kao isti spline uvezen sam (bajt-identičan potpis segmenata).
   2. Usporedba ukupnog medijana prije i poslije ostaje **sekundarna i informativna**, uz 15 ponavljanja na istom stroju.
   3. Ako (1) prelazi 5 % → STOP i odluka (npr. zajednički prolaz s `DxfSolidScanner`).
 
-### 12.18 P-C — izvedeno (GO 2026-10-16; rezultati se upisuju nakon gatea)
+### 12.18 P-C — izvedeno (GO 2026-10-16; commit `9e8edee`)
 
 - **Produkcija:**
   - `DxfPeriodicSplineReader` (novi, odvojen od `DxfSolidScanner`);
@@ -1323,3 +1323,241 @@ Odluke vlasnika:
 | `git diff --check` | 0 |
 
 Pravila 5 / `import=DXF:netDxf@r5+3.0.1`, `PipelineVersion` 11. Nema DWG-a.
+
+## 13. R3-C — plan DWG adaptera (GO samo za plan, 2026-10-16; bez koda, bez paketa)
+
+### 13.1 Što je dokazano, što je predloženo, što je neprovjereno
+
+| Tvrdnja | Status | Dokaz / napomena |
+|---|---|---|
+| ACadSharp 3.8.0 čita C0.2 korpus (AC1014–AC1032) s istim konturama kao 2.3.1-beta | **dokazano za spike put** | §9.4. Pretvorba je bila spike kod, ne produkcijski adapter i Common |
+| R13/R14 `Layer.IsOn` točan u 3.8.0 | dokazano za uključene slojeve | §9.4; isključen sloj na R14 **neprovjeren** (S7 nije izrađen) |
+| Jedinice mm/in/cm/m iz DWG zaglavlja | dokazano na S6 i korpusu | §9.5, §10 |
+| Periodični zapis iz ACadSharpa (n točaka, n + 1 čvorova) i poravnanje s = (n − p) mod n | dokazano na S1, S2, S3 (AC1027, stupanj 2–3) | P-A2 §12.11b |
+| `TryCreatePeriodic` = neovisna referenca (B1–B8) | dokazano na **fiksturama** (sirovi nizovi iz spikea) | P-B §12.15. Pravi DWG put kroz adapter još nije testiran |
+| Standardni CV spline bez zastavica = otvoren | dokazano 90/90 | R3-D7 |
+| Paket: identitet (SHA-512 = nuget.org), repozitorijski potpis | dokazano | §10.1, §10.8 |
+| Licenca MIT, za net9 bez ovisnosti | dokazano iz cataloga nuget.org | `licenseExpression: MIT`, „Copyright (c) 2026 Albert Domenech". Tekst licence **nije u paketu** (catalog `packageEntries` nema LICENSE); dohvaća se iz izvornog repozitorija, **neprovjereno** |
+| Produkcijski adapter (sve vrste entiteta, INSERT kroz Common, elipse, bulge, OCS) | **predloženo, neprovjereno** | dokazuje se testovima R3-C |
+| Normala −Z, stari POLYLINE, REGION/3DSOLID, proxy, oštećen DWG koji se tiho pročita | **neprovjereno** | nema uzoraka (§10.3, §9.6) |
+| Periodični spline izvan AC1027 ili izvan stupnja 2–3, zatvoren neperiodični, samo fit točke | **neprovjereno ili nepodržano** | R3-D10, R3-D7 |
+
+P-A/P-A2/P-B dokazuju poravnanje i matematiku periodičnog zapisa na tri uzorka. **Ne** dokazuju ispravnost cijelog
+produkcijskog adaptera — to je zadatak R3-C testova (§13.5).
+
+### 13.2 Opseg (prijedlog; odluka R3-D11)
+
+Vlasnik je u GO-u za plan naveo „ograničen na već dokazani opseg AC1027". Za periodične splineove to je već R3-D10. Za
+**ostale** entitete dokazi postoje šire (C0.2: AC1014–AC1032, ali na spike putu). Dvije dosljedne mogućnosti:
+
+- **(a) strogo:** cijeli DWG uvoz samo za AC1027. Ostale verzije daju `ImportResult.Fail` „DWG verzija ‹v› nije podržana
+  (provjereno: AC1027)". Najmanji opseg, ali većina korpusa (AC1014, AC1015, AC1018, AC1021, AC1024, AC1032) se odbija.
+- **(b) prema dokazima:** AC1014–AC1032 za entitete pokrivene C0.2 parovima, uz uvjet da se ti parovi **ponovno dokažu
+  na produkcijskom putu** (§13.5 T-C2). Periodični splineovi samo AC1027 (R3-D10).
+
+Preporuka je **(b)**, jer gate tada svaku verziju dokazuje produkcijskim kodom. Ako ne odlučiš drugačije, plan se piše za
+**(a)**, kako je izrečeno u GO-u, a (b) ostaje zasebna odluka.
+
+Izvan opsega R3-C, za oba izbora:
+
+- router i aplikacija (`.dwg` u biraču, Explorer, `ProjectDxfSource.Format`) — to je R3-D/R3-E;
+- registracija u DI aplikacije;
+- izmjena DXF puta;
+- DWG pisanje.
+
+### 13.3 Arhitektura
+
+```
+DWG ──ACadSharp 3.8.0──► AcadSharpCadReader (SAMO kopira) ──► CadDocument ──► CadConversion (Common, nepromijenjena pravila)
+                                                                            ▲
+DXF ──netDxf──► NetDxfCadReader (+ DxfPeriodicSplineReader) ─────────────────┘   (DXF put se NE mijenja)
+```
+
+- **Novi projekt** `src/Inostvor.Import.AcadSharp` (net9.0). Referencira samo `Inostvor.Core`, `Inostvor.Import.Common`
+  i `ACadSharp` `[3.8.0]` (točna verzija u `Directory.Packages.props`).
+  - `RestorePackagesWithLockFile` **samo** u njemu i u njegovom test projektu (R3-D6); `packages.lock.json` u gitu.
+  - Gate dobiva korak `dotnet restore --locked-mode` za ta dva projekta.
+  - `Inostvor.App` ga **ne** referencira u R3-C.
+- **Razredi:**
+  - `AcadSharpCadReader` — preslikavanje i ništa više; isti arhitekturni zahtjevi kao netDxf adapter;
+  - `AcadSharpImporter` (`IDxfImporter`) — čitanje, provjera verzije, try/catch → `Fail`;
+  - `AcadSharpImportIdentityProvider`;
+  - `AcadSharpImportPlugin` (`[".dwg"]`) — postoji, ali **nije registriran** u aplikaciji.
+- **Čitanje:**
+  - `DwgReader.Read(path, DwgReaderConfiguration { CrcCheck = false, IgnoreProxyGraphics = true })` (R3-A: `CrcCheck` ništa nije mijenjao);
+  - svaka iznimka → `Fail` „Greška pri čitanju DWG-a: …", bez djelomičnog rezultata;
+  - notifikacije razine `Error`: **odluka R3-D12**. Prijedlog: ≥ 1 → `Fail` (konzervativno; učinak na korpus se mjeri u T-C2).
+- **Minimalne izmjene Commonu (R3-D13)** — potrebne jer adapter ne smije računati. DXF izlaz se ne mijenja, dokazuje R0:
+  1. `CadArc` i `CadInsert` dobivaju izričitu jedinicu kuta (`CadAngleUnit.Degrees` / `Radians`, obrazac E1). netDxf
+     predaje `Degrees` kao i dosad; ACadSharp predaje `Radians`. Pretvorbu radi samo Common.
+  2. `CadUnsupported` dobiva neobavezni `Reason`. Bez razloga poruka ostaje **doslovno** ista (DXF). S razlogom:
+     „Entitet tipa ‹T› nije podržan (‹razlog›) i preskočen je."
+  - Verzija pravila ostaje **5**: nijedan DXF izlaz se ne mijenja, a DWG izlaz dosad nije postojao.
+
+### 13.4 Preslikavanje entiteta (adapter)
+
+| ACadSharp | Neutralni model | Napomena / opseg |
+|---|---|---|
+| `Line`, `Circle` | `CadLine`, `CadCircle` | — |
+| `Arc` | `CadArc` (`Radians`) | — |
+| `LwPolyline` | `CadPolyline2D` (bulge) | — |
+| `Ellipse` | `CadEllipse` (`ParameterRadians`, E1) | `MajorAxisEndPoint`, `RadiusRatio` kopiraju se; puni i luk |
+| `Insert` | `CadInsert` (`Radians`, blok lijeno) | neuniformna skala po B2 (i) u Commonu. **Neprovjereno → `UNSUPPORTED_ENTITY` s razlogom:** `HasDynamicSubclass` (dinamički blok), `IsMultiple` (MINSERT, redovi/stupci), `SpatialFilter` (izrezani blok) |
+| `Spline`, `Periodic` + `Closed`, n + 1 čvorova, stupanj ∈ {2, 3}, verzija AC1027 | `CadSpline(PeriodicOnePeriod, Closed, SourceFlag)` | R3-D10. `TryCreatePeriodic` (V2–V8) ostaje generički u Commonu |
+| `Spline`, periodičan, ali izvan gornjeg opsega | `CadUnsupported(Reason = "periodični SPLINE izvan provjerenog opsega (stupanj ‹p›, verzija ‹v›)")` | ne stiže do `TryCreatePeriodic` |
+| `Spline`, standardni (n + p + 1), bez `Closed`/`Periodic` | `CadSpline(Standard, Open, SourceFlag)` | R3-D7 |
+| `Spline`, standardni sa `Closed` bez `Periodic` | `CadUnsupported(Reason = "zatvoren neperiodični SPLINE (neprovjereno)")` | nema uzorka |
+| `Spline`, 0 kontrolnih točaka (samo fit) | `CadUnsupported(Reason = "SPLINE samo s fit točkama")` | R3-D7 |
+| `Spline`, ostalo proturječno (broj čvorova, težina) | `CadRejected` → `DEGENERATE_ENTITY` | bez nagađanja |
+| `Polyline2D/3D`, `Region`, `Solid3D`, `ProxyEntity`, `UnknownEntity`, tekst, kote, šrafure | `CadUnsupported` (s razlogom gdje pomaže) | REGION/3DSOLID iz DWG-a samo upozorenje (§10.3) |
+| sloj | `IsOn`, `Flags.Frozen` | bez R13/R14 iznimke (§12.18 / §9.4) |
+| jedinice | `Header.InsUnits` → `CadUnits` | — |
+
+**Nikad** se ne koristi netDxf ni ACadSharpov evaluator (`PolygonalVertexes`, `PointOnSpline`) kao zamjena. To se provjerava arhitekturnim testom (članovi koje adapter referencira).
+
+### 13.5 Testovi (A = novi; adapter i uvoz odvojeni)
+
+| Test | Razina | Sadržaj | Kriterij |
+|---|---|---|---|
+| T-C1 | adapter (`CadDocument`) | svaki redak §13.4 sintetski: ACadSharp entiteti stvoreni u memoriji (`CadDocument` ACadSharpa s postavljenom verzijom zaglavlja) | točan neutralni tip, oblik, zatvorenost, porijeklo i razlog; izvan opsega **nikad** `PeriodicOnePeriod` |
+| T-C2 | uvoz | DWG ↔ DXF parovi iz `dwg dopuna` (22 DWG u gitu), po izboru R3-D11 | konture: broj, vrsta, smjer, lukovi, Hausdorff ≤ 0,01 mm, površina i duljina (ADR-047 §6). Prazno ili neuspjelo nije prolaz |
+| T-C3 | uvoz | S1, S2, S3 iz DWG-a | isti segmenti kao DXF uvoz (P-C) ≤ 1e-9 · dijagonala; vrhovi na neovisnoj referenci (`periodic-refs.json`) ≤ 1e-9 · dijagonala; šav, tangente, S2 težine prema B4/B5 na **stvarnom** DWG putu |
+| T-C4 | adapter | sirovi nizovi iz pravog DWG-a = `periodic-dwg-raw.json` (bez obrade) | bajt-jednako (zaštita od tihe promjene ACadSharpa) |
+| T-C5 | uvoz | izvan opsega: stupanj 1, 4, 10; verzija ≠ AC1027 (sintetski); samo fit točke (`S1_Coincident_open.dwg`); zatvoren neperiodični | `UNSUPPORTED_ENTITY` s razlogom; brojač dokazuje da `TryCreatePeriodic` nije pozvan |
+| T-C6 | uvoz | oštećene **kopije** u privremenoj mapi (odrezano, invertirani bajtovi) | `Fail` bez entiteta, ili uspjeh s brojem entiteta = izvorniku (tiho oštećenje se bilježi, §9.6) |
+| T-C7 | uvoz | SHA-256 svakog izvornog DWG-a prije i poslije svakog testa | jednako |
+| T-C8 | identitet | kanonski redak; DWG ≠ DXF; `ComputeInputHash` i otisak dijela različiti za isti izvor | §13.6 |
+| T-C9 | arhitektura | AcadSharp adapter bez pravila, `NurbsCurve`, ACadSharp evaluatora i aritmetike nad koordinatama; Common bez ACadSharpa; App bez reference na AcadSharp | refleksija nad referencama (obrazac `ArchitectureTests`) |
+| T-C10 | regresija | R0 153/153 bit-identičan; `dxf-characterization.json` bajt-identičan; R2 diferencijalni test; DXF testovi P-B/P-C | bez razlike |
+
+Postojeće reference (`periodic-refs.json`, `periodic-dwg-raw.json`) se **samo čitaju**. Ako ih ACadSharp iz pravog DWG-a ne reproducira bajt-jednako (T-C4) → STOP, bez prepisivanja.
+
+### 13.6 Identitet i cache
+
+- **DWG:** `import=DWG:ACadSharp.a1@r5+3.8.0`
+  - `Format = DWG`;
+  - `ImporterId = ACadSharp.a1` (revizija adaptera, R3-D8);
+  - `RulesVersion = CadConversionRules.Version` (5), uz test para kao kod netDxf-a;
+  - `PackageVersion` iz informacijske verzije sklopa ACadSharp.
+- **DXF:** `import=DXF:netDxf@r5+3.0.1` **nepromijenjen**.
+- Format je dio identiteta, pa DWG i DXF nikad ne dijele ključ (F0 T4). Dokaz: postojeći `DxfIDwg_NikadIstiKanonskiRedak` i T-C8.
+- **Pravila povećanja:**
+  - promjena preslikavanja u adapteru koja može promijeniti izlaz → `a2`;
+  - promjena Commona koja mijenja izlaz → r6 za **oba** formata;
+  - nova verzija ACadSharpa → `+x.y.z` (automatski).
+- **Cache:** DWG dijelovi u R3-C ne postoje u aplikaciji (nema routera), pa ništa staro ne treba poništiti. Prvi DWG dio u
+  R3-D dobiva novi ključ.
+- `PipelineVersion` **11** nepromijenjen.
+
+### 13.7 Datoteke (planirano, ništa još nije dodano)
+
+| Područje | Datoteke |
+|---|---|
+| Paket | `Directory.Packages.props` (`ACadSharp` `[3.8.0]`); `src/Inostvor.Import.AcadSharp/packages.lock.json`; `tests/Inostvor.Import.AcadSharp.Tests/packages.lock.json` |
+| Produkcija (novo) | `src/Inostvor.Import.AcadSharp/Inostvor.Import.AcadSharp.csproj`, `AcadSharpCadReader.cs`, `AcadSharpImporter.cs`, `AcadSharpImportIdentityProvider.cs`, `AcadSharpImportPlugin.cs`, `ServiceCollectionExtensions.cs` (`AddInostvorDwgImport`, **nepozvan** iz App-a), `PublicAPI.*.txt` |
+| Common (R3-D13) | `CadModel.cs` (`CadAngleUnit`, `CadUnsupported.Reason`), `CadConversion.cs` (pretvorba kuta po jedinici, poruka s razlogom) |
+| netDxf (mehanički) | `NetDxfCadReader.cs` (predaje `Degrees`) |
+| Testovi | `tests/Inostvor.Import.AcadSharp.Tests/*` (T-C1, T-C4, T-C5, T-C8, T-C9); `tests/Inostvor.Integration.Tests/R3/R3DwgImportTests.cs` (T-C2, T-C3, T-C6, T-C7); `ArchitectureTests` (B: Common bez ACadSharpa) |
+| Rješenje | `Inostvor.sln` (dva nova projekta) |
+| Dokumenti | ovaj plan, ADR-047, CHANGELOG (samo interno: „DWG adapter, nije u aplikaciji") |
+| Licenca | `AboutInfo.Licenses` + tekst licence: **R3-E** (kad se paket stvarno distribuira s aplikacijom); u R3-C samo zapis ovdje |
+
+### 13.8 Rizici i STOP
+
+| Rizik | Mjera | STOP |
+|---|---|---|
+| ACadSharp na produkcijskom putu daje drukčije podatke nego u spikeu | T-C4 (bajt-jednako fiksturi), T-C2 | bilo koja razlika bez objašnjenja |
+| Izmjena Commona (kut, razlog) promijeni DXF | R0 bit-identičan, karakterizacija, R2 diferencijalni | bilo koja R0 ili DXF razlika |
+| Tiho oštećen DWG | T-C6; dokumentiran neprovjeren rizik (§9.6) | djelomična geometrija uz `Fail` |
+| Restore povuče drugu verziju | lock + `--locked-mode`; SHA-512 = catalog | restore pada ili se hash razlikuje |
+| Dinamički blokovi, OCS −Z, stari POLYLINE | nepodržano, uz razlog | bilo koji tihi uvoz |
+| Licenca | MIT potvrđen iz cataloga; tekst iz repozitorija prije R3-E | licenca različita od MIT |
+
+**Vrata R3-C:**
+
+- build 0/0;
+- `dotnet restore --locked-mode` za dva nova projekta;
+- T-C1–T-C10 zeleni;
+- R0 153/153 bit-identičan;
+- `dxf-characterization.json` bez razlike;
+- R2 diferencijalni test;
+- puni gate dvaput;
+- `git diff --check`.
+
+Bez blagoslova R0.
+
+### 13.9 Odluke za tebe prije GO-a za implementaciju
+
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| R3-D11 | opseg verzija za neperiodične entitete | (b) AC1014–AC1032, uz ponovni dokaz na produkcijskom putu (T-C2); periodični samo AC1027 |
+| R3-D12 | notifikacije `Error` iz ACadSharpa | ≥ 1 → `Fail` |
+| R3-D13 | Common: jedinica kuta i `CadUnsupported.Reason`, uz verziju pravila 5 | da (DXF izlaz nepromijenjen, dokaz R0) |
+| R3-D14 | licenca u `AboutInfo` i tekst licence | u R3-E, kad se paket distribuira |
+
+## 14. R3-C — implementacija (GO 2026-10-16, odluke R3-D11–R3-D14; gate zelen, čeka pregled)
+
+### 14.1 Što je napravljeno
+
+| Područje | Datoteke |
+|---|---|
+| Paket | `Directory.Packages.props`: `ACadSharp` `[3.8.0]`; `RestorePackagesWithLockFile` u oba nova projekta |
+| Adapter (novo) | `src/Inostvor.Import.AcadSharp/`: `AcadSharpCadReader` (samo preslikavanje), `AcadSharpImporter` (verzija, Error → Fail, iznimka → Fail, vremenski limit), `AcadSharpImportIdentityProvider` (`import=DWG:ACadSharp.a1@r5+3.8.0`), `AcadSharpImportPlugin` (`.dwg`), `AcadSharpImportModule` (interna tvornica) |
+| Common (R3-D13) | `CadModel.cs` (`CadAngleUnit`, `CadUnsupported.Reason`), `CadConversion.cs` (`ToRadians`, poruka s razlogom); `Inostvor.Import.Common.csproj` (InternalsVisibleTo za adapter i njegove testove) |
+| netDxf | **bez izmjene** (zadana jedinica `Degrees` = dosadašnje ponašanje) |
+| Testovi | `tests/Inostvor.Import.AcadSharp.Tests` (T-C1, T-C3, T-C4, T-C5, T-C6, T-C7, T-C8, T-C9, R3-D11, R3-D12); `tests/Inostvor.Integration.Tests/R3/R3DwgImportTests.cs` (T-C2, T-C3b); `tests/Inostvor.Import.Common.Tests/R3cAngleUnitTests.cs` (kutovi, predznaci, granice, INSERT, razlog) |
+
+Aplikacija, DI, router i DXF put nisu dirani. Verzija pravila 5, DXF identitet `r5`, `PipelineVersion` 11.
+
+### 14.2 Odstupanja od §13 (za potvrdu)
+
+1. **Dinamički blok.** §13.4 je predvidio `Insert.HasDynamicSubclass`. U ACadSharpu 3.8.0 to svojstvo **uvijek** vraća
+   `true` (IL: `ldc.i4.1; ret`) pa bi odbilo svaki INSERT. Adapter koristi `BlockRecord.IsDynamic` (postoji
+   `ACAD_ENHANCEDBLOCK` graf). Test T-C1 dokazuje oboje.
+2. **ELLIPSE → nepodržano (prijedlog R3-D15).** Common prima `MajorAxisFull`, `MinorAxisFull`, `RotationDeg`; ACadSharp
+   daje vektor velike osi i omjer. Pretvorba je aritmetika koju adapter ne smije raditi, a Common je u R3-D13 nije dobio.
+   Do odluke: `UNSUPPORTED_ENTITY` s razlogom „ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15". T-C2 to izuzima
+   izričito (`ellipse_arc`, `ellipse_full`). Prijedlog R3-D15: `CadEllipse` dobiva izričit oblik zapisa „os + omjer"
+   (obrazac E1/R3-D13), pretvorba u Commonu, DXF nepromijenjen.
+3. **Normala −Z → nepodržano s razlogom** (§10.3, nema uzorka S4). Kose normale idu u Common i dobivaju
+   `UNSUPPORTED_NORMAL` kao u DXF-u.
+4. **DI ekstenzija nije dodana.** `AddInostvorDwgImport` bi registrirao drugi `IImportPlugin`, a postojeći
+   `AddInostvorImport` uzima *zadnji* registrirani plugin za `IDxfImporter` — DXF bi tiho postao DWG. Registracija ide s
+   routerom (R3-D). Zato nema ni `PublicAPI.*.txt` (modul nema javnih tipova).
+5. **T-C5 bez brojača u produkciji.** Izvan opsega adapter predaje `CadUnsupported`, a jedini put do
+   `TryCreatePeriodic` je `CadSpline` oblika `PeriodicOnePeriod`; testovi to dokazuju tipom zapisa i porukom, bez
+   dodavanja brojača u Common.
+6. **Nepoznati entiteti se zadržavaju** (`KeepUnknownEntities = true`) da dobiju `UNSUPPORTED_ENTITY` umjesto da tiho
+   nestanu.
+7. **Raspored testova.** T-C3/T-C6/T-C7 su u testnom projektu adaptera (trebaju Common iznutra); T-C2 i T-C3b u
+   integracijskim testovima (trebaju netDxf i gradnju kontura). Integracijski projekt dobiva referencu na adapter.
+
+### 14.3 Poznate razlike DWG ↔ DXF koje NISU greška
+
+- `AttributeDefinition` iz definicija blokova: ACadSharp ih drži među entitetima bloka, netDxf odvojeno → DWG ima
+  dodatna `UNSUPPORTED_ENTITY` upozorenja bez geometrije.
+- Nepodržani entiteti bez normale u ACadSharpu (tekst, kote) dobivaju +Z; kosa normala tada daje
+  `UNSUPPORTED_ENTITY` umjesto `UNSUPPORTED_NORMAL` (oba preskaču entitet).
+
+### 14.4 Odluka za tebe
+
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| R3-D15 | DWG ELLIPSE | **ODLUČENO (vlasnik, 2026-10-16):** u R3-C ostaje nepodržana — `UNSUPPORTED_ENTITY` s razlogom; bez aproksimacije lukovima ili segmentima, bez tihog nestanka. Podrška tek u zasebnom koraku s vlastitim referencama i testovima (prijedlog: izričit oblik „os + omjer" u `CadEllipse`, pretvorba u Commonu, DXF nepromijenjen) |
+| R3-D16 | dinamički blok po `BlockRecord.IsDynamic` umjesto `HasDynamicSubclass` | **ODLUČENO (vlasnik, 2026-10-16):** prihvaćeno. `HasDynamicSubclass` je u 3.8.0 uvijek `true`. Testovi: dinamički blok prepoznat i odbijen s razlogom; kontrola — statički blok nije dinamički i preslikava se kao INSERT. Dinamički blokovi u R3-C ostaju nepodržani |
+
+### 14.5 Gate (2026-10-16)
+
+- `restore --locked-mode` za oba nova projekta: prolaz; lock: ACadSharp `[3.8.0]`, content hash `XXyrcCaL…dQA==` (= §10.8).
+- Build Release: 0 upozorenja, 0 grešaka.
+- Puni gate dvaput: zelen (AcadSharp.Tests 71/71, Import.Common 189/189, Integration 411/411, ostali nepromijenjeni).
+- T-C2: 43/43 (40 parova + DXFPART0 + T-C3b ×3); najveći Hausdorff DWG ↔ DXF 1,8e-12 mm (prag 0,01).
+- T-C3: vrh–krivulja ≤ 1,5e-12, krivulja–referenca ≤ 1,4e-12, šav ≤ 2,3e-13, tangente ≤ 2e-10 rad (prag 1e-7).
+- T-C6: odrezane kopije → Fail bez entiteta; `N2_mjesovito_2018` (64 B invertirano) → uspjeh, ista geometrija;
+  LUBANJA (64 B) → ACadSharp vraća 959 entiteta + 1 Error („Could not read LINE 17811"), uvoz Fail (R3-D12).
+- Reference i izvorni DWG/DXF bez razlike (`git diff`); `git diff --check` čist.
+- Odstupanje od §13.4 (R3-D16, prihvaćeno): dinamički blok po `BlockRecord.IsDynamic`; kontrolni test za statički blok
+  dodan nakon gatea (samo asercije u postojećem testu `Insert_MinsertIIzrezaniIDinamicki_NepodrzaniSRazlogom`).
+- R3-D15 (prihvaćeno): DWG ELLIPSE ostaje nepodržana s razlogom; bez zamjenske geometrije.
+- Ispravci tijekom gatea (samo testovi, C): CS0104 `Tolerance` (ACadSharp.Entities ↔ Kernel); fiksura dinamičkog bloka
+  (konstruktor `Insert` klonira `BlockRecord`, graf se dodaje nakon stvaranja INSERT-a).
