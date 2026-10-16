@@ -1561,3 +1561,54 @@ Aplikacija, DI, router i DXF put nisu dirani. Verzija pravila 5, DXF identitet `
 - R3-D15 (prihvaćeno): DWG ELLIPSE ostaje nepodržana s razlogom; bez zamjenske geometrije.
 - Ispravci tijekom gatea (samo testovi, C): CS0104 `Tolerance` (ACadSharp.Entities ↔ Kernel); fiksura dinamičkog bloka
   (konstruktor `Insert` klonira `BlockRecord`, graf se dodaje nakon stvaranja INSERT-a).
+
+## 15. Prije R3-E — licenca (R3-D14) i pregled `Inostvor.sln` (2026-10-16, bez izmjena koda)
+
+### 15.1 R3-D14 — licenca ACadSharpa 3.8.0
+
+| Provjera | Nalaz | Izvor |
+|---|---|---|
+| Licenca ACadSharpa | **MIT**, puni tekst; „Copyright (c) 2021 Albert Domenech" | `LICENSE` u repozitoriju na TOČNOM commitu paketa `3a1c66b9932f9e2dbfbbf3f03660c97d52e49b02` (iz `nuspec` → `repository commit`) |
+| Licenca u paketu | samo izraz `MIT` u `nuspec`; **datoteke LICENSE u paketu nema**; `AssemblyCopyright` = „Copyright (c) 2026 Albert Domenech" | `ACadSharp.nuspec`, metapodaci DLL-a |
+| Ugrađeni kod drugih projekata | DLL sadrži i imenske prostore `CSMath` i `CSUtilities` (git submodul `src/CSUtilities`, commit `b1f53ee2c68143173100d031adcdb275f524aea9` na istom commitu ACadSharpa) | `ACadSharp.dll` (TypeDef), GitHub tree API |
+| Licenca CSUtilities | **MIT**, „Copyright (c) 2020 Albert Domenech" | `LICENSE` na commitu `b1f53ee` |
+| Ovisnosti za net9.0 | nema NuGet ovisnosti (System.Memory / CodePages samo za netstandard/net48) | `nuspec` |
+| Druge obavijesti | u paketu, README-u i nizovima DLL-a nema obavijesti trećih strana (GPL, LibreDWG, netDxf i sl.) | pretraga paketa |
+
+**Obveze pri distribuciji (MIT, oba projekta):** uz aplikaciju uključiti obavijest o autorskom pravu i tekst dozvole —
+za ACadSharp i za CSUtilities (ugrađen u isti DLL). Nema copyleft obveze, nema ograničenja komercijalne upotrebe,
+izmjena ni sublicenciranja; softver je „as is", bez jamstva.
+
+**Prijedlog za R3-E (ne sada):**
+
+- `THIRD-PARTY-NOTICES` (ili ekvivalent u instalaciji) s doslovnim tekstom obje MIT licence; godine prema izvornim
+  datotekama (ACadSharp 2021, CSUtilities 2020), uz napomenu verzije 3.8.0 / commit `3a1c66b`.
+- `AboutInfo.Licenses`: `ACadSharp 3.8.0 — MIT` i `CSUtilities (ugrađen u ACadSharp) — MIT`.
+
+**Granice provjere (neprovjereno):**
+
+- porijeklo pojedinih izvornih datoteka ACadSharpa nije revidirano datoteku po datoteku (provjereni su LICENSE,
+  paket, README i nizovi u DLL-u);
+- MIT ne daje izričito patentno pravo; zaštitni znakovi (npr. „DWG", „AutoCAD") nisu predmet licence;
+- ovo nije pravni savjet — za komercijalnu distribuciju preporuka je kratka pravna potvrda.
+
+### 15.2 Pregled `Inostvor.sln` (+237 redaka u `c64cd80`)
+
+Stanje radne kopije (418 redaka, 26 projekata):
+
+- `SolutionConfigurationPlatforms` sada ima 6 konfiguracija: Debug/Release × Any CPU, x64, x86.
+- Svaki projekt ima 12 redaka u `ProjectConfigurationPlatforms` (6 × ActiveCfg/Build.0); x64/x86 se za sve biblioteke
+  i testove preslikavaju na **Any CPU**; jedino `Inostvor.App` ima `Debug|x64 → Debug|x64` i `Release|x64 → Release|x64`.
+- Dva nova projekta pravilno su ugniježđena (`src`, `tests`).
+
+Procjena: rast odgovara ponašanju `dotnet sln add` kad doda x64/x86 platforme u rješenje (≈ 8 novih redaka × 24
+postojeća projekta + 2 × 12 za nove + deklaracije). Funkcionalno nema učinka na `dotnet build/test` (zadano Any CPU,
+gate zelen dvaput). **Nije potvrđeno** je li x64 preslikavanje za App postojalo i prije — provjeriti diffom:
+
+```
+git show c64cd80 -- Inostvor.sln | Select-String -Pattern '^-[^-]'
+git show c64cd80 -- Inostvor.sln | Select-String -Pattern '^\+.*9ACE19F1'
+```
+
+Ako prva naredba ne pokaže obrisane retke, a druga pokaže samo nove x86/x64 retke, promjena je čisto aditivna i nema
+razloga za zaseban commit.
