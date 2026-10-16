@@ -218,6 +218,34 @@ public sealed class F0ImportIdentityTests
         cache.TryGet(TestFingerprints.Create(identity).Compute(DxfPart(), [Source]), out _).ShouldBeTrue();
     }
 
+    /// <summary>
+    /// R3 P-C (§12.16a C): stvarne verzije pravila DXF uvoza r4 → r5. Različit otisak dijela; Layer-1 cache napunjen pod r4
+    /// (i prenesen kroz snapshot) pod r5 je promašaj — generator točno jednom, novi unos pod otiskom r5.
+    /// </summary>
+    [Fact]
+    public void R3PC_R4CacheNeKoristiSePodR5()
+    {
+        var r4 = new ImportIdentity("DXF", "netDxf", 4, "3.0.1");
+        var r5 = new ImportIdentity("DXF", "netDxf", 5, "3.0.1");
+        TestFingerprints.Create(r4).Compute(DxfPart(), [Source])
+            .ShouldNotBe(TestFingerprints.Create(r5).Compute(DxfPart(), [Source]));
+
+        var warm = new InMemoryBaseToolpathCache();
+        Processor(r4, new CountingGenerator(), warm).Process(DxfPart(), [Source]);
+        var reloaded = new InMemoryBaseToolpathCache();
+        reloaded.Seed(warm.Snapshot());
+
+        var control = new CountingGenerator();
+        Processor(r4, control, reloaded).Process(DxfPart(), [Source]);
+        control.Calls.ShouldBe(0); // kontrola: ista verzija koristi spremljeno
+
+        var gen = new CountingGenerator();
+        var result = Processor(r5, gen, reloaded).Process(DxfPart(), [Source]);
+        gen.Calls.ShouldBe(1);
+        result.HasToolpath.ShouldBeTrue();
+        reloaded.TryGet(TestFingerprints.Create(r5).Compute(DxfPart(), [Source]), out _).ShouldBeTrue();
+    }
+
     /// <summary>T8: mješoviti posao (3 DXF + 2 oblika) nakon promjene identiteta → točno 3 ponovna izračuna.</summary>
     [Fact]
     public void MjesovitiPosao_PreracunavajuSeSamoCadDijelovi()

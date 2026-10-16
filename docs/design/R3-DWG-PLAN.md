@@ -1249,3 +1249,77 @@ izlaz kao isti spline uvezen sam (bajt-identičan potpis segmenata).
      medijan) ≤ 5 % medijana osnovice (≤ 117,6 ms). Čitač je jedini novi rad, pa je to izravna mjera dodatnog prolaza.
   2. Usporedba ukupnog medijana prije i poslije ostaje **sekundarna i informativna**, uz 15 ponavljanja na istom stroju.
   3. Ako (1) prelazi 5 % → STOP i odluka (npr. zajednički prolaz s `DxfSolidScanner`).
+
+### 12.18 P-C — izvedeno (GO 2026-10-16; rezultati se upisuju nakon gatea)
+
+- **Produkcija:**
+  - `DxfPeriodicSplineReader` (novi, odvojen od `DxfSolidScanner`);
+  - `PeriodicSplineResolver` (P1–P5, P6′, P7′);
+  - `NetDxfCadReader.Read(doc, resolver)`;
+  - `NetDxfImporter`: čitač samo ako dokument ima SPLINE, pravila v5;
+  - `CadRejected` (Common);
+  - `CadConversion`: grana `CadRejected`, `CadConversionRules.Version` 5.
+- **Dopuna pravila P6′** (ne mijenja načelo §12.16b): periodični zapisi s **dvostrukim** handleom ulaze u P6′ i u ključeve P7′b.
+  Bez toga bi netDxf-ova preimenovana druga kopija mogla proći današnjim putem s netDxf geometrijom, što je zabranjeno.
+- **Pojašnjenje U3:** povezani spline istog stupnja i sloja **nije** odbijen. P7′ vrijedi samo za netDxf splineove bez para
+  u indeksu. Odbijeni su nepovezani periodični zapis (P6′) i njegova netDxf kopija (P7′b).
+- **Sintetski DXF-ovi U0–U5** su u `tests/Inostvor.Import.Common.Tests/Synthetic/R3/` (izvan `tests/TestData`, da ne
+  ulaze u R0 manifest; odstupanje od lokacije u §12.16). Generator: `tools/r3-reference/synthetic_periodic_dxf.py`.
+- **Testovi:**
+  - `R3DxfPeriodicSplineReaderTests` (A);
+  - `R3PeriodicDxfImportTests` (A: S1, U1–U5);
+  - `R3PeriodicAssociationTests` (A, Integration: R0 i uzorci);
+  - `F0ProjectCacheIdentityTests` (A: r4 ↔ r5) i `F0ImportIdentityTests` (A: Layer-1 r4 → r5);
+  - `ArchitectureTests` (B: 5/5/r5, r4 ≠ r5);
+  - `R3PeriodicCharacterizationTests` (C: snimanje samo odabranih uzoraka);
+  - `R3PcR0TimingTests` (Mjerenje: čitač ≤ 117,6 ms);
+  - `dxf-characterization.json` (B: samo blok S1).
+
+#### 12.18a Prvi prolaz vrata (2026-10-16) — STOP, i odluke vlasnika
+
+| Vrata | Ishod |
+|---|---|
+| build | 0 / 0 |
+| snimka | diff samo u bloku `S1_Closed` (0 → 1 entitet, 256 segmenata) |
+| S1 prema referenci | vrh–krivulja 0 (prag 2,2e-6) |
+| U1, U2, U4 | PROLAZ |
+| U3 | pad zbog **greške testa**: zabranjivao je i standardni `SPLINE_TESSELLATED` za 1CC; ponašanje je ispravno |
+| U5 | netDxf ne učitava datoteku s dvostrukim handleom (`Success = false`) |
+| povezivanje (R0 i uzorci) | 0 problema; 3229 neperiodičnih, 3 periodična |
+| cache (Data, Core) | novi testovi zeleni u punom gateu |
+| **čitač** | **medijan 342,5 ms > 117,6 ms (14,6 % osnovice) — primarni kriterij pao** |
+| ukupni uvoz (informativno) | 2400,3 ms (osnovica 2351,1) |
+
+Odluke vlasnika:
+
+- **Optimizacija čitača — GO, bez promjene ponašanja:**
+  - jedno dekodiranje i retci kao odsječci bajtova;
+  - parsiranje samo unutar SPLINE zapisa, a podaci krivulje samo za periodične;
+  - redoslijed provjera i razlozi isti;
+  - prag 117,6 ms i postupak mjerenja isti.
+  Ako ni tada ne prođe → STOP. Zajednički prolaz s REGION-om nije odobren.
+- **U3 — GO za ispravak testa:** zabranjeno je samo `DEGENERATE_ENTITY` za 1CC.
+- **U5 — kontrolirani neuspjeh cijelog uvoza**, ali samo ako je dokazan:
+  - netDxf `Load` odbija datoteku (iznimka ili `null`);
+  - uvoz ima `Success = false`, 0 entiteta i poruku greške;
+  - čitač iz iste datoteke prepoznaje dvostruki handle 1BE (2 periodične kopije).
+  Djelomičan rezultat = pad testa. Pokrivenost P5 ostaje u testovima čitača i povezivanja.
+
+#### 12.18b Drugi prolaz vrata (2026-10-16) — sva vrata zelena
+
+| Vrata | Ishod |
+|---|---|
+| Release build | 0 upozorenja / 0 grešaka |
+| P-C testovi (V-DXF, U1–U5, S1, karakterizacija, R2 diferencijalni, arhitektura) | zeleni |
+| U5 | netDxf `Load` → `null`; uvoz `Success = false`, 0 entiteta, poruka greške; čitač: 1BE × 2, obje kopije periodične |
+| S1 prema referenci | vrh–krivulja 0 (prag 2,2e-6), 256 segmenata |
+| karakterizacija | diff samo u bloku `S1_Closed` (4 + / 4 −); S2, S3 i S1_Coincident nepromijenjeni |
+| povezivanje (153 R0 + 4 uzorka) | 0 problema; neperiodičnih 3229, periodičnih 3 |
+| cache Data (r4 ↔ r5, kontrola) / Core (Layer-1 r4 → r5) | 3/3 / 1/1 |
+| **čitač (primarno)** | **medijan 47,3 ms = 2,01 % osnovice (granica 117,6 ms)**; ponavljanja 46,4 · 46,6 · 47,3 · 52,9 · 70,3 |
+| ukupni uvoz (informativno, 15×) | medijan 1383,8 ms (1289,2–1563,1). Niže od osnovice 2351,1 ms zbog stanja stroja i šuma, ne zbog P-C; ne tumači se kao ubrzanje |
+| R0 | 169/169 bit-identičan |
+| puni gate dvaput | **3031/0** (Import.Common 171, Integration 368, Data 100, Core 752, …) |
+| `git diff --check` | 0 |
+
+Pravila 5 / `import=DXF:netDxf@r5+3.0.1`, `PipelineVersion` 11. Nema DWG-a.

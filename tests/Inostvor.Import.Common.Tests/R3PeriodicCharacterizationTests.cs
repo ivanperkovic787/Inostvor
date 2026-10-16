@@ -19,6 +19,9 @@ namespace Inostvor.Import.Common.Tests;
 public sealed class R3PeriodicCharacterizationTests
 {
     private const string RecordVariable = "INOSTVOR_R3_CHAR_RECORD";
+
+    // R3 P-C (§12.16): snimanje SAMO navedenih uzoraka (zarez); ostali blokovi preuzimaju se iz postojeće snimke bez izmjene.
+    private const string RecordOnlyVariable = "INOSTVOR_R3_CHAR_RECORD_ONLY";
     private static readonly string[] DxfSamples = ["S1_Closed", "S1_Coincident_open", "S2_rational", "S3_periodic_deg2"];
     private static readonly string[] ReferenceSamples = ["S1_Closed", "S2_rational", "S3_periodic_deg2"];
 
@@ -52,8 +55,19 @@ public sealed class R3PeriodicCharacterizationTests
             };
         }
 
-        var json = JsonSerializer.Serialize(current, Indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
         var snapshot = Path.Combine(ReferenceFolder, "dxf-characterization.json");
+        var only = Environment.GetEnvironmentVariable(RecordOnlyVariable);
+        if (Environment.GetEnvironmentVariable(RecordVariable) == "1" && !string.IsNullOrWhiteSpace(only) && File.Exists(snapshot))
+        {
+            var keep = only.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            using var existing = JsonDocument.Parse(File.ReadAllText(snapshot));
+            foreach (var entry in existing.RootElement.EnumerateObject().Where(e => !keep.Contains(e.Name)))
+            {
+                current[entry.Name] = entry.Value.Clone();
+            }
+        }
+
+        var json = JsonSerializer.Serialize(current, Indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
         if (Environment.GetEnvironmentVariable(RecordVariable) == "1")
         {
             File.WriteAllText(snapshot, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));

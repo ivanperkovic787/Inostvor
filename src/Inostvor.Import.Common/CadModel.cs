@@ -190,6 +190,15 @@ internal sealed record CadInsert(
 internal sealed record CadBlock(string Name, CadPoint3 Origin, IReadOnlyList<CadEntity> Entities);
 
 /// <summary>Entitet koji pretvorba ne podržava (dobiva <c>UNSUPPORTED_ENTITY</c> nakon provjera sloja i OCS-a).</summary>
+/// <summary>
+/// R3 P-C (docs/design/R3-DWG-PLAN.md §12.16): entitet koji je ADAPTER odbio s konkretnim razlogom (npr. periodični SPLINE
+/// bez jednoznačnog ili ispravnog izvornog zapisa). Pretvorba javlja <c>DEGENERATE_ENTITY</c> s <see cref="Message"/> i ne
+/// daje geometriju — nikad zamjenu iz drugog izvora.
+/// </summary>
+internal sealed record CadRejected(
+    string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName, string Message)
+    : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);
+
 internal sealed record CadUnsupported(
     string? Handle, string? LayerName, bool LayerFrozen, bool LayerVisible, CadPoint3 Normal, string TypeName)
     : CadEntity(Handle, LayerName, LayerFrozen, LayerVisible, Normal, TypeName);

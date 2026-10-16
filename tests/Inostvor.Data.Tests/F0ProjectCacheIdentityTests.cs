@@ -85,6 +85,29 @@ public sealed class F0ProjectCacheIdentityTests : IDisposable
     public async Task NovaPravila_CacheOdbacen()
         => (await Store(NewRules).LoadAsync(await SaveWithCache(DxfDocument(), A))).Cache.ShouldBeNull();
 
+    // R3 P-C (§12.16a C): stvarne verzije pravila DXF uvoza prije i poslije P-C (r4 → r5; par verzija provjerava
+    // ArchitectureTests.Verzija_ParFiksiran). Cache iz jedne verzije nikad nije rezultat druge; projekt i izvori netaknuti.
+    private static readonly ImportIdentity R4 = new("DXF", "netDxf", 4, "3.0.1");
+    private static readonly ImportIdentity R5 = new("DXF", "netDxf", 5, "3.0.1");
+
+    [Theory]
+    [InlineData(4, 5)]
+    [InlineData(5, 4)]
+    public async Task R3PC_CacheJedneVerzijePravila_NijeRezultatDruge(int saved, int loaded)
+    {
+        var doc = DxfDocument();
+        var result = await Store(loaded == 4 ? R4 : R5).LoadAsync(await SaveWithCache(doc, saved == 4 ? R4 : R5));
+
+        result.Cache.ShouldBeNull();
+        result.Document.DxfSources.Count.ShouldBe(1);
+        result.Document.DxfSources[0].Sha256.ShouldBe(doc.DxfSources[0].Sha256);
+        result.Document.Parts.Count.ShouldBe(2);
+    }
+
+    [Fact] // kontrola: ista verzija (r5) → cache prihvaćen
+    public async Task R3PC_IstaVerzijaPravila_CachePrihvacen()
+        => (await Store(R5).LoadAsync(await SaveWithCache(DxfDocument(), R5))).Cache.ShouldNotBeNull();
+
     [Fact] // bez identiteta ključ se ne može provjeriti → nikad prihvatiti
     public async Task BezProvidera_DxfProjekt_CacheOdbacen()
         => (await Store(null).LoadAsync(await SaveWithCache(DxfDocument(), A))).Cache.ShouldBeNull();

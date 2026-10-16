@@ -2,6 +2,17 @@
 
 ## Neobjavljeno
 
+### Periodični SPLINE u DXF uvozu (R3 P-C, docs/design/R3-DWG-PLAN.md §12.16–12.17)
+
+- Periodični (zatvoreni, „glatko spojeni") SPLINE iz AutoCAD-a sada se uvozi iz **izvornih podataka datoteke**. Biblioteka
+  netDxf neke takve splineove (npr. nacrtane fit metodom) pri učitavanju preoblikuje u pogrešnu krivulju; dosad su se
+  zato odbijali. Ispravnost je provjerena prema AutoCAD-u (`LIST`: površina i opseg) i neovisnom evaluatoru.
+- Neispravan ili nejednoznačan periodični zapis odbija se s jasnim razlogom (`DEGENERATE_ENTITY`, „Periodični SPLINE: …"),
+  bez zamjene drugom geometrijom; ostali splineovi u istoj datoteci uvoze se normalno.
+- Verzija pravila uvoza 4 → 5, identitet `import=DXF:netDxf@r5+3.0.1`: **putanje svih DXF dijelova jednom se
+  preračunaju**, a **G7 potvrde odstupanja na DXF dijelovima treba ponovno dati**. Zlatna baza R0 je nepromijenjena
+  (nijedan R0 crtež nema periodični SPLINE); zaglavlje `baseline.tsv` i dalje navodi verziju 4 iz trenutka blagoslova.
+
 ### Vlastiti evaluator splinea u DXF uvozu (R2, docs/design/R2-TESELACIJA-PLAN.md)
 
 - SPLINE se više ne uzorkuje evaluatorom biblioteke netDxf, nego zajedničkim evaluatorom INOSTVOR-a (isti kod će

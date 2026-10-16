@@ -18,17 +18,29 @@ internal sealed class NetDxfCadReader
 {
     // Blok se preslikava jednom i dijeli među INSERT-ima; lijeno (tek kad pretvorba dođe do INSERT-a).
     private readonly Dictionary<Block, Lazy<CadBlock>> _blocks = new(ReferenceEqualityComparer.Instance);
+    private readonly PeriodicSplineResolver? _periodic;
 
-    private NetDxfCadReader()
-    {
-    }
+    private NetDxfCadReader(PeriodicSplineResolver? periodic) => _periodic = periodic;
 
-    public static CadDocument Read(DxfDocument doc)
+    public static CadDocument Read(DxfDocument doc) => Read(doc, null);
+
+    /// <summary>
+    /// R3 P-C: s <paramref name="periodic"/> se periodični SPLINE preuzima iz izvornog zapisa (ili odbija s razlogom);
+    /// nepovezani periodični zapisi (P6′) dodaju se na kraj kao odbijeni. Bez njega ponašanje je kao prije.
+    /// </summary>
+    public static CadDocument Read(DxfDocument doc, PeriodicSplineResolver? periodic)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        var reader = new NetDxfCadReader();
+        var reader = new NetDxfCadReader(periodic);
         var units = doc.DrawingVariables.InsUnits;
         var entities = doc.Entities.All.Select(reader.ReadEntity).ToList();
+        if (periodic is not null)
+        {
+            entities.AddRange(periodic.UnpairedRejections(name => doc.Layers.TryGetValue(name, out var layer) && layer is not null
+                ? (layer.IsFrozen, layer.IsVisible)
+                : (false, true)));
+        }
+
         return new CadDocument(MapUnits(units), units.ToString(), entities);
     }
 
@@ -78,6 +90,10 @@ internal sealed class NetDxfCadReader
             case Polyline3D poly3:
                 return new CadPolyline3D(handle, layerName, frozen, visible, normal, typeName,
                     poly3.Vertexes.Select(Point3).ToList(), poly3.IsClosed);
+
+            case Spline spline when _periodic?.Resolve(spline, handle, layerName, frozen, visible, normal, typeName) is { } resolved:
+                // R3 P-C: periodični — izvorni zapis ili odbijanje (nikad netDxf geometrija).
+                return resolved;
 
             case Spline spline:
                 // R2: sirovi podaci (bez netDxf evaluatora). R3-B: netDxf IsClosed se prepisuje bez vlastite odluke kao

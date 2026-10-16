@@ -49,7 +49,7 @@ internal sealed class NetDxfImporter : IDxfImporter
     // v2: E1 — usklađeno s CadConversionRules.Version 2 (granice eliptičnog luka).
     // v3: RG — usklađeno s CadConversionRules.Version 3 (REGION, 3DSOLID/BODY; docs/design/RG-REGION-PLAN.md).
     // v4: R2 — usklađeno s CadConversionRules.Version 4 (vlastiti evaluator splinea; docs/design/R2-TESELACIJA-PLAN.md).
-    internal const int ConversionRulesVersion = 4;
+    internal const int ConversionRulesVersion = 5;
 
     private readonly ImportSettings _settings;
 
@@ -107,7 +107,10 @@ internal sealed class NetDxfImporter : IDxfImporter
             // iznimka bilo gdje u njima daje istu Fail poruku.
             // RG: ACIS tijela koja netDxf odbacuje čitaju se izravno i prilažu dokumentu; pravila su u CadConversion.
             // Čitanje nikad ne baca.
-            var document = NetDxfCadReader.Read(doc) with { Solids = DxfSolidScanner.Scan(filePath, doc) };
+            // R3 P-C: periodični SPLINE iz izvornog zapisa — čitač samo ako dokument ima SPLINE (zasebno od REGION-a).
+            var splines = PeriodicSplineResolver.CollectSplines(doc);
+            var periodic = splines.Count == 0 ? null : new PeriodicSplineResolver(DxfPeriodicSplineReader.Read(filePath), splines);
+            var document = NetDxfCadReader.Read(doc, periodic) with { Solids = DxfSolidScanner.Scan(filePath, doc) };
             return CadConversion.Convert(document, _settings);
         }
         catch (TimeoutException ex)

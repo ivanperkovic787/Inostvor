@@ -94,22 +94,23 @@ public sealed class ArchitectureTests
     /// E1 (B, namjerno): (1, 1, r1) → (2, 2, r2) — ispravak granica eliptičnog luka.
     /// RG (B, namjerno): (2, 2, r2) → (3, 3, r3) — uvoz REGION-a i upozorenja za ACIS tijela.
     /// R2 (B, namjerno): (3, 3, r3) → (4, 4, r4) — vlastiti evaluator splinea.
+    /// R3 P-C (B, namjerno): (4, 4, r4) → (5, 5, r5) — periodični DXF SPLINE iz izvornog zapisa.
     /// </summary>
     [Fact]
     public void Verzija_ParFiksiran()
     {
-        CadConversionRules.Version.ShouldBe(4);
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(4);
+        CadConversionRules.Version.ShouldBe(5);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(5);
 
         new NetDxfImportIdentityProvider()
             .GetIdentity(ProjectDxfSource.Create("a.dxf", "a.dxf"))
             .Canonical()
-            .ShouldBe("import=DXF:netDxf@r4+3.0.1");
+            .ShouldBe("import=DXF:netDxf@r5+3.0.1");
     }
 
     /// <summary>
     /// Izlaz trenutnih pravila ne smije se zamijeniti za rezultat prethodnih — ključ cachea ulaza se razlikuje.
-    /// RG (B): r3 ≠ r2. R2 (B, namjerno): uspoređuje se trenutna verzija (r4) s prethodnom (r3).
+    /// RG (B): r3 ≠ r2. R2 (B): r4 ≠ r3. R3 P-C (B, namjerno): uspoređuje se trenutna verzija (r5) s prethodnom (r4).
     /// </summary>
     [Fact]
     public void Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom()
@@ -117,10 +118,10 @@ public sealed class ArchitectureTests
         var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dxf", "C:/x/a.dxf", "abc123");
         var technology = Inostvor.Core.Model.Toolpath.TechnologySettings.Default;
 
-        var previous = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 3));
+        var previous = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 4));
         var current = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", NetDxfImporter.ConversionRulesVersion));
 
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(4);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(5);
         current.ShouldNotBe(previous);
     }
 

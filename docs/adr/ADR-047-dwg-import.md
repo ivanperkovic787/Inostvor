@@ -261,3 +261,12 @@ Novi projekt bez vanjskih paketa, ovisi o Core i Kernel, koriste ga oba importer
 3. **R2** — zajednička teselacija krivulja: zasebna analiza razlika, verzija pravila uvoza + 1 (ispravak R2-D1; `PipelineVersion` nepromijenjen); ne spaja se s R1.
 4. **R3** — ACadSharp adapter, usmjeravanje po formatu izvora (T7), testovi za potvrđene značajke i
    dokumentirana ograničenja.
+
+## 11. R3 — oblik zapisa splinea i izvorni periodični DXF (2026-10-15)
+
+- Neutralni `CadSpline` nosi izričit oblik zapisa (`CadSplineForm.Standard` / `PeriodicOnePeriod`) i zatvorenost s
+  porijeklom (`CadClosure` + `CadClosureSource`). Pretvorbu periodičnog zapisa radi `NurbsCurve.TryCreatePeriodic` u
+  Commonu (generička valjanost V2–V8; podržani DWG opseg provodi adapter, R3-D10).
+- DXF adapter (pravila v5): periodični SPLINE (kod 70 bit 2) uzima iz izvornog zapisa (`DxfPeriodicSplineReader`,
+  odvojeno od REGION čitača) uz jednoznačno povezivanje po handleu (P1–P5, P6′, P7′). Neispravno ili nejednoznačno →
+  `CadRejected` → `DEGENERATE_ENTITY`, bez zamjene netDxf geometrijom. Detalji i dokazi: `docs/design/R3-DWG-PLAN.md` §10–12.

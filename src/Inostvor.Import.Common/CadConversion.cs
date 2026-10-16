@@ -28,7 +28,10 @@ internal static class CadConversionRules
     //     javljaju se (jednom po izvornom entitetu). R0: samo LUBANJA_sub (docs/design/RG-REGION-PLAN.md).
     // v4: R2 — SPLINE se uzorkuje zajedničkim evaluatorom (NurbsCurve) nad sirovim podacima umjesto netDxf-ovog;
     //     zatvoreni po R2-D6; neispravni podaci → DEGENERATE_ENTITY (docs/design/R2-TESELACIJA-PLAN.md).
-    public const int Version = 4;
+    // v5: R3 P-C — periodični DXF SPLINE (kod 70 bit 2) uvozi se iz IZVORNIH podataka (netDxf ih može preoblikovati, S1);
+    //     neispravni ili nejednoznačni periodični zapis → DEGENERATE_ENTITY (CadRejected), bez zamjene netDxf geometrijom
+    //     (docs/design/R3-DWG-PLAN.md §12.16–12.16b). R0 nepromijenjen (nema periodičnih).
+    public const int Version = 5;
 }
 
 /// <summary>
@@ -172,6 +175,11 @@ internal sealed class CadConversion
 
             case CadPolyline3D poly3:
                 MapPolyline3D(poly3, matrix, layer, sourcePrefix, output, warnings);
+                break;
+
+            case CadRejected rejected:
+                // R3 P-C: adapter je odbio entitet s razlogom — bez geometrije, bez zamjene.
+                warnings.Add(ImportWarningCodes.DegenerateEntity, rejected.Message, rejected.Handle);
                 break;
 
             case CadSpline { Form: CadSplineForm.PeriodicOnePeriod } periodic:
