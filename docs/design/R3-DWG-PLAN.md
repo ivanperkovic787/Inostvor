@@ -1796,3 +1796,27 @@ Prilagodba postojećih testova (B, namjerno): `TC9_AplikacijaIDrugiProjekti_BezR
 - **Namjerne izmjene postojećih testova (B):** naslov komande „Dodaj DXF" → „Dodaj crtež (DXF/DWG)" u dva Explorer
   testa; TC9 dopušta referencu samo iz kompozicijskog korijena.
 - `Integration.Tests` dobiva referencu na `Inostvor.Data` (E-T7); `IntegrationChain.RunFull` dobiva neobvezni importer (C).
+
+### 16.14 E2 — gate i ručna provjera (2026-10-17); nalaz 2b i popravak R3-E2b
+
+**E2 gate (`0559675`):** build 0/0, x64 izlaz; R3-E testovi 35/35; R0 + T-C2 214/214; puni gate dvaput zelen
+(Integration 446, ViewModels 1023, AcadSharp 72, Common 189); reference, `.sln` i lock datoteke nepromijenjeni.
+
+**Ručna provjera u aplikaciji (vlasnik):**
+
+| Točka | Rezultat |
+|---|---|
+| `insert_scale2_rot90.dwg` | PROLAZ — 20 × 40 mm, isto kao DXF par; oznaka DWG |
+| `ellipse_full.dwg` kroz alatnu traku | PROLAZ — status „preskočeno entiteta: 1 (…)", razlog R3-D15 u konzoli, ponovljen pri ponovnoj obradi; bez zamjenske geometrije |
+| `ellipse_full.dwg` kroz Explorer „Dodaj crtež" | **NALAZ 2b** — razlog samo u konzoli, status nepromijenjen (odstupanje od R3-D21) |
+| spremi `.ino` → zatvori → otvori | PROLAZ; izvorni DWG-ovi netaknuti (SHA, `git status`) |
+
+**R3-E2b (GO vlasnika, uski popravak):**
+
+- Explorer „Dodaj crtež" uvozi odabrane crteže prije dodavanja (kao alatna traka) i javlja rezultat kroz
+  `IImportStatusSink` (interno; implementira ga `MainViewModel`) → ista statusna poruka; za više crteža zbroj
+  preskočenih svih crteža i broj neuspjelih.
+- Log „DXF učitan" → „Crtež učitan".
+- Testovi (`ViewModels.Tests`): Explorer uvoz s nepodržanim entitetom javlja sažetak s razlogom; `MainViewModel` kao
+  primatelj postavlja status (jedan i više crteža, neuspjeh).
+- Bez novog panela, bez licenci, bez izmjene `Inostvor.sln` i lock datoteka.

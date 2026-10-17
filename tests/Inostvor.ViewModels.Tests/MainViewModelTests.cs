@@ -758,6 +758,31 @@ public sealed class MainViewModelTests : IDisposable
         return new JobViewModel(jobProcessor, catalog, techRepo, report, _fileHash, new Inostvor.Core.Services.PartStageResolver());
     }
 
+    /// <summary>R3-E2b (R3-D21): MainViewModel je statusna traka i za uvoz kroz Explorer — isti sažetak kao alatna traka.</summary>
+    [Fact]
+    public void StatusSink_ExplorerUvoz_SazetakPreskocenihUStatusu()
+    {
+        var vm = Create();
+        var result = ImportResult.Ok(
+            [],
+            [
+                new ImportWarning(ImportWarningCodes.UnsupportedEntity, "razlog A"),
+                new ImportWarning(ImportWarningCodes.UnsupportedEntity, "razlog A"),
+            ],
+            "Millimeters", 1.0, []);
+
+        ((IImportStatusSink)vm).ReportImported([new ImportedDrawing(@"C:\p\a.dwg", result)]);
+        vm.StatusText.ShouldBe("Učitano: a.dwg — preskočeno entiteta: 2 (nepodržano ili neispravno, razlozi u konzoli)");
+
+        ((IImportStatusSink)vm).ReportImported(
+        [
+            new ImportedDrawing(@"C:\p\a.dwg", result),
+            new ImportedDrawing(@"C:\p\b.dwg", result),
+            new ImportedDrawing(@"C:\p\c.dwg", ImportResult.Fail("pokvarena")),
+        ]);
+        vm.StatusText.ShouldBe("Učitano crteža: 2 — preskočeno entiteta: 4 (nepodržano ili neispravno, razlozi u konzoli) · neuspješno: 1 (detalji u konzoli)");
+    }
+
     [Fact]
     public async Task OpenDxf_KorisnikOdustao_ImporterSeNePoziva()
     {

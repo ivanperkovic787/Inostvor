@@ -17,6 +17,8 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IExplorerNodeProvider, JobExplorerProvider>();
+        // R3-E2b: statusna traka (MainViewModel) prima sažetak uvoza iz Explorera.
+        services.AddSingleton<IImportStatusSink>(sp => sp.GetRequiredService<MainViewModel>());
         services.AddSingleton<IExplorerNodeProvider, LibraryExplorerProvider>();
         services.AddSingleton<IExplorerNodeProvider, ReportExplorerProvider>();
 

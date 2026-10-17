@@ -131,10 +131,52 @@ public sealed class ProjectExplorerTests
         job.Parts.ShouldHaveSingleItem().TypeLabel.ShouldBe("DXF");
     }
 
+    /// <summary>
+    /// R3-E2b (R3-D21): uvoz kroz Explorer „Dodaj crtež" javlja ISTI statusni sažetak preskočenih entiteta kao alatna
+    /// traka — razlog nije samo u konzoli. Regresija ručne provjere E2 (točka 2b).
+    /// </summary>
+    [Fact]
+    public async Task KomandaDodajCrtez_NepodrzaniEntitet_StatusDobivaSazetak()
+    {
+        var job = BuildJob(null);
+        var picker = Substitute.For<IFilePickerService>();
+        picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>([@"C:\p\ellipse_full.dwg"]));
+        var withEllipse = Core.Model.Import.ImportResult.Ok(
+            [],
+            [new Core.Model.Import.ImportWarning(Core.Model.Import.ImportWarningCodes.UnsupportedEntity,
+                "Entitet tipa 'Ellipse' nije podržan (ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15) i preskočen je.", "1F")],
+            "Millimeters", 1.0, []);
+        var router = new Inostvor.Sdk.Import.ImportRouter(
+            [new FakeFormatPlugin("t.dxf", ".dxf"), new FakeFormatPlugin("t.dwg", ".dwg", withEllipse)]);
+        var status = new RecordingStatusSink();
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, picker, Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>(), router, status)],
+            selection);
+        var dodaj = explorer.RootNodes[0].Children.Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == ImportFormats.AddDrawingLabel);
+
+        await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null);
+
+        var reported = status.Reports.ShouldHaveSingleItem().ShouldHaveSingleItem();
+        reported.Path.ShouldBe(@"C:\p\ellipse_full.dwg");
+        ImportFormats.LoadedStatus(status.Reports[0])
+            .ShouldBe("Učitano: ellipse_full.dwg — preskočeno entiteta: 1 (nepodržano ili neispravno, razlozi u konzoli)");
+        job.Parts.ShouldHaveSingleItem().TypeLabel.ShouldBe("DWG");
+    }
+
+    private sealed class RecordingStatusSink : IImportStatusSink
+    {
+        public List<IReadOnlyList<ImportedDrawing>> Reports { get; } = [];
+
+        public void ReportImported(IReadOnlyList<ImportedDrawing> imports) => Reports.Add(imports);
+    }
+
     private static readonly string[] DwgAndDxf = [".dwg", ".dxf"];
     private static readonly string[] DxfOnly = [".dxf"];
 
-    private sealed class FakeFormatPlugin(string id, string extension) : Inostvor.Sdk.Import.IImportPlugin, Inostvor.Sdk.Import.IImportIdentitySource
+    private sealed class FakeFormatPlugin(string id, string extension, Core.Model.Import.ImportResult? result = null)
+        : Inostvor.Sdk.Import.IImportPlugin, Inostvor.Sdk.Import.IImportIdentitySource
     {
         public string Id => id;
 
@@ -148,7 +190,17 @@ public sealed class ProjectExplorerTests
         {
         }
 
-        public IDxfImporter CreateImporter() => Substitute.For<IDxfImporter>();
+        public IDxfImporter CreateImporter()
+        {
+            var importer = Substitute.For<IDxfImporter>();
+            importer.Name.Returns(id);
+            if (result is not null)
+            {
+                importer.Import(Arg.Any<string>()).Returns(result);
+            }
+
+            return importer;
+        }
 
         public IImportIdentityProvider CreateIdentityProvider() => Substitute.For<IImportIdentityProvider>();
     }

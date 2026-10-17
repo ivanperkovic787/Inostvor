@@ -20,7 +20,7 @@ namespace Inostvor.ViewModels;
 /// Rezultat importa drži se u <see cref="LastImport"/> — Canvas (M4) i
 /// Project Explorer (M3) vezat će se na njega.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject, IOperatorPauseState, ICanvasHost
+public sealed partial class MainViewModel : ObservableObject, IOperatorPauseState, ICanvasHost, IImportStatusSink
 {
     private readonly IUndoService _undoService;
     private readonly IDxfImporter _importer;
@@ -1491,7 +1491,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(
-                "DXF učitan: {Entities} entiteta, {Segments} segmenata, layeri: [{Layers}], jedinice: {Units} (×{Scale}), upozorenja: {WarningCount}.",
+                "Crtež učitan: {Entities} entiteta, {Segments} segmenata, layeri: [{Layers}], jedinice: {Units} (×{Scale}), upozorenja: {WarningCount}.",
                 result.Entities.Count,
                 result.TotalSegmentCount,
                 string.Join(", ", result.Layers),
@@ -1514,6 +1514,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         StatusText = ImportFormats.LoadedStatus(path, result);
         return true;
     }
+
+    /// <summary>R3-E2b (R3-D21): Explorer uvoz javlja sažetak preskočenih entiteta u istu statusnu traku.</summary>
+    void IImportStatusSink.ReportImported(IReadOnlyList<ImportedDrawing> imports)
+        => StatusText = ImportFormats.LoadedStatus(imports);
 
     /// <summary>
     /// Tooltip nad ↶: ŠTO će se poništiti, ne samo da se može poništiti.

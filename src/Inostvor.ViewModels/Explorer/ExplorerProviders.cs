@@ -23,6 +23,8 @@ internal interface IExplorerNodeProvider
 internal sealed class JobExplorerProvider : IExplorerNodeProvider
 {
     private readonly IReadOnlyList<string> _drawingExtensions;
+    private readonly IDxfImporter? _importer;
+    private readonly IImportStatusSink? _status;
     private readonly JobViewModel _job;
     private readonly IFilePickerService _picker;
     private readonly IMessageService _messages;
@@ -31,7 +33,8 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
 
     public JobExplorerProvider(
         JobViewModel job, IFilePickerService picker, IMessageService messages,
-        ISelectionService selection, IShapeCatalogPicker shapeCatalog, IDxfImporter? importer = null)
+        ISelectionService selection, IShapeCatalogPicker shapeCatalog, IDxfImporter? importer = null,
+        IImportStatusSink? status = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(picker);
@@ -46,6 +49,8 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
 
         // R3-E (R3-D20): ekstenzije iz usmjerivača uvoza (.dxf, .dwg); bez njega (testovi) samo .dxf kao prije.
         _drawingExtensions = ImportFormats.Extensions(importer);
+        _importer = importer;
+        _status = status;
     }
 
     public int Order => 10;
@@ -119,6 +124,15 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
         if (paths.Count == 0)
         {
             return;
+        }
+
+        // R3-E2b (R3-D21): isti statusni sažetak preskočenih entiteta kao uvoz kroz alatnu traku (koja također uvozi
+        // prije dodavanja). Uvoz izvan UI dretve; razlozi su i u logu (usmjerivač).
+        if (_importer is not null && _status is not null)
+        {
+            var importer = _importer;
+            var imports = await Task.Run(() => paths.Select(p => new ImportedDrawing(p, importer.Import(p))).ToList()).ConfigureAwait(true);
+            _status.ReportImported(imports);
         }
 
         var before = _job.Parts.Count;

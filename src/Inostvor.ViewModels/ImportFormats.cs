@@ -26,6 +26,36 @@ internal static class ImportFormats
         return extension.Length > 1 ? extension[1..].ToUpperInvariant() : "DXF";
     }
 
+    /// <summary>
+    /// R3-E2b: statusna poruka za skup uvezenih crteža (Explorer, višestruki odabir). Jedan crtež → isto kao
+    /// <see cref="LoadedStatus(string, ImportResult)"/>; više → zbroj preskočenih entiteta SVIH crteža.
+    /// </summary>
+    public static string LoadedStatus(IReadOnlyList<ImportedDrawing> imports)
+    {
+        ArgumentNullException.ThrowIfNull(imports);
+        var ok = imports.Where(i => i.Result.Success).ToList();
+        var failed = imports.Count - ok.Count;
+        if (ok.Count == 1 && failed == 0)
+        {
+            return LoadedStatus(ok[0].Path, ok[0].Result);
+        }
+
+        var skipped = ok.Sum(i => ImportWarningSummary.CountSkipped(i.Result));
+        var more = ok.Any(i => ImportWarningSummary.IsTruncated(i.Result)) ? "+" : string.Empty;
+        var status = FormattableString.Invariant($"Učitano crteža: {ok.Count}");
+        if (skipped > 0)
+        {
+            status += FormattableString.Invariant($" — preskočeno entiteta: {skipped}{more} (nepodržano ili neispravno, razlozi u konzoli)");
+        }
+
+        if (failed > 0)
+        {
+            status += FormattableString.Invariant($" · neuspješno: {failed} (detalji u konzoli)");
+        }
+
+        return status;
+    }
+
     /// <summary>R3-D21: statusna poruka uvoza sa sažetkom SVIH preskočenih entiteta (razlozi su u konzoli/logu).</summary>
     public static string LoadedStatus(string path, ImportResult result)
     {
