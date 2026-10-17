@@ -29,8 +29,9 @@ namespace Inostvor.Integration.Tests.R3;
 /// R3-E E2 (docs/design/R3-DWG-PLAN.md §16.6, §16.10): DWG kroz STVARNI aplikacijski lanac.
 /// E-T6 DWG → <see cref="PartProcessor"/> (resolver + pipeline + generator) → <see cref="Part"/> s tehnologijom i
 /// G-kodom, jednako DXF paru; E-T7 spremanje i ponovno otvaranje <c>.ino</c> projekta s DWG izvorom (pravi
-/// <c>ProjectStore</c>), izvornik netaknut; E-T8 nepodržano (R3-D15) — razlog i sažetak SVIH preskočenih entiteta u logu
-/// pri svakom uvozu, uključujući ponovnu obradu.
+/// <c>ProjectStore</c>), izvornik netaknut; E-T8 nepodržano — razlog i sažetak SVIH preskočenih entiteta u logu pri svakom
+/// uvozu, uključujući ponovnu obradu. R3-D15: DWG elipse kroz isti lanac kao DXF (E-T6); primjer nepodržanog entiteta za
+/// E-T8 je stari (3D) POLYLINE iz DWG-a (polyline3D_2018.dwg, 3DPOLY), jer ELLIPSE više nije nepodržan.
 /// </summary>
 public sealed class R3eAppPipelineTests
 {
@@ -76,6 +77,9 @@ public sealed class R3eAppPipelineTests
     [InlineData("insert_scale2_rot90")]
     [InlineData("N2_mjesovito")]
     [InlineData("S1_Closed")]
+    [InlineData("ellipse_full")]
+    [InlineData("ellipse_arc")]
+    [InlineData("LUBANJA_sub_200x190_no_regions")]
     public void ET6_DwgKrozStvarniLanac_PartTehnologijaGKod_KaoDxfPar(string name)
     {
         var router = Router();
@@ -148,7 +152,7 @@ public sealed class R3eAppPipelineTests
 
                 var loadedPart = loaded.Document.Parts.ShouldHaveSingleItem();
                 loadedPart.Provenance!.Format.ShouldBe("DWG");
-                router.GetIdentity(loadedSource).Canonical().ShouldBe("import=DWG:ACadSharp.a1@r5+3.8.0");
+                router.GetIdentity(loadedSource).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r5+3.8.0");
                 CacheKey.ComputeInputHash([loadedSource], Technology, router)
                     .ShouldNotBe(CacheKey.ComputeInputHash([loadedSource with { FileName = "Nosac.dxf" }], Technology, router));
 
@@ -170,19 +174,20 @@ public sealed class R3eAppPipelineTests
     // ------------------------------------------------------------------ E-T8
 
     /// <summary>
-    /// R3-D15/R3-D21: DWG s elipsom — uvoz uspijeva, elipsa se ne aproksimira, a razlog i sažetak su u logu pri PRVOM
-    /// uvozu i pri svakoj PONOVNOJ obradi (resolver dijela zove usmjerivač iznova).
+    /// R3-D21: DWG s nepodržanim entitetom (stari 3D POLYLINE, polyline3D_2018.dwg) — uvoz uspijeva, entitet se ne aproksimira, a razlog i
+    /// sažetak su u logu pri PRVOM uvozu i pri svakoj PONOVNOJ obradi (resolver dijela zove usmjerivač iznova).
+    /// R3-D15: prije je primjer bio ellipse_full.dwg; elipsa se sada uvozi (E-T6, T-C2).
     /// </summary>
     [Fact]
-    public void ET8_ElipsaIzDwga_RazlogUSazetkuPriSvakojObradi_BezZamjenskeGeometrije()
+    public void ET8_NepodrzanoIzDwga_RazlogUSazetkuPriSvakojObradi_BezZamjenskeGeometrije()
     {
         var log = new ListLogger();
         var router = Router(log);
-        var path = Dopuna("ellipse_full.dwg");
+        var path = Dopuna("polyline3D_2018.dwg");
 
         var first = router.Import(path);
         first.Success.ShouldBeTrue(first.Error);
-        first.Entities.ShouldNotContain(e => e.SourceType.Contains("ELLIPSE", StringComparison.Ordinal));
+        first.Entities.ShouldNotContain(e => e.SourceType.Contains("POLYLINE", StringComparison.OrdinalIgnoreCase) && !e.SourceType.Contains("LWPOLYLINE", StringComparison.OrdinalIgnoreCase));
         var skipped = ImportWarningSummary.CountSkipped(first);
         skipped.ShouldBeGreaterThan(0);
 
@@ -191,9 +196,9 @@ public sealed class R3eAppPipelineTests
         _ = resolver.Resolve(part.Source, [source]);
         _ = resolver.Resolve(part.Source, [source]);
 
-        log.Messages.Count(m => m.Contains("ellipse_full.dwg: preskočeno entiteta: " + skipped, StringComparison.Ordinal)).ShouldBe(3);
+        log.Messages.Count(m => m.Contains("polyline3D_2018.dwg: preskočeno entiteta: " + skipped, StringComparison.Ordinal)).ShouldBe(3);
         log.Messages.Count(m => m.Contains("[UNSUPPORTED_ENTITY]", StringComparison.Ordinal)
-            && m.Contains("ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15", StringComparison.Ordinal)).ShouldBe(3);
+            && m.Contains("stari POLYLINE iz DWG-a, neprovjereno", StringComparison.Ordinal)).ShouldBe(3);
     }
 
     /// <summary>R3-D21: sažetak broji SVE preskočene (ne samo prvih 20) i čuva razlog po grupi.</summary>

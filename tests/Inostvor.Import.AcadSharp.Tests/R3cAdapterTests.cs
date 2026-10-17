@@ -310,10 +310,79 @@ public sealed class R3cAdapterTests
 
     // ------------------------------------------------------------------ ostalo izvan opsega
 
+    // ------------------------------------------------------------------ ELLIPSE (R3-D15)
+
+    /// <summary>D15-a: adapter predaje IZVORNI zapis Common-ovoj pretvorbi — rezultat je isti kao izravni poziv Common-a.</summary>
     [Fact]
-    public void Ellipse_NepodrzanaSRazlogom_R3D15()
-        => ReadSingle(NewDoc(), new Ellipse { Center = new XYZ(0, 0, 0), MajorAxisEndPoint = new XYZ(10, 0, 0), RadiusRatio = 0.5 })
-            .ShouldBeOfType<CadUnsupported>().Reason.ShouldBe("ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15");
+    public void Ellipse_IzvorniZapis_PretvaraCommon()
+    {
+        var ellipse = new Ellipse
+        {
+            Center = new XYZ(5, -3, 0), MajorAxisEndPoint = new XYZ(16, 12, 0), RadiusRatio = 0.4,
+            StartParameter = 5.5, EndParameter = 0.5, Normal = Up,
+        };
+
+        var e = ReadSingle(NewDoc(), ellipse).ShouldBeOfType<CadEllipse>();
+        e.ShouldBe((CadEllipse)CadEllipseAxisForm.Create(e.Handle, "0", false, true, new CadPoint3(0, 0, 1), "Ellipse",
+            new CadPoint3(5, -3, 0), new CadPoint3(16, 12, 0), 0.4, 5.5, 0.5));
+        e.MajorAxisFull.ShouldBe(40.0, 1e-12);
+        e.MinorAxisFull.ShouldBe(16.0, 1e-12);
+        e.Bounds.ShouldBe(CadEllipseBounds.ParameterRadians);
+        e.Start.ShouldBe(5.5);
+        e.End.ShouldBe(0.5);
+        e.IsFull.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// D15-b: neispravan zapis odbija Common (DEGENERATE_ENTITY), adapter ne ispravlja. (Omjer izvan (0, 1] ACadSharp
+    /// odbija već pri postavljanju u memoriji; taj slučaj pokriva Common test — ovdje velika os duljine nula.)
+    /// </summary>
+    [Fact]
+    public void Ellipse_VelikaOsNula_CommonOdbija()
+    {
+        var ellipse = new Ellipse { Center = new XYZ(0, 0, 0), MajorAxisEndPoint = new XYZ(0, 0, 0), RadiusRatio = 0.5, StartParameter = 0, EndParameter = Math.Tau };
+        ReadSingle(NewDoc(), ellipse).ShouldBeOfType<CadRejected>().Message
+            .ShouldBe("ELLIPSE: velika os duljine nula — preskočena.");
+
+        var result = CadConversion.Convert(AcadSharpCadReader.Read(ellipse.Document), ImportSettings.Default);
+        result.Entities.ShouldBeEmpty();
+        result.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ImportWarningCodes.DegenerateEntity);
+    }
+
+    /// <summary>Normala −Z iz DWG-a ostaje nepodržana s postojećim razlogom (§10.3).</summary>
+    [Fact]
+    public void Ellipse_NormalaMinusZ_PostojeciRazlog()
+        => ReadSingle(NewDoc(), new Ellipse
+            {
+                Center = new XYZ(0, 0, 0), MajorAxisEndPoint = new XYZ(10, 0, 0), RadiusRatio = 0.5,
+                StartParameter = 0, EndParameter = Math.Tau, Normal = new XYZ(0, 0, -1),
+            })
+            .ShouldBeOfType<CadUnsupported>().Reason.ShouldBe("normala -Z iz DWG-a, neprovjereno");
+
+    /// <summary>Elipsa u bloku pod INSERT-om: kroz adapter i Common, početak luka na transformiranoj točki parametra 0.</summary>
+    [Fact]
+    public void Ellipse_UBlokuPodInsertom_TransformiraCommon()
+    {
+        var doc = NewDoc();
+        var record = new BlockRecord("EB");
+        doc.BlockRecords.Add(record);
+        record.BlockEntity.BasePoint = new XYZ(2, 3, 0);
+        record.Entities.Add(new Ellipse
+        {
+            Center = new XYZ(5, -3, 0), MajorAxisEndPoint = new XYZ(16, 12, 0), RadiusRatio = 0.4,
+            StartParameter = 0, EndParameter = Math.PI,
+        });
+        doc.Entities.Add(new Insert(record) { InsertPoint = new XYZ(100, 50, 0), XScale = 2, YScale = 2, Rotation = Math.PI / 2 });
+
+        var result = CadConversion.Convert(AcadSharpCadReader.Read(doc), ImportSettings.Default);
+        var entity = result.Entities.ShouldHaveSingleItem();
+
+        // t = 0 → lokalno (5 + 16, −3 + 12) = (21, 9); p' = (100, 50) + Rot90·2·((21, 9) − (2, 3)) = (100 − 12, 50 + 38).
+        var start = entity.Segments[0].StartPoint;
+        start.X.ShouldBe(88.0, 1e-9);
+        start.Y.ShouldBe(88.0, 1e-9);
+        result.Warnings.ShouldAllBe(w => w.Code == ImportWarningCodes.EllipseTessellated);
+    }
 
     /// <summary>R3-E (§16.5): REGION i 3DSOLID iz DWG-a ostaju nepodržani s konkretnim razlogom, bez geometrije.</summary>
     [Fact]

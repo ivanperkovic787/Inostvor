@@ -114,10 +114,12 @@ internal sealed class AcadSharpCadReader
                         CadClosureSource.SourceFlag,
                         spline.Flags.HasFlag(SplineFlags.Periodic) ? CadSplineForm.PeriodicOnePeriod : CadSplineForm.Standard);
 
-            case Ellipse:
-                // Preslikavanje (os, omjer → pune osi i kut) traži pretvorbu koju adapter ne smije raditi; Common je
-                // još nema za DWG oblik zapisa. Prijedlog R3-D15.
-                return Unsupported("ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15");
+            case Ellipse ellipse:
+                // R3-D15 (D15-a): IZVORNI zapis (središte, vektor velike osi, omjer, parametri u radijanima) bez obrade;
+                // pretvorbu i odbijanje neispravnog zapisa radi isključivo Common (CadEllipseAxisForm).
+                return CadEllipseAxisForm.Create(handle, layerName, frozen, visible, normal, typeName,
+                    Point3(ellipse.Center), Point3(ellipse.MajorAxisEndPoint), ellipse.RadiusRatio,
+                    ellipse.StartParameter, ellipse.EndParameter);
 
             case Polyline2D or Polyline3D:
                 return Unsupported("stari POLYLINE iz DWG-a, neprovjereno");

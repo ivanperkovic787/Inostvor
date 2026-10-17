@@ -1892,3 +1892,56 @@ priložen je kanonski tekst (`licenses/Apache-2.0/LICENSE-2.0.txt`, SHA `CFC7749
 **Javna distribucija: i dalje NO-GO** do **R3-D19 c**: uvjeti Windows App SDK-a (3.b) i Windows SDK-a (Distribution
 Requirements) traže uvjete za krajnje korisnike koji štite Microsoft, obeštećenje i (SDK) valjanu obavijest o autorskom
 pravu u programu; neverzionirani `sdk_license.rtf`. Zeleni tehnički testovi to ne rješavaju.
+
+### 16.17 R3-D15 — DWG elipse (GO 2026-10-17; prethodno: R3-D19 b `09ad7fd`)
+
+**Odluke vlasnika:** D15-a pretvorba samo u Common-u (adapter predaje izvorni zapis); D15-b neispravni zapisi →
+`DEGENERATE_ENTITY` bez korekcije i geometrije, postojeći razlozi za normale; D15-c jednaki parametri koji nisu
+kanonska puna elipsa (|kraj − početak| = 2π) → `DEGENERATE_ENTITY` (DXF ponašanje se ne mijenja); D15-d parametar
+raste, kraj < početak = luk preko nule, INSERT čuva geometriju i smjer; **D15-e A** — uzorkovanje Common v5 se NE
+mijenja, popravak je zasebna faza; D15-f identitet `DWG:ACadSharp.a2@r5+3.8.0`, DXF `DXF:netDxf@r5+3.0.1`
+nepromijenjen; D15-g dodatni parovi (DWG 2000/2013/2018 prema DXF-u 2018): `ellipse_rot37_wrap` (os 37°, omjer 0,5,
+parametri 4,993 → 7,573 — luk preko nule), `ellipse_in_block` (luk 0 → π u bloku; INSERT na (0,0); rotacija 30° na (100,0); zrcaljen Y = −1 na (0,0) — s
+izvornim lukom čini zatvorenu elipsu od dva luka; mjerilo 2 na (0,−80)), `ellipse_ratio1` (puna elipsa, poluosi 25,
+os 180°). Prva verzija `ellipse_in_block` imala je zrcaljenje X = −1 na istom mjestu: gornja polovica je simetrična oko
+osi Y, pa je kopija prelazila isti put unatrag i tvorila konturu površine ≈ 0 (predznak slučajan) — ispravljen crtež,
+ne test. E-T8: `polyline3D` (3DPOLY, DWG 2000/2013/2018 + DXF 2018) — DWG primjer nepodržanog entiteta s razlogom.
+
+**Provedba:**
+
+- `Inostvor.Import.Common/CadEllipseAxisForm.cs`: zapis (središte, vektor velike osi, omjer, parametri u radijanima)
+  → `CadEllipse` (pune osi 2|v| i 2|v|·omjer, kut atan2, `ParameterRadians`) ili `CadRejected` s razlogom: vrijednost
+  nije konačan broj; velika os nije u ravnini elipse (uz normalu ±Z); velika os duljine nula; omjer izvan (0, 1];
+  mala os duljine nula; jednaki parametri, a zapis nije kanonska puna elipsa. Kosa normala → `UNSUPPORTED_NORMAL`
+  (postojeća OCS provjera). `CadConversionRules.Version` ostaje 5 (postojeći putovi nepromijenjeni).
+- `AcadSharpCadReader`: `Ellipse` → `CadEllipseAxisForm.Create(Center, MajorAxisEndPoint, RadiusRatio,
+  StartParameter, EndParameter)`; normala −Z i dalje nepodržana (§10.3). Izvedene vrijednosti ACadSharpa
+  (`MajorAxis`, `MinorAxis`, `Rotation`, `IsFullEllipse`, `MinorAxisEndPoint`, …) zabranjene arhitekturnim testom.
+- `ImporterId` `ACadSharp.a2` — otisak svakog DWG dijela mijenja se jednom (ponovna obrada pri otvaranju).
+
+**Testovi:** A — `Common.Tests/R3d15EllipseAxisFormTests` (pretvorba za kutove 0/37/90/180/270/323°, luk preko nule,
+kanonska puna elipsa, gotovo puna, omjer 1, 11 neispravnih zapisa → `DEGENERATE_ENTITY` uz netaknute ostale
+entitete, kosa normala, INSERT s mjerilom/rotacijom/zrcaljenjem: točke na transformiranoj elipsi i smjer);
+`AcadSharp.Tests` (izvorni zapis = izravni poziv Common-a, omjer > 1, normala −Z, elipsa u bloku pod INSERT-om);
+E-T6 za `ellipse_full`, `ellipse_arc`, `LUBANJA_sub` (DWG → G-kod = DXF). B (namjerno) — T-C2 bez izuzetka za
+elipsu (+ parovi iz D15-g), test identiteta `a2`, E-T8 s primjerom starog 3D POLYLINE-a (`polyline3D_2018.dwg`) umjesto
+`ellipse_full.dwg` (prije pokušan `DXFPART0.DWG` — DWG nema stari POLYLINE), D11 broj DWG-ova 40 → 52.
+
+**Neriješeno ograničenje (NIJE zadovoljena tolerancija).** D15 potvrđuje KOMPATIBILNOST DWG-a s postojećim DXF
+uvozom, ne apsolutnu točnost. Postojeće uzorkovanje (Common v5, i za DXF od R0) bira korak parametra iz polumjera
+zakrivljenosti b²/a kao da je kut, pa je na krajevima velike osi stvarni kut veći za a/b; odstupanje tetive od
+analitičke elipse raste približno s (a/b)² · 0,01 mm. Izmjereno (isti algoritam, Python, 64 uzorka po tetivi):
+
+| crtež / elipsa | a × b (mm) | tetiva | najveće odstupanje (mm) |
+|---|---|---|---|
+| `ellipse_full` | 30 × 15 | 61 | 0,040 |
+| `ellipse_arc` (t 0 → π) | 40 × 16 | 29 | 0,058 |
+| `LUBANJA_sub` puna 2580 / 2583 | 50 × 24,4 / 47,4 × 21,8 | 77 / 71 | 0,042 / 0,046 |
+| `LUBANJA_sub` puna 2650 / 2651 | 63,1 × 30,8 / 59,8 × 27,5 | 87 / 79 | 0,041 / 0,047 |
+| `LUBANJA_sub` luk 41A3 / 41B8 | 42 × 20,5 / 39,8 × 18,3 | 16 / 15 | 0,037 / 0,040 |
+| sintetički | 100 × 10 / 500 × 100 | 23 / 100 | 0,93 / 0,24 |
+
+**Zasebna faza (nije odobrena):** Common v6 — adaptivna podjela parametarskog intervala s provjerom geometrijske
+pogreške, s dokazom jamstva ≤ 0,01 mm; mijenja DXF i DWG izlaz za crteže s elipsama (oba identiteta, R0 uz dokaze).
+
+**Javna distribucija: i dalje NO-GO** do R3-D19 c.

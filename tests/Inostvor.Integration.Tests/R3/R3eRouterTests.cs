@@ -125,8 +125,8 @@ public sealed class R3eRouterTests
         var router = BothFormats();
         Canonical(router, "a.dxf").ShouldBe("import=DXF:netDxf@r5+3.0.1");
         Canonical(router, "A.DXF").ShouldBe("import=DXF:netDxf@r5+3.0.1");
-        Canonical(router, "b.dwg").ShouldBe("import=DWG:ACadSharp.a1@r5+3.8.0");
-        Canonical(router, "B.DWG").ShouldBe("import=DWG:ACadSharp.a1@r5+3.8.0");
+        Canonical(router, "b.dwg").ShouldBe("import=DWG:ACadSharp.a2@r5+3.8.0");
+        Canonical(router, "B.DWG").ShouldBe("import=DWG:ACadSharp.a2@r5+3.8.0");
         Should.Throw<InvalidOperationException>(() => router.GetIdentity(ProjectDxfSource.Create("c.txt", "c.txt")));
     }
 

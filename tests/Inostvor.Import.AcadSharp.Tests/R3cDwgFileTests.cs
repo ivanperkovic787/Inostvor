@@ -165,7 +165,7 @@ public sealed class R3cDwgFileTests
             .Where(f => string.Equals(Path.GetExtension(f), ".dwg", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.Ordinal)
             .ToList();
-        files.Count.ShouldBe(40);
+        files.Count.ShouldBe(52); // R3-D15: +9 (ellipse_rot37_wrap, ellipse_in_block, ellipse_ratio1) i +3 (polyline3D) × DWG 2000/2013/2018
 
         var failed = new List<string>();
         foreach (var file in files)

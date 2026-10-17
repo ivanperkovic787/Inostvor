@@ -36,6 +36,7 @@ public sealed class R3cIdentityAndArchitectureTests
         "Spline::PolygonalVertexes", "Spline::TryPolygonalVertexes", "Spline::PointOnSpline", "Spline::TryPointOnSpline",
         "Spline::UpdateFromFitPoints", "Arc::PolygonalVertexes", "Circle::PolygonalVertexes", "Ellipse::PolygonalVertexes",
         "Ellipse::get_MajorAxis", "Ellipse::get_MinorAxis", "Ellipse::get_Rotation", "Arc::get_Sweep",
+        "Ellipse::get_IsFullEllipse", "Ellipse::get_MinorAxisEndPoint", "Ellipse::PolarCoordinateRelativeToCenter", "Ellipse::GetEndVertices",
         "Insert::Explode", "Insert::GetTransform", "Entity::ApplyTransform", "Hatch::Explode",
         "Spline::get_IsClosed", "Spline::get_IsPeriodic",
     ];
@@ -49,7 +50,7 @@ public sealed class R3cIdentityAndArchitectureTests
     {
         var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dwg", "C:/x/a.dwg", "abc123");
         var dwg = AcadSharpImportModule.CreateIdentityProvider();
-        dwg.GetIdentity(source).Canonical().ShouldBe("import=DWG:ACadSharp.a1@r5+3.8.0");
+        dwg.GetIdentity(source).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r5+3.8.0");
 
         var dxf = new FixedIdentity(new ImportIdentity("DXF", "netDxf", 5, "3.0.1"));
         dxf.GetIdentity(source).Canonical().ShouldBe("import=DXF:netDxf@r5+3.0.1");

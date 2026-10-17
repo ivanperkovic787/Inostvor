@@ -14,14 +14,15 @@ namespace Inostvor.Integration.Tests.R3;
 /// R3-C T-C2 (plan §13.5, odluka R3-D11): DWG ↔ DXF parovi istog crteža kroz PRODUKCIJSKE uvoznike (ACadSharp adapter
 /// i netDxf) i istu gradnju kontura. Kriterij po paru: isti broj kontura; po konturi ista vrsta, isti smjer, isti broj
 /// lukova, Hausdorff ≤ 0,01 mm, površina i duljina relativno ≤ 1e-6. Prazno ili neuspjelo nije prolaz.
-/// Izuzeci su IZRIČITI: ELLIPSE (R3-D15) i SPLINE samo s fit točkama — DWG ih javlja s razlogom, a iz DXF referenta
-/// se izuzimaju; svaki drugi razlog nepodržanosti ruši test. T-C3b: S1/S2/S3 DWG = DXF segment po segment.
+/// Izuzetak je IZRIČIT: SPLINE samo s fit točkama — DWG ga javlja s razlogom, a iz DXF referenta se izuzima; svaki drugi
+/// razlog nepodržanosti ruši test. R3-D15: ELLIPSE više NIJE izuzetak — DWG elipse uspoređuju se s DXF elipsama istim
+/// kriterijem (kompatibilnost s DXF-om na postojećem uzorkovanju Common v5; apsolutna tolerancija 0,01 mm prema
+/// analitičkoj elipsi NIJE dokazana — poznato ograničenje, plan §16.17). T-C3b: S1/S2/S3 DWG = DXF segment po segment.
 /// </summary>
 public sealed class R3DwgImportTests
 {
     private const double HausdorffLimit = 0.01;  // mm (ADR-047 §6)
     private const double RelativeLimit = 1e-6;
-    private const string EllipseReason = "(ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15)";
     private const string FitOnlyReason = "(SPLINE samo s fit točkama)";
 
     private readonly ITestOutputHelper _output;
@@ -49,6 +50,16 @@ public sealed class R3DwgImportTests
             foreach (var name in new[] { "insert_mirrored", "insert_scale2_rot90", "units_inches_line4in", "N1_bez_reza", "N2_mjesovito" })
             {
                 data.Add(D, name + "_2018.dwg", name + ".dxf");
+            }
+
+            // R3-D15 (D15-g): zakrenuta elipsa s lukom preko nule, elipsa u bloku (rotacija 30°, zrcaljenje), omjer osi 1 —
+            // DWG 2000 (AC1015), 2013 (AC1027) i 2018 (AC1032) prema DXF-u 2018.
+            foreach (var name in new[] { "ellipse_rot37_wrap", "ellipse_in_block", "ellipse_ratio1" })
+            {
+                foreach (var year in new[] { "2000", "2013", "2018" })
+                {
+                    data.Add(D, name + "_" + year + ".dwg", name + "_2018.dxf");
+                }
             }
 
             foreach (var name in new[] { "4-2", "8-2", "GROBNICA_15" })
@@ -84,13 +95,16 @@ public sealed class R3DwgImportTests
         dwg.Success.ShouldBeTrue(dwg.Error);
         dxf.Success.ShouldBeTrue(dxf.Error);
 
-        // Izričiti izuzeci: svaka nepodržanost S RAZLOGOM mora biti jedna od dviju odobrenih.
+        // Izričiti izuzetak: svaka nepodržanost S RAZLOGOM mora biti odobrena (samo fit-only SPLINE).
         var reasoned = dwg.Warnings.Where(w => w.Code == ImportWarningCodes.UnsupportedEntity && w.Message.Contains(" nije podržan (", StringComparison.Ordinal)).ToList();
-        reasoned.Where(w => !w.Message.Contains(EllipseReason, StringComparison.Ordinal) && !w.Message.Contains(FitOnlyReason, StringComparison.Ordinal))
+        reasoned.Where(w => !w.Message.Contains(FitOnlyReason, StringComparison.Ordinal))
             .Select(w => w.Handle + ": " + w.Message).ShouldBeEmpty("neočekivana nepodržanost u DWG-u");
 
+        // R3-D15: isti broj elipsa (po izvornom entitetu) u DWG-u i DXF-u; nijedna DWG elipsa nije odbijena.
         var dxfEllipses = dxf.Entities.Count(e => e.SourceType.Contains("ELLIPSE", StringComparison.Ordinal));
-        reasoned.Any(w => w.Message.Contains(EllipseReason, StringComparison.Ordinal)).ShouldBe(dxfEllipses > 0, "ELLIPSE: DWG upozorenje ⇔ DXF elipsa");
+        dwg.Entities.Count(e => e.SourceType.Contains("ELLIPSE", StringComparison.Ordinal)).ShouldBe(dxfEllipses, "ELLIPSE: DWG = DXF");
+        dwg.Warnings.Where(w => w.Code == ImportWarningCodes.DegenerateEntity && w.Message.StartsWith("ELLIPSE", StringComparison.Ordinal))
+            .Select(w => w.Handle + ": " + w.Message).ShouldBeEmpty("DWG elipsa odbijena");
         var fitOnly = reasoned.Where(w => w.Message.Contains(FitOnlyReason, StringComparison.Ordinal)).Select(w => w.Handle).ToHashSet(StringComparer.Ordinal);
         foreach (var handle in fitOnly)
         {
@@ -98,12 +112,12 @@ public sealed class R3DwgImportTests
         }
 
         var reference = dxf.Entities
-            .Where(e => !e.SourceType.Contains("ELLIPSE", StringComparison.Ordinal) && !(e.Handle is not null && fitOnly.Contains(e.Handle)))
+            .Where(e => !(e.Handle is not null && fitOnly.Contains(e.Handle)))
             .ToList();
 
         var a = Contours(reference);
         var b = Contours(dwg.Entities);
-        _output.WriteLine(Inv($"{dwgName}: DXF entiteta {dxf.Entities.Count} (referenca {reference.Count}), DWG {dwg.Entities.Count}; kontura DXF {a.Count}, DWG {b.Count}; izuzeto: elipsa {dxfEllipses}, fit {fitOnly.Count}"));
+        _output.WriteLine(Inv($"{dwgName}: DXF entiteta {dxf.Entities.Count} (referenca {reference.Count}), DWG {dwg.Entities.Count}; kontura DXF {a.Count}, DWG {b.Count}; elipsa {dxfEllipses}, izuzeto fit {fitOnly.Count}"));
         b.Count.ShouldBe(a.Count);
         if (reference.Count > 0)
         {
