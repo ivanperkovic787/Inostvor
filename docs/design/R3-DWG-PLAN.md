@@ -1945,3 +1945,44 @@ analitičke elipse raste približno s (a/b)² · 0,01 mm. Izmjereno (isti algori
 pogreške, s dokazom jamstva ≤ 0,01 mm; mijenja DXF i DWG izlaz za crteže s elipsama (oba identiteta, R0 uz dokaze).
 
 **Javna distribucija: i dalje NO-GO** do R3-D19 c.
+
+### 16.18 Common v6 — ugovor implementacije certifikatora (odluka vlasnika 2026-10-17; samo zapis, implementacija NO-GO)
+
+Odnosi se na certifikator iz plana Common v6 (kriteriji E i P, provjere P1–P4) i prototip
+`artifacts/c6/certifier_prototype.py` (`accept_P`). Prototip nije dio repozitorija ni runtimea.
+
+**Pravilo 1 — točno svođenje i provjera kandidata s.**
+
+1. Kandidat s točno se ograničava na interval komada [L, R].
+2. Dobivena vrijednost zatim se točno provjerava prema P1. Samo ograničavanje nije dokaz pripadnosti; pripadnost
+   dokazuje isključivo točna provjera P1.
+3. Ako provjera ne prođe, interval se ne prihvaća; slijedi dijeljenje, a ako se ni tada ne može dokazati — `NEDOKAZANO`.
+
+**Pravilo 2 — zajednička karta za oba kraja intervala.**
+
+1. *Uvjet prihvaćanja:* oba kraja moraju točno proći P1 za isti komad iste karte.
+2. *Heuristika izbora:* preporučuje se karta s najmanjom najvećom udaljenošću krajeva (min-max), tj. karta koja
+   minimizira najveću od udaljenosti njezinih dvaju krajeva. Izbor je heuristika; nije potrebno dokazivati da je
+   min-max optimalan ni da je karta jednoznačna.
+3. *Neuspjeh provjere:* ako nijedna isprobana karta ne zadovolji točan uvjet iz točke 1, interval se ne prihvaća;
+   slijedi dijeljenje, a konačno `NEDOKAZANO` ako se uvjeti ne mogu dokazati.
+4. *Sigurnost:* ne ovisi o optimalnosti min-max izbora ni o jednoznačnosti karte; proizlazi iz leme V, pokrivanja K2
+   i točnih provjera kriterija E/P.
+
+**Status dokaza i gate.**
+
+- Python prototip: prihvaćeni rezultati (`artifacts/c6/run2.log`: §4.3, §4.4, §4.5 — sve prošlo) provjera su
+  ponašanja prototipa, ne dokaz matematičke ispravnosti.
+- Buduća C# implementacija mora dati iste ishode kao prototip na istim regresijskim ulazima
+  (`regression_set_v6b.jsonl`, 16 slučajeva), uključujući namjerno grube polilinije i slučajeve `NEDOKAZANO`;
+  mjere se vrijeme i memorija.
+- Obvezni regresijski skup: `artifacts/c6/regression_set_v6b.jsonl`, SHA-256
+  `daaf06e71a5e489e37dfe5683dcc9a2c745412d641115fed8854e5a88f3f1ce9`; 16 zapisa = 8 slučajeva iz §4.5 × {v6 →
+  `PROSLO`, grubo → `NEDOKAZANO`}, jedinstveni po (naziv, vrsta), ishod prototipa = očekivani ishod u svih 16.
+  Izmjerena pogreška (donja granica): v6 0,0016–0,00994 mm; grubo 0,0105–0,0127 mm. Skup
+  `regression_set_v6.jsonl` (prethodno, neispravno mjerenje) nije obvezan i ne koristi se. Skup je u `artifacts/`
+  (ne commita se); premještanje u testne podatke repozitorija zasebna je odluka uz GO za implementaciju.
+- Dokaz sigurnosti temelji se na lemama i točnim provjerama, ne na prolasku testova.
+
+**Status:** Common v6 NO-GO za implementaciju; R3-D19 c i javna distribucija na čekanju. Ovaj zapis ne mijenja kod,
+testove, reference ni verzije.
