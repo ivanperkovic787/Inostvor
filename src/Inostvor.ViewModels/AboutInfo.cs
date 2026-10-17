@@ -33,6 +33,9 @@ public static class AboutInfo
     public static IReadOnlyList<OpenSourceLicense> Licenses { get; } =
     [
         new("netDxf", "MIT"),
+        // R3-E E3 (R3-D14): DWG uvoz; puni tekstovi licenci u THIRD-PARTY-NOTICES.txt uz aplikaciju.
+        new("ACadSharp", "MIT"),
+        new("CSUtilities (ugrađen u ACadSharp)", "MIT"),
         new("Clipper2", "BSL-1.0"),
         new("SkiaSharp", "MIT"),
         new("CommunityToolkit.Mvvm", "MIT"),

@@ -8,6 +8,8 @@
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- R3-E E3: isti RID kao publish aplikacije (win-x64), da restore bez RID-a i publish restore daju ISTI lock. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <!-- CA1031: uvoz je granica sustava — SVE iznimke čitača pretvaraju se u ImportResult.Fail (kao netDxf adapter). -->
     <NoWarn>$(NoWarn);CA1031</NoWarn>
   </PropertyGroup>

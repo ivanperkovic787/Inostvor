@@ -1820,3 +1820,37 @@ Prilagodba postojećih testova (B, namjerno): `TC9_AplikacijaIDrugiProjekti_BezR
 - Testovi (`ViewModels.Tests`): Explorer uvoz s nepodržanim entitetom javlja sažetak s razlogom; `MainViewModel` kao
   primatelj postavlja status (jedan i više crteža, neuspjeh).
 - Bez novog panela, bez licenci, bez izmjene `Inostvor.sln` i lock datoteka.
+
+### 16.15 E3 — licence i distribucija (GO 2026-10-17; prethodno: E2b `45ffe77`)
+
+**E2b zatvoren:** `45ffe77` — Explorer „Dodaj crtež" javlja isti statusni sažetak kao alatna traka; log „Crtež
+učitan"; gate dvaput zelen; ručno potvrđeno u aplikaciji (Explorer uvoz `ellipse_full.dwg` → status „preskočeno
+entiteta: 1 (…)", bez retka „Crtež učitan"). Ručna provjera E2 zatvorena (točke 1, 2a, 2b, 3).
+
+**E3 provedba:**
+
+- `src/Inostvor.App/THIRD-PARTY-NOTICES.txt`: doslovni MIT tekstovi s obavijestima o autorskom pravu —
+  ACadSharp („Copyright (c) 2021 Albert Domenech", LICENSE na `3a1c66b`) i CSUtilities („Copyright (c) 2020 Albert
+  Domenech", LICENSE na `b1f53ee`), svaki između redaka `===== BEGIN/END LICENSE: ‹ime› =====`.
+  `Inostvor.App.csproj`: `None Update` s `CopyToOutputDirectory` i `CopyToPublishDirectory` (`PreserveNewest`).
+- `AboutInfo.Licenses`: `ACadSharp — MIT`, `CSUtilities (ugrađen u ACadSharp) — MIT`.
+- Test `ViewModels.Tests/R3eLicenseNoticesTests`: zapisi u `AboutInfo`; SHA-256 STABILNIH blokova (CRLF → LF, bez
+  rubnih praznina) — `ACadSharp` `E0F8D7CE…22F2`, `CSUtilities` `E6A25B6D…D8E2`; isti SHA i uz CRLF; svaki zapis ↔ blok;
+  postavke kopiranja u projektu.
+- `tools/publish-check.ps1` (izvan gatea): build aplikacije (izlaz iz MSBuild `TargetDir`, mora biti `bin\x64\…`),
+  referentni `dotnet publish -c Release -r win-x64 -p:Platform=x64 --self-contained true -o artifacts\publish-check\publish`;
+  u OBJE mape provjera stvarnih datoteka (`Inostvor.App.exe`, `Inostvor.App.dll`, `ACadSharp.dll`,
+  `Inostvor.Import.AcadSharp.dll`, `Inostvor.Import.NetDxf.dll`, `netDxf.dll`, `THIRD-PARTY-NOTICES.txt`) i SHA
+  blokova licenci; `git status` izvora prije = poslije; izlaz 0/1 s popisom neuspjeha. Build i publish rade restore u
+  zaključanom načinu (`-p:RestoreLockedMode=true`) — lock se nikad ne prepisuje tiho.
+- `src/Inostvor.Import.AcadSharp/packages.lock.json`: odobrena dopuna (opcija A) — prazan target `net9.0/win-x64`
+  koji traži RID restore publisha aplikacije (prvi publish-check ga je otkrio kao promjenu izvora). Paketi, verzije
+  i `contentHash` (ACadSharp 3.8.0) nepromijenjeni; gate to provjerava tekstualno i kroz JSON. Jer projekt sam nije
+  deklarirao RID, zaključani restore rješenja padao je s NU1004 (lock: win-x64, projekt: prazno); zato
+  `Inostvor.Import.AcadSharp.csproj` deklarira `<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>` (samo restore;
+  izlazna putanja i DLL nepromijenjeni).
+
+**Javna distribucija: NO-GO.** R3-D19 b (obavijesti za sve ostale distribuirane komponente: netDxf, SkiaSharp,
+CommunityToolkit.Mvvm, Microsoft.Data.Sqlite, Serilog, Dapper, Clipper2, Windows App SDK, .NET runtime …) je
+**obvezan preduvjet** javne distribucije. `AboutInfo.Licenses` i dalje navodi i razvojne komponente (xUnit, Shouldly,
+BenchmarkDotNet) koje se ne distribuiraju — pregled u istoj fazi.

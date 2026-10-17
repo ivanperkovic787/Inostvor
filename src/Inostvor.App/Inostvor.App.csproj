@@ -35,6 +35,12 @@
     <ProjectReference Include="..\Inostvor.Data\Inostvor.Data.csproj" />
   </ItemGroup>
 
+  <!-- R3-E E3 (R3-D14, R3-D19 a): obavijesti trećih strana idu uz aplikaciju — u izlaz builda i u izlaz publisha.
+       Provjera stvarnih datoteka: tools/publish-check.ps1. -->
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />

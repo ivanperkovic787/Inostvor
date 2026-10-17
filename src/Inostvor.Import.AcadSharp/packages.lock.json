@@ -54,6 +54,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "9.0.0"
         }
       }
-    }
+    },
+    "net9.0/win-x64": {}
   }
 }

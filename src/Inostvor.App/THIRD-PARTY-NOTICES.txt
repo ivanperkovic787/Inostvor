@@ -1,0 +1,70 @@
+INOSTVOR — OBAVIJESTI TREĆIH STRANA (THIRD-PARTY NOTICES)
+=========================================================
+
+Ova datoteka sadrži obavijesti o autorskom pravu i tekstove licenci komponenti trećih strana koje se
+distribuiraju s aplikacijom Inostvor. Tekstovi licenci preneseni su DOSLOVNO iz izvornih repozitorija
+na navedenim commitima. Svaki tekst je između redaka BEGIN/END LICENSE (provjera: tools/publish-check.ps1).
+
+NAPOMENA (R3-D19): ovaj popis još NIJE potpun — obavijesti za ostale distribuirane komponente dodaju se u
+zasebnoj fazi prije javne distribucije.
+
+-------------------------------------------------------------------------------
+ACadSharp 3.8.0
+  Izvor:   https://github.com/DomCR/ACadSharp
+  Commit:  3a1c66b9932f9e2dbfbbf3f03660c97d52e49b02 (LICENSE)
+  Paket:   NuGet ACadSharp 3.8.0 (lib/net9.0/ACadSharp.dll)
+  Licenca: MIT
+
+===== BEGIN LICENSE: ACadSharp =====
+MIT License
+
+Copyright (c) 2021 Albert Domenech
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+===== END LICENSE: ACadSharp =====
+
+-------------------------------------------------------------------------------
+CSUtilities (CSMath, CSUtilities) — ugrađen u ACadSharp.dll
+  Izvor:   https://github.com/DomCR/CSUtilities
+  Commit:  b1f53ee2c68143173100d031adcdb275f524aea9 (LICENSE; git submodul src/CSUtilities u ACadSharp 3a1c66b)
+  Licenca: MIT
+
+===== BEGIN LICENSE: CSUtilities =====
+MIT License
+
+Copyright (c) 2020 Albert Domenech
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+===== END LICENSE: CSUtilities =====
