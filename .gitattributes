@@ -15,3 +15,7 @@ tests/Inostvor.Post.Tests/GoldenFiles/*.tap -text
 # (SHA-256 provjeravaju R3d19bLicenseFilesTests i tools/publish-check.ps1). "-text": git nikad ne mijenja
 # zavrsetke redaka; "-whitespace": izvorni tekst se ne prijavljuje kao whitespace greska (git diff --check).
 src/Inostvor.App/licenses/** -text -whitespace
+
+# Common v6: obvezni regresijski skup certifikatora je BAJT-REFERENCA (SHA-256 u
+# tests/TestData/CommonV6/README.md i docs/design/R3-DWG-PLAN.md 16.18). "-text": git nikad ne mijenja LF.
+tests/TestData/CommonV6/*.jsonl -text
