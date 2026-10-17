@@ -10,3 +10,8 @@
 #
 # "-text" znaci: nikad ne diraj zavrsetke redaka, ni pri checkoutu ni pri commitu.
 tests/Inostvor.Post.Tests/GoldenFiles/*.tap -text
+
+# R3-D19 b: tekstovi licenci i obavijesti trecih strana su BAJTNE kopije iz paketa / izvornih repozitorija
+# (SHA-256 provjeravaju R3d19bLicenseFilesTests i tools/publish-check.ps1). "-text": git nikad ne mijenja
+# zavrsetke redaka; "-whitespace": izvorni tekst se ne prijavljuje kao whitespace greska (git diff --check).
+src/Inostvor.App/licenses/** -text -whitespace

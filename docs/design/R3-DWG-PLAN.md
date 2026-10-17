@@ -1854,3 +1854,41 @@ entiteta: 1 (…)", bez retka „Crtež učitan"). Ručna provjera E2 zatvorena 
 CommunityToolkit.Mvvm, Microsoft.Data.Sqlite, Serilog, Dapper, Clipper2, Windows App SDK, .NET runtime …) je
 **obvezan preduvjet** javne distribucije. `AboutInfo.Licenses` i dalje navodi i razvojne komponente (xUnit, Shouldly,
 BenchmarkDotNet) koje se ne distribuiraju — pregled u istoj fazi.
+
+### 16.16 R3-D19 b — obavijesti za sve distribuirane komponente (GO 2026-10-17; prethodno: E3 `dafa811`)
+
+**Odluke vlasnika:** a) kazalo u `THIRD-PARTY-NOTICES.txt` + mapa `licenses\` s izvornim datotekama — DA;
+b) izvori: datoteka iz točno distribuiranog paketa, inače upstream repozitorij na commitu iz `.nuspec` (tag kad
+commita nema) — DA, uz STOP ako tekst nije pouzdano utvrđen; c) EULA i pravna provjera kao zasebni **R3-D19 c** — DA.
+
+**Inventar** (`artifacts/r3d19b/inventory.ps1`, `fetch-upstream.ps1`): 50 paketa iz `Inostvor.App.deps.json`
+publish izlaza; 49 ima datoteke u izlazu, metapaket `Microsoft.Data.Sqlite` 9.0.0 nema (pokriva ga
+`Microsoft.Data.Sqlite.Core`). `Microsoft.Web.WebView2.Core.Projection` dolazi iz paketa WebView2 (SHA publish
+datoteke = `lib_manual/net8.0-windows10.0.17763.0`). `Microsoft.Windows.SDK.NET.dll` i `WinRT.Runtime.dll` bajtno
+su jednaki `lib/net8.0` paketa `Microsoft.Windows.SDK.NET.Ref` 10.0.19041.57 i navedeni su kao Distributable Code
+u REDIST.TXT (learn.microsoft.com/en-us/legal/windows-sdk/redist, UPDATED 10/21/2024); licenca je `licenseUrl` iz
+nuspeca (`aka.ms/WinSDKLicenseURL` → `sdk_license.rtf`, preuzeto 2026-10-17, NIJE verzionirana — pitanje za D19 c).
+Commit `7e1ba99` iz ProductVersion `Microsoft.Windows.SDK.NET.dll` ne postoji u CsWinRT; `WinRT.Runtime.dll` 2.2.0
+(`8649ee3`) ima dodatno CsWinRT MIT kao obavijest o podrijetlu. Dapper `License.txt` samo upućuje na Apache 2.0 —
+priložen je kanonski tekst (`licenses/Apache-2.0/LICENSE-2.0.txt`, SHA `CFC7749B…`, provjeren prema apache.org).
+
+**Provedba:**
+
+- `src/Inostvor.App/licenses/**` (23 datoteke): bajtne kopije, `.gitattributes` `-text -whitespace` (git ne mijenja
+  završetke redaka; izvorni tekst nije whitespace greška). `Inostvor.App.csproj`: `None Update="licenses\**\*"`
+  kopira u build i publish.
+- `THIRD-PARTY-NOTICES.txt`: blok `BEGIN/END INDEX`, 20 zapisa (`Version`, `Packages` ili `EmbeddedIn`, `License`,
+  `Files`, `Source`); E3 blokovi ACadSharp/CSUtilities nepromijenjeni (`Files: inline`).
+- `AboutInfo.Licenses`: točno 20 zapisa kazala (isti naziv i licenca); uklonjeni xUnit, Shouldly, BenchmarkDotNet.
+- Test `ViewModels.Tests/R3d19bLicenseFilesTests`: obvezna polja; 49 paketa jedinstveno; `EmbeddedIn` → paket iz
+  kazala; AboutInfo = kazalo; datoteke kazala = očekivane = stvarne; SHA-256 SIROVIH bajtova (bez normalizacije);
+  inline zapisi imaju blokove; csproj i `.gitattributes`.
+- `tools/publish-check.ps1` (build i publish): datoteke kazala bajtno jednake izvoru, bez viška u `licenses`;
+  paket je distribuiran samo ako mu datoteka stvarno postoji u izlazu; svaki distribuirani paket u kazalu i obrnuto
+  (obrnuti smjer strogo samo za publish — framework-dependent build nema .NET runtime, to je INFO); SVAKA datoteka
+  izlaza pripada aplikaciji ili paketu (deps.json, ime datoteke u mapi paketa ili unutar njegova `.msix` — samostalni
+  Windows App SDK). Prvi prolaz: build 374, publish 544 datoteke, sve pripisane; publish 49/49 paketa.
+
+**Javna distribucija: i dalje NO-GO** do **R3-D19 c**: uvjeti Windows App SDK-a (3.b) i Windows SDK-a (Distribution
+Requirements) traže uvjete za krajnje korisnike koji štite Microsoft, obeštećenje i (SDK) valjanu obavijest o autorskom
+pravu u programu; neverzionirani `sdk_license.rtf`. Zeleni tehnički testovi to ne rješavaju.

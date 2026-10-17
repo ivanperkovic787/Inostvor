@@ -39,6 +39,8 @@
        Provjera stvarnih datoteka: tools/publish-check.ps1. -->
   <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- R3-D19 b: bajtno identični tekstovi licenci i obavijesti (kazalo u THIRD-PARTY-NOTICES.txt). -->
+    <None Update="licenses\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,19 +1,30 @@
 <#
 .SYNOPSIS
-  R3-E E3 (R3-D22): referentni publish aplikacije i provjera STVARNIH izlaznih datoteka.
+  R3-E E3 (R3-D22) + R3-D19 b: referentni publish aplikacije i provjera STVARNIH izlaznih datoteka i obavijesti.
 
 .DESCRIPTION
-  1. Gradi Inostvor.App (x64) i u izlazu builda (putanja iz MSBuilda: TargetDir) provjerava komponente i obavijesti.
+  1. Gradi Inostvor.App (x64) i u izlazu builda (putanja iz MSBuilda: TargetDir) provjerava sve ispod.
   2. Radi referentni publish u artifacts\publish-check\publish (win-x64, x64, self-contained) i provjerava isto.
-  3. U obje mape provjerava THIRD-PARTY-NOTICES.txt: blokovi licenci (izmedju BEGIN/END LICENSE) imaju ocekivani
-     SHA-256 nakon normalizacije zavrsetaka redaka (CRLF -> LF) i rubnih praznina.
+  3. U obje mape:
+     a) obvezne datoteke (exe, DLL-ovi aplikacije i uvoza, THIRD-PARTY-NOTICES.txt);
+     b) E3 blokovi licenci (ACadSharp, CSUtilities): SHA-256 nakon normalizacije (CRLF -> LF, rubne praznine);
+     c) R3-D19 b kazalo (BEGIN/END INDEX): svaka navedena datoteka licence postoji u izlazu i BAJTNO je jednaka
+        izvoru u src\Inostvor.App (SHA-256 sirovih bajtova, bez normalizacije); u izlaznoj mapi licenses nema
+        datoteka kojih nema u kazalu;
+     d) pokrivenost: paket iz Inostvor.App.deps.json je DISTRIBUIRAN ako barem jedna njegova datoteka stvarno
+        postoji u izlazu; svaki distribuirani paket mora biti u kazalu (Packages), a svaki paket iz kazala mora
+        biti distribuiran (nema zastarjelih zapisa) - strogo u publish izlazu (distribucija); u izlazu builda
+        paket iz kazala bez datoteka je INFO. Paketi bez datoteka u izlazu samo se ispisuju (INFO);
+     e) pripadnost: SVAKA datoteka u izlazu mora pripadati aplikaciji (Inostvor.*, *.xbf, resources.pri,
+        obavijesti) ili distribuiranom paketu - po deps.json, a za datoteke koje deps.json ne navodi (npr.
+        samostalno ugradjeni Windows App SDK) po imenu datoteke u mapi tog paketa u lokalnom NuGet cacheu,
+        ukljucujuci datoteke unutar .msix/.appx u toj mapi.
   4. Provjerava da skripta nije promijenila izvore (git status prije = poslije za src, tests, docs, sln, pakete).
   Build i publish rade restore u zakljucanom nacinu (RestoreLockedMode=true): lock datoteke se nikad ne prepisuju.
 
   Pise SAMO u artifacts\publish-check. Ne ulazi u gate. Izlaz: 0 = sve OK, 1 = barem jedan neuspjeh (popisan).
 
-  NAPOMENA: prolaz ove provjere NIJE dozvola za javnu distribuciju - obavijesti za ostale distribuirane
-  komponente (R3-D19 b) jos nisu dodane.
+  NAPOMENA: prolaz ove provjere NIJE dozvola za javnu distribuciju - EULA i pravna provjera (R3-D19 c).
 #>
 [CmdletBinding()]
 param(
@@ -27,11 +38,13 @@ Set-Location $root
 
 $work = Join-Path $root 'artifacts\publish-check'
 $publishDir = Join-Path $work 'publish'
+$appSource = Join-Path $root 'src\Inostvor.App'
 New-Item -ItemType Directory -Force $work | Out-Null
 
 $failures = New-Object System.Collections.Generic.List[string]
 function Add-Fail([string]$message) { $failures.Add($message); Write-Host ("FAIL: " + $message) -ForegroundColor Red }
 function Write-Ok([string]$message) { Write-Host ("OK:   " + $message) -ForegroundColor Green }
+function Write-Info([string]$message) { Write-Host ("INFO: " + $message) }
 
 # SHA-256 normaliziranog bloka licence (LF, bez rubnih praznina) - isti algoritam kao R3eLicenseNoticesTests.
 $expectedSha = [ordered]@{
@@ -49,8 +62,12 @@ $requiredFiles = @(
     'THIRD-PARTY-NOTICES.txt'
 )
 
+$nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
+
+function Read-NormalizedText([string]$path) { return [System.IO.File]::ReadAllText($path).Replace("`r`n", "`n") }
+
 function Get-LicenseBlocks([string]$path) {
-    $text = [System.IO.File]::ReadAllText($path).Replace("`r`n", "`n")
+    $text = Read-NormalizedText $path
     $options = [System.Text.RegularExpressions.RegexOptions]::Multiline -bor [System.Text.RegularExpressions.RegexOptions]::Singleline
     $regex = New-Object System.Text.RegularExpressions.Regex('^===== BEGIN LICENSE: (?<name>[^=\n]+?) =====\n(?<body>.*?)\n===== END LICENSE: \k<name> =====$', $options)
     $blocks = @{}
@@ -60,6 +77,29 @@ function Get-LicenseBlocks([string]$path) {
     return $blocks
 }
 
+# Kazalo: zapisi [Ime] s poljima "Kljuc: vrijednost" izmedju BEGIN/END INDEX (isti format kao R3d19bLicenseFilesTests).
+function Get-NoticeIndex([string]$path) {
+    $text = Read-NormalizedText $path
+    $options = [System.Text.RegularExpressions.RegexOptions]::Multiline -bor [System.Text.RegularExpressions.RegexOptions]::Singleline
+    $m = [System.Text.RegularExpressions.Regex]::Match($text, '^===== BEGIN INDEX =====\n(?<body>.*?)\n===== END INDEX =====$', $options)
+    if (-not $m.Success) { return $null }
+    $index = [ordered]@{}
+    $current = $null
+    foreach ($raw in $m.Groups['body'].Value.Split("`n")) {
+        $line = $raw.Trim()
+        if ($line.Length -eq 0) { continue }
+        if ($line.StartsWith('[') -and $line.EndsWith(']')) {
+            $current = @{}
+            $index[$line.Substring(1, $line.Length - 2)] = $current
+            continue
+        }
+        $colon = $line.IndexOf(':')
+        if ($null -eq $current -or $colon -le 0) { return $null }
+        $current[$line.Substring(0, $colon)] = $line.Substring($colon + 1).Trim()
+    }
+    return $index
+}
+
 function Get-Sha256Text([string]$text) {
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -67,8 +107,39 @@ function Get-Sha256Text([string]$text) {
     finally { $sha.Dispose() }
 }
 
-function Test-OutputFolder([string]$label, [string]$dir) {
+function Get-RelativePath([string]$base, [string]$full) {
+    return $full.Substring($base.TrimEnd('\').Length + 1)
+}
+
+# Indeks imena datoteka u mapi paketa (NuGet cache) - za datoteke koje deps.json ne navodi. Ukljucuje i datoteke
+# UNUTAR .msix/.appx paketa u mapi paketa (samostalno ugradjeni Windows App SDK raspakira runtime iz MSIX-a).
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$packageFileCache = @{}
+function Get-PackageFileNames([string]$libKey) {
+    if (-not $packageFileCache.ContainsKey($libKey)) {
+        $parts = $libKey.Split('/')
+        $id = $parts[0] -replace '^runtimepack\.', ''
+        $dir = Join-Path $nugetRoot (Join-Path $id.ToLowerInvariant() $parts[1])
+        $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        if (Test-Path -LiteralPath $dir) {
+            foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -File -ErrorAction SilentlyContinue) {
+                [void]$names.Add($f.Name)
+                if ($f.Extension -eq '.msix' -or $f.Extension -eq '.appx') {
+                    $zip = [System.IO.Compression.ZipFile]::OpenRead($f.FullName)
+                    try { foreach ($e in $zip.Entries) { if ($e.Name) { [void]$names.Add([System.Uri]::UnescapeDataString($e.Name)) } } }
+                    finally { $zip.Dispose() }
+                }
+            }
+        }
+        $packageFileCache[$libKey] = $names
+    }
+    # Zarez: PowerShell inace "razmota" kolekciju pri povratu (prazan skup -> $null, jedan clan -> string).
+    return , $packageFileCache[$libKey]
+}
+
+function Test-OutputFolder([string]$label, [string]$dir, [bool]$isDistribution) {
     if (-not (Test-Path -LiteralPath $dir)) { Add-Fail ("{0}: mapa ne postoji: {1}" -f $label, $dir); return }
+    $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
     Write-Host ("--- {0}: {1}" -f $label, $dir)
     foreach ($file in $requiredFiles) {
         if (Test-Path -LiteralPath (Join-Path $dir $file)) { Write-Ok ("{0}: {1}" -f $label, $file) }
@@ -76,15 +147,123 @@ function Test-OutputFolder([string]$label, [string]$dir) {
     }
 
     $notices = Join-Path $dir 'THIRD-PARTY-NOTICES.txt'
-    if (Test-Path -LiteralPath $notices) {
-        $blocks = Get-LicenseBlocks $notices
-        foreach ($name in $expectedSha.Keys) {
-            if (-not $blocks.ContainsKey($name)) { Add-Fail ("{0}: nema bloka licence {1}" -f $label, $name); continue }
-            $actual = Get-Sha256Text $blocks[$name]
-            if ($actual -eq $expectedSha[$name]) { Write-Ok ("{0}: licenca {1} (SHA bloka {2})" -f $label, $name, $actual) }
-            else { Add-Fail ("{0}: licenca {1} ima SHA {2}, ocekivano {3}" -f $label, $name, $actual, $expectedSha[$name]) }
+    if (-not (Test-Path -LiteralPath $notices)) { return }
+
+    # b) E3 blokovi (normalizirani SHA).
+    $blocks = Get-LicenseBlocks $notices
+    foreach ($name in $expectedSha.Keys) {
+        if (-not $blocks.ContainsKey($name)) { Add-Fail ("{0}: nema bloka licence {1}" -f $label, $name); continue }
+        $actual = Get-Sha256Text $blocks[$name]
+        if ($actual -eq $expectedSha[$name]) { Write-Ok ("{0}: licenca {1} (SHA bloka {2})" -f $label, $name, $actual) }
+        else { Add-Fail ("{0}: licenca {1} ima SHA {2}, ocekivano {3}" -f $label, $name, $actual, $expectedSha[$name]) }
+    }
+
+    # c) Kazalo i bajtno identicne datoteke licenci.
+    $index = Get-NoticeIndex $notices
+    if ($null -eq $index) { Add-Fail ("{0}: kazalo (BEGIN/END INDEX) nedostaje ili je neispravno" -f $label); return }
+    $indexFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $indexPackages = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $index.GetEnumerator()) {
+        foreach ($f in ($entry.Value['Files'] -split ';')) {
+            $f = $f.Trim()
+            if ($f -and $f -ne 'inline') { [void]$indexFiles.Add($f) }
+        }
+        if ($entry.Value.ContainsKey('Packages')) {
+            foreach ($p in ($entry.Value['Packages'] -split ',')) { if ($p.Trim()) { [void]$indexPackages.Add($p.Trim()) } }
         }
     }
+    $licenseOk = 0
+    foreach ($f in $indexFiles) {
+        $rel = $f.Replace('/', '\')
+        $outFile = Join-Path $dir $rel
+        $srcFile = Join-Path $appSource $rel
+        if (-not (Test-Path -LiteralPath $outFile)) { Add-Fail ("{0}: nedostaje datoteka licence {1}" -f $label, $f); continue }
+        if (-not (Test-Path -LiteralPath $srcFile)) { Add-Fail ("{0}: nema izvora datoteke licence {1}" -f $label, $srcFile); continue }
+        $a = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash
+        $b = (Get-FileHash -LiteralPath $srcFile -Algorithm SHA256).Hash
+        if ($a -ne $b) { Add-Fail ("{0}: {1} nije bajtno jednaka izvoru ({2} != {3})" -f $label, $f, $a, $b) } else { $licenseOk++ }
+    }
+    Write-Ok ("{0}: kazalo {1} komponenti; {2}/{3} datoteka licenci bajtno jednako izvoru" -f $label, $index.Count, $licenseOk, $indexFiles.Count)
+    $licDir = Join-Path $dir 'licenses'
+    if (Test-Path -LiteralPath $licDir) {
+        $extraLic = @(Get-ChildItem -LiteralPath $licDir -Recurse -File | ForEach-Object { (Get-RelativePath $dir $_.FullName).Replace('\', '/') } | Where-Object { -not $indexFiles.Contains($_) })
+        foreach ($x in $extraLic) { Add-Fail ("{0}: datoteka licence izvan kazala: {1}" -f $label, $x) }
+    }
+
+    # deps.json izlaza i STVARNE datoteke u izlazu (paket je distribuiran samo ako mu datoteka postoji).
+    $depsPath = Join-Path $dir 'Inostvor.App.deps.json'
+    if (-not (Test-Path -LiteralPath $depsPath)) { Add-Fail ("{0}: nema Inostvor.App.deps.json" -f $label); return }
+    $deps = Get-Content -Raw -LiteralPath $depsPath | ConvertFrom-Json
+
+    $allFiles = @(Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { Get-RelativePath $dir $_.FullName })
+    $present = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($r in $allFiles) { [void]$present.Add($r) }
+
+    $assetOwner = @{}      # relativna putanja u izlazu (lower) -> paket
+    $libs = @()
+    foreach ($lib in $deps.libraries.PSObject.Properties) {
+        if ($lib.Value.type -eq 'project') { continue }
+        $libs += $lib.Name
+    }
+    foreach ($target in $deps.targets.PSObject.Properties) {
+        foreach ($lib in $target.Value.PSObject.Properties) {
+            if ($libs -notcontains $lib.Name) { continue }
+            foreach ($kind in 'runtime', 'native', 'resources') {
+                $group = $lib.Value.$kind
+                if ($null -eq $group) { continue }
+                foreach ($asset in $group.PSObject.Properties) {
+                    $leaf = Split-Path $asset.Name -Leaf
+                    $rel = if ($kind -eq 'resources' -and $asset.Value.locale) { Join-Path $asset.Value.locale $leaf } else { $leaf }
+                    $assetOwner[$rel.ToLowerInvariant()] = $lib.Name
+                }
+            }
+        }
+    }
+
+    $distributed = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($k in $assetOwner.Keys) { if ($present.Contains($k)) { [void]$distributed.Add($assetOwner[$k]) } }
+
+    # e) Pripadnost svake datoteke u izlazu. Kandidati: paketi iz deps.json i iz kazala (runtime pack se u izlazu
+    #    obicnog builda nalazi, a deps.json builda ga ne mora navesti). Paket kojem je pripisana datoteka iz izlaza
+    #    po mapi paketa time je DISTRIBUIRAN (stvarna datoteka u izlazu).
+    $candidates = @($libs) + @($indexPackages | Where-Object { $libs -notcontains $_ })
+    $unattributed = New-Object System.Collections.Generic.List[string]
+    $byPackageFolder = @{}
+    foreach ($r in $allFiles) {
+        $leaf = Split-Path $r -Leaf
+        if ($r -like 'licenses\*' -or $r -eq 'THIRD-PARTY-NOTICES.txt' -or $leaf -like 'Inostvor.*' -or $leaf -like '*.xbf' -or $r -eq 'resources.pri') { continue }
+        if ($assetOwner.ContainsKey($r.ToLowerInvariant())) { continue }
+        $owner = $null
+        foreach ($lib in $candidates) {
+            if ((Get-PackageFileNames $lib).Contains($leaf)) { $owner = $lib; break }
+        }
+        if ($owner) { $byPackageFolder[$owner] = 1 + [int]$byPackageFolder[$owner]; [void]$distributed.Add($owner) }
+        else { $unattributed.Add($r) }
+    }
+    foreach ($o in $byPackageFolder.GetEnumerator()) { Write-Info ("{0}: {1} datoteka pripisano paketu {2} po mapi paketa (nisu u deps.json)" -f $label, $o.Value, $o.Key) }
+    if ($unattributed.Count -gt 0) {
+        Add-Fail ("{0}: {1} datoteka ne pripada ni aplikaciji ni distribuiranom paketu" -f $label, $unattributed.Count)
+        $unattributed | Select-Object -First 40 | ForEach-Object { Write-Host ("      " + $_) }
+    }
+    else { Write-Ok ("{0}: svih {1} datoteka pripisano aplikaciji ili distribuiranom paketu" -f $label, $allFiles.Count) }
+
+    # d) Pokrivenost: svaki distribuirani paket je u kazalu; svaki paket iz kazala je distribuiran.
+    foreach ($lib in $distributed) {
+        if (-not $indexPackages.Contains($lib)) { Add-Fail ("{0}: distribuirani paket {1} nije u kazalu obavijesti" -f $label, $lib) }
+    }
+    foreach ($p in $indexPackages) {
+        if (-not $distributed.Contains($p)) {
+            # Kazalo opisuje DISTRIBUCIJU (publish). Obican build moze biti bez nekih paketa (npr. .NET runtime u
+            # framework-dependent buildu) - tada INFO; u publish izlazu svaki paket iz kazala mora postojati.
+            if ($isDistribution) { Add-Fail ("{0}: paket {1} je u kazalu, ali nema datoteka u izlazu" -f $label, $p) }
+            else { Write-Info ("{0}: paket {1} iz kazala nema datoteka u ovom izlazu (nije distribucija)" -f $label, $p) }
+        }
+        elseif ($libs -notcontains $p) { Write-Info ("{0}: paket {1} nije u deps.json, ali su mu datoteke u izlazu (pripisano po mapi paketa)" -f $label, $p) }
+    }
+    foreach ($lib in $libs) {
+        if (-not $distributed.Contains($lib) -and -not $indexPackages.Contains($lib)) { Write-Info ("{0}: paket {1} nema datoteka u izlazu (ne distribuira se)" -f $label, $lib) }
+    }
+    Write-Ok ("{0}: distribuirano paketa {1}, u kazalu {2}" -f $label, $distributed.Count, $indexPackages.Count)
 }
 
 $guardPaths = @('src', 'tests', 'docs', 'Inostvor.sln', 'Directory.Packages.props')
@@ -98,7 +277,7 @@ else {
     if ([string]::IsNullOrWhiteSpace($targetDir)) { Add-Fail 'MSBuild nije vratio TargetDir aplikacije' }
     else {
         if ($targetDir -notmatch '\\bin\\x64\\') { Add-Fail ("izlaz builda nije x64: {0}" -f $targetDir) }
-        Test-OutputFolder 'build' $targetDir
+        Test-OutputFolder 'build' $targetDir $false
     }
 }
 
@@ -107,7 +286,7 @@ if (Test-Path -LiteralPath $publishDir) { Remove-Item -LiteralPath $publishDir -
 # RestoreLockedMode: restore NE smije prepisati lock datoteke; nesklad s lockom = jasan neuspjeh (NU1004).
 & dotnet publish src\Inostvor.App\Inostvor.App.csproj -c $Configuration -r win-x64 -p:Platform=x64 --self-contained true -p:RestoreLockedMode=true -o $publishDir -nologo *> (Join-Path $work 'publish.log')
 if ($LASTEXITCODE -ne 0) { Add-Fail ("dotnet publish exit {0} (vidi {1})" -f $LASTEXITCODE, (Join-Path $work 'publish.log')) }
-else { Test-OutputFolder 'publish' $publishDir }
+else { Test-OutputFolder 'publish' $publishDir $true }
 
 # 3) Izvori nepromijenjeni.
 $after = (& git status --porcelain --untracked-files=all -- $guardPaths) -join "`n"
@@ -121,5 +300,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host 'PUBLISH-CHECK: OK (napomena: javna distribucija i dalje NO-GO do R3-D19 b)' -ForegroundColor Green
+Write-Host 'PUBLISH-CHECK: OK (napomena: javna distribucija i dalje NO-GO do R3-D19 c - EULA i pravna provjera)' -ForegroundColor Green
 exit 0

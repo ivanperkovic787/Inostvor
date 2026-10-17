@@ -29,21 +29,32 @@ public static class AboutInfo
 
     public static string Copyright => FormattableString.Invariant($"© {Year} {Author}");
 
-    /// <summary>Licence komponenti otvorenog koda koje Inostvor koristi.</summary>
+    /// <summary>
+    /// Licence komponenti trećih strana koje se DISTRIBUIRAJU s aplikacijom (R3-D19 b). Svaki zapis odgovara jednom
+    /// zapisu kazala u THIRD-PARTY-NOTICES.txt (isti naziv i licenca); puni tekstovi su u toj datoteci i mapi licenses\.
+    /// Razvojne komponente koje se ne distribuiraju (xUnit, Shouldly, BenchmarkDotNet) ovdje se ne navode.
+    /// </summary>
     public static IReadOnlyList<OpenSourceLicense> Licenses { get; } =
     [
+        new(".NET runtime", "MIT"),
+        new("Microsoft.Extensions i System.Diagnostics.EventLog", "MIT"),
+        new("Microsoft.Data.Sqlite", "MIT"),
         new("netDxf", "MIT"),
-        // R3-E E3 (R3-D14): DWG uvoz; puni tekstovi licenci u THIRD-PARTY-NOTICES.txt uz aplikaciju.
         new("ACadSharp", "MIT"),
         new("CSUtilities (ugrađen u ACadSharp)", "MIT"),
         new("Clipper2", "BSL-1.0"),
-        new("SkiaSharp", "MIT"),
         new("CommunityToolkit.Mvvm", "MIT"),
-        new("Serilog", "Apache-2.0"),
         new("Dapper", "Apache-2.0"),
-        new("Microsoft.Data.Sqlite", "MIT"),
-        new("xUnit", "Apache-2.0"),
-        new("Shouldly", "BSD-3-Clause"),
-        new("BenchmarkDotNet", "MIT"),
+        new("Serilog", "Apache-2.0"),
+        new("Serilog.Extensions.Hosting", "Apache-2.0"),
+        new("Serilog.Extensions.Logging", "Apache-2.0"),
+        new("Serilog.Sinks.File", "Apache-2.0"),
+        new("SQLitePCLRaw", "Apache-2.0"),
+        new("SQLite (e_sqlite3.dll)", "Public domain"),
+        new("SkiaSharp", "MIT"),
+        new("Microsoft Edge WebView2 SDK", "BSD-3-Clause"),
+        new("Windows App SDK", "Microsoft Software License Terms"),
+        new("Windows SDK .NET projekcija", "Microsoft Software License Terms"),
+        new("C#/WinRT (podrijetlo WinRT.Runtime.dll)", "MIT"),
     ];
 }

@@ -1,12 +1,157 @@
 INOSTVOR — OBAVIJESTI TREĆIH STRANA (THIRD-PARTY NOTICES)
 =========================================================
 
-Ova datoteka sadrži obavijesti o autorskom pravu i tekstove licenci komponenti trećih strana koje se
-distribuiraju s aplikacijom Inostvor. Tekstovi licenci preneseni su DOSLOVNO iz izvornih repozitorija
-na navedenim commitima. Svaki tekst je između redaka BEGIN/END LICENSE (provjera: tools/publish-check.ps1).
+Ova datoteka je KAZALO obavijesti i licenci komponenti trećih strana koje se distribuiraju s aplikacijom
+Inostvor (R3-D19 b). Za svaku komponentu navedeni su verzija, NuGet paketi, licenca, izvor teksta i datoteke
+s tekstom licence. Datoteke u mapi licenses\ su BAJTNO IDENTIČNE kopije iz točno distribuiranog paketa ili
+iz izvornog repozitorija na navedenom commitu/tagu; nisu mijenjane ni skraćivane. Tekstovi za ACadSharp i
+CSUtilities nalaze se na kraju ove datoteke između redaka BEGIN/END LICENSE (Files: inline).
+Provjera stvarnog izlaza builda i publisha: tools/publish-check.ps1.
 
-NAPOMENA (R3-D19): ovaj popis još NIJE potpun — obavijesti za ostale distribuirane komponente dodaju se u
-zasebnoj fazi prije javne distribucije.
+NAPOMENA: ovo kazalo NIJE odobrenje za javnu distribuciju. Uvjeti Windows App SDK-a i Windows SDK-a
+(odjeljak o distribuciji) traže dodatne uvjete za krajnje korisnike (EULA) — to je zasebna odluka R3-D19 c.
+
+===== BEGIN INDEX =====
+[.NET runtime]
+Version: 9.0.20
+Packages: runtimepack.Microsoft.NETCore.App.Runtime.win-x64/9.0.20
+License: MIT
+Files: licenses/dotnet-runtime/LICENSE.TXT; licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT
+Source: NuGet paket Microsoft.NETCore.App.Runtime.win-x64 9.0.20 (https://github.com/dotnet/runtime @ 3879076d9a06ce098d37c3882fb1845a6627335b)
+
+[Microsoft.Extensions i System.Diagnostics.EventLog]
+Version: 9.0.0
+Packages: Microsoft.Extensions.Configuration/9.0.0, Microsoft.Extensions.Configuration.Abstractions/9.0.0, Microsoft.Extensions.Configuration.Binder/9.0.0, Microsoft.Extensions.Configuration.CommandLine/9.0.0, Microsoft.Extensions.Configuration.EnvironmentVariables/9.0.0, Microsoft.Extensions.Configuration.FileExtensions/9.0.0, Microsoft.Extensions.Configuration.Json/9.0.0, Microsoft.Extensions.Configuration.UserSecrets/9.0.0, Microsoft.Extensions.DependencyInjection/9.0.0, Microsoft.Extensions.DependencyInjection.Abstractions/9.0.0, Microsoft.Extensions.Diagnostics/9.0.0, Microsoft.Extensions.Diagnostics.Abstractions/9.0.0, Microsoft.Extensions.FileProviders.Abstractions/9.0.0, Microsoft.Extensions.FileProviders.Physical/9.0.0, Microsoft.Extensions.FileSystemGlobbing/9.0.0, Microsoft.Extensions.Hosting/9.0.0, Microsoft.Extensions.Hosting.Abstractions/9.0.0, Microsoft.Extensions.Logging/9.0.0, Microsoft.Extensions.Logging.Abstractions/9.0.0, Microsoft.Extensions.Logging.Configuration/9.0.0, Microsoft.Extensions.Logging.Console/9.0.0, Microsoft.Extensions.Logging.Debug/9.0.0, Microsoft.Extensions.Logging.EventLog/9.0.0, Microsoft.Extensions.Logging.EventSource/9.0.0, Microsoft.Extensions.Options/9.0.0, Microsoft.Extensions.Options.ConfigurationExtensions/9.0.0, Microsoft.Extensions.Primitives/9.0.0, System.Diagnostics.EventLog/9.0.0
+License: MIT
+Files: licenses/dotnet-runtime/LICENSE.TXT; licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT
+Source: NuGet paketi 9.0.0 (https://github.com/dotnet/runtime @ 9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3); LICENSE.TXT i THIRD-PARTY-NOTICES.TXT u tim paketima bajtno su identični onima iz runtime packa 9.0.20
+
+[Microsoft.Data.Sqlite]
+Version: 9.0.0
+Packages: Microsoft.Data.Sqlite.Core/9.0.0
+License: MIT
+Files: licenses/efcore/LICENSE.txt
+Source: https://github.com/dotnet/efcore @ 645f3131a5b0a4bf677201cf22773990a5316c89 (LICENSE.txt); metapaket Microsoft.Data.Sqlite 9.0.0 nema datoteka u izlazu
+
+[netDxf]
+Version: 3.0.1
+Packages: netDxf/3.0.1
+License: MIT
+Files: licenses/netDxf/LICENSE
+Source: https://github.com/haplokuon/netDxf @ 3d24d7c23418bd3a077d0e32a639f2ffe95bff51 (LICENSE)
+
+[ACadSharp]
+Version: 3.8.0
+Packages: ACadSharp/3.8.0
+License: MIT
+Files: inline
+Source: https://github.com/DomCR/ACadSharp @ 3a1c66b9932f9e2dbfbbf3f03660c97d52e49b02 (LICENSE)
+
+[CSUtilities (ugrađen u ACadSharp)]
+Version: b1f53ee
+EmbeddedIn: ACadSharp/3.8.0
+License: MIT
+Files: inline
+Source: https://github.com/DomCR/CSUtilities @ b1f53ee2c68143173100d031adcdb275f524aea9 (LICENSE)
+
+[Clipper2]
+Version: 1.5.4
+Packages: Clipper2/1.5.4
+License: BSL-1.0
+Files: licenses/Clipper2/License.txt
+Source: NuGet paket Clipper2 1.5.4 (License.txt)
+
+[CommunityToolkit.Mvvm]
+Version: 8.4.0
+Packages: CommunityToolkit.Mvvm/8.4.0
+License: MIT
+Files: licenses/CommunityToolkit.Mvvm/License.md; licenses/CommunityToolkit.Mvvm/ThirdPartyNotices.txt
+Source: NuGet paket CommunityToolkit.Mvvm 8.4.0 (https://github.com/CommunityToolkit/dotnet @ 638b41dad30dffabb123a39aa38eabc7e3721371)
+
+[Dapper]
+Version: 2.1.66
+Packages: Dapper/2.1.66
+License: Apache-2.0
+Files: licenses/Dapper/License.txt; licenses/Apache-2.0/LICENSE-2.0.txt
+Source: https://github.com/DapperLib/Dapper @ bd4f75b512de3e00f2c2631d5309961a1ecfea23 (License.txt); tekst licence Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+[Serilog]
+Version: 4.2.0
+Packages: Serilog/4.2.0
+License: Apache-2.0
+Files: licenses/Serilog/LICENSE
+Source: https://github.com/serilog/serilog @ c00e17fdeb615d36c062569f7342f72c9ece4aa7 (LICENSE)
+
+[Serilog.Extensions.Hosting]
+Version: 9.0.0
+Packages: Serilog.Extensions.Hosting/9.0.0
+License: Apache-2.0
+Files: licenses/Serilog.Extensions.Hosting/LICENSE
+Source: https://github.com/serilog/serilog-extensions-hosting @ 689f2d485288740e0827d2048c040744bee89e3c (LICENSE)
+
+[Serilog.Extensions.Logging]
+Version: 9.0.0
+Packages: Serilog.Extensions.Logging/9.0.0
+License: Apache-2.0
+Files: licenses/Serilog.Extensions.Logging/LICENSE
+Source: https://github.com/serilog/serilog-extensions-logging @ b460d0ef794f018d9cd8b1768408a9a9d11ff1cf (LICENSE)
+
+[Serilog.Sinks.File]
+Version: 6.0.0
+Packages: Serilog.Sinks.File/6.0.0
+License: Apache-2.0
+Files: licenses/Serilog.Sinks.File/LICENSE
+Source: https://github.com/serilog/serilog-sinks-file @ c7b9bc3d87f9bb98572a52286135efda1e608ad6 (LICENSE)
+
+[SQLitePCLRaw]
+Version: 2.1.10
+Packages: SQLitePCLRaw.bundle_e_sqlite3/2.1.10, SQLitePCLRaw.core/2.1.10, SQLitePCLRaw.lib.e_sqlite3/2.1.10, SQLitePCLRaw.provider.e_sqlite3/2.1.10
+License: Apache-2.0
+Files: licenses/SQLitePCLRaw/LICENSE.TXT; licenses/SQLitePCLRaw/NOTICE.TXT
+Source: https://github.com/ericsink/SQLitePCL.raw @ v2.1.10 (LICENSE.TXT, NOTICE.TXT)
+
+[SQLite (e_sqlite3.dll)]
+Version: iz SQLitePCLRaw.lib.e_sqlite3 2.1.10
+EmbeddedIn: SQLitePCLRaw.lib.e_sqlite3/2.1.10
+License: Public domain
+Files: licenses/SQLitePCLRaw/NOTICE.TXT
+Source: NOTICE.TXT iz SQLitePCL.raw v2.1.10, odjeljak License for SQLite
+
+[SkiaSharp]
+Version: 3.119.0
+Packages: SkiaSharp/3.119.0, SkiaSharp.NativeAssets.Win32/3.119.0
+License: MIT
+Files: licenses/SkiaSharp/LICENSE.txt; licenses/SkiaSharp/THIRD-PARTY-NOTICES.txt
+Source: NuGet paketi SkiaSharp 3.119.0 i SkiaSharp.NativeAssets.Win32 3.119.0 (repository iz nuspeca: https://go.microsoft.com/fwlink/?linkid=868515 @ 64f24b1cddb68d30ec0ac6b661964178fc21d5ec); THIRD-PARTY-NOTICES.txt pokriva nativni libSkiaSharp.dll
+
+[Microsoft Edge WebView2 SDK]
+Version: 1.0.2903.40
+Packages: Microsoft.Web.WebView2/1.0.2903.40, Microsoft.Web.WebView2.Core.Projection/1.0.2903.40
+License: BSD-3-Clause
+Files: licenses/WebView2/LICENSE.txt; licenses/WebView2/NOTICE.txt
+Source: NuGet paket Microsoft.Web.WebView2 1.0.2903.40 (LICENSE.txt, NOTICE.txt); Microsoft.Web.WebView2.Core.Projection.dll je iz istog paketa (lib_manual/net8.0-windows10.0.17763.0)
+
+[Windows App SDK]
+Version: 1.7.250310001
+Packages: Microsoft.WindowsAppSDK/1.7.250310001
+License: Microsoft Software License Terms
+Files: licenses/WindowsAppSDK/license.txt; licenses/WindowsAppSDK/NOTICE.txt
+Source: NuGet paket Microsoft.WindowsAppSDK 1.7.250310001 (license.txt, NOTICE.txt)
+
+[Windows SDK .NET projekcija]
+Version: 10.0.19041.57
+Packages: runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57
+License: Microsoft Software License Terms
+Files: licenses/WindowsSDK/sdk_license.rtf
+Source: licenseUrl iz nuspeca https://aka.ms/WinSDKLicenseURL (preuzeto 2026-10-17, sdk_license.rtf); Microsoft.Windows.SDK.NET.dll i WinRT.Runtime.dll navedeni su kao Distributable Code u REDIST.TXT (https://learn.microsoft.com/en-us/legal/windows-sdk/redist, UPDATED 10/21/2024); distribuirane datoteke bajtno su identične lib/net8.0 iz paketa
+
+[C#/WinRT (podrijetlo WinRT.Runtime.dll)]
+Version: 2.2.0
+EmbeddedIn: runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57
+License: MIT
+Files: licenses/CsWinRT/LICENSE
+Source: https://github.com/microsoft/CsWinRT @ 8649ee3eeb2445ca2a36d80d878ef60b96a6c65d (LICENSE; commit iz ProductVersion WinRT.Runtime.dll 2.2.0.48161)
+===== END INDEX =====
 
 -------------------------------------------------------------------------------
 ACadSharp 3.8.0
