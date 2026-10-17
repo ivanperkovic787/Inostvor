@@ -19,7 +19,9 @@
     <ProjectReference Include="..\..\src\Inostvor.Geometry\Inostvor.Geometry.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Cam\Inostvor.Cam.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Post\Inostvor.Post.csproj" />
-    <!-- R3-C T-C2: DWG ↔ DXF parovi kroz produkcijski DWG adapter (samo testovi; aplikacija ga ne referencira). -->
+    <!-- R3-C T-C2 / R3-E: DWG ↔ DXF parovi i usmjerivač kroz produkcijski DWG adapter. -->
     <ProjectReference Include="..\..\src\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
+    <!-- R3-E E2 (E-T7): spremanje i ponovno otvaranje .ino projekta s DWG izvorom kroz pravi ProjectStore. -->
+    <ProjectReference Include="..\..\src\Inostvor.Data\Inostvor.Data.csproj" />
   </ItemGroup>
 </Project>

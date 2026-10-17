@@ -148,25 +148,33 @@ public sealed class R3cIdentityAndArchitectureTests
     public void TC9_CommonBezAcadSharpa()
         => typeof(CadConversion).Assembly.GetReferencedAssemblies().Select(a => a.Name).ShouldNotContain("ACadSharp");
 
-    /// <summary>R3-C granica 3: nijedan produkcijski projekt osim samog adaptera ne referencira ACadSharp ni DWG adapter.</summary>
+    /// <summary>
+    /// R3-C granica 3 → R3-E E2 (B, namjerno; plan §16.6 E-T10): DWG adapter smije referencirati SAMO kompozicijski
+    /// korijen (<c>Inostvor.App</c>); nijedan drugi produkcijski projekt ne referencira ni adapter ni ACadSharp paket.
+    /// </summary>
     [Fact]
-    public void TC9_AplikacijaIDrugiProjekti_BezReferenceNaDwgAdapter()
+    public void TC9_SamoKompozicijskiKorijen_ReferenciraDwgAdapter()
     {
         var src = Path.Combine(TestFiles.RepoRoot, "src");
-        var offenders = Directory.EnumerateFiles(src, "*.csproj", SearchOption.AllDirectories)
+        var referencing = Directory.EnumerateFiles(src, "*.csproj", SearchOption.AllDirectories)
             .Where(p => !string.Equals(Path.GetFileName(p), "Inostvor.Import.AcadSharp.csproj", StringComparison.Ordinal))
             .Where(p =>
             {
-                var text = File.ReadAllText(p);
                 // InternalsVisibleTo (Common → adapter) nije referenca; traže se ProjectReference i PackageReference.
+                var text = File.ReadAllText(p);
                 return text.Contains("Inostvor.Import.AcadSharp.csproj", StringComparison.Ordinal)
                     || text.Contains("PackageReference Include=\"ACadSharp\"", StringComparison.Ordinal);
             })
             .Select(p => Path.GetFileName(p))
             .ToList();
-        offenders.ShouldBeEmpty();
-        File.Exists(Path.Combine(src, "Inostvor.App", "Inostvor.App.csproj")).ShouldBeTrue();
+        referencing.ShouldBe(AppOnly);
+
+        var app = File.ReadAllText(Path.Combine(src, "Inostvor.App", "Inostvor.App.csproj"));
+        app.ShouldNotContain("PackageReference Include=\"ACadSharp\"");
+        File.ReadAllText(Path.Combine(src, "Inostvor.App", "App.xaml.cs")).ShouldContain("AddInostvorDwgImport()");
     }
+
+    private static readonly string[] AppOnly = ["Inostvor.App.csproj"];
 
     // ------------------------------------------------------------------ pomoćno
 

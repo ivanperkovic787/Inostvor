@@ -336,7 +336,7 @@ public sealed partial class JobViewModel : ObservableObject
             ? new GeometryProvenance
             {
                 OriginalPath = filePath,
-                Format = "DXF",
+                Format = ImportFormats.FormatOf(filePath), // R3-E: format po ekstenziji (DXF/DWG)
                 Sha256 = sha,
                 RecordedAtUtc = DateTime.UtcNow,
             }

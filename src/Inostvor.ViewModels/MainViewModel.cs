@@ -1312,7 +1312,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         try
         {
             // Višestruki odabir: označi 1..N DXF-ova odjednom — svi se unesu (bez ponavljanja gumba).
-            paths = await _filePicker.PickOpenFilesAsync([".dxf"]).ConfigureAwait(true);
+            // R3-E (R3-D20): ekstenzije iz usmjerivača uvoza (.dxf, .dwg) — ne tvrdo.
+            paths = await _filePicker.PickOpenFilesAsync(ImportFormats.Extensions(_importer)).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -1509,7 +1510,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             _logger.LogWarning("… i još {More} upozorenja (puni popis u log datoteci).", result.Warnings.Count - 20);
         }
 
-        StatusText = FormattableString.Invariant($"Učitano: {Path.GetFileName(path)}");
+        // R3-D21: status nosi broj SVIH preskočenih entiteta; razlozi (grupirani) su u konzoli/logu.
+        StatusText = ImportFormats.LoadedStatus(path, result);
         return true;
     }
 

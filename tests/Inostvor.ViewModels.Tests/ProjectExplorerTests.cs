@@ -83,12 +83,74 @@ public sealed class ProjectExplorerTests
         var explorer = new ProjectExplorerViewModel(
             [new JobExplorerProvider(job, picker, messages, selection, Substitute.For<IShapeCatalogPicker>())], selection);
         var dodaj = explorer.RootNodes[0].Children
-            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == "Dodaj DXF");
+            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == ImportFormats.AddDrawingLabel); // R3-E (B): „Dodaj crtež (DXF/DWG)"
 
         await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null);
 
         job.Parts.Count.ShouldBe(1);
         job.Parts[0].Name.ShouldBe("Nosac");
+    }
+
+    /// <summary>R3-E E2 (R3-D20): birač dobiva ekstenzije iz usmjerivača; DWG dio nosi format DWG (po ekstenziji).</summary>
+    [Fact]
+    public async Task KomandaDodajCrtez_SUsmjerivacem_DxfIDwg_FormatPoEkstenziji()
+    {
+        var job = BuildJob(null);
+        var picker = Substitute.For<IFilePickerService>();
+        picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>([@"C:\p\Nosac.DWG"]));
+        var selection = new SelectionService();
+        var router = new Inostvor.Sdk.Import.ImportRouter([new FakeFormatPlugin("t.dxf", ".dxf"), new FakeFormatPlugin("t.dwg", ".dwg")]);
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, picker, Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>(), router)], selection);
+        var dodaj = explorer.RootNodes[0].Children
+            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == "Dodaj crtež (DXF/DWG)");
+
+        await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null);
+
+        await picker.Received(1).PickOpenFilesAsync(Arg.Is<IReadOnlyList<string>>(e => e.SequenceEqual(DwgAndDxf)));
+        var part = job.Parts.ShouldHaveSingleItem();
+        part.TypeLabel.ShouldBe("DWG");
+        part.Part.Provenance!.Format.ShouldBe("DWG");
+    }
+
+    [Fact]
+    public async Task KomandaDodajCrtez_BezUsmjerivaca_SamoDxfKaoPrije()
+    {
+        var job = BuildJob(null);
+        var picker = Substitute.For<IFilePickerService>();
+        picker.PickOpenFilesAsync(Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult<IReadOnlyList<string>>([@"C:\p\Nosac.dxf"]));
+        var selection = new SelectionService();
+        var explorer = new ProjectExplorerViewModel(
+            [new JobExplorerProvider(job, picker, Substitute.For<IMessageService>(), selection, Substitute.For<IShapeCatalogPicker>())], selection);
+        var dodaj = explorer.RootNodes[0].Children.Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == ImportFormats.AddDrawingLabel);
+
+        await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null);
+
+        await picker.Received(1).PickOpenFilesAsync(Arg.Is<IReadOnlyList<string>>(e => e.SequenceEqual(DxfOnly)));
+        job.Parts.ShouldHaveSingleItem().TypeLabel.ShouldBe("DXF");
+    }
+
+    private static readonly string[] DwgAndDxf = [".dwg", ".dxf"];
+    private static readonly string[] DxfOnly = [".dxf"];
+
+    private sealed class FakeFormatPlugin(string id, string extension) : Inostvor.Sdk.Import.IImportPlugin, Inostvor.Sdk.Import.IImportIdentitySource
+    {
+        public string Id => id;
+
+        public string Name => id;
+
+        public Version Version => new(1, 0, 0);
+
+        public IReadOnlyList<string> FileExtensions { get; } = [extension];
+
+        public void Initialize(Inostvor.Sdk.IPluginHost host)
+        {
+        }
+
+        public IDxfImporter CreateImporter() => Substitute.For<IDxfImporter>();
+
+        public IImportIdentityProvider CreateIdentityProvider() => Substitute.For<IImportIdentityProvider>();
     }
 
     [Fact]
@@ -103,7 +165,7 @@ public sealed class ProjectExplorerTests
         var explorer = new ProjectExplorerViewModel(
             [new JobExplorerProvider(job, picker, messages, selection, Substitute.For<IShapeCatalogPicker>())], selection);
         var dodaj = explorer.RootNodes[0].Children
-            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == "Dodaj DXF");
+            .Single(c => c.Title == "Pozicije").Commands.Single(c => c.Title == ImportFormats.AddDrawingLabel); // R3-E (B): „Dodaj crtež (DXF/DWG)"
 
         await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null); // prvi uvoz
         await ((IAsyncRelayCommand)dodaj.Command).ExecuteAsync(null); // isti DXF — duplikat

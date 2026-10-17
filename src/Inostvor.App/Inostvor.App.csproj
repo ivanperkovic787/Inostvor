@@ -26,6 +26,8 @@
     <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
     <ProjectReference Include="..\Inostvor.ViewModels\Inostvor.ViewModels.csproj" />
     <ProjectReference Include="..\Inostvor.Import.NetDxf\Inostvor.Import.NetDxf.csproj" />
+    <!-- R3-E E2: DWG uvoz (ACadSharp 3.8.0); izbor po ekstenziji radi ImportRouter (Inostvor.Sdk). -->
+    <ProjectReference Include="..\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
     <ProjectReference Include="..\Inostvor.Geometry\Inostvor.Geometry.csproj" />
     <ProjectReference Include="..\Inostvor.Rendering\Inostvor.Rendering.csproj" />
     <ProjectReference Include="..\Inostvor.Cam\Inostvor.Cam.csproj" />

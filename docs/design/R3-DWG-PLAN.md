@@ -1776,3 +1776,23 @@ Prilagodba postojećih testova (B, namjerno): `TC9_AplikacijaIDrugiProjekti_BezR
   usmjerivač bajt-isto kao izravni netDxf).
 - Puni gate dvaput zelen (Integration 440/440, AcadSharp 71/71, Common 189/189, ostali nepromijenjeni).
 - Reference, ByVendor i R0 golden bez razlike; `git diff --check` čist.
+
+### 16.13 E2 — provedba (aplikacija, DI, UI, end-to-end; čeka gate)
+
+- **DI:** `Inostvor.App` referencira `Inostvor.Import.AcadSharp`; `App.xaml.cs` zove `AddInostvorDwgImport()` uz
+  `AddInostvorImport()`. `IDxfImporter` i `IImportIdentityProvider` aplikacije su `ImportRouter` (oba plugina).
+  `Inostvor.sln` se ne mijenja.
+- **Usmjerivač (Sdk):** dodatni konstruktor s `ILogger`; nakon SVAKOG uvoza (prvog i ponovne obrade) log dobiva sažetak
+  „Uvoz ‹datoteka›: preskočeno entiteta: N" i po grupi „N× [KOD] razlog". `ImportWarningSummary` (javno) broji SVA
+  preskočena upozorenja (`UNSUPPORTED_ENTITY`, `UNSUPPORTED_NORMAL`, `DEGENERATE_ENTITY`, `REGION_UNSUPPORTED`) i javlja
+  dosegnutu granicu upozorenja.
+- **UI:** Explorer „Dodaj crtež (DXF/DWG)", alatna traka „Otvori crtež (DXF/DWG)"; birači dobivaju ekstenzije iz
+  usmjerivača; `GeometryProvenance.Format` i `TypeLabel` po ekstenziji; status uvoza „Učitano: x — preskočeno
+  entiteta: N (nepodržano ili neispravno, razlozi u konzoli)". Bez novog panela.
+- **Testovi:** `Integration/R3/R3eAppPipelineTests` (E-T6 DWG → PartProcessor → tehnologija → G-kod = DXF par; E-T7 `.ino`
+  spremi/otvori s DWG izvorom kroz pravi `ProjectStore`, izvornik netaknut; E-T8 elipsa: razlog u logu pri prvom uvozu i
+  pri svakoj ponovnoj obradi, sažetak > 20); `ViewModels.Tests` (natpis, ekstenzije birača s usmjerivačem i bez njega,
+  format DWG, statusna poruka); `AcadSharp.Tests` (REGION/3DSOLID s razlogom; TC9 → samo App smije referencirati adapter).
+- **Namjerne izmjene postojećih testova (B):** naslov komande „Dodaj DXF" → „Dodaj crtež (DXF/DWG)" u dva Explorer
+  testa; TC9 dopušta referencu samo iz kompozicijskog korijena.
+- `Integration.Tests` dobiva referencu na `Inostvor.Data` (E-T7); `IntegrationChain.RunFull` dobiva neobvezni importer (C).

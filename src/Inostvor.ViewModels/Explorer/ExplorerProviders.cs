@@ -17,13 +17,12 @@ internal interface IExplorerNodeProvider
 
 /// <summary>
 /// Sekcije „Pozicije" i „Limovi" iz vlastitog modula (<see cref="JobViewModel"/>). Komande čvorova
-/// (ADR-013 rev.2 §11.5) idu kroz SERVISNI SEAM: „Dodaj DXF" preko <see cref="IFilePickerService"/>,
+/// (ADR-013 rev.2 §11.5) idu kroz SERVISNI SEAM: „Dodaj crtež (DXF/DWG)" preko <see cref="IFilePickerService"/>,
 /// „Obriši" uz potvrdu preko <see cref="IMessageService"/>; sve mutira posao (facade), ne servise.
 /// </summary>
 internal sealed class JobExplorerProvider : IExplorerNodeProvider
 {
-    private static readonly string[] DxfExtensions = [".dxf"];
-
+    private readonly IReadOnlyList<string> _drawingExtensions;
     private readonly JobViewModel _job;
     private readonly IFilePickerService _picker;
     private readonly IMessageService _messages;
@@ -32,7 +31,7 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
 
     public JobExplorerProvider(
         JobViewModel job, IFilePickerService picker, IMessageService messages,
-        ISelectionService selection, IShapeCatalogPicker shapeCatalog)
+        ISelectionService selection, IShapeCatalogPicker shapeCatalog, IDxfImporter? importer = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(picker);
@@ -44,6 +43,9 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
         _messages = messages;
         _selection = selection;
         _shapeCatalog = shapeCatalog;
+
+        // R3-E (R3-D20): ekstenzije iz usmjerivača uvoza (.dxf, .dwg); bez njega (testovi) samo .dxf kao prije.
+        _drawingExtensions = ImportFormats.Extensions(importer);
     }
 
     public int Order => 10;
@@ -52,7 +54,7 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
     {
         var partCommands = new List<ExplorerCommand>
         {
-            new("Dodaj DXF", "", AddDxfAsync),
+            new(ImportFormats.AddDrawingLabel, "", AddDxfAsync),
         };
         partCommands.Add(new ExplorerCommand("Dodaj oblik", "", AddShapeFromCatalogAsync));
 
@@ -113,7 +115,7 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
     private async Task AddDxfAsync()
     {
         // Višestruki odabir: svih N DXF-ova uđe odjednom (bulk, jedan reprocess); prikaži zadnji.
-        var paths = await _picker.PickOpenFilesAsync(DxfExtensions).ConfigureAwait(true);
+        var paths = await _picker.PickOpenFilesAsync(_drawingExtensions).ConfigureAwait(true);
         if (paths.Count == 0)
         {
             return;

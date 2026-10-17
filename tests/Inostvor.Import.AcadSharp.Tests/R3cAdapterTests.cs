@@ -315,6 +315,23 @@ public sealed class R3cAdapterTests
         => ReadSingle(NewDoc(), new Ellipse { Center = new XYZ(0, 0, 0), MajorAxisEndPoint = new XYZ(10, 0, 0), RadiusRatio = 0.5 })
             .ShouldBeOfType<CadUnsupported>().Reason.ShouldBe("ELLIPSE iz DWG-a još nije podržan, čeka odluku R3-D15");
 
+    /// <summary>R3-E (§16.5): REGION i 3DSOLID iz DWG-a ostaju nepodržani s konkretnim razlogom, bez geometrije.</summary>
+    [Fact]
+    public void RegionI3DSolid_NepodrzaniSRazlogom_BezGeometrije()
+    {
+        var doc = NewDoc();
+        doc.Entities.Add(new Region());
+        doc.Entities.Add(new Solid3D());
+        var entities = AcadSharpCadReader.Read(doc).Entities;
+        entities.Count.ShouldBe(2);
+        entities.ShouldAllBe(e => e is CadUnsupported && ((CadUnsupported)e).Reason == "ACIS tijelo iz DWG-a se ne uvozi");
+
+        var result = CadConversion.Convert(AcadSharpCadReader.Read(doc), ImportSettings.Default);
+        result.Entities.ShouldBeEmpty();
+        result.Warnings.Count.ShouldBe(2);
+        result.Warnings.ShouldAllBe(w => w.Code == ImportWarningCodes.UnsupportedEntity && w.Message.Contains("(ACIS tijelo iz DWG-a se ne uvozi)"));
+    }
+
     [Fact]
     public void NormalaMinusZ_NepodrzanaSRazlogom()
     {

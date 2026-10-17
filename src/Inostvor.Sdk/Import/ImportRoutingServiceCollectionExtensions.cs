@@ -1,6 +1,7 @@
 using Inostvor.Core.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Inostvor.Sdk.Import;
 
@@ -15,7 +16,10 @@ public static class ImportRoutingServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddSingleton(sp => new ImportRouter(sp.GetServices<IImportPlugin>()));
+        // R3-D21: sažetak preskočenih entiteta ide u log aplikacije (konzola) pri svakom uvozu, i pri ponovnoj obradi.
+        services.TryAddSingleton(sp => new ImportRouter(
+            sp.GetServices<IImportPlugin>(),
+            sp.GetService<ILoggerFactory>()?.CreateLogger("Inostvor.Import")));
         services.TryAddSingleton<IDxfImporter>(sp => sp.GetRequiredService<ImportRouter>());
         services.TryAddSingleton<IImportIdentityProvider>(sp => sp.GetRequiredService<ImportRouter>());
 

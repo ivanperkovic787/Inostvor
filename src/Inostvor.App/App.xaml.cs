@@ -12,6 +12,7 @@ using Inostvor.Core.Abstractions;
 using Inostvor.Core.Services;
 using Inostvor.Data;
 using Inostvor.Geometry;
+using Inostvor.Import.AcadSharp;
 using Inostvor.Import.NetDxf;
 using Inostvor.Post;
 using Inostvor.Sdk;
@@ -73,6 +74,7 @@ public partial class App : Application
         // Moduli registriraju vlastite (internal) implementacije kroz jedinu javnu
         // ulaznu točku — kompozicijski korijen ne vidi nijedan konkretni tip modula.
         builder.Services.AddInostvorImport();     // M2: DXF import kroz plugin kontrakt
+        builder.Services.AddInostvorDwgImport();  // R3-E: DWG import; IDxfImporter = ImportRouter (izbor po ekstenziji)
         builder.Services.AddInostvorGeometry();   // M3: konture, klasifikacija, validacija
         builder.Services.AddInostvorCam();        // M5/M6: kerf, arc fit, leadovi, redoslijed
         builder.Services.AddInostvorPost();       // M7 (ADR-004): postprocesori kao pluginovi

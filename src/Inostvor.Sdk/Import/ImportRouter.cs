@@ -2,6 +2,7 @@ using System.Globalization;
 using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Import;
 using Inostvor.Core.Model.Project;
+using Microsoft.Extensions.Logging;
 
 namespace Inostvor.Sdk.Import;
 
@@ -16,13 +17,24 @@ namespace Inostvor.Sdk.Import;
 /// <item>ekstenzija mora počinjati točkom i imati bar jedan znak iza nje.</item>
 /// </list>
 /// Usmjerivač nema pravila geometrije — samo bira importer i identitet.
+/// <para>R3-E E2 (R3-D21): nakon SVAKOG uvoza (prvog i svake ponovne obrade) zapisuje u log sažetak SVIH preskočenih
+/// entiteta grupiran po kodu i razlogu (<see cref="ImportWarningSummary"/>), ne samo prvih N upozorenja.</para>
 /// </summary>
 public sealed class ImportRouter : IDxfImporter, IImportIdentityProvider
 {
     private readonly Dictionary<string, Route> _routes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ILogger? _logger;
 
     public ImportRouter(IEnumerable<IImportPlugin> plugins)
+        : this(plugins, null)
     {
+    }
+
+    /// <param name="plugins">Svi registrirani import plugini.</param>
+    /// <param name="logger">Log za sažetak preskočenih entiteta (R3-D21); <c>null</c> = bez zapisa.</param>
+    public ImportRouter(IEnumerable<IImportPlugin> plugins, ILogger? logger)
+    {
+        _logger = logger;
         ArgumentNullException.ThrowIfNull(plugins);
         var list = plugins.ToList();
         if (list.Count == 0)
@@ -85,10 +97,38 @@ public sealed class ImportRouter : IDxfImporter, IImportIdentityProvider
         }
 
         var importer = ImporterFor(filePath);
-        return importer is not null
-            ? importer.Import(filePath)
-            : ImportResult.Fail(string.Create(CultureInfo.InvariantCulture,
+        if (importer is null)
+        {
+            return ImportResult.Fail(string.Create(CultureInfo.InvariantCulture,
                 $"Format datoteke '{Path.GetExtension(filePath)}' nije podržan (podržano: {string.Join(", ", SupportedExtensions)})."));
+        }
+
+        var result = importer.Import(filePath);
+        LogSkipped(filePath, result);
+        return result;
+    }
+
+    /// <summary>R3-D21: sažetak SVIH preskočenih entiteta (grupe kod + razlog), pri svakom uvozu.</summary>
+    private void LogSkipped(string filePath, ImportResult result)
+    {
+        if (_logger is null || !result.Success || !_logger.IsEnabled(LogLevel.Warning))
+        {
+            return;
+        }
+
+        var total = ImportWarningSummary.CountSkipped(result);
+        if (total == 0)
+        {
+            return;
+        }
+
+        var file = Path.GetFileName(filePath);
+        var truncated = ImportWarningSummary.IsTruncated(result) ? " (granica upozorenja dosegnuta — stvarni broj može biti veći)" : string.Empty;
+        _logger.LogWarning("Uvoz {File}: preskočeno entiteta: {Count}{Truncated}", file, total, truncated);
+        foreach (var group in ImportWarningSummary.Groups(result))
+        {
+            _logger.LogWarning("Uvoz {File}: {Count}× [{Code}] {Message}", file, group.Count, group.Code, group.Message);
+        }
     }
 
     /// <summary>

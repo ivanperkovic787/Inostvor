@@ -74,7 +74,7 @@
       <Button Command="{x:Bind ViewModel.OpenDxfCommand}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE8E5;" FontSize="14" />
-          <TextBlock Text="Otvori DXF" />
+          <TextBlock Text="Otvori crtež (DXF/DWG)" />
         </StackPanel>
       </Button>
       <Button Command="{x:Bind ViewModel.OpenProjectFileCommand}" ToolTipService.ToolTip="Otvori projekt (.ino)">

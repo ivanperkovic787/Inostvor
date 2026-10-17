@@ -62,9 +62,12 @@ internal static class IntegrationChain
     /// <summary>Puni lanac s tehnologijom aplikacijskog defaulta (isto što korisnik dobije bez podešavanja).</summary>
     public static ChainResult RunFull(string path) => RunFull(path, TechnologySettings.Default);
 
-    public static ChainResult RunFull(string path, TechnologySettings technology)
+    public static ChainResult RunFull(string path, TechnologySettings technology) => RunFull(path, technology, null);
+
+    /// <summary>R3-E (E-T6): isti lanac kroz zadani importer (npr. usmjerivač s DWG-om); <c>null</c> = netDxf kao prije.</summary>
+    public static ChainResult RunFull(string path, TechnologySettings technology, Inostvor.Core.Abstractions.IDxfImporter? importer)
     {
-        var import = ImportFile(path);
+        var import = importer?.Import(path) ?? ImportFile(path);
         if (!import.Success)
         {
             throw new InvalidOperationException("Import neočekivano neuspješan: " + import.Error);

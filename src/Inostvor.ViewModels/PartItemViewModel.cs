@@ -139,7 +139,8 @@ public sealed partial class PartItemViewModel : ObservableObject
     public PartSourceKind Kind => _part.Source.Kind;
 
     /// <summary>Kratka oznaka tipa za prikaz.</summary>
-    public string TypeLabel => _part.Source.Kind == PartSourceKind.Dxf ? "DXF" : "Oblik";
+    /// <summary>R3-E (R3-D20): format crteža iz podrijetla (po ekstenziji pri uvozu); bez podrijetla (stari projekti) „DXF".</summary>
+    public string TypeLabel => _part.Source.Kind == PartSourceKind.Dxf ? (_part.Provenance?.Format ?? "DXF") : "Oblik";
 
     /// <summary>Je li dio parametarski oblik (ima uredive dimenzije).</summary>
     public bool IsShape => _part.Source.Kind == PartSourceKind.Shape;

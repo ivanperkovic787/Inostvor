@@ -64,3 +64,7 @@ Inostvor.Sdk.Import.ImportRouter.Name.get -> string!
 Inostvor.Sdk.Import.ImportRouter.SupportedExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Inostvor.Sdk.Import.ImportRoutingServiceCollectionExtensions
 static Inostvor.Sdk.Import.ImportRoutingServiceCollectionExtensions.AddInostvorImportRouting(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Inostvor.Sdk.Import.ImportRouter.ImportRouter(System.Collections.Generic.IEnumerable<Inostvor.Sdk.Import.IImportPlugin!>! plugins, Microsoft.Extensions.Logging.ILogger? logger) -> void
+Inostvor.Sdk.Import.ImportWarningSummary
+static Inostvor.Sdk.Import.ImportWarningSummary.CountSkipped(Inostvor.Core.Model.Import.ImportResult! result) -> int
+static Inostvor.Sdk.Import.ImportWarningSummary.IsTruncated(Inostvor.Core.Model.Import.ImportResult! result) -> bool
