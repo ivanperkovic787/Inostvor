@@ -152,7 +152,7 @@ public sealed class R3eAppPipelineTests
 
                 var loadedPart = loaded.Document.Parts.ShouldHaveSingleItem();
                 loadedPart.Provenance!.Format.ShouldBe("DWG");
-                router.GetIdentity(loadedSource).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r5+3.8.0");
+                router.GetIdentity(loadedSource).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r6+3.8.0");
                 CacheKey.ComputeInputHash([loadedSource], Technology, router)
                     .ShouldNotBe(CacheKey.ComputeInputHash([loadedSource with { FileName = "Nosac.dxf" }], Technology, router));
 

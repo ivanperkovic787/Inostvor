@@ -119,4 +119,46 @@ public sealed class SegmentTransformTests
 
         result.ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// Common v5.1 (§16.19.4, I-3): tolerancija je SVJETSKA — odstupanje tetiva od slike luka (elipse) u svijetu ≤ ε,
+    /// i kad neuniformno mjerilo razvlači luk. Prije v5.1 tolerancija se primjenjivala lokalno pa je pogreška bila do σ·ε.
+    /// </summary>
+    [Theory]
+    [InlineData(3.0, 1.0)]
+    [InlineData(1.0, 0.2)]
+    [InlineData(5.0, 2.0)]
+    public void Luk_NeuniformnaSkala_OdstupanjeUSvijetuIspodTolerancije(double sx, double sy)
+    {
+        const double tolerance = 0.005;
+        var circle = new ArcSeg(Point2.Origin, 10.0, 0.0, Math.Tau);
+        var m = Matrix3x2d.CreateScale(sx, sy);
+
+        var result = SegmentTransform.Transform(circle, m, tolerance, out _);
+
+        var max = 0.0;
+        for (var i = 0; i < result.Count; i++)
+        {
+            for (var j = 1; j < 64; j++)
+            {
+                var phi = Math.Tau * (i + (j / 64.0)) / result.Count;
+                var p = new Point2(10.0 * Math.Cos(phi) * sx, 10.0 * Math.Sin(phi) * sy);
+                var s = result[i];
+                var d = s.EndPoint - s.StartPoint;
+                var u = Math.Clamp(((p - s.StartPoint).Dot(d)) / d.Dot(d), 0.0, 1.0);
+                max = Math.Max(max, (s.StartPoint + (d * u)).DistanceTo(p));
+            }
+        }
+
+        max.ShouldBeLessThanOrEqualTo(tolerance);
+    }
+
+    /// <summary>Common v5.1: više od 4096 tetiva nije tiho ograničeno nego iznimka (Import.Common odbija prije poziva).</summary>
+    [Fact]
+    public void Luk_NeuniformnaSkala_ViseOd4096Tetiva_Iznimka()
+    {
+        var circle = new ArcSeg(Point2.Origin, 10000.0, 0.0, Math.Tau);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => SegmentTransform.Transform(circle, Matrix3x2d.CreateScale(3, 1), 0.005, out _));
+    }
 }

@@ -74,13 +74,16 @@ public static class SegmentTransform
 
             case ArcSeg arc:
             {
+                // Common v5.1 (docs/design/R3-DWG-PLAN.md §16.19.4, I-3): tolerancija je SVJETSKA. Slika luka je elipsa
+                // r(φ) = c + M·r·(cos φ, sin φ), pa je |r″| ≤ σ_M·r i odstupanje tetive ≤ σ_M·r·Δφ²/8 (§16.19.2).
+                // Broj tetiva je siguran broj iz §16.19.5.2; tiho ograničavanje na 4096 više ne postoji.
                 tessellated = true;
-                var points = Tessellation.TessellateArc(arc, tessellationTolerance);
-                var result = new List<ISegment>(points.Count - 1);
-                var previous = m.TransformPoint(points[0]);
-                for (var i = 1; i < points.Count; i++)
+                var chords = SafeChordCount(arc, m, tessellationTolerance);
+                var result = new List<ISegment>(chords);
+                var previous = m.TransformPoint(arc.PointAt(0.0));
+                for (var i = 1; i <= chords; i++)
                 {
-                    var current = m.TransformPoint(points[i]);
+                    var current = m.TransformPoint(arc.PointAt((double)i / chords));
                     if (previous.DistanceTo(current) >= Tolerance.Geometric)
                     {
                         result.Add(new LineSeg(previous, current));
@@ -95,5 +98,52 @@ public static class SegmentTransform
                 throw new NotSupportedException(
                     FormattableString.Invariant($"Nepodržan tip segmenta za transformaciju: {segment.GetType().Name}."));
         }
+    }
+
+    /// <summary>
+    /// Common v5.1 §16.19.5.2: siguran broj tetiva za luk pod nekonformnom matricom. σ̄ = (Q + R)·(1 + 2⁻⁴⁸) +
+    /// 4,5·10⁻¹³·‖|M|‖ (razina 2: procjena, §16.19.9); d₁ = 8ε, d₂ = σ̄·r, Δφ = √(d₁/d₂), m = (|sweep|/Δφ)·(1 + 2⁻⁵⁰),
+    /// N = max(1, ⌈m⌉). Isti izraz istim redoslijedom računa i pred-provjera u Import.Common (SafeTessellation), koja
+    /// entitet s N &gt; 4096 odbija PRIJE poziva; ovdje takav ulaz baca iznimku umjesto tihog ograničavanja.
+    /// </summary>
+    private static int SafeChordCount(ArcSeg arc, in Matrix3x2d m, double tolerance)
+    {
+        var e = (m.M11 + m.M22) * 0.5;
+        var f = (m.M11 - m.M22) * 0.5;
+        var g = (m.M21 + m.M12) * 0.5;
+        var h = (m.M21 - m.M12) * 0.5;
+        var q = Math.Sqrt((e * e) + (h * h));
+        var r = Math.Sqrt((f * f) + (g * g));
+        var sigma = ((q + r) * SigmaRelativeSlack) + (KappaTimesRotationNorm * LinearNorm(m));
+
+        var d1 = 8.0 * tolerance;
+        var d2 = sigma * arc.Radius;
+        var d3 = d1 / d2;
+        var dt = Math.Sqrt(d3);
+        var quotient = Math.Abs(arc.SweepAngle) / dt;
+        var needed = quotient * SafetyFactor;
+        if (!(needed <= Tessellation.MaxChordsPerArc))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(tolerance),
+                FormattableString.Invariant($"Luk pod neuniformnom skalom zahtijeva {Math.Ceiling(needed)} tetiva (najviše {Tessellation.MaxChordsPerArc})."));
+        }
+
+        return Math.Max(1, (int)Math.Ceiling(needed));
+    }
+
+    private const double KappaTimesRotationNorm = 3.0e-13 * 1.5;
+
+    private static readonly double SigmaRelativeSlack = 1.0 + Math.ScaleB(1.0, -48);
+
+    private static readonly double SafetyFactor = 1.0 + Math.ScaleB(1.0, -50);
+
+    private static double LinearNorm(in Matrix3x2d m)
+    {
+        var a = Math.Abs(m.M11);
+        var b = Math.Abs(m.M12);
+        var c = Math.Abs(m.M21);
+        var d = Math.Abs(m.M22);
+        return Math.Max(Math.Max(a + b, c + d), Math.Max(a + c, b + d));
     }
 }

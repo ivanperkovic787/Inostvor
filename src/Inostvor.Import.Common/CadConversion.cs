@@ -31,7 +31,31 @@ internal static class CadConversionRules
     // v5: R3 P-C — periodični DXF SPLINE (kod 70 bit 2) uvozi se iz IZVORNIH podataka (netDxf ih može preoblikovati, S1);
     //     neispravni ili nejednoznačni periodični zapis → DEGENERATE_ENTITY (CadRejected), bez zamjene netDxf geometrijom
     //     (docs/design/R3-DWG-PLAN.md §12.16–12.16b). R0 nepromijenjen (nema periodičnih).
-    public const int Version = 5;
+    // v6: Common v5.1 (docs/design/R3-DWG-PLAN.md §16.19) — ELLIPSE i luk pod neuniformnim INSERT-om uzorkuju se sa
+    //     sigurnim brojem tetiva iz ograde σ_M·a·Δt²/8 ≤ ε u SVJETSKIM koordinatama (ε = tolerancija/2); N > 4096 ili
+    //     ulaz izvan domene D2–D6 → UNSUPPORTED_ENTITY; kut INSERT-a u stupnjevima reducira se modulo 360.
+    //     R0: LUBANJA_sub, sub_93x51, ellipse_arc, ellipse_full, insert_nonuniform_scale.
+    public const int Version = 6;
+
+    /// <summary>
+    /// I-5 (vlasnik, 2026-10-18, §16.19.6 B2 (a)): tolerancija tessellacije [mm] je KONSTANTA pravila pretvorbe. Promjena
+    /// vrijednosti zahtijeva novi <see cref="Version"/>. Postavka <c>ImportSettings.TessellationTolerance</c> različita od
+    /// ove vrijednosti odbija se iznimkom (nikad tiho ignoriranje). Zaštitni test fiksira vrijednost.
+    /// </summary>
+    public const double TessellationToleranceMm = 0.01;
+
+    /// <summary>I-5: baca iznimku ako postavka nije konstanta pravila.</summary>
+    public static void RequireRuleTolerance(ImportSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.TessellationTolerance != TessellationToleranceMm)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(settings),
+                settings.TessellationTolerance,
+                FormattableString.Invariant($"TessellationTolerance je pravilo pretvorbe (v{Version}) i mora biti {TessellationToleranceMm} mm; promjena zahtijeva novu verziju pravila."));
+        }
+    }
 }
 
 /// <summary>
@@ -53,7 +77,7 @@ internal sealed class CadConversion
     public static ImportResult Convert(CadDocument document, ImportSettings settings)
     {
         ArgumentNullException.ThrowIfNull(document);
-        ArgumentNullException.ThrowIfNull(settings);
+        CadConversionRules.RequireRuleTolerance(settings);
         return new CadConversion(settings).MapDocument(document);
     }
 
@@ -69,9 +93,12 @@ internal sealed class CadConversion
         var blockStack = new HashSet<string>(StringComparer.Ordinal);
         _solids = doc.Solids;
 
+        // v5.1 (§16.19.5.3): ovojnica lanca transformacija; korijen = mjerilo jedinica.
+        var rootEnvelope = TransformEnvelope.Root(scale);
+
         foreach (var entity in doc.Entities)
         {
-            MapEntity(entity, rootMatrix, inheritedLayer: null, sourcePrefix: string.Empty, entities, warnings, blockStack, depth: 0);
+            MapEntity(entity, rootMatrix, rootEnvelope, inheritedLayer: null, sourcePrefix: string.Empty, entities, warnings, blockStack, depth: 0);
         }
 
         // RG: REGION-i (i 3DSOLID/BODY) koje parser odbacuje — NAKON svih entiteta parsera, redom datoteke.
@@ -104,6 +131,7 @@ internal sealed class CadConversion
     private void MapEntity(
         CadEntity entity,
         in Matrix3x2d parentMatrix,
+        in TransformEnvelope envelope,
         string? inheritedLayer,
         string sourcePrefix,
         List<ImportedEntity> output,
@@ -134,12 +162,13 @@ internal sealed class CadConversion
             return;
         }
 
+        // OCS je Identity ili S(−1, 1): umnožak mijenja samo predznake (točno), pa ovojnica ostaje ista.
         var matrix = ocs * parentMatrix;
 
         switch (entity)
         {
             case CadInsert insert:
-                MapInsert(insert, matrix, layer, sourcePrefix, output, warnings, blockStack, depth);
+                MapInsert(insert, matrix, envelope, layer, sourcePrefix, output, warnings, blockStack, depth);
                 break;
 
             case CadLine line:
@@ -231,11 +260,21 @@ internal sealed class CadConversion
             }
 
             case CadEllipse ellipse:
+            {
+                // v5.1 (§16.19.3): siguran N iz ukupne matrice; izvan domene D2–D6 ili N > 4096 → UNSUPPORTED_ENTITY (I-2).
+                if (!TrySampleEllipse(ellipse, matrix, envelope, out var points, out var rejection)
+                    || !WorldPointsInDomain(points, matrix, out rejection))
+                {
+                    warnings.Add(ImportWarningCodes.UnsupportedEntity, rejection!, ellipse.Handle);
+                    break;
+                }
+
                 MapSampledCurve(
-                    SampleEllipse(ellipse), ellipse.IsFull, ellipse, "ELLIPSE",
+                    points, ellipse.IsFull, ellipse, "ELLIPSE",
                     ImportWarningCodes.EllipseTessellated, "ELLIPSE tessellirana u linijske segmente.",
                     matrix, layer, sourcePrefix, output, warnings);
                 break;
+            }
 
             case CadUnsupported { Reason: { } reason } unsupported:
                 // R3-D13: razlog adaptera u poruci (samo DWG put; DXF ga ne postavlja).
@@ -258,11 +297,44 @@ internal sealed class CadConversion
     private static double ToRadians(double angle, CadAngleUnit unit)
         => unit == CadAngleUnit.Degrees ? MathUtil.DegToRad(angle) : angle;
 
+    /// <summary>
+    /// v5.1 D2 (vlasnik, 2026-10-18): kut rotacije INSERT-a. Stupnjevi se reduciraju modulo 360 PRIJE pretvorbe; binary64
+    /// ostatak je točan, a 360 je točno prikaziv, pa je to ista rotacija. Za |kut| &lt; 360 ostatak je sam kut, pa je
+    /// rezultat bitovno isti kao prije. Radijani se ne reduciraju (ostatak po τ̂ nije točna redukcija): izvan ±2π bilježi
+    /// se kršenje domene (odbija samo elipse u grani, ne cijelu granu).
+    /// </summary>
+    private static double InsertRotationRadians(CadInsert insert, out string? violation)
+    {
+        violation = null;
+        if (insert.RotationUnit == CadAngleUnit.Degrees)
+        {
+            var reduced = insert.Rotation % 360.0;
+            if (!SafeTessellation.IsOperand(reduced))
+            {
+                violation = "kut rotacije INSERT-a izvan podržanog numeričkog raspona";
+            }
+
+            return MathUtil.DegToRad(reduced);
+        }
+
+        if (!(Math.Abs(insert.Rotation) <= Math.Tau))
+        {
+            violation = FormattableString.Invariant($"INSERT s kutom rotacije {insert.Rotation:R} rad izvan podržanog raspona [-2π, 2π]");
+        }
+        else if (!SafeTessellation.IsOperand(insert.Rotation))
+        {
+            violation = "kut rotacije INSERT-a izvan podržanog numeričkog raspona";
+        }
+
+        return insert.Rotation;
+    }
+
     // ------------------------------------------------------------------ pojedinačni mapperi
 
     private void MapInsert(
         CadInsert insert,
         in Matrix3x2d matrix,
+        in TransformEnvelope envelope,
         string effectiveLayer,
         string sourcePrefix,
         List<ImportedEntity> output,
@@ -293,19 +365,33 @@ internal sealed class CadConversion
         try
         {
             // Blok koordinate → world: p' = InsertPos + Rot·Scale·(p − BasePoint)
-            var local = Matrix3x2d.CreateTranslation(-block.Origin.X, -block.Origin.Y)
-                      * Matrix3x2d.CreateScale(insert.ScaleX, insert.ScaleY)
-                      * Matrix3x2d.CreateRotation(ToRadians(insert.Rotation, insert.RotationUnit))
-                      * Matrix3x2d.CreateTranslation(insert.Position.X, insert.Position.Y);
+            // v5.1: isti umnošci istim redoslijedom (s lijeva na desno) kao prije, samo s imenovanim međurezultatima
+            // za provjeru D6; rezultat je bitovno isti.
+            var translatedScaled = Matrix3x2d.CreateTranslation(-block.Origin.X, -block.Origin.Y)
+                                 * Matrix3x2d.CreateScale(insert.ScaleX, insert.ScaleY);
+            var rotated = translatedScaled * Matrix3x2d.CreateRotation(InsertRotationRadians(insert, out var angleViolation));
+            var local = rotated * Matrix3x2d.CreateTranslation(insert.Position.X, insert.Position.Y);
 
             var total = local * matrix;
             var childPrefix = string.IsNullOrEmpty(sourcePrefix) ? "INSERT/" : sourcePrefix + "INSERT/";
             ReportBlockSolids(blockName, warnings);
 
+            var domainViolation = angleViolation
+                ?? (SafeTessellation.IsMatrixInDomain(translatedScaled) && SafeTessellation.IsMatrixInDomain(rotated)
+                    && SafeTessellation.IsMatrixInDomain(local) && SafeTessellation.IsMatrixInDomain(total)
+                        ? null
+                        : "međurezultat transformacije INSERT-a izvan podržanog numeričkog raspona");
+            var localNorm = SafeTessellation.LinearNorm(local);
+            var localTranslation = (Math.Max(Math.Abs(block.Origin.X), Math.Abs(block.Origin.Y)) * localNorm)
+                                 + Math.Max(Math.Abs(insert.Position.X), Math.Abs(insert.Position.Y));
+            var childEnvelope = new TransformEnvelope(localNorm, localTranslation, null)
+                .ThenParent(envelope)
+                .WithViolation(domainViolation);
+
             foreach (var child in block.Entities)
             {
                 // Nasljeđivanje: entiteti bloka na layeru "0" preuzimaju layer INSERT-a.
-                MapEntity(child, total, inheritedLayer: effectiveLayer, childPrefix, output, warnings, blockStack, depth + 1);
+                MapEntity(child, total, childEnvelope, inheritedLayer: effectiveLayer, childPrefix, output, warnings, blockStack, depth + 1);
             }
         }
         finally
@@ -331,7 +417,7 @@ internal sealed class CadConversion
         output.Add(new ImportedEntity([new LineSeg(p1, p2)], layer, sourcePrefix + "LINE", line.Handle));
     }
 
-    private void MapArcLike(
+    private static void MapArcLike(
         Point2 center, double radius, double startAngle, double sweep,
         CadEntity source, string sourceType, in Matrix3x2d matrix, string layer,
         string sourcePrefix, List<ImportedEntity> output, WarningCollector warnings)
@@ -346,7 +432,19 @@ internal sealed class CadConversion
         }
 
         var raw = new ArcSeg(center, radius, startAngle, sweep);
-        var segments = SegmentTransform.Transform(raw, matrix, _settings.TessellationTolerance, out var tessellated);
+
+        // v5.1 podcjelina B (§16.19.4, I-7 (a)): N za luk pod nekonformnom matricom računa se PRIJE poziva; N > 4096
+        // odbija entitet (UNSUPPORTED_ENTITY), nikad tiho ograničavanje. Tolerancija je svjetska, ε = tol/2 (I-3).
+        if (!TryNonUniformArcChords(raw, matrix, out var required))
+        {
+            warnings.Add(
+                ImportWarningCodes.UnsupportedEntity,
+                sourceType + " pod neuniformnom skalom zahtijeva " + SafeTessellation.Format(required) + " tetiva (najviše 4096) i preskočen je.",
+                source.Handle);
+            return;
+        }
+
+        var segments = SegmentTransform.Transform(raw, matrix, ArcEpsilon, out var tessellated);
 
         if (segments.Count == 0)
         {
@@ -365,7 +463,26 @@ internal sealed class CadConversion
         output.Add(new ImportedEntity(segments, layer, sourcePrefix + sourceType, source.Handle));
     }
 
-    private void MapPolyline2D(
+    /// <summary>v5.1: svjetska ciljna tolerancija tetiva ε = tolerancija pravila/2 (§16.19.1, I-3, I-5).</summary>
+    private static double ArcEpsilon => CadConversionRules.TessellationToleranceMm * 0.5;
+
+    /// <summary>
+    /// v5.1 pred-provjera (I-7 (a)): isti izraz istim redoslijedom kao <c>SegmentTransform.SafeChordCount</c> u Kernelu,
+    /// pa je odluka o 4096 ista kao broj koji će Kernel upotrijebiti. Konformna matrica: luk ostaje luk, uvijek true.
+    /// </summary>
+    private static bool TryNonUniformArcChords(ArcSeg arc, in Matrix3x2d matrix, out double required)
+    {
+        required = 0.0;
+        if (SegmentTransform.IsConformal(matrix, out _))
+        {
+            return true;
+        }
+
+        var sigma = SafeTessellation.SigmaUpper(matrix, SafeTessellation.LinearNorm(matrix));
+        return SafeTessellation.TryChordCount(Math.Abs(arc.SweepAngle), sigma, arc.Radius, ArcEpsilon, minChords: 1, out _, out required);
+    }
+
+    private static void MapPolyline2D(
         CadPolyline2D poly, in Matrix3x2d matrix, string layer, string sourcePrefix,
         List<ImportedEntity> output, WarningCollector warnings)
     {
@@ -396,7 +513,18 @@ internal sealed class CadConversion
                 ? new LineSeg(a, b)
                 : ArcSeg.FromBulge(a, b, v0.Bulge);
 
-            var transformed = SegmentTransform.Transform(local, matrix, _settings.TessellationTolerance, out var tess);
+            // v5.1 podcjelina B: bulge-luk pod nekonformnom matricom s N > 4096 odbija cijelu poliliniju (bez djelomične geometrije).
+            if (local is ArcSeg bulgeArc && !TryNonUniformArcChords(bulgeArc, matrix, out var required))
+            {
+                warnings.Add(
+                    ImportWarningCodes.UnsupportedEntity,
+                    "LWPOLYLINE: bulge segment pod neuniformnom skalom zahtijeva " + SafeTessellation.Format(required)
+                    + " tetiva (najviše 4096), polilinija preskočena.",
+                    poly.Handle);
+                return;
+            }
+
+            var transformed = SegmentTransform.Transform(local, matrix, ArcEpsilon, out var tess);
             if (tess)
             {
                 warnings.Add(ImportWarningCodes.NonUniformScale, "Bulge segment polyline tesselliran (neuniformna skala).", poly.Handle);
@@ -568,18 +696,46 @@ internal sealed class CadConversion
     }
 
     /// <summary>
-    /// Uzorkovanje elipse s korakom izvedenim iz najmanjeg polumjera zakrivljenosti
-    /// (b²/a na krajevima velike osi) — sagitta tetive ostaje unutar tolerancije.
+    /// v5.1 (docs/design/R3-DWG-PLAN.md §16.19): uzorkovanje elipse u lokalnim koordinatama s brojem tetiva iz
+    /// ograde σ_M·a·Δt²/8 ≤ ε (§16.19.2), gdje je σ_M norma UKUPNE matrice (INSERT, mjerilo jedinica), ε =
+    /// TessellationTolerance/2, a N je siguran broj tetiva (§16.19.5.2). Prije v5.1 korak se birao iz b²/a kao da je
+    /// kut, pa je odstupanje raslo s (a/b)² (§16.17).
+    /// Odbijanje (false, <paramref name="rejection"/>): N &gt; 4096 ili ulaz izvan domene D2–D6 (§16.19.5.1, §16.19.9).
+    /// Prazna lista uz true: postojeći put za osi kraće od <see cref="Tolerance.Geometric"/> (DEGENERATE_ENTITY).
     /// NAPOMENA: MajorAxisFull/MinorAxisFull su PUNE duljine osi (ne polu-osi).
     /// E1: granice se pretvaraju u parametar prema njihovoj izričitoj semantici (<see cref="ToParameter"/>).
     /// </summary>
-    private List<Point2> SampleEllipse(CadEllipse ellipse)
+    private static bool TrySampleEllipse(
+        CadEllipse ellipse, in Matrix3x2d matrix, in TransformEnvelope envelope, out List<Point2> points, out string? rejection)
     {
+        const string Domain = "ELLIPSE: numerički međurezultat izvan podržanog raspona, preskočena.";
+        points = [];
+        rejection = null;
+
         var a = ellipse.MajorAxisFull / 2.0;
         var b = ellipse.MinorAxisFull / 2.0;
         if (a < Tolerance.Geometric || b < Tolerance.Geometric)
         {
-            return [];
+            return true;
+        }
+
+        if (envelope.Violation is not null)
+        {
+            rejection = "ELLIPSE: " + envelope.Violation + ", preskočena.";
+            return false;
+        }
+
+        // D3: parametri u radijanima |t| ≤ 64 (polarni kutovi daju atan2 ∈ [−π, π]).
+        if (ellipse.Bounds == CadEllipseBounds.ParameterRadians)
+        {
+            var outside = !(Math.Abs(ellipse.Start) <= SafeTessellation.MaxParameterRad) ? ellipse.Start
+                : !(Math.Abs(ellipse.End) <= SafeTessellation.MaxParameterRad) ? ellipse.End
+                : (double?)null;
+            if (outside is { } p)
+            {
+                rejection = FormattableString.Invariant($"ELLIPSE s parametrom {p:R} rad izvan [-64, 64] i preskočena je.");
+                return false;
+            }
         }
 
         var startParam = ToParameter(ellipse.Bounds, ellipse.Start, a, b);
@@ -598,27 +754,95 @@ internal sealed class CadConversion
             }
         }
 
-        var minCurvatureRadius = (b * b) / a;
-        var ratio = Math.Min(_settings.TessellationTolerance / minCurvatureRadius, 1.0);
-        var maxStep = 2.0 * Math.Acos(1.0 - ratio);
-        var steps = Math.Clamp((int)Math.Ceiling(range / maxStep), 8, Tessellation.MaxChordsPerArc);
+        // D2: rotacija elipse u stupnjevima reducira se modulo 360 (točno; ista rotacija). D6 za kut: zamjenski uvjet
+        // |kut| ≥ 2⁻⁴⁹⁰ pokriva i operand atan2 iz CadEllipseAxisForm.
+        var rotationDeg = ellipse.RotationDeg % 360.0;
+        if (rotationDeg != 0.0 && !(Math.Abs(rotationDeg) >= SafeTessellation.MinRotationDeg))
+        {
+            rejection = Domain;
+            return false;
+        }
 
-        var rotation = MathUtil.DegToRad(ellipse.RotationDeg);
+        var rotation = MathUtil.DegToRad(rotationDeg);
         var cosR = Math.Cos(rotation);
         var sinR = Math.Sin(rotation);
         var cx = ellipse.Center.X;
         var cy = ellipse.Center.Y;
+        if (!SafeTessellation.IsOperand(a) || !SafeTessellation.IsOperand(b) || !SafeTessellation.IsOperand(cosR)
+            || !SafeTessellation.IsOperand(sinR) || !SafeTessellation.IsMatrixInDomain(matrix))
+        {
+            rejection = Domain;
+            return false;
+        }
 
-        var points = new List<Point2>(steps + 1);
+        // D5 i siguran N (§16.19.5.2). max(a, b): omjer smije biti do 1 + Tolerance.Relative.
+        var axis = Math.Max(a, b);
+        var sigma = SafeTessellation.SigmaUpper(matrix, envelope.LinearNorm);
+        var scaledAxis = sigma * axis;
+        if (!(scaledAxis >= SafeTessellation.MinScaledAxisMm && scaledAxis <= SafeTessellation.MaxScaledAxisMm))
+        {
+            rejection = "ELLIPSE: veličina pod transformacijom " + SafeTessellation.Format(scaledAxis) + " mm izvan [1e-6, 1e6], preskočena.";
+            return false;
+        }
+
+        // D4: ovojnica X = (|c|∞ + 2a)·Π_lin + Σ translacija (I-1 nacrt §4.3), zaokružena prema gore.
+        var envelopeMm = (((Math.Max(Math.Abs(cx), Math.Abs(cy)) + (2.0 * axis)) * envelope.LinearNorm) + envelope.Translation)
+                         * SafeTessellation.EnvelopeSlack;
+        if (!(envelopeMm <= SafeTessellation.MaxEnvelopeMm))
+        {
+            rejection = "ELLIPSE: koordinate izvan podržanog raspona (ovojnica " + SafeTessellation.Format(envelopeMm) + " mm > 1e9 mm), preskočena.";
+            return false;
+        }
+
+        var epsilon = CadConversionRules.TessellationToleranceMm * 0.5;
+        if (!SafeTessellation.TryChordCount(range, sigma, axis, epsilon, minChords: 8, out var steps, out var required))
+        {
+            rejection = "ELLIPSE zahtijeva " + SafeTessellation.Format(required) + " tetiva za toleranciju "
+                        + SafeTessellation.Format(epsilon) + " mm (najviše 4096) i preskočena je.";
+            return false;
+        }
+
+        var sampled = new List<Point2>(steps + 1);
         for (var i = 0; i <= steps; i++)
         {
             var t = startParam + (range * i / steps);
-            var ex = a * Math.Cos(t);
-            var ey = b * Math.Sin(t);
-            points.Add(new Point2(cx + (ex * cosR) - (ey * sinR), cy + (ex * sinR) + (ey * cosR)));
+            var cosT = Math.Cos(t);
+            var sinT = Math.Sin(t);
+            var ex = a * cosT;
+            var ey = b * sinT;
+            var x = cx + (ex * cosR) - (ey * sinR);
+            var y = cy + (ex * sinR) + (ey * cosR);
+            if (!SafeTessellation.IsOperand(cosT) || !SafeTessellation.IsOperand(sinT) || !SafeTessellation.IsOperand(ex)
+                || !SafeTessellation.IsOperand(ey) || !SafeTessellation.IsOperand(x) || !SafeTessellation.IsOperand(y))
+            {
+                rejection = Domain;
+                return false;
+            }
+
+            sampled.Add(new Point2(x, y));
         }
 
-        return points;
+        points = sampled;
+        return true;
+    }
+
+    /// <summary>
+    /// v5.1 D6 za svjetsku točku: ista transformacija kao <see cref="BuildSampledSegments"/> (TransformPoint), samo provjera.
+    /// </summary>
+    private static bool WorldPointsInDomain(List<Point2> localPoints, in Matrix3x2d matrix, out string? rejection)
+    {
+        foreach (var p in localPoints)
+        {
+            var w = matrix.TransformPoint(p);
+            if (!SafeTessellation.IsOperand(w.X) || !SafeTessellation.IsOperand(w.Y))
+            {
+                rejection = "ELLIPSE: numerički međurezultat izvan podržanog raspona, preskočena.";
+                return false;
+            }
+        }
+
+        rejection = null;
+        return true;
     }
 
     /// <summary>
@@ -647,7 +871,7 @@ internal sealed class CadConversion
     /// <see cref="ImportedEntity"/> po petlji ILI <c>REGION_UNSUPPORTED</c> s razlogom (sve ili ništa).
     /// 3DSOLID/BODY → <c>UNSUPPORTED_ENTITY</c> (RG-8). Na kraju najviše jedan <c>REGION_IMPORTED</c>.
     /// </summary>
-    private void MapSolids(CadSolids? solids, in Matrix3x2d matrix, List<ImportedEntity> output, WarningCollector warnings)
+    private static void MapSolids(CadSolids? solids, in Matrix3x2d matrix, List<ImportedEntity> output, WarningCollector warnings)
     {
         if (solids is null)
         {
@@ -752,7 +976,7 @@ internal sealed class CadConversion
     }
 
     /// <summary>Petlje → segmenti kroz postojeća pravila (matrica, transformacija luka, adaptivno uzorkovanje). Vraća razlog neuspjeha ili null.</summary>
-    private string? MapRegionLoops(
+    private static string? MapRegionLoops(
         CadRegion region, IReadOnlyList<AcisLoop> loops, in Matrix3x2d matrix, List<ImportedEntity> mapped, ref int splineEdges)
     {
         foreach (var loop in loops)
@@ -778,7 +1002,7 @@ internal sealed class CadConversion
                     case AcisArc arc:
                     {
                         var raw = new ArcSeg(new Point2(arc.Center.X, arc.Center.Y), arc.Radius, arc.StartAngle, arc.Sweep);
-                        var transformed = SegmentTransform.Transform(raw, matrix, _settings.TessellationTolerance, out _);
+                        var transformed = SegmentTransform.Transform(raw, matrix, CadConversionRules.TessellationToleranceMm, out _);
                         if (transformed.Count == 0)
                         {
                             return "luk degenerirao pod transformacijom";

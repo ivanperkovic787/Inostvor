@@ -49,11 +49,17 @@ internal sealed class NetDxfImporter : IDxfImporter
     // v2: E1 — usklađeno s CadConversionRules.Version 2 (granice eliptičnog luka).
     // v3: RG — usklađeno s CadConversionRules.Version 3 (REGION, 3DSOLID/BODY; docs/design/RG-REGION-PLAN.md).
     // v4: R2 — usklađeno s CadConversionRules.Version 4 (vlastiti evaluator splinea; docs/design/R2-TESELACIJA-PLAN.md).
-    internal const int ConversionRulesVersion = 5;
+    // v5: R3 P-C — usklađeno s CadConversionRules.Version 5 (periodični DXF SPLINE).
+    // v6: Common v5.1 — usklađeno s CadConversionRules.Version 6 (docs/design/R3-DWG-PLAN.md §16.19).
+    internal const int ConversionRulesVersion = 6;
 
     private readonly ImportSettings _settings;
 
-    public NetDxfImporter(ImportSettings? settings = null) => _settings = settings ?? ImportSettings.Default;
+    public NetDxfImporter(ImportSettings? settings = null)
+    {
+        _settings = settings ?? ImportSettings.Default;
+        CadConversionRules.RequireRuleTolerance(_settings); // I-5: fail-fast, ne tek pri uvozu
+    }
 
     public string Name => "netDxf";
 

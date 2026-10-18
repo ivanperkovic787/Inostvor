@@ -5,7 +5,7 @@ using Inostvor.Core.Model.Project;
 namespace Inostvor.Import.AcadSharp;
 
 /// <summary>
-/// R3-C (plan §13.6, R3-D8): identitet DWG uvoza za otisak CAD dijela — <c>import=DWG:ACadSharp.a2@r5+3.8.0</c>.
+/// R3-C (plan §13.6, R3-D8): identitet DWG uvoza za otisak CAD dijela — <c>import=DWG:ACadSharp.a2@r6+3.8.0</c>.
 /// Format je dio identiteta, pa DWG i DXF nikad ne dijele ključ cachea. Verzija paketa čita se iz STVARNOG assemblyja.
 /// Nije registriran u aplikaciji (R3-C); usmjeravanje po formatu dolazi s R3-D.
 /// </summary>

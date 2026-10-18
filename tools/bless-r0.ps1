@@ -18,16 +18,18 @@ param(
     [string]$Only = ""
 )
 
-# R2 korak D (vlasnik, GO za D): jedine datoteke koje selektivni blagoslov smije prepisati (sest datoteka sa SPLINE).
+# Common v5.1 korak V4 (vlasnik, GO 2026-10-18): jedine datoteke koje selektivni blagoslov smije prepisati (elipse i luk
+# pod neuniformnim INSERT-om; docs/design/R3-DWG-PLAN.md par. 16.19).
 # Povijest: E1 (2026-10-12) - ByVendor/sub_93x51.dxf i ByVendor/LUBANJA_sub_200x190.dxf;
-#           RG korak E - ByVendor/LUBANJA_sub_200x190.dxf.
+#           RG korak E - ByVendor/LUBANJA_sub_200x190.dxf;
+#           R2 korak D - grunf_boljenesto_700x850, grunf_hajduk_800x1000, hajduk_210x210_plasma, sub_93x51,
+#           spline_closed, spline_wave.
 $ApprovedOnly = @(
-    "ByVendor/grunf_boljenesto_700x850.dxf",
-    "ByVendor/grunf_hajduk_800x1000.dxf",
-    "ByVendor/hajduk_210x210_plasma.dxf",
+    "ByVendor/LUBANJA_sub_200x190.dxf",
     "ByVendor/sub_93x51.dxf",
-    "Decorative/spline_closed.dxf",
-    "Decorative/spline_wave.dxf"
+    "Decorative/ellipse_arc.dxf",
+    "Decorative/ellipse_full.dxf",
+    "Nested/insert_nonuniform_scale.dxf"
 )
 
 $ErrorActionPreference = "Stop"
