@@ -1986,3 +1986,376 @@ Odnosi se na certifikator iz plana Common v6 (kriteriji E i P, provjere P1–P4)
 
 **Status:** Common v6 NO-GO za implementaciju; R3-D19 c i javna distribucija na čekanju. Ovaj zapis ne mijenja kod,
 testove, reference ni verzije.
+
+### 16.19 Common v5.1 — ograničeno odstupanje tessellacije (PLAN; GO 2026-10-18 samo za dokumentaciju)
+
+**Opseg odobrenja:** vlasnik je dao GO samo za upis i razradu ovog plana. Nisu odobreni kod, testne izmjene, promjena
+verzija ili identiteta u implementaciji ni commit. **Provedba je BLOKIRANA** dok se ne razriješe B1–B3 (§16.19.8).
+Popravak elipse ne smije dobiti oznaku „riješeno“ dok isti problem postoji u drugoj putanji pretvorbe.
+
+**Naziv:** „Common v5.1“ je radni naziv ovog popravka. Certifikator iz §16.18 odsad se zove **certifikator C6**, da se
+ne miješa s `CadConversionRules.Version = 6`. Ograda iz ovog plana ne zatvara obveze certifikatora C6; to su dva
+različita pristupa.
+
+#### 16.19.1 Cilj i tolerancija
+
+- Hausdorffova udaljenost između izvorne krivulje (u **svjetskim** koordinatama, nakon INSERT matrice) i polilinije
+  mora biti ≤ `TessellationTolerance` (danas 0,01 mm).
+- Ciljna ograda segmentacije: ε = `TessellationTolerance` / 2 (0,005 mm). Ostatak rezerve pokriva pogreške binary64
+  (§16.19.5).
+- Uzrok današnjeg odstupanja (§16.17): `SampleEllipse` (`CadConversion.cs`, retci 601–603) računa korak **polarnog
+  kuta** za kružnicu polumjera b²/a, a koristi ga kao korak **parametra t**; na krajevima velike osi stvarni kut je
+  veći za faktor a/b, pa odstupanje raste približno s (a/b)².
+
+#### 16.19.2 Ograda (dokaz)
+
+Neka je r(t) = c + M·(a·cos t, b·sin t), gdje je M linearni dio ukupne matrice (rotacija elipse i INSERT, uključujući
+neuniformno mjerilo i zrcaljenje), a σ_M = ‖M‖₂ njegova najveća singularna vrijednost. Neka je [t₀, t₁] jedan korak,
+Δt = t₁ − t₀ i L(t) = r(t₀) + λ(t)·(r(t₁) − r(t₀)), uz λ(t) = (t − t₀)/Δt ∈ [0, 1].
+
+1. L(t) je linearna interpolacija r u t₀ i t₁; kad t prolazi [t₀, t₁], L(t) prolazi cijelu tetivu.
+2. e(t) = r(t) − L(t) = −∫ G(t, s)·r″(s) ds, gdje je G Greenova funkcija za d²/dt² s nultim rubnim uvjetima:
+   G ≥ 0 i ∫ G(t, s) ds = (t − t₀)(t₁ − t)/2 ≤ Δt²/8. Nejednakost trokuta za integral vektorske funkcije daje
+   |e(t)| ≤ (Δt²/8)·max|r″|.
+3. r″(s) = −M·(a·cos s, b·sin s), pa je |r″| ≤ σ_M·a (uz b ≤ a).
+4. Za svaki t vrijedi |r(t) − L(t)| ≤ σ_M·a·Δt²/8. Svaka točka luka ima točku tetive na toj udaljenosti i obratno,
+   pa je Hausdorffova udaljenost luka i tetive ≤ σ_M·a·Δt²/8. ∎
+
+Ograda ne treba duljinu luka, zakrivljenost ni posebnu analizu krajeva osi. Ne ovisi o b.
+
+**Pravilo:** Δt_max = √(8ε / (σ̄_M·a)); N = max(8, ⌈raspon / Δt_max⌉); raspon kao danas (2π za punu elipsu,
+`NormalizeAngle(kraj − početak)` za luk, uključujući luk preko nule). σ̄_M je gornja ograda za σ_M:
+σ̄_M = Q + R linearnog dijela (σ ≤ Q + R, dokaz u `artifacts/c6/review-G/ZAKLJUCAK-G.md` §4.1), izračunata
+binary64 aritmetikom i uvećana za faktor (1 + 2⁻⁴⁸) da pokrije zaokruživanje.
+
+**Kružnica (a = b).** Iz cos y ≥ 1 − y²/2 slijedi acos(1 − x) ≥ √(2x), pa je √(8ε/a) ≤ 2·acos(1 − ε/a): korak v5.1
+je manji ili jednak koraku `TessellateArc` za istu toleranciju. Pravilo je dakle konzervativno i za kružnicu, ali
+**ne daje identičan izlaz**. Identičan izlaz nije zahtjev: CIRCLE i ARC idu kroz `TessellateArc` i ne mijenjaju se;
+mijenja se samo ELLIPSE s omjerom 1 (npr. `ellipse_ratio1`, gdje se DWG i DXF i dalje uspoređuju međusobno).
+
+#### 16.19.3 Podcjelina A — ELLIPSE (`SampleEllipse`)
+
+- Uzorkovanje i dalje u lokalnim koordinatama, ali N iz §16.19.2 s σ̄_M **ukupne** matrice koju prima `MapEntity`
+  (danas se matrica ne prosljeđuje u `SampleEllipse` — potrebna je izmjena potpisa).
+- Donja granica 8 tetiva ostaje.
+- Ako je N > `Tessellation.MaxChordsPerArc` (4096): entitet se **odbija** (`DEGENERATE_ENTITY` ili novi kod, odluka
+  pri GO-u za implementaciju) s porukom koja navodi potreban broj tetiva. Tiho ograničavanje (`Math.Clamp`, redak 604)
+  se uklanja. Uz ε = 0,005 mm odbijanje nastaje tek za σ_M·a iznad približno 17 m.
+
+#### 16.19.4 Podcjelina B — luk pod neuniformnim mjerilom INSERT-a (`SegmentTransform`)
+
+- Nalaz: `SegmentTransform.Transform` za nekonformnu matricu (retci 75–90) tessellira luk u **lokalnim** koordinatama s
+  tolerancijom `tessellationTolerance`, a zatim točke transformira. Pogreška u svijetu je do σ_M·tolerancija. Ista
+  posljedica nastaje i u `TessellateArc`: broj tetiva tiho se ograničava na 4096.
+- Pozivatelji: `CadConversion.cs` retci 349 (ARC/CIRCLE), 399 (bulge u LWPOLYLINE) i 781.
+- Popravak (prijedlog): lokalna tolerancija = ε / σ̄_M, uz ε = `TessellationTolerance` / 2; prekoračenje 4096 →
+  odbijanje kao u A. `SegmentTransform.Transform` je u `PublicAPI.Shipped.txt` (Kernel). **Odluka I-3 (vlasnik,
+  2026-10-18, §16.19.8):** javni ugovor ostaje u svjetskim koordinatama; lokalna tolerancija računa se interno kao
+  ε/σ̄_M uz konzervativnu gornju ogradu σ̄_M. Konformne matrice ostaju lukovi (bez promjene).
+- Vlastiti testovi (§16.19.7, T-B1–T-B4).
+
+#### 16.19.5 Binary64: domena, pretpostavka P-s i ograda (revizija 2, GO 2026-10-18 za dokumentaciju)
+
+**Što se promijenilo u odnosu na prvu verziju (pregled C1–C3).** (1) Pravilo za N iz §16.19.2 dobiva sigurnu
+računsku izvedbu (C1); faktor 1 + 4u iz prijedloga **nije dovoljan** kad se uračuna i zaokruživanje posljednjeg
+množenja, pa se koristi 1 + 8u (dokaz u 16.19.5.2). (2) Domena se više ne zadaje nad svjetskim središtem, nego nad
+ovojnicom X međurezultata kroz lanac INSERT-a (C2). (3) Završna nejednakost d_H < 0,01 mm iz prve verzije bila je
+preuranjena: **nije utvrđena** dok se ne izvede i pregleda δ_pt (I-1) (C3).
+
+##### 16.19.5.1 Oznake, domena i pretpostavka P-s
+
+- u = 2⁻⁵³ (jedinično zaokruživanje binary64, zaokruživanje na najbliže); fl(·) je rezultat jedne binary64 operacije.
+  Za svaki konačni normalni rezultat vrijedi fl(z) = z(1 + δ), |δ| ≤ u (R2 iz paketa v2); `Math.Sqrt` je pravilno
+  zaokružen (P1); `Math.Ceiling` je točan.
+- ε̂ = fl(`TessellationTolerance`·0,5) = 0,005000000000000000104… mm (binary64 0,01 je za 2,1·10⁻¹⁹ veći od 0,01;
+  množenje s 0,5 je točno). Ograde se izvode za ε̂.
+- raspon_c je binary64 vrijednost raspona koju kod stvarno koristi (`Math.Tau` za punu elipsu, rezultat
+  `NormalizeAngle` za luk); točke se uzorkuju upravo nad njom.
+- σ̄_M je binary64 gornja ograda spektralne norme linearnog dijela **stvarno korištene** (izračunate) matrice M̂;
+  razlika između M̂ i idealne matrice INSERT-a pripada δ_pt (16.19.5.3).
+
+**Domena** (provjerava se pri uzorkovanju; izvan nje entitet se odbija s razlogom — nova promjena ponašanja, kod i
+tekst odbijanja: I-2):
+
+1. 10⁻⁶ mm ≤ σ̄_M·a ≤ 10⁶ mm;
+2. |početni i krajnji parametar| ≤ T = 64 rad (prva verzija: 2²⁰; smanjeno zbog δ_kraj, 16.19.5.4);
+3. ovojnica X ≤ 10⁹ mm (definicija u 16.19.5.3);
+4. dubina INSERT-a D ≤ `MaxInsertDepth` = 32 (postojeće ograničenje).
+
+**P-s (pretpostavka o platformi, nije dokazana):** |`Math.Cos`(x) − cos x| ≤ 2⁻⁵⁰ i |`Math.Sin`(x) − sin x| ≤ 2⁻⁵⁰
+za svaki binary64 x s |x| ≤ 2T, i za kutove rotacije elipse i INSERT-a. Domena je kontinuum, pa se P-s **ne može
+provjeriti** testom; test T-P samo traži protuprimjer na odabranim točkama (rubovi domene, blizu višekratnika π/2,
+slučajni uzorci uz referencu visoke preciznosti). P-s je iste vrste kao P3 certifikatora C6, ali znatno slabiji.
+
+**Parametar se ne reducira** (`Math.IEEERemainder` se ne uvodi): operacija ostatka je točna u odnosu na binary64
+djelitelj, ali `Math.Tau` nije 2π (|τ̂ − 2π| ≈ 2,45·10⁻¹⁶), pa bi redukcija kao cjelina pomaknula parametar za do
+|k|·|τ̂ − 2π|. Ograda se izvodi nad stvarno izračunatim parametrima t̂_i.
+
+##### 16.19.5.2 Siguran broj tetiva (C1)
+
+**Izračun** (ovim redoslijedom, svaka operacija zasebna binary64 operacija, bez preuređivanja i FMA):
+
+d₁ = fl(8·ε̂) (točno, potencija broja 2); d₂ = fl(σ̄_M·a); d₃ = fl(d₁/d₂); Δt̂ = fl(√d₃);
+q̂ = fl(raspon_c/Δt̂); m = fl(q̂·c₈), uz c₈ = 1 + 2⁻⁵⁰ = 1 + 8u (binary64, točno);
+ako m > 4096 → odbijanje (§16.19.3); inače N = max(8, ⌈m⌉).
+
+**Tvrdnja:** N ≥ q := raspon_c/Δt, gdje je Δt = √(8ε̂/(σ̄_M·a)) točna vrijednost. Tada je korak raspon_c/N ≤ Δt.
+
+**Dokaz.**
+
+1. U domeni su d₂ ∈ [10⁻⁶, 10⁶]·(1 ± u), d₃, Δt̂, q̂ i m normalni i konačni (raspon_c ≥ `Tolerance.Angular` jer
+   kod raspon manji od toga zamjenjuje s 2π), pa za svaku operaciju vrijedi R2.
+2. d₂ = σ̄_M·a·(1 + e₁), d₃ = (d₁/d₂)(1 + e₂), Δt̂ = √d₃·(1 + e₃), q̂ = (raspon_c/Δt̂)(1 + e₄), |eᵢ| ≤ u.
+   Odatle Δt̂/Δt = √((1 + e₂)/(1 + e₁))·(1 + e₃) i q = q̂·(Δt̂/Δt)/(1 + e₄), pa je
+   q ≤ q̂·((1 + u)/(1 − u))^{3/2}.
+3. m = q̂·c₈·(1 + e₅) ≥ q̂·(1 + 8u)(1 − u).
+4. (1 + 8u)(1 − u) = 1 + 7u − 8u². Uz x = 2u/(1 − u) ≤ 2u + 4u² i (1 + x)^{3/2} ≤ 1 + 1,5x + 0,375x² (ostatak
+   Taylorova razvoja, druga derivacija ≤ 0,75 za x ≥ 0) vrijedi ((1 + u)/(1 − u))^{3/2} ≤ 1 + 3u + 8u². Razlika je
+   ≥ 4u − 16u² > 0, pa je m ≥ q.
+5. ⌈·⌉ je točan i monoton, pa je N ≥ ⌈m⌉ ≥ ⌈q⌉ ≥ q. ∎
+
+**Napomena:** s faktorom 1 + 4u lijeva strana u koraku 4 je 1 + 3u − 4u², a desna može biti 1 + 3u + 4,5u²; točna
+provjera (mpmath, 400 bita) potvrđuje da nejednakost tada **ne vrijedi**. Faktor 1 + 8u može dodati najviše jednu
+tetivu više od nužnog. Kad je točan q neposredno iznad cijelog broja n, ispravno N = n + 1 i pravilo ga daje.
+
+**Test T-N (planiran):** ulazi za koje je q neposredno iznad i neposredno ispod cijelog broja (konstruirani točnim
+racionalnim računom u testu, `BigInteger`); provjera N ≥ ⌈q⌉ točnim racionalnim računom; m > 4096 → odbijanje.
+
+**Pravilo iz §16.19.2** (N = max(8, ⌈raspon/Δt_max⌉)) ostaje matematička definicija; ova izvedba je njegova obvezna
+računska provedba.
+
+##### 16.19.5.3 Pogreška točke δ_pt i ovojnica X (C2)
+
+**Ovojnica.** Za lanac INSERT-a dubine D s linearnim dijelovima M_k i translacijama t_k (k = 1 … D, od unutarnjeg
+prema vanjskom) i lokalnu elipsu sa središtem c_lok i velikom poluosi a:
+
+X = (∏_{k=1}^{D} ‖|M_k|‖_∞)·(|c_lok|_∞ + a) + Σ_{k=1}^{D} (∏_{j>k} ‖|M_j|‖_∞)·|t_k|_∞,
+
+gdje je |M| matrica apsolutnih vrijednosti, a ‖·‖_∞ norma najvećeg zbroja retka. X je gornja granica apsolutne
+vrijednosti **svakog** međurezultata u lancu, uključujući one koji se kasnije ponište (velika lokalna koordinata i
+suprotna velika translacija). X se računa u `MapInsert` rekurziji, binary64 aritmetikom zaokruženom prema gore (ili s
+faktorom 1 + 2⁻⁴⁰ po razini), i uspoređuje s 10⁹ mm.
+
+**Struktura ograde** (izvod red po red: obveza I-1). Svaka operacija čiji je rezultat po apsolutnoj vrijednosti ≤ X
+unosi apsolutnu pogrešku ≤ u·X; pogreške se kroz kasnije linearne operacije prenose s faktorom ≤ ‖|M|‖_∞, koji je već
+sadržan u X. Doprinosi:
+
+| Izvor | Broj zaokruživanja (privremeno, I-1) |
+|---|---|
+| lokalna točka: a·cos, b·sin, rotacija elipse, zbroj sa središtem | ≈ 8 |
+| sastavljanje matrice po razini (T·S·R·T i umnožak s vanjskom matricom) | ≈ 8 po razini |
+| `TransformPoint` (dva množenja i dva zbrajanja po koordinati) | ≈ 4 |
+| P-s za cos/sin parametra, rotacije elipse i rotacije svakog INSERT-a | D + 2 članova veličine 2⁻⁵⁰·X |
+
+Iz toga δ_pt ≤ √2·(K·u + K_s·2⁻⁵⁰)·X (√2 za prijelaz s ∞-norme na euklidsku), uz privremene K ≈ 8D + 12 i
+K_s = D + 2. Za D = 32: K ≈ 268, K_s = 34. **Uvjet koji I-1 mora dokazati:** K ≤ 900 i K_s ≤ 40 za stvarni
+redoslijed operacija u C# kodu. Uz X ≤ 10⁹ mm to bi dalo δ_pt ≤ √2·(900u + 40·2⁻⁵⁰)·10⁹ ≈ 1,9·10⁻⁴ mm. Ovo je
+**ciljna vrijednost, ne dokazana tvrdnja**.
+
+##### 16.19.5.4 Duljina koraka i krajnje točke
+
+1. **Unutarnje točke.** Vrh p̂_i aproksimira r(t̂_i), točku na elipsi za parametar t̂_i; razlika je δ_pt. Pogreška
+   t̂_i ne pomiče točku s krivulje, nego mijenja duljinu koraka.
+2. **Duljina koraka.** t̂_i = fl(početak + fl(fl(raspon_c·i)/N)); |t̂_i − (početak + raspon_c·i/N)| ≤ 3u·(T + 2π)
+   (prvi član pri i = 0 je točan). Stvarni korak ≤ raspon_c/N + 6u·(T + 2π) ≤ Δt·(1 + η), uz
+   η = 6u(T + 2π)/Δt ≤ 6u·70/(2·10⁻⁴) ≈ 2,4·10⁻¹⁰ (Δt ≥ √(8ε̂/10⁶) = 2·10⁻⁴ rad). Ograda segmentacije:
+   ≤ ε̂·(1 + η)².
+3. **Krajnja točka luka.** Kraj uzorkovanja t̂_N odstupa od početak + raspon_c za ≤ 3u·(T + 2π); raspon_c odstupa od
+   izvornog raspona za zaokruživanje u `NormalizeAngle` i za τ̂ ≠ 2π (≤ 3u·(T + 2π) + 2,45·10⁻¹⁶·k, k ≤ T/π + 1).
+   Uz |r′| ≤ σ̄_M·a: δ_kraj ≤ 10⁶·(6u·70 + 2,45·10⁻¹⁶·22) ≈ 5·10⁻⁸ mm. Za punu elipsu isti član pokriva razmak između
+   zadnje i prve točke, koji zatvara segment zatvaranja (`BuildSampledSegments`). Točan izraz za `NormalizeAngle`
+   ulazi u I-1.
+
+##### 16.19.5.5 Završna ograda — oblik, ne zaključak
+
+d_H ≤ ε̂·(1 + η)² + δ_pt + δ_kraj.
+
+Prvi član je dokazan (§16.19.2 i 16.19.5.2) uz domenu; η i δ_kraj su izvedeni gore uz domenu i P-s; δ_pt ima samo
+strukturu i ciljnu vrijednost. **Zaključak d_H < 0,01 mm nije utvrđen** dok I-1 ne dokaže K ≤ 900 i K_s ≤ 40 za
+stvarni kod i dok se izvod ne pregleda. Ako bi se zaključak potvrdio, vrijedio bi uz P1, P-s i domenu iz 16.19.5.1.
+
+#### 16.19.6 Verzije, identitet i cache
+
+| Konstanta | Sada | v5.1 |
+|---|---|---|
+| `CadConversionRules.Version` | 5 | 6 |
+| `NetDxfImporter.ConversionRulesVersion` | 5 | 6 |
+| `AcadSharpImporter.ConversionRulesVersion` | 5 | 6 |
+
+Identiteti (`ImportIdentity`, `…@r{RulesVersion}+…`): `DXF:netDxf@r6+3.0.1` i `DWG:ACadSharp.a2@r6+3.8.0`. Otisak
+svakog dijela iz DXF-a i DWG-a mijenja se jednom (ponovna obrada pri otvaranju), i za crteže bez elipsa — to je
+promjena identiteta, ne izlaza.
+
+**`CacheKey.PipelineVersion` (11) se NE mijenja.** Obrazloženje iz koda (`CacheKey.cs`, F0, ADR-047 §5.4): granica
+je lista `ImportedEntity`; promjene prije nje (pravila pretvorbe CAD-a) diraju samo `RulesVersion` importera, a
+„svaka promjena povećava točno jedan brojač“. v5.1 mijenja samo pretvorbu, pa diže `RulesVersion`.
+
+**`TessellationTolerance` nije u identitetu ni u cache ključu.** Provjereno: `ImportSettings.TessellationTolerance`
+(zadano 0,01) ne pojavljuje se u `ImportIdentity` ni u `CacheKey.CanonicalTechnology`, a nijedno mjesto u kodu ne
+postavlja vrijednost različitu od zadane. Posljedica: danas nema zastarjelog cachea, jer je vrijednost stalna. Ako bi
+postala podesiva, promjena ne bi poništila cache i stari bi izlaz tiho ostao.
+
+**Odluke vlasnika (2026-10-18):**
+
+- **B2 — varijanta (a):** `TessellationTolerance` = 0,01 mm je **konstanta pravila pretvorbe**. Svaka promjena
+  vrijednosti zahtijeva novi `RulesVersion`. Obvezan regresijski test fiksira vrijednost 0,01. Test sam ne jamči
+  nepromjenjivost; implementacija pravila mora osigurati da pretvorba koristi tu konstantu (npr. da vrijednost
+  različita od nje ne može doći do `CadConversion` bez promjene `RulesVersion`) — način: I-5.
+- **`PipelineVersion`** ostaje 11; promjena pripada `RulesVersion` (pravilo F0).
+
+#### 16.19.7 Testovi i regresija (planirano; ništa nije dodano)
+
+- **Bez elipsa i bez neuniformnog INSERT-a:** izlaz (`ImportedEntity`, G-kod) bajtno isti kao prije; R0 za takve
+  crteže nepromijenjen. Mijenja se samo identitet (`r6`).
+- **T-A1** analitičko odstupanje (gusto uzorkovanje kao empirijska provjera, ne dokaz) ≤ ε za tablicu iz §16.17:
+  `ellipse_full`, `ellipse_arc`, `LUBANJA_sub`, sintetičke 100 × 10 i 500 × 100 mm.
+- **T-A2** broj tetiva jednak N iz računskog pravila §16.19.5.2 (izračunat neovisno u testu).
+- **T-A3** luk preko nule (`ellipse_rot37_wrap`): smjer, krajnje točke i odstupanje.
+- **T-A4** elipsa pod INSERT-om s mjerilom 2, zrcaljenjem i neuniformnim mjerilom (3, 1): odstupanje u svijetu ≤ ε.
+- **T-A5** slučaj s N > 4096: entitet odbijen s razlogom, ostali entiteti netaknuti; nema tihog ograničenja.
+- **T-A6** omjer 1 i omjer blizu 1; vrlo male poluosi (blizu `Tolerance.Geometric`); neispravne vrijednosti i dalje
+  `DEGENERATE_ENTITY` (§16.17, D15-b).
+- **T-B1–T-B4** luk, puna kružnica i bulge-segment pod neuniformnim mjerilom (3, 1) i (1, 0,2): odstupanje u svijetu
+  ≤ ε; konformne matrice i dalje daju `ArcSeg`; prekoračenje 4096 → odbijanje.
+- **T-P** test pretpostavke P-s na rubu domene (vrijednosti `Math.Cos`/`Math.Sin` uz referencu visoke preciznosti).
+- E-T6 (DWG → G-kod = DXF) ostaje zelen za sve parove; očekivani izlaz za elipse se mijenja.
+- Procjena broja tetiva (Python, isti model kao §16.17): `ellipse_full` 61 → 173, `ellipse_arc` 29 → 100,
+  `LUBANJA_sub` 77–79 → 223–243, sintetičke 23 → 315 i 100 → 703; u prosjeku približno 2,9 puta više tetiva po
+  elipsi. Prije implementacije izmjeriti utjecaj na vrijeme uvoza i obrade za `LUBANJA_sub` i R0 crteže s elipsama.
+
+#### 16.19.8 Blokade provedbe (B) i obveze plana za implementaciju (I)
+
+- **B1 — SPLINE (nalaz, provjereno u kodu).** `SampleSpline` → `SampleAdaptive` (`CadConversion.cs`, retci 525–568)
+  udvostručuje broj uzoraka (32 → najviše 256) dok se **duljina poligona** ne promijeni za manje od 10⁻³ relativno.
+  Taj kriterij **ne jamči nikakvo geometrijsko odstupanje**; uzorkovanje je u lokalnim koordinatama, a matrica se
+  primjenjuje poslije (`BuildSampledSegments`), pa INSERT dodatno množi pogrešku s σ_M. Isti put koristi i SAT
+  intcurve (REGION). Za SPLINE treba zaseban plan ograde (npr. za neracionalni B-spline |C″| omeđen drugim
+  razlikama kontrolnih točaka; racionalni zahtijeva vlastitu analizu). Do tada v5.1 ne smije tvrditi toleranciju za
+  SPLINE. **Odluka vlasnika (2026-10-18):** SPLINE i SAT intcurve predmet su zasebnog plana; ovaj popravak za njih ne
+  tvrdi nikakvo jamstvo tolerancije.
+- **B2 — cache i identitet tolerancije: RIJEŠENO odlukom** (§16.19.6, varijanta (a)); provedba kroz I-5.
+- **B3 — numerička ograda: OTVORENO.** Implementacija blokirana dok se ne pregleda i prihvati §16.19.5 (revizija 2),
+  uključujući I-1 (δ_pt, K ≤ 900, K_s ≤ 40) i odluku o domeni (odbijanje izvan domene je nova promjena ponašanja).
+- **I-1** izvod δ_pt red po red za stvarni redoslijed operacija u C# kodu (lokalna točka, sastavljanje matrica po
+  razinama INSERT-a, `TransformPoint`, P-s članovi) te točan izraz za `NormalizeAngle` u δ_kraj.
+- **I-2** odluka o kodu odbijanja (postojeći `DEGENERATE_ENTITY` ili novi) i tekstu poruke, za N > 4096 i za
+  ulaze izvan domene.
+- **I-3 — odlučeno (vlasnik, 2026-10-18):** javni ugovor `SegmentTransform.Transform` ostaje u **svjetskim**
+  koordinatama; lokalna tolerancija računa se interno kao ε/σ̄_M uz konzervativnu gornju ogradu σ̄_M. Javni ugovor
+  se ne mijenja bez potrebe. (Ovo zamjenjuje otvoreno pitanje iz §16.19.4.)
+- **I-4** ažuriranje R0 referenci za crteže s elipsama i s neuniformnim INSERT-om, uz dokaz da se ostali ne mijenjaju.
+- **I-5** način na koji implementacija osigurava B2 (a): tolerancija kao konstanta pravila, uz regresijski test.
+
+**Status (2026-10-18, revizija 2):** dokumentacija dopunjena (§16.19.5, §16.19.6, §16.19.8). Provedba NO-GO: B1
+zaseban plan, B3 otvoreno; za implementaciju treba pregled dopunjenog dokaza i novi izričit GO. Certifikator C6
+(§16.18) nepromijenjen i i dalje NO-GO. Ovaj zapis ne mijenja kod, testove, reference ni verzije.
+
+#### 16.19.9 Odluka B — razine jamstva (GO 2026-10-18 za upis)
+
+**Odluka vlasnika (2026-10-18): smjer B.** Jamstvo v5.1 ima tri razine:
+
+1. **Segmentacija — dokazano.** U egzaktnoj aritmetici Hausdorffova udaljenost tetiva od elipse je ≤ ε̂
+   (§16.19.2); siguran broj tetiva N uz P1 (§16.19.5.2, C1).
+2. **Numerička realizacija — procjena, nije dokazano.** Doprinos binary64 aritmetike, transformacija, trigonometrije
+   i normalizacije kuta procijenjen je na približno 3·10⁻⁴ mm za DWG put (`artifacts/c6/I1-dpt.md`, nacrt). To **nije
+   potvrđena gornja granica**; testovi je potkrepljuju, ne dokazuju. Pretpostavke: P1, P-s, P-s′ i domena D1–D6.
+3. **Ukupno jamstvo ≤ 0,01 mm — NIJE dokazano.** Za prihvaćene ulaze ne tvrdi se matematički dokazana ukupna
+   pogreška ≤ 0,01 mm. Projektna rezerva od 0,005 mm (razlika između `TessellationTolerance` i ε̂) namijenjena je
+   numeričkim doprinosima, ali nije dokaz da svi ti doprinosi stanu u nju. Procjena iz razine 2 (oko 3·10⁻⁴ mm)
+   unutar je rezerve, ali je i sama samo procjena.
+
+**Domena D6 — uvjet primjenjivosti procjene iz razine 2** (nije dokaz relativnog modela za sve operacije). Uvjet se
+odnosi na **stvarne, već zaokružene operande** svake operacije množenja u izračunu točke: svaki takav operand mora
+biti 0 ili imati |x| ∈ [2⁻⁵⁰⁰, 2⁵⁰⁰]. To uključuje:
+
+- elemente svih izračunatih matrica, uključujući međurezultate sastavljanja lokalne transformacije u `MapInsert`
+  (T(−o)·S, (T(−o)·S)·R, ((T(−o)·S)·R)·T(p)), umnožak s nadređenom matricom (Q_k), OCS umnožak i M̂;
+- elemente lokalne i svjetske točke;
+- a, b, a·omjer, `Math.Cos`/`Math.Sin` parametra i kutova rotacije, c_deg, kutove u `DegToRad`, međurezultat
+  atan2·180 i faktor jedinica.
+
+Uvjet se mora provjeriti nad tim operandima prije nego što se rezultat prihvati — izravno ili konzervativnom
+ovojnicom; način provjere određuje I-2.
+
+Uz D6 je točan umnožak dvaju operanda 0 ili |x·y| ∈ [2⁻¹⁰⁰⁰, 2¹⁰⁰⁰], dakle normalan, pa vrijedi relativna ograda
+(≤ u). Za zbrajanje i oduzimanje konačnih binary64 operanada **podljev ne uvodi dodatnu pogrešku**: prema R4 točan
+zbroj je višekratnik od 2⁻¹⁰⁷⁴, pa je u subnormalnom rasponu točno prikaziv (dokaz: točan zbroj z = k·2⁻¹⁰⁷⁴ s
+|z| < 2⁻¹⁰²² ima |k| < 2⁵², dakle je subnormalni binary64 broj). Uobičajeno zaokruživanje normalnog zbroja (≤ u)
+ostaje i ulazi u procjenu. Izvan D1–D6 entitet se odbija s razlogom (I-2).
+
+**DXF ograničenja (svjesno prihvaćena):**
+
+- **O-1:** vrijednosti koje izvodi netDxf (`MajorAxis`, `MinorAxis`, `Rotation`) nemaju ogradu; za DXF elipse razina
+  2 ne vrijedi bez pretpostavke P-n ili čitanja izvornih parametara.
+- **O-2:** DXF lukovi elipse s polarnim krajevima ostaju blokirani dok se ne zatvore uvjeti provjere po entitetu
+  prema teoremu G i F13 (P3a, P3b, L1, L2) i ne odabere R_dop (odluka vlasnika: provjera po entitetu, ne globalno
+  ograničenje omjera a/b). Rad na DWG elipsama se zbog toga ne zaustavlja.
+
+**Obvezni testovi:** T-A1–T-A6, T-B1–T-B4, T-N i T-P (§16.19.7, §16.19.5.2) te testovi odbijanja izvan D1–D6.
+
+**Status:** I-1 ostaje nacrt, nije dokaz; numerička procjena od približno 3·10⁻⁴ mm nije dokazana gornja granica.
+Implementacija traži zaseban GO. Certifikator C6 (§16.18) nepromijenjen i i dalje NO-GO. Ovaj zapis ne mijenja kod,
+testove, reference ni verzije.
+
+#### 16.19.10 Provedba (zapis; GO 2026-10-18 samo za ovaj odjeljak)
+
+**Commit.** Implementacija koraka V1–V4 je u commitu `b544d24` (27 datoteka: 6 u `src/`, 9 testnih izvora,
+`baseline.tsv` i 10 R0 zapisa, `tools/bless-r0.ps1`). V0 je bio inventura i početno mjerenje, bez izmjene koda.
+Verzije: `CadConversionRules.Version` i oba `ConversionRulesVersion` = 6, identiteti `DXF:netDxf@r6+3.0.1` i
+`DWG:ACadSharp.a2@r6+3.8.0`, `CacheKey.PipelineVersion` = 11 (nepromijenjen). Tolerancija je konstanta pravila
+0,01 mm (I-5); druga vrijednost postavke baca iznimku.
+
+**Segmenti i vrijeme.** Isti postupak kao V0 (pomoćni projekt `ImportTiming`, Release, 3 zagrijavanja + 30 mjerenja,
+medijan). Broj segmenata nakon provedbe točno se podudara s predviđanjem V0 za svih šest konfiguracija.
+
+| Crtež | Segmenata (predviđeno = dobiveno) | Medijan V0 (prije) | Medijan nakon provedbe | Omjer | Granica 1,5 × V0 |
+|---|---|---|---|---|---|
+| LUBANJA_sub DXF | 4377 | 49,5 ms | 45,5 ms | 0,92 | 74,2 ms |
+| LUBANJA_sub_no_regions DXF | 4376 | 44,5 ms | 47,8 ms | 1,07 | 66,8 ms |
+| LUBANJA_sub_no_regions DWG | 4376 | 20,9 ms | 22,9 ms | 1,09 | 31,4 ms |
+| sub_93x51 DXF | 1971 | 4,28 ms | 4,44 ms | 1,04 | 6,41 ms |
+| ellipse_full DXF | 173 | 0,764 ms | 0,816 ms | 1,07 | 1,15 ms |
+| ellipse_full DWG | 173 | 2,62 ms | 2,54 ms | 0,97 | 3,94 ms |
+
+Svih šest medijana je ispod granice 1,5 × osnovice u prvom mjerenju; ponavljanje nije bilo potrebno. Najveći omjer je
+1,09 (LUBANJA_sub_no_regions DWG). Mjerenja imaju raspon reda veličine ±30 % (npr. LUBANJA_sub DXF u V0: 35–65 ms),
+pa omjeri ispod 1 nisu dokaz ubrzanja.
+
+**R0.** Selektivni blagoslov (`tools/bless-r0.ps1 -Only`) prepisao je točno pet odobrenih crteža (LUBANJA_sub_200x190,
+sub_93x51, ellipse_arc, ellipse_full, insert_nonuniform_scale): 10 zapisa L1/L2 i 5 redaka `baseline.tsv`.
+Preostalih 148 R0 crteža (od 153) provjereno je snimkom SHA-256 prije i poslije: bajtno nepromijenjeni (zapisi i
+redci). Izlazni kod skripte za blagoslov nije dokaz (skripta ga ne prosljeđuje); dokaz su snimka i R0 testovi nakon
+blagoslova: 156/156 zeleno. Cijeli niz testova prije blagoslova (V3): sve zeleno osim R0 na točno tih pet crteža.
+
+**Odstupanja od teksta plana.**
+
+- **D2, kut INSERT-a.** Provedeno pravilo: kut u **stupnjevima** reducira se `% 360.0` prije pretvorbe (odluka
+  vlasnika uz GO za V1; za |kut| < 360 rezultat je bitovno isti kao prije). Kut u **radijanima** (DWG put) izvan ±2π
+  se ne reducira, nego se bilježi kao kršenje domene i **odbija samo elipse** u toj grani (`UNSUPPORTED_ENTITY` s
+  razlogom); linije, lukovi i ostali entiteti grane uvoze se kao i prije. Plan provedbe (I-2) predviđao je poruku
+  „grana preskočena“, tj. odbijanje cijele grane; provedba je uža. Vlasnik je to ponašanje vidio u izvještaju V1;
+  zasebna formalna odluka o njemu nije donesena.
+- **REGION/SAT bez pred-provjere broja tetiva.** Poziv `SegmentTransform` u putu REGION-a nema pred-provjeru (I-7 (a)).
+  U **trenutačnom** putu REGION koristi samo korijensku matricu `Scale(s, s)` (uniformna, s ≥ 1), pa je konformna:
+  luk ostaje luk i tessellacija pod neuniformnom transformacijom ne nastupa. To vrijedi samo za taj put; nije opće
+  jamstvo za buduće putove s neuniformnim transformacijama. Kad bi se ipak dosegnuo, Kernel baca iznimku (nema tihog
+  ograničenja), pa uvoz datoteke pada s porukom. REGION/SAT je izvan opsega v5.1 (B1).
+- **T-P (test pretpostavke P-s)** iz popisa obveznih testova (§16.19.9) **nije provedeno**. P-s ostaje pretpostavka
+  o platformi bez testa koji traži protuprimjer.
+
+**Otvorene stavke (status nepromijenjen ovim commitom).**
+
+- **B1 — SPLINE i SAT intcurve:** zaseban plan; v5.1 za njih ne tvrdi toleranciju (§16.19.8, §16.19.9).
+- **O-1 — izvedene vrijednosti netDxf-a** (`MajorAxis`, `MinorAxis`, `Rotation`): bez ograde; razina 2 za DXF elipse
+  ne vrijedi bez P-n ili čitanja izvornih parametara (§16.19.9). DXF elipse koriste v5.1 uzorkovanje (zajednička
+  pretvorba), ali bez te tvrdnje.
+- **O-2 — DXF lukovi elipse s polarnim krajevima:** jamstvo blokirano do zatvaranja uvjeta provjere po entitetu
+  (teorem G, F13: P3a, P3b, L1, L2) i odabira R_dop (§16.19.9). Entiteti se ne odbijaju; uvoze se v5.1 uzorkovanjem
+  bez jamstva.
+- **Domena D2–D6 za lukove** (ARC, CIRCLE, bulge pod neuniformnim INSERT-om): nije uvedena; za lukove je proveden
+  samo siguran N i odbijanje iznad 4096 (§16.19.4).
+- **Oznaka „R2“ u zaglavlju `baseline.tsv`:** test koji piše zaglavlje selektivnog blagoslova ima fiksnu oznaku
+  „(R2, docs/design/R2-TESELACIJA-PLAN.md)“; zaglavlje nakon ovog blagoslova je zato netočno označeno. Kozmetika
+  (zapisi i usporedba nisu zahvaćeni); ispravak je zasebna odluka.
+- Nepromijenjeno od ranije: razina 2 (I-1) je procjena, ne dokaz; ukupno jamstvo ≤ 0,01 mm nije dokazano (§16.19.9);
+  certifikator C6 (§16.18) i dalje NO-GO.
