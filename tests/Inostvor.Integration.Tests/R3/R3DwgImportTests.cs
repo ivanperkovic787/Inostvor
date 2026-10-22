@@ -165,7 +165,10 @@ public sealed class R3DwgImportTests
 
     public static TheoryData<string> Periodic => new() { "S1_Closed", "S2_rational", "S3_periodic_deg2" };
 
-    /// <summary>T-C3b: periodični SPLINE iz DWG-a (jedan period, R3-C) = isti iz DXF-a (P-C), segment po segment ≤ 1e-9 · dijagonala.</summary>
+    /// <summary>
+    /// T-C3b: periodični SPLINE iz DWG-a (jedan period, R3-C) = isti iz DXF-a (P-C), segment po segment ≤ 1e-9 · dijagonala
+    /// (S1, S3); S2 racionalni: Hausdorff polilinija ≤ 0,01 mm (B1, §16.20).
+    /// </summary>
     [Theory]
     [MemberData(nameof(Periodic))]
     public void TC3b_PeriodicniDwgIDxf_IstiSegmenti(string name)
@@ -177,6 +180,19 @@ public sealed class R3DwgImportTests
         dxf.Success.ShouldBeTrue(dxf.Error);
         var sa = dxf.Entities.ShouldHaveSingleItem().Segments;
         var sb = dwg.Entities.ShouldHaveSingleItem().Segments;
+        if (name == "S2_rational")
+        {
+            // B1 (§16.20, namjerna promjena B): racionalna ograda M_j ovisi o kontrolnoj mreži (DXF clampani zapis i DWG
+            // periodični zapis su različite mreže iste krivulje), pa se broj tetiva razlikuje (Python zrcalo: 313 / 318).
+            // Obje polilinije su unutar ε = 0,005 mm od iste krivulje → međusobno ≤ 0,01 mm.
+            var pa = Contours(dxf.Entities).ShouldHaveSingleItem().Polyline;
+            var pb = Contours(dwg.Entities).ShouldHaveSingleItem().Polyline;
+            var h = Math.Max(OneSided(pa, pb), OneSided(pb, pa));
+            _output.WriteLine(Inv($"{name}: segmenata DXF {sa.Count}, DWG {sb.Count}, Hausdorff {h:0.###E+0} mm"));
+            h.ShouldBeLessThanOrEqualTo(HausdorffLimit);
+            return;
+        }
+
         sb.Count.ShouldBe(sa.Count);
 
         var box = Aabb.FromPoints(sa.Select(s => s.StartPoint));

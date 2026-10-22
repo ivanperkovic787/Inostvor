@@ -179,9 +179,10 @@ public sealed class R3PeriodicSplineTests
         var entity = result.Entities.ShouldHaveSingleItem();
         result.Warnings.ShouldAllBe(x => x.Code == ImportWarningCodes.SplineTessellated);
         var curve = Periodic(d);
-        var samples = CadConversion.SampleSpline(curve, isClosed: true);
+        // B1 (§16.20, namjerna promjena B): parametri pravila po rasponima (uz mjerilo jedinica) umjesto uniformnih u_j.
+        var parameters = CadConversion.SplineParameters(curve, isClosed: true, scale);
         var segs = entity.Segments;
-        segs.Count.ShouldBe(samples.Count);
+        segs.Count.ShouldBe(parameters.Count);
 
         // Zatvorena: kraj zadnjeg = početak prvog; uzastopni segmenti spojeni.
         segs[^1].EndPoint.DistanceTo(segs[0].StartPoint).ShouldBeLessThanOrEqualTo(Tolerance.Geometric);
@@ -193,13 +194,12 @@ public sealed class R3PeriodicSplineTests
         // Nijedan segment kraći od praga ContourBuildera.
         segs.Min(x => x.Length).ShouldBeGreaterThanOrEqualTo(ContourBuildSettings.Default.MinimumSegmentLength);
 
-        // Vrhovi su točke krivulje u parametrima R2-D6 (u_j = t0 + T·j/n); krivulja je sidrena B1.
-        var count = samples.Count;
+        // Vrhovi su točke krivulje u parametrima pravila B1 (§16.20); krivulja je sidrena B1 (P-B).
+        var count = parameters.Count;
         var worstVertex = 0.0;
         for (var j = 0; j < count; j++)
         {
-            var u = curve.Start + ((curve.End - curve.Start) * j / count);
-            var c = curve.Evaluate(u);
+            var c = curve.Evaluate(parameters[j]);
             var v = segs[j].StartPoint;
             worstVertex = Math.Max(worstVertex, Math.Sqrt(Sq(v.X - (c.X * scale)) + Sq(v.Y - (c.Y * scale))));
         }

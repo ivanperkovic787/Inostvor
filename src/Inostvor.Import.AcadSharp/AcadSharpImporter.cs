@@ -24,7 +24,8 @@ internal sealed class AcadSharpImporter : IDxfImporter
     /// par. Promjena preslikavanja u ovom adapteru mijenja reviziju u <see cref="AcadSharpImportIdentityProvider.ImporterId"/>.
     /// </summary>
     // v6: Common v5.1 — usklađeno s CadConversionRules.Version 6 (docs/design/R3-DWG-PLAN.md §16.19).
-    internal const int ConversionRulesVersion = 6;
+    // v7: B1 — usklađeno s CadConversionRules.Version 7 (SPLINE po ogradi zakrivljenosti; §16.20).
+    internal const int ConversionRulesVersion = 7;
 
     /// <summary>R3-D11: verzije DWG-a u opsegu (izmjereno C0.2; dokazuje se testovima produkcijskog adaptera).</summary>
     internal static readonly IReadOnlySet<ACadVersion> SupportedVersions = new HashSet<ACadVersion>

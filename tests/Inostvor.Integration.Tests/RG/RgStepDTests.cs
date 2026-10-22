@@ -13,12 +13,17 @@ namespace Inostvor.Integration.Tests.RG;
 /// RG korak D (docs/design/RG-REGION-PLAN.md §7): uvoz <c>LUBANJA_sub</c> S REGION-ima prema proročanstvu
 /// (<c>…_no_regions.dxf</c>, REGION-i razloženi u AutoCAD-u). Usporedba KONTURA PO KONTURU: uparivanje 1:1 po sloju i
 /// gabaritu (0,01 mm), ista klasa, dvosmjerni Hausdorff (0,01 mm; 0,05 mm za konture sa splineom) i površina.
+/// RGD3 v3 (B1, artifacts/c6/w1/rgd3-prijedlog.md): za parove sa splineom površina se ne uspoređuje relativnim pragom,
+/// nego <see cref="PolygonCertificate"/>: P1 (jednostavnost, egzaktno), P2 (orijentacija), Fréchet δ⁺ ≤ 0,05 mm (glavni
+/// osjetnik) i |ΔP| ≤ 2δL + πδ² (+ pogreške izračuna) kao sekundarna provjera; nedokazivo = pad. Parovi bez splinea:
+/// relativni prag površine 1e-4 nepromijenjen.
 /// Jedina dopuštena dodatna kontura je izmjereni artefakt (CIRCLE r = 0,75). Izvještaj: <c>rg-korak-d-mjerenje.txt</c>.
 /// </summary>
 public sealed class RgStepDTests
 {
     private const double SplineHausdorff = 0.05;
     private const double AreaRelative = 1e-4;
+    private const double SplineFrechet = 0.05;
 
     private readonly ITestOutputHelper _output;
 
@@ -142,7 +147,8 @@ public sealed class RgStepDTests
 
     private static string Inv(FormattableString value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private sealed record DPair(Contour Rg, Contour Oracle, double Hausdorff, double Tolerance, double AreaRg, double AreaOracle);
+    private sealed record DPair(
+        Contour Rg, Contour Oracle, double Hausdorff, double Tolerance, double AreaRg, double AreaOracle, PolygonCertificate.Result? Certificate);
 
     private sealed class StepD
     {
@@ -215,7 +221,9 @@ public sealed class RgStepDTests
                 var h = RgMeasurement.Hausdorff(c, o, RgMeasurement.SampleStep);
                 var areaRg = Area(c);
                 var areaOracle = Area(o);
-                d.Pairs.Add(new DPair(c, o, h, tolerance, areaRg, areaOracle));
+                var isSpline = splineOracle.Contains(o.Id);
+                var certificate = isSpline ? PolygonCertificate.Certify(Samples(c), Samples(o)) : null;
+                d.Pairs.Add(new DPair(c, o, h, tolerance, areaRg, areaOracle, certificate));
 
                 if (c.Kind != o.Kind)
                 {
@@ -227,9 +235,33 @@ public sealed class RgStepDTests
                     d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: Hausdorff {h:0.######} mm > {tolerance}"));
                 }
 
-                if (Math.Abs(areaRg - areaOracle) > AreaRelative * Math.Max(Math.Abs(areaOracle), 1e-9))
+                if (certificate is null)
                 {
-                    d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: površina {areaRg:0.######} ≠ {areaOracle:0.######}"));
+                    if (Math.Abs(areaRg - areaOracle) > AreaRelative * Math.Max(Math.Abs(areaOracle), 1e-9))
+                    {
+                        d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: površina {areaRg:0.######} ≠ {areaOracle:0.######}"));
+                    }
+                }
+                else if (!certificate.Provable)
+                {
+                    d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: nedokazivo — {certificate.Reason}"));
+                }
+                else
+                {
+                    if (certificate.AreaA != areaRg || certificate.AreaB != areaOracle)
+                    {
+                        d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: certifikat ne koristi iste vrhove kao površina"));
+                    }
+
+                    if (!(certificate.FrechetUpper <= SplineFrechet))
+                    {
+                        d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: Fréchet δ⁺ {certificate.FrechetUpper:0.######} mm > {SplineFrechet}"));
+                    }
+
+                    if (!(certificate.AreaDifference <= certificate.AreaBound))
+                    {
+                        d.Failures.Add(Inv($"par {c.Id}↔{o.Id}: |ΔP| {certificate.AreaDifference:0.######} > granica {certificate.AreaBound:0.######} (kršenje pretpostavki)"));
+                    }
                 }
             }
 
@@ -241,6 +273,23 @@ public sealed class RgStepDTests
             d.Report = d.BuildReport();
             File.WriteAllText(ReportPath, d.Report, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             return d;
+        }
+
+        /// <summary>RGD3 v3: vrhovi uzorkovanog poligona — isti uzorci i redoslijed kao <see cref="Area"/>.</summary>
+        private static List<Point2> Samples(Contour c)
+        {
+            var points = new List<Point2>();
+            for (var i = 0; i < c.SegmentCount; i++)
+            {
+                var s = c.Polyline[i];
+                var n = Math.Max(1, (int)Math.Ceiling(s.Length / RgMeasurement.SampleStep));
+                for (var k = 0; k < n; k++)
+                {
+                    points.Add(s.PointAt(k / (double)n));
+                }
+            }
+
+            return points;
         }
 
         /// <summary>Površina (apsolutna) iz uzoraka segmenata, shoelace.</summary>
@@ -284,10 +333,13 @@ public sealed class RgStepDTests
             sb.Append(Inv($"RG: {Rg.Count} kontura (vanjske {Rg.Count(c => c.Kind == ContourKind.Outer)}, rupe {Rg.Count(c => c.Kind == ContourKind.Hole)}, otvorene {Rg.Count(c => c.Kind == ContourKind.Open)})\n"));
             sb.Append(Inv($"Proročanstvo: {Oracle.Count} kontura (vanjske {Oracle.Count(c => c.Kind == ContourKind.Outer)}, rupe {Oracle.Count(c => c.Kind == ContourKind.Hole)}, otvorene {Oracle.Count(c => c.Kind == ContourKind.Open)})\n"));
             sb.Append(Inv($"Artefakt: kontura {Artifact?.Id.ToString(CultureInfo.InvariantCulture) ?? "-"} ({Artifact?.Kind.ToString() ?? "-"})\n\n"));
-            sb.Append("rg\tklasa\tseg\tproročanstvo\tklasa\tseg\tHausdorff\ttolerancija\tpovršina rg\tpovršina proročanstvo\n");
+            sb.Append("rg\tklasa\tseg\tproročanstvo\tklasa\tseg\tHausdorff\ttolerancija\tpovršina rg\tpovršina proročanstvo\tFréchet δ⁺\t|ΔP|\tgranica |ΔP|\n");
             foreach (var p in Pairs.OrderBy(p => p.Oracle.Id))
             {
-                sb.Append(Inv($"{p.Rg.Id}\t{p.Rg.Kind}\t{p.Rg.SegmentCount}\t{p.Oracle.Id}\t{p.Oracle.Kind}\t{p.Oracle.SegmentCount}\t{p.Hausdorff:0.000000000}\t{p.Tolerance}\t{p.AreaRg:0.000000}\t{p.AreaOracle:0.000000}\n"));
+                var cert = p.Certificate is null ? "-\t-\t-"
+                    : p.Certificate.Provable ? Inv($"{p.Certificate.FrechetUpper:0.000000000}\t{p.Certificate.AreaDifference:0.000000}\t{p.Certificate.AreaBound:0.000000}")
+                    : "nedokazivo\t-\t-";
+                sb.Append(Inv($"{p.Rg.Id}\t{p.Rg.Kind}\t{p.Rg.SegmentCount}\t{p.Oracle.Id}\t{p.Oracle.Kind}\t{p.Oracle.SegmentCount}\t{p.Hausdorff:0.000000000}\t{p.Tolerance}\t{p.AreaRg:0.000000}\t{p.AreaOracle:0.000000}\t")).Append(cert).Append('\n');
             }
 
             sb.Append("\nPADOVI\n");

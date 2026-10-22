@@ -67,15 +67,15 @@ public sealed class R3PeriodicDxfImportTests
             [],
             out var curve, out var problem).ShouldBeTrue(problem);
 
-        var samples = CadConversion.SampleSpline(curve!, isClosed: true);
+        // B1 (§16.20, namjerna promjena B): parametri pravila po rasponima umjesto uniformnih u_j.
+        var parameters = CadConversion.SplineParameters(curve!, isClosed: true);
         var segs = entity.Segments;
-        segs.Count.ShouldBe(samples.Count);
+        segs.Count.ShouldBe(parameters.Count);
         segs[^1].EndPoint.DistanceTo(segs[0].StartPoint).ShouldBeLessThanOrEqualTo(Tolerance.Geometric);
         var worst = 0.0;
-        for (var j = 0; j < samples.Count; j++)
+        for (var j = 0; j < parameters.Count; j++)
         {
-            var u = curve!.Start + ((curve.End - curve.Start) * j / samples.Count);
-            var c = curve.Evaluate(u);
+            var c = curve!.Evaluate(parameters[j]);
             worst = Math.Max(worst, Math.Sqrt(Math.Pow(segs[j].StartPoint.X - c.X, 2) + Math.Pow(segs[j].StartPoint.Y - c.Y, 2)));
         }
 

@@ -35,6 +35,15 @@ internal sealed class NurbsCurve
 
     public bool IsRational => _weights is not null;
 
+    /// <summary>B1 (§16.20.10): puni vektor čvorova (nakon eventualnog periodičnog proširenja) — samo za ogradu zakrivljenosti.</summary>
+    internal IReadOnlyList<double> Knots => _knots;
+
+    /// <summary>B1: kontrolne točke kakve koristi evaluator.</summary>
+    internal IReadOnlyList<CadPoint3> ControlPoints => _points;
+
+    /// <summary>B1: težine kakve koristi evaluator; <c>null</c> = neracionalno.</summary>
+    internal IReadOnlyList<double>? Weights => _weights;
+
     /// <summary>Valjana krivulja ili opis razloga (za <c>DEGENERATE_ENTITY</c>, R2-D3). Nikad ne baca zbog podataka.</summary>
     public static bool TryCreate(
         int degree,

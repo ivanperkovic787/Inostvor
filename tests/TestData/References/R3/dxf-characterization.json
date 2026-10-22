@@ -1,8 +1,8 @@
 {
   "S1_Closed": {
     "entities": 1,
-    "segments": 256,
-    "segmentsSha256": "D502FFA099DCAC5CE25C60F44DC6FE09C2A4926853519678D6459B8A8763123E",
+    "segments": 1121,
+    "segmentsSha256": "95B0F3D52AF25AD4D4B6E79ED143A718B86585E58BB1B047A8A1CB80BAB04712",
     "success": true,
     "warnings": [
       "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 22D"
@@ -10,8 +10,8 @@
   },
   "S1_Coincident_open": {
     "entities": 1,
-    "segments": 256,
-    "segmentsSha256": "7DB271A5977CE91B7BE6B813C28E0D47BE6805F972421BC5449341BB6A30158A",
+    "segments": 689,
+    "segmentsSha256": "16B01D8C75F7B81FD68E32C94E3DB6BB219D59EE51B4C245C78C7EED2A41DDEA",
     "success": true,
     "warnings": [
       "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 1BE"
@@ -19,8 +19,8 @@
   },
   "S2_rational": {
     "entities": 1,
-    "segments": 256,
-    "segmentsSha256": "074F44A2A604732D886255A31D5DB38FCC88DED65BCDBE4EF24EAA7D68D115F4",
+    "segments": 1557,
+    "segmentsSha256": "A00356205BF526E20F67C46B13EAF4A0A9B6CDEC25CDAD96B65C3F0D7EBC6652",
     "success": true,
     "warnings": [
       "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 1BE"
@@ -28,8 +28,8 @@
   },
   "S3_periodic_deg2": {
     "entities": 1,
-    "segments": 256,
-    "segmentsSha256": "9511CD29C15697816D0DA41DFDBC1EF64F3E9DB356B092B4C5350020574715C9",
+    "segments": 1047,
+    "segmentsSha256": "48EF68CD6773232A6EC8B42C5C0EF2CFCBFCE990C1EB01547871BF7994E790FC",
     "success": true,
     "warnings": [
       "SPLINE_TESSELLATED | SPLINE tesselliran u linijske segmente. | 22D"

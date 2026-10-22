@@ -18,18 +18,21 @@ param(
     [string]$Only = ""
 )
 
-# Common v5.1 korak V4 (vlasnik, GO 2026-10-18): jedine datoteke koje selektivni blagoslov smije prepisati (elipse i luk
-# pod neuniformnim INSERT-om; docs/design/R3-DWG-PLAN.md par. 16.19).
+# B1 korak W3 (vlasnik, GO 2026-10-22): jedine datoteke koje selektivni blagoslov smije prepisati (SPLINE po ogradi
+# zakrivljenosti; docs/design/R3-DWG-PLAN.md par. 16.20).
 # Povijest: E1 (2026-10-12) - ByVendor/sub_93x51.dxf i ByVendor/LUBANJA_sub_200x190.dxf;
 #           RG korak E - ByVendor/LUBANJA_sub_200x190.dxf;
 #           R2 korak D - grunf_boljenesto_700x850, grunf_hajduk_800x1000, hajduk_210x210_plasma, sub_93x51,
-#           spline_closed, spline_wave.
+#           spline_closed, spline_wave;
+#           Common v5.1 V4 (2026-10-18) - LUBANJA_sub_200x190, sub_93x51, ellipse_arc, ellipse_full,
+#           insert_nonuniform_scale.
 $ApprovedOnly = @(
-    "ByVendor/LUBANJA_sub_200x190.dxf",
+    "ByVendor/grunf_boljenesto_700x850.dxf",
+    "ByVendor/grunf_hajduk_800x1000.dxf",
+    "ByVendor/hajduk_210x210_plasma.dxf",
     "ByVendor/sub_93x51.dxf",
-    "Decorative/ellipse_arc.dxf",
-    "Decorative/ellipse_full.dxf",
-    "Nested/insert_nonuniform_scale.dxf"
+    "Decorative/spline_closed.dxf",
+    "Decorative/spline_wave.dxf"
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,7 +54,9 @@ if (-not $head.StartsWith($ExpectedCommit)) {
     Write-Error "HEAD je $head, ocekivano $ExpectedCommit. STOP."
 }
 
-$dirtyData = git status --porcelain -- tests/TestData ":!tests/TestData/ByVendor/dwg dopuna" ":!tests/TestData/ByVendor/examples dwg dxf"
+# B1 W1 (vlasnik, GO 2026-10-19): References/R3/dxf-characterization.json je odobreno ponovno snimljena referenca R3
+# testa (nije ulaz R0 - R0 cita samo .dxf), pa se ovdje ne smatra izmjenom ulaznih podataka.
+$dirtyData = git status --porcelain -- tests/TestData ":!tests/TestData/ByVendor/dwg dopuna" ":!tests/TestData/ByVendor/examples dwg dxf" ":!tests/TestData/References/R3/dxf-characterization.json"
 if ($dirtyData) {
     Write-Host $dirtyData
     Write-Error "tests/TestData/ ima izmjene ili nepracene datoteke (izvan iskljucenih mapa). STOP."

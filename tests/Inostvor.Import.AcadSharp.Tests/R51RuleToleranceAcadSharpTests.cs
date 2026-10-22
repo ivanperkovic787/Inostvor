@@ -16,10 +16,10 @@ public sealed class R51RuleToleranceAcadSharpTests
         => Should.Throw<ArgumentOutOfRangeException>(() => new AcadSharpImporter(new ImportSettings { TessellationTolerance = 0.02 }));
 
     [Fact]
-    public void I5_ZadanaTolerancija_IVerzija6()
+    public void I5_ZadanaTolerancija_IVerzija7()
     {
         new AcadSharpImporter(ImportSettings.Default).Name.ShouldBe("ACadSharp");
-        AcadSharpImporter.ConversionRulesVersion.ShouldBe(6);
+        AcadSharpImporter.ConversionRulesVersion.ShouldBe(7);
         CadConversionRules.TessellationToleranceMm.ShouldBe(0.01);
     }
 }

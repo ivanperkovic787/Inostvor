@@ -2359,3 +2359,218 @@ blagoslova: 156/156 zeleno. Cijeli niz testova prije blagoslova (V3): sve zeleno
   (zapisi i usporedba nisu zahvaćeni); ispravak je zasebna odluka.
 - Nepromijenjeno od ranije: razina 2 (I-1) je procjena, ne dokaz; ukupno jamstvo ≤ 0,01 mm nije dokazano (§16.19.9);
   certifikator C6 (§16.18) i dalje NO-GO.
+
+### 16.20 B1 — SPLINE s ograničenim odstupanjem (PLAN; GO 2026-10-19 samo za dokument; bez koda)
+
+**Opseg odobrenja:** GO je dan samo za izradu ovog plana. Kod, testovi, verzije, R0 i commit nisu odobreni; svaki korak
+provedbe traži zaseban GO (kao §16.19).
+
+#### 16.20.1 Nalaz (S0, S0b) i uzrok
+
+- **S0** (`artifacts/c6/s0/`): 3078 SPLINE-ova iz R0, stvarni izlaz iz R0 zapisa, referenca ezdxf (vrhovi na referenci
+  do 1,7·10⁻⁹ mm), točan Hausdorff u oba smjera (20k/80k, konvergirano). **3 iznad 0,01 mm:** grunf_hajduk 25F
+  0,0131 mm, spline_wave 8A 0,0118 mm, grunf_boljenesto 25F 0,0114 mm.
+- **S0b** (`artifacts/c6/s0b/`): stvarni izlaz aplikacije (pomoćni program, isti usmjerivač uvoza) za zatvorene
+  periodične uzorke: **S1_Closed 0,1236 mm, S3_periodic_deg2 0,1226 mm**, DXF i DWG jednako (razlika segmenata
+  ≤ 1,4·10⁻¹² mm); referenca provjerena prema AutoCAD LIST opsegu (relativno ≤ 3,6·10⁻⁶).
+- **Uzrok** (`CadConversion.SampleAdaptive`): broj točaka se udvostručuje (32 → najviše 256) dok se **duljina poligona**
+  ne promijeni za < 10⁻³ relativno. Taj kriterij ne omeđuje odstupanje; granica 256 tiho ograničava broj tetiva
+  (S1/S3: opseg ≈ 5–6 m, 256 tetiva po ≈ 20 mm). Uzorkovanje je uniformno u parametru po cijeloj domeni, pa su ravni
+  dijelovi preuzorkovani, a zakrivljeni podzorkovani. Matrica INSERT-a primjenjuje se poslije (pogreška × σ_M).
+
+#### 16.20.2 Ograda (dokaz razine 1) — neracionalni B-spline
+
+Neka je C(u) = Σ P_i N_{i,p}(u), stupanj p ≥ 2, čvorovi k_0 … k_m, domena [k_p, k_n] (n = broj kontrolnih točaka;
+za periodični zapis vrijedi isto nad proširenim podacima `NurbsCurve.ExtendPeriodic`).
+
+1. **Derivacija B-splinea je B-spline** (Piegl i Tiller, *The NURBS Book*, 2. izd., §3.3, jedn. 3.4):
+   C′(u) = Σ D_i N_{i,p−1}(u), D_i = p·(P_{i+1} − P_i)/(k_{i+p+1} − k_{i+1});
+   C″(u) = Σ E_i N_{i,p−2}(u), E_i = (p − 1)·(D_{i+1} − D_i)/(k_{i+p+1} − k_{i+2}) (član s nultim nazivnikom je 0, jer
+   je pripadna bazna funkcija identički 0).
+2. **Konveksna ljuska.** Na rasponu čvorova [k_j, k_{j+1}) (k_j < k_{j+1}) od nule su različite samo N_{i,p−2} za
+   i = j − p … j − 2 (indeksi kao u nizu E); one su nenegativne i zbroj im je 1. Zato je C″(u) u konveksnoj ljusci tih
+   E_i, pa je |C″(u)| ≤ M_j := max_{i=j−p}^{j−2} |E_i| za u u rasponu.
+3. **Tetiva.** Isti argument kao §16.19.2 (linearna interpolacija vektorske funkcije, Greenova funkcija): ako je raspon
+   podijeljen na m_j jednakih koraka h_j = (k_{j+1} − k_j)/m_j, Hausdorffova udaljenost luka i tetive na svakom koraku je
+   ≤ M_j·h_j²/8. Pod linearnim dijelom M matrice: ≤ σ_M·M_j·h_j²/8.
+4. **Pravilo:** m_j = max(1, ⌈(k_{j+1} − k_j)/Δ_j⌉), Δ_j = √(8ε/(σ̄_M·M_j)); ako je M_j = 0 (dio je ravan), m_j = 1.
+   Ukupno odstupanje polilinije od krivulje je ≤ ε. Za p = 1 polilinija je točna (C″ = 0).
+5. **Siguran izračun broja** (kao §16.19.5.2): d₁ = 8ε, d₂ = σ̄_M·M_j, Δ̂ = √(d₁/d₂), m = ((k_{j+1} − k_j)/Δ̂)·(1 + 2⁻⁵⁰),
+   m_j = max(1, ⌈m⌉); M_j se računa s faktorom (1 + 2⁻⁴⁰) prema gore (zaokruživanje razlika i dijeljenja).
+
+#### 16.20.3 Racionalni B-spline (težine)
+
+C = A/w, uz A(u) = Σ w_i P_i N_{i,p}, w(u) = Σ w_i N_{i,p}. Uvjet: sve težine w_i > 0 (inače `DEGENERATE_ENTITY`, kao
+danas za neispravne podatke). Na rasponu j, nad homogenim kontrolnim točkama (w_i P_i, w_i) i njihovim derivacijskim
+točkama (točka 16.20.2.1) vrijedi:
+
+- w ≥ w_min,j > 0 (konveksna ljuska težina);
+- |C − O_j| ≤ R_j := max |P_i − O_j| (konveksna ljuska, pozitivne težine), uz lokalno ishodište O_j (npr. P_{j−p}); C″ ne
+  ovisi o translaciji, a lokalno ishodište sprječava rast ograde s udaljenošću crteža od ishodišta;
+- iz C′ = (A′ − w′C)/w i C″ = (A″ − 2w′C′ − w″C)/w (oba s A, C pomaknutima za O_j):
+  |C′| ≤ (|A′|_max + |w′|_max·R_j)/w_min,j i
+  M_j := (|A″|_max + 2|w′|_max·|C′|_max + |w″|_max·R_j)/w_min,j.
+
+Ograda je konzervativna (više tetiva), ali valjana; pravilo za m_j isto kao u 16.20.2.
+
+**Procjena (Python, isti propis, ε = 0,005 mm, bez INSERT-a; `artifacts/c6/b1/b1_procjena.py`)** — broj tetiva i
+izmjereno odstupanje polilinije po novom pravilu (gusta referenca 40 001 točka):
+
+| Slučaj | Danas (segmenata) | B1 (procjena) | dH po B1 |
+|---|---|---|---|
+| S1_Closed (periodičan, st. 3) | 256 | 1121 | 0,00498 mm |
+| S3_periodic_deg2 (periodičan, st. 2) | 256 | 1047 | 0,00499 mm |
+| S2_rational (racionalan) | — | 421 | 0,00466 mm |
+| spline_wave 8A | 127 | 193 | 0,00478 mm |
+| grunf_hajduk 25F | 63 | 119 | 0,00402 mm |
+| grunf_hajduk (1526 SPLINE-ova ukupno) | 96 138 | 48 418 | — |
+| grunf_boljenesto (1517) | 95 571 | 45 219 | — |
+
+Na velikim crtežima (grunf) ukupan broj segmenata **pada** otprilike na pola: današnji algoritam preuzorkuje ravne
+dijelove, a B1 raspoređuje tetive po zakrivljenosti rasponâ.
+
+#### 16.20.4 Opseg i ponašanje
+
+- **U opsegu:** SPLINE (DXF i DWG, neperiodični i periodični, neracionalni i racionalni, p ≥ 1), uključujući SPLINE pod
+  INSERT-om (σ̄_M i ovojnica iz `SafeTessellation`, kao elipsa).
+- **Gornja granica:** zbroj m_j > 4096 → `UNSUPPORTED_ENTITY` s razlogom (kao §16.19.3); nema tihog ograničavanja.
+  Odluka vlasnika (§16.20.8): granica ostaje 4096.
+- **Izvan opsega (odluka vlasnika, §16.20.8):** SAT intcurve u REGION-u (ista `SampleAdaptive` petlja, vlastiti
+  evaluator `AcisBSpline`) — zasebna stavka (B1-SAT), ostaje na `SampleAdaptive`; SPLINE samo s fit točkama (danas
+  `UNSUPPORTED_ENTITY`) ostaje izvan opsega.
+- **Razina jamstva** (kao §16.19.9): razina 1 (ograda segmentacije u egzaktnoj aritmetici) dokazuje se ovim planom;
+  numerička realizacija (binary64, INSERT) je procjena; ukupno jamstvo ≤ 0,01 mm se ne tvrdi.
+
+#### 16.20.5 Verzije, R0, vrijeme
+
+- `CadConversionRules.Version` i oba `ConversionRulesVersion`: 6 → 7; identiteti `@r7`; `PipelineVersion` ostaje 11.
+- R0 mijenja **6** crteža (svi sa SPLINE-om): `ByVendor/grunf_boljenesto_700x850.dxf`, `ByVendor/grunf_hajduk_800x1000.dxf`,
+  `ByVendor/hajduk_210x210_plasma.dxf`, `ByVendor/sub_93x51.dxf`, `Decorative/spline_closed.dxf`,
+  `Decorative/spline_wave.dxf`; ostalih 147 bajtno isto (provjera kao V4 za v5.1).
+- Vrijeme: osnovica i prag 1,5× kao v5.1 (V0/V4), uz dodane grunf crteže; očekivano manje segmenata na grunf crtežima.
+
+#### 16.20.6 Testovi (planirano)
+
+- **T-S1** neracionalni st. 2 i 3, otvoreni: odstupanje ≤ ε (gusta referenca, empirijski) i broj tetiva = pravilo.
+- **T-S2** zatvoreni i periodični (S1_Closed, S3_periodic_deg2, DXF i DWG): ≤ ε; DXF = DWG.
+- **T-S3** racionalni (S2_rational): ≤ ε; težina ≤ 0 → `DEGENERATE_ENTITY`.
+- **T-S4** pod INSERT-om (mjerilo 2, zrcaljenje, neuniformno (3, 1)): ≤ ε u svijetu.
+- **T-S5** zbroj m_j > granice → `UNSUPPORTED_ENTITY`, ostali entiteti netaknuti.
+- **T-S6** p = 1 (polilinija točna), višestruki čvorovi (rasponi nulte duljine), M_j = 0.
+- **T-S7** siguran broj (kao T-N): q neposredno iznad cijelog broja, točan račun.
+- **T-S8** ograda M_j: za slučajne krivulje max|C″| izmjeren gustim uzorkovanjem ≤ M_j (provjera implementacije
+  konveksne ljuske).
+- Postojeći: R2 diferencijalni testovi i R3 periodični testovi (P-B/P-C) ostaju zeleni ili se namjerno ažuriraju (B).
+
+#### 16.20.7 Koraci (svaki sa zasebnim GO-om i vratima kao v5.1)
+
+| Korak | Sadržaj |
+|---|---|
+| W0 | osnovica: broj segmenata i vrijeme za 6 R0 crteža + S1/S3 (stvarni izlaz, kao S0b) |
+| W1 | `SplineChordCount` (ograda M_j, siguran m_j) + zamjena `SampleAdaptive` za SPLINE + testovi T-S1–T-S8 |
+| W2 | verzije 7, identiteti r7 (zaštitni testovi) |
+| W3 | R0 blagoslov 6 crteža, provjera ostalih 147, vrijeme ≤ 1,5× |
+| W4 | commit (W1–W3 zajedno) uz odobrenje; zapis provedbe u ovom odjeljku |
+
+**Odluke vlasnika prije W1:** zabilježene u §16.20.8.
+
+**Status:** plan; provedba NO-GO do zasebnog GO-a. Kod, testovi, R0 i verzije nisu mijenjani.
+
+#### 16.20.8 Odluke vlasnika (2026-10-19)
+
+1. **Granica 4096 tetiva po SPLINE-u ostaje.** Ne povećava se unaprijed (S1/S3 trebaju ≈ 1100). SPLINE kojem bi za
+   dokazanu ogradu trebalo više od 4096 tetiva odbija se s razlogom (`UNSUPPORTED_ENTITY`); grublja aproksimacija se nikad
+   ne prihvaća tiho.
+2. **SAT intcurve je izdvojen iz B1** (zasebna stavka B1-SAT). B1 obuhvaća DXF i DWG SPLINE: racionalne, periodične,
+   zatvorene i pod INSERT transformacijama.
+3. **ε = tolerancija/2** (tolerancija 0,01 mm, ε = 0,005 mm), kao v5.1. Konačna provjera mora potvrditi stvarnu
+   Hausdorffovu udaljenost ≤ 0,01 mm; procjena algoritma ili uzorkovanje nisu dokaz.
+
+#### 16.20.9 Provjera ograde prije W1
+
+**Pretpostavke (eksplicitno):**
+
+- A1 — stupanj p ≥ 1; broj čvorova = n + p + 1; čvorovi nepadajući; domena [k_p, k_n] s k_p < k_n (inače
+  `DEGENERATE_ENTITY`, kao danas).
+- A2 — racionalni: sve težine w_i > 0 i konačne (inače `DEGENERATE_ENTITY`). Bez te pretpostavke ne vrijede ni
+  konveksna ljuska za C ni donja granica nazivnika w.
+- A3 — ograda se računa nad **istim** podacima koje koristi evaluator (`NurbsCurve`, uključujući periodični zapis proširen
+  s `ExtendPeriodic`), pa vrijedi za krivulju koju aplikacija stvarno uzorkuje.
+- A4 — transformacija: linearni dio M (INSERT, OCS, jedinice) djeluje na C″ linearno, (M·C)″ = M·C″, pa je
+  |(M·C)″| ≤ σ_M·M_j; translacija ne utječe na C″. Za racionalni slučaj vrijedi isto (afina slika racionalne krivulje
+  je ista racionalna krivulja s transformiranim kontrolnim točkama i istim težinama).
+
+**Lokalnost (neracionalni).** Za u ∈ [k_j, k_{j+1}), k_j < k_{j+1}, od nule su različite samo N_{i,p}(u) za
+i = j − p … j. Derivacijska formula (16.20.2.1) prenosi to na C′ (D_{j−p} … D_{j−1}, baza stupnja p − 1 nad čvorovima
+k_1 … k_{m−1}) i na C″ (E_{j−p} … E_{j−2}, baza stupnja p − 2 nad k_2 … k_{m−2}). Te bazne funkcije su nenegativne i
+na rasponu daju zbroj 1 (particija jedinice za stupanj ≥ 0), pa je C″(u) konveksna kombinacija tih E_i i
+|C″(u)| ≤ M_j. Za p = 2 je C″ po rasponu konstantna (= jedan E_i); za p = 1 je C″ = 0. Raspon je poluotvoren; na
+čvoru k_{j+1} krivulja je neprekinuta (C⁰), pa ograda tetive (koja koristi samo |C″| na otvorenom rasponu i
+neprekinutost na zatvorenom) vrijedi i kad je C″ na čvoru prekinuta (višestruki čvorovi).
+
+**Rubni slučajevi:** rasponi nulte duljine (višestruki čvorovi) se preskaču; član E_i s nultim nazivnikom je 0 jer je
+pripadna bazna funkcija identički 0; M_j = 0 daje jednu tetivu (dio je pravac); zatvoreni i periodični SPLINE nemaju
+poseban slučaj u ogradi (domena je ista), segment zatvaranja je točan (spaja posljednju i prvu točku koje su na
+krivulji).
+
+**Racionalna ograda** (16.20.3) koristi samo A2 i konveksne ljuske nad rasponom: w ≥ w_min,j, |C − O_j| ≤ R_j,
+|A′|, |w′|, |A″|, |w″| ≤ maksimumi derivacijskih točaka homogene krivulje na rasponu, i identitete
+C′ = (A′ − w′C)/w, C″ = (A″ − 2w′C′ − w″C)/w (iz A = w·C), sve uz isto lokalno ishodište O_j.
+
+**Numerička provjera implementacije ograde** (`artifacts/c6/b1/b1verify2.py`, vlastiti de Boorov evaluator, druga
+derivacija konačnim razlikama; provjera, ne dokaz): 3061 raspon u 600 slučajnih krivulja (stupanj 2–5; clampani,
+neclampani i s višestrukim unutarnjim čvorom; neracionalni i racionalni, težine 0,1–5; koordinate do ±10⁴) —
+**0 kršenja** |C″| ≤ M_j (tolerancija konačnih razlika 10⁻³); najveći omjer |C″|/M_j: neracionalni 1,0 (ograda je
+točna za p = 2 i na rubovima raspona), racionalni ≤ 0,99.
+
+**Ograničenje referentnog alata (nalaz):** ezdxf `BSpline` u ovoj provjeri **ne evaluira ispravno neclampane** vektore
+čvorova (razlika prema de Booru do 10¹¹ za slučajne neclampane podatke; `b1_ezdxf_neclampano.out.txt`). DXF zapisi
+S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa se ezdxf i de Boor na njima slažu
+(≤ 1,4·10⁻¹² mm) i rezultati S0/S0b ostaju valjani. Za testove B1 s neclampanim podacima (DWG periodični put,
+`ExtendPeriodic`) referenca mora biti vlastiti evaluator ili clampani ekvivalent, ne ezdxf.
+
+#### 16.20.10 W1 — priprema (za zasebno odobrenje; ništa nije implementirano)
+
+- **Nova datoteka** `src/Inostvor.Import.Common/SplineTessellation.cs` (internal): `TryParameters(NurbsCurve, Matrix3x2d,
+  TransformEnvelope, ε, out List<double> u, out string? razlog)` — po rasponu M_j (16.20.2/16.20.3), m_j sigurnim
+  izračunom (16.20.2.5), zbroj > 4096 → odbijanje; σ̄_M iz `SafeTessellation.SigmaUpper` uz ovojnicu kao elipsa.
+- **`NurbsCurve`**: internal pristup podacima (stupanj, čvorovi, točke, težine) i evaluacija u zadanim parametrima
+  (postojeći `Evaluate`); bez promjene evaluacije.
+- **`CadConversion`**: SPLINE (oba slučaja: `PeriodicOnePeriod` i standardni) koristi novi put umjesto
+  `SampleSpline`/`SampleAdaptive`; `SampleAdaptive` ostaje za SAT intcurve (odluka 2). Zatvoreni: posljednja točka se ne
+  ponavlja, segment zatvaranja kao danas (`BuildSampledSegments`).
+- **Testovi:** T-S1–T-S8 (16.20.6), reference vlastitim evaluatorom za neclampane podatke; postojeći R2/R3 testovi
+  koji fiksiraju broj uzoraka SPLINE-a ažuriraju se kao namjerna promjena (B), uz popis.
+- **Vrata W1:** build bez upozorenja; svi testovi zeleni osim R0 na točno 6 SPLINE crteža (§16.20.5); stvarni izlaz za
+  S1/S3 (DXF i DWG) izmjeren kao S0b: dH ≤ 0,01 mm (cilj ≤ 0,005 mm za segmentaciju); `.sln` i lock nepromijenjeni.
+
+
+#### 16.20.11 W1 — provedba i razine jamstva (2026-10-19; necommitano dok vlasnik ne odobri)
+
+- **Dokazano (razina 1):** ograda segmentacije u egzaktnoj aritmetici nad pohranjenim podacima (16.20.2, 16.20.3).
+- **Dokazano uz provjeru u izvršavanju (zaokruživanje ograde i koraka, `artifacts/c6/w1/zaokruzivanje-analiza.md`):**
+  - R-1: svi međurezultati ograde moraju biti 0 ili u [2⁻⁵⁰⁰, 2⁵⁰⁰]; inače `UNSUPPORTED_ENTITY` („ograda zakrivljenosti
+    izvan podržanog numeričkog raspona“). Pod tim uvjetom vrijedi relativni model pogreške.
+  - Neracionalni M̂_j ≥ M*_j (dokaz u analizi §1).
+  - R-2: racionalna ograda uključuje apsolutni član za zaokruživanje homogenih točaka (4p·u·max‖Ĥ‖₁/min den1 u |A′|,
+    2(p − 1)·taj član/min den2 u |A″|); relativne pogreške pokriva završni faktor 1 + 2⁻⁴⁰ (monotonost formule).
+  - R-3: stvarni izračunati koraci parametara provjeravaju se a posteriori prema Δ̂_j; neuspjeh → m_j + 1 (najviše 4 puta),
+    zatim odbijanje („koraci parametra ne mogu se dokazati unutar ograde tetive“). Granica 4096 ostaje.
+- **Nije dokazano (razina 2, R-4 odgođen):** pogreška evaluacije točaka (de Boor, racionalno dijeljenje) i svjetske
+  transformacije; σ̄_M je procjena kao u v5.1 (`SafeTessellation.SigmaUpper`). **Ukupna geometrijska tolerancija
+  ≤ 0,01 mm se ne tvrdi.**
+- **Izmjereno (empirija):** stvarni izlaz S1/S2/S3 (DXF i DWG) dH ≤ 0,005 mm.
+- **Testovi W1:** T-S1–T-S8 (`R52SplineTessellationTests`), R-1–R-3 (`R53SplineRoundingTests`); RGD3 v3 (parovi sa
+  splineom: certifikat poligona — jednostavnost egzaktno, orijentacija, Fréchet δ⁺ ≤ 0,05 mm, granica površine
+  2δL + πδ² kao sekundarna provjera; `PolygonCertificate`, `PolygonCertificateTests`); ažurirani (B) testovi i snimka
+  `dxf-characterization.json` (4 unosa) prema `artifacts/c6/w1/w1-biljeske.md`.
+- **Odluka vlasnika (2026-10-19):** R-1 GO (numerička domena prikazanih izračuna ograde), R-2 GO (dopunjena racionalna
+  ograda i dokaz, `artifacts/c6/w1/zaokruzivanje-analiza.md` §7–§10), R-3 GO (provjera stvarnih koraka; uvjetno na σ̄ i
+  M). R-4, σ̄_M i ukupno jamstvo ≤ 0,01 mm: NO-GO / nedokazano. W2, W3 i commit: nisu odobreni.
+- **Provedba W2–W4 (2026-10-22, vlasnik: GO W1 uz R-4 kao dokumentirani prihvaćeni rizik, GO W2/W3, commit nakon
+  završnog gatea):** W2 — `CadConversionRules.Version` i oba `ConversionRulesVersion` 6 → 7, identiteti `@r7`,
+  `PipelineVersion` 11; zaštitni testovi ažurirani. W3 — selektivni R0 blagoslov točno 6 crteža (grunf_boljenesto,
+  grunf_hajduk, hajduk_210x210, sub_93x51, spline_closed, spline_wave; 12 zapisa + 6 redaka), ostalih 147 bajtno isto;
+  `tools/bless-r0.ps1`: popis 6 datoteka i izuzeće samo `References/R3/dxf-characterization.json` iz provjere ulaza.
+  Vrijeme (A/B u istoj sesiji, HEAD 4a1199c prema B1): najveći omjer medijana 1,414 (S2_rational.dwg) ≤ 1,5; grunf
+  0,86–0,87. Završni gate: build i svi testovi zeleni, `.sln` i lock nepromijenjeni.

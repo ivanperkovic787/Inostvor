@@ -91,15 +91,22 @@ public sealed class R3cDwgFileTests
         var entity = result.Entities.ShouldHaveSingleItem();
         entity.SourceType.ShouldBe("SPLINE");
         NurbsCurve.TryCreate(r.RawDegree, r.RawKnots, r.RawPoints, r.RawWeights, out var standard, out var problem).ShouldBeTrue(problem);
-        var samples = CadConversion.SampleSpline(standard!, isClosed: true);
+        // B1 (§16.20, namjerna promjena B): vrhovi su u parametrima pravila po rasponima, izračunatim nad podacima koje
+        // pretvorba stvarno koristi (DWG periodični zapis, mjerilo jedinica); evaluiraju se na DXF krivulji (ista
+        // parametrizacija). Broj tetiva DXF i DWG zapisa smije se razlikovati (racionalni S2: druga kontrolna mreža).
+        var (dwgDoc, _) = TestFiles.ReadOnly(path, AcadSharpImporter.Read);
+        var dwgSpline = AcadSharpCadReader.Read(dwgDoc).Entities.OfType<CadSpline>().Single();
+        NurbsCurve.TryCreatePeriodic(dwgSpline.Degree, dwgSpline.Knots, dwgSpline.ControlPoints, dwgSpline.Weights, out var dwgCurve, out problem)
+            .ShouldBeTrue(problem);
+        var parameters = CadConversion.SplineParameters(dwgCurve!, isClosed: true, scale);
         var segs = entity.Segments;
-        segs.Count.ShouldBe(samples.Count);
+        segs.Count.ShouldBe(parameters.Count);
         // ACadSharp.Entities također ima tip Tolerance (CS0104) — puno ime.
         segs[^1].EndPoint.DistanceTo(segs[0].StartPoint).ShouldBeLessThanOrEqualTo(Inostvor.Kernel.Tolerance.Geometric);
         var worstVertex = 0.0;
         for (var j = 0; j < segs.Count; j++)
         {
-            var c = standard!.Evaluate(standard.Start + ((standard.End - standard.Start) * j / segs.Count));
+            var c = standard!.Evaluate(parameters[j]);
             worstVertex = Math.Max(worstVertex, Math.Sqrt(Sq(segs[j].StartPoint.X - (c.X * scale)) + Sq(segs[j].StartPoint.Y - (c.Y * scale))));
         }
 

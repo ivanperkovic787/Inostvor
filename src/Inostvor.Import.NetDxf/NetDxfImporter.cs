@@ -51,7 +51,8 @@ internal sealed class NetDxfImporter : IDxfImporter
     // v4: R2 — usklađeno s CadConversionRules.Version 4 (vlastiti evaluator splinea; docs/design/R2-TESELACIJA-PLAN.md).
     // v5: R3 P-C — usklađeno s CadConversionRules.Version 5 (periodični DXF SPLINE).
     // v6: Common v5.1 — usklađeno s CadConversionRules.Version 6 (docs/design/R3-DWG-PLAN.md §16.19).
-    internal const int ConversionRulesVersion = 6;
+    // v7: B1 — usklađeno s CadConversionRules.Version 7 (SPLINE po ogradi zakrivljenosti; §16.20).
+    internal const int ConversionRulesVersion = 7;
 
     private readonly ImportSettings _settings;
 

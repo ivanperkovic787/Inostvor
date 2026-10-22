@@ -35,7 +35,12 @@ internal static class CadConversionRules
     //     sigurnim brojem tetiva iz ograde σ_M·a·Δt²/8 ≤ ε u SVJETSKIM koordinatama (ε = tolerancija/2); N > 4096 ili
     //     ulaz izvan domene D2–D6 → UNSUPPORTED_ENTITY; kut INSERT-a u stupnjevima reducira se modulo 360.
     //     R0: LUBANJA_sub, sub_93x51, ellipse_arc, ellipse_full, insert_nonuniform_scale.
-    public const int Version = 6;
+    // v7: B1 (docs/design/R3-DWG-PLAN.md §16.20) — SPLINE (DXF i DWG, periodični i standardni) uzorkuje se po rasponima
+    //     čvorova iz ograde |C″| (neracionalno i racionalno) uz siguran broj tetiva u svjetskim koordinatama; R-1 domena
+    //     međurezultata, R-2 racionalni član zaokruživanja, R-3 provjera stvarnih koraka; zbroj > 4096 ili izvan domene →
+    //     UNSUPPORTED_ENTITY. SAT intcurve nepromijenjen. R0: grunf_boljenesto, grunf_hajduk, hajduk_210x210, sub_93x51,
+    //     spline_closed, spline_wave.
+    public const int Version = 7;
 
     /// <summary>
     /// I-5 (vlasnik, 2026-10-18, §16.19.6 B2 (a)): tolerancija tessellacije [mm] je KONSTANTA pravila pretvorbe. Promjena
@@ -228,8 +233,15 @@ internal sealed class CadConversion
                     break;
                 }
 
+                // B1 (§16.20): parametri po rasponima iz ograde |C″|; N > 4096 ili izvan domene → UNSUPPORTED_ENTITY.
+                if (!TrySampleSpline(curve, closed: true, matrix, envelope, out var periodicPoints, out var periodicRejection))
+                {
+                    warnings.Add(ImportWarningCodes.UnsupportedEntity, periodicRejection!, periodic.Handle);
+                    break;
+                }
+
                 MapSampledCurve(
-                    SampleSpline(curve, isClosed: true), true, periodic, "SPLINE",
+                    periodicPoints, true, periodic, "SPLINE",
                     ImportWarningCodes.SplineTessellated, "SPLINE tesselliran u linijske segmente.",
                     matrix, layer, sourcePrefix, output, warnings);
                 break;
@@ -252,8 +264,15 @@ internal sealed class CadConversion
                     break;
                 }
 
+                var splineClosed = spline.Closure == CadClosure.Closed;
+                if (!TrySampleSpline(curve!, splineClosed, matrix, envelope, out var splinePoints, out var splineRejection))
+                {
+                    warnings.Add(ImportWarningCodes.UnsupportedEntity, splineRejection!, spline.Handle);
+                    break;
+                }
+
                 MapSampledCurve(
-                    SampleSpline(curve!, spline.Closure == CadClosure.Closed), spline.Closure == CadClosure.Closed, spline, "SPLINE",
+                    splinePoints, splineClosed, spline, "SPLINE",
                     ImportWarningCodes.SplineTessellated, "SPLINE tesselliran u linijske segmente.",
                     matrix, layer, sourcePrefix, output, warnings);
                 break;
@@ -263,7 +282,7 @@ internal sealed class CadConversion
             {
                 // v5.1 (§16.19.3): siguran N iz ukupne matrice; izvan domene D2–D6 ili N > 4096 → UNSUPPORTED_ENTITY (I-2).
                 if (!TrySampleEllipse(ellipse, matrix, envelope, out var points, out var rejection)
-                    || !WorldPointsInDomain(points, matrix, out rejection))
+                    || !WorldPointsInDomain(points, matrix, EllipseDomain, out rejection))
                 {
                     warnings.Add(ImportWarningCodes.UnsupportedEntity, rejection!, ellipse.Handle);
                     break;
@@ -649,8 +668,85 @@ internal sealed class CadConversion
             ? NurbsCurve.TryCreatePeriodic(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _)
             : NurbsCurve.TryCreate(spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, out curve, out _);
 
-    /// <summary>R2: uzorkovanje splinea — R2-D6 za zatvorene (korak (b − a)/n, bez krajnje točke), adaptivna petlja nepromijenjena.</summary>
-    internal static List<Point2> SampleSpline(NurbsCurve curve, bool isClosed) => SampleAdaptive(n => curve.Sample(n, isClosed));
+    /// <summary>
+    /// B1 (§16.20): uzorkovanje splinea (lokalne točke) uz korijensku transformaciju mjerila jedinica
+    /// <paramref name="unitScale"/> — isto pravilo kao pretvorba bez INSERT-a; za testove. Zatvoreni: bez krajnje točke
+    /// (R2-D6). Baca ako pravilo odbije krivulju.
+    /// </summary>
+    internal static List<Point2> SampleSpline(NurbsCurve curve, bool isClosed, double unitScale = 1.0)
+        => TrySampleSpline(
+               curve, isClosed, Matrix3x2d.CreateScale(unitScale, unitScale), TransformEnvelope.Root(unitScale), out var points, out var rejection)
+            ? points
+            : throw new ArgumentException(rejection, nameof(curve));
+
+    /// <summary>B1: parametri uzorkovanja splinea uz korijensko mjerilo jedinica (kao <see cref="SampleSpline"/>) — za testove.</summary>
+    internal static List<double> SplineParameters(NurbsCurve curve, bool isClosed, double unitScale = 1.0)
+        => SplineTessellation.TryParameters(
+               curve,
+               isClosed,
+               SafeTessellation.SigmaUpper(Matrix3x2d.CreateScale(unitScale, unitScale), TransformEnvelope.Root(unitScale).LinearNorm),
+               SplineEpsilon,
+               out var u,
+               out _,
+               out var rejection)
+            ? u
+            : throw new ArgumentException(rejection, nameof(curve));
+
+    private static double SplineEpsilon => CadConversionRules.TessellationToleranceMm * 0.5;
+
+    private const string SplineDomain = "SPLINE: numerički međurezultat izvan podržanog raspona, preskočen.";
+
+    private const string EllipseDomain = "ELLIPSE: numerički međurezultat izvan podržanog raspona, preskočena.";
+
+    /// <summary>
+    /// B1 (docs/design/R3-DWG-PLAN.md §16.20): točke splinea u lokalnim koordinatama u parametrima
+    /// <see cref="SplineTessellation.TryParameters"/> uz σ̄_M ukupne matrice i ε = TessellationTolerance/2.
+    /// Odbijanje (false, <paramref name="rejection"/>): ovojnica INSERT-a izvan domene, matrica izvan domene, ograda
+    /// nije konačna, zbroj tetiva &gt; 4096 ili točka izvan domene. SAT intcurve ostaje na <see cref="SampleAdaptive"/>.
+    /// </summary>
+    private static bool TrySampleSpline(
+        NurbsCurve curve, bool closed, in Matrix3x2d matrix, in TransformEnvelope envelope, out List<Point2> points, out string? rejection)
+    {
+        points = [];
+        if (envelope.Violation is not null)
+        {
+            rejection = "SPLINE: " + envelope.Violation + ", preskočen.";
+            return false;
+        }
+
+        if (!SafeTessellation.IsMatrixInDomain(matrix))
+        {
+            rejection = SplineDomain;
+            return false;
+        }
+
+        var sigma = SafeTessellation.SigmaUpper(matrix, envelope.LinearNorm);
+        if (!SplineTessellation.TryParameters(curve, closed, sigma, SplineEpsilon, out var parameters, out _, out rejection))
+        {
+            return false;
+        }
+
+        var sampled = new List<Point2>(parameters.Count);
+        foreach (var u in parameters)
+        {
+            var c = curve.Evaluate(u);
+            if (!SafeTessellation.IsOperand(c.X) || !SafeTessellation.IsOperand(c.Y))
+            {
+                rejection = SplineDomain;
+                return false;
+            }
+
+            sampled.Add(new Point2(c.X, c.Y));
+        }
+
+        if (!WorldPointsInDomain(sampled, matrix, SplineDomain, out rejection))
+        {
+            return false;
+        }
+
+        points = sampled;
+        return true;
+    }
 
     /// <summary>
     /// Adaptivna petlja nad bilo kojim evaluatorom (n točaka); dijele je SPLINE i SAT intcurve. R2: <c>internal</c> da
@@ -829,14 +925,14 @@ internal sealed class CadConversion
     /// <summary>
     /// v5.1 D6 za svjetsku točku: ista transformacija kao <see cref="BuildSampledSegments"/> (TransformPoint), samo provjera.
     /// </summary>
-    private static bool WorldPointsInDomain(List<Point2> localPoints, in Matrix3x2d matrix, out string? rejection)
+    private static bool WorldPointsInDomain(List<Point2> localPoints, in Matrix3x2d matrix, string domainMessage, out string? rejection)
     {
         foreach (var p in localPoints)
         {
             var w = matrix.TransformPoint(p);
             if (!SafeTessellation.IsOperand(w.X) || !SafeTessellation.IsOperand(w.Y))
             {
-                rejection = "ELLIPSE: numerički međurezultat izvan podržanog raspona, preskočena.";
+                rejection = domainMessage;
                 return false;
             }
         }

@@ -50,24 +50,24 @@ public sealed class R3cIdentityAndArchitectureTests
     {
         var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dwg", "C:/x/a.dwg", "abc123");
         var dwg = AcadSharpImportModule.CreateIdentityProvider();
-        dwg.GetIdentity(source).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r6+3.8.0");
+        dwg.GetIdentity(source).Canonical().ShouldBe("import=DWG:ACadSharp.a2@r7+3.8.0");
 
-        var dxf = new FixedIdentity(new ImportIdentity("DXF", "netDxf", 6, "3.0.1"));
-        dxf.GetIdentity(source).Canonical().ShouldBe("import=DXF:netDxf@r6+3.0.1");
+        var dxf = new FixedIdentity(new ImportIdentity("DXF", "netDxf", 7, "3.0.1"));
+        dxf.GetIdentity(source).Canonical().ShouldBe("import=DXF:netDxf@r7+3.0.1");
 
         var technology = Inostvor.Core.Model.Toolpath.TechnologySettings.Default;
         CacheKey.ComputeInputHash([source], technology, dwg).ShouldNotBe(CacheKey.ComputeInputHash([source], technology, dxf));
 
         // Revizija adaptera i verzija paketa mijenjaju ključ.
-        CacheKey.ComputeInputHash([source], technology, new AcadSharpImportIdentityProvider("3.8.1", 6))
+        CacheKey.ComputeInputHash([source], technology, new AcadSharpImportIdentityProvider("3.8.1", 7))
             .ShouldNotBe(CacheKey.ComputeInputHash([source], technology, dwg));
     }
 
-    /// <summary>D-R1-3: verzija pravila DWG puta = verzija zajedničke pretvorbe (6, Common v5.1); DXF identitet se ne mijenja (R3-D13).</summary>
+    /// <summary>D-R1-3: verzija pravila DWG puta = verzija zajedničke pretvorbe (7, B1); DXF identitet se ne mijenja (R3-D13).</summary>
     [Fact]
     public void TC8_ParVerzijaPravila()
     {
-        CadConversionRules.Version.ShouldBe(6);
+        CadConversionRules.Version.ShouldBe(7);
         AcadSharpImporter.ConversionRulesVersion.ShouldBe(CadConversionRules.Version);
         AcadSharpImportIdentityProvider.PackageVersionOf(typeof(global::ACadSharp.CadDocument).Assembly).ShouldBe("3.8.0");
     }

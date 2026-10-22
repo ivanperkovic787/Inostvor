@@ -97,22 +97,23 @@ public sealed class ArchitectureTests
     /// R3 P-C (B, namjerno): (4, 4, r4) → (5, 5, r5) — periodični DXF SPLINE iz izvornog zapisa.
     /// Common v5.1 (B, namjerno): (5, 5, r5) → (6, 6, r6) — siguran broj tetiva za elipse i lukove pod neuniformnim
     /// INSERT-om (docs/design/R3-DWG-PLAN.md §16.19).
+    /// B1 (B, namjerno): (6, 6, r6) → (7, 7, r7) — SPLINE po ogradi zakrivljenosti (docs/design/R3-DWG-PLAN.md §16.20).
     /// </summary>
     [Fact]
     public void Verzija_ParFiksiran()
     {
-        CadConversionRules.Version.ShouldBe(6);
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(6);
+        CadConversionRules.Version.ShouldBe(7);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(7);
 
         new NetDxfImportIdentityProvider()
             .GetIdentity(ProjectDxfSource.Create("a.dxf", "a.dxf"))
             .Canonical()
-            .ShouldBe("import=DXF:netDxf@r6+3.0.1");
+            .ShouldBe("import=DXF:netDxf@r7+3.0.1");
     }
 
     /// <summary>
     /// Izlaz trenutnih pravila ne smije se zamijeniti za rezultat prethodnih — ključ cachea ulaza se razlikuje.
-    /// RG (B): r3 ≠ r2. R2 (B): r4 ≠ r3. R3 P-C (B): r5 ≠ r4. Common v5.1 (B, namjerno): uspoređuje se trenutna verzija (r6) s prethodnom (r5).
+    /// RG (B): r3 ≠ r2. R2 (B): r4 ≠ r3. R3 P-C (B): r5 ≠ r4. Common v5.1 (B): r6 ≠ r5. B1 (B, namjerno): uspoređuje se trenutna verzija (r7) s prethodnom (r6).
     /// </summary>
     [Fact]
     public void Verzija_TrenutnaNeDijeliKljucCacheaSPrethodnom()
@@ -120,10 +121,10 @@ public sealed class ArchitectureTests
         var source = new ProjectDxfSource(Guid.Parse("11111111-2222-3333-4444-555555555555"), "a.dxf", "C:/x/a.dxf", "abc123");
         var technology = Inostvor.Core.Model.Toolpath.TechnologySettings.Default;
 
-        var previous = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 5));
+        var previous = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", 6));
         var current = CacheKey.ComputeInputHash([source], technology, new NetDxfImportIdentityProvider("3.0.1", NetDxfImporter.ConversionRulesVersion));
 
-        NetDxfImporter.ConversionRulesVersion.ShouldBe(6);
+        NetDxfImporter.ConversionRulesVersion.ShouldBe(7);
         current.ShouldNotBe(previous);
     }
 

@@ -127,7 +127,7 @@ internal static class SafeTessellation
 /// <summary>
 /// v5.1 ovojnica lanca transformacija (I-1 nacrt §4.3): za svaku točku p vrijedi |p·M|∞ ≤ |p|∞·LinearNorm + Translation
 /// (gornja ograda svih međurezultata, i onih koji se kasnije ponište). <see cref="Violation"/> bilježi prvo kršenje
-/// domene D2/D6 u lancu INSERT-a; ono odbija samo entitete za koje v5.1 tvrdi ogradu (elipse), ne cijelu granu.
+/// domene D2/D6 u lancu INSERT-a; ono odbija samo entitete za koje se tvrdi ograda (elipse; od B1, §16.20, i SPLINE), ne cijelu granu.
 /// </summary>
 internal readonly record struct TransformEnvelope(double LinearNorm, double Translation, string? Violation)
 {

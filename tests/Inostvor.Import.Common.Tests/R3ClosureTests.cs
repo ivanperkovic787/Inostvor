@@ -1,5 +1,6 @@
 using System.Globalization;
 using Inostvor.Core.Model.Import;
+using Inostvor.Kernel.Primitives;
 using Inostvor.Kernel.Transforms;
 using Shouldly;
 using Xunit;
@@ -52,9 +53,40 @@ public sealed class R3ClosureTests
     public void Open_IstiIzlazKaoR2SOtvorenimUzorkovanjem()
         => Signature(Convert(Spline(CadClosure.Open, CadClosureSource.ParserRule))).ShouldBe(Expected(isClosed: false));
 
+    /// <summary>
+    /// B1 (§16.20, namjerna promjena B): ova krivulja je geometrijski zatvorena (P0 = P6). Pravilo po rasponima daje iste
+    /// parametre za Closed i Open; Open završava točkom C(b) = C(a), Closed segmentom zatvaranja do iste točke — izlaz je
+    /// isti. (R2 je ovdje imao različit korak (b − a)/n prema (b − a)/(n − 1).)
+    /// </summary>
     [Fact]
-    public void ClosedIOpen_RazlicitoUzorkovanje()
-        => Expected(isClosed: true).ShouldNotBe(Expected(isClosed: false));
+    public void ClosedIOpen_GeometrijskiZatvorena_IstiIzlaz()
+        => Expected(isClosed: true).ShouldBe(Expected(isClosed: false));
+
+    /// <summary>
+    /// Općenita razlika zastavice ostaje: za geometrijski OTVORENU krivulju Closed dodaje segment zatvaranja (posljednja →
+    /// prva točka), Open ne; ostali segmenti su isti (isti parametri, uz krajnju točku kod Open).
+    /// </summary>
+    [Fact]
+    public void ClosedIOpen_GeometrijskiOtvorena_ZatvaranjeSamoKodClosed()
+    {
+        CadPoint3[] points = [.. ControlPoints[..^1], new(-5, 5, 0)];
+        CadSpline Make(CadClosure c) => new("S2", "0", false, true, Up, "Spline", 3, Knots, points, Array.Empty<double>(), c, CadClosureSource.ParserRule);
+        var closed = Convert(Make(CadClosure.Closed)).Entities.ShouldHaveSingleItem().Segments;
+        var open = Convert(Make(CadClosure.Open)).Entities.ShouldHaveSingleItem().Segments;
+
+        closed.Count.ShouldBe(open.Count);
+        open[^1].EndPoint.DistanceTo(open[0].StartPoint).ShouldBeGreaterThan(1.0);
+        closed[^1].EndPoint.ShouldBe(closed[0].StartPoint);
+        for (var i = 0; i < open.Count - 1; i++)
+        {
+            closed[i].StartPoint.ShouldBe(open[i].StartPoint);
+            closed[i].EndPoint.ShouldBe(open[i].EndPoint);
+        }
+
+        // Open: zadnji segment završava u C(b) = (−5, 5); Closed: zadnji segment je zatvaranje do C(a) = (0, 0).
+        open[^1].EndPoint.DistanceTo(new Point2(-5, 5)).ShouldBeLessThanOrEqualTo(1e-12);
+        closed[^1].StartPoint.ShouldBe(open[^1].StartPoint);
+    }
 
     // Parametar je bool, ne CadClosure: javna test metoda ne smije imati internal tip u potpisu (CS0051).
     [Theory]

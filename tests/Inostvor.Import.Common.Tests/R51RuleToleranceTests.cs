@@ -14,10 +14,10 @@ namespace Inostvor.Import.Common.Tests;
 public sealed class R51RuleToleranceTests
 {
     [Fact]
-    public void I5_KonstantaPravila_FiksiranaUzVerziju6()
+    public void I5_KonstantaPravila_FiksiranaUzVerziju7()
     {
         CadConversionRules.TessellationToleranceMm.ShouldBe(0.01);
-        CadConversionRules.Version.ShouldBe(6, "promjena tolerancije zahtijeva novu verziju pravila");
+        CadConversionRules.Version.ShouldBe(7, "promjena tolerancije zahtijeva novu verziju pravila");
         ImportSettings.Default.TessellationTolerance.ShouldBe(CadConversionRules.TessellationToleranceMm);
         CacheKey.PipelineVersion.ShouldBe(11);
     }
