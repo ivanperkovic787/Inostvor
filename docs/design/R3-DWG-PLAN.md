@@ -2574,3 +2574,17 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
   `tools/bless-r0.ps1`: popis 6 datoteka i izuzeće samo `References/R3/dxf-characterization.json` iz provjere ulaza.
   Vrijeme (A/B u istoj sesiji, HEAD 4a1199c prema B1): najveći omjer medijana 1,414 (S2_rational.dwg) ≤ 1,5; grunf
   0,86–0,87. Završni gate: build i svi testovi zeleni, `.sln` i lock nepromijenjeni.
+
+#### 16.20.12 B1-SAT — mjerenje (2026-10-23; vlasnik: GO samo za mjerenje i ovaj upis; bez promjene koda)
+
+- **Predmet:** SAT intcurve u REGION entitetima i dalje ide kroz `SampleAdaptive` (odluka 2, 16.20.8); ovo je samo mjerenje.
+- **Uzorak:** `tests/TestData/ByVendor/LUBANJA_sub_200x190.dxf` — 14 REGION entiteta, 24 intcurve (sve `nubs`, stupanj 3,
+  4 kontrolne točke), 3054 izvezena segmenta REGION-a.
+- **Metoda:** referentna krivulja iz SAT zapisa (vlastiti de Boor, 4001 točka); dH u oba smjera (krivulja → poligon i
+  poligon → krivulja, segmenti čiji su oba kraja unutar 1e-6 mm od krivulje). `artifacts/c6/sat/` (`sat_intcurve.py`,
+  `sat-rezultat.md`, `sat_intcurve.out.txt`).
+- **Rezultat:** `SampleAdaptive` daje 63 segmenta po krivulji (B1 pravilo bi dalo 7–23). dH od 0,000050 do 0,000598 mm;
+  **najveće izmjereno odstupanje 0,000598 mm** (intcurve 21), tj. ispod praga 0,005 mm.
+- **Zaključak:** SAT intcurve ostaje na `SampleAdaptive` kao **dokumentirana, otvorena stavka**. Mjereno na jednoj
+  datoteci (jedini SAT/REGION uzorak u TestData); to nije dokaz za opće SAT krivulje niti jamstvo tolerancije. Kod,
+  testovi i R0 nisu mijenjani.
