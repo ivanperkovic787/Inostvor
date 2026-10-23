@@ -365,6 +365,25 @@ public sealed class JobViewModelTests
     }
 
     [Fact]
+    public void MachineId_ObavijestDolaziNakonAvailableMachines()
+    {
+        // Smoke D1: ComboBox traži dva klika. AvailableMachines daje svjež popis (ComboBox zamijeni ItemsSource i
+        // izgubi odabir), pa MachineId mora stići NAKON njega — inače odabir ostaje prazan do drugog klika.
+        var uc = new MachineProfile { Name = "UC300ETH", PostProcessorId = "inostvor.post.mach3" };
+        var part = new Part { Name = "P", Source = PartSource.FromShape(RingId, new Dictionary<string, double>()) };
+        var item = new PartItemViewModel(part, new Inostvor.Core.Services.PartStageResolver(), machinesProvider: () => [uc]);
+        var redoslijed = new List<string?>();
+        item.PropertyChanged += (_, e) => redoslijed.Add(e.PropertyName);
+
+        item.MachineId = uc.Id;
+
+        var zadnjiPopis = redoslijed.LastIndexOf(nameof(PartItemViewModel.AvailableMachines));
+        var zadnjiId = redoslijed.LastIndexOf(nameof(PartItemViewModel.MachineId));
+        zadnjiPopis.ShouldBeGreaterThanOrEqualTo(0);
+        zadnjiId.ShouldBeGreaterThan(zadnjiPopis);
+    }
+
+    [Fact]
     public void ClassifyImportedParts_PrimijeniNaSve_JednimReprocesom()
     {
         // ADR-033 korak 4: batch klasifikacija (Stroj/Materijal/Debljina/Količina) na sve dijelove, JEDAN reprocess.

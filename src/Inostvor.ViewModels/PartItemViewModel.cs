@@ -465,10 +465,14 @@ public sealed partial class PartItemViewModel : ObservableObject
     {
         Edit(_part with { Machine = value }); // ADR-033: klasifikacija; može učiniti tehnologiju nekompatibilnom (G2)
         OnPropertyChanged(nameof(MachineName));
-        OnPropertyChanged(nameof(MachineId));
 
         // E1b-3: odabir stroja iz biblioteke daje svjež snimak, pa upozorenje mora nestati odmah.
+        // Ovo javlja i AvailableMachines (svjež GetAll → ComboBox zamijeni ItemsSource i izgubi odabir).
         RefreshMachineState();
+
+        // MachineId se javlja ZADNJI: ComboBox nakon zamjene izvora ponovno postavi SelectedValue iz modela
+        // (inače odabir ostaje prazan do drugog klika).
+        OnPropertyChanged(nameof(MachineId));
     }
 
     /// <summary>
