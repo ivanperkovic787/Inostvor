@@ -2605,3 +2605,18 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
   pretpostavka nije provjerena. Periodički splineovi nisu ni izvedeni ni mjereni. σ̄_M i ukupna tolerancija ≤ 0,01 mm izvan su obuhvata.
 - **Status:** R-4 ostaje prihvaćeni numerički rizik; ograda nije formalno dokazana i ne predstavlja dokaz ukupne geometrijske
   pogreške ≤ 0,01 mm. Kod, testovi, R0 i verzije pravila nisu mijenjani.
+
+#### 16.20.14 σ̄_M — analiza (2026-10-23; vlasnik: GO samo za upis u plan; bez promjene koda)
+
+- **Predmet:** `SafeTessellation.SigmaUpper` — gornja ocjena spektralne norme σ(M) linearnog dijela ukupne matrice; svjetsko
+  odstupanje ≤ σ(M) · lokalno odstupanje. σ̄ = (Q̂ + R̂)(1 + 2⁻⁴⁸) + 4,5·10⁻¹³ · chainLinearNorm (`artifacts/c6/sigma/sigma-analiza.md`).
+- **A (matematički dokazivo):** σ_max = Q + R egzaktno za svaku realnu 2×2 matricu, uključujući zrcaljenja.
+- **B (skica uz mjerenje):** uz D6 pogreška izračuna Q̂, R̂ je do oko 6u i pokrivena je faktorom 1 + 2⁻⁴⁸, pa σ̄ ≥ σ(M̂), gdje je
+  M̂ izračunata ukupna matrica kojom se točke transformiraju. Nije formalan dokaz. Mjereno: 2800 lanaca (dubina 1–32), σ̄/σ(M̂)
+  min 1 + 4,5·10⁻¹³, bez slučaja < 1 (bez κ-člana min 1 + 3,3·10⁻¹⁵, također bez slučaja < 1).
+- **C (inženjerska procjena):** M̂ ≠ M* (egzaktni umnožak pohranjenih faktora) zbog zaokruživanja kompozicije i cos/sin; razliku pokriva
+  κ-član. Mjereno: bez κ-člana σ̄/σ(M*) min 1 − 1,0·10⁻¹³, s κ-članom min 1 + 4,5·10⁻¹³ (rezerva oko 4,5×). To je pomak/skala krivulje
+  prema idealnom lancu, ne odstupanje tesselacije; vrijedi jednako za sve entitete.
+- **Pretjerana ocjena:** u ekstremnim lancima (dubina do 32, jaka kraćenja) σ̄/σ do 6,8·10⁴ (samo više tetiva); u realističnim lancima ≈ 1.
+- **Status:** dio C σ̄_M ostaje prihvaćeni numerički rizik; B nije formalno dokazan. Ukupna tvrdnja ≤ 0,01 mm se i dalje ne daje.
+  Kod, testovi, R0 i verzije pravila nisu mijenjani.
