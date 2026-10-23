@@ -2341,7 +2341,8 @@ blagoslova: 156/156 zeleno. Cijeli niz testova prije blagoslova (V3): sve zeleno
   jamstvo za buduće putove s neuniformnim transformacijama. Kad bi se ipak dosegnuo, Kernel baca iznimku (nema tihog
   ograničenja), pa uvoz datoteke pada s porukom. REGION/SAT je izvan opsega v5.1 (B1).
 - **T-P (test pretpostavke P-s)** iz popisa obveznih testova (§16.19.9) **nije provedeno**. P-s ostaje pretpostavka
-  o platformi bez testa koji traži protuprimjer.
+  o platformi bez testa koji traži protuprimjer. *[Dopuna 2026-10-23: T-P je naknadno proveden kao jednokratno mjerenje,
+  vidi §16.20.17; P-s i dalje ostaje pretpostavka o platformi, ne dokaz. Gornji tekst opisuje stanje u trenutku zapisa.]*
 
 **Otvorene stavke (status nepromijenjen ovim commitom).**
 
@@ -2566,7 +2567,9 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
   `dxf-characterization.json` (4 unosa) prema `artifacts/c6/w1/w1-biljeske.md`.
 - **Odluka vlasnika (2026-10-19):** R-1 GO (numerička domena prikazanih izračuna ograde), R-2 GO (dopunjena racionalna
   ograda i dokaz, `artifacts/c6/w1/zaokruzivanje-analiza.md` §7–§10), R-3 GO (provjera stvarnih koraka; uvjetno na σ̄ i
-  M). R-4, σ̄_M i ukupno jamstvo ≤ 0,01 mm: NO-GO / nedokazano. W2, W3 i commit: nisu odobreni.
+  M). R-4, σ̄_M i ukupno jamstvo ≤ 0,01 mm: NO-GO / nedokazano. W2, W3 i commit: nisu odobreni. *[Dopuna 2026-10-23: W2, W3 i commit
+  naknadno su odobreni i provedeni, vidi sljedeću natuknicu (2026-10-22) i commit 19b60ec; R-4 i σ̄_M dokumentirani su kao prihvaćeni
+  numerički rizik (§16.20.13, §16.20.14); ukupno jamstvo ≤ 0,01 mm i dalje se ne daje. Gornji tekst opisuje stanje u trenutku zapisa.]*
 - **Provedba W2–W4 (2026-10-22, vlasnik: GO W1 uz R-4 kao dokumentirani prihvaćeni rizik, GO W2/W3, commit nakon
   završnog gatea):** W2 — `CadConversionRules.Version` i oba `ConversionRulesVersion` 6 → 7, identiteti `@r7`,
   `PipelineVersion` 11; zaštitni testovi ažurirani. W3 — selektivni R0 blagoslov točno 6 crteža (grunf_boljenesto,
@@ -2663,4 +2666,6 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
   runtimea, ARM i Linux nisu ispitani. Nije dokaz za sve x iz domene.
 - **Status:** P-s ostaje prihvaćena pretpostavka o platformi; mjerenje je podupire, ali je ne dokazuje. T-P iz popisa obveznih testova
   (§16.19.9, stavka „nije provedeno“) je time proveden kao jednokratno mjerenje (artefakti u `artifacts/`), a ne kao automatizirani test
-  u repozitoriju. Kod, testovi, pravila, identiteti i R0 nisu mijenjani. Pregled C6 r8 ostaje otvoren.
+  u repozitoriju. Kod, testovi, pravila, identiteti i R0 nisu mijenjani. Pregled C6 r8 ostaje otvoren. *[Dopuna 2026-10-23: pregled C6 r8 je
+  naknadno obavljen i zapisan u `C6-PROOF.md` (commit 1c6b6ff); F13 ostaje otvoren, Common v6 i C6 ostaju NO-GO. Gornji tekst opisuje
+  stanje u trenutku zapisa.]*
