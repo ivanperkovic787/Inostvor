@@ -2635,3 +2635,18 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
 - **Odluka vlasnika:** opcija 3 — dokumentirani prihvaćeni rizik; entiteti se i dalje uvoze v5.1 uzorkovanjem bez jamstva. Opcije
   provjere po entitetu (prag K) i čitanja izvornog parametra nisu odobrene (mijenjaju kod i pravila r8). O-1, T-P i pregled C6 r8
   ostaju otvoreni. Kod, testovi, R0 i verzije pravila nisu mijenjani.
+
+#### 16.20.16 O-1 — netDxf izvedene vrijednosti ELLIPSE-a: mjerenje i odluka (2026-10-23; vlasnik: dokumentirani prihvaćeni rizik, bez promjene koda)
+
+- **Predmet:** DXF put preuzima od netDxf 3.0.1 `MajorAxis`, `MinorAxis`, `Rotation`, `StartAngle`, `EndAngle` (`NetDxfCadReader`).
+  DWG put čita izvorne vrijednosti (`CadEllipseAxisForm`) i O-1 ga ne pogađa.
+- **Mjerenje** (`artifacts/c6/o1/`: izvoz netDxf vrijednosti u punoj preciznosti naspram izvornog zapisa čitanog ezdxf-om; empirijska potvrda,
+  ne dokaz): 30 elipsi na najvišoj razini u 9 datoteka. Središte, velika os, mala os i rotacija bitovno su jednaki izvornom zapisu
+  (razlika 0). Krajevi luka (polarni kut naspram kuta iz izvornih parametara) razlikuju se najviše 5,7·10⁻¹⁴ stupnjeva; odstupanja veća
+  od 10⁻⁹ nema. Preostala razlika je istog oblika kao O-2 (pojačanje s ρ u `ToParameter`), vidi §16.20.15.
+- **Ograničenja:** elipse unutar blokova nisu obuhvaćene izvozom i nisu izmjerene (`LUBANJA_VW` 4, `ellipse_in_block_2018` 1; uvoz ih čita
+  preko INSERT-a). Normale različite od +Z i druge verzije netDxf-a nisu ispitane. Izvorni kod netDxf-a nije pregledan. Rezultat je
+  empirijska potvrda za ispitani uzorak, ne dokaz za sve ulaze.
+- **Odluka vlasnika:** pretpostavka P-n (netDxf vraća vrijednosti iz zapisa uz najviše zaokruživanje reda ulp) ostaje **prihvaćeni rizik**;
+  mjerenje je podupire, ali je ne dokazuje. O-1 se ne zatvara kao matematički dokazana stavka. Čitanje izvornog DXF zapisa nije odobreno.
+  O-2 ostaje zasebno zatvoren (§16.20.15). T-P i pregled C6 r8 ostaju otvoreni. Kod, testovi, pravila r8, identiteti i R0 nisu mijenjani.
