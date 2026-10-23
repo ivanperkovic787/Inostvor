@@ -1,0 +1,141 @@
+namespace Inostvor.Cad;
+
+/// <summary>
+/// Modelirani entitet crteža (ADR-048 §4). Nepromjenjiv; <see cref="Id"/> je stabilan interni identitet
+/// (NE DXF handle). Dokument dodjeljuje Id pri dodavanju.
+/// </summary>
+public abstract record CadEntity(int Id, string Layer)
+{
+    /// <summary>Naziv tipa kako ga piše DXF (LINE, ARC, CIRCLE, LWPOLYLINE).</summary>
+    public abstract string TypeName { get; }
+
+    public abstract CadBounds Bounds { get; }
+
+    /// <summary>Najkraća udaljenost točke od geometrije (linija, ne ispuna).</summary>
+    public abstract double DistanceTo(CadPoint point);
+}
+
+/// <summary>Dužina.</summary>
+public sealed record CadLine(int Id, string Layer, CadPoint Start, CadPoint End) : CadEntity(Id, Layer)
+{
+    public override string TypeName => "LINE";
+
+    public override CadBounds Bounds
+        => new(Math.Min(Start.X, End.X), Math.Min(Start.Y, End.Y), Math.Max(Start.X, End.X), Math.Max(Start.Y, End.Y));
+
+    public override double DistanceTo(CadPoint point) => CadArcMath.DistanceToSegment(Start, End, point);
+}
+
+/// <summary>Luk: kutovi u STUPNJEVIMA, suprotno od kazaljke na satu od <see cref="StartAngle"/> do <see cref="EndAngle"/> (DXF).</summary>
+public sealed record CadArc(int Id, string Layer, CadPoint Center, double Radius, double StartAngle, double EndAngle) : CadEntity(Id, Layer)
+{
+    public override string TypeName => "ARC";
+
+    /// <summary>CCW raspon u radijanima, (0, 2π]. Jednaki kutovi daju puni krug (kao u AutoCAD-u).</summary>
+    public double SweepRadians
+    {
+        get
+        {
+            var d = (EndAngle - StartAngle) % 360.0;
+            if (d < 0)
+            {
+                d += 360.0;
+            }
+
+            return (d == 0 ? 360.0 : d) * Math.PI / 180.0;
+        }
+    }
+
+    private double StartRadians => StartAngle * Math.PI / 180.0;
+
+    public override CadBounds Bounds => CadArcMath.ArcBounds(Center.X, Center.Y, Radius, StartRadians, SweepRadians);
+
+    public override double DistanceTo(CadPoint point)
+        => CadArcMath.DistanceToArc(Center.X, Center.Y, Radius, StartRadians, SweepRadians, point);
+}
+
+/// <summary>Kružnica.</summary>
+public sealed record CadCircle(int Id, string Layer, CadPoint Center, double Radius) : CadEntity(Id, Layer)
+{
+    public override string TypeName => "CIRCLE";
+
+    public override CadBounds Bounds => new(Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
+
+    public override double DistanceTo(CadPoint point)
+    {
+        var dx = point.X - Center.X;
+        var dy = point.Y - Center.Y;
+        return Math.Abs(Math.Sqrt((dx * dx) + (dy * dy)) - Radius);
+    }
+}
+
+/// <summary>Lagana polilinija (2D) sa zaobljenjima (bulge); zatvorena ili otvorena.</summary>
+public sealed record CadPolyline(int Id, string Layer, IReadOnlyList<CadVertex> Vertices, bool Closed) : CadEntity(Id, Layer)
+{
+    /// <summary>Vrhovi. Kopija ulaza, samo za čitanje: izmjena izvorne liste nakon izgradnje ne mijenja entitet.</summary>
+    public IReadOnlyList<CadVertex> Vertices { get; } = Array.AsReadOnly(Vertices.ToArray());
+
+    public override string TypeName => "LWPOLYLINE";
+
+    private int SegmentCount => Vertices.Count < 2 ? 0 : (Closed ? Vertices.Count : Vertices.Count - 1);
+
+    private (CadPoint A, CadPoint B, double Bulge) Segment(int i)
+    {
+        var v1 = Vertices[i];
+        var v2 = Vertices[(i + 1) % Vertices.Count];
+        return (new CadPoint(v1.X, v1.Y), new CadPoint(v2.X, v2.Y), v1.Bulge);
+    }
+
+    public override CadBounds Bounds
+    {
+        get
+        {
+            if (Vertices.Count == 0)
+            {
+                return new CadBounds(0, 0, 0, 0);
+            }
+
+            var box = new CadBounds(Vertices[0].X, Vertices[0].Y, Vertices[0].X, Vertices[0].Y);
+            foreach (var v in Vertices)
+            {
+                box = box.Union(new CadBounds(v.X, v.Y, v.X, v.Y));
+            }
+
+            for (var i = 0; i < SegmentCount; i++)
+            {
+                var (a, b, bulge) = Segment(i);
+                if (CadArcMath.TryBulgeArc(a, b, bulge, out var cx, out var cy, out var r, out var start, out var sweep))
+                {
+                    box = box.Union(CadArcMath.ArcBounds(cx, cy, r, start, sweep));
+                }
+            }
+
+            return box;
+        }
+    }
+
+    public override double DistanceTo(CadPoint point)
+    {
+        if (Vertices.Count == 0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        if (SegmentCount == 0)
+        {
+            return Math.Sqrt(((point.X - Vertices[0].X) * (point.X - Vertices[0].X)) + ((point.Y - Vertices[0].Y) * (point.Y - Vertices[0].Y)));
+        }
+
+        var best = double.PositiveInfinity;
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var (a, b, bulge) = Segment(i);
+            var d = CadArcMath.TryBulgeArc(a, b, bulge, out var cx, out var cy, out var r, out var start, out var sweep)
+                ? CadArcMath.DistanceToArc(cx, cy, r, start, sweep, point)
+                : CadArcMath.DistanceToSegment(a, b, point);
+            best = Math.Min(best, d);
+        }
+
+        return best;
+    }
+}

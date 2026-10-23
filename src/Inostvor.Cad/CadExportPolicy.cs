@@ -1,0 +1,73 @@
+namespace Inostvor.Cad;
+
+/// <summary>Ishod procjene izvoza (ADR-048 §1a t. 3).</summary>
+/// <param name="Allowed">Izvoz je dopušten (uz eventualnu potvrdu).</param>
+/// <param name="RequiresAcknowledgement">Korisnik mora izričito potvrditi gubitak nepodržanih entiteta.</param>
+/// <param name="RefusalReason">Razlog odbijanja kad <paramref name="Allowed"/> je false.</param>
+/// <param name="Warnings">Upozorenja za prikaz prije izvoza (tipovi i brojevi nepodržanih entiteta).</param>
+public sealed record CadExportAssessment(bool Allowed, bool RequiresAcknowledgement, string? RefusalReason, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// Pravila zaštite izvornika (ADR-048 §1a): izvor se NE prepisuje u C1; izvoz ide samo u novu datoteku, a nepodržani
+/// entiteti ne smiju nestati bez izričite potvrde.
+/// </summary>
+public static class CadExportPolicy
+{
+    /// <summary>C1: prepisivanje izvorne datoteke nije dopušteno ni uz potvrdu.</summary>
+    public const bool CanOverwriteSource = false;
+
+    public static CadExportAssessment Assess(CadDocument document, string destinationPath)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+
+        if (IsSamePath(document.SourcePath, destinationPath))
+        {
+            return new CadExportAssessment(false, false,
+                "Odredište je izvorna datoteka. Izvorni crtež se ne prepisuje; odaberi novu datoteku.", []);
+        }
+
+        if (File.Exists(destinationPath) && IsSameFile(document.SourcePath, destinationPath))
+        {
+            return new CadExportAssessment(false, false,
+                "Odredište je ista datoteka kao izvor (poveznica). Odaberi novu datoteku.", []);
+        }
+
+        var warnings = new List<string>();
+        foreach (var s in document.UnsupportedSummary())
+        {
+            warnings.Add($"{s.TypeName} × {s.Count}: neće postojati u izvezenoj datoteci.");
+        }
+
+        return new CadExportAssessment(true, warnings.Count > 0, null, warnings.AsReadOnly());
+    }
+
+    private static bool IsSamePath(string? source, string destination)
+    {
+        if (string.IsNullOrEmpty(source))
+        {
+            return false;
+        }
+
+        return string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSameFile(string? source, string destination)
+    {
+        if (string.IsNullOrEmpty(source) || !File.Exists(source))
+        {
+            return false;
+        }
+
+        try
+        {
+            var a = new FileInfo(source).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(source);
+            var b = new FileInfo(destination).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(destination);
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+}

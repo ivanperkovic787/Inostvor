@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    C1 (ADR-048 §4, §7): CAD jezgra BEZ UI-ja i BEZ netDxf-a. Samostalan model geometrije (LINE, ARC, CIRCLE,
+    LWPOLYLINE), slojevi, odabir, evidencija nepodrzanih entiteta i pravila izvoza. Nema ovisnosti o JOB-u,
+    CAM-u ni Rendering-u (C0-C4 ostaju odvojeni od JOB-a, odluka D4).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+</Project>

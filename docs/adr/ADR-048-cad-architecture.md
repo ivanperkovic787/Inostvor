@@ -145,12 +145,31 @@ ADR prihvaćen; izvještaj spikea (§1.3 po knjižnici i verziji); O1, O3, O10, 
 
 ## 12. C1 — stanje implementacije (izrez 1: jezgra bez UI-ja)
 
-Napisano 2026-10-23, **još nije izgrađeno ni testirano** (gate pokreće vlasnik) i **nije u `Inostvor.sln`** (promjena `.sln` traži zaseban GO):
+Stanje: **2026-10-23, izrez 1 prihvaćen (odluka vlasnika) i commitan.** Rezultat gatea ispod.
 
-- `src/Inostvor.Cad` — model (`CadLine/Arc/Circle/Polyline`), `CadLayer`, `CadDocument`, `CadSelection`, `CadHitTester`, `UnsupportedEntity`, `CadExportPolicy`. Bez ovisnosti o netDxf-u, JOB-u, CAM-u i Renderingu.
-- `src/Inostvor.Cad.Dxf` — `CadDxfReader` (sirovo skeniranje ENTITIES + netDxf; sve izvan LINE/ARC/CIRCLE/LWPOLYLINE/2D POLYLINE evidentira se kao nepodržano, nesklad brojeva daje upozorenje) i `CadDxfWriter` (nova datoteka, zadano R2004, privremena datoteka pa premještanje).
-- `tests/Inostvor.Cad.Tests` — geometrija, dokument, odabir, politika izvoza, round-trip uz toleranciju 1e-9, zaštita izvora (hash), REGION/ELLIPSE evidentirani.
+**Rezultat gatea** (`tools\build.ps1`, 2026-10-23): build 0 upozorenja, 0 grešaka; exit code 0; ispis `SVE PROSLO`. `Inostvor.Cad.Tests`: 53/53 prolazi. **3410** je zbroj prolazaka po projektima iz ispisa (146 + 752 + 45 + 80 + 100 + 42 + 53 + 218 + 100 + 1039 + 77 + 293 + 465), a ne ukupni broj koji bi gate ispisao završnim retkom (taj redak ne postoji). `Inostvor.sln`: 21 dodani redak, 0 obrisanih (tri projekta i njihove x64 konfiguracije).
 
-Zaštite §1a ostvarene u kodu: nema API-ja za prepisivanje izvora; izvoz u izvornu putanju je odbijen; nepodržani entiteti traže izričitu potvrdu uz popis „tip × broj". Zatvoreni/periodički SPLINE se tretira kao nepodržan (svaki SPLINE je nepodržan u C1).
+**Mjerenja na stvarnim crtežima** (bez pragova): LUBANJA_sub_200x190 (790 KB): čitanje 79 ms, pisanje 28 ms, 968 entiteta, nepodržano ELLIPSE×8 i REGION×14, 0 upozorenja. grunf_boljenesto_700x850 (1,4 MB): 82 / 20 ms, 1481 entiteta, nepodržano SPLINE×1517. grid_2000_circles (210 KB): 20 / 15 ms, 2001 entitet. Datoteka od 21 MB nije mjerena. Dvostruko čitanje na ovim crtežima nije problem.
 
-**Nije u izrezu 1:** most prema `CanvasView`/`SceneRenderer`/`Camera2D` (zumiranje, pomicanje, crtanje entiteta), UI upozorenja i otvaranje datoteke u aplikaciji, Undo (R-1 mjerenje). To je izrez 2 i traži App/WinUI izmjene.
+**Posljedica:** dok ELLIPSE i SPLINE nisu modelirani, CAD ne može vjerno urediti dio stvarnih crteža; čuvanje je zaštićeno (upozorenje + potvrda), ali ne i uređivanje.
+
+**Odluke vlasnika nakon izreza 1 (2026-10-23):**
+
+- D9: **ELLIPSE se modelira prije izreza 2** kao prava elipsa u modelu (središte, glavna os, omjer osi, početni i završni parametar) — ne kao segmenti; DXF čitanje/pisanje, testovi i stvarni crtež (LUBANJA, 8 elipsi) kao regresijski slučaj.
+- D10: **SPLINE ostaje nepodržan** uz izričito upozorenje i zaštitu od tihog gubitka; zasebna funkcionalna faza nakon prvog radnog CAD prostora. Bez aproksimacije koja mijenja proizvodnu geometriju.
+- D11: **REGION ostaje nepodržan** uz izričito upozorenje i zaštitu od gubitka podataka.
+- Redoslijed: ELLIPSE izrez → pregled i GO → izrez 2 (CanvasView/SceneRenderer/Camera2D) → SPLINE faza.
+
+**Projekti** (u `Inostvor.sln` samo tri nova projekta i njihove x64 konfiguracije; ništa postojeće nije mijenjano):
+
+- `src/Inostvor.Cad` — model (`CadLine/Arc/Circle/Polyline`, nepromjenjivi; polilinija kopira vrhove), `CadLayer`, `CadDocument` (kolekcije samo za čitanje), `CadSelection`, `CadHitTester`, `UnsupportedEntity`, `CadExportPolicy`. Bez ikakvih referenci (ni projektnih ni paketnih). Nijedan postojeći projekt ne referencira CAD.
+- `src/Inostvor.Cad.Dxf` — `CadDxfReader` (sirovo skeniranje ENTITIES + netDxf; sve izvan LINE/ARC/CIRCLE/LWPOLYLINE/2D POLYLINE s OCS +Z i Z = 0 evidentira se kao nepodržano; nesklad brojeva daje upozorenje) i `CadDxfWriter` (nova datoteka, zadano R2004, jedinstvena privremena datoteka u istoj mapi pa premještanje; postojeći crtež na odredištu ostaje netaknut do uspjeha). Ovisi o `Inostvor.Cad` i netDxf-u; netDxf tipovi ne izlaze kroz javnu površinu.
+- `tests/Inostvor.Cad.Tests` — geometrija, dokument, odabir, politika izvoza, round-trip uz toleranciju 1e-9, zaštita izvora (hash), nepromjenjivost, privremena datoteka, OCS/Z i klasifikacija POLYLINE oznaka, stvarni crteži (LUBANJA s 14 REGION-a, `grid_2000_circles`, `grunf_boljenesto`) uz mjerenje trajanja u izlazu testa.
+
+**Javna sučelja su privremena (odluka vlasnika 2026-10-23).** Novi projekti namjerno nemaju `PublicAPI.Shipped.txt`; zamrzavanje javne površine se odgađa, a površina se stabilizira prije šire uporabe CAD-a. Do tada se nijedan drugi projekt ne smije osloniti na javne tipove CAD-a.
+
+Zaštite §1a ostvarene u kodu: nema API-ja za prepisivanje izvora; izvoz u izvornu putanju je odbijen; nepodržani entiteti traže izričitu potvrdu uz popis „tip × broj". Svaki SPLINE je u C1 nepodržan.
+
+**Poznata ograničenja izreza 1:** čitač čita datoteku dvaput (sirovo skeniranje + netDxf) — utjecaj se mjeri na stvarnim crtežima prije bilo kakve promjene; `CadExportPolicy` obavlja provjeru datoteke (I/O) u jezgri; stari 2D POLYLINE s oznakama krivuljnog ugađanja netDxf ne razlikuje od običnog pa se prijavljuje kao upozorenje neskladom brojeva.
+
+**Nije u izrezu 1:** most prema `CanvasView`/`SceneRenderer`/`Camera2D`, UI upozorenja i otvaranje datoteke u aplikaciji, Undo (R-1 mjerenje). To je izrez 2 i traži App/WinUI izmjene.

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    C1 (ADR-048 §4, §7): adapter CAD modela prema DXF-u (netDxf) na rubu. Citanje + zapis NOVE datoteke;
+    izvor se nikad ne prepisuje (CadExportPolicy). Nepodrzani entiteti se evidentiraju sirovim skeniranjem
+    sekcije ENTITIES (vidi i REGION koji netDxf ne cita - spike R-4).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <!-- CA1031: granica sustava - sve iznimke parsera/pisaca pretvaraju se u Result (kao u uvozu). -->
+    <NoWarn>$(NoWarn);CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Inostvor.Cad\Inostvor.Cad.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="netDxf" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inostvor.Cad.Tests" />
+  </ItemGroup>
+</Project>
