@@ -202,12 +202,12 @@ Za dokaz su dovoljne gornje granice |π̂ − π| < 1,3·10⁻¹⁶ i u = 2⁻�
 
 **Lema F13-4 (pogreška smjera i predstavnik θ′).**
 
-1. Neka je C′ = Ĉ·(1 + ε₁) i S′ = Ŝ·(1 + ε₂), uz |εᵢ| ≤ u (P1), tako da je x = b·C′ i y = a·S′.
-2. Prema P3a je |C′ − cos θ̂| ≤ 2⁻⁵⁰ + u·(1 + 2⁻⁵⁰) =: e₁, i isto za S′. Vektor (C′, S′) je zato udaljen najviše e = √2·e₁ od jediničnog vektora w = (cos θ̂, sin θ̂), pri čemu je e < 1.
+1. (r8, pregledano 2026-10-23.) Model množenja s podljevom (P1): x = fl(b·Ĉ) = b·Ĉ·(1 + ε₁) + η₁ i y = fl(a·Ŝ) = a·Ŝ·(1 + ε₂) + η₂, uz |εᵢ| ≤ u, |ηᵢ| ≤ 2⁻¹⁰⁷⁵ i εᵢ·ηᵢ = 0 (obrazloženje i razvrstavanje slučajeva po točnom umnošku: blok „F13-4 — r8“ niže). Definiraju se C′ := x/b i S′ := y/a, dakle C′ = Ĉ(1 + ε₁) + η₁/b i S′ = Ŝ(1 + ε₂) + η₂/a, i vrijedi x = b·C′, y = a·S′.
+2. (r8.) Prema domeni D je a, b ≥ g = 10⁻⁶ mm, pa je |η₁/b|, |η₂/a| ≤ 2⁻¹⁰⁷⁵/g. Uz P3a je |C′ − cos θ̂| ≤ 2⁻⁵⁰ + u·(1 + 2⁻⁵⁰) + 2⁻¹⁰⁷⁵/g =: e₁, i isto za S′. Vektor (C′, S′) je zato udaljen najviše e = √2·e₁ od jediničnog vektora w = (cos θ̂, sin θ̂), pri čemu je e < 1. (Konstanta δ_dir u točki 3 ostaje 1,4131·10⁻¹⁵: dodatni član je ≈ 2,47·10⁻³¹⁸, vidi niže.)
 3. **Predstavnik (r5).** Neka je Δ ∈ (−π, π] predznačeni kut od w do (C′, S′). Definiram θ′ := θ̂ + Δ ∈ ℝ. To je predstavnik kuta vektora (C′, S′) najbliži θ̂, pa je |θ′ − θ̂| = d_∘(kut(C′, S′), θ̂). Za vektor w + δ, |δ| ≤ e < 1, kut prema w je najviše arcsin(e), pa je |θ′ − θ̂| ≤ arcsin(e) ≤ arcsin(e/(1 − e)) =: δ_dir < 1,4131·10⁻¹⁵.
 4. Vrijedi (C′, S′) = |(C′, S′)|·(cos θ′, sin θ′), pa je (x, y) = |(C′, S′)|·(b·cos θ′, a·sin θ′). Zato je atan2(y, x) ≡ T̃(θ′) (mod 2π). ∎
 
-**F13-4 — r8-prijedlog, čeka pregled (GO 2026-10-18 samo za upis prijedloga; nije prihvaćen dokaz).**
+**F13-4 — r8, PREGLEDAN 2026-10-23 (prijedlog upisan GO 2026-10-18; pregled: `artifacts/c6/r8/r8-pregled.md`). „Pregledan“ ne znači „dokazan“ ni „odobren za implementaciju“.**
 
 *Nalaz pregleda.* Točka 1 koristi relativni model fl(b·Ĉ) = b·Ĉ·(1 + ε₁), |ε₁| ≤ u. Taj model ne vrijedi kad je umnožak
 subnormalan, a domena D (P3b) dopušta da jedna koordinata bude ±0 ili subnormalna. P3a je apsolutna granica i nije
@@ -268,8 +268,10 @@ navedene usporedbe racionalnih brojeva; logika dokaza je u koracima 1–5. (Rani
 razlučivala član 2⁻¹⁰⁷⁵/g; pri 4000 bita daje isti zaključak — zamijenjena je ovim racionalnim zapisom. Rezerva je
 ≈ 1,7·10⁻²⁰, ne ≈ 2·10⁻¹⁹ kako je ranije navedeno u raspravi.)
 
-*Status:* prijedlog, čeka pregled cijelog izvoda i aritmetičke rezerve. F13-4 se ne proglašava zatvorenim. Common v6 /
-certifikator C6 ostaje NO-GO; kod, tolerancije i verzije se ne mijenjaju.
+*Status:* pregledan (2026-10-23): racionalne nejednakosti 2–5 ponovno provjerene u točnoj aritmetici (rezerva ≈ 1,6787·10⁻²⁰
+potvrđena), model množenja s podljevom provjeren na 164 103 množenja (nikad iznad 2⁻¹⁰⁷⁵), greška nije nađena; točke 1–2 leme F13-4
+ažurirane prema r8, točke 3–4 i iskaz Teorema F13 nepromijenjeni. Pregled ne zatvara F13: P3 (uključujući raspon |θ̂| ≤ 72π i Atan2),
+(L1), (L2), F2 i H-θ ostaju OTVORENO. Common v6 / certifikator C6 ostaje NO-GO; kod, tolerancije i verzije se ne mijenjaju.
 
 **Teorem F13 (pomak krajnje točke).** Uz P1, P3a i P3b, za izračunati t̂ = Math.Atan2(y, x) vrijedi:
 
