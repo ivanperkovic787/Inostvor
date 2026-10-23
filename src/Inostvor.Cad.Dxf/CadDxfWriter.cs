@@ -93,6 +93,7 @@ public static class CadDxfWriter
                 CadLine l => new Line(new Vector2(l.Start.X, l.Start.Y), new Vector2(l.End.X, l.End.Y)),
                 CadArc a => new Arc(new Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle),
                 CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),
+                CadEllipse el => BuildEllipse(el),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge)).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
@@ -101,6 +102,27 @@ public static class CadDxfWriter
         }
 
         return dxf;
+    }
+
+    /// <summary>Parametri t → polarni kutovi u stupnjevima (netDxf): θ = atan2(b·sin t, a·cos t).</summary>
+    private static Ellipse BuildEllipse(CadEllipse el)
+    {
+        var a = el.MajorRadius;
+        var b = el.MinorRadius;
+        var ellipse = new Ellipse(new Vector2(el.Center.X, el.Center.Y), 2 * a, 2 * b) { Rotation = el.RotationDegrees };
+        if (!el.IsFull)
+        {
+            ellipse.StartAngle = ToPolarDegrees(el.StartParameter, a, b);
+            ellipse.EndAngle = ToPolarDegrees(el.StartParameter + el.SweepRadians, a, b);
+        }
+
+        return ellipse;
+    }
+
+    private static double ToPolarDegrees(double t, double a, double b)
+    {
+        var deg = Math.Atan2(b * Math.Sin(t), a * Math.Cos(t)) * 180.0 / Math.PI;
+        return deg < 0 ? deg + 360.0 : deg;
     }
 
     private static DxfVersion Map(CadDxfVersion v) => v switch

@@ -118,23 +118,23 @@ public sealed class CadDxfTests : IDisposable
     }
 
     [Fact]
-    public void Nepodrzani_Elipsa_Spline_Evidentirani_IIzvozZahtijevaPotvrdu()
+    public void Nepodrzani_Tekst_Evidentiran_IIzvozZahtijevaPotvrdu()
     {
         var src = new DxfDocument();
         src.Entities.Add(new Line(new Vector2(0, 0), new Vector2(10, 0)));
-        src.Entities.Add(new Ellipse(new Vector2(5, 5), 10, 6));
+        src.Entities.Add(new Text("abc", new Vector2(5, 5), 2));
         src.Save(P("elipsa.dxf"));
 
         var doc = CadDxfReader.Read(P("elipsa.dxf")).Document!;
-        doc.Entities.Count.ShouldBe(1); // samo LINE
+        doc.Entities.Count.ShouldBe(1); // samo LINE (TEXT nije modeliran)
         doc.Warnings.ShouldBeEmpty();
         var summary = doc.UnsupportedSummary();
         summary.Count.ShouldBe(1);
-        summary[0].ShouldBe(new UnsupportedTypeCount("ELLIPSE", 1));
+        summary[0].ShouldBe(new UnsupportedTypeCount("TEXT", 1));
 
         var denied = CadDxfWriter.Write(doc, P("novi.dxf"));
         denied.Success.ShouldBeFalse();
-        denied.Warnings.ShouldContain(w => w.Contains("ELLIPSE × 1", StringComparison.Ordinal));
+        denied.Warnings.ShouldContain(w => w.Contains("TEXT × 1", StringComparison.Ordinal));
         File.Exists(P("novi.dxf")).ShouldBeFalse();
 
         var ok = CadDxfWriter.Write(doc, P("novi.dxf"), acknowledgeUnsupported: true);

@@ -10,13 +10,13 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 }
 
 /// <summary>
-/// Čita DXF u CAD model (ADR-048 §4, §1a). Modelira LINE, ARC, CIRCLE i LWPOLYLINE (model space, OCS normala +Z).
-/// SVE ostalo — uključujući REGION, SPLINE, ELLIPSE, HATCH, TEXT, DIMENSION i INSERT (stari 2D POLYLINE se čita kao polilinija) — evidentira se kao
+/// Čita DXF u CAD model (ADR-048 §4, §1a). Modelira LINE, ARC, CIRCLE, ELLIPSE i LWPOLYLINE (model space, OCS normala +Z).
+/// SVE ostalo — uključujući REGION, SPLINE, HATCH, TEXT, DIMENSION i INSERT (stari 2D POLYLINE se čita kao polilinija) — evidentira se kao
 /// <see cref="UnsupportedEntity"/>; ništa ne nestaje tiho. Izvorna datoteka se samo čita.
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE" };
 
     private const double Tol = 1e-9;
 
@@ -172,7 +172,7 @@ public static class CadDxfReader
         _ => "tip nije modeliran u CAD-u (C1)",
     };
 
-    // netDxf ne vraća REGION, a SPLINE/ELLIPSE/... se u CAD ne modeliraju: TryModel prihvaća samo četiri tipa;
+    // netDxf ne vraća REGION, a SPLINE/HATCH/... se u CAD ne modeliraju: TryModel prihvaća samo modelirane tipove;
     // za ostale vraća false BEZ razloga jer ih bilježi sirovo skeniranje (jedan zapis po entitetu, bez duplikata).
     private static bool TryModel(EntityObject e, out CadEntity? model, out string? reason)
     {
@@ -209,6 +209,14 @@ public static class CadDxfReader
                 model = new CadCircle(0, layer, new CadPoint(circle.Center.X, circle.Center.Y), circle.Radius);
                 return true;
 
+            case Ellipse ellipse:
+                if (!IsPlanar(e, ellipse.Center.Z, ellipse.Center.Z, out reason))
+                {
+                    return false;
+                }
+
+                return TryModelEllipse(ellipse, layer, out model, out reason);
+
             case Polyline2D poly:
                 if (!IsPlanar(e, poly.Elevation, poly.Elevation, out reason))
                 {
@@ -222,6 +230,48 @@ public static class CadDxfReader
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// netDxf Ellipse: pune duljine osi, rotacija u stupnjevima, granice luka kao POLARNI kutovi u stupnjevima
+    /// (isto tumačenje kao u uvozu, test T-E1). Pretvara se u DXF oblik: vektor velike osi, omjer i parametri t.
+    /// </summary>
+    private static bool TryModelEllipse(Ellipse ellipse, string layer, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        reason = null;
+        var a = ellipse.MajorAxis / 2.0;
+        var b = ellipse.MinorAxis / 2.0;
+        if (!double.IsFinite(a) || !double.IsFinite(b) || !(a > Tol) || !(b > Tol) || b > a * (1 + Tol))
+        {
+            reason = "ELLIPSE s neispravnim osima (nula, nije konačno ili mala os veća od velike)";
+            return false;
+        }
+
+        var rot = ellipse.Rotation * Math.PI / 180.0;
+        var major = new CadPoint(a * Math.Cos(rot), a * Math.Sin(rot));
+        var ratio = Math.Min(1.0, b / a);
+        double start = 0;
+        double end = 2 * Math.PI;
+        if (!ellipse.IsFullEllipse)
+        {
+            start = ToParameter(ellipse.StartAngle, a, b);
+            end = ToParameter(ellipse.EndAngle, a, b);
+            if (end <= start)
+            {
+                end += 2 * Math.PI;
+            }
+        }
+
+        model = new CadEllipse(0, layer, new CadPoint(ellipse.Center.X, ellipse.Center.Y), major, ratio, start, end);
+        return true;
+    }
+
+    /// <summary>Polarni kut θ (stupnjevi, lokalni okvir elipse) → parametar t = atan2(a·sin θ, b·cos θ).</summary>
+    private static double ToParameter(double polarDegrees, double a, double b)
+    {
+        var theta = polarDegrees * Math.PI / 180.0;
+        return Math.Atan2(a * Math.Sin(theta), b * Math.Cos(theta));
     }
 
     private static bool IsPlanar(EntityObject e, double z1, double z2, out string? reason)
@@ -249,6 +299,7 @@ public static class CadDxfReader
         Arc => "ARC",
         Circle => "CIRCLE",
         Polyline2D => "LWPOLYLINE",
+        Ellipse => "ELLIPSE",
         _ => e.Type.ToString(),
     };
 }

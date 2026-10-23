@@ -66,7 +66,7 @@ Ovaj dokument **ne zamjenjuje** `ROADMAP-FAZE.md`. On ga razrađuje samo ondje g
 
 ## 4. Interni CAD model (prijedlog ⚖️)
 
-- **Entiteti (modelirani):** LINE, ARC, CIRCLE, LWPOLYLINE (zatvorena/otvorena, s bulgeom). Svaki ima stabilan interni `EntityId` (ne DXF handle) i `LayerId`.
+- **Entiteti (modelirani):** LINE, ARC, CIRCLE, LWPOLYLINE (zatvorena/otvorena, s bulgeom) i ELLIPSE (prava elipsa/eliptični luk; od izreza ELLIPSE, D9). Svaki ima stabilan interni `EntityId` (ne DXF handle) i `LayerId`.
 - **Slojevi:** naziv, boja (ACI), vidljiv, zaključan, zamrznut. Isključen sloj se ne šalje u JOB (C6).
 - **Dokument:** entiteti, slojevi, jedinice (mm; INSUNITS se čita pri otvaranju kao i u uvozu), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
 - **Neovisan o knjižnici:** model ne ovisi o netDxf-u. Čitanje/pisanje su adapteri na rubu (kao `Import.Common` ↔ čitači).
@@ -173,3 +173,13 @@ Zaštite §1a ostvarene u kodu: nema API-ja za prepisivanje izvora; izvoz u izvo
 **Poznata ograničenja izreza 1:** čitač čita datoteku dvaput (sirovo skeniranje + netDxf) — utjecaj se mjeri na stvarnim crtežima prije bilo kakve promjene; `CadExportPolicy` obavlja provjeru datoteke (I/O) u jezgri; stari 2D POLYLINE s oznakama krivuljnog ugađanja netDxf ne razlikuje od običnog pa se prijavljuje kao upozorenje neskladom brojeva.
 
 **Nije u izrezu 1:** most prema `CanvasView`/`SceneRenderer`/`Camera2D`, UI upozorenja i otvaranje datoteke u aplikaciji, Undo (R-1 mjerenje). To je izrez 2 i traži App/WinUI izmjene.
+
+## 13. C1 — izrez ELLIPSE (D9)
+
+Napisano i testirano 2026-10-23 (još nije commitano; čeka pregled vlasnika).
+
+- `Inostvor.Cad/CadEllipse.cs`: prava elipsa u DXF obliku (središte, vektor velike osi, omjer osi, parametri t u radijanima), okvir iz ekstrema unutar raspona, numerička udaljenost točke za odabir (180 uzoraka + ternarno traženje). Elipsa se ne pretvara u segmente.
+- `CadDxfReader`: netDxf polarne granice luka → parametri t (formula t = atan2(a·sin θ, b·cos θ), kao u uvozu, test T-E1); elipsa s normalom ≠ +Z, Z ≠ 0 ili neispravnim osima evidentira se kao nepodržana. `CadDxfWriter`: parametri → polarni kutovi; puna elipsa bez granica.
+- Testovi (`CadEllipseTests`, 10): poravnata, zakrenuta 90° i 45°, luk prvog kvadranta, luk preko nule, omjer 1, odabir, round-trip (puna zakrenuta, luk, luk preko nule; 1e-9), normala −Z, LUBANJA (8 elipsi modelirano, REGION×14 i dalje nepodržan, round-trip 1e-6).
+- **Rezultat gatea:** build 0 upozorenja, 0 grešaka; exit code 0; `SVE PROSLO`; `Inostvor.Cad.Tests` 63/63; zbroj prolazaka po projektima iz ispisa 3420 (146 + 752 + 80 + 45 + 100 + 42 + 218 + 77 + 1039 + 100 + 63 + 293 + 465) — zbroj, ne ispisan završni ukupni broj.
+- Nepodržano i dalje: SPLINE (D10), REGION (D11), HATCH, TEXT, DIMENSION, INSERT i ostalo.
