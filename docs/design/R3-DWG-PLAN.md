@@ -2588,3 +2588,20 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
 - **Zaključak:** SAT intcurve ostaje na `SampleAdaptive` kao **dokumentirana, otvorena stavka**. Mjereno na jednoj
   datoteci (jedini SAT/REGION uzorak u TestData); to nije dokaz za opće SAT krivulje niti jamstvo tolerancije. Kod,
   testovi i R0 nisu mijenjani.
+
+#### 16.20.13 R-4 — analiza pogreške evaluacije točaka (2026-10-23; vlasnik: GO samo za upis u plan; bez promjene koda)
+
+- **Predmet:** pogreška |fl(C(u)) − C(u)| de Boorove evaluacije (`NurbsCurve.DeBoor`, `DeBoorRational`) i svjetske transformacije.
+  Pogreška parametra ne ulazi ovdje (vrh leži na krivulji u stvarnom û; korake pokriva R-3).
+- **Skicirana ograda** (u = 2⁻⁵³, M = najveća apsolutna koordinata lokalnih kontrolnih točaka, `artifacts/c6/r4/r4-prijedlog.md`):
+  neracionalno ≤ 8·p·u·M; racionalno ≤ 16·p·u·M·(Wmax/Wmin) + u·M; svjetska transformacija ≤ 3u(|A|₁·M + |t|) po koordinati.
+- **Empirijska provjera** (double naspram egzaktnog računa nad istim ulazima, `r4_evaluacija.py`):
+  - neracionalno: 3120 otvorenih splineova iz TestData, 0 prekoračenja, najveći omjer izmjereno/ograda 0,24, najveća pogreška
+    4,1e-13 mm;
+  - racionalno (zasebna skupina, sintetički slučajevi p = 2–4, Wmax/Wmin do 1e6): 16 924 evaluacije, 0 prekoračenja, najveći
+    omjer 0,061.
+- **Opseg zaključka:** rezultati su empirijska potvrda samo u ispitanim slučajevima, ne dokaz ograde za sve ulaze. Izvod je
+  skica (bez potpune indukcije po razinama) i pretpostavlja R-1, w > 0 i da JIT ne spaja množenje i zbrajanje (FMA) — ta
+  pretpostavka nije provjerena. Periodički splineovi nisu ni izvedeni ni mjereni. σ̄_M i ukupna tolerancija ≤ 0,01 mm izvan su obuhvata.
+- **Status:** R-4 ostaje prihvaćeni numerički rizik; ograda nije formalno dokazana i ne predstavlja dokaz ukupne geometrijske
+  pogreške ≤ 0,01 mm. Kod, testovi, R0 i verzije pravila nisu mijenjani.
