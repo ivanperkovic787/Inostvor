@@ -2650,3 +2650,17 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
 - **Odluka vlasnika:** pretpostavka P-n (netDxf vraća vrijednosti iz zapisa uz najviše zaokruživanje reda ulp) ostaje **prihvaćeni rizik**;
   mjerenje je podupire, ali je ne dokazuje. O-1 se ne zatvara kao matematički dokazana stavka. Čitanje izvornog DXF zapisa nije odobreno.
   O-2 ostaje zasebno zatvoren (§16.20.15). T-P i pregled C6 r8 ostaju otvoreni. Kod, testovi, pravila r8, identiteti i R0 nisu mijenjani.
+
+#### 16.20.17 T-P — test pretpostavke P-s: mjerenje (2026-10-23; vlasnik: GO samo za upis u plan; bez promjene koda)
+
+- **Predmet:** P-s (§16.19.5.1): |`Math.Cos`(x) − cos x| ≤ 2⁻⁵⁰ i |`Math.Sin`(x) − sin x| ≤ 2⁻⁵⁰ za binary64 x s |x| ≤ 128 rad, i za kutove
+  rotacije. Domena je kontinuum, pa test samo traži protuprimjer; ne dokazuje P-s.
+- **Mjerenje** (`artifacts/c6/tp/`: izvoz bitova `Math.Cos`/`Math.Sin` iz .NET-a, provjera mpmath referencom od 120 bita): 864 363 točke —
+  rubovi domene ±128 i ±64 s okolinom od 16 ulp, okolina k·π/2 za k = −81…81 (±8 ulp), kutovi rotacije 0…360° (korak 0,5° i 0,001°,
+  pretvoreni kao `DegToRad`), 400 000 slučajnih točaka u [−128, 128] i 100 000 u [−2π, 2π] (deterministički generator).
+  Najveće odstupanje `Math.Cos` 9,4·10⁻¹⁷ (0,106 granice 2⁻⁵⁰), `Math.Sin` 8,5·10⁻¹⁷ (0,096 granice). Protuprimjera nema.
+- **Ograničenja:** rezultat vrijedi samo za izmjerenu platformu (.NET 9.0.17, Windows 10.0.26200, X64) i odabrane točke; druge verzije
+  runtimea, ARM i Linux nisu ispitani. Nije dokaz za sve x iz domene.
+- **Status:** P-s ostaje prihvaćena pretpostavka o platformi; mjerenje je podupire, ali je ne dokazuje. T-P iz popisa obveznih testova
+  (§16.19.9, stavka „nije provedeno“) je time proveden kao jednokratno mjerenje (artefakti u `artifacts/`), a ne kao automatizirani test
+  u repozitoriju. Kod, testovi, pravila, identiteti i R0 nisu mijenjani. Pregled C6 r8 ostaje otvoren.
