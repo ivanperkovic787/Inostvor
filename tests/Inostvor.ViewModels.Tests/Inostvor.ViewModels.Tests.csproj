@@ -19,5 +19,7 @@
     <ProjectReference Include="..\..\src\Inostvor.Geometry\Inostvor.Geometry.csproj" />
     <!-- G5: lanac zamjena → spremi → Undo → spremi → učitaj ide kroz STVARNI ProjectStore i radno spremište. -->
     <ProjectReference Include="..\..\src\Inostvor.Data\Inostvor.Data.csproj" />
+    <!-- C1 izrez 2: stvarni DXF (LUBANJA) kroz DXF adapter. Samo TESTOVI ga referenciraju; ViewModels NE. -->
+    <ProjectReference Include="..\..\src\Inostvor.Cad.Dxf\Inostvor.Cad.Dxf.csproj" />
   </ItemGroup>
 </Project>

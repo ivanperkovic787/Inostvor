@@ -188,6 +188,10 @@ public partial class App : Application
         // ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu, reusable CanvasView).
         builder.Services.AddSingleton<SinglePartHost>();
 
+        // C1 izrez 2: CAD pregled (samo citanje). Loader je DXF adapter; ViewModels ga poznaju samo kao sucelje.
+        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentLoader, Inostvor.Cad.Dxf.DxfCadDocumentLoader>();
+        builder.Services.AddSingleton<Inostvor.ViewModels.Cad.CadViewerViewModel>();
+
         // N2b-1: host canvasa lima. Prati `NestingViewModel.OpenSheet` (iz MainViewModel-a, jedan izvor).
         builder.Services.AddSingleton(sp => new NestingSheetHost(
             sp.GetRequiredService<MainViewModel>().Nesting));

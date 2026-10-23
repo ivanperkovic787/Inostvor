@@ -18,4 +18,10 @@ public enum WorkspaceMode
     /// spremanje, isto kao iz Properties ili Single Parta (odluka korisnika, ADR-033: Part je autoritet).
     /// </summary>
     Nesting,
+
+    /// <summary>
+    /// C1 izrez 2: SAMO-CITANJE CAD pregled (ADR-048 §14). Ne dira JOB; globalne naredbe (Undo/Redo/Delete)
+    /// u ovom modu ne smiju djelovati na JOB.
+    /// </summary>
+    Cad,
 }

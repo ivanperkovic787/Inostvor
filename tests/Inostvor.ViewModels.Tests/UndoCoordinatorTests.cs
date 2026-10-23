@@ -715,6 +715,40 @@ public sealed class UndoUiRefreshTests : IDisposable
     }
 
     [Fact]
+    public void CadMode_BlokiraUndoRedo_IUlazIzlazNeDiraJob()
+    {
+        // C1 izrez 2: dok je CAD pregled aktivan, Ctrl+Z/Y (UndoCommand/RedoCommand) NE smiju djelovati na JOB,
+        // a ulazak/izlazak iz CAD-a ne mijenja JOB (dijelovi, debljina, selekcija, mogucnost Undo-a).
+        var vm = Create();
+        _job.AddDxfPart("a.dxf");
+        _selection.SelectItem(_job.Parts[0].Part);
+        _job.Parts[0].ThicknessMm = 5.0;
+        _job.Parts[0].ThicknessMm = 8.0;
+        var partsBefore = _job.Parts.Count;
+        vm.UndoCommand.CanExecute(null).ShouldBeTrue();
+
+        vm.EnterCadModeCommand.Execute(null);
+
+        vm.IsCadMode.ShouldBeTrue();
+        vm.IsJobMode.ShouldBeFalse();
+        vm.UndoCommand.CanExecute(null).ShouldBeFalse();
+        vm.RedoCommand.CanExecute(null).ShouldBeFalse();
+        vm.UndoCommand.Execute(null); // zaobilazenje CanExecute — zastita je i u samoj naredbi
+        vm.RedoCommand.Execute(null);
+        _job.Parts[0].ThicknessMm.ShouldBe(8.0);
+        _job.Parts.Count.ShouldBe(partsBefore);
+
+        vm.BackFromCadCommand.Execute(null);
+
+        vm.IsJobMode.ShouldBeTrue();
+        vm.IsCadMode.ShouldBeFalse();
+        _job.Parts[0].ThicknessMm.ShouldBe(8.0);
+        _job.Parts.Count.ShouldBe(partsBefore);
+        vm.UndoCommand.CanExecute(null).ShouldBeTrue("Undo istorija JOB-a je netaknuta");
+        (_selection.Current as Core.Model.Project.Part).ShouldNotBeNull();
+    }
+
+    [Fact]
     public void NakonUndoa_SelekcijaPokazujeVRACENUVrijednost()
     {
         // REGRESIJA: dokument je bio vraćen, ali _selection.Current je držao MRTAV Part record, pa se

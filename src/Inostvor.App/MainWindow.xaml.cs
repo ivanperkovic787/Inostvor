@@ -18,8 +18,15 @@ public sealed partial class MainWindow : Window
         Console = App.Services.GetRequiredService<ConsoleViewModel>();
         SinglePartHost = App.Services.GetRequiredService<SinglePartHost>();
         NestingSheetHost = App.Services.GetRequiredService<NestingSheetHost>();
+        CadViewer = App.Services.GetRequiredService<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 
         InitializeComponent();
+
+        // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
+        EnterCadButton.Command = ViewModel.EnterCadModeCommand;
+        CadBackButton.Command = ViewModel.BackFromCadCommand;
+        CadOpenButton.Click += OnCadOpenClick;
+        CadFitButton.Click += (_, _) => CadViewer.Fit();
 
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();
@@ -39,6 +46,12 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsSinglePartMode)
             {
                 SinglePartCanvas.RequestFit();
+            }
+
+            // C1 izrez 2: canvas CAD pregleda je do ulaska skriven (0×0) — uklopi tek kad postane vidljiv.
+            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsCadMode)
+            {
+                CadCanvas.RequestFit();
             }
 
             // Povratak iz Single Parta na OTVORENI lim: canvas lima je bio skriven (0×0) — uklopi ga ponovno.
@@ -272,6 +285,29 @@ public sealed partial class MainWindow : Window
 
     /// <summary>ADR-035 2·C-3: prezentacijski host za Single Part canvas (dio na limu).</summary>
     public SinglePartHost SinglePartHost { get; }
+
+    /// <summary>C1 izrez 2: host CAD pregleda (samo citanje; vlastiti viewport, bez veze s JOB-om).</summary>
+    public Inostvor.ViewModels.Cad.CadViewerViewModel CadViewer { get; }
+
+    private async void OnCadOpenClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+        };
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        picker.FileTypeFilter.Add(".dxf");
+
+        var file = await picker.PickSingleFileAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        // Samo citanje: loader nikad ne pise u izvor. Neuspjeh = poruka u pregledniku, ne iznimka.
+        CadViewer.Open(file.Path);
+        CadCanvas.RequestFit();
+    }
 
     /// <summary>Nesting N2b-1: host canvasa otvorenog lima.</summary>
     public NestingSheetHost NestingSheetHost { get; }
@@ -545,6 +581,13 @@ public sealed partial class MainWindow : Window
         // upisanog kuta u Single Partu poništavalo projektne izmjene.
         if (IsTextInputFocused())
         {
+            return;
+        }
+
+        // C1 izrez 2: u CAD pregledu Ctrl+Z/Y NE smiju doci do JOB-a (CanExecute je takodjer false).
+        if (ViewModel.IsCadMode)
+        {
+            e.Handled = true;
             return;
         }
 

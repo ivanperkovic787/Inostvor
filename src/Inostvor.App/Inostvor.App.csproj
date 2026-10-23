@@ -33,6 +33,8 @@
     <ProjectReference Include="..\Inostvor.Cam\Inostvor.Cam.csproj" />
     <ProjectReference Include="..\Inostvor.Post\Inostvor.Post.csproj" />
     <ProjectReference Include="..\Inostvor.Data\Inostvor.Data.csproj" />
+    <ProjectReference Include="..\Inostvor.Cad\Inostvor.Cad.csproj" />
+    <ProjectReference Include="..\Inostvor.Cad.Dxf\Inostvor.Cad.Dxf.csproj" />
   </ItemGroup>
 
   <!-- R3-E E3 (R3-D14, R3-D19 a): obavijesti trećih strana idu uz aplikaciju — u izlaz builda i u izlaz publisha.

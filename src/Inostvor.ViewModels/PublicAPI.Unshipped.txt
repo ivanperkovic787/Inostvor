@@ -907,3 +907,43 @@ Inostvor.ViewModels.PartItemViewModel.SourceStateText.get -> string!
 Inostvor.ViewModels.PartItemViewModel.HasSourceWarning.get -> bool
 Inostvor.ViewModels.PartItemViewModel.CheckSourceCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.JobViewModel.ReplacePartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int
+Inostvor.ViewModels.WorkspaceMode.Cad = 3 -> Inostvor.ViewModels.WorkspaceMode
+Inostvor.ViewModels.MainViewModel.IsCadMode.get -> bool
+Inostvor.ViewModels.MainViewModel.EnterCadModeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.MainViewModel.BackFromCadCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.Cad.CadViewerViewModel
+Inostvor.ViewModels.Cad.CadViewerViewModel.CadViewerViewModel(Inostvor.Cad.ICadDocumentLoader! loader) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PropertyChanged -> System.ComponentModel.PropertyChangedEventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.Viewport.get -> Inostvor.ViewModels.ViewportViewModel!
+Inostvor.ViewModels.Cad.CadViewerViewModel.Simulation.get -> Inostvor.ViewModels.SimulationViewModel!
+Inostvor.ViewModels.Cad.CadViewerViewModel.LastToolpath.get -> Inostvor.Core.Model.Toolpath.ToolpathProgram?
+Inostvor.ViewModels.Cad.CadViewerViewModel.RuleLegend.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.RuleLegendItem!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasRuleLegend.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.Reference.get -> Inostvor.Rendering.Scene.ReferenceFrame?
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasHud.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.HudName.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HudFootprint.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HudStage.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HudScale.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HudScaleBarPixels.get -> double
+Inostvor.ViewModels.Cad.CadViewerViewModel.Document.get -> Inostvor.Cad.CadDocument?
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasDocument.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.Error.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasError.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.UnsupportedNotice.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasUnsupportedNotice.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.WarningsText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasWarnings.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedCount.get -> int
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedIds.get -> System.Collections.Generic.IReadOnlyCollection<int>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.Open(string! path) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.Close() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.Fit() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerMoved(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerReleased(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.DeleteRequested() -> void
+Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool

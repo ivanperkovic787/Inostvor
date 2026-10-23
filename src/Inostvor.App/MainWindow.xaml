@@ -159,6 +159,15 @@
           <TextBlock Text="Single Part mode" />
         </StackPanel>
       </Button>
+      <!-- C1 izrez 2: CAD pregled (samo citanje). Ne dira JOB. Naredba se spaja iz code-behinda (vidi napomenu
+           uz Single Part Undo/Redo: x:Bind komandi unutar ovih Gridova je ranije rusio CanvasView.Attach). -->
+      <Button x:Name="EnterCadButton"
+              ToolTipService.ToolTip="Otvori CAD pregled (samo citanje) — DXF crtez bez ikakve veze s poslom.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon Glyph="&#xE70F;" FontSize="14" />
+          <TextBlock Text="CAD pregled" />
+        </StackPanel>
+      </Button>
       <AppBarSeparator />
       <Button Command="{x:Bind ViewModel.UndoCommand}"
               ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
@@ -266,6 +275,63 @@
           <controls:SinglePartPanelView DataContext="{x:Bind SinglePartHost.Panel}" />
         </Border>
       </Grid>
+    </Grid>
+
+    <!-- ======== CAD pregled (C1 izrez 2) — SAMO CITANJE: header + canvas + obavijesti ========
+         Nema alata za crtanje, uredjivanja, spremanja ni izvoza. Nepodrzani entiteti se UVIJEK navode. -->
+    <Grid Grid.Row="1" Grid.RowSpan="4" Background="#FF1E1E1E"
+          Visibility="{x:Bind BoolToVisibility(ViewModel.IsCadMode), Mode=OneWay}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
+                  Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Button x:Name="CadBackButton" ToolTipService.ToolTip="Natrag na Job (JOB ostaje netaknut)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE72B;" FontSize="14" />
+            <TextBlock Text="Natrag" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="CadOpenButton" ToolTipService.ToolTip="Otvori DXF samo za citanje (izvor se nikad ne mijenja)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+            <TextBlock Text="Otvori DXF…" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="CadFitButton" ToolTipService.ToolTip="Uklopi cijeli crtez">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE9A6;" FontSize="14" />
+            <TextBlock Text="Uklopi" />
+          </StackPanel>
+        </Button>
+        <AppBarSeparator />
+        <TextBlock Text="CAD pregled (samo citanje)" VerticalAlignment="Center" FontSize="12"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock Text="{x:Bind CadViewer.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
+      </StackPanel>
+
+      <!-- Greska otvaranja i obavijest o NEPRIKAZANIM entitetima: obje su uvijek vidljive kad postoje. -->
+      <StackPanel Grid.Row="1" Spacing="2">
+        <TextBlock Text="{x:Bind CadViewer.Error, Mode=OneWay}" TextWrapping="Wrap" Padding="10,6"
+                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                   Visibility="{x:Bind BoolToVisibility(CadViewer.HasError), Mode=OneWay}" />
+        <TextBlock Text="{x:Bind CadViewer.UnsupportedNotice, Mode=OneWay}" TextWrapping="Wrap" Padding="10,6"
+                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                   Visibility="{x:Bind BoolToVisibility(CadViewer.HasUnsupportedNotice), Mode=OneWay}" />
+        <TextBlock Text="{x:Bind CadViewer.WarningsText, Mode=OneWay}" TextWrapping="Wrap" Padding="10,2"
+                   FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                   Visibility="{x:Bind BoolToVisibility(CadViewer.HasWarnings), Mode=OneWay}" />
+      </StackPanel>
+
+      <controls:CanvasView Grid.Row="2" x:Name="CadCanvas"
+                           Context="{x:Bind CadViewer}" ShowReference="False" />
+
+      <Border Grid.Row="3" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <TextBlock Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
+      </Border>
     </Grid>
 
     <!-- ======== Nesting radni prostor (N1) — header + grupe + zaliha limova ========

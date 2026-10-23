@@ -26,6 +26,13 @@ public interface ICanvasPointerHandler
     /// </summary>
     bool PointerPressed(Point2 world, bool ctrl) => PointerPressed(world);
 
+    /// <summary>
+    /// Pritisak lijeve tipke uz stanje Ctrl i Shift (C1 izrez 2: Shift+klik = cijela kontura u CAD pregledu). Zadana
+    /// implementacija zanemaruje Shift i zove <see cref="PointerPressed(Point2, bool)"/> — svi dosadasnji hostovi
+    /// (Single Part, Nesting) ponasaju se TOCNO kao prije.
+    /// </summary>
+    bool PointerPressed(Point2 world, bool ctrl, bool shift) => PointerPressed(world, ctrl);
+
     void PointerMoved(Point2 world);
 
     void PointerReleased(Point2 world);

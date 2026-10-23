@@ -1,0 +1,233 @@
+using Inostvor.Cad;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Kernel;
+using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering.Scene;
+
+namespace Inostvor.ViewModels.Cad;
+
+/// <summary>Rezultat izgradnje scene: scena + brojke za izvjestaj (sto je preskoceno / ogranicheno).</summary>
+internal sealed record CadSceneResult(RenderScene Scene, int DrawnEntities, int SkippedDegenerate, int EllipsesOverCap);
+
+/// <summary>
+/// Most CAD model -> RenderScene (izrez 2). Svaki CAD entitet postaje tocno JEDNA kontura s Id = CadEntity.Id
+/// (identitet za odabir), vrste <see cref="ContourKind.Unclassified"/> (nema Outer/Hole, dakle nema ispune).
+/// Skrivenih/zamrznutih slojeva nema u sceni. Elipsa se SAMO PRIKAZUJE kao tesselirana lomljena linija; model
+/// ostaje <see cref="CadEllipse"/>. Tolerancija i gornja granica segmenata su eksplicitne i mjerljive.
+/// </summary>
+internal static class CadSceneBuilder
+{
+    /// <summary>Najveca dopustena udaljenost lomljene linije elipse od prave elipse (mm).</summary>
+    public const double EllipseChordTolerance = 0.005;
+
+    /// <summary>Gornja granica broja segmenata po elipsi; ako tolerancija ne stane, elipsa se broji u EllipsesOverCap.</summary>
+    public const int MaxEllipseSegments = 4096;
+
+    private const int MinEllipseSegments = 16;
+    private const double MinSegmentLength = 1e-4;
+
+    public static CadSceneResult Build(CadDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        var contours = new List<Contour>(document.Entities.Count);
+        var skipped = 0;
+        var overCap = 0;
+
+        foreach (var entity in document.Entities)
+        {
+            if (document.FindLayer(entity.Layer) is not { IsDrawn: true })
+            {
+                continue;
+            }
+
+            var segments = new List<ISegment>();
+            try
+            {
+                switch (entity)
+                {
+                    case CadLine line:
+                        AddLine(segments, P(line.Start), P(line.End));
+                        break;
+                    case CadArc arc:
+                        AddArc(segments, P(arc.Center), arc.Radius, arc.StartAngle * Math.PI / 180.0, arc.SweepRadians);
+                        break;
+                    case CadCircle circle:
+                        AddArc(segments, P(circle.Center), circle.Radius, 0.0, Math.Tau);
+                        break;
+                    case CadPolyline poly:
+                        AddPolyline(segments, poly);
+                        break;
+                    case CadEllipse ellipse:
+                        if (AddEllipse(segments, ellipse))
+                        {
+                            overCap++;
+                        }
+
+                        break;
+                    default:
+                        skipped++;
+                        continue;
+                }
+
+                if (segments.Count == 0)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                contours.Add(new Contour(entity.Id, new Polyline2(segments), entity.Layer, ContourKind.Unclassified, closedByTolerance: false));
+            }
+            catch (ArgumentException)
+            {
+                // Degeneriran ili nepovezan lanac: entitet se ne crta, ali se broji (nikad tiho).
+                skipped++;
+            }
+        }
+
+        var scene = new RenderScene(contours, []);
+        return new CadSceneResult(scene, contours.Count, skipped, overCap);
+    }
+
+    /// <summary>Broj segmenata za elipsu uz zadanu toleranciju; <paramref name="capped"/> = tolerancija ne stane u granicu.</summary>
+    public static int EllipseSegmentCount(CadEllipse e, double tolerance, int maxSegments, out bool capped)
+    {
+        var a = e.MajorRadius;
+        var b = e.MinorRadius;
+        capped = false;
+        if (a <= 0 || b <= 0)
+        {
+            return MinEllipseSegments;
+        }
+
+        // Pocetna procjena iz sagitte: <= a^3 dt^2 / (8 b^2). Vrijedi samo dok je tetiva mala prema najmanjem radijusu
+        // zakrivljenosti (b^2/a); za jako spljostene elipse je preoptimisticna, pa se MJERI i povecava dok ne stane.
+        var dt = Math.Sqrt(8.0 * tolerance * b * b / (a * a * a));
+        var n = (int)Math.Ceiling(e.SweepRadians / Math.Max(dt, 1e-9));
+        n = Math.Clamp(n, MinEllipseSegments, maxSegments);
+
+        // Mjerenje: udaljenost sredista tetive od tocke elipse u sredini parametra (konzervativno >= pravo odstupanje).
+        while (MaxMidDeviation(e, n) > tolerance)
+        {
+            if (n >= maxSegments)
+            {
+                capped = true;
+                break;
+            }
+
+            n = Math.Min(maxSegments, (int)Math.Ceiling(n * 1.5));
+        }
+
+        return n;
+    }
+
+    private static double MaxMidDeviation(CadEllipse e, int n)
+    {
+        var t0 = e.StartParameter;
+        var sweep = e.SweepRadians;
+        var max = 0.0;
+        var prev = e.PointAt(t0);
+        for (var i = 1; i <= n; i++)
+        {
+            var next = e.PointAt(t0 + (sweep * i / n));
+            var mid = e.PointAt(t0 + (sweep * (i - 0.5) / n));
+            var dx = mid.X - ((prev.X + next.X) / 2.0);
+            var dy = mid.Y - ((prev.Y + next.Y) / 2.0);
+            max = Math.Max(max, Math.Sqrt((dx * dx) + (dy * dy)));
+            prev = next;
+        }
+
+        return max;
+    }
+
+    /// <summary>Tocke tesselacije elipse (za prikaz i za mjerenje odstupanja u testovima).</summary>
+    public static IReadOnlyList<Point2> TessellateEllipse(CadEllipse e, double tolerance, int maxSegments, out bool capped)
+    {
+        var n = EllipseSegmentCount(e, tolerance, maxSegments, out capped);
+        var points = new List<Point2>(n + 1);
+        var t0 = e.StartParameter;
+        var sweep = e.SweepRadians;
+        for (var i = 0; i <= n; i++)
+        {
+            points.Add(P(e.PointAt(t0 + (sweep * i / n))));
+        }
+
+        if (e.IsFull)
+        {
+            points[^1] = points[0];
+        }
+
+        return points;
+    }
+
+    private static Point2 P(CadPoint p) => new(p.X, p.Y);
+
+    private static void AddLine(List<ISegment> segments, Point2 a, Point2 b)
+    {
+        if (a.DistanceTo(b) < MinSegmentLength)
+        {
+            return;
+        }
+
+        segments.Add(new LineSeg(a, b));
+    }
+
+    private static void AddArc(List<ISegment> segments, Point2 center, double radius, double startRad, double sweepRad)
+    {
+        if (radius < Tolerance.Geometric || radius * Math.Abs(sweepRad) < MinSegmentLength)
+        {
+            return;
+        }
+
+        segments.Add(new ArcSeg(center, radius, startRad, sweepRad));
+    }
+
+    private static void AddPolyline(List<ISegment> segments, CadPolyline poly)
+    {
+        var n = poly.Vertices.Count;
+        var count = n < 2 ? 0 : (poly.Closed ? n : n - 1);
+        for (var i = 0; i < count; i++)
+        {
+            var v1 = poly.Vertices[i];
+            var v2 = poly.Vertices[(i + 1) % n];
+            var a = new Point2(v1.X, v1.Y);
+            var b = new Point2(v2.X, v2.Y);
+            var chord = a.DistanceTo(b);
+            if (chord < MinSegmentLength)
+            {
+                continue;
+            }
+
+            if (Math.Abs(v1.Bulge) < 1e-12)
+            {
+                segments.Add(new LineSeg(a, b));
+                continue;
+            }
+
+            // bulge = tan(sweep / 4); sweep > 0 = CCW.
+            var sweep = 4.0 * Math.Atan(v1.Bulge);
+            var radius = chord / (2.0 * Math.Sin(Math.Abs(sweep) / 2.0));
+            var mid = new Point2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
+            var dirX = (b.X - a.X) / chord;
+            var dirY = (b.Y - a.Y) / chord;
+            var h = Math.Sqrt(Math.Max((radius * radius) - (chord * chord / 4.0), 0.0));
+            var side = (sweep > 0 ? 1.0 : -1.0) * (Math.Abs(sweep) > Math.PI ? -1.0 : 1.0);
+            var center = new Point2(mid.X - (dirY * h * side), mid.Y + (dirX * h * side));
+            var start = Math.Atan2(a.Y - center.Y, a.X - center.X);
+            segments.Add(new ArcSeg(center, radius, start, sweep));
+        }
+    }
+
+    /// <summary>Vraca true ako je elipsa morala biti ogranicena granicom segmenata.</summary>
+    private static bool AddEllipse(List<ISegment> segments, CadEllipse e)
+    {
+        var points = TessellateEllipse(e, EllipseChordTolerance, MaxEllipseSegments, out var capped);
+        for (var i = 1; i < points.Count; i++)
+        {
+            var a = segments.Count > 0 ? segments[^1].EndPoint : points[i - 1];
+            AddLine(segments, a, points[i]);
+        }
+
+        return capped;
+    }
+}

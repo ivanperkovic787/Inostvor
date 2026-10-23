@@ -160,12 +160,28 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// <summary>Nesting N1: treći radni način — slaganje na limove.</summary>
     public bool IsNestingMode => WorkspaceMode == WorkspaceMode.Nesting;
 
+    /// <summary>C1 izrez 2: CAD pregled (samo citanje). JOB je u ovom modu zamrznut — Undo/Redo ne djeluju.</summary>
+    public bool IsCadMode => WorkspaceMode == WorkspaceMode.Cad;
+
     partial void OnWorkspaceModeChanged(WorkspaceMode value)
     {
         OnPropertyChanged(nameof(IsJobMode));
         OnPropertyChanged(nameof(IsSinglePartMode));
         OnPropertyChanged(nameof(IsNestingMode));
+        OnPropertyChanged(nameof(IsCadMode));
+
+        // Zaštita JOB-a: CanExecute ovisi o modu, pa ga treba ponovno pitati pri svakom prijelazu.
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>C1 izrez 2: ulazak u CAD pregled — samo promjena moda, JOB state se ne dira.</summary>
+    [RelayCommand]
+    private void EnterCadMode() => WorkspaceMode = WorkspaceMode.Cad;
+
+    /// <summary>C1 izrez 2: izlazak iz CAD pregleda natrag u JOB, bez ikakve promjene JOB-a.</summary>
+    [RelayCommand]
+    private void BackFromCad() => WorkspaceMode = WorkspaceMode.Job;
 
     /// <summary>
     /// Nesting N1: ulazak u Nesting mode. Za razliku od Single Parta, NE traži odabranu poziciju — nesting
@@ -1539,13 +1555,18 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             ? FormattableString.Invariant($"{verb} ({shortcut})")
             : FormattableString.Invariant($"{verb}: {description} ({shortcut})");
 
-    private bool CanUndo() => _undoService.CanUndo;
+    private bool CanUndo() => !IsCadMode && _undoService.CanUndo;
 
-    private bool CanRedo() => _undoService.CanRedo;
+    private bool CanRedo() => !IsCadMode && _undoService.CanRedo;
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void Undo()
     {
+        if (IsCadMode)
+        {
+            return; // CAD pregled nikad ne smije poništiti JOB (čak ni ako netko zaobiđe CanExecute).
+        }
+
         // 10.2b: ide kroz koordinator, ne izravno na servis — on vodi poziciju i jedini odlučuje o čistoći.
         _undoCoordinator.Undo();
         StatusText = "Poništeno";
@@ -1554,6 +1575,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(CanRedo))]
     private void Redo()
     {
+        if (IsCadMode)
+        {
+            return;
+        }
+
         _undoCoordinator.Redo(); // 10.2b: vidi Undo
         StatusText = "Ponovljeno";
     }

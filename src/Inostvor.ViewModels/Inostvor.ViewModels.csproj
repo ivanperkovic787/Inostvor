@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Inostvor.Rendering\Inostvor.Rendering.csproj" />
     <ProjectReference Include="..\Inostvor.Cam\Inostvor.Cam.csproj" />
     <ProjectReference Include="..\Inostvor.Post\Inostvor.Post.csproj" />
+    <!-- C1 izrez 2: SAMO model Inostvor.Cad. NIKAD Inostvor.Cad.Dxf ni netDxf (ADR-048 §14). -->
+    <ProjectReference Include="..\Inostvor.Cad\Inostvor.Cad.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
