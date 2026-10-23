@@ -2620,3 +2620,18 @@ S1_Closed, S2_rational i S3_periodic_deg2 su **clampani** (k_0 = … = k_p), pa 
 - **Pretjerana ocjena:** u ekstremnim lancima (dubina do 32, jaka kraćenja) σ̄/σ do 6,8·10⁴ (samo više tetiva); u realističnim lancima ≈ 1.
 - **Status:** dio C σ̄_M ostaje prihvaćeni numerički rizik; B nije formalno dokazan. Ukupna tvrdnja ≤ 0,01 mm se i dalje ne daje.
   Kod, testovi, R0 i verzije pravila nisu mijenjani.
+
+#### 16.20.15 O-2 — DXF lukovi elipse s polarnim krajevima: mjerenje i odluka (2026-10-23; vlasnik: opcija 3, bez promjene koda)
+
+- **Predmet:** DXF ELLIPSE sprema krajeve luka kao parametar t; netDxf ih izlaže kao polarne kutove (stupnjevi), a uvoz ih vraća u
+  parametar `t = atan2(a·sin θ, b·cos θ)` (`CadConversion.ToParameter`). Povratna pretvorba pojačava grešku s ρ = a/b (F13).
+  DWG put nije pogođen (čita izvorni parametar). Pune elipse nemaju krajeve (za njih ostaje samo O-1).
+- **Mjerenje** (simulacija u double, `artifacts/c6/o2/o2_mjerenje.py`; nije formalan dokaz):
+  - stvarni lukovi elipse u TestData (25 krajeva, ρ između 2,0 i 2,5): |Δt| ≤ 8,9·10⁻¹⁶ rad, greška pozicije kraja ≤ a·|Δt| ≤ 3,7·10⁻¹⁴ mm;
+  - sintetički slučajevi (a = 1000 mm): greška linearna u ρ, približno 4,7·10⁻¹⁶·K mm, K = a²/b (ρ = 10⁶ → 5·10⁻⁷ mm; ρ = 10⁹ → 4,7·10⁻⁴ mm).
+- **Ograničenja i preostali rizik:** simulacija ne pokriva netDxf-ovu vlastitu pretvorbu parametra u kut (δ_dir, vezano uz O-1), pa je
+  ocjena donja (optimistična). Ograda iz teorema G / F13 je uvjetna (P3a, P3b, L1, L2 nisu zatvoreni). Domena D1–D5 ne ograničava ρ
+  (b ≥ 10⁻⁶ mm): teorijski najgori slučaj (K do 10¹⁸ mm) nije pokriven mjerenjem ni ogradom; u rezanju lima nije očekivan.
+- **Odluka vlasnika:** opcija 3 — dokumentirani prihvaćeni rizik; entiteti se i dalje uvoze v5.1 uzorkovanjem bez jamstva. Opcije
+  provjere po entitetu (prag K) i čitanja izvornog parametra nisu odobrene (mijenjaju kod i pravila r8). O-1, T-P i pregled C6 r8
+  ostaju otvoreni. Kod, testovi, R0 i verzije pravila nisu mijenjani.
