@@ -1,0 +1,156 @@
+# ADR-048 — INOSTVOR CAD: arhitektura, granice i spremanje (C0)
+
+**Status:** PRIHVAĆEN (ACCEPTED) 2026-10-23 — osnova za C1, uz zaštite izvornih datoteka iz §1a.
+**Datum:** 2026-10-23
+**Faza:** C0 iz `docs/ROADMAP-FAZE.md` (ADR + izolirani spike R-4). Otključava C1 (CAD jezgra bez UI-ja).
+**Odnosi:** `ROADMAP-FAZE.md` §2 (model gole geometrije), §3 (odluke), §6 (faze); ADR-039 §3 (CAD kao izvor geometrije);
+ADR-037 (ruter „Uredi"); ADR-047 (DWG uvoz); ADR-029 (netDxf izvoznik); ADR-035 Inc 2·B (reusable canvas).
+
+Ovaj dokument **ne zamjenjuje** `ROADMAP-FAZE.md`. On ga razrađuje samo ondje gdje C0 traži ADR, a oznake
+(§, O-brojevi) preuzima iz njega. Gdje se nešto tvrdi „iz koda", to je provjereno čitanjem 2026-10-23; ostalo je prijedlog.
+
+---
+
+## 1. Odluke vlasnika uz ovaj ADR (2026-10-23)
+
+| # | Odluka |
+|---|---|
+| D1 | **Spremanje u JOB ostaje izričit korak.** CAD se koristi i uređuje samostalno; tek „Spremi u JOB" unosi izmijenjenu geometriju u proizvodni tijek. Nema automatskog CAM-a nakon svake izmjene. (Potvrđuje §2.2 t. 2 i §2.5.) |
+| D2 | **Stanje G5 se provjerava u kodu**, ne preuzima iz dokumenta (rezultat u §2). |
+| D3 | **Kote ostaju u C10.** Funkcionalno crtanje i uređivanje ne čekaju kotiranje. |
+| D4 | **C0–C4 ostaju odvojeni od JOB-a.** Prva uporabna verzija = crtanje i uređivanje samostalnog crteža; povezivanje s dijelom u JOB-u je C5. |
+
+## 1a. Odluke nakon spikea R-4 i zaštite izvornih datoteka (vlasnik, 2026-10-23)
+
+| # | Odluka |
+|---|---|
+| D5 | ADR-048 prihvaćen kao osnova za C1. |
+| D6 | **O15 = opcija (a), uz strožu zaštitu** (niže). |
+| D7 | **Zadana verzija spremanja DXF-a: R2004.** |
+| D8 | `ROADMAP-V2.md` usklađen s `ROADMAP-FAZE.md` samo za red G5; statusi drugih stavki nisu mijenjani. |
+
+**Pravila zaštite od gubitka podataka (obvezna u C1 i dalje):**
+
+1. Izvorni DXF/DWG ostaje netaknut dok korisnik izričito ne odabere drugačije; **u C1 prepisivanje izvora nije dopušteno** (nema „Spremi u izvornu").
+2. Ako CAD naiđe na entitete koje ne može vjerno modelirati (REGION, 3DSOLID, zatvoreni/periodički SPLINE, ostali nepodržani), prikazuje upozorenje s **popisom tipova i brojem po tipu**. Svaki takav entitet evidentira se u dokumentu (`UnsupportedEntities`), nikad se ne odbacuje tiho.
+3. Uvoz/uređivanje odvojeni su od izvoza. Izvoz u **novu** DXF datoteku dopušten je tek uz izričito upozorenje o nepodržanim entitetima koji u njoj neće postojati; zadano odredište nikad nije putanja izvora.
+4. Za zatvorene/periodičke SPLINE-ove ne tvrdi se očuvanje geometrije dok to ne dokaže test; do tada se tretiraju kao nepodržani.
+5. Crtanje i uređivanje LINE, ARC, CIRCLE i LWPOLYLINE nije blokirano prisutnošću nepodržanih entiteta.
+6. Razlika opsega elipse od ~1e-3 u spikeu **ostaje nepotvrđena hipoteza** (uzorkovanje ezdxf-a); ne koristi se kao dokaz problema ni ispravnosti.
+
+---
+
+## 2. Preduvjet G5 — stvarno stanje (provjereno 2026-10-23)
+
+| Tvrdnja iz roadmapa | Nalaz u kodu / testovima |
+|---|---|
+| G5 ✅ zatvoren (`ROADMAP-FAZE.md`, O1) | **Potvrđeno.** `JobViewModel.ReplacePartGeometry(PartItemViewModel, string, ReadOnlySpan<byte>)` postoji (`JobViewModel.cs`, commit `f7b53c3`); piše novu verziju u radno spremište (`IDxfWorkingCopyStore.Write`), nova `ProjectDxfSource`, mijenja samo `DxfSourceId`, briše `ExcludedContourIds` (D1), jedna reobrada = jedan korak povijesti, atomarnost (zapis i hash prije izmjene; pad obrade vraća stanje). |
+| G5 ⬜ (`ROADMAP-V2.md` red „Verzije geometrije dijela u JOB-u") | **Zastarjelo.** `ROADMAP-V2.md` treba uskladiti s `ROADMAP-FAZE.md` (promjena dokumenta traži zaseban GO). |
+| 17 testova | `ViewModels.Tests/JobGeometryVersionTests.cs`: zamjena (identitet i odluke ostaju), Undo/Redo više ciklusa, dva dijela, O17 slučajevi, fingerprint (promašaj cachea), atomarnost (3 načina pada), bez radnog spremišta, samodostatan `.ino`, brisanje dijela nakon zamjene, migracija starog projekta, **D3: placement ostaje, okvir iz nove geometrije, `IsOutsideSheet`/`HasProblem`**. Svi ulaze u gate (3357 prolaznih na dan 2026-10-23). |
+| Provjera sudara novog obrisa s drugim komadom (KP u planu G5) | **Nije pokrivena testom** — D3 test pokriva samo izlazak izvan lima. Posljedica za C5, ne blokira C1–C4. |
+| 🔬 veličina radne mape i brzina pisanja | **Nije mjereno.** |
+| UI poziv | `ReplacePartGeometry` nema pozivatelja u `src/` osim samog sebe — očekivano („nema UI-a do C5"). |
+| Ograničenje | Zamjena radi samo za `PartSourceKind.Dxf`. Dijelovi iz oblika/predloška nemaju DXF izvor i izvan su G5. DWG izvori: izmjena geometrije stvara DXF verziju (O16, ADR-047 §10.2) — provjeriti u C5 da to pokriva i DWG-uvezene dijelove. |
+
+**Zaključak:** preduvjet G5 za C5 je ispunjen u kodu. Preostale rupe (sudar, mjerenje, dokumenti) nisu blokada za C1–C4.
+
+---
+
+## 3. Granice (što CAD jest i nije)
+
+- **CAD je izvor geometrije, ne CAM.** Rezultat je običan `Part` (ADR-039 I1). CAD nema vlastiti toolpath, nesting ni G-kod.
+- **Izvornu datoteku kupca CAD ne mijenja** osim izričitim „Spremi u izvornu datoteku" uz provjeru hasha (§2.2 t. 4).
+- **Samostalni dokument ne dodiruje JOB** (C0–C4). Jedini put u JOB je „Pošalji u JOB" (C5), a za dio u JOB-u „Spremi u JOB" (G5 API).
+- **2D, plazma/lim.** Bez 3D, bez ACIS-a (REGION/3DSOLID se ne modeliraju u CAD-u; vidi §6, rizik R5).
+- **DWG pisanje nije u opsegu** (O13/F3; vlasnik 2026-10-23). DWG se čita (ADR-047); iz CAD-a se sprema DXF.
+
+## 4. Interni CAD model (prijedlog ⚖️)
+
+- **Entiteti (modelirani):** LINE, ARC, CIRCLE, LWPOLYLINE (zatvorena/otvorena, s bulgeom). Svaki ima stabilan interni `EntityId` (ne DXF handle) i `LayerId`.
+- **Slojevi:** naziv, boja (ACI), vidljiv, zaključan, zamrznut. Isključen sloj se ne šalje u JOB (C6).
+- **Dokument:** entiteti, slojevi, jedinice (mm; INSUNITS se čita pri otvaranju kao i u uvozu), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
+- **Neovisan o knjižnici:** model ne ovisi o netDxf-u. Čitanje/pisanje su adapteri na rubu (kao `Import.Common` ↔ čitači).
+- **Nemodelirani entiteti (O15):** prijedlog je *prenositi neizmijenjene* pri spremanju, nikad tiho izgubiti. Izvedivost ovisi o spikeu R-4 (§8, dio C).
+
+## 5. Dva konteksta i spremanje (preuzeto iz §2.5, bez izmjene)
+
+Samostalni dokument: Spremi / Spremi kao / **Pošalji u JOB**. Dio iz JOB-a: **Spremi u JOB** (zadano), **Spremi u izvornu**, **Spremi geometriju kao…**; stanja „nije spremljeno u JOB" i „nije spremljeno u datoteku" su neovisna (O19).
+Matrica formata je ona iz `ROADMAP-FAZE.md` §C0 (DXF 2000–2018: C1/C5; R12: F6; DWG: samo čitanje, spremanje kao DXF; SVG: uvoz).
+
+## 6. Ključne odluke za C1 (prijedlozi ⚖️)
+
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| O10 | Undo | Samostalni dokument: vlastita povijest; dio iz JOB-a: povijest CAD sesije, a „Spremi u JOB" = jedan korak JOB-a. Mehanizam (naredbe s inverzom ili snimke) odlučuje se mjerenjem u C1 (R-1). |
+| O15 | Nemodelirani entiteti | Prenositi neizmijenjene; ako knjižnica to ne može (spike C), upozoriti **prije** spremanja s popisom. |
+| O17 | Izostavljene konture nakon izmjene | Preslikavanje po geometrijskom potpisu (b); G5 danas sigurno briše sve (D1). Implementacija u C5a. |
+| O9 | Desni klik | Enter/kontekst; pan srednjom tipkom (C2). |
+| — | Zadana DXF verzija spremanja | Prijedlog AutoCAD 2000 ili 2004; odluka nakon spikea (A, C). |
+| — | Elipsa/spline pri otvaranju u CAD-u | **Otvoreno, sužena spikeom (§8):** ELLIPSE se čuva (centar, osi, omjer bitovno/≤3e-15), SPLINE se čuva osim zatvorenog/periodičkog (S1_Closed mijenja geometriju) i mijenja zastavice/težine, REGION se gubi. Odluka: modelirati, pretvoriti u polilinije (gubi se točnost) ili otvarati s izričitim upozorenjem bez „Spremi u izvornu” za takve entitete. |
+
+## 7. Prijedlog strukture projekata (⚖️, ne zaključava imena)
+
+`Inostvor.Cad.Core` (model, naredbe, povijest; bez UI-ja i bez netDxf-a) · adapter za DXF (čitanje/pisanje, netDxf) · `App` (radni prostor, naredbeni redak, trake).
+Canvas se naslanja na `CanvasView`/`SceneRenderer` (ADR-035 Inc 2·B). Naredbe testabilne bez UI-ja (isti obrazac kao `JobViewModel`).
+
+## 8. Spike R-4 (izolirani, bez dodira solutiona) — REZULTATI 2026-10-23
+
+`artifacts/c0/r4/` — harness `CadSpikeR4` (netDxf 3.0.1) + usporedba nezavisnim čitačem ezdxf 1.4.4; izvještaji `r4-rezultat.md` i `r4-detalj.txt`.
+Pokretanje na korisnikovom računalu (build 0, run 0, `.sln` i lock hash nepromijenjeni). **Dokazuje samo kompatibilnost s nezavisnim čitačem, ne s AutoCAD-om.**
+
+| Dio | Što je mjereno | Rezultat |
+|---|---|---|
+| A, B | Sintetički model (LINE, ARC, CIRCLE, LWPOLYLINE s bulgeom zatvoren/otvoren, 4 sloja) zapisan u R2000, R2004, R2007, R2010, R2013, R2018; čitanje ezdxf-om i netDxf-om | **Svih 6 verzija:** 7 entiteta, slojevi (boja, vidljivost, zaključanost, zamrznutost) identični, audit 0 grešaka. Najveća razlika vrijednosti **3,55e-13** — netDxf piše **15 značajnih znamenki**, pa round-trip nije bitovno jednak (testovi trebaju toleranciju). |
+| C | 132 DXF iz `tests/TestData`, Load → Save R2004 i R2018 → Load (netDxf pogled) | 264 uspješna; **55 datoteka se ne učita — sve DXF R12** (`DxfVersionNotSupportedException`: "Unknown" 53, "AutoCad12" 2; cijela mapa `inch/`). Uspješne: nema razlike u broju entiteta u netDxf pogledu (slabo jamstvo: broji samo što netDxf učita). |
+| D | Isto, ezdxf: broj entiteta po tipu i opseg crteža, zatim po-entitetna usporedba za sve datoteke s razlikom | 121 od 132 bez razlike (≤1e-9); **11 s razlikom**, protumačenih ispod. |
+
+**Nalazi dijela D (11 datoteka s razlikom):**
+
+| Nalaz | Podaci | Težina |
+|---|---|---|
+| **REGION se gubi** | `LUBANJA_sub_200x190.dxf`: 14 REGION → 0 | **Stvaran gubitak.** Tiho bi nestali da CAD spremi taj DXF kroz netDxf. |
+| **Zatvoreni/periodički SPLINE mijenja geometriju** | `S1_Closed.dxf`: zastavice 3339→2306, `closed` False, kontrolne točke se razlikuju do 1087 jedinica, opseg se pomakne ~181 | **Stvarna promjena geometrije** (poklapa se s razlogom `DxfPeriodicSplineReader`-a u uvozu). |
+| SPLINE: zastavice i težine | Svi SPLINE-ovi (1526 + 1517 u `grunf_*`, te `spline_closed`, `spline_wave`, `S1_Coincident_open`): zastavice se mijenjaju, netDxf upisuje težine; **kontrolne točke i čvorovi ≤ 5,1e-13** | Geometrija ista, ali ne i zapis; značenje promjene zastavica nije analizirano. |
+| ELLIPSE | Centar, osi i omjer ≤ 3,1e-15; završni parametar 2π → 6,28318530717959 (15 znamenki). Razlika opsega ~1e-3 je **vjerojatno** artefakt ezdxf-ova uzorkovanja, ne geometrije (izvedeno, nije izmjereno) | Čuva se. |
+| POLYLINE → LWPOLYLINE | `grunf_boljenesto`: 13 POLYLINE → 13 LWPOLYLINE dodatno (6→19); skup vrhova (broj i suma X) isti | Čuva se; promjena tipa. |
+| DIMENSION | `N2_mjesovito`: opseg kote se razlikuje 0,0917 (netDxf ponovno generira blok kote); LWPOLYLINE, CIRCLE, HATCH, MTEXT jednaki | Nije geometrija rezanja. |
+
+**Ograničenja spikea (ne tvrdi se više od izmjerenog):** D je tipovi + opseg, a po-entitetna usporedba samo za SPLINE, ELLIPSE i POLYLINE u 11 datoteka; samo R2004 u D (R2018 spremljen, nije uspoređen); R12 se uopće ne čita; ostali tipovi (HATCH, MTEXT, INSERT) uspoređeni samo brojem i opsegom; nije provjerena kompatibilnost s AutoCAD-om.
+
+**Posljedice za odluke:**
+- **O15 (nemodelirani entiteti):** "prenositi neizmijenjeno" kroz netDxf **nije izvedivo** za REGION (gubi se) i **nije sigurno** za zatvoreni/periodički SPLINE. Opcije: (a) CAD pri otvaranju datoteke s takvim entitetom izričito upozori i za njih ne dopusti „Spremi u izvornu”, (b) vlastiti zapis DXF-a za te entitete (zasebno istraživanje). **Preporuka za C1: (a).**
+- **R12 (F6):** CAD ne može otvoriti R12 kroz netDxf; 55 testnih datoteka je R12. Potvrđuje da je F6 zasebna faza, ne dio C1.
+- **Zadana verzija spremanja:** svih 6 verzija prolazi sintetički test; prijedlog **R2004** (odluka vlasnika).
+
+## 9. Rizici
+
+| # | Rizik | Ublažavanje |
+|---|---|---|
+| R1 | Trošak Undo snimki na velikim crtežima (R-1) | Mjerenje u C1 prije odabira mehanizma. |
+| R2 | Velik CAD XAML i XamlCompiler (R-2/P4) | Radni prostor u zasebnim kontrolama; rano provjeriti build. |
+| R3 | DXF R12 (R-3) | F6, izvan C0–C4. |
+| R4 | netDxf ne čuva sve (R-4) — **potvrđeno spikeom:** REGION 14→0, zatvoreni/periodički SPLINE mijenja geometriju, R12 se ne čita, DIMENSION se ponovno generira | Preporuka O15 (a); takvi entiteti samo uz upozorenje; testovi s tolerancijom 1e-9 zbog 15 znamenki. |
+| R5 | REGION/3DSOLID: uvoz u JOB ih čita vlastitim ACIS čitačem (RG), a CAD ih ne bi modelirao | Odluka u C1: CAD otvara samo ono što modelira + jasan popis; REGION se ne sprema natrag. |
+| R6 | Točnost: brojevi u DXF tekstu, bulge/luk round-trip, mjerilo (INSUNITS) | Izmjereno: 15 značajnih znamenki, max razlika 3,55e-13 na sintetičkom modelu; tolerancija u C1 testovima (npr. 1e-9). |
+| R7 | CAD i uvoz imaju dvije putanje čitanja istog DXF-a | CAD gradi svoj model; konture za CAM uvijek kroz postojeći `ContourBuilder` nakon „Spremi u JOB" (C5). |
+
+## 10. Što ovaj ADR NE radi
+
+Ne mijenja kod, `Part`, JOB, `ProjectStore`, uvoz ni CAM. Ne uvodi nove pakete u solution. Ne obećava DWG pisanje, kote, TEXT ni SVG. Ne zatvara O3, O10 (mehanizam), O15 (konačno) ni O17 (implementacija).
+
+## 11. Kriterij prihvaćanja (iz C0)
+
+ADR prihvaćen; izvještaj spikea (§1.3 po knjižnici i verziji); O1, O3, O10, O12, O13, O15, O17, O19 donesene ili izričito odgođene s posljedicom.
+**Do prihvaćanja:** O1 ✅, O19 ✅, O13 odgođen (nema DWG pisanja), O12 djelomično (ADR-047 za čitanje; netDxf za DXF — čeka spike), O3/O10/O15/O17 prema §6.
+
+## 12. C1 — stanje implementacije (izrez 1: jezgra bez UI-ja)
+
+Napisano 2026-10-23, **još nije izgrađeno ni testirano** (gate pokreće vlasnik) i **nije u `Inostvor.sln`** (promjena `.sln` traži zaseban GO):
+
+- `src/Inostvor.Cad` — model (`CadLine/Arc/Circle/Polyline`), `CadLayer`, `CadDocument`, `CadSelection`, `CadHitTester`, `UnsupportedEntity`, `CadExportPolicy`. Bez ovisnosti o netDxf-u, JOB-u, CAM-u i Renderingu.
+- `src/Inostvor.Cad.Dxf` — `CadDxfReader` (sirovo skeniranje ENTITIES + netDxf; sve izvan LINE/ARC/CIRCLE/LWPOLYLINE/2D POLYLINE evidentira se kao nepodržano, nesklad brojeva daje upozorenje) i `CadDxfWriter` (nova datoteka, zadano R2004, privremena datoteka pa premještanje).
+- `tests/Inostvor.Cad.Tests` — geometrija, dokument, odabir, politika izvoza, round-trip uz toleranciju 1e-9, zaštita izvora (hash), REGION/ELLIPSE evidentirani.
+
+Zaštite §1a ostvarene u kodu: nema API-ja za prepisivanje izvora; izvoz u izvornu putanju je odbijen; nepodržani entiteti traže izričitu potvrdu uz popis „tip × broj". Zatvoreni/periodički SPLINE se tretira kao nepodržan (svaki SPLINE je nepodržan u C1).
+
+**Nije u izrezu 1:** most prema `CanvasView`/`SceneRenderer`/`Camera2D` (zumiranje, pomicanje, crtanje entiteta), UI upozorenja i otvaranje datoteke u aplikaciji, Undo (R-1 mjerenje). To je izrez 2 i traži App/WinUI izmjene.

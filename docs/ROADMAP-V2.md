@@ -41,7 +41,7 @@ koda i testova; build, testovi i Git nisu pokretani.
 | Identitet izvora (isto ime, različit sadržaj) | ✅ G1 | Unos `dxf/<FileName>`, raspakiranje s `overwrite: true`; nema testa | G1 |
 | Oznaka „izvor promijenjen" i ponovni uvoz | ✅ oznaka (G4); ponovni uvoz ⬜ (O3) | — | G4 |
 | Uređivanje geometrije dijela u JOB-u neovisno o izvoru | ⬜ | Mijenjaju se samo nul-točka, rotacija pripreme, izostavljene konture | C5a |
-| Verzije geometrije dijela u JOB-u (zamjena, Undo, čišćenje pri spremanju) | ⬜ | `ProjectStore.SaveAsync` piše sve `DxfSources`, bez čišćenja | G5 |
+| Verzije geometrije dijela u JOB-u (zamjena, Undo, čišćenje pri spremanju) | ✅ (zamjena, Undo) | `JobViewModel.ReplacePartGeometry` (commit `f7b53c3`, 17 testova u gateu), provjereno u kodu 2026-10-23. Nema UI poziva (C5); sudar s drugim komadom i mjerenje brzine pisanja nisu pokriveni; čišćenje starih verzija pri spremanju nije provjereno | G5 |
 | Spremi u JOB / u izvornu / geometriju kao… (neovisne radnje, FAZE §2.5) | ⬜ | — | C5a, C5b |
 | Fingerprint i cache | ✅ | `PartFingerprintService.Compute`; `PartFingerprintTests`, `Adr035ToolpathFingerprintTests` | — |
 | Undo/Redo JOB-a | ✅ | `UndoCoordinator`; `UndoCoordinatorTests`, `NestingUndoTests` | — |
