@@ -232,6 +232,20 @@ public sealed class SceneRenderer : IDisposable
     private RenderScene? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
 
+    // Izrez 7c: stanje prorjedjivanja (koristi se SAMO kad je DecimateSubPixel ukljucen).
+    private readonly List<SKPoint> _runPoints = new(256);
+    private readonly SKPath _runPath = new();
+    private long[] _sortKeys = [];
+    private SceneSegment[] _sortItems = [];
+    private Contour? _runContour;
+    private SKPaint? _runPaint;
+    private int _runLastIndex;
+    private SKPoint _runLastEnd;
+    private bool _runTailPending;
+
+    /// <summary>Najmanji razmak (px) izmedju dvije zadrzane tocke prorijedjenog niza sub-pixel segmenata.</summary>
+    private const float DecimationPixelTolerance = 1.0f;
+
     // ADR-023: vidljivost slojeva (Display Options). Default = svi implementirani slojevi.
     private ViewportLayers _layers =
         ViewportLayers.Fill | ViewportLayers.Geometry | ViewportLayers.Toolpath | ViewportLayers.Leads
@@ -275,6 +289,21 @@ public sealed class SceneRenderer : IDisposable
     public int LastVisibleCount { get; private set; }
 
     public int LastDrawnCount { get; private set; }
+
+    /// <summary>
+    /// Izrez 7c (dijagnostika): broj crtanih linijskih primitiva u prolazu geometrije zadnjeg framea — svaki
+    /// <c>DrawLine</c>, svaka tetiva luka i svaki segment prorijedjenog niza. Za usporedbu s/bez <see cref="DecimateSubPixel"/>.
+    /// </summary>
+    public int LastPrimitiveCount { get; private set; }
+
+    /// <summary>
+    /// Izrez 7c: uzastopni sub-pixel segmenti iste <see cref="ContourKind.Unclassified"/> konture crtaju se kao JEDAN
+    /// niz s rjedjim tockama (razmak &gt;= 1 px; pocetak i kraj niza su tocni). Redoslijed i povezanost ostaju, niz se
+    /// prekida na svakom segmentu koji nije sub-pixel ili nije susjedni indeks iste konture. Zadano ISKLJUCENO — tada je
+    /// crtanje identicno ranijem. Ukljucuje ga samo CAD pregled (gusto tesselirane krivulje); JOB, Single Part i
+    /// Nesting sličice ga ne diraju. Ne mijenja <see cref="DisplayTessellation.ShouldCull"/>.
+    /// </summary>
+    public bool DecimateSubPixel { get; set; }
 
     public void Draw(
         SKCanvas canvas,
@@ -320,36 +349,30 @@ public sealed class SceneRenderer : IDisposable
         LastVisibleCount = _visibleBuffer.Count;
 
         var drawn = 0;
+        var primitives = 0;
         if (_layers.HasFlag(ViewportLayers.Geometry))
         {
-            foreach (var item in _visibleBuffer)
+            if (DecimateSubPixel)
             {
-                if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
+                drawn = DrawGeometryDecimated(canvas, camera, scene, showSelection, highlightedContourId, out primitives);
+            }
+            else
+            {
+                foreach (var item in _visibleBuffer)
                 {
-                    continue; // LOD: ispod praga piksela (osim Unclassified/CAD)
-                }
+                    if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
+                    {
+                        continue; // LOD: ispod praga piksela (osim Unclassified/CAD)
+                    }
 
-                var highlighted = showSelection && item.Contour.Id == highlightedContourId;
-                var excluded = scene.IsExcluded(item.Contour); // Id (jedan dio) ili instanca (lim)
-                SKPaint paint;
-                if (excluded)
-                {
-                    paint = highlighted ? _excludedHighlightStroke : _excludedStroke; // NE REZATI — iscrtkano
+                    var paint = PaintFor(scene, item, showSelection, highlightedContourId);
+                    primitives += DrawSegment(canvas, camera, item, paint);
+                    drawn++;
                 }
-                else if (highlighted)
-                {
-                    paint = _highlightStroke;
-                }
-                else
-                {
-                    _stroke.Color = ColorFor(item.Contour.Kind);
-                    paint = _stroke;
-                }
-
-                DrawSegment(canvas, camera, item, paint);
-                drawn++;
             }
         }
+
+        LastPrimitiveCount = primitives;
 
         // N2b-2: naglašeni obris GRUPE (odabrani komad, komad s problemom) — IZNAD geometrije, inače bi ga
         // obični obris kontura prekrio. Crta se samo kad grupa traži naglasak.
@@ -444,6 +467,151 @@ public sealed class SceneRenderer : IDisposable
         }
 
         LastDrawnCount = drawn;
+    }
+
+    /// <summary>Olovka za segment geometrije (istaknut / izostavljen / po vrsti konture). Izdvojeno iz petlje bez promjene logike.</summary>
+    private SKPaint PaintFor(RenderScene scene, SceneSegment item, bool showSelection, int highlightedContourId)
+    {
+        var highlighted = showSelection && item.Contour.Id == highlightedContourId;
+        var excluded = scene.IsExcluded(item.Contour); // Id (jedan dio) ili instanca (lim)
+        if (excluded)
+        {
+            return highlighted ? _excludedHighlightStroke : _excludedStroke; // NE REZATI — iscrtkano
+        }
+
+        if (highlighted)
+        {
+            return _highlightStroke;
+        }
+
+        _stroke.Color = ColorFor(item.Contour.Kind);
+        return _stroke;
+    }
+
+    /// <summary>
+    /// Izrez 7c: prolaz geometrije s prorjedjivanjem sub-pixel segmenata. Vidljivi segmenti se poredaju po
+    /// (kontura, indeks segmenta) jer redoslijed iz prostornog indeksa nije redoslijed konture; zatim se uzastopni
+    /// sub-pixel segmenti iste konture skupljaju u jedan niz. Sve ostalo se crta kao i dosad.
+    /// </summary>
+    private int DrawGeometryDecimated(
+        SKCanvas canvas, Camera2D camera, RenderScene scene, bool showSelection, int highlightedContourId, out int primitives)
+    {
+        var count = _visibleBuffer.Count;
+        if (_sortKeys.Length < count)
+        {
+            _sortKeys = new long[count];
+            _sortItems = new SceneSegment[count];
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var item = _visibleBuffer[i];
+            _sortItems[i] = item;
+            _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
+        }
+
+        Array.Sort(_sortKeys, _sortItems, 0, count);
+
+        var drawn = 0;
+        primitives = 0;
+        ResetRun();
+        for (var i = 0; i < count; i++)
+        {
+            var item = _sortItems[i];
+            if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
+            {
+                continue;
+            }
+
+            var paint = PaintFor(scene, item, showSelection, highlightedContourId);
+            drawn++;
+
+            if (item.Contour.Kind == ContourKind.Unclassified && DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+            {
+                var a = camera.WorldToScreen(item.Segment.StartPoint);
+                var b = camera.WorldToScreen(item.Segment.EndPoint);
+                var continues = _runContour is not null
+                    && ReferenceEquals(_runContour, item.Contour)
+                    && ReferenceEquals(_runPaint, paint)
+                    && item.SegmentIndex == _runLastIndex + 1;
+                if (!continues)
+                {
+                    primitives += FlushRun(canvas);
+                    _runContour = item.Contour;
+                    _runPaint = paint;
+                    _runPoints.Add(new SKPoint((float)a.X, (float)a.Y));
+                }
+
+                var end = new SKPoint((float)b.X, (float)b.Y);
+                var last = _runPoints[^1];
+                var dx = end.X - last.X;
+                var dy = end.Y - last.Y;
+                if ((dx * dx) + (dy * dy) >= DecimationPixelTolerance * DecimationPixelTolerance)
+                {
+                    _runPoints.Add(end);
+                    _runTailPending = false;
+                }
+                else
+                {
+                    _runTailPending = true;
+                }
+
+                _runLastEnd = end;
+                _runLastIndex = item.SegmentIndex;
+            }
+            else
+            {
+                primitives += FlushRun(canvas);
+                primitives += DrawSegment(canvas, camera, item, paint);
+            }
+        }
+
+        primitives += FlushRun(canvas);
+        Array.Clear(_sortItems, 0, count); // ne drzi reference na segmente scene izmedju framea
+        return drawn;
+    }
+
+    private void ResetRun()
+    {
+        _runPoints.Clear();
+        _runContour = null;
+        _runPaint = null;
+        _runTailPending = false;
+        _runLastIndex = int.MinValue / 2;
+    }
+
+    /// <summary>Iscrta (ako ima sto) skupljeni niz; vraca broj linijskih primitiva. Zadnja TOCNA tocka niza se uvijek ukljucuje.</summary>
+    private int FlushRun(SKCanvas canvas)
+    {
+        var drawn = 0;
+        if (_runContour is not null && _runPaint is not null)
+        {
+            if (_runTailPending && _runPoints.Count > 0 && _runPoints[^1] != _runLastEnd)
+            {
+                _runPoints.Add(_runLastEnd);
+            }
+
+            if (_runPoints.Count == 2)
+            {
+                canvas.DrawLine(_runPoints[0], _runPoints[1], _runPaint);
+                drawn = 1;
+            }
+            else if (_runPoints.Count > 2)
+            {
+                _runPath.Reset();
+                _runPath.MoveTo(_runPoints[0]);
+                for (var i = 1; i < _runPoints.Count; i++)
+                {
+                    _runPath.LineTo(_runPoints[i]);
+                }
+
+                canvas.DrawPath(_runPath, _runPaint);
+                drawn = _runPoints.Count - 1;
+            }
+        }
+
+        ResetRun();
+        return drawn;
     }
 
     private void DrawSelectionRect(SKCanvas canvas, Camera2D camera, SceneSelectionRect band)
@@ -921,7 +1089,8 @@ public sealed class SceneRenderer : IDisposable
         }
     }
 
-    private void DrawSegment(SKCanvas canvas, Camera2D camera, SceneSegment item, SKPaint paint)
+    /// <summary>Crta segment; vraca broj linijskih primitiva (1 za liniju, broj tetiva za luk).</summary>
+    private int DrawSegment(SKCanvas canvas, Camera2D camera, SceneSegment item, SKPaint paint)
     {
         switch (item.Segment)
         {
@@ -930,7 +1099,7 @@ public sealed class SceneRenderer : IDisposable
                 var a = camera.WorldToScreen(line.StartPoint);
                 var b = camera.WorldToScreen(line.EndPoint);
                 canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, paint);
-                break;
+                return 1;
             }
 
             case ArcSeg arc:
@@ -946,8 +1115,11 @@ public sealed class SceneRenderer : IDisposable
                     previous = current;
                 }
 
-                break;
+                return points.Count - 1;
             }
+
+            default:
+                return 0;
         }
     }
 
@@ -998,5 +1170,6 @@ public sealed class SceneRenderer : IDisposable
         _labelBackdrop.Dispose();
         _labelFont.Dispose();
         _lockShackle.Dispose();
+        _runPath.Dispose();
     }
 }

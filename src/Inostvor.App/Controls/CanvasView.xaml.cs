@@ -122,6 +122,26 @@ public sealed partial class CanvasView : UserControl
             ((CanvasView)d).ViewButtons.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed));
 
     /// <summary>
+    /// Izrez 7c: prorjeđivanje sub-pixel segmenata Unclassified kontura (gusto tessellirane CAD krivulje). Zadano
+    /// ISKLJUČENO; svaka <c>CanvasView</c> instanca ima VLASTITI <c>SceneRenderer</c>, pa postavka vrijedi samo za
+    /// pogled na kojem je upaljena (u XAML-u samo CAD pregled). Job, Single Part i Nesting lim je ne diraju.
+    /// </summary>
+    public bool DecimateSubPixel
+    {
+        get => (bool)GetValue(DecimateSubPixelProperty);
+        set => SetValue(DecimateSubPixelProperty, value);
+    }
+
+    public static readonly DependencyProperty DecimateSubPixelProperty = DependencyProperty.Register(
+        nameof(DecimateSubPixel), typeof(bool), typeof(CanvasView),
+        new PropertyMetadata(false, (d, e) =>
+        {
+            var view = (CanvasView)d;
+            view._renderer.DecimateSubPixel = (bool)e.NewValue;
+            view.Canvas.Invalidate();
+        }));
+
+    /// <summary>
     /// Zatraži uklapanje scene (Zoom Extents) na SLJEDEĆEM crtanju. Koristi Single Part kad postaje
     /// vidljiv iz skrivenog stanja (scena je postavljena dok je canvas bio 0×0, pa fit treba pri prvoj
     /// stvarnoj veličini). Job to ne treba (canvas je uvijek vidljiv).
