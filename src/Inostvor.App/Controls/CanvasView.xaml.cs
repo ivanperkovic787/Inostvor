@@ -106,6 +106,22 @@ public sealed partial class CanvasView : UserControl
         new PropertyMetadata(true, (d, _) => ((CanvasView)d).Canvas.Invalidate()));
 
     /// <summary>
+    /// Prikazuje gumbe Extents / Selected / Kerf u gornjem desnom kutu. Zadano true (Job i Single Part); CAD pregled
+    /// ih gasi jer ima vlastiti „Uklopi", a Selected/Kerf za njega nemaju značenje. Gasi se SAMO prikaz — kerf stanje
+    /// (static) i komande ostaju netaknuti.
+    /// </summary>
+    public bool ShowViewButtons
+    {
+        get => (bool)GetValue(ShowViewButtonsProperty);
+        set => SetValue(ShowViewButtonsProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowViewButtonsProperty = DependencyProperty.Register(
+        nameof(ShowViewButtons), typeof(bool), typeof(CanvasView),
+        new PropertyMetadata(true, (d, e) =>
+            ((CanvasView)d).ViewButtons.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed));
+
+    /// <summary>
     /// Zatraži uklapanje scene (Zoom Extents) na SLJEDEĆEM crtanju. Koristi Single Part kad postaje
     /// vidljiv iz skrivenog stanja (scena je postavljena dok je canvas bio 0×0, pa fit treba pri prvoj
     /// stvarnoj veličini). Job to ne treba (canvas je uvijek vidljiv).

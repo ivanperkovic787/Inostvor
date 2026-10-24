@@ -16,6 +16,7 @@
         PointerMoved="OnCanvasPointerMoved"
         PointerReleased="OnCanvasPointerReleased" />
     <StackPanel
+        x:Name="ViewButtons"
         Orientation="Horizontal" Spacing="4"
         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
       <Button Content="Extents" FontSize="12" Padding="8,2"
