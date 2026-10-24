@@ -22,90 +22,6 @@ public enum CadDxfVersion
 /// </summary>
 public sealed record CadWriteResult(bool Success, string? Error, IReadOnlyList<string> Warnings, string? Sha256 = null);
 
-/// <summary>Završna zamjena privremene datoteke odredišnom. Odvojeno radi determinističkog testiranja neuspjeha (ubrizgavanje greške).</summary>
-internal interface ICadFileCommitter
-{
-    void Commit(string tempPath, string destinationPath);
-}
-
-/// <summary>
-/// Zadana zamjena: novo/prazno odredište (npr. prazna datoteka koju stvara FileSavePicker) -> premještanje; postojeće ne-prazno odredište ->
-/// <c>File.Replace</c> uz sigurnosnu kopiju. Ako zamjena ne uspije, provjerava se je li odredište ostalo kakvo je bilo, a inače se vraća iz kopije.
-/// Običan <c>File.Move</c> nije jamstvo očuvanja postojeće datoteke pri svim pogreškama, zato se ovdje nikad ne koristi nad postojećim sadržajem.
-/// </summary>
-internal sealed class AtomicFileCommitter : ICadFileCommitter
-{
-    public void Commit(string tempPath, string destinationPath)
-    {
-        var info = new FileInfo(destinationPath);
-        if (!info.Exists || info.Length == 0)
-        {
-            File.Move(tempPath, destinationPath, overwrite: true);
-            return;
-        }
-
-        var originalHash = CadBoundFile.TryHash(destinationPath);
-        var directory = Path.GetDirectoryName(Path.GetFullPath(destinationPath)) ?? ".";
-        var backup = Path.Combine(directory, "." + Path.GetFileName(destinationPath) + "." + Guid.NewGuid().ToString("N") + ".bak");
-        try
-        {
-            File.Replace(tempPath, destinationPath, backup, ignoreMetadataErrors: true);
-        }
-        catch
-        {
-            RestoreIfNeeded(destinationPath, backup, originalHash);
-            throw;
-        }
-
-        TryDelete(backup);
-    }
-
-    private static void RestoreIfNeeded(string destination, string backup, string? originalHash)
-    {
-        try
-        {
-            if (!File.Exists(backup))
-            {
-                return;
-            }
-
-            var current = CadBoundFile.TryHash(destination);
-            if (current is null || !string.Equals(current, originalHash, StringComparison.Ordinal))
-            {
-                File.Move(backup, destination, overwrite: true);
-            }
-            else
-            {
-                File.Delete(backup);
-            }
-        }
-        catch (IOException)
-        {
-            // najbolji pokusaj: izvorna greska zamjene se i dalje prijavljuje
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // najbolji pokusaj
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-            // best-effort
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // best-effort
-        }
-    }
-}
-
 /// <summary>
 /// Izvozi CAD model u NOVU DXF datoteku (ADR-048 §1a t. 1, 3). Izvor se ne prepisuje; nepodržani entiteti i atributi ne nestaju bez
 /// izričite potvrde. Piše privremenu datoteku, računa njezin SHA-256, zamjenjuje odredište (<see cref="AtomicFileCommitter"/>) i provjerava
@@ -136,81 +52,15 @@ public static class CadDxfWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ArgumentNullException.ThrowIfNull(committer);
 
-        var assessment = CadExportPolicy.Assess(document, destinationPath);
-        if (!assessment.Allowed)
-        {
-            return new CadWriteResult(false, assessment.RefusalReason, []);
-        }
+        // Tijek spremanja je format-neutralan (CadSavePipeline); ovdje ostaje samo netDxf serijalizacija.
+        var result = CadSavePipeline.Execute(
+            document,
+            destinationPath,
+            new CadSaveRequest(mode, acknowledgeUnsupported, acknowledgeExternalChange),
+            (doc, temp) => Build(doc, version).Save(temp) ? null : "netDxf nije zapisao datoteku.",
+            committer);
 
-        if (mode == CadSaveMode.Save)
-        {
-            if (document.FilePath is null)
-            {
-                return new CadWriteResult(false, "Dokument nije vezan uz datoteku; koristi Spremi kao.", assessment.Warnings);
-            }
-
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (!string.Equals(Path.GetFullPath(destinationPath), document.FilePath, comparison))
-            {
-                return new CadWriteResult(false, "Spremi piše samo u vezanu datoteku; za drugu putanju koristi Spremi kao.", assessment.Warnings);
-            }
-
-            var bound = CadBoundFile.Check(document);
-            if ((bound is CadBoundFileState.Missing or CadBoundFileState.Changed) && !acknowledgeExternalChange)
-            {
-                return new CadWriteResult(false,
-                    "Vezana datoteka je izmijenjena izvana ili više ne postoji; prepisivanje zahtijeva izričitu potvrdu.", assessment.Warnings);
-            }
-        }
-
-        if (assessment.RequiresAcknowledgement && !acknowledgeUnsupported)
-        {
-            return new CadWriteResult(false,
-                document.HasUnsupported
-                    ? "Crtež sadrži entitete koje CAD ne modelira; izvoz zahtijeva izričitu potvrdu gubitka."
-                    : "Izvoz ne prenosi atribute koje CAD ne čuva (boja, tip linije, debljina ...); zahtijeva izričitu potvrdu gubitka.",
-                assessment.Warnings);
-        }
-
-        // Revizija se snima PRIJE zapisa: izmjena nastala tijekom zapisa ne smije se oznaciti spremljenom.
-        var revisionAtStart = document.Revision;
-
-        // Jedinstveno ime u istoj mapi (isti volumen). Postojeći crtež na odredištu ostaje netaknut dok zapis ne uspije;
-        // tuđa/stara privremena datoteka se nikad ne dira.
-        var directory = Path.GetDirectoryName(Path.GetFullPath(destinationPath)) ?? ".";
-        var temp = Path.Combine(directory, "." + Path.GetFileName(destinationPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-        string hash;
-        try
-        {
-            var dxf = Build(document, version);
-            if (!dxf.Save(temp))
-            {
-                TryDelete(temp);
-                return new CadWriteResult(false, "netDxf nije zapisao datoteku.", assessment.Warnings);
-            }
-
-            hash = CadBoundFile.TryHash(temp) ?? throw new IOException("Privremena datoteka nije čitljiva.");
-            committer.Commit(temp, destinationPath);
-
-            var written = CadBoundFile.TryHash(destinationPath);
-            if (!string.Equals(written, hash, StringComparison.Ordinal))
-            {
-                throw new IOException("Zapisana datoteka ne odgovara privremenoj (provjera SHA-256 nije prošla).");
-            }
-        }
-        catch (Exception ex)
-        {
-            TryDelete(temp);
-            return new CadWriteResult(false, "Izvoz nije uspio: " + ex.Message, assessment.Warnings);
-        }
-
-        // Stanje dokumenta se mijenja tek ovdje, jednim atomarnim pozivom, i samo za Spremi / Spremi kao.
-        if (mode != CadSaveMode.ExportCopy)
-        {
-            document.MarkSavedTo(destinationPath, revisionAtStart, hash);
-        }
-
-        return new CadWriteResult(true, null, assessment.Warnings, hash);
+        return new CadWriteResult(result.Success, result.Error, result.Warnings, result.Sha256);
     }
 
     private static DxfDocument Build(CadDocument document, CadDxfVersion version)
@@ -289,16 +139,4 @@ public static class CadDxfWriter
         CadDxfVersion.R2018 => DxfVersion.AutoCad2018,
         _ => throw new ArgumentOutOfRangeException(nameof(v)),
     };
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-            // best-effort čišćenje privremene datoteke
-        }
-    }
 }
