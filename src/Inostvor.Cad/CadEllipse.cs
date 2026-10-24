@@ -82,42 +82,91 @@ public sealed record CadEllipse(
     }
 
     /// <summary>
-    /// Udaljenost točke od elipse: gruba pretraga (180 uzoraka po rasponu) pa fina (ternarno traženje oko najboljeg uzorka).
-    /// Numerička, točnost bolja od 1e-6 jedinica za uobičajene omjere osi; služi odabiru, ne mjerenju.
+    /// Najkraća udaljenost točke od elipse (ili luka). Računa se u koordinatnom sustavu elipse (u = duž velike osi, v = duž
+    /// male): točka na elipsi je (a·cos t, b·sin t), a stacionarne točke kvadrata udaljenosti su nultočke
+    /// f(t) = (b² − a²)·sin t·cos t + a·u·sin t − b·v·cos t. Raspon parametra uzorkuje se (do 720 uzoraka); u SVAKOM
+    /// intervalu u kojem f mijenja predznak nultočka se pronalazi raspolavljanjem, a rezultat je najmanja udaljenost
+    /// među nultočkama i svim uzorcima (uključujući krajeve luka). Time se pokrivaju i šav t = t0 / t0 + 2π pune elipse
+    /// i obje strane tanke elipse; prijašnje traženje oko JEDNOG najboljeg uzorka je na šavu gledalo samo jednu stranu.
+    /// Rezultat je uvijek stvarna udaljenost do neke točke elipse (nikad manji od prave); nenumerički ulaz daje NaN.
     /// </summary>
     public override double DistanceTo(CadPoint point)
     {
-        const int Samples = 180;
+        const int Samples = 720;
+        const int Bisections = 60;
+
+        var a = MajorRadius;
+        var b = a * Ratio;
+        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y) || !double.IsFinite(a) || !double.IsFinite(b))
+        {
+            return double.NaN;
+        }
+
+        var dx = point.X - Center.X;
+        var dy = point.Y - Center.Y;
+        if (a == 0)
+        {
+            return Math.Sqrt((dx * dx) + (dy * dy)); // degenerirana elipsa: sve točke su središte
+        }
+
+        var e1x = MajorAxisEnd.X / a;
+        var e1y = MajorAxisEnd.Y / a;
+        var u = (dx * e1x) + (dy * e1y);
+        var v = (-dx * e1y) + (dy * e1x);
         var sweep = SweepRadians;
+        var n = Math.Clamp((int)Math.Ceiling(Samples * sweep / TwoPi), 16, Samples);
         var best = double.PositiveInfinity;
-        var bestIndex = 0;
-        for (var i = 0; i <= Samples; i++)
+        var prevT = 0.0;
+        var prevF = 0.0;
+        for (var i = 0; i <= n; i++)
         {
-            var d = Dist(PointAt(StartParameter + (sweep * i / Samples)), point);
-            if (d < best)
+            var t = StartParameter + (sweep * i / n);
+            best = Math.Min(best, DistSq(a, b, u, v, t));
+            var f = Stationary(a, b, u, v, t);
+            if (i > 0 && prevF * f <= 0)
             {
-                best = d;
-                bestIndex = i;
+                var lo = prevT;
+                var hi = t;
+                var flo = prevF;
+                for (var j = 0; j < Bisections; j++)
+                {
+                    var mid = (lo + hi) / 2;
+                    var fm = Stationary(a, b, u, v, mid);
+                    if (flo * fm <= 0)
+                    {
+                        hi = mid;
+                    }
+                    else
+                    {
+                        lo = mid;
+                        flo = fm;
+                    }
+                }
+
+                best = Math.Min(best, DistSq(a, b, u, v, (lo + hi) / 2));
             }
+
+            prevT = t;
+            prevF = f;
         }
 
-        var lo = StartParameter + (sweep * Math.Max(0, bestIndex - 1) / Samples);
-        var hi = StartParameter + (sweep * Math.Min(Samples, bestIndex + 1) / Samples);
-        for (var k = 0; k < 60; k++)
-        {
-            var m1 = lo + ((hi - lo) / 3);
-            var m2 = hi - ((hi - lo) / 3);
-            if (Dist(PointAt(m1), point) < Dist(PointAt(m2), point))
-            {
-                hi = m2;
-            }
-            else
-            {
-                lo = m1;
-            }
-        }
+        return Math.Sqrt(best);
+    }
 
-        return Math.Min(best, Dist(PointAt((lo + hi) / 2), point));
+    /// <summary>f(t) = (b² − a²)·sin t·cos t + a·u·sin t − b·v·cos t: polovina derivacije kvadrata udaljenosti po t.</summary>
+    private static double Stationary(double a, double b, double u, double v, double t)
+    {
+        var s = Math.Sin(t);
+        var c = Math.Cos(t);
+        return (((b * b) - (a * a)) * s * c) + (a * u * s) - (b * v * c);
+    }
+
+    /// <summary>Kvadrat udaljenosti točke (u, v) od točke elipse (a·cos t, b·sin t) u koordinatama elipse.</summary>
+    private static double DistSq(double a, double b, double u, double v, double t)
+    {
+        var px = (a * Math.Cos(t)) - u;
+        var py = (b * Math.Sin(t)) - v;
+        return (px * px) + (py * py);
     }
 
     private static double Normalize(double angle)
@@ -125,7 +174,4 @@ public sealed record CadEllipse(
         var a = angle % TwoPi;
         return a < 0 ? a + TwoPi : a;
     }
-
-    private static double Dist(CadPoint a, CadPoint b)
-        => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 }
