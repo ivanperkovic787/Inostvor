@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Inostvor.Cad;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
@@ -23,6 +24,9 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     private const double BandThresholdPixels = 4.0;
 
     private readonly ICadDocumentLoader _loader;
+    private readonly ICadDocumentSaver? _saver;
+    private readonly IFileSaveService? _fileSave;
+    private readonly IMessageService? _messages;
     private readonly CadSelection _selection = new();
     private CadSceneResult? _built;
 
@@ -36,10 +40,17 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     private int[] _baseSelection = [];
     private SelectionBandState? _band;
 
-    public CadViewerViewModel(ICadDocumentLoader loader)
+    public CadViewerViewModel(
+        ICadDocumentLoader loader,
+        ICadDocumentSaver? saver = null,
+        IFileSaveService? fileSave = null,
+        IMessageService? messages = null)
     {
         ArgumentNullException.ThrowIfNull(loader);
         _loader = loader;
+        _saver = saver;
+        _fileSave = fileSave;
+        _messages = messages;
         Viewport.RedrawRequested += (_, _) => UpdateHudScale();
     }
 
@@ -101,14 +112,89 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         get => _document;
         private set
         {
+            var old = _document;
             if (Set(ref _document, value))
             {
+                if (old is not null)
+                {
+                    old.StateChanged -= OnDocumentStateChanged;
+                }
+
+                if (value is not null)
+                {
+                    value.StateChanged += OnDocumentStateChanged;
+                }
+
                 Raise(nameof(HasDocument));
+                SaveStatus = string.Empty;
+                RaiseSaveState();
             }
         }
     }
 
     public bool HasDocument => _document is not null;
+
+    // ---- spremanje (izrez „Spremi / Spremi kao") ----
+
+    private bool _isSaving;
+
+    /// <summary>Spremanje je u tijeku (dijalog ili zapis): sprječava ponovni ulaz.</summary>
+    public bool IsSaving
+    {
+        get => _isSaving;
+        private set
+        {
+            if (Set(ref _isSaving, value))
+            {
+                RaiseSaveState();
+            }
+        }
+    }
+
+    private string _saveStatus = string.Empty;
+
+    /// <summary>„Spremljeno: putanja" nakon USPJEŠNOG spremanja; prazno inače (i pri neuspjehu/otkazivanju).</summary>
+    public string SaveStatus
+    {
+        get => _saveStatus;
+        private set
+        {
+            if (Set(ref _saveStatus, value))
+            {
+                Raise(nameof(HasSaveStatus));
+            }
+        }
+    }
+
+    public bool HasSaveStatus => _saveStatus.Length > 0;
+
+    /// <summary>Dokument je izmijenjen od zadnjeg otvaranja/spremanja (model: Revision != SavedRevision).</summary>
+    public bool IsDirty => _document?.IsDirty == true;
+
+    /// <summary>Radna datoteka koju je INOSTVOR zapisao; <c>null</c> dok nije spremljeno. Izvor se nikad ne piše.</summary>
+    public string? FilePath => _document?.FilePath;
+
+    /// <summary>Putanja za prikaz: radna datoteka, inače izvor.</summary>
+    public string DisplayPath => _document?.FilePath ?? _document?.SourcePath ?? string.Empty;
+
+    private bool SavingPossible => _document is not null && !_isSaving && !_isLoading && _saver is not null && _fileSave is not null && _messages is not null;
+
+    /// <summary>Spremi kao je moguć: otvoren dokument, nije u tijeku učitavanje ni spremanje, a usluge su dostupne.</summary>
+    public bool CanSaveAs => SavingPossible;
+
+    /// <summary>Spremi (u vezanu datoteku) je moguć: vezan i izmijenjen dokument.</summary>
+    public bool CanSave => SavingPossible && FilePath is not null && IsDirty;
+
+    private void OnDocumentStateChanged(object? sender, EventArgs e) => RaiseSaveState();
+
+    private void RaiseSaveState()
+    {
+        Raise(nameof(IsDirty));
+        Raise(nameof(FilePath));
+        Raise(nameof(DisplayPath));
+        Raise(nameof(CanSave));
+        Raise(nameof(CanSaveAs));
+    }
 
     private string? _error;
 
@@ -182,6 +268,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             if (Set(ref _isLoading, value))
             {
                 Raise(nameof(IsNotLoading));
+                Raise(nameof(CanSave));
+                Raise(nameof(CanSaveAs));
             }
         }
     }
@@ -300,6 +388,128 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
                 IsLoading = false; // i pri neocekivanoj iznimci; zastarjeli zahtjev ne gasi pokazatelj novijeg
             }
         }
+    }
+
+    /// <summary>
+    /// Spremi kao: odabir putanje, procjena (zaštita izvora, SPLINE, potvrde), zapis, pa tek na USPJEH veza dokumenta s datotekom i
+    /// spremljena revizija. Otkazivanje i svaki neuspjeh ne mijenjaju ništa. Vraća true samo ako je datoteka zapisana.
+    /// </summary>
+    public async Task<bool> SaveAsAsync()
+    {
+        if (!CanSaveAs)
+        {
+            return false;
+        }
+
+        var document = _document!;
+        var version = _openVersion;
+        IsSaving = true;
+        SaveStatus = string.Empty;
+        try
+        {
+            var suggested = Path.GetFileNameWithoutExtension(document.FilePath ?? document.SourcePath);
+            var path = await _fileSave!.PickSavePathAsync(string.IsNullOrWhiteSpace(suggested) ? "crtez" : suggested, ".dxf").ConfigureAwait(true);
+            if (path is null || !StillCurrent(document, version))
+            {
+                return false;
+            }
+
+            return await SaveCoreAsync(document, version, path, CadSaveMode.SaveAs).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    /// <summary>Spremi: piše u vezanu datoteku; bez veze radi kao <see cref="SaveAsAsync"/>. Vezana datoteka izmijenjena izvana traži potvrdu.</summary>
+    public async Task<bool> SaveAsync()
+    {
+        if (!SavingPossible)
+        {
+            return false;
+        }
+
+        var document = _document!;
+        if (document.FilePath is null)
+        {
+            return await SaveAsAsync().ConfigureAwait(true);
+        }
+
+        var version = _openVersion;
+        IsSaving = true;
+        SaveStatus = string.Empty;
+        try
+        {
+            return await SaveCoreAsync(document, version, document.FilePath, CadSaveMode.Save).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private bool StillCurrent(CadDocument document, int version) => ReferenceEquals(_document, document) && version == _openVersion;
+
+    private async Task<bool> SaveCoreAsync(CadDocument document, int version, string path, CadSaveMode mode)
+    {
+        var saver = _saver!;
+        var messages = _messages!;
+
+        var assessment = saver.Assess(document, path);
+        if (!assessment.Allowed)
+        {
+            await messages.ShowAsync("Spremanje nije moguće", assessment.RefusalReason ?? "Odredište nije dopušteno.").ConfigureAwait(true);
+            return false;
+        }
+
+        var acknowledgeLoss = false;
+        if (assessment.RequiresAcknowledgement)
+        {
+            var proceed = await messages.ConfirmAsync(
+                "Spremanje gubi dio crteža",
+                string.Join(Environment.NewLine, assessment.Warnings) + Environment.NewLine + Environment.NewLine + "Nastaviti sa spremanjem?").ConfigureAwait(true);
+            if (!proceed || !StillCurrent(document, version))
+            {
+                return false;
+            }
+
+            acknowledgeLoss = true;
+        }
+
+        var acknowledgeExternal = false;
+        if (mode == CadSaveMode.Save && (saver.CheckBoundFile(document) is CadBoundFileState.Missing or CadBoundFileState.Changed))
+        {
+            var overwrite = await messages.ConfirmAsync(
+                "Datoteka je izmijenjena izvana",
+                "Spremljena datoteka je izmijenjena izvan INOSTVOR-a ili više ne postoji:" + Environment.NewLine + path + Environment.NewLine + Environment.NewLine +
+                "Prepisati je trenutnim crtežom?").ConfigureAwait(true);
+            if (!overwrite || !StillCurrent(document, version))
+            {
+                return false;
+            }
+
+            acknowledgeExternal = true;
+        }
+
+        if (!StillCurrent(document, version))
+        {
+            return false; // dokument je zamijenjen tijekom dijaloga: nema zapisa
+        }
+
+        var result = saver.Save(document, path, new CadSaveRequest(mode, acknowledgeLoss, acknowledgeExternal));
+        if (!result.Success)
+        {
+            await messages.ShowAsync("Spremanje nije uspjelo", result.Error ?? "Zapis nije uspio.").ConfigureAwait(true);
+            return false;
+        }
+
+        if (StillCurrent(document, version))
+        {
+            SaveStatus = "Spremljeno: " + path;
+        }
+
+        return true;
     }
 
     /// <summary>Zatvara dokument i prazni scenu (izlazak iz CAD moda). Ne dira JOB.</summary>

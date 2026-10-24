@@ -27,10 +27,17 @@ public static class CadExportPolicy
                 "Odredište je izvorna datoteka. Izvorni crtež se ne prepisuje; odaberi novu datoteku.", []);
         }
 
-        if (File.Exists(destinationPath) && IsSameFile(document.SourcePath, destinationPath))
+        // Zaštita izvornika NE smije ovisiti samo o usporedbi putanja: poveznice, prečaci, drugi nazivi i velika/mala slova.
+        // Ako se ne može pouzdano utvrditi da odredište nije izvor, zapis se ODBIJA.
+        switch (SourceIdentity.Compare(document.SourcePath, destinationPath))
         {
-            return new CadExportAssessment(false, false,
-                "Odredište je ista datoteka kao izvor (poveznica). Odaberi novu datoteku.", []);
+            case SourceIdentity.Result.Same:
+                return new CadExportAssessment(false, false,
+                    "Odredište je ista datoteka kao izvor (poveznica ili drugi naziv). Odaberi novu datoteku.", []);
+            case SourceIdentity.Result.Unknown:
+                return new CadExportAssessment(false, false,
+                    "Nije moguće pouzdano utvrditi da odredište nije izvorna datoteka (poveznica, zaključana ili nedostupna datoteka). " +
+                    "Zapis je odbijen radi zaštite izvornog crteža; odaberi drugu datoteku.", []);
         }
 
         // Izrez 6a: SPLINE se samo prikazuje. Izvoz se odbija IZRIJEKOM (ne izostavlja se i ne pretvara u polilinije).
@@ -62,24 +69,5 @@ public static class CadExportPolicy
         }
 
         return string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsSameFile(string? source, string destination)
-    {
-        if (string.IsNullOrEmpty(source) || !File.Exists(source))
-        {
-            return false;
-        }
-
-        try
-        {
-            var a = new FileInfo(source).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(source);
-            var b = new FileInfo(destination).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(destination);
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (IOException)
-        {
-            return false;
-        }
     }
 }

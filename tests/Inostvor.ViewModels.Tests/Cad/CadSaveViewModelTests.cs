@@ -1,0 +1,390 @@
+using System.Security.Cryptography;
+using Inostvor.Cad;
+using Inostvor.Cad.Dxf;
+using Inostvor.Core.Abstractions;
+using Inostvor.ViewModels.Cad;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.ViewModels.Tests;
+
+/// <summary>C1 izrez 2: Spremi / Spremi kao u CAD pregledniku (picker, potvrde, stanje, zastarjeli dokument).</summary>
+public sealed class CadSaveViewModelTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "inostvor-cadvm-save-" + Guid.NewGuid().ToString("N"));
+
+    public CadSaveViewModelTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string P(string name) => Path.Combine(_dir, name);
+
+    private sealed class FakeLoader(Func<string, CadLoadResult> load) : ICadDocumentLoader
+    {
+        public CadLoadResult Load(string path) => load(path);
+    }
+
+    private sealed class FakePicker : IFileSaveService
+    {
+        public string? Next { get; set; }
+
+        public Func<Task>? OnPick { get; set; }
+
+        public int Calls { get; set; }
+
+        public string? LastSuggested { get; private set; }
+
+        public string? LastExtension { get; private set; }
+
+        public Task<string?> SaveTextAsync(string suggestedFileName, string extension, string content) => throw new NotSupportedException();
+
+        public async Task<string?> PickSavePathAsync(string suggestedFileName, string extension)
+        {
+            Calls++;
+            LastSuggested = suggestedFileName;
+            LastExtension = extension;
+            if (OnPick is not null)
+            {
+                await OnPick().ConfigureAwait(true);
+            }
+
+            return Next;
+        }
+    }
+
+    private sealed class FakeMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+
+        public List<string> Confirms { get; } = [];
+
+        public List<string> Shown { get; } = [];
+
+        public Task<bool> ConfirmAsync(string title, string message)
+        {
+            Confirms.Add(title + "|" + message);
+            return Task.FromResult(ConfirmAnswer);
+        }
+
+        public Task ShowAsync(string title, string message)
+        {
+            Shown.Add(title + "|" + message);
+            return Task.CompletedTask;
+        }
+
+        public Task<UnsavedChangesChoice> AskUnsavedChangesAsync(string title, string message) => throw new NotSupportedException();
+    }
+
+    private sealed class RecordingSaver : ICadDocumentSaver
+    {
+        private readonly DxfCadDocumentSaver _inner = new();
+
+        public List<CadSaveRequest> Requests { get; } = [];
+
+        public CadExportAssessment Assess(CadDocument document, string destinationPath) => _inner.Assess(document, destinationPath);
+
+        public CadBoundFileState CheckBoundFile(CadDocument document) => _inner.CheckBoundFile(document);
+
+        public CadSaveResult Save(CadDocument document, string destinationPath, CadSaveRequest request)
+        {
+            Requests.Add(request);
+            return _inner.Save(document, destinationPath, request);
+        }
+    }
+
+    private static CadDocument Doc(string? source = null)
+    {
+        var d = new CadDocument(source);
+        d.AddLayer(new CadLayer("0"));
+        d.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0)));
+        d.Add(new CadLine(0, "0", new CadPoint(0, 50), new CadPoint(100, 50)));
+        return d;
+    }
+
+    private static string Sha(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+
+    private static (CadViewerViewModel Vm, FakePicker Picker, FakeMessages Messages, RecordingSaver Saver, CadDocument Doc) Make(CadDocument? doc = null)
+    {
+        doc ??= Doc();
+        var picker = new FakePicker();
+        var messages = new FakeMessages();
+        var saver = new RecordingSaver();
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(doc, null)), saver, picker, messages);
+        vm.Open("x.dxf");
+        return (vm, picker, messages, saver, doc);
+    }
+
+    [Fact]
+    public void BezUsluga_SpremanjeNijeMoguce()
+    {
+        var doc = Doc();
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("x.dxf");
+
+        vm.CanSaveAs.ShouldBeFalse();
+        vm.CanSave.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void BezDokumenta_SpremanjeNijeMoguce()
+    {
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(null, "x")), new RecordingSaver(), new FakePicker(), new FakeMessages());
+
+        vm.CanSaveAs.ShouldBeFalse();
+        vm.CanSave.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SpremiKao_Uspjeh_VezeDatoteku_StatusIDirtyOcisten_PickerDobivaDxf()
+    {
+        var (vm, picker, messages, saver, doc) = Make();
+        doc.Add(new CadLine(0, "0", new CadPoint(1, 1), new CadPoint(2, 2)));
+        var dest = P("novo.dxf");
+        picker.Next = dest;
+
+        var ok = await vm.SaveAsAsync();
+
+        ok.ShouldBeTrue();
+        picker.LastExtension.ShouldBe(".dxf");
+        saver.Requests.Count.ShouldBe(1);
+        saver.Requests[0].Mode.ShouldBe(CadSaveMode.SaveAs);
+        File.Exists(dest).ShouldBeTrue();
+        vm.FilePath.ShouldBe(Path.GetFullPath(dest));
+        vm.IsDirty.ShouldBeFalse();
+        vm.SaveStatus.ShouldBe("Spremljeno: " + dest);
+        vm.HasSaveStatus.ShouldBeTrue();
+        vm.IsSaving.ShouldBeFalse();
+        messages.Shown.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SpremiKao_Otkazivanje_NeMijenjaNista()
+    {
+        var (vm, picker, messages, saver, doc) = Make();
+        picker.Next = null;
+
+        var ok = await vm.SaveAsAsync();
+
+        ok.ShouldBeFalse();
+        saver.Requests.ShouldBeEmpty();
+        messages.Shown.ShouldBeEmpty();
+        messages.Confirms.ShouldBeEmpty();
+        vm.FilePath.ShouldBeNull();
+        vm.SaveStatus.ShouldBeEmpty();
+        vm.IsSaving.ShouldBeFalse();
+        doc.FilePath.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SpremiKao_PostojecaDatoteka_ZamjenjujeSePoslijePickera()
+    {
+        var (vm, picker, _, _, _) = Make();
+        var dest = P("postoji.dxf");
+        File.WriteAllText(dest, "stari sadrzaj");
+        picker.Next = dest;
+
+        var ok = await vm.SaveAsAsync();
+
+        ok.ShouldBeTrue();
+        File.ReadAllText(dest).ShouldNotBe("stari sadrzaj");
+    }
+
+    [Fact]
+    public async Task SpremiKao_PrazanPlaceholderOdPickera_ZamjenjujeSe()
+    {
+        var (vm, picker, _, _, _) = Make();
+        var dest = P("placeholder.dxf");
+        File.WriteAllBytes(dest, []);
+        picker.Next = dest;
+
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+
+        new FileInfo(dest).Length.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task SpremiKao_OdredisteJeIzvor_Odbijeno_PorukaIIzvorNetaknut()
+    {
+        var source = P("izvor.dxf");
+        CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
+        var before = Sha(source);
+        var loaded = CadDxfReader.Read(source).Document!;
+        var (vm, picker, messages, saver, doc) = Make(loaded);
+        picker.Next = source;
+
+        var ok = await vm.SaveAsAsync();
+
+        ok.ShouldBeFalse();
+        saver.Requests.ShouldBeEmpty();
+        messages.Shown.Count.ShouldBe(1);
+        Sha(source).ShouldBe(before);
+        vm.FilePath.ShouldBeNull();
+        doc.FilePath.ShouldBeNull();
+        vm.SaveStatus.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SpremiKao_Spline_Odbijeno_BezZapisa()
+    {
+        var doc = Doc();
+        doc.Add(new CadSpline(0, "0", 1, [0, 0, 1, 1], [new CadPoint(0, 0), new CadPoint(10, 0)], null, false, [new CadPoint(0, 0), new CadPoint(10, 0)], 0.001));
+        var (vm, picker, messages, saver, _) = Make(doc);
+        picker.Next = P("s.dxf");
+
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+
+        saver.Requests.ShouldBeEmpty();
+        File.Exists(P("s.dxf")).ShouldBeFalse();
+        messages.Shown.Count.ShouldBe(1);
+        messages.Shown[0].ShouldContain("SPLINE");
+        vm.FilePath.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SpremiKao_NepotvrdjenGubitakAtributa_BezZapisa_PotvrdjenZapisuje()
+    {
+        var doc = Doc();
+        doc.RegisterEntityAttributeLoss(["boja"]);
+        var (vm, picker, messages, saver, _) = Make(doc);
+        picker.Next = P("a.dxf");
+        messages.ConfirmAnswer = false;
+
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+
+        messages.Confirms.Count.ShouldBe(1);
+        saver.Requests.ShouldBeEmpty();
+        File.Exists(P("a.dxf")).ShouldBeFalse();
+        vm.FilePath.ShouldBeNull();
+        vm.SaveStatus.ShouldBeEmpty();
+
+        messages.ConfirmAnswer = true;
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+
+        saver.Requests.Count.ShouldBe(1);
+        saver.Requests[0].AcknowledgeLoss.ShouldBeTrue();
+        File.Exists(P("a.dxf")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SpremiKao_NeuspjehZapisa_PrikazujePoruku_NeMijenjaStanje()
+    {
+        var (vm, picker, messages, _, doc) = Make();
+        doc.Add(new CadLine(0, "0", new CadPoint(1, 1), new CadPoint(2, 2)));
+        picker.Next = Path.Combine(_dir, "nema-mape", "a.dxf");
+
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+
+        messages.Shown.Count.ShouldBe(1);
+        vm.FilePath.ShouldBeNull();
+        vm.IsDirty.ShouldBeTrue();
+        vm.SaveStatus.ShouldBeEmpty();
+        vm.IsSaving.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Spremi_BezVeze_RadiKaoSpremiKao()
+    {
+        var (vm, picker, _, saver, _) = Make();
+        picker.Next = P("a.dxf");
+
+        (await vm.SaveAsync()).ShouldBeTrue();
+
+        picker.Calls.ShouldBe(1);
+        saver.Requests[0].Mode.ShouldBe(CadSaveMode.SaveAs);
+    }
+
+    [Fact]
+    public async Task Spremi_VezanIPrljav_PiseUVezanuBezPickera_CanSaveSePrati()
+    {
+        var (vm, picker, _, saver, doc) = Make();
+        picker.Next = P("a.dxf");
+        await vm.SaveAsAsync();
+        vm.CanSave.ShouldBeFalse("vezan, ali cist");
+        doc.Add(new CadLine(0, "0", new CadPoint(7, 7), new CadPoint(8, 8)));
+        vm.IsDirty.ShouldBeTrue();
+        vm.CanSave.ShouldBeTrue();
+        picker.Calls = 0;
+
+        var ok = await vm.SaveAsync();
+
+        ok.ShouldBeTrue();
+        picker.Calls.ShouldBe(0);
+        saver.Requests[^1].Mode.ShouldBe(CadSaveMode.Save);
+        vm.IsDirty.ShouldBeFalse();
+        vm.CanSave.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Spremi_VezanaIzmijenjenaIzvana_PotvrdaOdbijena_NistaSeNeMijenja()
+    {
+        var (vm, picker, messages, saver, doc) = Make();
+        var dest = P("a.dxf");
+        picker.Next = dest;
+        await vm.SaveAsAsync();
+        File.AppendAllText(dest, "\n0\nCOMMENT\n");
+        var external = Sha(dest);
+        var hash = doc.FileSha256;
+        doc.Add(new CadLine(0, "0", new CadPoint(7, 7), new CadPoint(8, 8)));
+        var requests = saver.Requests.Count;
+        messages.ConfirmAnswer = false;
+
+        (await vm.SaveAsync()).ShouldBeFalse();
+
+        messages.Confirms.Count.ShouldBe(1);
+        saver.Requests.Count.ShouldBe(requests);
+        Sha(dest).ShouldBe(external);
+        doc.FileSha256.ShouldBe(hash);
+        vm.IsDirty.ShouldBeTrue();
+
+        messages.ConfirmAnswer = true;
+        (await vm.SaveAsync()).ShouldBeTrue();
+
+        saver.Requests[^1].AcknowledgeExternalChange.ShouldBeTrue();
+        Sha(dest).ShouldNotBe(external);
+        doc.FileSha256.ShouldBe(Sha(dest));
+    }
+
+    [Fact]
+    public async Task ZastarjeliDokument_ZamijenjenTijekomPickera_NemaZapisaNiStanja()
+    {
+        var first = Doc();
+        var second = Doc();
+        var calls = 0;
+        var picker = new FakePicker();
+        var saver = new RecordingSaver();
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(++calls == 1 ? first : second, null)), saver, picker, new FakeMessages());
+        vm.Open("a.dxf");
+        picker.Next = P("a.dxf");
+        picker.OnPick = () =>
+        {
+            vm.Open("b.dxf"); // korisnik otvori drugi crtez dok je dijalog otvoren
+            return Task.CompletedTask;
+        };
+
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+
+        saver.Requests.ShouldBeEmpty();
+        File.Exists(P("a.dxf")).ShouldBeFalse();
+        first.FilePath.ShouldBeNull();
+        second.FilePath.ShouldBeNull();
+        vm.SaveStatus.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PropertyChanged_SePodizeZaStanjeSpremanja()
+    {
+        var (vm, picker, _, _, doc) = Make();
+        var names = new List<string?>();
+        vm.PropertyChanged += (_, e) => names.Add(e.PropertyName);
+        picker.Next = P("a.dxf");
+
+        doc.Add(new CadLine(0, "0", new CadPoint(1, 1), new CadPoint(2, 2)));
+        await vm.SaveAsAsync();
+
+        names.ShouldContain(nameof(CadViewerViewModel.IsDirty));
+        names.ShouldContain(nameof(CadViewerViewModel.FilePath));
+        names.ShouldContain(nameof(CadViewerViewModel.CanSave));
+        names.ShouldContain(nameof(CadViewerViewModel.SaveStatus));
+        names.ShouldContain(nameof(CadViewerViewModel.IsSaving));
+    }
+}

@@ -301,6 +301,18 @@
             <TextBlock Text="Otvori DXF…" />
           </StackPanel>
         </Button>
+        <Button x:Name="CadSaveButton" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Spremi u radnu datoteku (izvor se nikad ne prepisuje)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE74E;" FontSize="14" />
+            <TextBlock Text="Spremi" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="CadSaveAsButton" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" ToolTipService.ToolTip="Spremi kao novu DXF datoteku (izvor se nikad ne prepisuje)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE792;" FontSize="14" />
+            <TextBlock Text="Spremi kao…" />
+          </StackPanel>
+        </Button>
         <Button x:Name="CadFitButton" ToolTipService.ToolTip="Uklopi cijeli crtez">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE9A6;" FontSize="14" />
@@ -324,6 +336,9 @@
         <TextBlock Text="{x:Bind CadViewer.UnsupportedNotice, Mode=OneWay}" TextWrapping="Wrap" Padding="10,6"
                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
                    Visibility="{x:Bind BoolToVisibility(CadViewer.HasUnsupportedNotice), Mode=OneWay}" />
+        <TextBlock Text="{x:Bind CadViewer.SaveStatus, Mode=OneWay}" TextWrapping="Wrap" Padding="10,2"
+                   FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                   Visibility="{x:Bind BoolToVisibility(CadViewer.HasSaveStatus), Mode=OneWay}" />
         <TextBlock Text="{x:Bind CadViewer.WarningsText, Mode=OneWay}" TextWrapping="Wrap" Padding="10,2"
                    FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"
                    Visibility="{x:Bind BoolToVisibility(CadViewer.HasWarnings), Mode=OneWay}" />

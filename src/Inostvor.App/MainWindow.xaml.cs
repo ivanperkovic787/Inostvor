@@ -28,6 +28,8 @@ public sealed partial class MainWindow : Window
         // C1 izrez 9c: svaki izlazak iz CAD moda zatvara CAD pregled i time poništava ucitavanje u tijeku.
         ViewModel.CadModeExited += (_, _) => CadViewer.Close();
         CadOpenButton.Click += OnCadOpenClick;
+        CadSaveButton.Click += OnCadSaveClick;
+        CadSaveAsButton.Click += OnCadSaveAsClick;
         CadFitButton.Click += (_, _) => CadViewer.Fit();
 
         Title = ViewModel.WindowTitle;
@@ -290,6 +292,12 @@ public sealed partial class MainWindow : Window
 
     /// <summary>C1 izrez 2: host CAD pregleda (samo citanje; vlastiti viewport, bez veze s JOB-om).</summary>
     public Inostvor.ViewModels.Cad.CadViewerViewModel CadViewer { get; }
+
+    // Izrez „Spremi / Spremi kao": sva logika (dijalozi, potvrde, zapis, stanje) je u CadViewerViewModel; ovdje samo poziv.
+    // Neuspjeh/otkazivanje se prijavljuje kroz IMessageService, a stanje dokumenta se tada ne mijenja.
+    private async void OnCadSaveClick(object sender, RoutedEventArgs e) => await CadViewer.SaveAsync();
+
+    private async void OnCadSaveAsClick(object sender, RoutedEventArgs e) => await CadViewer.SaveAsAsync();
 
     private async void OnCadOpenClick(object sender, RoutedEventArgs e)
     {

@@ -43,7 +43,7 @@ public sealed class FileSaveService : IFileSaveService
             SuggestedFileName = suggestedFileName,
         };
         picker.FileTypeChoices.Add(
-            extension == ".ino" ? "Inostvor projekt" : "G-kod",
+            extension == ".ino" ? "Inostvor projekt" : extension == ".dxf" ? "DXF crtež" : "G-kod",
             new List<string> { extension });
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandleProvider());
 

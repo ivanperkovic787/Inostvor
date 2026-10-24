@@ -66,6 +66,22 @@ public sealed class CadDocument
     /// </summary>
     public bool IsDirty => _revision != _savedRevision;
 
+    /// <summary>
+    /// Radna datoteka koju je INOSTVOR zapisao (Spremi kao / Spremi); <c>null</c> dok dokument nije spremljen. Zasebna od
+    /// <see cref="SourcePath"/> (izvor se nikad ne pise). Postavlja je ISKLJUCIVO <see cref="MarkSavedTo"/>, zajedno sa spremljenom revizijom.
+    /// </summary>
+    public string? FilePath { get; private set; }
+
+    /// <summary>SHA-256 (hex, mala slova) zadnje USPJESNO spremljene verzije <see cref="FilePath"/>; ne mijenja se pri neuspjehu.</summary>
+    public string? FileSha256 { get; private set; }
+
+    /// <summary>
+    /// Podize se tek NAKON potpuno dovrsene promjene i samo na stvarnom prijelazu <see cref="IsDirty"/> ili promjeni <see cref="FilePath"/>
+    /// (ne na svaku reviziju). Izvodi se sinkrono na niti koja mijenja dokument; dokument nije thread-safe. Iznimka obrade propagira
+    /// pozivatelju PO zavrsetku promjene (stanje ostaje dosljedno).
+    /// </summary>
+    public event EventHandler? StateChanged;
+
     public bool HasUnsupported => _unsupported.Count > 0;
 
     public CadLayer? FindLayer(string name)
@@ -83,8 +99,10 @@ public sealed class CadDocument
             return existing;
         }
 
+        var before = Snapshot();
         Touch();
         _layers.Add(layer);
+        Notify(before);
         return layer;
     }
 
@@ -98,8 +116,10 @@ public sealed class CadDocument
             throw new InvalidOperationException($"Sloj '{layer.Name}' ne postoji.");
         }
 
+        var before = Snapshot();
         Touch();
         _layers[index] = layer with { Name = _layers[index].Name };
+        Notify(before);
     }
 
     /// <summary>Dodaje entitet i dodjeljuje mu novi stabilan Id. Sloj mora postojati. Vraća dodani entitet.</summary>
@@ -111,9 +131,11 @@ public sealed class CadDocument
             throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
         }
 
+        var before = Snapshot();
         Touch();
         var added = entity with { Id = _nextId++ };
         _entities.Add(added);
+        Notify(before);
         return added;
     }
 
@@ -126,8 +148,10 @@ public sealed class CadDocument
             return false;
         }
 
+        var before = Snapshot();
         Touch();
         _entities.RemoveAt(index);
+        Notify(before);
         return true;
     }
 
@@ -182,17 +206,59 @@ public sealed class CadDocument
     }
 
     /// <summary>
-    /// Označava spremljenom NAVEDENU reviziju (pisac je snimi PRIJE zapisa; čitač nakon izgradnje modela). Ako je dokument u međuvremenu
-    /// izmijenjen, <see cref="IsDirty"/> ostaje true. Revizija veća od trenutne je nemoguća i odbija se; revizija manja od već spremljene
-    /// ne vraća spremljeno stanje unatrag.
+    /// Označava spremljenom NAVEDENU reviziju (čitač nakon izgradnje modela). Ako je dokument u međuvremenu izmijenjen,
+    /// <see cref="IsDirty"/> ostaje true. Revizija veća od trenutne je nemoguća i odbija se; revizija manja od već spremljene
+    /// ne vraća spremljeno stanje unatrag. Ne dira <see cref="FilePath"/>.
     /// </summary>
     public void MarkSaved(long revision)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(revision);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(revision, _revision);
+        ValidateRevision(revision);
+        var before = Snapshot();
         if (revision > _savedRevision)
         {
             _savedRevision = revision;
+        }
+
+        Notify(before);
+    }
+
+    /// <summary>
+    /// ATOMARNO povezuje dokument s uspješno zapisanom datotekom: postavlja <see cref="FilePath"/>, <see cref="FileSha256"/> i spremljenu
+    /// reviziju. Sve se najprije validira (putanja, hash, revizija); pri grešci se NE mijenja ništa. Ako je revizija zastarjela
+    /// (dokument je mijenjan tijekom zapisa), datoteka JE zapisana pa se putanja veže, ali <see cref="SavedRevision"/> je samo stvarno
+    /// zapisana revizija, pa dokument ostaje dirty. Događaj se podiže tek nakon što je cijelo stanje dosljedno.
+    /// </summary>
+    public void MarkSavedTo(string path, long revision, string sha256)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sha256);
+        ValidateRevision(revision);
+        var full = Path.GetFullPath(path);
+
+        var before = Snapshot();
+        FilePath = full;
+        FileSha256 = sha256;
+        if (revision > _savedRevision)
+        {
+            _savedRevision = revision;
+        }
+
+        Notify(before);
+    }
+
+    private void ValidateRevision(long revision)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(revision);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(revision, _revision);
+    }
+
+    private (bool Dirty, string? Path) Snapshot() => (IsDirty, FilePath);
+
+    private void Notify((bool Dirty, string? Path) before)
+    {
+        if (IsDirty != before.Dirty || !string.Equals(FilePath, before.Path, StringComparison.Ordinal))
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

@@ -190,6 +190,7 @@ public partial class App : Application
 
         // C1 izrez 2: CAD pregled (samo citanje). Loader je DXF adapter; ViewModels ga poznaju samo kao sucelje.
         builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentLoader, Inostvor.Cad.Dxf.DxfCadDocumentLoader>();
+        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentSaver, Inostvor.Cad.Dxf.DxfCadDocumentSaver>();
         builder.Services.AddSingleton<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 
         // N2b-1: host canvasa lima. Prati `NestingViewModel.OpenSheet` (iz MainViewModel-a, jedan izvor).

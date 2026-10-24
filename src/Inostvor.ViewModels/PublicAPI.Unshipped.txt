@@ -912,7 +912,18 @@ Inostvor.ViewModels.MainViewModel.IsCadMode.get -> bool
 Inostvor.ViewModels.MainViewModel.EnterCadModeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.MainViewModel.BackFromCadCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.Cad.CadViewerViewModel
-Inostvor.ViewModels.Cad.CadViewerViewModel.CadViewerViewModel(Inostvor.Cad.ICadDocumentLoader! loader) -> void
+*REMOVED*Inostvor.ViewModels.Cad.CadViewerViewModel.CadViewerViewModel(Inostvor.Cad.ICadDocumentLoader! loader) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CadViewerViewModel(Inostvor.Cad.ICadDocumentLoader! loader, Inostvor.Cad.ICadDocumentSaver? saver = null, Inostvor.Core.Abstractions.IFileSaveService? fileSave = null, Inostvor.Core.Abstractions.IMessageService? messages = null) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsSaving.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SaveStatus.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasSaveStatus.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsDirty.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.FilePath.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DisplayPath.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanSaveAs.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanSave.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SaveAsAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SaveAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.PropertyChanged -> System.ComponentModel.PropertyChangedEventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.Viewport.get -> Inostvor.ViewModels.ViewportViewModel!
 Inostvor.ViewModels.Cad.CadViewerViewModel.Simulation.get -> Inostvor.ViewModels.SimulationViewModel!
