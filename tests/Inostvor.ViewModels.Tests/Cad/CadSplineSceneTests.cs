@@ -106,6 +106,30 @@ public sealed class CadSplineSceneTests(ITestOutputHelper output)
         picked.Id.ShouldBe(s.Id);
     }
 
+    [Theory]
+    [InlineData("S1_Closed.dxf")]
+    [InlineData("S2_rational.dxf")]
+    [InlineData("S3_periodic_deg2.dxf")]
+    public void PeriodicniSpline_Prikaz_Klik_IOkvir_RadeKaoZaOstaleEntitete(string file)
+    {
+        var read = CadDxfReader.Read(TestData("ByVendor", "dwg dopuna", file));
+        read.Success.ShouldBeTrue(read.Error);
+        var doc = read.Document!;
+        var s = doc.Entities.OfType<CadSpline>().Single(x => x.Periodic);
+
+        var built = CadSceneBuilder.Build(doc);
+        built.Scene.Contours.Select(c => c.Id).ShouldContain(s.Id);
+        built.SkippedDegenerate.ShouldBe(0);
+
+        var vertex = s.Approximation[s.Approximation.Count / 2];
+        CadHitTester.Pick(doc, vertex, 0.5).ShouldNotBeNull().Id.ShouldBe(s.Id);
+
+        var b = s.Bounds;
+        var window = new CadBounds(b.MinX - 1, b.MinY - 1, b.MaxX + 1, b.MaxY + 1);
+        CadHitTester.PickWindow(doc, window, crossing: false).Select(e => e.Id).ShouldContain(s.Id);
+        CadHitTester.PickWindow(doc, window, crossing: true).Select(e => e.Id).ShouldContain(s.Id);
+    }
+
     // ------------------------------------------------------------------ mjerenje (bez pragova)
 
     [Theory]

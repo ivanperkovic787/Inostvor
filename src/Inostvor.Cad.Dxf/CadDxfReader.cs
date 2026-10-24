@@ -105,11 +105,17 @@ public static class CadDxfReader
         var seenModelled = 0;
         var flagged = 0;
         var splines = SplineContext.Create(raw);
+        var netSplineHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in source.Entities.All)
         {
             if (e is null)
             {
                 continue; // netDxf zna vratiti null za zapis koji ne razumije (npr. REGION); sirovo skeniranje ga evidentira
+            }
+
+            if (e is Spline netSpline && netSpline.Handle is not null)
+            {
+                netSplineHandles.Add(netSpline.Handle);
             }
 
             if (!TryModel(e, splines, out var model, out var reason))
@@ -125,6 +131,14 @@ public static class CadDxfReader
 
             seenModelled++;
             doc.Add(model!);
+        }
+
+        // Izrez 6b: periodicni sirovi zapis koji netDxf nije dao kao entitet ne smije nestati — evidentira se s razlogom.
+        foreach (var r in splines.UnpairedPeriodic(netSplineHandles))
+        {
+            flagged++;
+            doc.RegisterUnsupported(new UnsupportedEntity("SPLINE", r.Layer, r.Handle,
+                "SPLINE nepodržan: periodički zapis (kod 70 bit 2) bez jednoznačnog para u učitanom crtežu."));
         }
 
         // Kontrola: broj modeliranih tipova u sirovom skenu (model space) mora odgovarati onome što je netDxf dao,
@@ -271,14 +285,33 @@ public static class CadDxfReader
     }
 
     /// <summary>
-    /// SPLINE (izrez 6a): samo NEPERIODICNI, ravninski, s kontrolnim tockama. Periodicnost se odlucuje iz SIROVOG zapisa
-    /// (kod 70 bit 2), nikad iz netDxf-a koji periodicni zapis moze preoblikovati (nalaz S1). Sve sto se ne moze dokazati
-    /// (nema para u sirovom zapisu uz periodicni spline u datoteci, fit-tocke bez kontrolnih, neispravni podaci, vise od
-    /// 4096 tetiva) ostaje NEPODRZANO s konkretnim razlogom; nista se ne crta skraceno.
+    /// SPLINE (izrez 6a neperiodicni, izrez 6b periodicni). Periodicnost se odlucuje iz SIROVOG zapisa (kod 70 bit 2), nikad iz
+    /// netDxf-a koji periodicni zapis moze preoblikovati (nalaz S1). PERIODICNI se gradi iz sirovih podataka „jedan period"
+    /// (isti put kao uvoz POSLA: standardni NurbsCurve.TryCreate, zatvoreno uzorkovanje); netDxf geometrija se za njih nikad ne koristi. Sve sto se ne moze
+    /// dokazati (nema jednoznacnog para, stupanj/sloj se ne podudaraju, neispravni sirovi ili matematicki podaci, fit-tocke bez
+    /// kontrolnih, Z != 0, normala != +Z, vise od 4096 tetiva) ostaje NEPODRZANO s konkretnim razlogom; nista se ne crta skraceno.
     /// </summary>
     private static bool TryModelSpline(Spline spline, string layer, SplineContext context, out CadEntity? model, out string? reason)
     {
         model = null;
+        var raw = context.Find(spline.Handle);
+        if (raw is null && (context.AnyPeriodic || spline.IsClosedPeriodic))
+        {
+            reason = "SPLINE nepodržan: ne može se jednoznačno povezati sa sirovim zapisom, a crtež sadrži periodički SPLINE.";
+            return false;
+        }
+
+        if (raw is not null && (raw.Flags & 2) != 0)
+        {
+            return TryModelPeriodic(spline, raw, layer, out model, out reason);
+        }
+
+        if (spline.IsClosedPeriodic)
+        {
+            reason = "SPLINE nepodržan: proturječni podaci (netDxf periodičan, sirovi zapis nije).";
+            return false;
+        }
+
         var controlPoints = (spline.ControlPoints ?? []).ToArray();
         var maxZ = 0.0;
         foreach (var p in controlPoints)
@@ -288,19 +321,6 @@ public static class CadDxfReader
 
         if (!IsPlanar(spline, maxZ, maxZ, out reason))
         {
-            return false;
-        }
-
-        var raw = context.Find(spline.Handle);
-        if (raw is null && (context.AnyPeriodic || spline.IsClosedPeriodic))
-        {
-            reason = "SPLINE nepodržan: ne može se jednoznačno povezati sa sirovim zapisom, a crtež sadrži periodički SPLINE (izrez 6b).";
-            return false;
-        }
-
-        if ((raw is not null && (raw.Flags & 2) != 0) || spline.IsClosedPeriodic)
-        {
-            reason = "SPLINE nepodržan: periodički (kod 70 bit 2) — netDxf ga može preoblikovati, čitanje je izrez 6b.";
             return false;
         }
 
@@ -319,40 +339,103 @@ public static class CadDxfReader
         }
 
         var knots = (spline.Knots ?? []).ToArray();
-        var weightArray = (spline.Weights ?? []).ToArray();
-        // Sve težine 1 = neracionalni (isto pravilo kao NurbsCurve.TryCreate); netDxf vraća polje jedinica kad težina nema.
-        double[]? weights = weightArray.Length > 0 && weightArray.Any(x => x != 1.0) ? weightArray : null;
+        var weights = NonUnitWeights((spline.Weights ?? []).ToArray());
         if (!Inostvor.Import.Common.SplineSampler.TrySample(spline.Degree, knots, xyz, weights, out var xy, out var problem))
         {
             reason = "SPLINE nepodržan: " + (problem ?? "odbijen") + " Ništa nije nacrtano skraćeno.";
             return false;
         }
 
-        var approximation = new CadPoint[xy.Length / 2];
-        for (var i = 0; i < approximation.Length; i++)
-        {
-            approximation[i] = new CadPoint(xy[2 * i], xy[(2 * i) + 1]);
-        }
-
         var closed = raw is not null ? (raw.Flags & 1) != 0 : spline.IsClosed;
         model = new CadSpline(0, layer, spline.Degree, knots,
-            [.. controlPoints.Select(p => new CadPoint(p.X, p.Y))], weights, closed, approximation, Inostvor.Import.Common.SplineSampler.ChordTolerance);
+            [.. controlPoints.Select(p => new CadPoint(p.X, p.Y))], weights, closed, ToPoints(xy),
+            Inostvor.Import.Common.SplineSampler.ChordTolerance);
         reason = null;
         return true;
+    }
+
+    private static bool TryModelPeriodic(Spline spline, RawDxfEntity raw, string layer, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        var data = raw.Spline;
+        if (data is null || data.Problem is not null)
+        {
+            reason = "SPLINE nepodržan: periodički zapis nije valjan (" + (data?.Problem ?? "podaci nedostaju") + ").";
+            return false;
+        }
+
+        if (data.Degree != spline.Degree || !string.Equals(raw.Layer, layer, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "SPLINE nepodržan: periodički zapis se ne može jednoznačno povezati (stupanj/sloj).";
+            return false;
+        }
+
+        var maxZ = 0.0;
+        for (var i = 2; i < data.PointsXyz.Length; i += 3)
+        {
+            maxZ = Math.Max(maxZ, Math.Abs(data.PointsXyz[i]));
+        }
+
+        if (!IsPlanar(spline, maxZ, maxZ, out reason))
+        {
+            return false;
+        }
+
+        var weights = NonUnitWeights(data.Weights);
+        // Kao u JOB-u (PeriodicSplineResolver P3): DXF periodicni zapis je STANDARDNI NURBS (n + p + 1 cvorova), zatvoren po zastavici.
+        if (!Inostvor.Import.Common.SplineSampler.TrySample(data.Degree!.Value, data.Knots, data.PointsXyz, weights, out var xy, out var problem, closed: true))
+        {
+            reason = "SPLINE nepodržan: " + (problem ?? "odbijen") + " Ništa nije nacrtano skraćeno.";
+            return false;
+        }
+
+        var control = new CadPoint[data.PointsXyz.Length / 3];
+        for (var i = 0; i < control.Length; i++)
+        {
+            control[i] = new CadPoint(data.PointsXyz[3 * i], data.PointsXyz[(3 * i) + 1]);
+        }
+
+        model = new CadSpline(0, layer, data.Degree.Value, data.Knots, control, weights, true, ToPoints(xy),
+            Inostvor.Import.Common.SplineSampler.ChordTolerance, Periodic: true);
+        reason = null;
+        return true;
+    }
+
+    /// <summary>Sve težine 1 (ili nema težina) = neracionalni (isto pravilo kao NurbsCurve.TryCreate); inace kopija.</summary>
+    private static double[]? NonUnitWeights(double[] weights)
+        => weights.Length > 0 && weights.Any(x => x != 1.0) ? weights : null;
+
+    private static CadPoint[] ToPoints(double[] xy)
+    {
+        var points = new CadPoint[xy.Length / 2];
+        for (var i = 0; i < points.Length; i++)
+        {
+            points[i] = new CadPoint(xy[2 * i], xy[(2 * i) + 1]);
+        }
+
+        return points;
     }
 
     /// <summary>Sirovi SPLINE zapisi modela po handleu (jednoznacan par) i zastavica „u crtezu postoji periodicni".</summary>
     private sealed class SplineContext
     {
         private readonly Dictionary<string, RawDxfEntity> _byHandle;
+        private readonly List<RawDxfEntity> _periodic;
 
-        private SplineContext(Dictionary<string, RawDxfEntity> byHandle, bool anyPeriodic)
+        private SplineContext(Dictionary<string, RawDxfEntity> byHandle, List<RawDxfEntity> periodic)
         {
             _byHandle = byHandle;
-            AnyPeriodic = anyPeriodic;
+            _periodic = periodic;
         }
 
-        public bool AnyPeriodic { get; }
+        public bool AnyPeriodic => _periodic.Count > 0;
+
+        /// <summary>
+        /// Periodicni sirovi zapisi s handleom koje netDxf NIJE dao kao entitet (ne postoji netDxf spline s tim handleom). Zapisi bez
+        /// handlea i s dvostrukim handleom pokriveni su netDxf entitetima koji se odbijaju pojedinacno, pa se ovdje ne broje dvaput.
+        /// </summary>
+        public IEnumerable<RawDxfEntity> UnpairedPeriodic(HashSet<string> netHandles)
+            => _periodic.Where(r => r.Handle is not null && !netHandles.Contains(r.Handle));
 
         public static SplineContext Create(IReadOnlyList<RawDxfEntity> raw)
         {
@@ -362,7 +445,7 @@ public static class CadDxfReader
                 .GroupBy(r => r.Handle!, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            return new SplineContext(unique, groups.Any(r => (r.Flags & 2) != 0));
+            return new SplineContext(unique, [.. groups.Where(r => (r.Flags & 2) != 0)]);
         }
 
         public RawDxfEntity? Find(string? handle)

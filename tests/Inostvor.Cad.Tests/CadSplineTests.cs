@@ -176,35 +176,158 @@ public sealed class CadSplineTests : IDisposable
         s.Approximation[0].ShouldBe(s.Approximation[^1]);
     }
 
-    // ------------------------------------------------------------------ periodicni ostaje nepodrzan (6b)
+    // ------------------------------------------------------------------ periodicni (izrez 6b)
+
+    // DXF periodicni zapis = STANDARDNI NURBS (n + p + 1 cvorova, prva = zadnja tocka) sa zastavicom periodican (kao u JOB-u).
+    private static readonly (double X, double Y, double Z)[] ClosedSquare =
+        [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0), (0, 0, 0)];
+
+    private static readonly double[] ClosedSquareKnots = [0, 0, 0, 1, 2, 3, 3, 3];
 
     [Fact]
-    public void Periodicni_NijeModeliran_JeIzricitoNepodrzan_SRazlogom()
+    public void Periodicni_ZatvoreniKvadrat_Stupanj2_ModeliranIzSirovogZapisa_BezNormalizacije()
     {
-        var path = TestData("ByVendor", "dwg dopuna", "S3_periodic_deg2.dxf");
+        var doc = ReadSynthetic(SplineDxfBuilder.Spline("B2", 1 | 2 | 8, 2, ClosedSquareKnots, ClosedSquare));
+
+        doc.Unsupported.ShouldBeEmpty();
+        var s = doc.Entities.OfType<CadSpline>().Single();
+        s.Periodic.ShouldBeTrue();
+        s.Closed.ShouldBeTrue();
+        s.Degree.ShouldBe(2);
+        s.Knots.ShouldBe(ClosedSquareKnots);                 // izvorni podaci, bez normalizacije
+        s.ControlPoints.Count.ShouldBe(5);
+        s.Approximation[0].ShouldBe(new CadPoint(0, 0));
+        s.Approximation[^1].ShouldBe(s.Approximation[0]);    // zatvorena
+        s.DistanceTo(new CadPoint(0, 0)).ShouldBeLessThan(1e-9);
+
+        // krivulja ostaje unutar konveksne ljuske kontrolnih tocaka
+        s.Bounds.MinX.ShouldBeGreaterThanOrEqualTo(-1e-9);
+        s.Bounds.MaxX.ShouldBeLessThanOrEqualTo(10 + 1e-9);
+        s.Bounds.MinY.ShouldBeGreaterThanOrEqualTo(-1e-9);
+        s.Bounds.MaxY.ShouldBeLessThanOrEqualTo(10 + 1e-9);
+        s.Approximation.Count.ShouldBeGreaterThan(8);
+    }
+
+    [Fact]
+    public void Periodicni_Neperiodicni_UIstomCrtezu_OstajuNepromijenjeni()
+    {
+        var doc = ReadSynthetic(
+            SplineDxfBuilder.Spline("B1", 8, 2, [0, 0, 0, 1, 1, 1], [(0, 0, 0), (5, 10, 0), (10, 0, 0)]),
+            SplineDxfBuilder.Spline("B2", 1 | 2 | 8, 2, ClosedSquareKnots, ClosedSquare));
+
+        doc.Unsupported.ShouldBeEmpty();
+        var splines = doc.Entities.OfType<CadSpline>().ToList();
+        splines.Count.ShouldBe(2);
+        splines.Count(x => x.Periodic).ShouldBe(1);
+        var open = splines.Single(x => !x.Periodic);
+        open.Closed.ShouldBeFalse();
+        foreach (var p in open.Approximation)
+        {
+            p.Y.ShouldBe(0.2 * p.X * (10 - p.X), 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Periodicni_BezOznakeZatvoren_NepodrzanSRazlogom()
+    {
+        var doc = ReadSynthetic(SplineDxfBuilder.Spline("B3", 2 | 8, 2, ClosedSquareKnots, ClosedSquare));
+
+        doc.Entities.OfType<CadSpline>().ShouldBeEmpty();
+        doc.Unsupported.Single(u => u.TypeName == "SPLINE").Reason.ShouldContain("oznake zatvoren");
+    }
+
+    [Fact]
+    public void Periodicni_KrivBrojCvorova_SigurnoOdbijen_NikadNormaliziran()
+    {
+        // 5 tocaka, stupanj 2 trazi 8 cvorova; zapisano je 7. netDxf moze odbiti cijelu datoteku (jasna greska) ili je ucitati,
+        // a tada SPLINE mora ostati nepodrzan s razlogom. U oba slucaja nema modeliranog SPLINE-a i nista nije tiho promijenjeno.
+        var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".dxf");
+        File.WriteAllText(path, SplineDxfBuilder.Document(
+            SplineDxfBuilder.Spline("B4", 1 | 2 | 8, 2, [0, 0, 0, 1, 2, 3, 3], ClosedSquare)));
+
+        var r = CadDxfReader.Read(path);
+
+        if (r.Success)
+        {
+            r.Document!.Entities.OfType<CadSpline>().ShouldBeEmpty();
+            r.Document.Unsupported.Single(u => u.TypeName == "SPLINE").Reason.ShouldContain("SPLINE nepodržan");
+        }
+        else
+        {
+            r.Error.ShouldNotBeNullOrWhiteSpace();
+        }
+    }
+
+    [Fact]
+    public void Periodicni_ZNijeNula_NepodrzanSRazlogom()
+    {
+        var doc = ReadSynthetic(SplineDxfBuilder.Spline(
+            "B5", 1 | 2 | 8, 2, ClosedSquareKnots, [(0, 0, 3), (10, 0, 3), (10, 10, 3), (0, 10, 3), (0, 0, 3)]));
+
+        doc.Entities.OfType<CadSpline>().ShouldBeEmpty();
+        doc.Unsupported.Single(u => u.TypeName == "SPLINE").Reason.ShouldContain("Z");
+    }
+
+    [Fact]
+    public void Periodicni_ViseOd4096Tetiva_CijeliEntitetOdbijen()
+    {
+        var doc = ReadSynthetic(SplineDxfBuilder.Spline(
+            "B6", 1 | 2 | 8, 3, [0, 0, 0, 0, 1, 2, 2, 2, 2],
+            [(0, 0, 0), (1e6, 0, 0), (1e6, 1e6, 0), (0, 1e6, 0), (0, 0, 0)]));
+
+        doc.Entities.OfType<CadSpline>().ShouldBeEmpty();
+        doc.Unsupported.Single(u => u.TypeName == "SPLINE").Reason.ShouldContain("4096");
+    }
+
+    [Theory]
+    [InlineData("S1_Closed.dxf")]
+    [InlineData("S2_rational.dxf")]
+    [InlineData("S3_periodic_deg2.dxf")]
+    public void Periodicni_StvarniUzorci_ModeliraniIzSirovogZapisa_SZastavicamaIzDatoteke(string file)
+    {
+        var path = TestData("ByVendor", "dwg dopuna", file);
         var before = SHA256.HashData(File.ReadAllBytes(path));
+        var raw = DxfEntityScanner.Scan(File.ReadAllBytes(path)).Single(x => x.Type == "SPLINE");
+        (raw.Flags & 2).ShouldNotBe(0, "uzorak mora biti periodican u SIROVOM zapisu");
+        raw.Spline.ShouldNotBeNull();
+        raw.Spline.Problem.ShouldBeNull();
 
         var r = CadDxfReader.Read(path);
         r.Success.ShouldBeTrue(r.Error);
         var doc = r.Document!;
 
-        doc.Entities.OfType<CadSpline>().ShouldBeEmpty("periodicki SPLINE se u 6a ne smije pretvoriti u model");
-        var unsupported = doc.Unsupported.Where(u => u.TypeName == "SPLINE").ToList();
-        unsupported.ShouldNotBeEmpty();
-        unsupported.ShouldAllBe(u => u.Reason.Contains("periodič", StringComparison.Ordinal));
+        doc.Unsupported.Where(u => u.TypeName == "SPLINE").ShouldBeEmpty();
+        var s = doc.Entities.OfType<CadSpline>().Single();
+        _out.WriteLine($"{file}: stupanj {s.Degree}; točaka {s.ControlPoints.Count}; čvorova {s.Knots.Count}; racionalni {s.IsRational}; aproksimacija {s.Approximation.Count} točaka");
+
+        // zastavice i podaci iz izvornog zapisa
+        s.Periodic.ShouldBeTrue();
+        s.Closed.ShouldBe((raw.Flags & 1) != 0);
+        s.Degree.ShouldBe(raw.Spline.Degree!.Value);
+        s.Knots.ShouldBe(raw.Spline.Knots);
+        s.ControlPoints.Count.ShouldBe(raw.Spline.PointsXyz.Length / 3);
+        for (var i = 0; i < s.ControlPoints.Count; i++)
+        {
+            s.ControlPoints[i].X.ShouldBe(raw.Spline.PointsXyz[3 * i]);
+            s.ControlPoints[i].Y.ShouldBe(raw.Spline.PointsXyz[(3 * i) + 1]);
+        }
+
+        s.IsRational.ShouldBe(raw.Spline.Weights.Any(w => w != 1.0));
+        s.Approximation[0].ShouldBe(s.Approximation[^1]);
         SHA256.HashData(File.ReadAllBytes(path)).ShouldBe(before);
     }
 
     [Fact]
-    public void Periodicni_Sinteticki_OstajeNepodrzan_ANeperiodicniUIstomCrtezuSeCrta()
+    public void Periodicni_Izvoz_JeIzricitoOdbijen()
     {
-        var doc = ReadSynthetic(
-            SplineDxfBuilder.Spline("B1", 8, 1, [0, 0, 1, 1], [(0, 0, 0), (10, 0, 0)]),
-            SplineDxfBuilder.Spline(
-                "B2", 1 | 2 | 8, 2, [0, 1, 2, 3, 4, 5, 6], [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)]));
+        var doc = ReadSynthetic(SplineDxfBuilder.Spline("B2", 1 | 2 | 8, 2, ClosedSquareKnots, ClosedSquare));
+        var dest = Path.Combine(_dir, "izvoz_p.dxf");
 
-        doc.Entities.OfType<CadSpline>().Count().ShouldBe(1);
-        doc.Unsupported.Count(u => u.TypeName == "SPLINE" && u.Reason.Contains("periodič", StringComparison.Ordinal)).ShouldBe(1);
+        var result = CadDxfWriter.Write(doc, dest, acknowledgeUnsupported: true);
+
+        result.Success.ShouldBeFalse();
+        result.Error.ShouldNotBeNull().ShouldContain("SPLINE");
+        File.Exists(dest).ShouldBeFalse();
     }
 
     [Theory]

@@ -17,7 +17,7 @@ public static class SplineSampler
     public const double ChordTolerance = CadConversionRules.TessellationToleranceMm * 0.5;
 
     /// <summary>
-    /// Uzorkuje neperiodicni (standardni) B-spline/NURBS. <paramref name="controlPointsXyz"/> su trojke x,y,z;
+    /// Uzorkuje standardni B-spline/NURBS (puni vektor cvorova, n + p + 1). <paramref name="controlPointsXyz"/> su trojke x,y,z;
     /// <paramref name="weights"/> je <c>null</c> ili prazno za neracionalni. Izlaz <paramref name="pointsXy"/> su parovi x,y
     /// od pocetka do kraja krivulje (ukljucuje krajnju tocku); z se ne koristi (pozivatelj provjerava ravninost).
     /// </summary>
@@ -27,7 +27,8 @@ public static class SplineSampler
         IReadOnlyList<double> controlPointsXyz,
         IReadOnlyList<double>? weights,
         out double[] pointsXy,
-        out string? reason)
+        out string? reason,
+        bool closed = false)
     {
         ArgumentNullException.ThrowIfNull(knots);
         ArgumentNullException.ThrowIfNull(controlPointsXyz);
@@ -53,24 +54,32 @@ public static class SplineSampler
         }
 
         if (!CadConversion.TrySampleSpline(
-                curve!, closed: false, Matrix3x2d.CreateScale(1.0, 1.0), TransformEnvelope.Root(1.0), out var sampled, out var rejection))
+                curve!, closed, Matrix3x2d.CreateScale(1.0, 1.0), TransformEnvelope.Root(1.0), out var sampled, out var rejection))
         {
             reason = rejection ?? "SPLINE: uzorkovanje odbijeno.";
             return false;
         }
 
-        // Otvoreno uzorkovanje (closed: false) vec ukljucuje krajnju tocku; ograda od 4096 tetiva provedena je u TryParameters.
-        if (sampled.Count < 2 || sampled.Count - 1 > MaxChords)
+        // closed: false vec ukljucuje krajnju tocku. closed: true (kao JOB za zatvoreni spline) NE ponavlja krajnju tocku — segment
+        // zatvaranja dodaje pretvorba, pa se ovdje kao zadnja tocka dodaje prva. Granica od 4096 tetiva provedena je u TryParameters.
+        var count = closed ? sampled.Count + 1 : sampled.Count;
+        if (sampled.Count < (closed ? 3 : 2) || count - 1 > MaxChords)
         {
             reason = $"SPLINE: uzorkovanje nije dalo valjanu lomljenu liniju (najviše {MaxChords} tetiva).";
             return false;
         }
 
-        pointsXy = new double[sampled.Count * 2];
+        pointsXy = new double[count * 2];
         for (var i = 0; i < sampled.Count; i++)
         {
             pointsXy[2 * i] = sampled[i].X;
             pointsXy[(2 * i) + 1] = sampled[i].Y;
+        }
+
+        if (closed)
+        {
+            pointsXy[^2] = sampled[0].X;
+            pointsXy[^1] = sampled[0].Y;
         }
 
         return true;

@@ -223,3 +223,12 @@ Napisano 2026-10-24 (nije commitano; čeka rezultate gatea i pregled vlasnika).
 - **Izvoz:** `CadExportPolicy.Assess` i `CadDxfWriter` IZRIJEKOM odbijaju izvoz dokumenta koji sadrži `CadSpline` (poruka navodi broj); ništa se ne izostavlja ni ne pretvara u polilinije. Razlog: zapis SPLINE-a nije dokazan (spike R-4).
 - **Obavijest:** „NIJE prikazano (nepodržani entiteti): SPLINE × n [razlog (×k); ...]" — tip, broj i razlog; degenerirani entiteti ostaju zasebno upozorenje.
 - **Mjerenja i rezultat gatea:** upisuje se nakon pokretanja (vidi izvješće izreza 6a).
+
+## 17. C1 — izrez 6b: periodički SPLINE
+
+Napisano 2026-10-24 (nije commitano; čeka rezultate gatea i pregled vlasnika).
+
+- **Izvor istine:** periodičnost (kod 70 bit 2) i podaci krivulje čitaju se iz SIROVOG teksta (`DxfEntityScanner` → `RawSplineData`: stupanj 71, čvorovi 40, težine 41, točke 10/20/30). netDxf geometrija periodičnog zapisa se nikad ne koristi (nalaz S1). Pravila valjanosti V-DXF 2–7 jednaka su uvozu POSLA (zatvoren bit, stupanj 1…10, brojevi 72/73, trojke, težine).
+- **Geometrija:** DXF periodički zapis je STANDARDNI NURBS (n + p + 1 čvorova, prva = zadnja točka) sa zastavicom periodičan; JOB ga evaluira standardnim `NurbsCurve.TryCreate` (`PeriodicSplineResolver` P3), pa isto radi i CAD: `SplineSampler.TrySample(..., closed: true)` → `TrySampleSpline(closed: true)` (isti evaluator, ograda zakrivljenosti, tolerancija 0,005, granica 4096 tetiva), izlaz je zatvorena lomljena linija (prva točka dodana na kraj). Oblik „jedan period" (`TryCreatePeriodic`) koristi samo DWG put i nije u opsegu CAD-a. Algoritam i JOB nisu mijenjani. `CadSpline.Periodic` čuva izvorne čvorove, točke i težine kako su zapisani.
+- **Povezivanje:** netDxf spline ↔ sirovi zapis po jedinstvenom handleu; stupanj i sloj moraju se podudarati. Sirovi periodični zapis s handleom koji netDxf nije dao kao entitet evidentira se kao nepodržan s razlogom (ne nestaje). Sve nejednoznačno (bez para, dvostruki handle, proturječje, nevaljani sirovi podaci, matematički nevaljan, Z ≠ 0, normala ≠ +Z, > 4096 tetiva) ostaje nepodržano s konkretnim razlogom.
+- **Izvoz:** i dalje izričito odbijen za svaki `CadSpline` (6a).

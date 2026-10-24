@@ -7,7 +7,14 @@ namespace Inostvor.Cad.Dxf;
 /// Entitet iz sekcije ENTITIES kako ga vidi sirovo skeniranje (tip, handle, sloj, paper space). <c>Flags</c> je DXF kod 70
 /// za POLYLINE i SPLINE (SPLINE: bit 1 = zatvoren, bit 2 = periodican).
 /// </summary>
-internal sealed record RawDxfEntity(string Type, string? Handle, string Layer, bool PaperSpace, int Flags = 0);
+internal sealed record RawDxfEntity(string Type, string? Handle, string Layer, bool PaperSpace, int Flags = 0, RawSplineData? Spline = null);
+
+/// <summary>
+/// Izrez 6b: SIROVI podaci PERIODICNOG SPLINE zapisa (kod 70 bit 2) tocno kako su zapisani u datoteci: stupanj (71), cvorovi (40),
+/// tezine (41), kontrolne tocke (10/20/30). <c>Problem</c> != null = zapis nije valjan (podaci tada nisu popunjeni).
+/// Pravila V-DXF 2-7 ista su kao u uvozu POSLA (DxfPeriodicSplineReader); matematicku valjanost provjerava NurbsCurve.
+/// </summary>
+internal sealed record RawSplineData(int? Degree, string? Problem, double[] Knots, double[] Weights, double[] PointsXyz);
 
 /// <summary>
 /// Sirovo skeniranje tekstualnog DXF-a: popis SVIH entiteta u sekciji ENTITIES, neovisno o tome što netDxf čita
@@ -45,12 +52,14 @@ internal static class DxfEntityScanner
         string layer = "0";
         var paper = false;
         var flags = 0;
+        SplineAccumulator? spline = null;
 
         void Flush()
         {
             if (type is not null && !IsSubEntity(type))
             {
-                result.Add(new RawDxfEntity(type, handle, layer, paper, flags));
+                var data = type == "SPLINE" && (flags & 2) != 0 ? spline?.Build(flags) : null;
+                result.Add(new RawDxfEntity(type, handle, layer, paper, flags, data));
             }
 
             type = null;
@@ -58,6 +67,7 @@ internal static class DxfEntityScanner
             layer = "0";
             paper = false;
             flags = 0;
+            spline = null;
         }
 
         for (var i = 0; i + 1 < lines.Count; i += 2)
@@ -86,6 +96,7 @@ internal static class DxfEntityScanner
                 else if (section == "ENTITIES")
                 {
                     type = value;
+                    spline = value == "SPLINE" ? new SplineAccumulator() : null;
                 }
 
                 continue;
@@ -117,10 +128,125 @@ internal static class DxfEntityScanner
                 case 70 when type is "POLYLINE" or "SPLINE":
                     _ = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out flags);
                     break;
+                case 71 or 72 or 73 or 40 or 41 or 10 or 20 or 30 when spline is not null:
+                    spline.Add(code, value);
+                    break;
             }
         }
 
         return result;
+    }
+
+    /// <summary>Skuplja kodove 71-73, 40, 41, 10/20/30 jednog SPLINE zapisa; parsira ih samo za periodican (vidi Build).</summary>
+    private sealed class SplineAccumulator
+    {
+        private readonly List<string> _knots = [];
+        private readonly List<string> _weights = [];
+        private readonly List<(int Code, string Value)> _coords = [];
+        private int? _degree;
+        private int? _knotCount;
+        private int? _pointCount;
+        private bool _unreadable;
+
+        public void Add(int code, string value)
+        {
+            switch (code)
+            {
+                case 71:
+                    _degree = Int(value);
+                    break;
+                case 72:
+                    _knotCount = Int(value);
+                    break;
+                case 73:
+                    _pointCount = Int(value);
+                    break;
+                case 40:
+                    _knots.Add(value);
+                    break;
+                case 41:
+                    _weights.Add(value);
+                    break;
+                default:
+                    _coords.Add((code, value));
+                    break;
+            }
+        }
+
+        public RawSplineData Build(int flags)
+        {
+            const string Unreadable = "nečitljiva ili nekonačna vrijednost";
+            var knots = _knots.Select(Real).ToArray();
+            var weights = _weights.Select(Real).ToArray();
+            if (_unreadable)
+            {
+                return Invalid(Unreadable);
+            }
+
+            if ((flags & 1) == 0)
+            {
+                return Invalid("periodičan bez oznake zatvoren (neprovjereno)");
+            }
+
+            if (_degree is not { } d || d < 1 || d > 10)
+            {
+                return Invalid("stupanj (71) izvan 1 … 10");
+            }
+
+            if (_knotCount != knots.Length)
+            {
+                return Invalid("broj čvorova (72) ne odgovara kodovima 40");
+            }
+
+            if (_pointCount is not { } n || _coords.Count != 3 * n)
+            {
+                return Invalid("broj kontrolnih točaka (73) ne odgovara kodovima 10/20/30");
+            }
+
+            var xyz = new double[3 * n];
+            for (var k = 0; k < n; k++)
+            {
+                if (_coords[3 * k].Code != 10 || _coords[(3 * k) + 1].Code != 20 || _coords[(3 * k) + 2].Code != 30)
+                {
+                    return Invalid("nepotpuna ili neuređena trojka 10/20/30");
+                }
+
+                xyz[3 * k] = Real(_coords[3 * k].Value);
+                xyz[(3 * k) + 1] = Real(_coords[(3 * k) + 1].Value);
+                xyz[(3 * k) + 2] = Real(_coords[(3 * k) + 2].Value);
+            }
+
+            if (weights.Length != 0 && weights.Length != n)
+            {
+                return Invalid("broj težina (41) nije 0 ni broj kontrolnih točaka");
+            }
+
+            return _unreadable ? Invalid(Unreadable) : new RawSplineData(d, null, knots, weights, xyz);
+        }
+
+        private RawSplineData Invalid(string problem) => new(_degree, problem, [], [], []);
+
+        private int? Int(string value)
+        {
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
+            {
+                return v;
+            }
+
+            _unreadable = true;
+            return null;
+        }
+
+        private double Real(string value)
+        {
+            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v))
+            {
+                return v;
+            }
+
+            _unreadable = true;
+            return double.NaN;
+        }
     }
 
     private static bool IsSubEntity(string type) => type is "VERTEX" or "SEQEND" or "ATTRIB";
