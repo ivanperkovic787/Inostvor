@@ -176,6 +176,8 @@ public static class CadDxfReader
             }
         }
 
+        // Ucitani crtez nije izmjena korisnika: trenutna revizija je spremljena.
+        doc.MarkSaved(doc.Revision);
         return doc;
     }
 

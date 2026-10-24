@@ -16,6 +16,8 @@ public sealed class CadDocument
     private readonly List<CadAttributeLossItem> _attributeLoss = [];
     private int _entitiesWithAttributeLoss;
     private int _nextId = 1;
+    private long _revision;
+    private long _savedRevision;
 
     public CadDocument(string? sourcePath = null)
     {
@@ -48,8 +50,21 @@ public sealed class CadDocument
 
     public bool HasAttributeLoss => _attributeLoss.Count > 0;
 
-    /// <summary>Izmijenjeno od otvaranja/zadnjeg izvoza.</summary>
-    public bool IsDirty { get; private set; }
+    /// <summary>
+    /// Brojač izmjena modela: raste za 1 pri SVAKOJ stvarnoj izmjeni (entitet dodan/uklonjen, sloj dodan/promijenjen).
+    /// Neučinkovite radnje (npr. uklanjanje nepostojećeg, dodavanje postojećeg sloja) i evidencija nepodržanih entiteta, upozorenja i
+    /// gubitka atributa ga NE mijenjaju. Nikad se ne smanjuje i ne prelijeva se tiho (provjerena aritmetika).
+    /// </summary>
+    public long Revision => _revision;
+
+    /// <summary>Revizija koja je zadnja otvorena ili spremljena (vidi <see cref="MarkSaved"/>).</summary>
+    public long SavedRevision => _savedRevision;
+
+    /// <summary>
+    /// Izmijenjeno od otvaranja/zadnjeg spremanja: <c>Revision != SavedRevision</c>. Znači „promijenjeno od spremanja", ne usporedba sadržaja
+    /// (dodaj pa ukloni entitet ostaje izmijenjeno).
+    /// </summary>
+    public bool IsDirty => _revision != _savedRevision;
 
     public bool HasUnsupported => _unsupported.Count > 0;
 
@@ -68,8 +83,8 @@ public sealed class CadDocument
             return existing;
         }
 
+        Touch();
         _layers.Add(layer);
-        IsDirty = true;
         return layer;
     }
 
@@ -83,8 +98,8 @@ public sealed class CadDocument
             throw new InvalidOperationException($"Sloj '{layer.Name}' ne postoji.");
         }
 
+        Touch();
         _layers[index] = layer with { Name = _layers[index].Name };
-        IsDirty = true;
     }
 
     /// <summary>Dodaje entitet i dodjeljuje mu novi stabilan Id. Sloj mora postojati. Vraća dodani entitet.</summary>
@@ -96,9 +111,9 @@ public sealed class CadDocument
             throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
         }
 
+        Touch();
         var added = entity with { Id = _nextId++ };
         _entities.Add(added);
-        IsDirty = true;
         return added;
     }
 
@@ -111,8 +126,8 @@ public sealed class CadDocument
             return false;
         }
 
+        Touch();
         _entities.RemoveAt(index);
-        IsDirty = true;
         return true;
     }
 
@@ -166,8 +181,23 @@ public sealed class CadDocument
         _warnings.Add(message);
     }
 
-    /// <summary>Označava da je trenutno stanje izvezeno (npr. u novu DXF datoteku).</summary>
-    public void MarkExported() => IsDirty = false;
+    /// <summary>
+    /// Označava spremljenom NAVEDENU reviziju (pisac je snimi PRIJE zapisa; čitač nakon izgradnje modela). Ako je dokument u međuvremenu
+    /// izmijenjen, <see cref="IsDirty"/> ostaje true. Revizija veća od trenutne je nemoguća i odbija se; revizija manja od već spremljene
+    /// ne vraća spremljeno stanje unatrag.
+    /// </summary>
+    public void MarkSaved(long revision)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(revision);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(revision, _revision);
+        if (revision > _savedRevision)
+        {
+            _savedRevision = revision;
+        }
+    }
+
+    /// <summary>Povećava reviziju PRIJE promjene modela; pri prelijevanju baca <see cref="OverflowException"/> bez ikakve promjene.</summary>
+    private void Touch() => _revision = checked(_revision + 1);
 
     /// <summary>Nepodržani entiteti grupirani po tipu, poredani po nazivu — za upozorenje s popisom i brojem.</summary>
     public IReadOnlyList<UnsupportedTypeCount> UnsupportedSummary()

@@ -46,6 +46,9 @@ public static class CadDxfWriter
                 assessment.Warnings);
         }
 
+        // Revizija se snima PRIJE zapisa: izmjena nastala tijekom zapisa ne smije se oznaciti spremljenom.
+        var revisionAtStart = document.Revision;
+
         // Jedinstveno ime u istoj mapi (isti volumen -> premještanje je zamjena, ne kopiranje). Postojeći crtež
         // na odredištu ostaje netaknut dok zapis ne uspije; tuđa/stara privremena datoteka se nikad ne dira.
         var directory = Path.GetDirectoryName(Path.GetFullPath(destinationPath)) ?? ".";
@@ -67,7 +70,7 @@ public static class CadDxfWriter
             return new CadWriteResult(false, "Izvoz nije uspio: " + ex.Message, assessment.Warnings);
         }
 
-        document.MarkExported();
+        document.MarkSaved(revisionAtStart);
         return new CadWriteResult(true, null, assessment.Warnings);
     }
 
