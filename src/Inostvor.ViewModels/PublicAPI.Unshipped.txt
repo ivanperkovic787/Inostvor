@@ -944,6 +944,9 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primit
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerMoved(Inostvor.Kernel.Primitives.Point2 world) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerReleased(Inostvor.Kernel.Primitives.Point2 world) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasActiveBand.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CancelGesture() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectAll() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.DeleteRequested() -> void
 Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool

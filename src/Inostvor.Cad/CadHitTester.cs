@@ -31,6 +31,16 @@ public static class CadHitTester
     }
 
     /// <summary>
+    /// Svi odabirljivi entiteti (Ctrl+A): vidljivi i otključani. Skriveni, zamrznuti i zaključani slojevi izostavljeni
+    /// — isto pravilo kao <see cref="Pick"/> i <see cref="PickWindow"/>.
+    /// </summary>
+    public static IReadOnlyList<CadEntity> PickAll(CadDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return [.. document.Entities.Where(e => document.FindLayer(e.Layer) is { IsSelectable: true })];
+    }
+
+    /// <summary>
     /// Prozor: <paramref name="crossing"/> = false → samo entiteti cijeli unutar okvira; true → i oni koje okvir siječe
     /// (provjera po okviru entiteta — grubo za zakrivljene entitete, namjerno).
     /// </summary>

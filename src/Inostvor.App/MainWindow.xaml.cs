@@ -521,6 +521,24 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // C1 izrez 5: CAD pregled — Esc otkazuje okvir u tijeku (odabir se vraca na stanje prije), Ctrl+A odabire sve
+        // odabirljivo. Esc bez aktivne geste ne radi nista (ne ponistava odabir). Samo u CAD modu, nikad u tekstualnom polju.
+        if (ViewModel.IsCadMode && !IsTextInputFocused())
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape && CadViewer.CancelGesture())
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.A && IsControlDown())
+            {
+                CadViewer.SelectAll();
+                e.Handled = true;
+                return;
+            }
+        }
+
         // N2b-2: Delete uklanja odabrani komad s lima. Obrađuje se na KORIJENU prozora, ne na canvasu —
         // `SkiaCanvas` nije obična kontrola i fokus mu nije zajamčen, pa je tipka ovisila o tome je li ga
         // slučajno dobio. Uvjet je stanje aplikacije (otvoren lim + odabran komad), ne fokus.

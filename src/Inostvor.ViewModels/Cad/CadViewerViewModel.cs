@@ -18,9 +18,22 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 {
     private const double PickRadiusPixels = 6.0;
 
+    /// <summary>Pomak ispod ovog praga [px] je još uvijek KLIK, ne okvir (isto pravilo kao Single Part i Nesting).</summary>
+    private const double BandThresholdPixels = 4.0;
+
     private readonly ICadDocumentLoader _loader;
     private readonly CadSelection _selection = new();
     private CadSceneResult? _built;
+
+    // Gesta lijeve tipke (klik ili okvir). Klik se primjenjuje odmah pri pritisku (kao i dosad); ako se pointer
+    // pomakne iznad praga, odabir se vrati na stanje PRIJE pritiska i okvir se primijeni nad njim pri otpuštanju.
+    private bool _pressed;
+    private Point2 _pressWorld;
+    private double _pressScale = 1.0;
+    private bool _pressCtrl;
+    private bool _pressShift;
+    private int[] _baseSelection = [];
+    private SelectionBandState? _band;
 
     public CadViewerViewModel(ICadDocumentLoader loader)
     {
@@ -172,6 +185,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         }
 
         _selection.Clear();
+        ResetGesture();
         if (!result.Succeeded)
         {
             Document = null;
@@ -211,6 +225,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     public void Close()
     {
         _selection.Clear();
+        ResetGesture();
         Document = null;
         _built = null;
         Error = null;
@@ -250,6 +265,16 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         }
 
         var scale = Viewport.Camera.Scale;
+
+        // Pocetak geste: pamti se odabir PRIJE pritiska (za okvir i za Esc) i modifikatori. Klik nize radi kao i prije.
+        _pressed = true;
+        _pressWorld = world;
+        _pressScale = scale > 0 && double.IsFinite(scale) ? scale : 1.0;
+        _pressCtrl = ctrl;
+        _pressShift = shift;
+        _baseSelection = [.. _selection.Ids];
+        _band = null;
+
         var tolerance = scale > 0 ? PickRadiusPixels / scale : 1.0;
         var hit = CadHitTester.Pick(_document, new CadPoint(world.X, world.Y), tolerance);
 
@@ -294,12 +319,119 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         return true;
     }
 
+    /// <summary>Okvir je aktivan (pointer povučen iznad praga, tipka još pritisnuta).</summary>
+    public bool HasActiveBand => _band is not null;
+
+    /// <summary>
+    /// Pomak: iznad praga (4 px) razvlači okvir; smjer po UKUPNOM pomaku od pritiska — udesno = Window, ulijevo =
+    /// Crossing (AutoCAD). Pri prvom prijelazu praga odabir se vraća na stanje prije pritiska (klik učinjen pri
+    /// pritisku ne smije ostati), a okvir se primjenjuje tek pri otpuštanju.
+    /// </summary>
     public void PointerMoved(Point2 world)
     {
+        if (!_pressed)
+        {
+            return;
+        }
+
+        var dx = world.X - _pressWorld.X;
+        var dy = world.Y - _pressWorld.Y;
+        var threshold = BandThresholdPixels / _pressScale;
+        if (_band is null && (dx * dx) + (dy * dy) < threshold * threshold)
+        {
+            return; // još uvijek klik
+        }
+
+        if (_band is null)
+        {
+            _selection.Set(_baseSelection);
+            UpdateSelectionText();
+            Raise(nameof(SelectedCount));
+        }
+
+        _band = new SelectionBandState(Aabb.FromCorners(_pressWorld, world), IsCrossing: dx < 0.0);
+        PushScene(keepView: true);
     }
 
+    /// <summary>
+    /// Otpuštanje. Bez okvira je to bio klik (već primijenjen pri pritisku). S okvirom: obično zamjenjuje odabir,
+    /// Shift DODAJE postojećem, Ctrl PREBACUJE (isto značenje kao Ctrl+klik i kao okvir u Single Partu).
+    /// </summary>
     public void PointerReleased(Point2 world)
     {
+        if (!_pressed)
+        {
+            return;
+        }
+
+        PointerMoved(world); // uključi završnu poziciju
+        _pressed = false;
+        if (_band is not { } band || _document is null)
+        {
+            _band = null;
+            return;
+        }
+
+        _band = null;
+        var b = band.Bounds;
+        var hits = CadHitTester
+            .PickWindow(_document, new CadBounds(b.MinX, b.MinY, b.MaxX, b.MaxY), band.IsCrossing)
+            .Select(e => e.Id)
+            .ToArray();
+
+        IEnumerable<int> result;
+        if (_pressShift)
+        {
+            result = _baseSelection.Union(hits);
+        }
+        else if (_pressCtrl)
+        {
+            result = _baseSelection.Except(hits).Union(hits.Except(_baseSelection));
+        }
+        else
+        {
+            result = hits;
+        }
+
+        _selection.Set(result);
+        OnSelectionChanged();
+    }
+
+    /// <summary>
+    /// Esc: otkazuje gestu u tijeku (okvir ili pritisnutu tipku) i vraća odabir na stanje PRIJE pritiska.
+    /// Vraća <c>false</c> (ništa ne dira) kad nema aktivne geste.
+    /// </summary>
+    public bool CancelGesture()
+    {
+        if (!_pressed)
+        {
+            return false;
+        }
+
+        _pressed = false;
+        _band = null;
+        _selection.Set(_baseSelection);
+        OnSelectionChanged();
+        return true;
+    }
+
+    /// <summary>Ctrl+A: odabire sve ODABIRLJIVE entitete (skriveni, zamrznuti i zaključani slojevi izostavljeni).</summary>
+    public void SelectAll()
+    {
+        if (_document is null || _pressed)
+        {
+            return;
+        }
+
+        _selection.Set(CadHitTester.PickAll(_document).Select(e => e.Id));
+        OnSelectionChanged();
+    }
+
+    private void ResetGesture()
+    {
+        _pressed = false;
+        _band = null;
+        _baseSelection = [];
     }
 
     /// <summary>Delete u CAD pregledu nema znacenje (nema uredjivanja) — i ne smije stici do JOB-a.</summary>
@@ -345,6 +477,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         var scene = new RenderScene(_built.Scene.Contours, [])
         {
             SelectedContourIds = [.. _selection.Ids],
+            SelectionRect = _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null,
         };
 
         if (keepView)
