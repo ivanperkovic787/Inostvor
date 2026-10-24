@@ -305,8 +305,12 @@ public sealed partial class MainWindow : Window
         }
 
         // Samo citanje: loader nikad ne pise u izvor. Neuspjeh = poruka u pregledniku, ne iznimka.
-        CadViewer.Open(file.Path);
-        CadCanvas.RequestFit();
+        // Izrez 9b: citanje i izgradnja scene idu na pozadinsku nit; rezultat se primjenjuje ovdje (UI nit). Uklapanje samo
+        // ako je rezultat primijenjen (zastarjeli zahtjev ili Close ne smiju uklopiti tudji dokument).
+        if (await CadViewer.OpenAsync(file.Path))
+        {
+            CadCanvas.RequestFit();
+        }
     }
 
     /// <summary>Nesting N2b-1: host canvasa otvorenog lima.</summary>

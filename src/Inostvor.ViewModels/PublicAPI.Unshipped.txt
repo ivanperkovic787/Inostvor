@@ -950,3 +950,6 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SelectAll() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.DeleteRequested() -> void
 Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primitives.Point2 world, bool ctrl, bool shift) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsLoading.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsNotLoading.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.OpenAsync(string! path) -> System.Threading.Tasks.Task<bool>!

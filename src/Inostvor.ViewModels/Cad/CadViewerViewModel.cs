@@ -170,21 +170,60 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 
     public int SelectedCount => _selection.Count;
 
-    /// <summary>Ucitava datoteku SAMO ZA CITANJE. Neuspjeh = jasna greska + prazna scena; izvor se nikad ne mijenja.</summary>
-    public void Open(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+    private int _openVersion;
+    private bool _isLoading;
 
-        CadLoadResult result;
+    /// <summary>Izrez 9b: trenutno traje asinkrono ucitavanje (za pokazatelj „Ucitavam…" i onemogucen gumb Otvori).</summary>
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set
+        {
+            if (Set(ref _isLoading, value))
+            {
+                Raise(nameof(IsNotLoading));
+            }
+        }
+    }
+
+    public bool IsNotLoading => !_isLoading;
+
+    /// <summary>
+    /// Izrez 9b: sve sto se moze izracunati BEZ dodirivanja stanja pregledaca (citanje, izgradnja scene, obavijesti,
+    /// upozorenja, tekst gabarita). Cista funkcija nad putanjom i loaderom — sigurna za pozadinsku nit; nikad ne dira
+    /// svojstva VM-a, viewport ni odabir.
+    /// </summary>
+    private sealed record PreparedOpen(
+        CadLoadResult Result, CadSceneResult? Built, string UnsupportedNotice, string Warnings, string Footprint);
+
+    private PreparedOpen Prepare(string path)
+    {
         try
         {
-            result = _loader.Load(path);
+            var result = _loader.Load(path);
+            if (!result.Succeeded)
+            {
+                return new PreparedOpen(result, null, string.Empty, string.Empty, string.Empty);
+            }
+
+            var document = result.Document!;
+            var built = CadSceneBuilder.Build(document);
+            var footprint = document.DrawnBounds() is { } b
+                ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} mm")
+                : string.Empty;
+            return new PreparedOpen(result, built, BuildUnsupportedNotice(document), BuildWarnings(document, built), footprint);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            result = new CadLoadResult(null, $"Datoteka se ne moze otvoriti: {ex.Message}");
+            return new PreparedOpen(
+                new CadLoadResult(null, $"Datoteka se ne moze otvoriti: {ex.Message}"), null, string.Empty, string.Empty, string.Empty);
         }
+    }
 
+    /// <summary>Izrez 9b: primjena pripremljenog rezultata na stanje pregledaca. UVIJEK na UI niti (svojstva su vezana na sucelje).</summary>
+    private void Apply(string path, PreparedOpen prepared)
+    {
+        var result = prepared.Result;
         _selection.Clear();
         ResetGesture();
         if (!result.Succeeded)
@@ -203,28 +242,71 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             return;
         }
 
-        var document = result.Document!;
-        Document = document;
+        Document = result.Document!;
         Error = null;
-        _built = CadSceneBuilder.Build(document);
+        _built = prepared.Built;
 
-        UnsupportedNotice = BuildUnsupportedNotice(document);
-        WarningsText = BuildWarnings(document, _built);
+        UnsupportedNotice = prepared.UnsupportedNotice;
+        WarningsText = prepared.Warnings;
 
         HudName = Path.GetFileName(path);
         HudStage = "CAD pregled (samo citanje)";
-        HudFootprint = document.DrawnBounds() is { } b
-            ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} mm")
-            : string.Empty;
+        HudFootprint = prepared.Footprint;
 
         UpdateSelectionText();
         Raise(nameof(SelectedCount));
         PushScene(keepView: false);
     }
 
+    /// <summary>
+    /// Ucitava datoteku SAMO ZA CITANJE, sinkrono (omot oko <see cref="Prepare"/> + <see cref="Apply"/>). Neuspjeh = jasna
+    /// greska + prazna scena; izvor se nikad ne mijenja. Poziv poništava eventualno asinkrono ucitavanje u tijeku.
+    /// </summary>
+    public void Open(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _openVersion++;
+        IsLoading = false;
+        Apply(path, Prepare(path));
+    }
+
+    /// <summary>
+    /// Izrez 9b: isto sto i <see cref="Open"/>, ali skupi dio (citanje, izgradnja scene) ide na pozadinsku nit, a rezultat
+    /// se primjenjuje na pozivateljevoj (UI) niti. Vraca <c>true</c> ako je rezultat primijenjen; <c>false</c> ako je
+    /// zahtjev u medjuvremenu zastario (noviji <c>Open</c>/<c>OpenAsync</c> ili <see cref="Close"/>) pa je odbacen.
+    /// Zahtjev u tijeku se ne prekida fizicki — samo mu se zabranjuje primjena rezultata.
+    /// </summary>
+    public async Task<bool> OpenAsync(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var version = ++_openVersion;
+        IsLoading = true;
+        try
+        {
+            var prepared = await Task.Run(() => Prepare(path)).ConfigureAwait(true);
+            if (version != _openVersion)
+            {
+                return false; // zastarjelo: noviji zahtjev ili Close — ne diraj stanje ni pokazatelj
+            }
+
+            IsLoading = false;
+            Apply(path, prepared);
+            return true;
+        }
+        finally
+        {
+            if (version == _openVersion)
+            {
+                IsLoading = false; // i pri neocekivanoj iznimci; zastarjeli zahtjev ne gasi pokazatelj novijeg
+            }
+        }
+    }
+
     /// <summary>Zatvara dokument i prazni scenu (izlazak iz CAD moda). Ne dira JOB.</summary>
     public void Close()
     {
+        _openVersion++; // poništava ucitavanje u tijeku — njegov rezultat se nece primijeniti
+        IsLoading = false;
         _selection.Clear();
         ResetGesture();
         Document = null;
