@@ -334,7 +334,7 @@ public sealed class ContourSelection
         return best;
     }
 
-    private static bool Touches(Contour contour, Aabb band)
+    internal static bool Touches(Contour contour, Aabb band)
     {
         if (!contour.Bounds.Intersects(band))
         {

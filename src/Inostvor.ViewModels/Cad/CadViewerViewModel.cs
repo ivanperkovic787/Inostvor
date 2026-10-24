@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Inostvor.Cad;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Rendering.Scene;
@@ -374,8 +375,9 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 
         _band = null;
         var b = band.Bounds;
-        var hits = CadHitTester
-            .PickWindow(_document, new CadBounds(b.MinX, b.MinY, b.MaxX, b.MaxY), band.IsCrossing)
+        var window = new CadBounds(b.MinX, b.MinY, b.MaxX, b.MaxY);
+        var picked = CadHitTester.PickWindow(_document, window, band.IsCrossing);
+        var hits = (band.IsCrossing ? RefineCrossing(picked, window, b) : picked)
             .Select(e => e.Id)
             .ToArray();
 
@@ -465,6 +467,40 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         }
 
         SelectionText = string.Create(CultureInfo.InvariantCulture, $"Odabrano: {_selection.Count}");
+    }
+
+    /// <summary>
+    /// Izrez 8b: Crossing po STVARNOJ geometriji. <see cref="CadHitTester.PickWindow"/> je grubi predodabir po okviru
+    /// entiteta (zadrzava i entitete cijeli unutra); ostale kandidate se provjerava nad konturom iz CAD scene (isti
+    /// segmenti koji se crtaju) pravilom Joba i Single Parta — <see cref="ContourSelection.Touches"/>: kontura se
+    /// odabire ako okvir stvarno sijece ili dodiruje neki segment. Prozor unutar supljine zatvorene konture, bez dodira,
+    /// ne odabire konturu. Entitet bez konture u sceni (degeneriran) zadrzava ponasanje po okviru. Window se NE dira.
+    /// </summary>
+    private IReadOnlyList<CadEntity> RefineCrossing(IReadOnlyList<CadEntity> candidates, CadBounds window, Aabb band)
+    {
+        if (_built is null)
+        {
+            return candidates;
+        }
+
+        var contours = new Dictionary<int, Contour>(_built.Scene.Contours.Count);
+        foreach (var contour in _built.Scene.Contours)
+        {
+            contours[contour.Id] = contour;
+        }
+
+        var result = new List<CadEntity>(candidates.Count);
+        foreach (var entity in candidates)
+        {
+            if (window.Contains(entity.Bounds)
+                || !contours.TryGetValue(entity.Id, out var found)
+                || ContourSelection.Touches(found, band))
+            {
+                result.Add(entity);
+            }
+        }
+
+        return result;
     }
 
     private void PushScene(bool keepView)
