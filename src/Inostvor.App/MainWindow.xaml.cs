@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
         // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
         EnterCadButton.Command = ViewModel.EnterCadModeCommand;
         CadBackButton.Command = ViewModel.BackFromCadCommand;
+        // C1 izrez 9c: svaki izlazak iz CAD moda zatvara CAD pregled i time poništava ucitavanje u tijeku.
+        ViewModel.CadModeExited += (_, _) => CadViewer.Close();
         CadOpenButton.Click += OnCadOpenClick;
         CadFitButton.Click += (_, _) => CadViewer.Fit();
 

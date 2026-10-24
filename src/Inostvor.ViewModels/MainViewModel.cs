@@ -163,8 +163,23 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// <summary>C1 izrez 2: CAD pregled (samo citanje). JOB je u ovom modu zamrznut — Undo/Redo ne djeluju.</summary>
     public bool IsCadMode => WorkspaceMode == WorkspaceMode.Cad;
 
+    private WorkspaceMode _previousWorkspaceMode = WorkspaceMode.Job;
+
+    /// <summary>
+    /// C1 izrez 9c: podignut kad se NAPUSTI CAD mod (bilo kojim putem). Pretplatnik (MainWindow) tada zatvara CAD
+    /// pregled, cime se poništava eventualno asinkrono ucitavanje koje jos traje.
+    /// </summary>
+    public event EventHandler? CadModeExited;
+
     partial void OnWorkspaceModeChanged(WorkspaceMode value)
     {
+        var left = _previousWorkspaceMode;
+        _previousWorkspaceMode = value;
+        if (left == WorkspaceMode.Cad && value != WorkspaceMode.Cad)
+        {
+            CadModeExited?.Invoke(this, EventArgs.Empty);
+        }
+
         OnPropertyChanged(nameof(IsJobMode));
         OnPropertyChanged(nameof(IsSinglePartMode));
         OnPropertyChanged(nameof(IsNestingMode));

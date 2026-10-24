@@ -714,6 +714,82 @@ public sealed class UndoUiRefreshTests : IDisposable
         vm.LastToolpath.ShouldNotBeNull();
     }
 
+    private static Inostvor.ViewModels.Cad.CadViewerViewModel NewGatedCad(ManualResetEventSlim gate)
+        => new(new GateCadLoader(gate));
+
+    private sealed class GateCadLoader(ManualResetEventSlim gate) : Inostvor.Cad.ICadDocumentLoader
+    {
+        public Inostvor.Cad.CadLoadResult Load(string path)
+        {
+            gate.Wait(TimeSpan.FromSeconds(20)).ShouldBeTrue("vrata nisu otvorena");
+            var doc = new Inostvor.Cad.CadDocument(path);
+            doc.Add(new Inostvor.Cad.CadLine(0, "0", new Inostvor.Cad.CadPoint(0, 0), new Inostvor.Cad.CadPoint(10, 0)));
+            return new Inostvor.Cad.CadLoadResult(doc, null);
+        }
+    }
+
+    [Fact]
+    public async Task CadIzlaz_PoništavaUcitavanjeUTijeku_StariRezultatSeNePrimjenjuje()
+    {
+        // C1 izrez 9c: Natrag tijekom ucitavanja -> CadModeExited -> Close() -> kasni rezultat se ne smije primijeniti.
+        var vm = Create();
+        var gate = new ManualResetEventSlim(false);
+        var cad = NewGatedCad(gate);
+        vm.CadModeExited += (_, _) => cad.Close();
+
+        vm.EnterCadModeCommand.Execute(null);
+        var pending = cad.OpenAsync("a.dxf");
+        cad.IsLoading.ShouldBeTrue();
+
+        vm.BackFromCadCommand.Execute(null);
+        cad.IsLoading.ShouldBeFalse();
+        gate.Set();
+
+        (await pending).ShouldBeFalse();
+        cad.HasDocument.ShouldBeFalse();
+        cad.Document.ShouldBeNull();
+        cad.Viewport.Scene.SegmentCount.ShouldBe(0);
+        cad.UnsupportedNotice.ShouldBeEmpty();
+        cad.IsLoading.ShouldBeFalse();
+        vm.IsJobMode.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CadIzlaz_NakonZavrsenogUcitavanja_ZatvaraDokument_IPonovniUlazRadi()
+    {
+        var vm = Create();
+        var gate = new ManualResetEventSlim(true);
+        var cad = NewGatedCad(gate);
+        vm.CadModeExited += (_, _) => cad.Close();
+
+        vm.EnterCadModeCommand.Execute(null);
+        (await cad.OpenAsync("a.dxf")).ShouldBeTrue();
+        cad.HasDocument.ShouldBeTrue();
+
+        vm.BackFromCadCommand.Execute(null);
+        cad.HasDocument.ShouldBeFalse();
+
+        vm.EnterCadModeCommand.Execute(null);
+        (await cad.OpenAsync("b.dxf")).ShouldBeTrue();
+        cad.HasDocument.ShouldBeTrue();
+        cad.Document!.SourcePath.ShouldBe("b.dxf");
+    }
+
+    [Fact]
+    public void CadModeExited_PodiziseSamoPriNapustanjuCada()
+    {
+        var vm = Create();
+        var count = 0;
+        vm.CadModeExited += (_, _) => count++;
+
+        vm.EnterCadModeCommand.Execute(null);
+        count.ShouldBe(0);
+        vm.BackFromCadCommand.Execute(null);
+        count.ShouldBe(1);
+        vm.BackFromCadCommand.Execute(null); // vec u Jobu — nema promjene moda
+        count.ShouldBe(1);
+    }
+
     [Fact]
     public void CadMode_BlokiraUndoRedo_IUlazIzlazNeDiraJob()
     {
