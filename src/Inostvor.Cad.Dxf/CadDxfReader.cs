@@ -90,6 +90,11 @@ public static class CadDxfReader
                 continue;
             }
 
+            foreach (var lost in LayerAttributesLost(l))
+            {
+                doc.RegisterLayerAttributeLoss(lost);
+            }
+
             var layer = new CadLayer(l.Name, l.Color.Index, l.IsVisible, l.IsLocked, l.IsFrozen);
             if (doc.FindLayer(layer.Name) is null)
             {
@@ -131,6 +136,7 @@ public static class CadDxfReader
 
             seenModelled++;
             doc.Add(model!);
+            doc.RegisterEntityAttributeLoss(EntityAttributesLost(e));
         }
 
         // Izrez 6b: periodicni sirovi zapis koji netDxf nije dao kao entitet ne smije nestati — evidentira se s razlogom.
@@ -185,6 +191,99 @@ public static class CadDxfReader
         "REGION" or "3DSOLID" or "BODY" => "ACIS tijelo — CAD ga ne modelira i netDxf ga ne zapisuje (spike R-4)",
         _ => "tip nije modeliran u CAD-u (C1)",
     };
+
+    /// <summary>
+    /// Izrez „gubitak atributa": atributi entiteta koje model ne cuva. Eksplicitna vrijednost JEDNAKA ucinkovitoj vrijednosti sloja
+    /// nije gubitak. ByBlock i 24-bitna boja se NE svode na vrijednost (ucinak nije utvrdiv) — prijavljuje se samo da se eksplicitno
+    /// zadan atribut ne prenosi. Sve se odnosi na modelirane entitete.
+    /// </summary>
+    private static List<string> EntityAttributesLost(EntityObject e)
+    {
+        var lost = new List<string>();
+        var layer = e.Layer;
+
+        var color = e.Color;
+        if (color.UseTrueColor)
+        {
+            lost.Add("boja (24-bitna)");
+        }
+        else if (color.IsByBlock)
+        {
+            lost.Add("boja (ByBlock)");
+        }
+        else if (!color.IsByLayer)
+        {
+            if (layer is null || layer.Color.UseTrueColor || color.Index != layer.Color.Index)
+            {
+                lost.Add("boja");
+            }
+        }
+
+        var lt = e.Linetype?.Name;
+        if (lt is not null && !string.Equals(lt, "ByLayer", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(lt, "ByBlock", StringComparison.OrdinalIgnoreCase))
+            {
+                lost.Add("tip linije (ByBlock)");
+            }
+            else if (layer?.Linetype is null || !string.Equals(lt, layer.Linetype.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                lost.Add("tip linije");
+            }
+        }
+
+        var lw = e.Lineweight;
+        if (lw != Lineweight.ByLayer)
+        {
+            if (lw == Lineweight.ByBlock)
+            {
+                lost.Add("debljina (ByBlock)");
+            }
+            else if (layer is null || lw != layer.Lineweight)
+            {
+                lost.Add("debljina");
+            }
+        }
+
+        if (Math.Abs(e.LinetypeScale - 1.0) > 1e-9)
+        {
+            lost.Add("mjerilo tipa linije");
+        }
+
+        if (!e.IsVisible)
+        {
+            lost.Add("nevidljiv entitet");
+        }
+
+        return lost;
+    }
+
+    /// <summary>Svojstva sloja koja CadLayer ne cuva. AutoCAD-ov sloj Defpoints je „ne ispisuj" po definiciji pa se to ne prijavljuje.</summary>
+    private static List<string> LayerAttributesLost(netDxf.Tables.Layer l)
+    {
+        var lost = new List<string>();
+        if (l.Linetype is not null && !string.Equals(l.Linetype.Name, "Continuous", StringComparison.OrdinalIgnoreCase))
+        {
+            lost.Add("tip linije sloja");
+        }
+
+        if (l.Lineweight != Lineweight.Default)
+        {
+            lost.Add("debljina sloja");
+        }
+
+        if (l.Color.UseTrueColor)
+        {
+            lost.Add("24-bitna boja sloja");
+        }
+
+        if (!l.Plot && !string.Equals(l.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+        {
+            lost.Add("sloj „ne ispisuj“");
+        }
+
+        return lost;
+    }
 
     // netDxf ne vraća REGION, a SPLINE/HATCH/... se u CAD ne modeliraju: TryModel prihvaća samo modelirane tipove;
     // za ostale vraća false BEZ razloga jer ih bilježi sirovo skeniranje (jedan zapis po entitetu, bez duplikata).

@@ -311,16 +311,28 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
             _out.WriteLine("  upozorenje citaca: " + warn);
         }
 
-        var w = CadDxfWriter.Write(doc, P("atr_izlaz.dxf"));
+        // Gubitak je od izreza "upozorenje o gubitku atributa" PRIJAVLJEN: bez potvrde nema izvoza, a upozorenja imenuju sto se gubi.
+        doc.HasAttributeLoss.ShouldBeTrue();
+        var denied = CadDxfWriter.Write(doc, P("atr_izlaz.dxf"));
+        denied.Success.ShouldBeFalse();
+        File.Exists(P("atr_izlaz.dxf")).ShouldBeFalse();
+        denied.Warnings.ShouldContain(x => x.Contains("boja", StringComparison.Ordinal) && x.Contains("tip linije", StringComparison.Ordinal)
+                                           && x.Contains("debljina", StringComparison.Ordinal));
+
+        var w = CadDxfWriter.Write(doc, P("atr_izlaz.dxf"), acknowledgeUnsupported: true);
         w.Success.ShouldBeTrue(w.Error);
         _out.WriteLine($"zapis: upozorenja {w.Warnings.Count}");
+        foreach (var warn2 in w.Warnings)
+        {
+            _out.WriteLine("  upozorenje zapisa: " + warn2);
+        }
 
         var back = DxfDocument.Load(P("atr_izlaz.dxf")).Entities.Lines.Single();
         _out.WriteLine($"ULAZ : boja {line.Color}, tip linije {line.Linetype.Name}, debljina {line.Lineweight}");
         _out.WriteLine($"IZLAZ: boja {back.Color}, tip linije {back.Linetype.Name}, debljina {back.Lineweight}");
         _out.WriteLine(back.Color.Equals(line.Color) && back.Linetype.Name == line.Linetype.Name && back.Lineweight == line.Lineweight
             ? "NALAZ: atributi su sacuvani."
-            : "NALAZ: atributi entiteta (boja/tip linije/debljina) NISU sacuvani; izvoz ih tiho vraca na ByLayer.");
+            : "NALAZ: atributi entiteta (boja/tip linije/debljina) NISU sacuvani; izvoz ih vraca na ByLayer, ali je gubitak PRIJAVLJEN i trazi potvrdu.");
 
         // Geometrija mora ostati tocna bez obzira na atribute.
         var back2 = CadDxfReader.Read(P("atr_izlaz.dxf")).Document!;

@@ -642,6 +642,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     private static string BuildWarnings(CadDocument document, CadSceneResult built)
     {
         var lines = new List<string>(document.Warnings);
+        lines.AddRange(CadAttributeLossText.Describe(document));
         if (built.SkippedDegenerate > 0)
         {
             lines.Add(string.Create(CultureInfo.InvariantCulture, $"Preskoceno degeneriranih entiteta: {built.SkippedDegenerate}."));

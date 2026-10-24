@@ -40,7 +40,10 @@ public static class CadDxfWriter
         if (assessment.RequiresAcknowledgement && !acknowledgeUnsupported)
         {
             return new CadWriteResult(false,
-                "Crtež sadrži entitete koje CAD ne modelira; izvoz zahtijeva izričitu potvrdu gubitka.", assessment.Warnings);
+                document.HasUnsupported
+                    ? "Crtež sadrži entitete koje CAD ne modelira; izvoz zahtijeva izričitu potvrdu gubitka."
+                    : "Izvoz ne prenosi atribute koje CAD ne čuva (boja, tip linije, debljina ...); zahtijeva izričitu potvrdu gubitka.",
+                assessment.Warnings);
         }
 
         // Jedinstveno ime u istoj mapi (isti volumen -> premještanje je zamjena, ne kopiranje). Postojeći crtež

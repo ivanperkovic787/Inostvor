@@ -48,6 +48,9 @@ public static class CadExportPolicy
             warnings.Add($"{s.TypeName} × {s.Count}: neće postojati u izvezenoj datoteci.");
         }
 
+        // Atributi koje model ne cuva (boja/tip linije/debljina ...): izvoz ih ne prenosi, pa traži izričitu potvrdu.
+        warnings.AddRange(CadAttributeLossText.Describe(document));
+
         return new CadExportAssessment(true, warnings.Count > 0, null, warnings.AsReadOnly());
     }
 

@@ -13,6 +13,8 @@ public sealed class CadDocument
     private readonly List<CadLayer> _layers = [new CadLayer(DefaultLayerName)];
     private readonly List<UnsupportedEntity> _unsupported = [];
     private readonly List<string> _warnings = [];
+    private readonly List<CadAttributeLossItem> _attributeLoss = [];
+    private int _entitiesWithAttributeLoss;
     private int _nextId = 1;
 
     public CadDocument(string? sourcePath = null)
@@ -22,6 +24,7 @@ public sealed class CadDocument
         Layers = _layers.AsReadOnly();
         Unsupported = _unsupported.AsReadOnly();
         Warnings = _warnings.AsReadOnly();
+        AttributeLoss = _attributeLoss.AsReadOnly();
     }
 
     /// <summary>Putanja izvorne datoteke (ili <c>null</c> za novi crtež). Samo za čitanje i za zabranu prepisivanja.</summary>
@@ -36,6 +39,14 @@ public sealed class CadDocument
 
     /// <summary>Upozorenja pri otvaranju (npr. nesklad brojeva entiteta). Nikad se ne briše tiho.</summary>
     public IReadOnlyList<string> Warnings { get; }
+
+    /// <summary>Atributi izvornika koje model ne cuva (entitet/sloj) i koliko ih je zahvaceno; neće postojati u izvezenoj datoteci.</summary>
+    public IReadOnlyList<CadAttributeLossItem> AttributeLoss { get; }
+
+    /// <summary>Broj entiteta koji nose barem jedan atribut koji se gubi.</summary>
+    public int EntitiesWithAttributeLoss => _entitiesWithAttributeLoss;
+
+    public bool HasAttributeLoss => _attributeLoss.Count > 0;
 
     /// <summary>Izmijenjeno od otvaranja/zadnjeg izvoza.</summary>
     public bool IsDirty { get; private set; }
@@ -110,6 +121,42 @@ public sealed class CadDocument
     {
         ArgumentNullException.ThrowIfNull(entity);
         _unsupported.Add(entity);
+    }
+
+    /// <summary>Evidentira da jedan entitet nosi navedene atribute koje model ne cuva (citac). Ne oznacava dokument izmijenjenim.</summary>
+    public void RegisterEntityAttributeLoss(IReadOnlyCollection<string> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        if (attributes.Count == 0)
+        {
+            return;
+        }
+
+        _entitiesWithAttributeLoss++;
+        foreach (var a in attributes.Distinct(StringComparer.Ordinal))
+        {
+            AddLoss(CadAttributeLossScope.Entity, a);
+        }
+    }
+
+    /// <summary>Evidentira da jedan sloj nosi svojstvo koje model ne cuva (citac).</summary>
+    public void RegisterLayerAttributeLoss(string attribute)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(attribute);
+        AddLoss(CadAttributeLossScope.Layer, attribute);
+    }
+
+    private void AddLoss(CadAttributeLossScope scope, string attribute)
+    {
+        var i = _attributeLoss.FindIndex(x => x.Scope == scope && string.Equals(x.Attribute, attribute, StringComparison.Ordinal));
+        if (i < 0)
+        {
+            _attributeLoss.Add(new CadAttributeLossItem(scope, attribute, 1));
+        }
+        else
+        {
+            _attributeLoss[i] = _attributeLoss[i] with { Count = _attributeLoss[i].Count + 1 };
+        }
     }
 
     /// <summary>Dodaje upozorenje pri otvaranju (čitač).</summary>
