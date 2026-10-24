@@ -70,6 +70,15 @@ public static class CadDxfWriter
 
     private static DxfDocument Build(CadDocument document, CadDxfVersion version)
     {
+        // Izrez 6a: SPLINE se u CAD-u samo cita/prikazuje. Zapis nije dokazan (spike R-4: netDxf mijenja geometriju), a
+        // pretvorba u polilinije bi tiho zamijenila krivulju — zato IZRIJEKOM odbijamo, nikad ne izostavljamo ni ne pretvaramo.
+        var splines = document.Entities.OfType<CadSpline>().Count();
+        if (splines > 0)
+        {
+            throw new NotSupportedException(
+                $"Izvoz SPLINE entiteta (×{splines}) nije podržan; CAD ih za sada samo prikazuje. Izvoz je odbijen u cijelosti.");
+        }
+
         var dxf = new DxfDocument(Map(version));
         foreach (var l in document.Layers)
         {

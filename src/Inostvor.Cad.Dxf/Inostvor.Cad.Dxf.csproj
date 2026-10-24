@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Inostvor.Cad\Inostvor.Cad.csproj" />
+    <!-- Izrez 6a: SAMO za SplineSampler (jedina javna ulazna tocka uzorkovanja splinea). Vidi ADR-048 dodatak. -->
+    <ProjectReference Include="..\Inostvor.Import.Common\Inostvor.Import.Common.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="netDxf" />

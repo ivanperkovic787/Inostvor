@@ -704,7 +704,7 @@ internal sealed class CadConversion
     /// Odbijanje (false, <paramref name="rejection"/>): ovojnica INSERT-a izvan domene, matrica izvan domene, ograda
     /// nije konačna, zbroj tetiva &gt; 4096 ili točka izvan domene. SAT intcurve ostaje na <see cref="SampleAdaptive"/>.
     /// </summary>
-    private static bool TrySampleSpline(
+    internal static bool TrySampleSpline(
         NurbsCurve curve, bool closed, in Matrix3x2d matrix, in TransformEnvelope envelope, out List<Point2> points, out string? rejection)
     {
         points = [];

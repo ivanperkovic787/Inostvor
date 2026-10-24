@@ -33,6 +33,15 @@ public static class CadExportPolicy
                 "Odredište je ista datoteka kao izvor (poveznica). Odaberi novu datoteku.", []);
         }
 
+        // Izrez 6a: SPLINE se samo prikazuje. Izvoz se odbija IZRIJEKOM (ne izostavlja se i ne pretvara u polilinije).
+        var splines = document.Entities.OfType<CadSpline>().Count();
+        if (splines > 0)
+        {
+            return new CadExportAssessment(false, false,
+                $"Crtež sadrži SPLINE × {splines}. CAD ih za sada samo prikazuje; izvoz SPLINE-a nije podržan i odbijen je u cijelosti (ništa se ne izostavlja ni pretvara u polilinije).",
+                []);
+        }
+
         var warnings = new List<string>();
         foreach (var s in document.UnsupportedSummary())
         {

@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE" };
 
     private const double Tol = 1e-9;
 
@@ -104,6 +104,7 @@ public static class CadDxfReader
         step[0] = "entities";
         var seenModelled = 0;
         var flagged = 0;
+        var splines = SplineContext.Create(raw);
         foreach (var e in source.Entities.All)
         {
             if (e is null)
@@ -111,7 +112,7 @@ public static class CadDxfReader
                 continue; // netDxf zna vratiti null za zapis koji ne razumije (npr. REGION); sirovo skeniranje ga evidentira
             }
 
-            if (!TryModel(e, out var model, out var reason))
+            if (!TryModel(e, splines, out var model, out var reason))
             {
                 if (reason is not null)
                 {
@@ -168,13 +169,12 @@ public static class CadDxfReader
     private static string ReasonFor(string type) => type switch
     {
         "REGION" or "3DSOLID" or "BODY" => "ACIS tijelo — CAD ga ne modelira i netDxf ga ne zapisuje (spike R-4)",
-        "SPLINE" => "SPLINE — nije modeliran; zatvoreni/periodički mijenja geometriju pri zapisu (spike R-4), očuvanje nije dokazano",
         _ => "tip nije modeliran u CAD-u (C1)",
     };
 
     // netDxf ne vraća REGION, a SPLINE/HATCH/... se u CAD ne modeliraju: TryModel prihvaća samo modelirane tipove;
     // za ostale vraća false BEZ razloga jer ih bilježi sirovo skeniranje (jedan zapis po entitetu, bez duplikata).
-    private static bool TryModel(EntityObject e, out CadEntity? model, out string? reason)
+    private static bool TryModel(EntityObject e, SplineContext splines, out CadEntity? model, out string? reason)
     {
         model = null;
         reason = null;
@@ -216,6 +216,9 @@ public static class CadDxfReader
                 }
 
                 return TryModelEllipse(ellipse, layer, out model, out reason);
+
+            case Spline spline:
+                return TryModelSpline(spline, layer, splines, out model, out reason);
 
             case Polyline2D poly:
                 if (!IsPlanar(e, poly.Elevation, poly.Elevation, out reason))
@@ -267,6 +270,105 @@ public static class CadDxfReader
         return true;
     }
 
+    /// <summary>
+    /// SPLINE (izrez 6a): samo NEPERIODICNI, ravninski, s kontrolnim tockama. Periodicnost se odlucuje iz SIROVOG zapisa
+    /// (kod 70 bit 2), nikad iz netDxf-a koji periodicni zapis moze preoblikovati (nalaz S1). Sve sto se ne moze dokazati
+    /// (nema para u sirovom zapisu uz periodicni spline u datoteci, fit-tocke bez kontrolnih, neispravni podaci, vise od
+    /// 4096 tetiva) ostaje NEPODRZANO s konkretnim razlogom; nista se ne crta skraceno.
+    /// </summary>
+    private static bool TryModelSpline(Spline spline, string layer, SplineContext context, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        var controlPoints = (spline.ControlPoints ?? []).ToArray();
+        var maxZ = 0.0;
+        foreach (var p in controlPoints)
+        {
+            maxZ = Math.Max(maxZ, Math.Abs(p.Z));
+        }
+
+        if (!IsPlanar(spline, maxZ, maxZ, out reason))
+        {
+            return false;
+        }
+
+        var raw = context.Find(spline.Handle);
+        if (raw is null && (context.AnyPeriodic || spline.IsClosedPeriodic))
+        {
+            reason = "SPLINE nepodržan: ne može se jednoznačno povezati sa sirovim zapisom, a crtež sadrži periodički SPLINE (izrez 6b).";
+            return false;
+        }
+
+        if ((raw is not null && (raw.Flags & 2) != 0) || spline.IsClosedPeriodic)
+        {
+            reason = "SPLINE nepodržan: periodički (kod 70 bit 2) — netDxf ga može preoblikovati, čitanje je izrez 6b.";
+            return false;
+        }
+
+        if (controlPoints.Length == 0)
+        {
+            reason = "SPLINE nepodržan: nema kontrolnih točaka (samo fit-točke).";
+            return false;
+        }
+
+        var xyz = new double[controlPoints.Length * 3];
+        for (var i = 0; i < controlPoints.Length; i++)
+        {
+            xyz[3 * i] = controlPoints[i].X;
+            xyz[(3 * i) + 1] = controlPoints[i].Y;
+            xyz[(3 * i) + 2] = controlPoints[i].Z;
+        }
+
+        var knots = (spline.Knots ?? []).ToArray();
+        var weightArray = (spline.Weights ?? []).ToArray();
+        // Sve težine 1 = neracionalni (isto pravilo kao NurbsCurve.TryCreate); netDxf vraća polje jedinica kad težina nema.
+        double[]? weights = weightArray.Length > 0 && weightArray.Any(x => x != 1.0) ? weightArray : null;
+        if (!Inostvor.Import.Common.SplineSampler.TrySample(spline.Degree, knots, xyz, weights, out var xy, out var problem))
+        {
+            reason = "SPLINE nepodržan: " + (problem ?? "odbijen") + " Ništa nije nacrtano skraćeno.";
+            return false;
+        }
+
+        var approximation = new CadPoint[xy.Length / 2];
+        for (var i = 0; i < approximation.Length; i++)
+        {
+            approximation[i] = new CadPoint(xy[2 * i], xy[(2 * i) + 1]);
+        }
+
+        var closed = raw is not null ? (raw.Flags & 1) != 0 : spline.IsClosed;
+        model = new CadSpline(0, layer, spline.Degree, knots,
+            [.. controlPoints.Select(p => new CadPoint(p.X, p.Y))], weights, closed, approximation, Inostvor.Import.Common.SplineSampler.ChordTolerance);
+        reason = null;
+        return true;
+    }
+
+    /// <summary>Sirovi SPLINE zapisi modela po handleu (jednoznacan par) i zastavica „u crtezu postoji periodicni".</summary>
+    private sealed class SplineContext
+    {
+        private readonly Dictionary<string, RawDxfEntity> _byHandle;
+
+        private SplineContext(Dictionary<string, RawDxfEntity> byHandle, bool anyPeriodic)
+        {
+            _byHandle = byHandle;
+            AnyPeriodic = anyPeriodic;
+        }
+
+        public bool AnyPeriodic { get; }
+
+        public static SplineContext Create(IReadOnlyList<RawDxfEntity> raw)
+        {
+            var groups = raw.Where(r => !r.PaperSpace && r.Type == "SPLINE").ToList();
+            var unique = groups
+                .Where(r => r.Handle is not null)
+                .GroupBy(r => r.Handle!, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() == 1)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            return new SplineContext(unique, groups.Any(r => (r.Flags & 2) != 0));
+        }
+
+        public RawDxfEntity? Find(string? handle)
+            => handle is not null && _byHandle.TryGetValue(handle, out var r) ? r : null;
+    }
+
     /// <summary>Polarni kut θ (stupnjevi, lokalni okvir elipse) → parametar t = atan2(a·sin θ, b·cos θ).</summary>
     private static double ToParameter(double polarDegrees, double a, double b)
     {
@@ -300,6 +402,7 @@ public static class CadDxfReader
         Circle => "CIRCLE",
         Polyline2D => "LWPOLYLINE",
         Ellipse => "ELLIPSE",
+        Spline => "SPLINE",
         _ => e.Type.ToString(),
     };
 }

@@ -104,6 +104,16 @@ public sealed class CadRealDrawingTests : IDisposable
         var dest = Path.Combine(_dir, "izvoz.dxf");
         var w = CadDxfWriter.Write(doc, dest, acknowledgeUnsupported: true);
         var writeMs = sw.ElapsedMilliseconds;
+        if (doc.Entities.OfType<CadSpline>().Any())
+        {
+            // Izrez 6a: crtez sa SPLINE-om se ne izvozi (izricito odbijanje, ne tihi izostavljaj/pretvorba).
+            w.Success.ShouldBeFalse();
+            w.Error.ShouldNotBeNull().ShouldContain("SPLINE");
+            File.Exists(dest).ShouldBeFalse();
+            _out.WriteLine($"{file}: {size} B; čitanje {readMs} ms; SPLINE × {doc.Entities.OfType<CadSpline>().Count()}; izvoz izričito odbijen: {w.Error}");
+            return;
+        }
+
         w.Success.ShouldBeTrue(w.Error);
 
         _out.WriteLine($"{file}: {size} B; čitanje {readMs} ms; pisanje {writeMs} ms; entiteta {doc.Entities.Count}; " +

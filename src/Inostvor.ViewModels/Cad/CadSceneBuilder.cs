@@ -65,6 +65,9 @@ internal static class CadSceneBuilder
                         }
 
                         break;
+                    case CadSpline spline:
+                        AddSpline(segments, spline);
+                        break;
                     default:
                         skipped++;
                         continue;
@@ -215,6 +218,38 @@ internal static class CadSceneBuilder
             var center = new Point2(mid.X - (dirY * h * side), mid.Y + (dirX * h * side));
             var start = Math.Atan2(a.Y - center.Y, a.X - center.X);
             segments.Add(new ArcSeg(center, radius, start, sweep));
+        }
+    }
+
+    /// <summary>
+    /// SPLINE: crta se IZVEDENA aproksimacija (tocke unutar <see cref="CadSpline.Tolerance"/> od prave krivulje); model
+    /// ostaje <see cref="CadSpline"/>. Kratki koraci se spajaju (od prethodne prihvacene tocke), pa nema rupa u lancu.
+    /// Zatvoreni spline kojem pocetak i kraj ne padaju u istu tocku dobiva segment zatvaranja.
+    /// </summary>
+    private static void AddSpline(List<ISegment> segments, CadSpline spline)
+    {
+        var points = spline.Approximation;
+        if (points.Count < 2)
+        {
+            return;
+        }
+
+        var previous = P(points[0]);
+        for (var i = 1; i < points.Count; i++)
+        {
+            var current = P(points[i]);
+            if (previous.DistanceTo(current) < MinSegmentLength)
+            {
+                continue;
+            }
+
+            segments.Add(new LineSeg(previous, current));
+            previous = current;
+        }
+
+        if (spline.Closed)
+        {
+            AddLine(segments, previous, P(points[0]));
         }
     }
 

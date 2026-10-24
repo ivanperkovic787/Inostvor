@@ -3,7 +3,10 @@ using System.Text;
 
 namespace Inostvor.Cad.Dxf;
 
-/// <summary>Entitet iz sekcije ENTITIES kako ga vidi sirovo skeniranje (tip, handle, sloj, paper space).</summary>
+/// <summary>
+/// Entitet iz sekcije ENTITIES kako ga vidi sirovo skeniranje (tip, handle, sloj, paper space). <c>Flags</c> je DXF kod 70
+/// za POLYLINE i SPLINE (SPLINE: bit 1 = zatvoren, bit 2 = periodican).
+/// </summary>
 internal sealed record RawDxfEntity(string Type, string? Handle, string Layer, bool PaperSpace, int Flags = 0);
 
 /// <summary>
@@ -111,7 +114,7 @@ internal static class DxfEntityScanner
                 case 67:
                     paper = value == "1";
                     break;
-                case 70 when type == "POLYLINE":
+                case 70 when type is "POLYLINE" or "SPLINE":
                     _ = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out flags);
                     break;
             }

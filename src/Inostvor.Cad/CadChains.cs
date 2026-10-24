@@ -138,6 +138,16 @@ public static class CadChains
                     ? []
                     : [ellipse.PointAt(ellipse.StartParameter), ellipse.PointAt(ellipse.EndParameter)];
 
+            case CadSpline spline:
+                {
+                    // Neperiodicni spline: krajevi su prva i zadnja tocka aproksimacije; zatvoren (pocetak ~ kraj) je samostalan.
+                    var first = spline.Approximation[0];
+                    var last = spline.Approximation[^1];
+                    var dx = first.X - last.X;
+                    var dy = first.Y - last.Y;
+                    return (dx * dx) + (dy * dy) <= DefaultTolerance * DefaultTolerance ? [] : [first, last];
+                }
+
             default:
                 return []; // kruznica i sve nepoznato: samostalni
         }

@@ -498,7 +498,26 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             return string.Empty;
         }
 
-        var parts = summary.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.TypeName} × {s.Count}"));
+        // Tip i broj ostaju na pocetku svakog dijela; iza njih razlozi (do 3 razlicita po tipu), da se nepodrzani entiteti
+        // jasno razlikuju od degeneriranih i da korisnik vidi ZASTO (npr. periodicki SPLINE, vise od 4096 tetiva).
+        var parts = summary.Select(s =>
+        {
+            var reasons = document.Unsupported
+                .Where(u => string.Equals(u.TypeName, s.TypeName, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(u.Reason))
+                .GroupBy(u => u.Reason, StringComparer.Ordinal)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key, StringComparer.Ordinal)
+                .ToList();
+            var head = string.Create(CultureInfo.InvariantCulture, $"{s.TypeName} × {s.Count}");
+            if (reasons.Count == 0)
+            {
+                return head;
+            }
+
+            var shown = reasons.Take(3).Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Key} (×{g.Count()})"));
+            var more = reasons.Count > 3 ? string.Create(CultureInfo.InvariantCulture, $"; +{reasons.Count - 3} drugih razloga") : string.Empty;
+            return head + " [" + string.Join("; ", shown) + more + "]";
+        });
         return "NIJE prikazano (nepodrzani entiteti): " + string.Join(", ", parts);
     }
 

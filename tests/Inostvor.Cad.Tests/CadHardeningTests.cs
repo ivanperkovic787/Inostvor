@@ -165,7 +165,7 @@ public sealed class CadHardeningTests : IDisposable
     [InlineData("POLYLINE", 8, false)]  // 3D polilinija
     [InlineData("POLYLINE", 16, false)] // 3D mreža
     [InlineData("POLYLINE", 64, false)] // polyface
-    [InlineData("SPLINE", 0, false)]
+    [InlineData("SPLINE", 0, true)]     // izrez 6a: SPLINE je modeliran (periodicki se odbija u TryModelSpline, ne ovdje)
     [InlineData("REGION", 0, false)]
     public void IsModelledRaw_ProsudbaTipaIOznaka(string type, int flags, bool expected)
     {
