@@ -69,6 +69,17 @@ public sealed class SceneRenderer : IDisposable
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
 
+    // Izrez 7d: isti izgled kao _highlightStroke, ali s OBLIM spojem — koristi se samo za prorijedjeni niz odabranih
+    // kontura (tupi kutovi, bez miter siljaka na oštrim zavojima). _highlightStroke se ne mijenja.
+    private readonly SKPaint _selectionRunStroke = new()
+    {
+        IsAntialias = true,
+        Style = SKPaintStyle.Stroke,
+        StrokeWidth = 2.8f,
+        Color = HighlightColor,
+        StrokeJoin = SKStrokeJoin.Round,
+    };
+
     // ADR-024: NE REZATI kontura — iscrtkano sivo (jasan signal „neće se rezati"), i deblje kad je odabrana.
     private readonly SKPaint _excludedStroke = new()
     {
@@ -237,6 +248,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly SKPath _runPath = new();
     private long[] _sortKeys = [];
     private SceneSegment[] _sortItems = [];
+    private int _sortedCount = -1; // -1 = niz za ovaj frame jos nije sortiran
     private Contour? _runContour;
     private SKPaint? _runPaint;
     private int _runLastIndex;
@@ -291,8 +303,8 @@ public sealed class SceneRenderer : IDisposable
     public int LastDrawnCount { get; private set; }
 
     /// <summary>
-    /// Izrez 7c (dijagnostika): broj crtanih linijskih primitiva u prolazu geometrije zadnjeg framea — svaki
-    /// <c>DrawLine</c>, svaka tetiva luka i svaki segment prorijedjenog niza. Za usporedbu s/bez <see cref="DecimateSubPixel"/>.
+    /// Izrez 7c/7d (dijagnostika): broj crtanih linijskih primitiva zadnjeg framea u prolazu geometrije i u overlayima
+    /// isticanja/odabira — svaki <c>DrawLine</c>, svaka tetiva luka i svaki segment prorijedjenog niza. Za usporedbu s/bez <see cref="DecimateSubPixel"/>.
     /// </summary>
     public int LastPrimitiveCount { get; private set; }
 
@@ -326,6 +338,7 @@ public sealed class SceneRenderer : IDisposable
         }
 
         canvas.Clear(BackgroundOverride ?? BackgroundColor);
+        _sortedCount = -1;
 
         // ADR-023: redoslijed crtanja je FIKSAN ovdje; vidljivost gejta `_layers` (Flags zastavica).
         var showSelection = _layers.HasFlag(ViewportLayers.Selection) && highlightedContourId >= 0;
@@ -354,7 +367,9 @@ public sealed class SceneRenderer : IDisposable
         {
             if (DecimateSubPixel)
             {
-                drawn = DrawGeometryDecimated(canvas, camera, scene, showSelection, highlightedContourId, out primitives);
+                // 7d: odabrane konture crta overlay odabira (ispod), pa ih prvi prolaz preskace — samo ako se overlay stvarno crta.
+                var skipSelected = _layers.HasFlag(ViewportLayers.Selection) && scene.SelectedContourIds.Count > 0;
+                drawn = DrawGeometryDecimated(canvas, camera, scene, showSelection, highlightedContourId, skipSelected, out primitives);
             }
             else
             {
@@ -372,7 +387,6 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
-        LastPrimitiveCount = primitives;
 
         // N2b-2: naglašeni obris GRUPE (odabrani komad, komad s problemom) — IZNAD geometrije, inače bi ga
         // obični obris kontura prekrio. Crta se samo kad grupa traži naglasak.
@@ -440,7 +454,7 @@ public sealed class SceneRenderer : IDisposable
             {
                 if (item.Contour.Id == highlightedContourId && !DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
                 {
-                    DrawSegment(canvas, camera, item, overlay);
+                    primitives += DrawSegment(canvas, camera, item, overlay);
                 }
             }
         }
@@ -449,12 +463,21 @@ public sealed class SceneRenderer : IDisposable
         // odabrana kontura zadržava iscrtkanost (vidi se i da je odabrana i da se ne reže).
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.SelectedContourIds.Count > 0)
         {
-            foreach (var item in _visibleBuffer)
+            if (DecimateSubPixel)
             {
-                if (scene.IsContourSelected(item.Contour.Id) && !DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
+                // 7d: isti overlay, ali prorijedjen (sub-pixel segmenti iste konture u jedan niz) — prvi prolaz ih nije crtao.
+                _ = DrawGeometryDecimated(canvas, camera, scene, false, -1, false, out var overlayPrimitives, selectedOnly: true);
+                primitives += overlayPrimitives;
+            }
+            else
+            {
+                foreach (var item in _visibleBuffer)
                 {
-                    DrawSegment(canvas, camera, item,
-                        scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _highlightStroke);
+                    if (scene.IsContourSelected(item.Contour.Id) && !DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
+                    {
+                        primitives += DrawSegment(canvas, camera, item,
+                            scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _highlightStroke);
+                    }
                 }
             }
         }
@@ -466,7 +489,14 @@ public sealed class SceneRenderer : IDisposable
             DrawSelectionRect(canvas, camera, band);
         }
 
+        LastPrimitiveCount = primitives;
         LastDrawnCount = drawn;
+
+        if (_sortedCount >= 0)
+        {
+            Array.Clear(_sortItems, 0, _sortedCount); // ne drzi reference na segmente scene izmedju framea
+            _sortedCount = -1;
+        }
     }
 
     /// <summary>Olovka za segment geometrije (istaknut / izostavljen / po vrsti konture). Izdvojeno iz petlje bez promjene logike.</summary>
@@ -489,33 +519,49 @@ public sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>
-    /// Izrez 7c: prolaz geometrije s prorjedjivanjem sub-pixel segmenata. Vidljivi segmenti se poredaju po
+    /// Izrez 7c/7d: prolaz s prorjedjivanjem sub-pixel segmenata. Vidljivi segmenti se (jednom po frameu) poredaju po
     /// (kontura, indeks segmenta) jer redoslijed iz prostornog indeksa nije redoslijed konture; zatim se uzastopni
     /// sub-pixel segmenti iste konture skupljaju u jedan niz. Sve ostalo se crta kao i dosad.
+    /// <list type="bullet">
+    /// <item>Prvi prolaz (<paramref name="selectedOnly"/> = false): crta sve, a odabrane konture preskace kad
+    /// <paramref name="skipSelected"/> (njih crta overlay odabira); preskocene ipak broji u <c>drawn</c>.</item>
+    /// <item>Overlay odabira (<paramref name="selectedOnly"/> = true): crta SAMO odabrane konture olovkom odabira.</item>
+    /// </list>
     /// </summary>
     private int DrawGeometryDecimated(
-        SKCanvas canvas, Camera2D camera, RenderScene scene, bool showSelection, int highlightedContourId, out int primitives)
+        SKCanvas canvas,
+        Camera2D camera,
+        RenderScene scene,
+        bool showSelection,
+        int highlightedContourId,
+        bool skipSelected,
+        out int primitives,
+        bool selectedOnly = false)
     {
-        var count = _visibleBuffer.Count;
-        if (_sortKeys.Length < count)
+        if (_sortedCount < 0)
         {
-            _sortKeys = new long[count];
-            _sortItems = new SceneSegment[count];
-        }
+            var count = _visibleBuffer.Count;
+            if (_sortKeys.Length < count)
+            {
+                _sortKeys = new long[count];
+                _sortItems = new SceneSegment[count];
+            }
 
-        for (var i = 0; i < count; i++)
-        {
-            var item = _visibleBuffer[i];
-            _sortItems[i] = item;
-            _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
-        }
+            for (var i = 0; i < count; i++)
+            {
+                var item = _visibleBuffer[i];
+                _sortItems[i] = item;
+                _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
+            }
 
-        Array.Sort(_sortKeys, _sortItems, 0, count);
+            Array.Sort(_sortKeys, _sortItems, 0, count);
+            _sortedCount = count;
+        }
 
         var drawn = 0;
         primitives = 0;
         ResetRun();
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < _sortedCount; i++)
         {
             var item = _sortItems[i];
             if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
@@ -523,8 +569,21 @@ public sealed class SceneRenderer : IDisposable
                 continue;
             }
 
-            var paint = PaintFor(scene, item, showSelection, highlightedContourId);
+            var selected = (selectedOnly || skipSelected) && scene.IsContourSelected(item.Contour.Id);
+            if (selectedOnly && !selected)
+            {
+                continue;
+            }
+
             drawn++;
+            if (skipSelected && selected)
+            {
+                continue; // crta ga overlay odabira
+            }
+
+            var paint = selectedOnly
+                ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _selectionRunStroke)
+                : PaintFor(scene, item, showSelection, highlightedContourId);
 
             if (item.Contour.Kind == ContourKind.Unclassified && DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
             {
@@ -567,7 +626,6 @@ public sealed class SceneRenderer : IDisposable
         }
 
         primitives += FlushRun(canvas);
-        Array.Clear(_sortItems, 0, count); // ne drzi reference na segmente scene izmedju framea
         return drawn;
     }
 
@@ -1171,5 +1229,6 @@ public sealed class SceneRenderer : IDisposable
         _labelFont.Dispose();
         _lockShackle.Dispose();
         _runPath.Dispose();
+        _selectionRunStroke.Dispose();
     }
 }
