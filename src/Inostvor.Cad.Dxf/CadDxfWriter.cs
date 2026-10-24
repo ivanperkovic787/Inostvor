@@ -18,9 +18,10 @@ public enum CadDxfVersion
 
 /// <summary>
 /// Ishod izvoza. <see cref="Warnings"/> sadrži popis onoga što NIJE zapisano (nepodržani entiteti, atributi);
-/// <see cref="Sha256"/> je hash STVARNO zapisane i provjerene odredišne datoteke (samo pri uspjehu).
+/// <see cref="Sha256"/> je hash STVARNO zapisane i provjerene odredišne datoteke (samo pri uspjehu);
+/// <see cref="PostSaveNotice"/> je napomena uz USPJEŠNO spremanje (npr. pomoćna datoteka koja nije obrisana), inače <c>null</c>.
 /// </summary>
-public sealed record CadWriteResult(bool Success, string? Error, IReadOnlyList<string> Warnings, string? Sha256 = null);
+public sealed record CadWriteResult(bool Success, string? Error, IReadOnlyList<string> Warnings, string? Sha256 = null, string? PostSaveNotice = null);
 
 /// <summary>
 /// Izvozi CAD model u NOVU DXF datoteku (ADR-048 §1a t. 1, 3). Izvor se ne prepisuje; nepodržani entiteti i atributi ne nestaju bez
@@ -60,7 +61,7 @@ public static class CadDxfWriter
             (doc, temp) => Build(doc, version).Save(temp) ? null : "netDxf nije zapisao datoteku.",
             committer);
 
-        return new CadWriteResult(result.Success, result.Error, result.Warnings, result.Sha256);
+        return new CadWriteResult(result.Success, result.Error, result.Warnings, result.Sha256, result.PostSaveNotice);
     }
 
     private static DxfDocument Build(CadDocument document, CadDxfVersion version)

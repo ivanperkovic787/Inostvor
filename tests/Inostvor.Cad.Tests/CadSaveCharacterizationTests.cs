@@ -70,7 +70,7 @@ public sealed class CadSaveCharacterizationTests : IDisposable
     {
         public int Calls { get; private set; }
 
-        public void Commit(string tempPath, string destinationPath)
+        public ICadCommit Commit(string tempPath, string destinationPath)
         {
             Calls++;
             throw error;
@@ -89,23 +89,23 @@ public sealed class CadSaveCharacterizationTests : IDisposable
 
         public string? TempHash { get; private set; }
 
-        public void Commit(string tempPath, string destinationPath)
+        public ICadCommit Commit(string tempPath, string destinationPath)
         {
             Calls++;
             Temp = tempPath;
             Destination = destinationPath;
             TempExisted = File.Exists(tempPath);
             TempHash = TempExisted ? Sha(tempPath) : null;
-            new AtomicFileCommitter().Commit(tempPath, destinationPath);
+            return new AtomicFileCommitter().Commit(tempPath, destinationPath);
         }
     }
 
     private sealed class MutatingCommitter(CadDocument document) : ICadFileCommitter
     {
-        public void Commit(string tempPath, string destinationPath)
+        public ICadCommit Commit(string tempPath, string destinationPath)
         {
             document.Add(new CadLine(0, "0", new CadPoint(99, 99), new CadPoint(100, 100)));
-            new AtomicFileCommitter().Commit(tempPath, destinationPath);
+            return new AtomicFileCommitter().Commit(tempPath, destinationPath);
         }
     }
 

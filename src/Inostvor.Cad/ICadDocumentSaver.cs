@@ -21,8 +21,12 @@ public enum CadSaveMode
 /// <param name="AcknowledgeExternalChange">Korisnik je potvrdio prepisivanje vezane datoteke koja je izmijenjena izvana ili je nestala.</param>
 public sealed record CadSaveRequest(CadSaveMode Mode, bool AcknowledgeLoss = false, bool AcknowledgeExternalChange = false);
 
-/// <summary>Ishod spremanja. <see cref="Sha256"/> je hash STVARNO zapisane i provjerene odredišne datoteke (inače <c>null</c>).</summary>
-public sealed record CadSaveResult(bool Success, string? Error, IReadOnlyList<string> Warnings, string? Sha256);
+/// <summary>
+/// Ishod spremanja. <see cref="Sha256"/> je hash STVARNO zapisane i provjerene odredišne datoteke (inače <c>null</c>).
+/// <see cref="PostSaveNotice"/> (samo pri uspjehu, inače <c>null</c>): napomena uz USPJEŠNO spremanje koju korisnik mora vidjeti — npr.
+/// pomoćna datoteka koju nije bilo moguće obrisati (s točnom putanjom) ili greška obrađivača događaja nakon ažuriranja stanja dokumenta.
+/// </summary>
+public sealed record CadSaveResult(bool Success, string? Error, IReadOnlyList<string> Warnings, string? Sha256, string? PostSaveNotice = null);
 
 /// <summary>Stanje vezane datoteke u odnosu na zadnje uspješno spremljenu verziju.</summary>
 public enum CadBoundFileState

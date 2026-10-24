@@ -13,6 +13,6 @@ public sealed class DxfCadDocumentSaver : ICadDocumentSaver
         ArgumentNullException.ThrowIfNull(request);
         var w = CadDxfWriter.Write(
             document, destinationPath, request.AcknowledgeLoss, CadDxfVersion.R2004, request.Mode, request.AcknowledgeExternalChange);
-        return new CadSaveResult(w.Success, w.Error, w.Warnings, w.Sha256);
+        return new CadSaveResult(w.Success, w.Error, w.Warnings, w.Sha256, w.PostSaveNotice);
     }
 }

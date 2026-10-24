@@ -91,24 +91,25 @@ public sealed class CadSaveWriterTests : IDisposable
 
     private sealed class ThrowingCommitter : ICadFileCommitter
     {
-        public void Commit(string tempPath, string destinationPath) => throw new IOException("ubrizgana greska zamjene");
+        public ICadCommit Commit(string tempPath, string destinationPath) => throw new IOException("ubrizgana greska zamjene");
     }
 
     private sealed class CorruptingCommitter : ICadFileCommitter
     {
-        public void Commit(string tempPath, string destinationPath)
+        public ICadCommit Commit(string tempPath, string destinationPath)
         {
             File.WriteAllText(destinationPath, "pokvareni sadrzaj");
             File.Delete(tempPath);
+            return new UnmanagedCommit(destinationPath);
         }
     }
 
     private sealed class MutatingCommitter(CadDocument document) : ICadFileCommitter
     {
-        public void Commit(string tempPath, string destinationPath)
+        public ICadCommit Commit(string tempPath, string destinationPath)
         {
             document.Add(new CadLine(0, "0", new CadPoint(99, 99), new CadPoint(100, 100))); // izmjena TIJEKOM zapisa
-            new AtomicFileCommitter().Commit(tempPath, destinationPath);
+            return new AtomicFileCommitter().Commit(tempPath, destinationPath);
         }
     }
 

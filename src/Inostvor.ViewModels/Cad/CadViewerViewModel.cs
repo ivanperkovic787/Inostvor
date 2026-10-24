@@ -509,6 +509,13 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             SaveStatus = "Spremljeno: " + path;
         }
 
+        // Napomena uz USPJEŠNO spremanje (npr. pomoćna datoteka koju nije bilo moguće obrisati, s točnom putanjom) mora stići do
+        // korisnika; „Spremljeno" ostaje istina, a napomena se prikazuje i kad je dokument u međuvremenu zamijenjen (odnosi se na disk).
+        if (!string.IsNullOrEmpty(result.PostSaveNotice))
+        {
+            await messages.ShowAsync("Spremljeno uz napomenu", result.PostSaveNotice).ConfigureAwait(true);
+        }
+
         return true;
     }
 

@@ -92,6 +92,25 @@ public sealed class CadSaveViewModelTests : IDisposable
         }
     }
 
+    /// <summary>Saver koji vraća unaprijed zadan rezultat (ispitivanje obavijesti uz uspješno spremanje).</summary>
+    private sealed class FixedSaver(CadSaveResult result) : ICadDocumentSaver
+    {
+        public int Saves { get; private set; }
+
+        public Action? OnSave { get; set; }
+
+        public CadExportAssessment Assess(CadDocument document, string destinationPath) => CadExportPolicy.Assess(document, destinationPath);
+
+        public CadBoundFileState CheckBoundFile(CadDocument document) => CadBoundFile.Check(document);
+
+        public CadSaveResult Save(CadDocument document, string destinationPath, CadSaveRequest request)
+        {
+            Saves++;
+            OnSave?.Invoke();
+            return result;
+        }
+    }
+
     private static CadDocument Doc(string? source = null)
     {
         var d = new CadDocument(source);
@@ -367,6 +386,60 @@ public sealed class CadSaveViewModelTests : IDisposable
         File.Exists(P("a.dxf")).ShouldBeFalse();
         first.FilePath.ShouldBeNull();
         second.FilePath.ShouldBeNull();
+        vm.SaveStatus.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task UspjehSObavijesti_SpremljenoOstaje_ObavijestSeStvarnoPrikazuje_PutanjaTocna()
+    {
+        const string notice = "Datoteka je spremljena i provjerena, ali pomoćna datoteka nije obrisana: C:\\x\\.a.dxf.0.bak. Možete je obrisati ručno.";
+        var doc = Doc();
+        var picker = new FakePicker { Next = P("n.dxf") };
+        var messages = new FakeMessages();
+        var saver = new FixedSaver(new CadSaveResult(true, null, [], "abc", notice));
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(doc, null)), saver, picker, messages);
+        vm.Open("x.dxf");
+
+        var ok = await vm.SaveAsAsync();
+
+        ok.ShouldBeTrue();
+        saver.Saves.ShouldBe(1);
+        vm.SaveStatus.ShouldBe("Spremljeno: " + P("n.dxf"));
+        messages.Shown.ShouldBe(["Spremljeno uz napomenu|" + notice]);
+    }
+
+    [Fact]
+    public async Task UspjehBezObavijesti_NemaDijaloga()
+    {
+        var doc = Doc();
+        var picker = new FakePicker { Next = P("n.dxf") };
+        var messages = new FakeMessages();
+        var saver = new FixedSaver(new CadSaveResult(true, null, [], "abc"));
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(doc, null)), saver, picker, messages);
+        vm.Open("x.dxf");
+
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+
+        vm.SaveStatus.ShouldBe("Spremljeno: " + P("n.dxf"));
+        messages.Shown.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task UspjehSObavijesti_DokumentZamijenjenTijekomZapisa_ObavijestSePrikazujeJerSeOdnosiNaDisk_StatusNe()
+    {
+        var first = Doc();
+        var second = Doc();
+        var calls = 0;
+        var picker = new FakePicker { Next = P("n.dxf") };
+        var messages = new FakeMessages();
+        var saver = new FixedSaver(new CadSaveResult(true, null, [], "abc", "NAPOMENA o pomoćnoj datoteci"));
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(++calls == 1 ? first : second, null)), saver, picker, messages);
+        vm.Open("a.dxf");
+        saver.OnSave = () => vm.Open("b.dxf"); // korisnik otvori drugi crtež dok traje zapis
+
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+
+        messages.Shown.ShouldBe(["Spremljeno uz napomenu|NAPOMENA o pomoćnoj datoteci"]);
         vm.SaveStatus.ShouldBeEmpty();
     }
 
