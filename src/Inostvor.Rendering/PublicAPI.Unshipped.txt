@@ -75,3 +75,4 @@ Inostvor.Rendering.Scene.SceneSelectionRect.IsCrossing.init -> void
 Inostvor.Rendering.Scene.RenderScene.CutBounds.get -> Inostvor.Kernel.Primitives.Aabb?
 Inostvor.Rendering.Scene.RenderScene.CutBounds.init -> void
 static Inostvor.Rendering.Scene.DisplayTessellation.ShouldCull(Inostvor.Core.Model.Geometry.ContourKind kind, Inostvor.Kernel.Primitives.ISegment! segment, double scale) -> bool
+Inostvor.Rendering.Scene.RenderScene.WithSelection(System.Collections.Generic.IReadOnlyCollection<int>! selectedContourIds, Inostvor.Rendering.Scene.SceneSelectionRect? selectionRect) -> Inostvor.Rendering.Scene.RenderScene!

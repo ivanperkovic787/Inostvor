@@ -54,6 +54,41 @@ public sealed class RenderScene
     private readonly Aabb? _contourBounds;
 
     /// <summary>
+    /// Kopija za <see cref="WithSelection"/>: DIJELI nepromijenjenu geometriju (<see cref="Contours"/>, <see cref="Segments"/>,
+    /// prostorni indeks, granice). Dijeljenje je sigurno jer se te strukture nakon konstruktora nikad ne mijenjaju
+    /// (indeks se gradi samo u konstruktoru, upiti su samo-citajuci, <see cref="SceneSegment"/> je nepromjenjiv zapis).
+    /// Preuzima i ostala svojstva scene (lim, gabarit reza, grupe ispune, iskljucene konture).
+    /// </summary>
+    private RenderScene(RenderScene source)
+    {
+        Contours = source.Contours;
+        Issues = source.Issues;
+        _excludedContourIds = source._excludedContourIds;
+        _spatialIndex = source._spatialIndex;
+        Segments = source.Segments;
+        _contourBounds = source._contourBounds;
+        Sheet = source.Sheet;
+        CutBounds = source.CutBounds;
+        FillGroups = source.FillGroups;
+        _excludedContours.UnionWith(source._excludedContours);
+    }
+
+    /// <summary>
+    /// Izrez 7a: NOVA scena s istom geometrijom i istim prostornim indeksom (bez ponovne izgradnje, koja na velikim crtezima
+    /// kosta stotinjak milisekundi), ali s drugim odabirom i okvirom selekcije. Izvorna scena ostaje nepromijenjena.
+    /// Sve ostalo (lim, gabarit reza, grupe ispune, iskljucene konture) se prenosi kakvo jest.
+    /// </summary>
+    public RenderScene WithSelection(IReadOnlyCollection<int> selectedContourIds, SceneSelectionRect? selectionRect)
+    {
+        ArgumentNullException.ThrowIfNull(selectedContourIds);
+        return new RenderScene(this)
+        {
+            SelectedContourIds = selectedContourIds,
+            SelectionRect = selectionRect,
+        };
+    }
+
+    /// <summary>
     /// Nesting N2b-1: ploha LIMA u svjetskim koordinatama (mm), ili <c>null</c> kad scena nije na limu.
     ///
     /// Zašto `init` svojstvo, a ne parametar konstruktora: konstruktor je u <c>PublicAPI.Shipped</c> i njegov

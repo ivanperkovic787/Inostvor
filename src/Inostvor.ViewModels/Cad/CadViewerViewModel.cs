@@ -474,11 +474,11 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             return;
         }
 
-        var scene = new RenderScene(_built.Scene.Contours, [])
-        {
-            SelectedContourIds = [.. _selection.Ids],
-            SelectionRect = _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null,
-        };
+        // Izrez 7a: geometrija i prostorni indeks (_built.Scene) se NE grade iznova pri promjeni odabira — dijele se; mijenja se
+        // samo odabir i okvir selekcije.
+        var scene = _built.Scene.WithSelection(
+            [.. _selection.Ids],
+            _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
 
         if (keepView)
         {
