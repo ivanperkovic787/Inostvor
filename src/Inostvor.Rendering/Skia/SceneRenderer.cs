@@ -324,9 +324,9 @@ public sealed class SceneRenderer : IDisposable
         {
             foreach (var item in _visibleBuffer)
             {
-                if (DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
                 {
-                    continue; // LOD: ispod praga piksela
+                    continue; // LOD: ispod praga piksela (osim Unclassified/CAD)
                 }
 
                 var highlighted = showSelection && item.Contour.Id == highlightedContourId;
@@ -415,7 +415,7 @@ public sealed class SceneRenderer : IDisposable
             var overlay = scene.IsExcluded(highlightedContourId) ? _excludedHighlightStroke : _highlightStroke;
             foreach (var item in _visibleBuffer)
             {
-                if (item.Contour.Id == highlightedContourId && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                if (item.Contour.Id == highlightedContourId && !DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
                 {
                     DrawSegment(canvas, camera, item, overlay);
                 }
@@ -428,7 +428,7 @@ public sealed class SceneRenderer : IDisposable
         {
             foreach (var item in _visibleBuffer)
             {
-                if (scene.IsContourSelected(item.Contour.Id) && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                if (scene.IsContourSelected(item.Contour.Id) && !DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
                 {
                     DrawSegment(canvas, camera, item,
                         scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _highlightStroke);

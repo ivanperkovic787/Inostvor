@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Rendering.Scene;
 using Shouldly;
@@ -68,5 +69,25 @@ public sealed class DisplayTessellationTests
         var tiny = new LineSeg(new Point2(0, 0), new Point2(0.5, 0));
         DisplayTessellation.IsSubPixel(tiny, scale: 0.1).ShouldBeTrue();    // 0.05 px
         DisplayTessellation.IsSubPixel(tiny, scale: 100.0).ShouldBeFalse(); // 50 px
+    }
+
+    [Theory]
+    [InlineData(ContourKind.Outer)]
+    [InlineData(ContourKind.Hole)]
+    [InlineData(ContourKind.Open)]
+    public void ShouldCull_OstaleVrste_SubPixelCullRadiKaoPrije(ContourKind kind)
+    {
+        var tiny = new LineSeg(new Point2(0, 0), new Point2(0.5, 0));
+        DisplayTessellation.ShouldCull(kind, tiny, scale: 0.1).ShouldBeTrue();
+        DisplayTessellation.ShouldCull(kind, tiny, scale: 100.0).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ShouldCull_Unclassified_NikadSeNePreskace()
+    {
+        var tiny = new LineSeg(new Point2(0, 0), new Point2(0.5, 0));
+        DisplayTessellation.IsSubPixel(tiny, scale: 0.1).ShouldBeTrue(); // sam segment JE sub-pixel
+        DisplayTessellation.ShouldCull(ContourKind.Unclassified, tiny, scale: 0.1).ShouldBeFalse();
+        DisplayTessellation.ShouldCull(ContourKind.Unclassified, tiny, scale: 100.0).ShouldBeFalse();
     }
 }

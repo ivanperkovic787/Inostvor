@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Kernel;
 using Inostvor.Kernel.Primitives;
 
@@ -42,6 +43,14 @@ public sealed class DisplayTessellation
         var diagonalPixels = Math.Sqrt((b.Width * b.Width) + (b.Height * b.Height)) * scale;
         return diagonalPixels < SubPixelCullThreshold;
     }
+
+    /// <summary>
+    /// Odluka renderera: preskočiti li segment pri zadanoj skali. Sub-pixel cull vrijedi za sve vrste kontura OSIM
+    /// <see cref="ContourKind.Unclassified"/>: CAD pregled crta svaki entitet kao jednu neklasificiranu konturu, a
+    /// fino tesselirana elipsa (do 4096 kratkih segmenata) bi pri odzumiranju cijela nestala iako je kontura vidljivo velika.
+    /// </summary>
+    public static bool ShouldCull(ContourKind kind, ISegment segment, double scale)
+        => kind != ContourKind.Unclassified && IsSubPixel(segment, scale);
 
     /// <summary>
     /// Točke luka za prikaz pri zadanoj skali; kesirano po (segment, bucket).

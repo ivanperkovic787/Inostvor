@@ -1,6 +1,7 @@
 using Inostvor.Cad;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering.Scene;
 using Inostvor.ViewModels.Cad;
 using Shouldly;
 using Xunit;
@@ -189,5 +190,41 @@ public sealed class CadSceneBuilderTests(ITestOutputHelper output)
         }
 
         return max;
+    }
+
+    /// <summary>
+    /// Regresija (izrez 4a): fino tesselirana elipsa pri odzumiranju je nestajala jer je renderer odbacivao svaki
+    /// segment kraci od 0,75 px. CAD konture su Unclassified i NIKAD se ne smiju preskakati po tom pragu — ni jedna od
+    /// cetiri vrste iz test crteza (tanka 0,01, zakrenuta 0,05, obicna, luk 1,5 pi), ni pri velikom ni pri malom zoomu.
+    /// </summary>
+    [Fact]
+    public void TankeElipseILuk_SegmentiSeNeOdbacujuPoSubPixelPragu_NiPriJednomZoomu()
+    {
+        var rot = 20.0 * Math.PI / 180.0;
+        var doc = new CadDocument();
+        doc.Add(new CadEllipse(0, "0", new CadPoint(0, 40), new CadPoint(40, 0), 0.01, 0, 2 * Math.PI));
+        doc.Add(new CadEllipse(0, "0", new CadPoint(0, 0), new CadPoint(40 * Math.Cos(rot), 40 * Math.Sin(rot)), 0.05, 0, 2 * Math.PI));
+        doc.Add(new CadEllipse(0, "0", new CadPoint(0, -40), new CadPoint(40, 0), 0.05, 0, 1.5 * Math.PI));
+        doc.Add(new CadEllipse(0, "0", new CadPoint(0, -85), new CadPoint(30, 0), 0.5, 0, 2 * Math.PI));
+
+        var scene = CadSceneBuilder.Build(doc).Scene;
+
+        scene.Contours.Count.ShouldBe(4);
+        var scales = new[] { 0.5, 3.0, 7.0, 200.0 }; // px/mm: jako odzumirano ... jako zumirano
+        foreach (var contour in scene.Contours)
+        {
+            contour.Kind.ShouldBe(ContourKind.Unclassified);
+            foreach (var scale in scales)
+            {
+                foreach (var segment in contour.Polyline)
+                {
+                    DisplayTessellation.ShouldCull(contour.Kind, segment, scale)
+                        .ShouldBeFalse($"kontura {contour.Id}, mjerilo {scale} px/mm");
+                }
+            }
+        }
+
+        // Smisao testa: stari prag bi na tankoj elipsi (4096 kratkih segmenata) pri 3 px/mm odbacio segmente.
+        scene.Contours[0].Polyline.Any(s => DisplayTessellation.IsSubPixel(s, 3.0)).ShouldBeTrue();
     }
 }
