@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
         CadOpenButton.Click += OnCadOpenClick;
         CadSaveButton.Click += OnCadSaveClick;
         CadSaveAsButton.Click += OnCadSaveAsClick;
+        CadDeleteButton.Click += (_, _) => CadViewer.DeleteRequested();
         CadFitButton.Click += (_, _) => CadViewer.Fit();
 
         Title = ViewModel.WindowTitle;
@@ -548,6 +549,15 @@ public sealed partial class MainWindow : Window
             if (e.Key == Windows.System.VirtualKey.A && IsControlDown())
             {
                 CadViewer.SelectAll();
+                e.Handled = true;
+                return;
+            }
+
+            // Delete brise odabrane CAD entitete. Uvjet je STANJE aplikacije (CAD mod, nije tekstualno polje), ne fokus canvasa —
+            // isti obrazac kao Delete u Nestingu. Blok VRACA prije Job/Nesting grana ispod, pa Delete u CAD modu nikad ne dira JOB.
+            if (e.Key == Windows.System.VirtualKey.Delete && CadViewer.CanDelete)
+            {
+                CadViewer.DeleteRequested();
                 e.Handled = true;
                 return;
             }

@@ -149,6 +149,90 @@ public sealed class CadAttributeLossTests : IDisposable
         doc.AttributeLoss.ShouldAllBe(i => i.Count == 1 && i.Scope == CadAttributeLossScope.Entity);
     }
 
+    // ---- nakon uklanjanja entiteta: brojke vrijede za stanje pri otvaranju, bez omjera "X od N" -----------------------
+
+    /// <summary>Dokument s gubitkom atributa (jedan entitet "boja") i <paramref name="removed"/> uklonjenih entiteta.</summary>
+    private static CadDocument LossDocWithRemovals(int removed)
+    {
+        var doc = new CadDocument();
+        var ids = new List<int>();
+        for (var i = 0; i < removed + 1; i++)
+        {
+            ids.Add(doc.Add(new CadLine(0, "0", new CadPoint(0, i), new CadPoint(10, i))).Id);
+        }
+
+        doc.RegisterEntityAttributeLoss(["boja"]);
+        doc.MarkSaved(doc.Revision);
+        foreach (var id in ids.Take(removed))
+        {
+            doc.Remove(id).ShouldBeTrue();
+        }
+
+        return doc;
+    }
+
+    [Theory]
+    [InlineData(1, "je uklonjen 1 entitet")]
+    [InlineData(2, "su uklonjena 2 entiteta")]
+    [InlineData(4, "su uklonjena 4 entiteta")]
+    [InlineData(5, "je uklonjeno 5 entiteta")]
+    [InlineData(11, "je uklonjeno 11 entiteta")]
+    [InlineData(12, "je uklonjeno 12 entiteta")]
+    [InlineData(14, "je uklonjeno 14 entiteta")]
+    [InlineData(21, "je uklonjen 21 entitet")]
+    [InlineData(22, "su uklonjena 22 entiteta")]
+    [InlineData(25, "je uklonjeno 25 entiteta")]
+    [InlineData(111, "je uklonjeno 111 entiteta")]
+    public void NakonUklanjanja_TekstImaGramatickiIspravanBroj_BezOmjeraXOdN(int removed, string phrase)
+    {
+        var doc = LossDocWithRemovals(removed);
+
+        var text = CadAttributeLossText.Describe(doc).ShouldHaveSingleItem();
+
+        text.ShouldBe(
+            "Atributi entiteta koji se ne prenose u izvoz: boja × 1. " +
+            $"Brojke vrijede za crtež pri otvaranju; od tada {phrase}, pa stvarni broj može biti manji.");
+        text.ShouldNotContain(" od 1)");
+        text.ShouldNotContain("zahvaćeno entiteta");
+    }
+
+    [Fact]
+    public void BezUklanjanja_TekstOstajePotpunoNepromijenjen()
+    {
+        var doc = new CadDocument();
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 1), new CadPoint(10, 1)));
+        doc.RegisterEntityAttributeLoss(["boja"]);
+
+        CadAttributeLossText.Describe(doc).ShouldBe(
+            ["Atributi entiteta koji se NE prenose u izvoz: boja × 1 (zahvaćeno entiteta: 1 od 2)."]);
+    }
+
+    [Fact]
+    public void NakonUklanjanja_RedakSlojevaOstajeIsti()
+    {
+        var doc = LossDocWithRemovals(2);
+        doc.RegisterLayerAttributeLoss("tip linije sloja");
+
+        var lines = CadAttributeLossText.Describe(doc);
+
+        lines.Count.ShouldBe(2);
+        lines[1].ShouldBe("Svojstva slojeva koja se NE prenose u izvoz: tip linije sloja × 1.");
+    }
+
+    [Fact]
+    public void NakonUklanjanja_ProcjenaIzvozaNosiIstiTekst_PotvrdaOstajeObavezna()
+    {
+        var doc = LossDocWithRemovals(3);
+
+        var assessment = CadExportPolicy.Assess(doc, P("izlaz.dxf"));
+
+        assessment.Allowed.ShouldBeTrue();
+        assessment.RequiresAcknowledgement.ShouldBeTrue();
+        assessment.Warnings.ShouldHaveSingleItem().ShouldContain("od tada su uklonjena 3 entiteta");
+        assessment.Warnings[0].ShouldNotContain("zahvaćeno entiteta");
+    }
+
     [Fact]
     public void ByBlockIDvadesetCetveroBitnaBoja_PrijavljujuSeKaoNeutvrdivi_BezSvodenjaNaVrijednost()
     {

@@ -18,6 +18,7 @@ public sealed class CadDocument
     private int _nextId = 1;
     private long _revision;
     private long _savedRevision;
+    private int _removedEntityCount;
 
     public CadDocument(string? sourcePath = null)
     {
@@ -56,6 +57,14 @@ public sealed class CadDocument
     /// gubitka atributa ga NE mijenjaju. Nikad se ne smanjuje i ne prelijeva se tiho (provjerena aritmetika).
     /// </summary>
     public long Revision => _revision;
+
+    /// <summary>
+    /// Koliko je entiteta USPJEŠNO uklonjeno (<see cref="Remove"/>) otkako je dokument izgrađen; nepostojeći Id ga ne mijenja. Ne
+    /// smanjuje se i ne vraća se na nulu spremanjem. Brojke o gubitku atributa (<see cref="AttributeLoss"/>,
+    /// <see cref="EntitiesWithAttributeLoss"/>) bilježe se pri otvaranju i ne prate uklanjanje, pa ovaj brojač označava da više ne
+    /// odgovaraju trenutnom sadržaju.
+    /// </summary>
+    public int RemovedEntityCount => _removedEntityCount;
 
     /// <summary>Revizija koja je zadnja otvorena ili spremljena (vidi <see cref="MarkSaved"/>).</summary>
     public long SavedRevision => _savedRevision;
@@ -151,6 +160,7 @@ public sealed class CadDocument
         var before = Snapshot();
         Touch();
         _entities.RemoveAt(index);
+        _removedEntityCount++;
         Notify(before);
         return true;
     }

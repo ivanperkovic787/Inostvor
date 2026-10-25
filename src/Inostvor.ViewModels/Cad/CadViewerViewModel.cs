@@ -185,10 +185,17 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     /// <summary>Spremi (u vezanu datoteku) je moguć: vezan i izmijenjen dokument.</summary>
     public bool CanSave => SavingPossible && FilePath is not null && IsDirty;
 
+    /// <summary>
+    /// Brisanje odabranih entiteta je moguće: otvoren dokument sa scenom, barem jedan odabrani entitet, nije u tijeku
+    /// spremanje ni učitavanje i nema aktivne geste (tipka miša je još pritisnuta ili se razvlači okvir).
+    /// </summary>
+    public bool CanDelete => _document is not null && _built is not null && !_isSaving && !_isLoading && !_pressed && _selection.Count > 0;
+
     private void OnDocumentStateChanged(object? sender, EventArgs e) => RaiseSaveState();
 
     private void RaiseSaveState()
     {
+        Raise(nameof(CanDelete));
         Raise(nameof(IsDirty));
         Raise(nameof(FilePath));
         Raise(nameof(DisplayPath));
@@ -268,6 +275,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             if (Set(ref _isLoading, value))
             {
                 Raise(nameof(IsNotLoading));
+                Raise(nameof(CanDelete));
                 Raise(nameof(CanSave));
                 Raise(nameof(CanSaveAs));
             }
@@ -284,6 +292,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     private sealed record PreparedOpen(
         CadLoadResult Result, CadSceneResult? Built, string UnsupportedNotice, string Warnings, string Footprint);
 
+    /// <summary>Gabarit nacrtanih entiteta za zaglavlje; prazno kad nema nacrtanih. Isti izracun pri otvaranju i nakon brisanja.</summary>
+    private static string FormatFootprint(CadDocument document)
+        => document.DrawnBounds() is { } b
+            ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} mm")
+            : string.Empty;
+
     private PreparedOpen Prepare(string path)
     {
         try
@@ -296,9 +310,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 
             var document = result.Document!;
             var built = CadSceneBuilder.Build(document);
-            var footprint = document.DrawnBounds() is { } b
-                ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} mm")
-                : string.Empty;
+            var footprint = FormatFootprint(document);
             return new PreparedOpen(result, built, BuildUnsupportedNotice(document), BuildWarnings(document, built), footprint);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
@@ -325,7 +337,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             HudFootprint = string.Empty;
             HudStage = string.Empty;
             SelectionText = string.Empty;
-            Raise(nameof(SelectedCount));
+            RaiseSelectionState();
             Viewport.SetScene(RenderScene.Empty);
             return;
         }
@@ -342,7 +354,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         HudFootprint = prepared.Footprint;
 
         UpdateSelectionText();
-        Raise(nameof(SelectedCount));
+        RaiseSelectionState();
         PushScene(keepView: false);
     }
 
@@ -542,7 +554,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         HudFootprint = string.Empty;
         HudStage = string.Empty;
         SelectionText = string.Empty;
-        Raise(nameof(SelectedCount));
+        RaiseSelectionState();
         Viewport.SetScene(RenderScene.Empty);
     }
 
@@ -581,6 +593,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         _pressShift = shift;
         _baseSelection = [.. _selection.Ids];
         _band = null;
+        Raise(nameof(CanDelete)); // gesta je u tijeku: brisanje je blokirano do otpuštanja
 
         var tolerance = scale > 0 ? PickRadiusPixels / scale : 1.0;
         var hit = CadHitTester.Pick(_document, new CadPoint(world.X, world.Y), tolerance);
@@ -653,7 +666,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         {
             _selection.Set(_baseSelection);
             UpdateSelectionText();
-            Raise(nameof(SelectedCount));
+            RaiseSelectionState();
         }
 
         _band = new SelectionBandState(Aabb.FromCorners(_pressWorld, world), IsCrossing: dx < 0.0);
@@ -673,6 +686,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 
         PointerMoved(world); // uključi završnu poziciju
         _pressed = false;
+        Raise(nameof(CanDelete));
         if (_band is not { } band || _document is null)
         {
             _band = null;
@@ -742,15 +756,63 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         _baseSelection = [];
     }
 
-    /// <summary>Delete u CAD pregledu nema znacenje (nema uredjivanja) — i ne smije stici do JOB-a.</summary>
+    /// <summary>
+    /// Briše SVE trenutačno odabrane entitete jednom naredbom (gumb Obriši, tipka Delete). Uzima se snimka odabranih Id-eva PRIJE
+    /// brisanja i briše se po Id-u (nikad ponovnim hit-testom). Id kojeg više nema u dokumentu preskače se bez učinka; drugi se entitet
+    /// nikad ne briše (Id-evi se ne recikliraju). Brisanje je po entitetu, bez poništavanja: jedini praktični prekid je iznimka
+    /// brojača revizije, a tada <c>finally</c> usklađuje odabir i scenu sa stvarnim stanjem modela. Svaki uspješan <c>Remove</c> je
+    /// jedna revizija. Bez odabira, bez dokumenta, tijekom učitavanja/spremanja i tijekom geste nije ništa (bez iznimke). Izvorna
+    /// datoteka se ne dira; mijenja se samo radni model. Ne ulazi u JOB. Nema Undo-a ni upita: nespremljeno brisanje se gubi
+    /// zatvaranjem ili otvaranjem drugog crteža.
+    /// </summary>
     public void DeleteRequested()
     {
+        if (!CanDelete)
+        {
+            return;
+        }
+
+        var document = _document!;
+        var snapshot = _selection.Ids.OrderBy(id => id).ToArray();
+        try
+        {
+            foreach (var id in snapshot)
+            {
+                document.Remove(id);
+            }
+        }
+        finally
+        {
+            SynchronizeAfterModelChange(document);
+        }
+    }
+
+    /// <summary>
+    /// Nakon promjene modela uskladuje sve sto ovisi o geometriji: odabir (uklanja Id-eve kojih vise nema), scenu (potpuna ponovna
+    /// izgradnja iz modela), gabarit, upozorenja (degenerirani/elipse iz nove scene; tekst o gubitku atributa iz modela) i stanje spremanja.
+    /// </summary>
+    private void SynchronizeAfterModelChange(CadDocument document)
+    {
+        _selection.Prune(document);
+        _built = CadSceneBuilder.Build(document);
+        HudFootprint = FormatFootprint(document);
+        WarningsText = BuildWarnings(document, _built);
+        UpdateSelectionText();
+        RaiseSelectionState();
+        RaiseSaveState();
+        PushScene(keepView: true);
+    }
+
+    private void RaiseSelectionState()
+    {
+        Raise(nameof(SelectedCount));
+        Raise(nameof(CanDelete));
     }
 
     private void OnSelectionChanged()
     {
         UpdateSelectionText();
-        Raise(nameof(SelectedCount));
+        RaiseSelectionState();
         PushScene(keepView: true);
     }
 

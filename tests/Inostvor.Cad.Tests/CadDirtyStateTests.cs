@@ -107,6 +107,100 @@ public sealed class CadDirtyStateTests : IDisposable
         doc.IsDirty.ShouldBeTrue("dirty = promijenjeno od spremanja, ne usporedba sadrzaja");
     }
 
+    // ---- 1b. visestruko uklanjanje: jedna revizija po USPJESNOM Remove, jedan dogadjaj po prijelazu cisto -> izmijenjeno ----
+
+    private static CadDocument CleanDocWithLines(int count, out int[] ids)
+    {
+        var doc = new CadDocument();
+        var list = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            list.Add(doc.Add(Line(i)).Id);
+        }
+
+        doc.MarkSaved(doc.Revision);
+        ids = [.. list];
+        return doc;
+    }
+
+    [Fact]
+    public void VisestrukoUklanjanje_IzCistog_RevizijaPlusK_DogadjajTocnoJednom()
+    {
+        var doc = CleanDocWithLines(5, out var ids);
+        var rev = doc.Revision;
+        var events = 0;
+        doc.StateChanged += (_, _) => events++;
+
+        foreach (var id in ids.Take(3))
+        {
+            doc.Remove(id).ShouldBeTrue();
+        }
+
+        doc.Revision.ShouldBe(rev + 3);
+        events.ShouldBe(1, "dogadjaj se podize samo na prijelazu cisto -> izmijenjeno");
+        doc.IsDirty.ShouldBeTrue();
+        doc.Entities.Count.ShouldBe(2);
+        doc.RemovedEntityCount.ShouldBe(3);
+    }
+
+    [Fact]
+    public void VisestrukoUklanjanje_IzVecIzmijenjenog_RevizijaPlusK_BezDogadjaja()
+    {
+        var doc = CleanDocWithLines(5, out var ids);
+        doc.Add(Line(99)); // vec izmijenjeno
+        var rev = doc.Revision;
+        var events = 0;
+        doc.StateChanged += (_, _) => events++;
+
+        foreach (var id in ids.Take(2))
+        {
+            doc.Remove(id).ShouldBeTrue();
+        }
+
+        doc.Revision.ShouldBe(rev + 2);
+        events.ShouldBe(0);
+        doc.RemovedEntityCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Uklanjanje_NepostojecegIPonovljenogId_NeMijenjaNista()
+    {
+        var doc = CleanDocWithLines(3, out var ids);
+        doc.Remove(ids[0]).ShouldBeTrue();
+        var rev = doc.Revision;
+        var removed = doc.RemovedEntityCount;
+        var events = 0;
+        doc.StateChanged += (_, _) => events++;
+
+        doc.Remove(ids[0]).ShouldBeFalse("ponovljeni Id");
+        doc.Remove(ids[2] + 1000).ShouldBeFalse("nepostojeci Id");
+
+        doc.Revision.ShouldBe(rev);
+        doc.RemovedEntityCount.ShouldBe(removed);
+        events.ShouldBe(0);
+        doc.Entities.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void RemovedEntityCount_BrojiSamoUspjesnaUklanjanja_AAddGaNeDira()
+    {
+        var doc = new CadDocument();
+        doc.RemovedEntityCount.ShouldBe(0);
+
+        var a = doc.Add(Line(0));
+        var b = doc.Add(Line(1));
+        doc.AddLayer(new CadLayer("GEO", 3));
+        doc.RemovedEntityCount.ShouldBe(0);
+
+        doc.Remove(a.Id).ShouldBeTrue();
+        doc.Remove(a.Id).ShouldBeFalse();
+        doc.Remove(b.Id).ShouldBeTrue();
+
+        doc.RemovedEntityCount.ShouldBe(2);
+        doc.MarkSaved(doc.Revision);
+        doc.RemovedEntityCount.ShouldBe(2, "spremanje ne brise povijest uklanjanja");
+    }
+
     // ---- 2. citac: ucitano je cisto ---------------------------------------------------------------------------------
 
     [Fact]

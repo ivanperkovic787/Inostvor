@@ -313,6 +313,12 @@
             <TextBlock Text="Spremi kao…" />
           </StackPanel>
         </Button>
+        <Button x:Name="CadDeleteButton" IsEnabled="{x:Bind CadViewer.CanDelete, Mode=OneWay}" ToolTipService.ToolTip="Obrisi odabrane entitete iz radnog crteza (Delete); izvorna datoteka se ne mijenja">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+            <TextBlock Text="Obriši" />
+          </StackPanel>
+        </Button>
         <Button x:Name="CadFitButton" ToolTipService.ToolTip="Uklopi cijeli crtez">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE9A6;" FontSize="14" />

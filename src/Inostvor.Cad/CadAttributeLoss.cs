@@ -31,9 +31,16 @@ public static class CadAttributeLossText
         var entity = document.AttributeLoss.Where(i => i.Scope == CadAttributeLossScope.Entity).Select(Item).ToList();
         if (entity.Count > 0)
         {
-            lines.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Atributi entiteta koji se NE prenose u izvoz: {string.Join(", ", entity)} (zahvaćeno entiteta: {document.EntitiesWithAttributeLoss} od {document.Entities.Count})."));
+            // Brojke se bilježe pri otvaranju i ne prate uklanjanje entiteta. Nakon uklanjanja omjer „X od N" bio bi netočan
+            // (brojnik zastario, nazivnik trenutačan), pa se ne ispisuje; brojke se izričito vežu uz stanje pri otvaranju.
+            // Bez uklanjanja tekst je ostao potpuno isti.
+            lines.Add(document.RemovedEntityCount > 0
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Atributi entiteta koji se ne prenose u izvoz: {string.Join(", ", entity)}. Brojke vrijede za crtež pri otvaranju; od tada {RemovedPhrase(document.RemovedEntityCount)}, pa stvarni broj može biti manji.")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Atributi entiteta koji se NE prenose u izvoz: {string.Join(", ", entity)} (zahvaćeno entiteta: {document.EntitiesWithAttributeLoss} od {document.Entities.Count})."));
         }
 
         var layer = document.AttributeLoss.Where(i => i.Scope == CadAttributeLossScope.Layer).Select(Item).ToList();
@@ -43,6 +50,28 @@ public static class CadAttributeLossText
         }
 
         return lines.AsReadOnly();
+    }
+
+    /// <summary>
+    /// Gramatički ispravan oblik: 1, 21, 31… „je uklonjen N entitet"; 2–4, 22–24… „su uklonjena N entiteta";
+    /// 5–20, 25–30… (i 11–14 uz bilo koju desetku više) „je uklonjeno N entiteta".
+    /// </summary>
+    private static string RemovedPhrase(int count)
+    {
+        var lastTwo = count % 100;
+        var last = count % 10;
+        var teen = lastTwo is >= 11 and <= 14;
+        if (!teen && last == 1)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"je uklonjen {count} entitet");
+        }
+
+        if (!teen && last is >= 2 and <= 4)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"su uklonjena {count} entiteta");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"je uklonjeno {count} entiteta");
     }
 
     private static string Item(CadAttributeLossItem i) => string.Create(CultureInfo.InvariantCulture, $"{i.Attribute} × {i.Count}");

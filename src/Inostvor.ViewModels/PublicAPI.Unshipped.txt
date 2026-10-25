@@ -964,4 +964,5 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.PointerPressed(Inostvor.Kernel.Primit
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsLoading.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsNotLoading.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.OpenAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanDelete.get -> bool
 Inostvor.ViewModels.MainViewModel.CadModeExited -> System.EventHandler?
