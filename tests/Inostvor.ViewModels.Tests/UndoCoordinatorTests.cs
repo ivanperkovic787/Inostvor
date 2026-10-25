@@ -694,7 +694,8 @@ public sealed class UndoUiRefreshTests : IDisposable
             Substitute.For<Sdk.Post.IPostProcessorCatalog>(), Substitute.For<IFileSaveService>(),
             new ProjectViewModel(Substitute.For<IProjectStore>(), Substitute.For<IAutoSaveService>(), _fileHash),
             _job, _session, _selection, _partProcessor, Substitute.For<IMessageService>(),
-            Substitute.For<IMarkerDxfExporter>(), NullLogger<MainViewModel>.Instance);
+            Substitute.For<IMarkerDxfExporter>(), NullLogger<MainViewModel>.Instance,
+            new Inostvor.ViewModels.Cad.CadViewerViewModel(Substitute.For<Inostvor.Cad.ICadDocumentLoader>()));
     }
 
     [Fact]

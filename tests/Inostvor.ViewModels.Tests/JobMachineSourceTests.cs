@@ -119,6 +119,7 @@ public sealed class JobMachineSourceTests : IDisposable
             new ProjectViewModel(Substitute.For<IProjectStore>(), Substitute.For<IAutoSaveService>(), _fileHash),
             _job, _session, _selection, _partProcessor, Substitute.For<IMessageService>(),
             Substitute.For<IMarkerDxfExporter>(), NullLogger<MainViewModel>.Instance,
+            new Inostvor.ViewModels.Cad.CadViewerViewModel(Substitute.For<Inostvor.Cad.ICadDocumentLoader>()),
             gcodeViewer: viewer);
 
         // Projektni stroj je NAMJERNO drugi od strojа dijela — da se vidi koji je doista upotrijebljen.

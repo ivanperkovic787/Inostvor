@@ -538,6 +538,72 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         return true;
     }
 
+    // ---- zaštita nespremljenih izmjena (faza A) ----
+
+    private bool _decisionPending;
+
+    /// <summary>
+    /// Smije li se dokument ODBACITI (napuštanje CAD-a, otvaranje drugog crteža, zatvaranje prozora). <c>true</c> samo ako nema
+    /// dokumenta, dokument nije izmijenjen, korisnik je izričito odabrao Odbaci, ili je Spremi DOISTA uspjelo (rezultat spremanja
+    /// <c>true</c> I isti dokument I <c>!IsDirty</c>). Otkazivanje, odbijen izvoz, greška zapisa, iznimka, spremanje u tijeku i
+    /// već aktivna odluka (single-flight) sve BLOKIRAJU (<c>false</c>). Čist put završava sinkrono, bez čekanja.
+    /// </summary>
+    public async Task<bool> ConfirmDiscardAsync()
+    {
+        var document = _document;
+        if (document is null || !document.IsDirty)
+        {
+            return true;
+        }
+
+        // Bez usluge poruka korisnik se ne može pitati, pa se dirty dokument ne smije odbaciti.
+        if (_isSaving || _decisionPending || _messages is null)
+        {
+            return false;
+        }
+
+        _decisionPending = true;
+#pragma warning disable CA1031 // granica sustava: iznimka dijaloga ili spremanja mora BLOKIRATI nastavak, ne srušiti proces
+        try
+        {
+            var choice = await _messages.AskUnsavedChangesAsync(
+                "Nespremljene promjene",
+                "Crtež ima promjene koje nisu spremljene. Želite li ih spremiti prije nastavka?").ConfigureAwait(true);
+
+            switch (choice)
+            {
+                case UnsavedChangesChoice.Discard:
+                    return true; // svjesno odbacivanje
+                case UnsavedChangesChoice.Save:
+                    var saved = await SaveAsync().ConfigureAwait(true);
+                    return saved && ReferenceEquals(_document, document) && !document.IsDirty;
+                default:
+                    return false; // Odustani
+            }
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        finally
+        {
+            _decisionPending = false;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>Otvara crtež tek nakon što zaštita nespremljenih izmjena dopusti odbacivanje trenutnog; inače <c>false</c> bez promjene.</summary>
+    public async Task<bool> OpenGuardedAsync(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        return await OpenAsync(path).ConfigureAwait(true);
+    }
+
     /// <summary>Zatvara dokument i prazni scenu (izlazak iz CAD moda). Ne dira JOB.</summary>
     public void Close()
     {

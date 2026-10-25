@@ -50,7 +50,7 @@ public sealed class MainViewModelTests : IDisposable
         _job = CreateJob();
         // Nalaz 6.2: sesija je izvor istine za „ima nespremljenih promjena", pa je testovi moraju moći čitati.
         _session = new ProjectSession(new ProjectDocument { Name = "Test" });
-        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, _session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, baseToolpaths: baseCache, singlePartPicker: _singlePartPicker);
+        return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, _project, _job, _session, _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance, new Inostvor.ViewModels.Cad.CadViewerViewModel(Substitute.For<Inostvor.Cad.ICadDocumentLoader>()), baseToolpaths: baseCache, singlePartPicker: _singlePartPicker);
     }
 
     /// <summary>ADR-035 6b-1: spy koji bilježi redoslijed Seed poziva radi invarijante „Seed prije Reprocess".</summary>

@@ -144,7 +144,8 @@ public sealed class DirtyIndicatorProjectionTests : IDisposable
 
         _session = new ProjectSession(new ProjectDocument { Name = "Test" });
         return new MainViewModel(_undo, _importer, _picker, _catalog, _fileSave, project, job, _session,
-            _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance);
+            _selection, _partProcessor, _messages, _markerExporter, NullLogger<MainViewModel>.Instance,
+            new Inostvor.ViewModels.Cad.CadViewerViewModel(Substitute.For<Inostvor.Cad.ICadDocumentLoader>()));
     }
 
     [Fact]

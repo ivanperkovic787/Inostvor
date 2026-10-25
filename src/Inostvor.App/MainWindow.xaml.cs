@@ -144,7 +144,8 @@ public sealed partial class MainWindow : Window
 
         args.Cancel = true; // zaustavi zatvaranje DOK se ne dobije odgovor
 
-        var mayClose = await ViewModel.ConfirmDiscardUnsavedAsync();
+        // Faza A: odluka (CAD pa JOB, single-flight) živi u ViewModelu; ponovljeni Closing dok je dijalog otvoren ostaje otkazan.
+        var mayClose = await ViewModel.ConfirmCloseAsync();
         if (!mayClose)
         {
             return; // Odustani → aplikacija ostaje otvorena, sesija i dalje prljava
@@ -300,7 +301,27 @@ public sealed partial class MainWindow : Window
 
     private async void OnCadSaveAsClick(object sender, RoutedEventArgs e) => await CadViewer.SaveAsAsync();
 
+    private bool _cadOpenInProgress;
+
     private async void OnCadOpenClick(object sender, RoutedEventArgs e)
+    {
+        if (_cadOpenInProgress)
+        {
+            return; // picker/odluka/učitavanje već traje
+        }
+
+        _cadOpenInProgress = true;
+        try
+        {
+            await OpenCadFileAsync();
+        }
+        finally
+        {
+            _cadOpenInProgress = false;
+        }
+    }
+
+    private async Task OpenCadFileAsync()
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker
         {
@@ -318,7 +339,8 @@ public sealed partial class MainWindow : Window
         // Samo citanje: loader nikad ne pise u izvor. Neuspjeh = poruka u pregledniku, ne iznimka.
         // Izrez 9b: citanje i izgradnja scene idu na pozadinsku nit; rezultat se primjenjuje ovdje (UI nit). Uklapanje samo
         // ako je rezultat primijenjen (zastarjeli zahtjev ili Close ne smiju uklopiti tudji dokument).
-        if (await CadViewer.OpenAsync(file.Path))
+        // Faza A: otvaranje drugog crteža ne smije tiho odbaciti nespremljene izmjene (odluka tek NAKON odabira datoteke).
+        if (await CadViewer.OpenGuardedAsync(file.Path))
         {
             CadCanvas.RequestFit();
         }

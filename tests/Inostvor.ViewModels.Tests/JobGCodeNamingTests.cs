@@ -126,6 +126,7 @@ public sealed class JobGCodeNamingTests : IDisposable
             new ProjectViewModel(Substitute.For<IProjectStore>(), Substitute.For<IAutoSaveService>(), _fileHash),
             job, _session, _selection, _partProcessor, Substitute.For<IMessageService>(),
             Substitute.For<IMarkerDxfExporter>(), NullLogger<MainViewModel>.Instance,
+            new Inostvor.ViewModels.Cad.CadViewerViewModel(Substitute.For<Inostvor.Cad.ICadDocumentLoader>()),
             gcodeViewer: viewer);
     }
 

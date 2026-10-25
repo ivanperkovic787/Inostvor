@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private readonly ISelectionService _selection;
     private readonly IPartProcessor _partProcessor;
     private readonly IMessageService _messages;
+    private readonly Cad.CadViewerViewModel _cadViewer;
     private readonly IImportClassificationDialog? _importDialog; // ADR-033 korak 4
     private readonly IImportIdentityProvider? _importIdentities; // F0: ključ projektnog cachea (ADR-006)
     private readonly IBaseToolpathCache? _baseToolpaths;         // ADR-035 Inc 1 (6b-1): Layer-1 cache
@@ -195,8 +196,49 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     private void EnterCadMode() => WorkspaceMode = WorkspaceMode.Cad;
 
     /// <summary>C1 izrez 2: izlazak iz CAD pregleda natrag u JOB, bez ikakve promjene JOB-a.</summary>
+    /// <remarks>
+    /// Faza A: nespremljene CAD izmjene se ne smiju tiho odbaciti. Odluka (<see cref="Cad.CadViewerViewModel.ConfirmDiscardAsync"/>) pada
+    /// PRIJE promjene moda; <see cref="CadModeExited"/> ostaje samo posljedica koja zatvara pregled. Čist put je sinkron.
+    /// </remarks>
     [RelayCommand]
-    private void BackFromCad() => WorkspaceMode = WorkspaceMode.Job;
+    private async Task BackFromCadAsync()
+    {
+        if (!await _cadViewer.ConfirmDiscardAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        WorkspaceMode = WorkspaceMode.Job;
+    }
+
+    private bool _closeDecisionPending;
+
+    /// <summary>
+    /// Smije li se prozor zatvoriti: najprije CAD (ako ima nespremljenih izmjena), pa JOB. Single-flight: ponovljeni poziv dok je
+    /// odluka u tijeku vraća <c>false</c> (zatvaranje ostaje otkazano) i ne otvara drugi dijalog; zastavica se postavlja PRIJE prvog čekanja.
+    /// </summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (_closeDecisionPending)
+        {
+            return false;
+        }
+
+        _closeDecisionPending = true;
+        try
+        {
+            if (!await _cadViewer.ConfirmDiscardAsync().ConfigureAwait(true))
+            {
+                return false;
+            }
+
+            return await ConfirmDiscardUnsavedAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            _closeDecisionPending = false;
+        }
+    }
 
     /// <summary>
     /// Nesting N1: ulazak u Nesting mode. Za razliku od Single Parta, NE traži odabranu poziciju — nesting
@@ -212,6 +254,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(HasParts))]
     private void EnterNestingMode()
     {
+        if (IsCadMode)
+        {
+            return; // CAD se napušta samo kroz BackFromCadAsync (zaštita nespremljenih izmjena)
+        }
+
         // N2b-1: ulazak uvijek počinje na popisu grupa, ne na limu iz prošlog posjeta. N6.1 §14: istim putem kao
         // „← Natrag" — puno zatvaranje lima pa obnova grupa nad trenutnim stanjem.
         Nesting.BackToGroups();
@@ -221,6 +268,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand]
     private void EnterSinglePart()
     {
+        if (IsCadMode)
+        {
+            return;
+        }
+
         SetReturnToNestingSheet(false);
         WorkspaceMode = WorkspaceMode.SinglePart;
     }
@@ -233,6 +285,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand(CanExecute = nameof(HasParts))]
     private async Task EnterSinglePartModeAsync()
     {
+        if (IsCadMode)
+        {
+            return;
+        }
+
         var selected = _selection.SelectedItems.OfType<Part>().ToList();
 
         Part? target;
@@ -264,7 +321,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     }
 
     [RelayCommand]
-    private void BackToJob() => WorkspaceMode = WorkspaceMode.Job;
+    private void BackToJob()
+    {
+        if (IsCadMode)
+        {
+            return;
+        }
+
+        WorkspaceMode = WorkspaceMode.Job;
+    }
 
     // ---- Single Part s nesting lima ----------------------------------------------------------------------
     //
@@ -293,6 +358,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     internal void OpenSinglePartFor(Part part, bool fromSheet)
     {
         ArgumentNullException.ThrowIfNull(part);
+        if (IsCadMode)
+        {
+            return;
+        }
+
         _selection.SetActive(part); // ADR-037 O2: Current = dio; SelectedItems nepromijenjeni
         SetReturnToNestingSheet(fromSheet);
         WorkspaceMode = WorkspaceMode.SinglePart;
@@ -302,6 +372,11 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand]
     private void BackFromSinglePart()
     {
+        if (IsCadMode)
+        {
+            return;
+        }
+
         var toSheet = _returnToNestingSheet;
         SetReturnToNestingSheet(false);
         WorkspaceMode = toSheet ? WorkspaceMode.Nesting : WorkspaceMode.Job;
@@ -1081,6 +1156,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         IMessageService messages,
         IMarkerDxfExporter markerExporter,
         ILogger<MainViewModel> logger,
+        Cad.CadViewerViewModel cadViewer,
         IImportClassificationDialog? importDialog = null,
         IBaseToolpathCache? baseToolpaths = null,
         ISinglePartPicker? singlePartPicker = null,
@@ -1106,7 +1182,9 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(markerExporter);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(cadViewer);
 
+        _cadViewer = cadViewer;
         _undoService = undoService;
         _importer = importer;
         _filePicker = filePicker;
