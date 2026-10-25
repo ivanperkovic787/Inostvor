@@ -338,7 +338,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         WarningsText = prepared.Warnings;
 
         HudName = Path.GetFileName(path);
-        HudStage = "CAD pregled (samo citanje)";
+        HudStage = "CAD pregled";
         HudFootprint = prepared.Footprint;
 
         UpdateSelectionText();
@@ -507,6 +507,13 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         if (StillCurrent(document, version))
         {
             SaveStatus = "Spremljeno: " + path;
+
+            // Naslov prati stvarno vezanu datoteku (ne izvor) i mijenja se TEK nakon uspješnog spremanja: svi neuspjesi i odbijanja
+            // su se vratili iznad, pa naslov ostaje na prethodnoj datoteci. Zastarjeli dokument naslov ne dira.
+            if (document.FilePath is { } savedPath && Path.GetFileName(savedPath) is { Length: > 0 } savedName)
+            {
+                HudName = savedName;
+            }
         }
 
         // Napomena uz USPJEŠNO spremanje (npr. pomoćna datoteka koju nije bilo moguće obrisati, s točnom putanjom) mora stići do

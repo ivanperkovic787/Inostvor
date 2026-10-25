@@ -444,6 +444,93 @@ public sealed class CadSaveViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SpremiKao_Uspjeh_NaslovJeNazivSpremljeneDatoteke_IzvorNetaknut()
+    {
+        var source = P("izvor.dxf");
+        CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
+        var before = Sha(source);
+        var loaded = CadDxfReader.Read(source).Document!;
+        var picker = new FakePicker { Next = P("novi_crtez.dxf") };
+        var vm = new CadViewerViewModel(new FakeLoader(_ => new CadLoadResult(loaded, null)), new RecordingSaver(), picker, new FakeMessages());
+        vm.Open(source);
+        vm.HudName.ShouldBe("izvor.dxf");
+
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+
+        vm.HudName.ShouldBe("novi_crtez.dxf");
+        vm.HasHud.ShouldBeTrue();
+        vm.DisplayPath.ShouldBe(Path.GetFullPath(P("novi_crtez.dxf")));
+        Sha(source).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task Naslov_NeMijenjaSe_BezUspjesnogSpremanjaZaTrenutniDokument()
+    {
+        // otkazivanje izbora datoteke
+        var (vm, picker, _, _, _) = Make();
+        vm.HudName.ShouldBe("x.dxf");
+        picker.Next = null;
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+        vm.HudName.ShouldBe("x.dxf");
+
+        // neuspjeh zapisa (mapa ne postoji)
+        picker.Next = Path.Combine(_dir, "nema-mape", "a.dxf");
+        (await vm.SaveAsAsync()).ShouldBeFalse();
+        vm.HudName.ShouldBe("x.dxf");
+
+        // odbijeno odredište (izvorna datoteka)
+        var source = P("izvor.dxf");
+        CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
+        var (vmSource, pickerSource, _, _, _) = Make(CadDxfReader.Read(source).Document!);
+        pickerSource.Next = source;
+        (await vmSource.SaveAsAsync()).ShouldBeFalse();
+        vmSource.HudName.ShouldBe("x.dxf");
+
+        // uspjeh, ali je dokument zamijenjen tijekom zapisa: naslov pripada NOVOM dokumentu
+        var first = Doc();
+        var second = Doc();
+        var calls = 0;
+        var saver = new FixedSaver(new CadSaveResult(true, null, [], new string('a', 64)));
+        var vmReplaced = new CadViewerViewModel(
+            new FakeLoader(_ => new CadLoadResult(++calls == 1 ? first : second, null)), saver, new FakePicker { Next = P("n.dxf") }, new FakeMessages());
+        vmReplaced.Open("a.dxf");
+        saver.OnSave = () =>
+        {
+            first.MarkSavedTo(P("n.dxf"), first.Revision, new string('a', 64));
+            vmReplaced.Open("b.dxf");
+        };
+        (await vmReplaced.SaveAsAsync()).ShouldBeTrue();
+        vmReplaced.HudName.ShouldBe("b.dxf");
+    }
+
+    [Fact]
+    public async Task Spremi_UVezanuDatoteku_NaslovOstajeNazivSpremljeneDatoteke()
+    {
+        var (vm, picker, _, _, doc) = Make();
+        picker.Next = P("novi_crtez.dxf");
+        (await vm.SaveAsAsync()).ShouldBeTrue();
+        vm.HudName.ShouldBe("novi_crtez.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(7, 7), new CadPoint(8, 8)));
+
+        (await vm.SaveAsync()).ShouldBeTrue();
+
+        vm.HudName.ShouldBe("novi_crtez.dxf");
+    }
+
+    [Fact]
+    public void Oznaka_JeCadPregled_PoslijeOtvaranja_PraznaPoslijeZatvaranja()
+    {
+        var (vm, _, _, _, _) = Make();
+
+        vm.HudStage.ShouldBe("CAD pregled");
+
+        vm.Close();
+
+        vm.HudStage.ShouldBeEmpty();
+        vm.HudName.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task PropertyChanged_SePodizeZaStanjeSpremanja()
     {
         var (vm, picker, _, _, doc) = Make();

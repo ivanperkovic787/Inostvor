@@ -162,7 +162,7 @@
       <!-- C1 izrez 2: CAD pregled (samo citanje). Ne dira JOB. Naredba se spaja iz code-behinda (vidi napomenu
            uz Single Part Undo/Redo: x:Bind komandi unutar ovih Gridova je ranije rusio CanvasView.Attach). -->
       <Button x:Name="EnterCadButton"
-              ToolTipService.ToolTip="Otvori CAD pregled (samo citanje) — DXF crtez bez ikakve veze s poslom.">
+              ToolTipService.ToolTip="Otvori CAD pregled — DXF crtez bez ikakve veze s poslom.">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE70F;" FontSize="14" />
           <TextBlock Text="CAD pregled" />
@@ -320,7 +320,7 @@
           </StackPanel>
         </Button>
         <AppBarSeparator />
-        <TextBlock Text="CAD pregled (samo citanje)" VerticalAlignment="Center" FontSize="12"
+        <TextBlock Text="CAD pregled" VerticalAlignment="Center" FontSize="12"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <TextBlock Text="{x:Bind CadViewer.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
         <TextBlock Text="Učitavam…" VerticalAlignment="Center" FontSize="12"
