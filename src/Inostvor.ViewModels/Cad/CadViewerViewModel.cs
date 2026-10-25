@@ -191,10 +191,45 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     /// </summary>
     public bool CanDelete => _document is not null && _built is not null && !_isSaving && !_isLoading && !_pressed && _selection.Count > 0;
 
-    private void OnDocumentStateChanged(object? sender, EventArgs e) => RaiseSaveState();
+    /// <summary>
+    /// Poništavanje je moguće: dokument ima radnju za poništiti i nije u tijeku spremanje, učitavanje, gesta ni odluka o
+    /// nespremljenim izmjenama.
+    /// </summary>
+    public bool CanUndo => _document?.CanUndo == true && HistoryAllowed;
+
+    /// <summary>Ponavljanje je moguće: isti uvjeti kao <see cref="CanUndo"/>, za poništenu radnju.</summary>
+    public bool CanRedo => _document?.CanRedo == true && HistoryAllowed;
+
+    private bool HistoryAllowed => !_isSaving && !_isLoading && !_pressed && !_decisionPending;
+
+    /// <summary>Tooltip gumba Poništi, s opisom radnje koju bi poništio.</summary>
+    public string UndoTooltip => _document?.UndoDescription is { } d ? $"Poništi: {d} (Ctrl+Z)" : "Poništi (Ctrl+Z)";
+
+    /// <summary>Tooltip gumba Ponovi, s opisom radnje koju bi ponovio.</summary>
+    public string RedoTooltip => _document?.RedoDescription is { } d ? $"Ponovi: {d} (Ctrl+Y)" : "Ponovi (Ctrl+Y)";
+
+    private void OnDocumentStateChanged(object? sender, EventArgs e)
+    {
+        // Poruka „Spremljeno: …" vrijedi samo dok je dokument čist; kad postane izmijenjen, uklanja se i ne vraća (ni Undo-om).
+        if (_document?.IsDirty == true)
+        {
+            SaveStatus = string.Empty;
+        }
+
+        RaiseSaveState();
+    }
+
+    private void RaiseHistoryState()
+    {
+        Raise(nameof(CanUndo));
+        Raise(nameof(CanRedo));
+        Raise(nameof(UndoTooltip));
+        Raise(nameof(RedoTooltip));
+    }
 
     private void RaiseSaveState()
     {
+        RaiseHistoryState();
         Raise(nameof(CanDelete));
         Raise(nameof(IsDirty));
         Raise(nameof(FilePath));
@@ -275,6 +310,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             if (Set(ref _isLoading, value))
             {
                 Raise(nameof(IsNotLoading));
+                RaiseHistoryState();
                 Raise(nameof(CanDelete));
                 Raise(nameof(CanSave));
                 Raise(nameof(CanSaveAs));
@@ -563,6 +599,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         }
 
         _decisionPending = true;
+        RaiseHistoryState();
 #pragma warning disable CA1031 // granica sustava: iznimka dijaloga ili spremanja mora BLOKIRATI nastavak, ne srušiti proces
         try
         {
@@ -588,6 +625,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         finally
         {
             _decisionPending = false;
+            RaiseHistoryState();
         }
 #pragma warning restore CA1031
     }
@@ -660,6 +698,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         _baseSelection = [.. _selection.Ids];
         _band = null;
         Raise(nameof(CanDelete)); // gesta je u tijeku: brisanje je blokirano do otpuštanja
+        RaiseHistoryState();
 
         var tolerance = scale > 0 ? PickRadiusPixels / scale : 1.0;
         var hit = CadHitTester.Pick(_document, new CadPoint(world.X, world.Y), tolerance);
@@ -753,6 +792,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         PointerMoved(world); // uključi završnu poziciju
         _pressed = false;
         Raise(nameof(CanDelete));
+        RaiseHistoryState();
         if (_band is not { } band || _document is null)
         {
             _band = null;
@@ -825,11 +865,11 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     /// <summary>
     /// Briše SVE trenutačno odabrane entitete jednom naredbom (gumb Obriši, tipka Delete). Uzima se snimka odabranih Id-eva PRIJE
     /// brisanja i briše se po Id-u (nikad ponovnim hit-testom). Id kojeg više nema u dokumentu preskače se bez učinka; drugi se entitet
-    /// nikad ne briše (Id-evi se ne recikliraju). Brisanje je po entitetu, bez poništavanja: jedini praktični prekid je iznimka
-    /// brojača revizije, a tada <c>finally</c> usklađuje odabir i scenu sa stvarnim stanjem modela. Svaki uspješan <c>Remove</c> je
-    /// jedna revizija. Bez odabira, bez dokumenta, tijekom učitavanja/spremanja i tijekom geste nije ništa (bez iznimke). Izvorna
-    /// datoteka se ne dira; mijenja se samo radni model. Ne ulazi u JOB. Nema Undo-a ni upita: nespremljeno brisanje se gubi
-    /// zatvaranjem ili otvaranjem drugog crteža.
+    /// nikad ne briše (Id-evi se ne recikliraju). Brisanje je JEDNA evidentirana radnja (<see cref="CadDocument.RemoveRange"/>) koju je
+    /// moguće poništiti (<see cref="UndoRequestedAsync"/>); revizija raste za 1 po uklonjenom entitetu. Jedini praktični prekid je
+    /// iznimka brojača revizije (bez ikakve promjene modela), a <c>finally</c> usklađuje odabir i scenu sa stvarnim stanjem modela.
+    /// Bez odabira, bez dokumenta, tijekom učitavanja/spremanja i tijekom geste nije ništa (bez iznimke). Izvorna datoteka se ne dira;
+    /// mijenja se samo radni model. Ne ulazi u JOB.
     /// </summary>
     public void DeleteRequested()
     {
@@ -839,12 +879,15 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         }
 
         var document = _document!;
-        var snapshot = _selection.Ids.OrderBy(id => id).ToArray();
+        var targets = _selection.Ids.OrderBy(id => id).Select(document.FindEntity).OfType<CadEntity>().ToArray();
+        var description = targets.Length == 1
+            ? string.Create(CultureInfo.InvariantCulture, $"Brisanje: {targets[0].TypeName} #{targets[0].Id}")
+            : string.Create(CultureInfo.InvariantCulture, $"Brisanje odabira ({targets.Length})");
         try
         {
-            foreach (var id in snapshot)
+            if (targets.Length > 0)
             {
-                document.Remove(id);
+                document.RemoveRange([.. targets.Select(e => e.Id)], description);
             }
         }
         finally
@@ -852,6 +895,79 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             SynchronizeAfterModelChange(document);
         }
     }
+
+    /// <summary>
+    /// Poništava zadnje brisanje (Ctrl+Z / gumb Poništi): vraća entitete na ista mjesta i odabire ih. Ništa ne radi kad
+    /// <see cref="CanUndo"/> nije istinit. Neuspjeh primjene ne mijenja model, korak ostaje u povijesti, korisnik dobiva poruku, a
+    /// ponovnog pokušaja nema.
+    /// </summary>
+    public Task UndoRequestedAsync() => ApplyHistoryAsync(undo: true);
+
+    /// <summary>Ponavlja zadnje poništeno brisanje (Ctrl+Y / gumb Ponovi); odabir se čisti. Pravila kao <see cref="UndoRequestedAsync"/>.</summary>
+    public Task RedoRequestedAsync() => ApplyHistoryAsync(undo: false);
+
+#pragma warning disable CA1031 // granica sustava: iznimka modela ili rukovatelja događaja mora se prikazati korisniku, ne srušiti proces
+    private async Task ApplyHistoryAsync(bool undo)
+    {
+        if (!(undo ? CanUndo : CanRedo))
+        {
+            return;
+        }
+
+        var document = _document!;
+        var revisionBefore = document.Revision;
+        var idsBefore = document.Entities.Select(e => e.Id).ToHashSet();
+        Exception? failure = null;
+        try
+        {
+            _ = undo ? document.Undo() : document.Redo();
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        // Model je atomaran do podizanja događaja: ako je revizija promijenjena, radnja JE primijenjena (iznimku je tada mogao
+        // baciti samo rukovatelj događaja) i sve ovisno o geometriji mora se uskladiti sa stvarnim stanjem.
+        var applied = document.Revision != revisionBefore;
+        if (applied)
+        {
+            try
+            {
+                if (undo)
+                {
+                    _selection.Set(document.Entities.Select(e => e.Id).Where(id => !idsBefore.Contains(id)));
+                }
+                else
+                {
+                    _selection.Clear();
+                }
+            }
+            finally
+            {
+                SynchronizeAfterModelChange(document);
+            }
+        }
+
+        if (failure is null)
+        {
+            return;
+        }
+
+        if (_messages is null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        var title = applied
+            ? (undo ? "Poništeno uz grešku" : "Ponovljeno uz grešku")
+            : (undo ? "Poništavanje nije moguće" : "Ponavljanje nije moguće");
+        var text = applied
+            ? "Promjena je primijenjena, ali obrada promjene nije uspjela: " + failure.Message
+            : failure.Message;
+        await _messages!.ShowAsync(title, text).ConfigureAwait(true);
+    }
+#pragma warning restore CA1031
 
     /// <summary>
     /// Nakon promjene modela uskladuje sve sto ovisi o geometriji: odabir (uklanja Id-eve kojih vise nema), scenu (potpuna ponovna
@@ -873,6 +989,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     {
         Raise(nameof(SelectedCount));
         Raise(nameof(CanDelete));
+        RaiseHistoryState();
     }
 
     private void OnSelectionChanged()

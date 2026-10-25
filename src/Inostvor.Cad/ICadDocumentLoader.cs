@@ -12,6 +12,9 @@ public sealed record CadLoadResult(CadDocument? Document, string? Error)
 /// </summary>
 public interface ICadDocumentLoader
 {
-    /// <summary>Ucitava datoteku samo za citanje; izvor se nikad ne mijenja.</summary>
+    /// <summary>
+    /// Ucitava datoteku samo za citanje; izvor se nikad ne mijenja. Svaki uspjesan poziv vraca NOVU instancu dokumenta
+    /// (s praznom poviješću izmjena).
+    /// </summary>
     CadLoadResult Load(string path);
 }

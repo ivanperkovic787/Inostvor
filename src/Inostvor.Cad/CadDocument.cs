@@ -9,6 +9,9 @@ public sealed class CadDocument
     /// <summary>Sloj koji postoji uvijek (kao u DXF-u).</summary>
     public const string DefaultLayerName = "0";
 
+    /// <summary>Najveći broj korisničkih radnji u povijesti; najstarija se odbacuje.</summary>
+    public const int HistoryCapacity = 100;
+
     private readonly List<CadEntity> _entities = [];
     private readonly List<CadLayer> _layers = [new CadLayer(DefaultLayerName)];
     private readonly List<UnsupportedEntity> _unsupported = [];
@@ -19,6 +22,11 @@ public sealed class CadDocument
     private long _revision;
     private long _savedRevision;
     private int _removedEntityCount;
+
+    // Identitet stanja: samo revizije nastale Undo/Redo-om imaju zapis (upis jednom); ostale revizije su same svoj identitet.
+    private readonly Dictionary<long, long> _restoredStateOfRevision = [];
+    private readonly List<CadHistoryStep> _undoSteps = [];
+    private readonly List<CadHistoryStep> _redoSteps = [];
 
     public CadDocument(string? sourcePath = null)
     {
@@ -54,13 +62,13 @@ public sealed class CadDocument
     /// <summary>
     /// Brojač izmjena modela: raste za 1 pri SVAKOJ stvarnoj izmjeni (entitet dodan/uklonjen, sloj dodan/promijenjen).
     /// Neučinkovite radnje (npr. uklanjanje nepostojećeg, dodavanje postojećeg sloja) i evidencija nepodržanih entiteta, upozorenja i
-    /// gubitka atributa ga NE mijenjaju. Nikad se ne smanjuje i ne prelijeva se tiho (provjerena aritmetika).
+    /// gubitka atributa ga NE mijenjaju. Undo i Redo ga podižu za 1, a RemoveRange za 1 po uklonjenom entitetu. Nikad se ne smanjuje i ne prelijeva se tiho (provjerena aritmetika).
     /// </summary>
     public long Revision => _revision;
 
     /// <summary>
-    /// Koliko je entiteta USPJEŠNO uklonjeno (<see cref="Remove"/>) otkako je dokument izgrađen; nepostojeći Id ga ne mijenja. Ne
-    /// smanjuje se i ne vraća se na nulu spremanjem. Brojke o gubitku atributa (<see cref="AttributeLoss"/>,
+    /// Neto broj entiteta uklonjenih (<see cref="Remove"/>, <see cref="RemoveRange"/>) otkako je dokument izgrađen; nepostojeći Id ga ne
+    /// mijenja, a <see cref="Undo"/> ga smanjuje za broj vraćenih entiteta. Ne vraća se na nulu spremanjem. Brojke o gubitku atributa (<see cref="AttributeLoss"/>,
     /// <see cref="EntitiesWithAttributeLoss"/>) bilježe se pri otvaranju i ne prate uklanjanje, pa ovaj brojač označava da više ne
     /// odgovaraju trenutnom sadržaju.
     /// </summary>
@@ -70,10 +78,31 @@ public sealed class CadDocument
     public long SavedRevision => _savedRevision;
 
     /// <summary>
-    /// Izmijenjeno od otvaranja/zadnjeg spremanja: <c>Revision != SavedRevision</c>. Znači „promijenjeno od spremanja", ne usporedba sadržaja
-    /// (dodaj pa ukloni entitet ostaje izmijenjeno).
+    /// Identitet trenutnog stanja sadržaja. Bez Undo/Redo-a jednak je <see cref="Revision"/>; Undo/Redo daje novu reviziju, ali se
+    /// identitet vraća na identitet stanja koje je vraćeno. Isti identitet znači isti sadržaj.
     /// </summary>
-    public bool IsDirty => _revision != _savedRevision;
+    public long StateId => StateOf(_revision);
+
+    /// <summary>
+    /// Izmijenjeno od otvaranja/zadnjeg spremanja: <c>StateOf(Revision) != StateOf(SavedRevision)</c>. Bez Undo/Redo-a to je točno
+    /// <c>Revision != SavedRevision</c> (dodaj pa ukloni entitet ostaje izmijenjeno). Undo/Redo koji vrati spremljeno stanje
+    /// čini dokument čistim; sadržaj dostignut drugim putem NE prepoznaje se kao spremljen (sigurna strana: ostaje izmijenjeno).
+    /// </summary>
+    public bool IsDirty => StateOf(_revision) != StateOf(_savedRevision);
+
+    private long StateOf(long revision) => _restoredStateOfRevision.TryGetValue(revision, out var state) ? state : revision;
+
+    /// <summary>Ima li radnja koja se može poništiti.</summary>
+    public bool CanUndo => _undoSteps.Count > 0;
+
+    /// <summary>Ima li poništena radnja koja se može ponoviti.</summary>
+    public bool CanRedo => _redoSteps.Count > 0;
+
+    /// <summary>Opis radnje koju bi Undo poništio (<c>null</c> ako je nema).</summary>
+    public string? UndoDescription => _undoSteps.Count > 0 ? _undoSteps[^1].Description : null;
+
+    /// <summary>Opis radnje koju bi Redo ponovio (<c>null</c> ako je nema).</summary>
+    public string? RedoDescription => _redoSteps.Count > 0 ? _redoSteps[^1].Description : null;
 
     /// <summary>
     /// Radna datoteka koju je INOSTVOR zapisao (Spremi kao / Spremi); <c>null</c> dok dokument nije spremljen. Zasebna od
@@ -110,6 +139,7 @@ public sealed class CadDocument
 
         var before = Snapshot();
         Touch();
+        ClearHistory();
         _layers.Add(layer);
         Notify(before);
         return layer;
@@ -127,6 +157,7 @@ public sealed class CadDocument
 
         var before = Snapshot();
         Touch();
+        ClearHistory();
         _layers[index] = layer with { Name = _layers[index].Name };
         Notify(before);
     }
@@ -142,6 +173,7 @@ public sealed class CadDocument
 
         var before = Snapshot();
         Touch();
+        ClearHistory();
         var added = entity with { Id = _nextId++ };
         _entities.Add(added);
         Notify(before);
@@ -159,10 +191,211 @@ public sealed class CadDocument
 
         var before = Snapshot();
         Touch();
+        ClearHistory();
         _entities.RemoveAt(index);
         _removedEntityCount++;
         Notify(before);
         return true;
+    }
+
+    /// <summary>
+    /// Uklanja skup entiteta kao JEDNU evidentiranu korisničku radnju (jedan korak povijesti). Nepostojeći i dupli Id-evi se
+    /// preskaču; ako nema što ukloniti, vraća prazno bez revizije i bez koraka. Revizija raste za 1 po uklonjenom entitetu.
+    /// Pri nedostatku prostora u reviziji baca <see cref="OverflowException"/> BEZ ikakve promjene. Vraća Id-eve uklonjenih entiteta.
+    /// Događaj <see cref="StateChanged"/> podiže se tek nakon potpuno objavljene promjene; iznimka rukovatelja ne poništava promjenu.
+    /// </summary>
+    public IReadOnlyList<int> RemoveRange(IReadOnlyCollection<int> ids, string description)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+
+        var wanted = new HashSet<int>(ids);
+        var items = new List<CadRemovedItem>();
+        for (var i = 0; i < _entities.Count; i++)
+        {
+            if (wanted.Contains(_entities[i].Id))
+            {
+                items.Add(new CadRemovedItem(i, _entities[i]));
+            }
+        }
+
+        if (items.Count == 0)
+        {
+            return [];
+        }
+
+        var k = items.Count;
+        if (_revision > long.MaxValue - k)
+        {
+            throw new OverflowException("Brojač izmjena dokumenta je iscrpljen.");
+        }
+
+        var removedIds = items.Select(x => x.Entity.Id).ToArray();
+        var step = new CadHistoryStep(description, items.AsReadOnly(), StateOf(_revision), _revision + k);
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+
+        var before = Snapshot();
+        for (var j = k - 1; j >= 0; j--)
+        {
+            _entities.RemoveAt(items[j].Index);
+        }
+
+        _revision += k;
+        _removedEntityCount += k;
+        _redoSteps.Clear();
+        _undoSteps.Add(step);
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(before);
+        return removedIds;
+    }
+
+    /// <summary>
+    /// Poništava zadnju evidentiranu radnju: vraća uklonjene entitete na ISTE položaje s istim Id-evima i instancama.
+    /// Revizija raste za 1, a identitet stanja vraća se na stanje prije radnje. Sve se prvo provjeri bez mutacije; pri bilo kojoj
+    /// grešci baca iznimku, ništa se ne mijenja, a korak ostaje na stogu. Atomarno do <see cref="StateChanged"/>: iznimka
+    /// rukovatelja propagira, ali je promjena tada već potpuno objavljena. Vraća Id-eve vraćenih entiteta.
+    /// </summary>
+    public IReadOnlyList<int> Undo()
+    {
+        if (_undoSteps.Count == 0)
+        {
+            throw new InvalidOperationException("Nema radnje za poništavanje.");
+        }
+
+        var step = _undoSteps[^1];
+        var items = step.Items;
+        var k = items.Count;
+        if (StateOf(_revision) != step.StateAfter)
+        {
+            throw new InvalidOperationException("Stanje dokumenta ne odgovara radnji koja se poništava.");
+        }
+
+        var present = new HashSet<int>(_entities.Select(e => e.Id));
+        var seen = new HashSet<int>();
+        var previousIndex = -1;
+        for (var j = 0; j < k; j++)
+        {
+            var item = items[j];
+            if (item.Index <= previousIndex || item.Index > _entities.Count + j)
+            {
+                throw new InvalidOperationException("Položaj entiteta za vraćanje nije valjan.");
+            }
+
+            previousIndex = item.Index;
+            if (present.Contains(item.Entity.Id) || !seen.Add(item.Entity.Id) || item.Entity.Id >= _nextId)
+            {
+                throw new InvalidOperationException("Entitet za vraćanje nije valjan ili već postoji.");
+            }
+
+            if (FindLayer(item.Entity.Layer) is null)
+            {
+                throw new InvalidOperationException($"Sloj '{item.Entity.Layer}' ne postoji.");
+            }
+        }
+
+        if (k > _removedEntityCount)
+        {
+            throw new InvalidOperationException("Brojač uklonjenih entiteta nije dosljedan.");
+        }
+
+        EnsureRevisionRoom(1);
+        var restoredIds = items.Select(x => x.Entity.Id).ToArray();
+        _entities.EnsureCapacity(_entities.Count + k);
+        _restoredStateOfRevision.EnsureCapacity(_restoredStateOfRevision.Count + 1);
+        _redoSteps.EnsureCapacity(_redoSteps.Count + 1);
+
+        var before = Snapshot();
+        for (var j = 0; j < k; j++)
+        {
+            _entities.Insert(items[j].Index, items[j].Entity);
+        }
+
+        _revision++;
+        _restoredStateOfRevision[_revision] = step.StateBefore;
+        _removedEntityCount -= k;
+        _undoSteps.RemoveAt(_undoSteps.Count - 1);
+        _redoSteps.Add(step);
+        Notify(before);
+        return restoredIds;
+    }
+
+    /// <summary>
+    /// Ponavlja zadnju poništenu radnju (ponovno uklanja iste entitete). Pravila atomarnosti i grešaka kao kod <see cref="Undo"/>.
+    /// Vraća Id-eve uklonjenih entiteta.
+    /// </summary>
+    public IReadOnlyList<int> Redo()
+    {
+        if (_redoSteps.Count == 0)
+        {
+            throw new InvalidOperationException("Nema radnje za ponavljanje.");
+        }
+
+        var step = _redoSteps[^1];
+        var items = step.Items;
+        var k = items.Count;
+        if (StateOf(_revision) != step.StateBefore)
+        {
+            throw new InvalidOperationException("Stanje dokumenta ne odgovara radnji koja se ponavlja.");
+        }
+
+        var indexOfId = new Dictionary<int, int>();
+        for (var i = 0; i < _entities.Count; i++)
+        {
+            indexOfId[_entities[i].Id] = i;
+        }
+
+        foreach (var item in items)
+        {
+            if (!indexOfId.TryGetValue(item.Entity.Id, out var index)
+                || index != item.Index
+                || !ReferenceEquals(_entities[index], item.Entity))
+            {
+                throw new InvalidOperationException("Entitet za ponovno uklanjanje ne odgovara zapisu radnje.");
+            }
+        }
+
+        EnsureRevisionRoom(1);
+        var removedIds = items.Select(x => x.Entity.Id).ToArray();
+        _restoredStateOfRevision.EnsureCapacity(_restoredStateOfRevision.Count + 1);
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+
+        var before = Snapshot();
+        for (var j = k - 1; j >= 0; j--)
+        {
+            _entities.RemoveAt(items[j].Index);
+        }
+
+        _revision++;
+        _restoredStateOfRevision[_revision] = step.StateAfter;
+        _removedEntityCount += k;
+        _redoSteps.RemoveAt(_redoSteps.Count - 1);
+        _undoSteps.Add(step);
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(before);
+        return removedIds;
+    }
+
+    private void EnsureRevisionRoom(int needed)
+    {
+        if (_revision > long.MaxValue - needed || _restoredStateOfRevision.ContainsKey(_revision + needed))
+        {
+            throw new OverflowException("Brojač izmjena dokumenta je iscrpljen.");
+        }
+    }
+
+    /// <summary>Briše povijest (nakon neevidentirane mutacije). Rječnik identiteta se NIKAD ne briše.</summary>
+    private void ClearHistory()
+    {
+        _undoSteps.Clear();
+        _redoSteps.Clear();
     }
 
     /// <summary>Evidentira nepodržani entitet (čitač). Ne označava dokument izmijenjenim.</summary>

@@ -319,6 +319,18 @@
             <TextBlock Text="Obriši" />
           </StackPanel>
         </Button>
+        <Button x:Name="CadUndoButton" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CadViewer.UndoTooltip, Mode=OneWay}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+            <TextBlock Text="Poništi" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="CadRedoButton" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CadViewer.RedoTooltip, Mode=OneWay}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE7A6;" FontSize="14" />
+            <TextBlock Text="Ponovi" />
+          </StackPanel>
+        </Button>
         <Button x:Name="CadFitButton" ToolTipService.ToolTip="Uklopi cijeli crtez">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE9A6;" FontSize="14" />

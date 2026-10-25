@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window
         CadSaveButton.Click += OnCadSaveClick;
         CadSaveAsButton.Click += OnCadSaveAsClick;
         CadDeleteButton.Click += (_, _) => CadViewer.DeleteRequested();
+        CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
+        CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
 
         Title = ViewModel.WindowTitle;
@@ -583,6 +585,19 @@ public sealed partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+
+            // Ctrl+Z = Poništi, Ctrl+Y = Ponovi (samo CAD povijest; tipka NIKAD ne dolazi do JOB-a). Ctrl+Shift+Z nije prečac za
+            // Ponovi: guta se bez radnje. VM sam odlučuje je li radnja moguća (gesta, spremanje, odluka).
+            if (e.Key is Windows.System.VirtualKey.Z or Windows.System.VirtualKey.Y && IsControlDown())
+            {
+                if (!IsShiftDown())
+                {
+                    RunCadHistory(undo: e.Key == Windows.System.VirtualKey.Z);
+                }
+
+                e.Handled = true;
+                return;
+            }
         }
 
         // N2b-2: Delete uklanja odabrani komad s lima. Obrađuje se na KORIJENU prozora, ne na canvasu —
@@ -668,6 +683,15 @@ public sealed partial class MainWindow : Window
         => Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private static bool IsShiftDown()
+        => Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// <summary>Poništi/Ponovi CAD brisanja. VM prikazuje poruku o neuspjehu; ovdje nema ničeg za uhvatiti.</summary>
+    private async void RunCadHistory(bool undo)
+        => await (undo ? CadViewer.UndoRequestedAsync() : CadViewer.RedoRequestedAsync()).ConfigureAwait(true);
 
     private bool IsTextInputFocused()
         => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or NumberBox;
