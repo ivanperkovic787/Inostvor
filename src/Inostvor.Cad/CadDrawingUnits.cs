@@ -53,4 +53,20 @@ public static class CadDrawingUnitsInfo
         6 => CadDrawingUnits.Meters,
         _ => CadDrawingUnits.Other,
     };
+
+    /// <summary>
+    /// Kod koji CAD zapisuje u <c>$INSUNITS</c> za poznate jedinice (obrnuto od <see cref="FromInsUnitsCode"/>): 0 bez jedinica, 1 inči,
+    /// 2 stope, 4 mm, 5 cm, 6 m. <c>null</c> za <see cref="CadDrawingUnits.Undeclared"/> (nema koda; zapisuje se 0 jer DXF zapis ne
+    /// može izostaviti varijablu) i za <see cref="CadDrawingUnits.Other"/> (kod je izvorni podatak dokumenta, ne izvodi se).
+    /// </summary>
+    public static int? KnownInsUnitsCode(CadDrawingUnits units) => units switch
+    {
+        CadDrawingUnits.Unitless => 0,
+        CadDrawingUnits.Inches => 1,
+        CadDrawingUnits.Feet => 2,
+        CadDrawingUnits.Millimeters => 4,
+        CadDrawingUnits.Centimeters => 5,
+        CadDrawingUnits.Meters => 6,
+        _ => null,
+    };
 }

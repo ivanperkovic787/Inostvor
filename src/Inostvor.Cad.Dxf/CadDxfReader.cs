@@ -86,7 +86,7 @@ public static class CadDxfReader
         // varijable" od deklariranog 0; ime se uzima samo za neprepoznate vrijednosti (npr. 7 → Kilometers, 99 → "99").
         step[0] = "units";
         var units = CadDrawingUnitsInfo.FromInsUnitsCode(insUnits);
-        doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null);
+        doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null, insUnits);
         step[0] = "layers";
 
         foreach (var l in source.Layers)

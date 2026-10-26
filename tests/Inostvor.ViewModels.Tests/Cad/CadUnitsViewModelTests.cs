@@ -24,7 +24,7 @@ public sealed class CadUnitsViewModelTests
         doc.Add(new CadLine(0, "0", new CadPoint(0, 40), new CadPoint(50, 40)));
         if (units is { } u)
         {
-            doc.SetSourceUnits(u, name);
+            doc.SetSourceUnits(u, name, u == CadDrawingUnits.Other ? 7 : null); // E1b: Other traži izvorni kod
         }
 
         doc.MarkSaved(doc.Revision);

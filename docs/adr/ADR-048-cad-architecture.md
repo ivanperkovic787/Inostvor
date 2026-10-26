@@ -68,7 +68,7 @@ Ovaj dokument **ne zamjenjuje** `ROADMAP-FAZE.md`. On ga razrađuje samo ondje g
 
 - **Entiteti (modelirani):** LINE, ARC, CIRCLE, LWPOLYLINE (zatvorena/otvorena, s bulgeom) i ELLIPSE (prava elipsa/eliptični luk; od izreza ELLIPSE, D9). Svaki ima stabilan interni `EntityId` (ne DXF handle) i `LayerId`.
 - **Slojevi:** naziv, boja (ACI), vidljiv, zaključan, zamrznut. Isključen sloj se ne šalje u JOB (C6).
-- **Dokument:** entiteti, slojevi, jedinice izvora (`$INSUNITS` se čita pri otvaranju i samo prikazuje uz upozorenje kad nisu mm — E1a; CAD ne skalira geometriju, a spremanje jedinice zasad NE čuva: `CadDxfWriter` piše `$INSUNITS=0`, izmjereno; očuvanje je zasebna odluka E1b), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
+- **Dokument:** entiteti, slojevi, jedinice izvora (`$INSUNITS` se čita pri otvaranju i samo prikazuje uz upozorenje kad nisu mm — E1a; CAD ne skalira geometriju; E1b: spremanje čuva deklarirane jedinice — `CadDxfWriter` piše izvorni numerički kod `CadDocument.SourceUnitsCode` (poznate jedinice 1/2/4/5/6, `Other` vjerno npr. 99), bez ikakve promjene koordinata. **Ograničenje:** `Undeclared` (varijable nema u izvoru) i dokument bez podatka o jedinicama zapisuju se kao `$INSUNITS=0`, jer netDxf 3.0.1 ne može izostaviti varijablu (provjereno: `Save` uvijek piše broj, a `Load` ne razlikuje izostavljeno od 0); pri ponovnom otvaranju to je `Unitless`, uz isto upozorenje), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
 - **Neovisan o knjižnici:** model ne ovisi o netDxf-u. Čitanje/pisanje su adapteri na rubu (kao `Import.Common` ↔ čitači).
 - **Nemodelirani entiteti (O15):** prijedlog je *prenositi neizmijenjene* pri spremanju, nikad tiho izgubiti. Izvedivost ovisi o spikeu R-4 (§8, dio C).
 

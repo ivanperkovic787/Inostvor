@@ -76,6 +76,11 @@ public static class CadDxfWriter
         }
 
         var dxf = new DxfDocument(Map(version));
+
+        // E1b: deklarirane jedinice se čuvaju (samo zaglavlje, koordinate se ne diraju). Undeclared / bez podatka → 0, jer netDxf ne može
+        // izostaviti varijablu (provjereno: UnitsProbe); pri ponovnom čitanju to je Unitless. Kod za Other je izvorni, ne rekonstruiran.
+        dxf.DrawingVariables.InsUnits = (netDxf.Units.DrawingUnits)(document.SourceUnitsCode ?? 0);
+
         foreach (var l in document.Layers)
         {
             var isDefault = string.Equals(l.Name, CadDocument.DefaultLayerName, StringComparison.Ordinal);

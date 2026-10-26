@@ -438,10 +438,19 @@ public sealed class CadDocument
     public string? SourceUnitsName { get; private set; }
 
     /// <summary>
-    /// Postavlja jedinice izvora (čitač, jednom, prije objave dokumenta). Ne mijenja <see cref="Revision"/>, <see cref="IsDirty"/> ni povijest.
-    /// Drugi poziv je programska greška.
+    /// Izvorni numerički kod <c>$INSUNITS</c>, ili <c>null</c> kad ga nema (<see cref="CadDrawingUnits.Undeclared"/>, ili dokument bez
+    /// podatka o jedinicama). Za poznate jedinice jednak je kodu iz <see cref="CadDrawingUnitsInfo.KnownInsUnitsCode"/>; za
+    /// <see cref="CadDrawingUnits.Other"/> je vjerno sačuvan izvorni kod (npr. 99) i piše se u datoteku bez rekonstrukcije iz naziva.
     /// </summary>
-    public void SetSourceUnits(CadDrawingUnits units, string? name = null)
+    public int? SourceUnitsCode { get; private set; }
+
+    /// <summary>
+    /// Postavlja jedinice izvora (čitač, jednom, prije objave dokumenta). Ne mijenja <see cref="Revision"/>, <see cref="IsDirty"/> ni povijest.
+    /// Drugi poziv je programska greška. Za <see cref="CadDrawingUnits.Other"/> izvorni <paramref name="code"/> je obavezan; za poznate
+    /// jedinice, ako je naveden, mora odgovarati <see cref="CadDrawingUnitsInfo.KnownInsUnitsCode"/>; za
+    /// <see cref="CadDrawingUnits.Undeclared"/> ne smije biti naveden.
+    /// </summary>
+    public void SetSourceUnits(CadDrawingUnits units, string? name = null, int? code = null)
     {
         if (!Enum.IsDefined(units))
         {
@@ -453,8 +462,27 @@ public sealed class CadDocument
             throw new InvalidOperationException("Jedinice izvora su već postavljene.");
         }
 
+        int? resolved;
+        if (units == CadDrawingUnits.Other)
+        {
+            resolved = code ?? throw new ArgumentException("Za nepodržane jedinice obavezan je izvorni kod $INSUNITS.", nameof(code));
+            if (CadDrawingUnitsInfo.FromInsUnitsCode(resolved) != CadDrawingUnits.Other)
+            {
+                throw new ArgumentException("Kod pripada poznatim jedinicama; koristi ih umjesto Other.", nameof(code));
+            }
+        }
+        else
+        {
+            resolved = CadDrawingUnitsInfo.KnownInsUnitsCode(units);
+            if (code is not null && code != resolved)
+            {
+                throw new ArgumentException("Kod $INSUNITS ne odgovara navedenim jedinicama.", nameof(code));
+            }
+        }
+
         SourceUnits = units;
         SourceUnitsName = name;
+        SourceUnitsCode = resolved;
     }
 
     private void AddLoss(CadAttributeLossScope scope, string attribute)

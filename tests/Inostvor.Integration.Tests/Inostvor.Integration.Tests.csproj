@@ -23,5 +23,7 @@
     <ProjectReference Include="..\..\src\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
     <!-- R3-E E2 (E-T7): spremanje i ponovno otvaranje .ino projekta s DWG izvorom kroz pravi ProjectStore. -->
     <ProjectReference Include="..\..\src\Inostvor.Data\Inostvor.Data.csproj" />
+    <!-- E1b: CAD spremanje čuva $INSUNITS — dokaz da spremljen crtež u Job uvozu ostaje istih dimenzija (CAD -> DXF -> Job). -->
+    <ProjectReference Include="..\..\src\Inostvor.Cad.Dxf\Inostvor.Cad.Dxf.csproj" />
   </ItemGroup>
 </Project>
