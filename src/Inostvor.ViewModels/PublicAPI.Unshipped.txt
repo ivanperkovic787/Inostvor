@@ -740,6 +740,7 @@ Inostvor.ViewModels.MainViewModel.OpenSinglePartFromSheetCommand.get -> Communit
 Inostvor.ViewModels.MainViewModel.SinglePartBackTooltip.get -> string!
 Inostvor.ViewModels.ScaleBar
 static Inostvor.ViewModels.ScaleBar.Compute(double pixelsPerMm) -> (string! Label, double Pixels)
+static Inostvor.ViewModels.ScaleBar.Compute(double pixelsPerUnit, string! unitLabel) -> (string! Label, double Pixels)
 Inostvor.ViewModels.PostProcessorResolver
 static Inostvor.ViewModels.PostProcessorResolver.Resolve(Inostvor.Sdk.Post.IPostProcessorCatalog! catalog, Inostvor.Core.Model.Machines.MachineProfile! machine) -> Inostvor.Sdk.Post.IPostProcessor?
 Inostvor.ViewModels.NestingViewModel.ExportSheetGCodeBlockedReason.get -> string!

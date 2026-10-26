@@ -52,7 +52,7 @@ public static class CadDxfReader
 
         try
         {
-            return new CadReadResult(Build(path, source, DxfEntityScanner.Scan(bytes)), null);
+            return new CadReadResult(Build(path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes)), null);
         }
         catch (Exception ex)
         {
@@ -63,12 +63,12 @@ public static class CadDxfReader
     private static string FirstFrames(Exception ex)
         => string.Join(" | ", (ex.StackTrace ?? string.Empty).Split('\n').Take(3).Select(l => l.Trim()));
 
-    private static CadDocument Build(string path, DxfDocument source, IReadOnlyList<RawDxfEntity> raw)
+    private static CadDocument Build(string path, DxfDocument source, IReadOnlyList<RawDxfEntity> raw, int? insUnits)
     {
         var step = new string[1];
         try
         {
-            return BuildCore(path, source, raw, step);
+            return BuildCore(path, source, raw, insUnits, step);
         }
         catch (Exception ex)
         {
@@ -77,10 +77,16 @@ public static class CadDxfReader
         }
     }
 
-    private static CadDocument BuildCore(string path, DxfDocument source, IReadOnlyList<RawDxfEntity> raw, string[] step)
+    private static CadDocument BuildCore(string path, DxfDocument source, IReadOnlyList<RawDxfEntity> raw, int? insUnits, string[] step)
     {
         step[0] = "doc";
         var doc = new CadDocument(path);
+
+        // E1a: jedinice izvora (samo informacija, bez skaliranja). Kod iz sirovog zaglavlja je mjerodavan jer netDxf ne razlikuje „nema
+        // varijable" od deklariranog 0; ime se uzima samo za neprepoznate vrijednosti (npr. 7 → Kilometers, 99 → "99").
+        step[0] = "units";
+        var units = CadDrawingUnitsInfo.FromInsUnitsCode(insUnits);
+        doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null);
         step[0] = "layers";
 
         foreach (var l in source.Layers)

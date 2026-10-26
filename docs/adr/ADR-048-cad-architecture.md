@@ -68,7 +68,7 @@ Ovaj dokument **ne zamjenjuje** `ROADMAP-FAZE.md`. On ga razrađuje samo ondje g
 
 - **Entiteti (modelirani):** LINE, ARC, CIRCLE, LWPOLYLINE (zatvorena/otvorena, s bulgeom) i ELLIPSE (prava elipsa/eliptični luk; od izreza ELLIPSE, D9). Svaki ima stabilan interni `EntityId` (ne DXF handle) i `LayerId`.
 - **Slojevi:** naziv, boja (ACI), vidljiv, zaključan, zamrznut. Isključen sloj se ne šalje u JOB (C6).
-- **Dokument:** entiteti, slojevi, jedinice (mm; INSUNITS se čita pri otvaranju kao i u uvozu), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
+- **Dokument:** entiteti, slojevi, jedinice izvora (`$INSUNITS` se čita pri otvaranju i samo prikazuje uz upozorenje kad nisu mm — E1a; CAD ne skalira geometriju, a spremanje jedinice zasad NE čuva: `CadDxfWriter` piše `$INSUNITS=0`, izmjereno; očuvanje je zasebna odluka E1b), ciljna DXF verzija pri spremanju, `Dirty`, povijest.
 - **Neovisan o knjižnici:** model ne ovisi o netDxf-u. Čitanje/pisanje su adapteri na rubu (kao `Import.Common` ↔ čitači).
 - **Nemodelirani entiteti (O15):** prijedlog je *prenositi neizmijenjene* pri spremanju, nikad tiho izgubiti. Izvedivost ovisi o spikeu R-4 (§8, dio C).
 

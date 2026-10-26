@@ -428,6 +428,35 @@ public sealed class CadDocument
         AddLoss(CadAttributeLossScope.Layer, attribute);
     }
 
+    /// <summary>
+    /// Jedinice izvorne datoteke (<c>$INSUNITS</c>) ili <c>null</c> kad dokument ne potječe iz datoteke koja ih je čitala (npr. ručno
+    /// izgrađen dokument). Samo informacija: ne skalira geometriju, ne ulazi u reviziju, stanje „izmijenjeno" ni povijest.
+    /// </summary>
+    public CadDrawingUnits? SourceUnits { get; private set; }
+
+    /// <summary>Ime jedinica kad je <see cref="SourceUnits"/> jednako <see cref="CadDrawingUnits.Other"/> (inače <c>null</c>).</summary>
+    public string? SourceUnitsName { get; private set; }
+
+    /// <summary>
+    /// Postavlja jedinice izvora (čitač, jednom, prije objave dokumenta). Ne mijenja <see cref="Revision"/>, <see cref="IsDirty"/> ni povijest.
+    /// Drugi poziv je programska greška.
+    /// </summary>
+    public void SetSourceUnits(CadDrawingUnits units, string? name = null)
+    {
+        if (!Enum.IsDefined(units))
+        {
+            throw new ArgumentOutOfRangeException(nameof(units));
+        }
+
+        if (SourceUnits is not null)
+        {
+            throw new InvalidOperationException("Jedinice izvora su već postavljene.");
+        }
+
+        SourceUnits = units;
+        SourceUnitsName = name;
+    }
+
     private void AddLoss(CadAttributeLossScope scope, string attribute)
     {
         var i = _attributeLoss.FindIndex(x => x.Scope == scope && string.Equals(x.Attribute, attribute, StringComparison.Ordinal));

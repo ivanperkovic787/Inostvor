@@ -331,8 +331,35 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     /// <summary>Gabarit nacrtanih entiteta za zaglavlje; prazno kad nema nacrtanih. Isti izracun pri otvaranju i nakon brisanja.</summary>
     private static string FormatFootprint(CadDocument document)
         => document.DrawnBounds() is { } b
-            ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} mm")
+            ? string.Create(CultureInfo.InvariantCulture, $"{b.Width:0.#} × {b.Height:0.#} {UnitLabel(document)}")
             : string.Empty;
+
+    /// <summary>
+    /// Oznaka jedinica za mjere (E1a): iz <c>$INSUNITS</c> izvora; <c>jed.</c> kad jedinice nisu deklarirane ili nisu podržane.
+    /// <c>null</c> (dokument bez podatka o jedinicama, npr. ručno izgrađen) zadržava dosadašnji „mm". Pravi čitač nikad ne daje <c>null</c>.
+    /// </summary>
+    private static string UnitLabel(CadDocument document)
+        => document.SourceUnits is { } units ? CadDrawingUnitsInfo.Label(units) : "mm";
+
+    /// <summary>
+    /// Jedna linija upozorenja o jedinicama crteža (prazno za mm i za dokument bez podatka o jedinicama). CAD ne pretvara mjerilo;
+    /// uvoz u Job za nedeklarirane i nepodržane jedinice pretpostavlja milimetre — korisnik to mora znati.
+    /// </summary>
+    internal static string BuildUnitsNotice(CadDocument document)
+    {
+        var label = document.SourceUnits is { } u ? CadDrawingUnitsInfo.Label(u) : string.Empty;
+        return document.SourceUnits switch
+        {
+            null or CadDrawingUnits.Millimeters => string.Empty,
+            CadDrawingUnits.Unitless =>
+                "Crtež nema deklariranih jedinica ($INSUNITS=0). Mjere su u jedinicama crteža; uvoz u Job pretpostavlja mm.",
+            CadDrawingUnits.Undeclared =>
+                "U zaglavlju crteža nema $INSUNITS. Mjere su u jedinicama crteža; uvoz u Job pretpostavlja mm.",
+            CadDrawingUnits.Other =>
+                "Jedinice crteža '" + (document.SourceUnitsName ?? "?") + "' nisu podržane. Mjere su u jedinicama crteža; uvoz u Job pretpostavlja mm.",
+            _ => "Jedinice crteža: " + label + ". CAD ne pretvara mjerilo; mjere se prikazuju u " + label + ".",
+        };
+    }
 
     private PreparedOpen Prepare(string path)
     {
@@ -392,6 +419,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         UpdateSelectionText();
         RaiseSelectionState();
         PushScene(keepView: false);
+        UpdateHudScale(); // oznaka jedinica ovisi o novom dokumentu, ne samo o kameri
     }
 
     /// <summary>
@@ -1110,7 +1138,14 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
 
     private static string BuildWarnings(CadDocument document, CadSceneResult built)
     {
-        var lines = new List<string>(document.Warnings);
+        var lines = new List<string>();
+        var unitsNotice = BuildUnitsNotice(document);
+        if (unitsNotice.Length > 0)
+        {
+            lines.Add(unitsNotice);
+        }
+
+        lines.AddRange(document.Warnings);
         lines.AddRange(CadAttributeLossText.Describe(document));
         if (built.SkippedDegenerate > 0)
         {
@@ -1127,7 +1162,17 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         return string.Join(Environment.NewLine, lines);
     }
 
-    private void UpdateHudScale() => (HudScale, HudScaleBarPixels) = ScaleBar.Compute(Viewport.Camera.Scale);
+    /// <summary>
+    /// Mjerna traka u jedinicama crteža (E1a): mm i dokument bez podatka o jedinicama ostaju kao prije (oznake mm/m); cm, m, in, ft i
+    /// „jed." nose vlastitu oznaku, nikad „mm". Kamera CAD-a radi izravno u jedinicama crteža.
+    /// </summary>
+    private void UpdateHudScale()
+    {
+        var units = _document?.SourceUnits;
+        (HudScale, HudScaleBarPixels) = units is { } u && u != CadDrawingUnits.Millimeters
+            ? ScaleBar.Compute(Viewport.Camera.Scale, CadDrawingUnitsInfo.Label(u))
+            : ScaleBar.Compute(Viewport.Camera.Scale);
+    }
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
