@@ -393,13 +393,22 @@
           Visibility="{x:Bind BoolToVisibility(ViewModel.IsNestingMode), Mode=OneWay}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
+
+      <!-- POTREBNO PRESLAGIVANJE: dijelovi su skinuti s lima zbog promjene materijala/debljine/stroja. Trajno vidljivo
+           (i na popisu grupa i uz otvoreni lim) dok korisnik ne presloži; G-kod je do tada blokiran. -->
+      <Border Grid.Row="0" Padding="12,8" Background="#FF7A4B00"
+              Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasRearrangeWarning), Mode=OneWay}">
+        <TextBlock Text="{x:Bind ViewModel.Nesting.RearrangeWarningText, Mode=OneWay}"
+                   TextWrapping="Wrap" Foreground="#FFFFFFFF" FontWeight="SemiBold" />
+      </Border>
 
       <!-- N2b-1: kad je lim otvoren, ova traka NESTAJE — canvas ima svoju. Dvije „Natrag" tipke jedna ispod
            druge nisu dvije razine nego dvoznačnost: operater ne zna koja ga kamo vraća. Vidljiva je točno
            jedna: na popisu vodi u Job, na limu vodi na popis. -->
-      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Padding="8,6"
                   Background="{ThemeResource LayerFillColorDefaultBrush}"
                   Visibility="{x:Bind controls:SheetFormat.Unless(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
         <Button Command="{x:Bind ViewModel.BackToJobCommand}" ToolTipService.ToolTip="Natrag na Job">
@@ -431,7 +440,7 @@
       <!-- N2b-1 (varijanta A): popis grupa i canvas lima su ALTERNATIVE, ne susjedi. Slaganje traži prostor,
            pa otvoreni lim preuzima cijelu radnu površinu — uključujući i desni panel. Povratak je vlastiti
            „← Natrag" iznad canvasa; onaj u gornjoj traci i dalje izlazi iz Nestinga u Job. -->
-      <Grid Grid.Row="1" Visibility="{x:Bind controls:SheetFormat.Unless(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
+      <Grid Grid.Row="2" Visibility="{x:Bind controls:SheetFormat.Unless(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" MinWidth="360" />
           <ColumnDefinition Width="Auto" />
@@ -463,7 +472,7 @@
 
       <!-- N2b-1: otvoreni lim — isti reusable CanvasView kao Job i Single Part, s vlastitim hostom.
            ShowReference=False: lim nije dio, nema nul-točku ni footprint pozicije. -->
-      <Grid Grid.Row="1" Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
+      <Grid Grid.Row="2" Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasOpenSheet), Mode=OneWay}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />

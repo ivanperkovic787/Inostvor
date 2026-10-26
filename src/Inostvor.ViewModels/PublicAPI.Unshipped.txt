@@ -981,3 +981,6 @@ Inostvor.ViewModels.ICanvasHoverHandler.PointerHovered(Inostvor.Kernel.Primitive
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointerHovered(Inostvor.Kernel.Primitives.Point2? world) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.CursorText.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDetailsText.get -> string!
+Inostvor.ViewModels.JobViewModel.RearrangeRequiredPieces.get -> int
+Inostvor.ViewModels.NestingViewModel.HasRearrangeWarning.get -> bool
+Inostvor.ViewModels.NestingViewModel.RearrangeWarningText.get -> string!

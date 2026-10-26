@@ -731,7 +731,16 @@ public sealed partial class JobViewModel : ObservableObject
         DocumentLoaded?.Invoke(this, EventArgs.Empty);
 
         // IZVAN zastavice i NAMJERNO zadnje: dokument je sada cjelovit, pa `Reprocessed` nosi završnu obnovu.
-        Reprocess();
+        RearrangeRequiredPieces = 0;
+        _reprocessingAfterLoad = true;
+        try
+        {
+            Reprocess();
+        }
+        finally
+        {
+            _reprocessingAfterLoad = false;
+        }
     }
 
     /// <summary>
@@ -810,7 +819,40 @@ public sealed partial class JobViewModel : ObservableObject
             _reprocessing = false;
         }
 
+        // Izmjena dijela (materijal, debljina, stroj) koja ga razilazi s limom skida ga s lima PRIJE `Reprocessed`:
+        // tako `UndoCoordinator` snima izmjenu dijela i uklanjanje kao JEDAN korak. Učitavanje (otvaranje, Undo,
+        // Redo) ništa ne uklanja — dokument je tada već konzistentan kakav je spremljen.
+        if (!_reprocessingAfterLoad)
+        {
+            RemoveIncompatiblePlacements();
+        }
+
         Reprocessed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool _reprocessingAfterLoad;
+
+    /// <summary>
+    /// Koliko je komada zadnjim izmjenama skinuto s limova jer dio više ne pripada limu (materijal, debljina ili
+    /// stroj). Veće od nule = „POTREBNO PRESLAGIVANJE". NE sprema se u projekt; briše se pri učitavanju
+    /// dokumenta i kad korisnik uspješno ponovno presloži.
+    /// </summary>
+    public int RearrangeRequiredPieces { get; internal set; }
+
+    private void RemoveIncompatiblePlacements()
+    {
+        var result = SheetCompatibility.RemoveIncompatible(
+            _nestingLayout,
+            [.. Parts.Select(p => p.Part)],
+            [.. Sheets]);
+
+        if (result.RemovedPieces == 0)
+        {
+            return;
+        }
+
+        RearrangeRequiredPieces += result.RemovedPieces;
+        NestingLayout = result.Layout;   // okida NestingLayoutChanged → projekt je izmijenjen
     }
 
     private PartItemViewModel AddPart(Part part)

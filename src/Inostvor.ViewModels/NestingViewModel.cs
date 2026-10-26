@@ -536,6 +536,7 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(HasUnclassified));
         OnPropertyChanged(nameof(HasGroups));
         OnPropertyChanged(nameof(Summary));
+        NotifyRearrangeWarning();
     }
 
     /// <summary>
@@ -811,6 +812,21 @@ public sealed partial class NestingViewModel : ObservableObject
     [ObservableProperty]
     private string _exportSheetGCodeBlockedReason = "";
 
+    /// <summary>Je li potrebno preslagivanje (dijelovi skinuti s lima zbog promjene materijala, debljine ili stroja).</summary>
+    public bool HasRearrangeWarning => _job.RearrangeRequiredPieces > 0;
+
+    /// <summary>Trajno upozorenje; ostaje dok korisnik ne presloži (ili dok se dokument ne učita).</summary>
+    public string RearrangeWarningText => _job.RearrangeRequiredPieces > 0
+        ? FormattableString.Invariant(
+            $"POTREBNO PRESLAGIVANJE — Neki su dijelovi uklonjeni s lima zbog promjene materijala, debljine ili tehnologije (uklonjeno komada: {_job.RearrangeRequiredPieces}). Preostale dijelove potrebno je ponovno presložiti.")
+        : "";
+
+    private void NotifyRearrangeWarning()
+    {
+        OnPropertyChanged(nameof(HasRearrangeWarning));
+        OnPropertyChanged(nameof(RearrangeWarningText));
+    }
+
     private bool SheetReady => _sheetReadiness is { Ready: true } && _composer is not null && _postCatalog is not null;
 
     private bool CanExportSheetGCode() => SheetReady && _fileSave is not null;
@@ -997,6 +1013,37 @@ public sealed partial class NestingViewModel : ObservableObject
                 Parts = parts,
                 Results = results,
             });
+
+            // Iznad postojećeg gatea (njegovi kriteriji ostaju nepromijenjeni): dok traje „POTREBNO PRESLAGIVANJE"
+            // ili dok na limu stoji dio koji mu ne pripada po materijalu/debljini/stroju, G-kod se ne smije izvesti.
+            if (_sheetReadiness.Ready)
+            {
+                var stock = _job.Sheets.FirstOrDefault(s => s.Id == sheet.SheetStockId);
+                var foreign = sheet.Placements
+                    .Select(p => parts.TryGetValue(p.PartId, out var part) ? part : null)
+                    .Where(part => part is not null && !SheetCompatibility.IsPartCompatible(sheet, stock, part))
+                    .Select(part => part!.Name)
+                    .Distinct()
+                    .ToList();
+
+                if (foreign.Count > 0)
+                {
+                    _sheetReadiness = new SheetGCodeReadiness
+                    {
+                        Ready = false,
+                        BlockedReason = "Na limu su dijelovi koji mu ne odgovaraju po materijalu, debljini ili stroju: "
+                            + string.Join(", ", foreign) + ". Potrebno je preslagivanje.",
+                    };
+                }
+                else if (_job.RearrangeRequiredPieces > 0)
+                {
+                    _sheetReadiness = new SheetGCodeReadiness
+                    {
+                        Ready = false,
+                        BlockedReason = "Potrebno preslagivanje: dijelovi su uklonjeni s lima zbog promjene materijala, debljine ili tehnologije.",
+                    };
+                }
+            }
 
             ExportSheetGCodeBlockedReason = _sheetReadiness.Ready ? "" : _sheetReadiness.BlockedReason;
         }
@@ -1440,6 +1487,17 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // 5. Commit.
         var ishod = PredajRaspored(plan, rad.Rezultat!);
+
+        // Uspješno preslagivanje gasi „POTREBNO PRESLAGIVANJE". Prije toga upozorenje ne smije nestati samo zato
+        // što je prikazano. Preslagivanje je prošlo i preko gatea, pa se spremnost lima preračuna.
+        // NoChange = lim je već valjano presložen (raspoređivač nema što mijenjati): i to je „korisnik je preslagao".
+        if (ishod is SheetArrangeOperationOutcome.Success or SheetArrangeOperationOutcome.NoChange
+            && _job.RearrangeRequiredPieces > 0)
+        {
+            _job.RearrangeRequiredPieces = 0;
+            NotifyRearrangeWarning();
+            RecomputeSheetGCodeReadiness();
+        }
 
         // Revizija N5.2: `NoChange` raspoređivača piše vlastitu poruku (`PredajRaspored`), pa privremeni tekst
         // „u tijeku" ne ostaje visjeti. Jedini `NoChange` bez poruke je nestali raspored — tada se tekst briše.
