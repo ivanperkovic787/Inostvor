@@ -365,8 +365,20 @@
       <controls:CanvasView Grid.Row="2" x:Name="CadCanvas"
                            Context="{x:Bind CadViewer}" ShowReference="False" ShowViewButtons="False" DecimateSubPixel="True" />
 
+      <!-- E2: odabir i njegova svojstva lijevo, koordinate pokazivača desno (u jedinicama crteža; samo informacija) -->
       <Border Grid.Row="3" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
-        <TextBlock Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
+        <Grid ColumnSpacing="16">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
+          <TextBlock Grid.Column="1" Text="{x:Bind CadViewer.SelectionDetailsText, Mode=OneWay}" FontSize="12"
+                     TextTrimming="CharacterEllipsis" Opacity="0.85" />
+          <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.CursorText, Mode=OneWay}" FontSize="12"
+                     FontFamily="Consolas" HorizontalAlignment="Right" />
+        </Grid>
       </Border>
     </Grid>
 

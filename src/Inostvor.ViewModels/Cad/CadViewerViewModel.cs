@@ -16,7 +16,7 @@ namespace Inostvor.ViewModels.Cad;
 /// (bez ovisnosti o DXF adapteru). Nepodrzani entiteti se NE prikazuju i to je uvijek vidljivo u
 /// <see cref="UnsupportedNotice"/>.
 /// </summary>
-public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
+public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICanvasHoverHandler
 {
     private const double PickRadiusPixels = 6.0;
 
@@ -296,6 +296,28 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
     /// <summary>Opis odabira, npr. „LINE #12 · sloj CUT"; „Odabrano: 3" za vise.</summary>
     public string SelectionText { get => _selectionText; private set => Set(ref _selectionText, value); }
 
+    private string _selectionDetailsText = string.Empty;
+
+    /// <summary>
+    /// E2: svojstva JEDNOG odabranog LINE/CIRCLE/ARC-a u jedinicama crteža (prazno za ostale tipove i za višestruki odabir). Samo prikaz:
+    /// ne ulazi u reviziju, stanje „izmijenjeno" ni povijest.
+    /// </summary>
+    public string SelectionDetailsText { get => _selectionDetailsText; private set => Set(ref _selectionDetailsText, value); }
+
+    private string _cursorText = string.Empty;
+
+    /// <summary>E2: koordinate pokazivača u jedinicama crteža (prazno kad pokazivač nije nad canvasom ili nema dokumenta).</summary>
+    public string CursorText { get => _cursorText; private set => Set(ref _cursorText, value); }
+
+    /// <summary>
+    /// E2: pokazivač nad canvasom (<c>null</c> = napustio ga je). Osvježava SAMO tekst koordinata — ne dira dokument, odabir, scenu,
+    /// reviziju ni povijest. Bez dokumenta nema koordinata.
+    /// </summary>
+    public void PointerHovered(Point2? world)
+        => CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
+            ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d))
+            : string.Empty;
+
     public int SelectedCount => _selection.Count;
 
     private int _openVersion;
@@ -400,6 +422,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             HudFootprint = string.Empty;
             HudStage = string.Empty;
             SelectionText = string.Empty;
+            SelectionDetailsText = string.Empty;
+            CursorText = string.Empty;
             RaiseSelectionState();
             Viewport.SetScene(RenderScene.Empty);
             return;
@@ -416,6 +440,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         HudStage = "CAD pregled";
         HudFootprint = prepared.Footprint;
 
+        CursorText = string.Empty; // koordinate starog dokumenta (i njegove oznake jedinica) ne smiju preživjeti otvaranje novog
         UpdateSelectionText();
         RaiseSelectionState();
         PushScene(keepView: false);
@@ -686,6 +711,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         HudFootprint = string.Empty;
         HudStage = string.Empty;
         SelectionText = string.Empty;
+        SelectionDetailsText = string.Empty;
+        CursorText = string.Empty;
         RaiseSelectionState();
         Viewport.SetScene(RenderScene.Empty);
     }
@@ -1032,6 +1059,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
         if (_document is null || _selection.Count == 0)
         {
             SelectionText = string.Empty;
+            SelectionDetailsText = string.Empty;
             return;
         }
 
@@ -1042,10 +1070,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler
             SelectionText = e is null
                 ? string.Empty
                 : string.Create(CultureInfo.InvariantCulture, $"{e.TypeName} #{e.Id} · sloj {e.Layer}");
+            SelectionDetailsText = e is null ? string.Empty : CadEntityDescription.Describe(e, UnitLabel(_document));
             return;
         }
 
         SelectionText = string.Create(CultureInfo.InvariantCulture, $"Odabrano: {_selection.Count}");
+        SelectionDetailsText = string.Empty;
     }
 
     /// <summary>

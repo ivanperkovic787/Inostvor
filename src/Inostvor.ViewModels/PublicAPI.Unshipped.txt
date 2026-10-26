@@ -976,3 +976,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.UndoTooltip.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.RedoTooltip.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.UndoRequestedAsync() -> System.Threading.Tasks.Task!
 Inostvor.ViewModels.Cad.CadViewerViewModel.RedoRequestedAsync() -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.ICanvasHoverHandler
+Inostvor.ViewModels.ICanvasHoverHandler.PointerHovered(Inostvor.Kernel.Primitives.Point2? world) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PointerHovered(Inostvor.Kernel.Primitives.Point2? world) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CursorText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDetailsText.get -> string!

@@ -324,6 +324,13 @@ public sealed partial class CanvasView : UserControl
 
     private void OnCanvasPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        // E2: koordinate pokazivača samo za hostove koji ih traže (CAD pregled); Job, Single Part i Nesting ne implementiraju
+        // ICanvasHoverHandler pa se za njih ništa ne mijenja. Poziva se i tijekom geste, prije svih ostalih grana.
+        if (Context is ICanvasHoverHandler hover && Context is { } hoverHost)
+        {
+            hover.PointerHovered(ToWorld(hoverHost, e.GetCurrentPoint(Canvas).Position));
+        }
+
         if (_isCanvasGesture && Context is ICanvasPointerHandler dragHandler && Context is { } dragCtx)
         {
             dragHandler.PointerMoved(ToWorld(dragCtx, e.GetCurrentPoint(Canvas).Position));
@@ -342,6 +349,15 @@ public sealed partial class CanvasView : UserControl
             (position.Y - _lastPointerPosition.Y) * _dpiScale);
         _lastPointerPosition = position;
         e.Handled = true;
+    }
+
+    /// <summary>E2: pokazivač je napustio canvas — koordinate se brišu (samo za hostove s <see cref="ICanvasHoverHandler"/>).</summary>
+    private void OnCanvasPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (Context is ICanvasHoverHandler hover)
+        {
+            hover.PointerHovered(null);
+        }
     }
 
     private void OnCanvasPointerReleased(object sender, PointerRoutedEventArgs e)
