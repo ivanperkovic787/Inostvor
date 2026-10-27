@@ -984,3 +984,18 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDetailsText.get -> string!
 Inostvor.ViewModels.JobViewModel.RearrangeRequiredPieces.get -> int
 Inostvor.ViewModels.NestingViewModel.HasRearrangeWarning.get -> bool
 Inostvor.ViewModels.NestingViewModel.RearrangeWarningText.get -> string!
+Inostvor.ViewModels.Cad.CadLayerItem
+Inostvor.ViewModels.Cad.CadLayerItem.CadLayerItem(string! name, string! display) -> void
+Inostvor.ViewModels.Cad.CadLayerItem.Display.get -> string!
+Inostvor.ViewModels.Cad.CadLayerItem.Name.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveLayerName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveLayerName.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.AreaSelected() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanInquire.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasInquiryText.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasLayers.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.InquiryText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsDistanceActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.Layers.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadLayerItem!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ListSelected() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleDistance() -> void

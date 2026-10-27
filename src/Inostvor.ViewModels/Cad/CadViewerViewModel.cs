@@ -126,6 +126,9 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
                 }
 
                 Raise(nameof(HasDocument));
+                Raise(nameof(CanInquire));
+                RebuildLayers();
+                ResetInquiry();
                 SaveStatus = string.Empty;
                 RaiseSaveState();
             }
@@ -236,6 +239,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         Raise(nameof(DisplayPath));
         Raise(nameof(CanSave));
         Raise(nameof(CanSaveAs));
+        Raise(nameof(CanInquire));
     }
 
     private string? _error;
@@ -314,11 +318,220 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     /// reviziju ni povijest. Bez dokumenta nema koordinata.
     /// </summary>
     public void PointerHovered(Point2? world)
-        => CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
+    {
+        CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
             ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d))
             : string.Empty;
 
+        // DIST: nakon prve točke živi prikaz udaljenosti do pokazivača (samo tekst; ništa se ne sprema).
+        if (_distanceActive && _distanceFirst is { } first && world is { } p && _document is { } doc
+            && double.IsFinite(p.X) && double.IsFinite(p.Y))
+        {
+            InquiryText = CadInquiry.DistanceText(first.X, first.Y, p.X, p.Y, UnitLabel(doc)) + " — kliknite drugu točku";
+        }
+    }
+
     public int SelectedCount => _selection.Count;
+
+    // ---- gornja traka: aktivni sloj i upiti (DIST / AREA / LIST). Sve je SAMO prikaz/stanje pregledača: ne ulazi u dokument,
+    // reviziju, povijest ni spremanje. Mjere su u jedinicama crteža. ----
+
+    private IReadOnlyList<CadLayerItem> _layers = [];
+
+    /// <summary>Slojevi otvorenog dokumenta za birač (naziv + oznake skriven/zaključan/zamrznut iz modela). Prazno bez dokumenta.</summary>
+    public IReadOnlyList<CadLayerItem> Layers { get => _layers; private set => Set(ref _layers, value); }
+
+    public bool HasLayers => _layers.Count > 0;
+
+    private string? _activeLayerName;
+
+    /// <summary>
+    /// Aktivni sloj pregledača. Pamti se kao stanje prikaza (NE u dokumentu): CAD pregled još nema alata za crtanje, pa sloj zasad samo
+    /// označava gdje će se novi entiteti stvarati. Nepoznat, prazan ili <c>null</c> naziv se ignorira (ComboBox zna upisati <c>null</c>).
+    /// </summary>
+    public string? ActiveLayerName
+    {
+        get => _activeLayerName;
+        set
+        {
+            if (string.IsNullOrEmpty(value) || _document?.FindLayer(value) is not { } layer
+                || string.Equals(_activeLayerName, layer.Name, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _activeLayerName = layer.Name;
+            Raise(nameof(ActiveLayerName));
+        }
+    }
+
+    private void RebuildLayers()
+    {
+        Layers = _document is null
+            ? []
+            : [.. _document.Layers.Select(l => new CadLayerItem(l.Name, LayerDisplay(l)))];
+        _activeLayerName = _document is null
+            ? null
+            : (_document.FindLayer(CadDocument.DefaultLayerName)?.Name ?? (_document.Layers.Count > 0 ? _document.Layers[0].Name : null));
+        Raise(nameof(HasLayers));
+        Raise(nameof(ActiveLayerName));
+    }
+
+    private static string LayerDisplay(CadLayer l)
+    {
+        var flags = new List<string>(3);
+        if (!l.Visible)
+        {
+            flags.Add("isključen");
+        }
+
+        if (l.Frozen)
+        {
+            flags.Add("zamrznut");
+        }
+
+        if (l.Locked)
+        {
+            flags.Add("zaključan");
+        }
+
+        return flags.Count == 0 ? l.Name : l.Name + " (" + string.Join(", ", flags) + ")";
+    }
+
+    private enum InquiryKind { None, Distance, Selection }
+
+    private InquiryKind _inquiryKind;
+    private bool _distanceActive;
+    private Point2? _distanceFirst;
+    private string _inquiryText = string.Empty;
+
+    /// <summary>Rezultat zadnjeg upita (DIST, AREA, LIST) u jedinicama crteža; prazno kad nema upita.</summary>
+    public string InquiryText
+    {
+        get => _inquiryText;
+        private set
+        {
+            if (Set(ref _inquiryText, value))
+            {
+                Raise(nameof(HasInquiryText));
+            }
+        }
+    }
+
+    public bool HasInquiryText => _inquiryText.Length > 0;
+
+    /// <summary>DIST je aktivan: pritisci na canvas ne odabiru entitete nego zadaju točke mjerenja.</summary>
+    public bool IsDistanceActive => _distanceActive;
+
+    /// <summary>Gumbi upita rade samo nad otvorenim dokumentom koji se ne učitava ni sprema.</summary>
+    public bool CanInquire => _document is not null && !_isLoading && !_isSaving;
+
+    private void ResetInquiry()
+    {
+        var wasActive = _distanceActive;
+        _distanceActive = false;
+        _distanceFirst = null;
+        _inquiryKind = InquiryKind.None;
+        InquiryText = string.Empty;
+        if (wasActive)
+        {
+            Raise(nameof(IsDistanceActive));
+        }
+    }
+
+    /// <summary>DIST: uključuje/isključuje mjerenje udaljenosti dviju točaka (klik, klik). Točke su NEPOMIČNE na crtežu (bez privlačenja).</summary>
+    public void ToggleDistance()
+    {
+        if (!CanInquire)
+        {
+            return;
+        }
+
+        if (_distanceActive)
+        {
+            ResetInquiry();
+            return;
+        }
+
+        ResetInquiry();
+        _distanceActive = true;
+        _inquiryKind = InquiryKind.Distance;
+        InquiryText = "DIST: kliknite prvu točku (Esc prekida).";
+        Raise(nameof(IsDistanceActive));
+    }
+
+    private bool DistancePicked(Point2 world)
+    {
+        if (!double.IsFinite(world.X) || !double.IsFinite(world.Y) || _document is null)
+        {
+            return true;
+        }
+
+        if (_distanceFirst is not { } first)
+        {
+            _distanceFirst = world;
+            InquiryText = "DIST: kliknite drugu točku.";
+            return true;
+        }
+
+        _distanceFirst = null; // alat ostaje aktivan za sljedeće mjerenje
+        InquiryText = CadInquiry.DistanceText(first.X, first.Y, world.X, world.Y, UnitLabel(_document));
+        return true;
+    }
+
+    /// <summary>LIST: detalji odabranog entiteta — isti tekst i isti izvor kao donja traka (E2), bez dupliciranja logike.</summary>
+    public void ListSelected()
+    {
+        if (!CanInquire)
+        {
+            return;
+        }
+
+        CancelDistanceOnly();
+        _inquiryKind = InquiryKind.Selection;
+        InquiryText = _selection.Count switch
+        {
+            0 => "LIST: nema odabranog entiteta.",
+            1 => "LIST: " + SelectionText + (SelectionDetailsText.Length > 0 ? " · " + SelectionDetailsText : " · (svojstva za ovaj tip još nisu podržana)"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"LIST: odabrano je {_selection.Count} entiteta; odaberite jedan."),
+        };
+    }
+
+    /// <summary>AREA: površina odabranog zatvorenog obrisa (kružnica, puna elipsa, zatvorena polilinija); ostalo se jasno odbija.</summary>
+    public void AreaSelected()
+    {
+        if (!CanInquire || _document is not { } doc)
+        {
+            return;
+        }
+
+        CancelDistanceOnly();
+        _inquiryKind = InquiryKind.Selection;
+        if (_selection.Count == 0)
+        {
+            InquiryText = "AREA: nema odabranog entiteta.";
+        }
+        else if (_selection.Count > 1)
+        {
+            InquiryText = string.Create(CultureInfo.InvariantCulture, $"AREA: odabrano je {_selection.Count} entiteta; odaberite jedan zatvoreni obris.");
+        }
+        else
+        {
+            InquiryText = doc.FindEntity(_selection.Ids.First()) is { } e
+                ? CadInquiry.AreaText(e, UnitLabel(doc))
+                : "AREA: odabrani entitet više ne postoji.";
+        }
+    }
+
+    private void CancelDistanceOnly()
+    {
+        if (_distanceActive)
+        {
+            _distanceActive = false;
+            _distanceFirst = null;
+            Raise(nameof(IsDistanceActive));
+        }
+    }
 
     private int _openVersion;
     private bool _isLoading;
@@ -332,6 +545,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             if (Set(ref _isLoading, value))
             {
                 Raise(nameof(IsNotLoading));
+                Raise(nameof(CanInquire));
                 RaiseHistoryState();
                 Raise(nameof(CanDelete));
                 Raise(nameof(CanSave));
@@ -742,6 +956,11 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             return false;
         }
 
+        if (_distanceActive)
+        {
+            return DistancePicked(world); // DIST troši klik: odabir se ne mijenja
+        }
+
         var scale = Viewport.Camera.Scale;
 
         // Pocetak geste: pamti se odabir PRIJE pritiska (za okvir i za Esc) i modifikatori. Klik nize radi kao i prije.
@@ -886,6 +1105,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     /// </summary>
     public bool CancelGesture()
     {
+        if (_distanceActive)
+        {
+            ResetInquiry();
+            return true;
+        }
+
         if (!_pressed)
         {
             return false;
@@ -1056,6 +1281,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
     private void UpdateSelectionText()
     {
+        if (_inquiryKind == InquiryKind.Selection)
+        {
+            _inquiryKind = InquiryKind.None;
+            InquiryText = string.Empty; // LIST/AREA opisuju odabir; kad se odabir promijeni, rezultat je zastario
+        }
+
         if (_document is null || _selection.Count == 0)
         {
             SelectionText = string.Empty;

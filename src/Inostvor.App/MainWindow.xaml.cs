@@ -34,6 +34,9 @@ public sealed partial class MainWindow : Window
         CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
+        CadDistButton.Click += (_, _) => CadViewer.ToggleDistance();
+        CadAreaButton.Click += (_, _) => CadViewer.AreaSelected();
+        CadListButton.Click += (_, _) => CadViewer.ListSelected();
 
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();

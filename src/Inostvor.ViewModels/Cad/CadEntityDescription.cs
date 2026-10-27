@@ -57,7 +57,7 @@ internal static class CadEntityDescription
     }
 
     /// <summary>Tri decimale, bez nepotrebnih nula; negativna nula se prikazuje kao 0.</summary>
-    private static string Num(double value)
+    internal static string Num(double value)
     {
         var s = value.ToString("0.###", CultureInfo.InvariantCulture);
         return s == "-0" ? "0" : s;
