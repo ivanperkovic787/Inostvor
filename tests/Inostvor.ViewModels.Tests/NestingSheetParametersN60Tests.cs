@@ -257,6 +257,26 @@ public sealed class NestingSheetParametersN60Tests
         nesting.OpenSheet!.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees)).ShouldBe(prije);
     }
 
+    /// <summary>
+    /// Povećana margina: komadi ostaju gdje jesu, ali su sada u zabranjenom pojasu — mora se javiti „presložite lim"
+    /// i G-kod ne smije ostati dostupan (prije: ništa se nije dogodilo, a „Generiraj G-code" je ostao aktivan).
+    /// </summary>
+    [Fact]
+    public void PovecanaMargina_KomadiUPojasuMargine_JavljaPreslagivanjeIBlokiraGKod()
+    {
+        var nesting = Build(
+            NestingProfile.Default with { MarginFromEdge = 0.0, SpacingBetweenParts = 0.0 },
+            [],
+            postavi: true);
+        var prije = nesting.OpenSheet!.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees)).ToList();
+
+        nesting.SetOpenSheetSpacing(50.0, 0.0);
+
+        nesting.ArrangeStatus.ShouldContain("Presložite lim");
+        nesting.ExportSheetGCodeBlockedReason.ShouldNotBeEmpty();
+        nesting.OpenSheet!.Placements.Select(p => (p.Id, p.Position, p.RotationDegrees)).ShouldBe(prije);
+    }
+
     /// <summary>Dva lima ISTE zalihe (dva stroja) s različitim vrijednostima: svaki ručni smještaj koristi svoje.</summary>
     [Fact]
     public void DvaLimaIsteZalihe_SvakiKoristiSvojeVrijednosti()

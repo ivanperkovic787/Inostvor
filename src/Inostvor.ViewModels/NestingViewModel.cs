@@ -1035,6 +1035,15 @@ public sealed partial class NestingViewModel : ObservableObject
                             + string.Join(", ", foreign) + ". Potrebno je preslagivanje.",
                     };
                 }
+                else if (_spacingEditedSheets.Contains(sheet.Id) && _layoutViolationCount > 0)
+                {
+                    _sheetReadiness = new SheetGCodeReadiness
+                    {
+                        Ready = false,
+                        BlockedReason = "Margina ili razmak lima su promijenjeni, a " + _layoutViolationCount.ToString(CultureInfo.InvariantCulture)
+                            + " komada ih ne zadovoljava. Potrebno je preslagivanje.",
+                    };
+                }
                 else if (_job.RearrangeRequiredPieces > 0)
                 {
                     _sheetReadiness = new SheetGCodeReadiness
@@ -1276,6 +1285,23 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>S1: τ — povreda razmaka je <c>d &lt; S − τ</c> (izmjereno: NFP sam odstupa do 0,083 mm ispod S).</summary>
     internal const double SpacingToleranceMm = 0.1;
+
+    /// <summary>
+    /// Limovi kojima je margina/razmak mijenjan RUČNO (N6.0). Za takav lim, dok neki komad ne zadovoljava nove vrijednosti
+    /// (izvan korisne plohe ili bliže od razmaka), G-kod nije dostupan i javlja se „presložite lim". Gate se sam oslobodi
+    /// čim raspored zadovolji vrijednosti. Ostali limovi: S1 (amber) ostaje samo upozorenje, kao dosad.
+    /// </summary>
+    private readonly HashSet<Guid> _spacingEditedSheets = [];
+
+    private int _layoutViolationCount;
+
+    /// <summary>Komad (okvir) je izvan korisne plohe = lim umanjen za marginu po strani (tolerancija τ). Margina ≤ τ → nema provjere.</summary>
+    private static bool OutsideUsableArea(Aabb? sheetBox, double marginMm, Aabb box)
+        => marginMm > SpacingToleranceMm
+            && sheetBox is { } b
+            && !new Aabb(
+                b.MinX + marginMm - SpacingToleranceMm, b.MinY + marginMm - SpacingToleranceMm,
+                b.MaxX - marginMm + SpacingToleranceMm, b.MaxY - marginMm + SpacingToleranceMm).Contains(box);
 
     /// <summary>
     /// Poruka pripada LIMU: kad se otvori drugi lim ili se ode natrag na popis, stara poruka nestaje. Ista instanca
@@ -2532,8 +2558,21 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         // `countsChanged: false` — broj komada se ne mijenja; obnova preračuna S1 s razmakom LIMA (M5: bez pomaka).
+        _spacingEditedSheets.Add(sheet.Id);
         ReplaceSheet(layout, updated, countsChanged: false, description: description);
         RefreshSheetSpacing();
+
+        // Komadi se ne pomiču sami: ako ne zadovoljavaju nove vrijednosti, operater to mora vidjeti i G-kod je blokiran.
+        if (_layoutViolationCount > 0)
+        {
+            ArrangeStatus = "Margina/razmak su promijenjeni: "
+                + _layoutViolationCount.ToString(CultureInfo.InvariantCulture)
+                + " komada ne zadovoljava nove vrijednosti. Presložite lim (G-kod do tada nije dostupan).";
+        }
+        else
+        {
+            _spacingEditedSheets.Remove(sheet.Id);
+        }
     }
 
     /// <summary>Polja i oznake flyouta iz stvarnog stanja lima (otvaranje, izmjena, Undo, zatvaranje).</summary>
@@ -2987,9 +3026,15 @@ public sealed partial class NestingViewModel : ObservableObject
             }
         }
 
+        var margina = Math.Max(0.0, sheet.EdgeMarginMm);
+        var violations = 0;
         for (var i = 0; i < corrected.Count; i++)
         {
             var (placement, item, _) = corrected[i];
+            if (spacing[i] || OutsideUsableArea(sheetBox, margina, placement.BoundingBox))
+            {
+                violations++;
+            }
 
             OpenSheetPlacements.Add(new PlacedPartViewModel
             {
@@ -3005,6 +3050,8 @@ public sealed partial class NestingViewModel : ObservableObject
                 CutOrder = i + 1,
             });
         }
+
+        _layoutViolationCount = violations;
 
         // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
         // za rasporedom ni za klasifikacijom.
