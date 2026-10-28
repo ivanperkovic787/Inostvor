@@ -329,6 +329,7 @@
             <MenuFlyoutItem x:Name="CadMenuDist" Text="DIST — udaljenost" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuArea" Text="AREA — površina" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuList" Text="LIST — detalji entiteta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuMass" Text="MASSPROP — težište i momenti" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Prozor" IsEnabled="False" />
           <MenuBarItem Title="Pomoć" IsEnabled="False" />
@@ -386,7 +387,7 @@
                           IsChecked="{x:Bind CadViewer.IsDistanceActive, Mode=OneWay}"
                           ToolTipService.ToolTip="DIST — udaljenost dviju točaka (klik, klik; Esc prekida)">
               <StackPanel>
-                <FontIcon Glyph="&#xE8AB;" FontSize="13" />
+                <PathIcon Width="16" Height="16" Data="F1 M14.29,6.03 L12.94,4.56 L4.06,12.56 L5.30,13.93 L5.45,14.18 L5.49,14.47 L5.42,14.76 L5.24,14.99 L4.99,15.14 L4.85,15.17 L4.55,15.16 L4.42,15.11 L4.18,14.93 L0.70,11.07 L0.55,10.82 L0.51,10.53 L0.53,10.38 L0.58,10.24 L0.76,10.01 L1.01,9.86 L1.15,9.83 L1.45,9.84 L1.58,9.89 L1.82,10.07 L3.06,11.44 L11.94,3.44 L10.70,2.07 L10.55,1.82 L10.51,1.53 L10.58,1.24 L10.76,1.01 L11.01,0.86 L11.30,0.82 L11.45,0.84 L11.58,0.89 L11.82,1.07 L15.38,5.05 L15.48,5.33 L15.47,5.62 L15.42,5.76 L15.24,5.99 L15.12,6.08 L14.85,6.17 L14.55,6.16 Z M0,0 L0.01,0 L0.01,0.01 L0,0.01 Z M15.99,15.99 L16,15.99 L16,16 L15.99,16 Z" />
                 <TextBlock Text="DIST" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -395,7 +396,7 @@
                     IsChecked="{x:Bind CadViewer.IsAreaActive, Mode=OneWay}"
                     ToolTipService.ToolTip="AREA — površina odabranog zatvorenog obrisa; Shift+klik odabire cijelu konturu (Esc izlazi)">
               <StackPanel>
-                <FontIcon Glyph="&#xE71A;" FontSize="13" />
+                <PathIcon Width="20" Height="20" Data="F1 M2.06,14.33 L0.46,5.33 L0.47,5.03 L0.52,4.89 L0.60,4.76 L0.82,4.55 L7.62,0.55 L7.74,0.49 L8.02,0.45 L8.15,0.47 L8.41,0.57 L15.21,4.97 L15.42,5.17 L15.53,5.44 L15.54,5.73 L13.94,14.93 L13.82,15.22 L13.60,15.43 L13.31,15.54 L13.16,15.55 L2.76,14.95 L2.48,14.88 L2.36,14.81 L2.16,14.60 Z M7.98,2.08 L2.03,5.58 L3.43,13.49 L12.58,14.01 L13.98,5.96 Z M11.11,6.01 L10.99,6.19 L5.39,11.79 L5.21,11.91 L5.00,11.95 L4.79,11.91 L4.61,11.79 L4.49,11.61 L4.45,11.40 L4.49,11.19 L4.61,11.01 L10.21,5.41 L10.29,5.34 L10.49,5.26 L10.71,5.26 L10.91,5.34 L11.06,5.49 L11.11,5.59 L11.15,5.80 Z M12.51,8.61 L12.39,8.79 L8.59,12.59 L8.41,12.71 L8.20,12.75 L7.99,12.71 L7.81,12.59 L7.69,12.41 L7.65,12.20 L7.69,11.99 L7.81,11.81 L11.61,8.01 L11.69,7.94 L11.89,7.86 L12.11,7.86 L12.31,7.94 L12.46,8.09 L12.51,8.19 L12.55,8.40 Z M0,0 L0.01,0 L0.01,0.01 L0,0.01 Z M15.99,15.99 L16,15.99 L16,16 L15.99,16 Z" />
                 <TextBlock Text="AREA" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -404,10 +405,19 @@
                     IsChecked="{x:Bind CadViewer.IsListActive, Mode=OneWay}"
                     ToolTipService.ToolTip="LIST — detalji odabranog entiteta">
               <StackPanel>
-                <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                <PathIcon Width="16" Height="16" Data="F1 M3.86,3.22 L3.89,3.64 L3.75,4.05 L3.47,4.37 L3.08,4.56 L2.66,4.59 L2.25,4.45 L1.93,4.17 L1.74,3.78 L1.71,3.36 L1.85,2.95 L2.13,2.63 L2.52,2.44 L2.94,2.41 L3.35,2.55 L3.67,2.83 Z M14.42,4.12 L14.15,4.24 L14.00,4.25 L6.00,4.25 L5.71,4.19 L5.47,4.03 L5.31,3.79 L5.25,3.50 L5.31,3.21 L5.47,2.97 L5.71,2.81 L6.00,2.75 L14.00,2.75 L14.29,2.81 L14.53,2.97 L14.62,3.08 L14.74,3.35 L14.75,3.50 L14.69,3.79 L14.62,3.92 Z M3.82,7.58 L3.90,8.00 L3.82,8.42 L3.58,8.78 L3.22,9.02 L2.80,9.10 L2.38,9.02 L2.02,8.78 L1.78,8.42 L1.70,8.00 L1.78,7.58 L2.02,7.22 L2.38,6.98 L2.80,6.90 L3.22,6.98 L3.58,7.22 Z M14.29,8.69 L14.00,8.75 L6.00,8.75 L5.71,8.69 L5.47,8.53 L5.31,8.29 L5.25,8.00 L5.31,7.71 L5.47,7.47 L5.71,7.31 L6.00,7.25 L14.00,7.25 L14.29,7.31 L14.53,7.47 L14.62,7.58 L14.74,7.85 L14.74,8.15 L14.62,8.42 L14.53,8.53 Z M3.82,12.08 L3.90,12.50 L3.82,12.92 L3.58,13.28 L3.22,13.52 L2.80,13.60 L2.38,13.52 L2.02,13.28 L1.78,12.92 L1.70,12.50 L1.78,12.08 L2.02,11.72 L2.38,11.48 L2.80,11.40 L3.22,11.48 L3.58,11.72 Z M14.42,13.12 L14.15,13.24 L14.00,13.25 L6.00,13.25 L5.71,13.19 L5.47,13.03 L5.31,12.79 L5.25,12.50 L5.31,12.21 L5.47,11.97 L5.71,11.81 L6.00,11.75 L14.00,11.75 L14.29,11.81 L14.53,11.97 L14.62,12.08 L14.74,12.35 L14.75,12.50 L14.69,12.79 L14.53,13.03 Z M0,0 L0.01,0 L0.01,0.01 L0,0.01 Z M15.99,15.99 L16,15.99 L16,16 L15.99,16 Z" />
                 <TextBlock Text="LIST" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
+          <ToggleButton x:Name="CadMassButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        IsChecked="{x:Bind CadViewer.IsMassActive, Mode=OneWay}"
+                        ToolTipService.ToolTip="MASSPROP — težište i momenti tromosti zatvorenog lika (Shift+klik odabire cijelu konturu; Esc izlazi)">
+            <StackPanel>
+              <PathIcon Width="16" Height="16" Data="F1 M13.84,6.84 L13.90,7.25 L15.15,7.26 L15.29,7.31 L15.53,7.47 L15.69,7.71 L15.75,8.00 L15.74,8.15 L15.62,8.42 L15.42,8.62 L15.15,8.74 L13.90,8.75 L13.84,9.16 L13.69,9.73 L13.50,10.28 L13.25,10.80 L12.95,11.31 L12.60,11.77 L12.21,12.21 L11.77,12.60 L11.31,12.95 L10.80,13.25 L10.28,13.50 L9.73,13.69 L9.16,13.84 L8.75,13.90 L8.75,15.00 L8.69,15.29 L8.53,15.53 L8.42,15.62 L8.15,15.74 L8.00,15.75 L7.85,15.74 L7.58,15.62 L7.47,15.53 L7.31,15.29 L7.25,15.00 L7.25,13.90 L6.84,13.84 L6.27,13.69 L5.72,13.50 L5.20,13.25 L4.69,12.95 L4.23,12.60 L3.79,12.21 L3.40,11.77 L3.05,11.31 L2.75,10.80 L2.50,10.28 L2.31,9.73 L2.16,9.16 L2.10,8.75 L1.00,8.75 L0.71,8.69 L0.47,8.53 L0.38,8.42 L0.26,8.15 L0.25,8.00 L0.31,7.71 L0.38,7.58 L0.58,7.38 L0.71,7.31 L1.00,7.25 L2.10,7.25 L2.16,6.84 L2.31,6.27 L2.50,5.72 L2.75,5.20 L3.05,4.69 L3.40,4.23 L3.79,3.79 L4.23,3.40 L4.69,3.05 L5.20,2.75 L5.72,2.50 L6.27,2.31 L6.84,2.16 L7.25,2.10 L7.25,1.00 L7.31,0.71 L7.38,0.58 L7.58,0.38 L7.71,0.31 L8.00,0.25 L8.15,0.26 L8.42,0.38 L8.53,0.47 L8.69,0.71 L8.75,1.00 L8.75,2.10 L9.16,2.16 L9.73,2.31 L10.28,2.50 L10.80,2.75 L11.31,3.05 L11.77,3.40 L12.21,3.79 L12.60,4.23 L12.95,4.69 L13.25,5.20 L13.50,5.72 L13.69,6.27 Z M12.38,8.75 L8.75,8.75 L8.75,12.38 L9.29,12.26 L9.70,12.11 L10.10,11.92 L10.47,11.70 L10.82,11.44 L11.15,11.15 L11.44,10.82 L11.70,10.47 L11.92,10.10 L12.11,9.70 L12.26,9.29 Z M7.25,12.38 L7.25,8.75 L3.62,8.75 L3.74,9.29 L3.89,9.70 L4.08,10.10 L4.30,10.47 L4.56,10.82 L4.85,11.15 L5.18,11.44 L5.53,11.70 L5.90,11.92 L6.30,12.11 L6.71,12.26 Z M3.62,7.25 L7.25,7.25 L7.25,3.62 L6.71,3.74 L6.30,3.89 L5.90,4.08 L5.53,4.30 L5.18,4.56 L4.85,4.85 L4.56,5.18 L4.30,5.53 L4.08,5.90 L3.89,6.30 L3.74,6.71 Z M8.75,3.62 L8.75,7.25 L12.38,7.25 L12.26,6.71 L12.11,6.30 L11.92,5.90 L11.70,5.53 L11.44,5.18 L11.15,4.85 L10.82,4.56 L10.47,4.30 L10.10,4.08 L9.70,3.89 L9.29,3.74 Z M0,0 L0.01,0 L0.01,0.01 L0,0.01 Z M15.99,15.99 L16,15.99 L16,16 L15.99,16 Z" />
+              <TextBlock Text="MOM" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
           <AppBarSeparator />
           <!-- Object snap (sivo): neće biti u prvom koraku, dolaze čim prije -->
           <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
@@ -560,7 +570,7 @@
           </StackPanel>
         </Border>
         <controls:CanvasView Grid.Column="1" x:Name="CadCanvas"
-                             Context="{x:Bind CadViewer}" ShowReference="False" ShowViewButtons="False" DecimateSubPixel="True" />
+                             Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
 
         <!-- Properties (samo čitanje): odabrani entitet, pogled, crtež. Color/Linetype/Lineweight nisu u modelu pa ih nema. -->
         <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"

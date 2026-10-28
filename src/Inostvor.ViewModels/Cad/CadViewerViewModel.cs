@@ -448,6 +448,26 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     private int? _lastShiftHitId;
     private bool _areaActive;
     private bool _listActive;
+    private bool _massActive;
+    private IReadOnlyList<CadPropertyRow> _massRows = [];
+
+    /// <summary>MASSPROP je odabrana naredba (gumb istaknut): klik na lik prikazuje težište i momente tromosti u Properties panelu.</summary>
+    public bool IsMassActive => _massActive;
+
+    private void SetMassActive(bool value)
+    {
+        if (_massActive != value)
+        {
+            _massActive = value;
+            Raise(nameof(IsMassActive));
+        }
+
+        if (!value && _massRows.Count > 0)
+        {
+            _massRows = [];
+            RefreshProperties();
+        }
+    }
 
     /// <summary>LIST je odabrana naredba (gumb istaknut) do Esc-a ili druge naredbe; klik na entitet odmah ispisuje detalje.</summary>
     public bool IsListActive => _listActive;
@@ -523,6 +543,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         SetMeasureLine(null);
         SetAreaActive(false);
         SetListActive(false);
+        SetMassActive(false);
         _inquiryKind = InquiryKind.None;
         InquiryText = string.Empty;
         if (wasActive)
@@ -643,6 +664,162 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         Log("  " + InquiryText);
     }
 
+    /// <summary>MASSPROP: površina, težište i momenti tromosti odabranog zatvorenog lika (kružnica, elipsa, polilinija ili kontura od više entiteta; Shift+klik).</summary>
+    public void MassPropsSelected()
+    {
+        if (!CanInquire || _document is not { } doc)
+        {
+            return;
+        }
+
+        CancelDistanceOnly();
+        SetMassActive(true);
+        _inquiryKind = InquiryKind.Selection;
+        Log("Naredba: MASSPROP");
+        var reason = "nema odabranog entiteta";
+        var mom = default(Mom);
+        CadBounds? bounds = null;
+        var holes = 0;
+        var ok = false;
+        var selected = new List<CadEntity>();
+        foreach (var id in _selection.Ids)
+        {
+            if (doc.FindEntity(id) is { } found)
+            {
+                selected.Add(found);
+            }
+        }
+
+        if (selected.Count == 1)
+        {
+            ok = CadMoments.TryOf(selected[0], out mom, out reason);
+            bounds = selected[0].Bounds;
+        }
+        else if (selected.Count > 1)
+        {
+            var components = GroupComponents(doc, selected);
+            if (components.Count == 1)
+            {
+                // Jedna kontura od više entiteta (Shift+klik); ako lanac grana ili ima razmak, traži se najmanja petlja kroz klik.
+                ok = CadInquiry.TryChainArea(selected, out _, out mom, out reason);
+                bounds = UnionBounds(selected);
+                if (!ok && _lastShiftHitId is { } clicked && reason is "kontura se grana" or "lanac nije zatvoren")
+                {
+                    bounds = null;
+                    ok = CadInquiry.TryLoopArea(
+                        SelectableEntities(doc), clicked, CadChains.DefaultTolerance, CadInquiry.LoopGapTolerance,
+                        out _, out _, out _, out mom, out reason);
+                }
+            }
+            else
+            {
+                // Više kontura: najveća je vanjska, ostale su rupe (presjek cijevi, lima s provrtima).
+                var contours = new List<(Mom M, CadBounds B)>();
+                ok = true;
+                foreach (var component in components)
+                {
+                    Mom cm;
+                    string cr;
+                    var cok = component.Count == 1
+                        ? CadMoments.TryOf(component[0], out cm, out cr)
+                        : CadInquiry.TryChainArea(component, out _, out cm, out cr);
+                    if (!cok)
+                    {
+                        ok = false;
+                        reason = cr;
+                        break;
+                    }
+
+                    contours.Add((cm, UnionBounds(component)));
+                }
+
+                if (ok)
+                {
+                    ok = CadMoments.TrySection(contours, out mom, out var outerBounds, out holes, out reason);
+                    bounds = outerBounds;
+                }
+            }
+        }
+
+        if (ok && MassProps.TryFrom(mom, bounds, out var props))
+        {
+            var unit = UnitLabel(doc);
+            _massRows = CadPropertyRows.Mass(props, unit);
+            var head = holes > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"MASSPROP: presjek s {holes} rupa(e)")
+                : "MASSPROP";
+            InquiryText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{head}: površina {CadEntityDescription.Num(props.Area)} {unit}², težište ({CadEntityDescription.Num(props.Cx)}, {CadEntityDescription.Num(props.Cy)})");
+            Log("  " + InquiryText);
+
+            // Momenti otpora i u naredbenom retku (uz Properties): zaseban redak, da stane u zadnje tri linije povijesti.
+            if (double.IsFinite(props.Wx) && double.IsFinite(props.Wy))
+            {
+                var modulus = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"  Moment otpora: Wx = {CadEntityDescription.Num(props.Wx)} {unit}³, Wy = {CadEntityDescription.Num(props.Wy)} {unit}³");
+                Log(modulus);
+            }
+
+            RefreshProperties();
+            return;
+        }
+        else
+        {
+            _massRows = [];
+            InquiryText = "MASSPROP: nije moguće — " + (ok ? "lik nema površinu" : reason) + ".";
+        }
+
+        Log("  " + InquiryText);
+        RefreshProperties();
+    }
+
+    private static CadBounds UnionBounds(List<CadEntity> entities)
+    {
+        var box = entities[0].Bounds;
+        for (var i = 1; i < entities.Count; i++)
+        {
+            box = box.Union(entities[i].Bounds);
+        }
+
+        return box;
+    }
+
+    /// <summary>Razdvaja odabrane entitete u zasebne konture (povezani krajevima unutar tolerancije lanca; samo među ODABRANIMA).</summary>
+    private static List<List<CadEntity>> GroupComponents(CadDocument doc, List<CadEntity> selected)
+    {
+        var remaining = new HashSet<int>(selected.Select(e => e.Id));
+        var components = new List<List<CadEntity>>();
+        foreach (var e in selected)
+        {
+            if (!remaining.Contains(e.Id))
+            {
+                continue;
+            }
+
+            var ids = CadChains.ConnectedIds(doc, e.Id).Where(remaining.Contains).ToList();
+            if (ids.Count == 0)
+            {
+                ids = [e.Id];
+            }
+
+            var component = new List<CadEntity>();
+            foreach (var id in ids)
+            {
+                remaining.Remove(id);
+                if (doc.FindEntity(id) is { } member)
+                {
+                    component.Add(member);
+                }
+            }
+
+            components.Add(component);
+        }
+
+        return components;
+    }
+
     private static List<CadEntity> SelectableEntities(CadDocument doc)
     {
         var all = new List<CadEntity>();
@@ -661,6 +838,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     {
         SetAreaActive(false);
         SetListActive(false);
+        SetMassActive(false);
         if (_distanceActive)
         {
             _distanceActive = false;
@@ -1162,6 +1340,10 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         {
             ListSelected(); // LIST odabran: klik na entitet odmah ispisuje detalje
         }
+        else if (_massActive)
+        {
+            MassPropsSelected(); // MASSPROP odabran: klik na lik odmah daje težište i momente
+        }
 
         return true;
     }
@@ -1253,7 +1435,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     /// </summary>
     public bool CancelGesture()
     {
-        if (_distanceActive || _areaActive || _listActive)
+        if (_distanceActive || _areaActive || _listActive || _massActive)
         {
             ResetInquiry();
             return true;
@@ -1470,6 +1652,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             rows.Add(new("Odabrano", _selection.Count.ToString(CultureInfo.InvariantCulture)));
         }
 
+        if (_massRows.Count > 0)
+        {
+            rows.Add(new("Težište i momenti", string.Empty, true));
+            rows.AddRange(_massRows);
+        }
+
         var cam = Viewport.Camera;
         var scale = cam.Scale > 0 && double.IsFinite(cam.Scale) ? cam.Scale : 1.0;
         rows.Add(new("Pogled", string.Empty, true));
@@ -1499,6 +1687,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         {
             _inquiryKind = InquiryKind.None;
             InquiryText = string.Empty; // LIST/AREA opisuju odabir; kad se odabir promijeni, rezultat je zastario
+            _massRows = [];
         }
 
         if (_document is null || _selection.Count == 0)

@@ -1,3 +1,5 @@
 #nullable enable
 Inostvor.Import.AcadSharp.ServiceCollectionExtensions
 static Inostvor.Import.AcadSharp.ServiceCollectionExtensions.AddInostvorDwgImport(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Inostvor.Import.AcadSharp.DwgDxfConverter
+static Inostvor.Import.AcadSharp.DwgDxfConverter.ConvertToDxf(string! dwgPath, string! dxfPath) -> string?

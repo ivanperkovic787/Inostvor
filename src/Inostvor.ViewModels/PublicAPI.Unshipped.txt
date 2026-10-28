@@ -1012,3 +1012,5 @@ Inostvor.ViewModels.Cad.CadPropertyRow.Name.init -> void
 Inostvor.ViewModels.Cad.CadPropertyRow.Value.get -> string!
 Inostvor.ViewModels.Cad.CadPropertyRow.Value.init -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.Properties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadPropertyRow!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsMassActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.MassPropsSelected() -> void

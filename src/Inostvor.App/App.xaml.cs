@@ -189,7 +189,8 @@ public partial class App : Application
         builder.Services.AddSingleton<SinglePartHost>();
 
         // C1 izrez 2: CAD pregled (samo citanje). Loader je DXF adapter; ViewModels ga poznaju samo kao sucelje.
-        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentLoader, Inostvor.Cad.Dxf.DxfCadDocumentLoader>();
+        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentLoader>(_ =>
+            new Inostvor.Cad.Dxf.DxfCadDocumentLoader(Inostvor.Import.AcadSharp.DwgDxfConverter.ConvertToDxf));
         builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentSaver, Inostvor.Cad.Dxf.DxfCadDocumentSaver>();
         builder.Services.AddSingleton<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 

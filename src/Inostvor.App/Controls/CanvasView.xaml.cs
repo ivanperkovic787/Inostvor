@@ -106,6 +106,19 @@ public sealed partial class CanvasView : UserControl
         new PropertyMetadata(true, (d, _) => ((CanvasView)d).Canvas.Invalidate()));
 
     /// <summary>
+    /// Samo oznaka ishodišta (0,0) — bez footprinta i dimenzija. Vrijedi kad je <see cref="ShowReference"/> isključen (CAD pregled).
+    /// </summary>
+    public bool ShowOrigin
+    {
+        get => (bool)GetValue(ShowOriginProperty);
+        set => SetValue(ShowOriginProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowOriginProperty = DependencyProperty.Register(
+        nameof(ShowOrigin), typeof(bool), typeof(CanvasView),
+        new PropertyMetadata(false, (d, _) => ((CanvasView)d).Canvas.Invalidate()));
+
+    /// <summary>
     /// Prikazuje gumbe Extents / Selected / Kerf u gornjem desnom kutu. Zadano true (Job i Single Part); CAD pregled
     /// ih gasi jer ima vlastiti „Uklopi", a Selected/Kerf za njega nemaju značenje. Gasi se SAMO prikaz — kerf stanje
     /// (static) i komande ostaju netaknuti.
@@ -247,6 +260,10 @@ public sealed partial class CanvasView : UserControl
         if (ShowReference)
         {
             _renderer.DrawReference(e.Canvas, viewport.Camera, viewport.Scene, host.Reference);
+        }
+        else if (ShowOrigin)
+        {
+            _renderer.DrawOrigin(e.Canvas, viewport.Camera, new Point2(0.0, 0.0));
         }
     }
 

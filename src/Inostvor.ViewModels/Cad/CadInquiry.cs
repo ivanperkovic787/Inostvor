@@ -93,31 +93,9 @@ internal static class CadInquiry
         return Math.Abs((twice / 2.0) + segments);
     }
 
-    private readonly record struct Piece(CadPoint Start, CadPoint End, double Term, double DirStart, double DirEndBack, int Id);
-
-    private static double PathTerm(IReadOnlyList<CadVertex> v)
+    private readonly record struct Piece(CadPoint Start, CadPoint End, Mom M, double DirStart, double DirEndBack, int Id)
     {
-        var twice = 0.0;
-        var segments = 0.0;
-        for (var i = 0; i + 1 < v.Count; i++)
-        {
-            var a = v[i];
-            var b = v[i + 1];
-            twice += (a.X * b.Y) - (b.X * a.Y);
-            if (a.Bulge != 0.0)
-            {
-                var theta = 4.0 * Math.Atan(a.Bulge);
-                var chord = Distance(a.X, a.Y, b.X, b.Y);
-                var half = Math.Abs(theta) / 2.0;
-                if (chord > 0.0 && Math.Sin(half) > 0.0)
-                {
-                    var r = chord / (2.0 * Math.Sin(half));
-                    segments += Math.Sign(theta) * 0.5 * r * r * (Math.Abs(theta) - Math.Sin(Math.Abs(theta)));
-                }
-            }
-        }
-
-        return (twice / 2.0) + segments;
+        public double Term => M.A;
     }
 
     /// <summary>Smjer prvog (<paramref name="start"/>) odnosno obrnut smjer zadnjeg segmenta polilinije, s korekcijom za zaobljenje (bulge).</summary>
@@ -138,7 +116,7 @@ internal static class CadInquiry
         {
             case CadLine l:
                 piece = new Piece(
-                    l.Start, l.End, ((l.Start.X * l.End.Y) - (l.End.X * l.Start.Y)) / 2.0,
+                    l.Start, l.End, CadMoments.Line(l.Start, l.End),
                     Math.Atan2(l.End.Y - l.Start.Y, l.End.X - l.Start.X), Math.Atan2(l.Start.Y - l.End.Y, l.Start.X - l.End.X), l.Id);
                 return true;
             case CadArc a:
@@ -152,11 +130,11 @@ internal static class CadInquiry
                     }
 
                     var r = a.Radius;
-                    var term = 0.5 * ((r * r * sweep) + (a.Center.X * r * (Math.Sin(a1) - Math.Sin(a0))) - (a.Center.Y * r * (Math.Cos(a1) - Math.Cos(a0))));
+                    var arcMom = CadMoments.Arc(a.Center.X, a.Center.Y, r, a0, a0 + sweep);
                     piece = new Piece(
                         new CadPoint(a.Center.X + (r * Math.Cos(a0)), a.Center.Y + (r * Math.Sin(a0))),
                         new CadPoint(a.Center.X + (r * Math.Cos(a1)), a.Center.Y + (r * Math.Sin(a1))),
-                        term, a0 + (Math.PI / 2.0), a1 - (Math.PI / 2.0), a.Id);
+                        arcMom, a0 + (Math.PI / 2.0), a1 - (Math.PI / 2.0), a.Id);
                     return true;
                 }
 
@@ -164,20 +142,14 @@ internal static class CadInquiry
                 piece = new Piece(
                     new CadPoint(p.Vertices[0].X, p.Vertices[0].Y),
                     new CadPoint(p.Vertices[^1].X, p.Vertices[^1].Y),
-                    PathTerm(p.Vertices),
+                    CadMoments.Polyline(p.Vertices, false),
                     PolyDir(p.Vertices, true), PolyDir(p.Vertices, false), p.Id);
                 return true;
             case CadSpline s when s.Approximation.Count >= 2:
                 {
-                    var pts = new CadVertex[s.Approximation.Count];
-                    for (var i = 0; i < pts.Length; i++)
-                    {
-                        pts[i] = new CadVertex(s.Approximation[i].X, s.Approximation[i].Y, 0.0);
-                    }
-
                     var ap = s.Approximation;
                     piece = new Piece(
-                        ap[0], ap[^1], PathTerm(pts),
+                        ap[0], ap[^1], CadMoments.Points(ap),
                         Math.Atan2(ap[1].Y - ap[0].Y, ap[1].X - ap[0].X),
                         Math.Atan2(ap[^2].Y - ap[^1].Y, ap[^2].X - ap[^1].X), s.Id);
                     return true;
@@ -185,7 +157,7 @@ internal static class CadInquiry
 
             case CadEllipse el when !el.IsFull:
                 {
-                    const int samples = 64;
+                    const int samples = 64; // samo za smjerove na krajevima; integrali su točni (Gauss po parametru)
                     var pts = new CadVertex[samples + 1];
                     for (var i = 0; i <= samples; i++)
                     {
@@ -194,7 +166,8 @@ internal static class CadInquiry
                     }
 
                     piece = new Piece(
-                        new CadPoint(pts[0].X, pts[0].Y), new CadPoint(pts[samples].X, pts[samples].Y), PathTerm(pts),
+                        new CadPoint(pts[0].X, pts[0].Y), new CadPoint(pts[samples].X, pts[samples].Y),
+                        CadMoments.Ellipse(el, el.StartParameter, el.StartParameter + el.SweepRadians),
                         PolyDir(pts, true), PolyDir(pts, false), el.Id);
                     return true;
                 }
@@ -210,9 +183,13 @@ internal static class CadInquiry
     /// unutar <see cref="CadChains.DefaultTolerance"/>. Odbija se grananje, otvoren lanac i entiteti koji nisu dijelovi konture.
     /// </summary>
     internal static bool TryChainArea(IReadOnlyList<CadEntity> entities, out double area, out string reason)
+        => TryChainArea(entities, out area, out _, out reason);
+
+    internal static bool TryChainArea(IReadOnlyList<CadEntity> entities, out double area, out Mom mom, out string reason)
     {
         ArgumentNullException.ThrowIfNull(entities);
         area = 0;
+        mom = default;
         var pieces = new List<Piece>();
         foreach (var e in entities)
         {
@@ -236,6 +213,7 @@ internal static class CadInquiry
         var origin = pieces[0].Start;
         var current = pieces[0].End;
         var sum = pieces[0].Term;
+        var msum = pieces[0].M;
         for (var step = 1; step < pieces.Count; step++)
         {
             var found = -1;
@@ -273,6 +251,7 @@ internal static class CadInquiry
             used[found] = true;
             var next = pieces[found];
             sum += reversed ? -next.Term : next.Term;
+            msum += reversed ? next.M.Reverse() : next.M;
             current = reversed ? next.Start : next.End;
         }
 
@@ -283,6 +262,7 @@ internal static class CadInquiry
         }
 
         area = Math.Abs(sum);
+        mom = msum;
         reason = string.Empty;
         return double.IsFinite(area);
     }
@@ -293,7 +273,11 @@ internal static class CadInquiry
     /// na prvi brid u smjeru kazaljke od brida kojim je došla. Od dva lica uz entitet uzima se manje omeđeno.
     /// </summary>
     internal static bool TryLoopArea(IReadOnlyList<CadEntity> entities, int clickedId, double tol, double maxGap, out double area, out int count, out string note, out string reason)
+        => TryLoopArea(entities, clickedId, tol, maxGap, out area, out count, out note, out _, out reason);
+
+    internal static bool TryLoopArea(IReadOnlyList<CadEntity> entities, int clickedId, double tol, double maxGap, out double area, out int count, out string note, out Mom mom, out string reason)
     {
+        mom = default;
         ArgumentNullException.ThrowIfNull(entities);
         area = 0;
         count = 0;
@@ -452,21 +436,25 @@ internal static class CadInquiry
 
         var bestArea = double.MaxValue;
         var bestIds = new HashSet<int>();
+        var bestMom = default(Mom);
         var anyClosed = false;
         for (var side = 0; side < 2; side++)
         {
             var start = (2 * clicked) + side;
             var h = start;
             var sum = 0.0;
+            var msum = default(Mom);
             var ids = new HashSet<int>();
             var closed = false;
             for (var step = 0; step <= 2 * n; step++)
             {
                 sum += term[h];
+                msum += (h & 1) == 0 ? pieces[h / 2].M : pieces[h / 2].M.Reverse();
                 ids.Add(pieces[h / 2].Id);
                 var nh = Next(h);
                 // Premosnica kroz razmak između krajeva (do tolerancije): ravna dužina od kraja ovog do početka sljedećeg brida.
                 sum += ((endPt[h].X * startPt[nh].Y) - (startPt[nh].X * endPt[h].Y)) / 2.0;
+                msum += CadMoments.Line(endPt[h], startPt[nh]);
                 h = nh;
                 if (h == start)
                 {
@@ -480,6 +468,7 @@ internal static class CadInquiry
             {
                 bestArea = sum;
                 bestIds = ids;
+                bestMom = msum;
             }
         }
 
@@ -495,6 +484,7 @@ internal static class CadInquiry
         }
 
         area = bestArea;
+        mom = bestMom;
         count = bestIds.Count;
         reason = string.Empty;
         return true;

@@ -40,6 +40,11 @@ public sealed partial class MainWindow : Window
             CadViewer.AreaSelected();
             CadAreaButton.IsChecked = CadViewer.IsAreaActive;
         };
+        CadMassButton.Click += (_, _) =>
+        {
+            CadViewer.MassPropsSelected();
+            CadMassButton.IsChecked = CadViewer.IsMassActive;
+        };
         CadListButton.Click += (_, _) =>
         {
             CadViewer.ListSelected();
@@ -60,6 +65,7 @@ public sealed partial class MainWindow : Window
         CadMenuDist.Click += (_, _) => CadViewer.ToggleDistance();
         CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
         CadMenuList.Click += (_, _) => CadViewer.ListSelected();
+        CadMenuMass.Click += (_, _) => CadViewer.MassPropsSelected();
 
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();
@@ -357,6 +363,7 @@ public sealed partial class MainWindow : Window
         };
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         picker.FileTypeFilter.Add(".dxf");
+        picker.FileTypeFilter.Add(".dwg");
 
         var file = await picker.PickSingleFileAsync();
         if (file is null)

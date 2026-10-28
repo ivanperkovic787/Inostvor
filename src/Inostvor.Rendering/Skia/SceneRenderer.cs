@@ -703,6 +703,43 @@ public sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>
+    /// Samo OZNAKA ISHODIŠTA (križ osi X+/Y+ sa strelicama i natpisom „0,0") u zadanoj svjetskoj točki — bez footprinta i dimenzija.
+    /// Za CAD pregled, gdje je ishodište crteža jedina referenca koja ima smisla. Poštuje sloj <see cref="ViewportLayers.Reference"/>.
+    /// </summary>
+    public void DrawOrigin(SKCanvas canvas, Camera2D camera, Point2 originPoint)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(camera);
+        if (!_layers.HasFlag(ViewportLayers.Reference))
+        {
+            return;
+        }
+
+        DrawOriginMarker(canvas, camera, originPoint);
+    }
+
+    private void DrawOriginMarker(SKCanvas canvas, Camera2D camera, Point2 originPoint)
+    {
+        // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
+        // U Single Partu „0,0" = nul-točka dijela na svojoj placed poziciji (reference.Origin), inače svjetska nula.
+        var origin = camera.WorldToScreen(originPoint);
+        var ox = (float)origin.X;
+        var oy = (float)origin.Y;
+        const float axis = 52f;   // 2× (vidi komentar uz _originXStroke)
+        canvas.DrawLine(ox, oy, ox + axis, oy, _originXStroke);
+        canvas.DrawLine(ox, oy, ox, oy - axis, _originYStroke);
+        canvas.DrawCircle(ox, oy, 5f, _originDot);
+
+        // STRELICE NA VRHOVIMA OSI (odluka Ivana): bez njih su dva jednaka kraka, pa se iz same slike ne vidi
+        // koji je X a koji Y — boja to govori tek onome tko konvenciju već zna. Vrh pokriva kraj linije.
+        DrawAxisHead(canvas, ox + axis, oy, dx: -1f, dy: 0f, _originDot);   // X+ → desno
+        DrawAxisHead(canvas, ox, oy - axis, dx: 0f, dy: 1f, _originYFill);  // Y+ → gore (zaslonski Y je obrnut)
+
+        // Natpis ide DESNO-DOLJE od križa, izvan obje osi: X+ je desno, Y+ gore, pa je taj kvadrant prazan.
+        canvas.DrawText("0,0", ox + 10f, oy + 20f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+    }
+
+    /// <summary>
     /// ADR-020: viewport referenca (Geometry mode) — footprint (AABB) oko dijela, origin (0,0) križ i
     /// dimenzije „Š × V mm". Crta se PREKO scene; glavni canvas je uključuje, sličice (thumbnaili) ne.
     /// </summary>
@@ -735,23 +772,7 @@ public sealed class SceneRenderer : IDisposable
         var label = FormattableString.Invariant($"{bounds.Width:0.#} × {bounds.Height:0.#} mm");
         canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 8f, SKTextAlign.Left, _dimFont, _dimTextPaint);
 
-        // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
-        // U Single Partu „0,0" = nul-točka dijela na svojoj placed poziciji (reference.Origin), inače svjetska nula.
-        var origin = camera.WorldToScreen(originPoint);
-        var ox = (float)origin.X;
-        var oy = (float)origin.Y;
-        const float axis = 52f;   // 2× (vidi komentar uz _originXStroke)
-        canvas.DrawLine(ox, oy, ox + axis, oy, _originXStroke);
-        canvas.DrawLine(ox, oy, ox, oy - axis, _originYStroke);
-        canvas.DrawCircle(ox, oy, 5f, _originDot);
-
-        // STRELICE NA VRHOVIMA OSI (odluka Ivana): bez njih su dva jednaka kraka, pa se iz same slike ne vidi
-        // koji je X a koji Y — boja to govori tek onome tko konvenciju već zna. Vrh pokriva kraj linije.
-        DrawAxisHead(canvas, ox + axis, oy, dx: -1f, dy: 0f, _originDot);   // X+ → desno
-        DrawAxisHead(canvas, ox, oy - axis, dx: 0f, dy: 1f, _originYFill);  // Y+ → gore (zaslonski Y je obrnut)
-
-        // Natpis ide DESNO-DOLJE od križa, izvan obje osi: X+ je desno, Y+ gore, pa je taj kvadrant prazan.
-        canvas.DrawText("0,0", ox + 10f, oy + 20f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+        DrawOriginMarker(canvas, camera, originPoint);
     }
 
     /// <summary>

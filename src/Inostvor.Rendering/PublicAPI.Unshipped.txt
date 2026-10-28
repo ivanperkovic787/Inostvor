@@ -88,3 +88,4 @@ Inostvor.Rendering.Scene.SceneMeasureLine.End.init -> void
 Inostvor.Rendering.Scene.SceneMeasureLine.SceneMeasureLine(Inostvor.Kernel.Primitives.Point2 Start, Inostvor.Kernel.Primitives.Point2 End) -> void
 Inostvor.Rendering.Scene.SceneMeasureLine.Start.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Rendering.Scene.SceneMeasureLine.Start.init -> void
+Inostvor.Rendering.Skia.SceneRenderer.DrawOrigin(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Kernel.Primitives.Point2 originPoint) -> void

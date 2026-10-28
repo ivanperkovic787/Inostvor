@@ -20,7 +20,13 @@ public static class CadDxfReader
 
     private const double Tol = 1e-9;
 
-    public static CadReadResult Read(string path)
+    public static CadReadResult Read(string path) => Read(path, null);
+
+    /// <summary>
+    /// <paramref name="sourcePath"/> (kad je zadan) postaje <see cref="CadDocument.SourcePath"/> umjesto <paramref name="path"/> —
+    /// za DWG koji se čita preko privremenog DXF-a, da zaštita izvornika vrijedi za pravu (DWG) datoteku.
+    /// </summary>
+    internal static CadReadResult Read(string path, string? sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         byte[] bytes;
@@ -52,7 +58,7 @@ public static class CadDxfReader
 
         try
         {
-            return new CadReadResult(Build(path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes)), null);
+            return new CadReadResult(Build(sourcePath ?? path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes)), null);
         }
         catch (Exception ex)
         {

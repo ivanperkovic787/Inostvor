@@ -280,4 +280,58 @@ public sealed class CadEnvironmentViewModelTests
     [Fact]
     public void Svojstva_BezDokumenta_Prazno()
         => new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(null, "x"))).Properties.ShouldBeEmpty();
+
+    // ---- MASSPROP ----
+
+    [Fact]
+    public void Massprop_KlikNaKruznicu_PokazujeTezisteIMomenteUSvojstvima()
+    {
+        var vm = Open(Doc(CadDrawingUnits.Centimeters));
+        vm.MassPropsSelected();
+        vm.IsMassActive.ShouldBeTrue();
+
+        Click(vm, new Point2(110, 100)); // rub kružnice c(100,100) r10
+
+        ValueOf(vm, "Težište X").ShouldBe("100");
+        ValueOf(vm, "Težište Y").ShouldBe("100");
+        vm.Properties.Any(r => r.Name == "Glavni moment I1").ShouldBeTrue();
+        vm.InquiryText.ShouldStartWith("MASSPROP: površina 314.159 cm²");
+    }
+
+    [Fact]
+    public void Massprop_EscGasiNaredbuIBriseRezultat()
+    {
+        var vm = Open(Doc());
+        vm.MassPropsSelected();
+        Click(vm, new Point2(110, 100));
+        vm.Properties.Any(r => r.Name == "Težište X").ShouldBeTrue();
+
+        vm.CancelGesture();
+
+        vm.IsMassActive.ShouldBeFalse();
+        vm.Properties.Any(r => r.Name == "Težište X").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Massprop_DvijeKruznice_VanjskaIRupa_DajeMomentOtpora()
+    {
+        var doc = new CadDocument("c.dxf");
+        doc.SetSourceUnits(CadDrawingUnits.Millimeters, null, null);
+        doc.Add(new CadCircle(0, "0", new CadPoint(0, 0), 50));
+        doc.Add(new CadCircle(0, "0", new CadPoint(0, 0), 40));
+        doc.MarkSaved(doc.Revision);
+        var vm = Open(doc);
+        vm.MassPropsSelected();
+
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        vm.PointerPressed(new Point2(40, 0), true, false); // Ctrl+klik: dodaje unutarnju kružnicu
+        vm.PointerReleased(new Point2(40, 0));
+
+        vm.InquiryText.ShouldStartWith("MASSPROP: presjek s 1 rupa(e)");
+        ValueOf(vm, "Moment otpora Wx = Ix/cy").ShouldStartWith("57962");
+        ValueOf(vm, "Moment otpora Wx = Ix/cy").ShouldEndWith("mm³");
+        vm.CommandLineText.ShouldContain("Moment otpora: Wx = ");
+        vm.CommandLineText.ShouldContain(", Wy = ");
+    }
 }

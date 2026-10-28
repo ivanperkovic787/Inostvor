@@ -24,6 +24,41 @@ internal static class CadPropertyRows
         };
     }
 
+    /// <summary>Redci MASSPROP-a za lik: površina, opseg, težište, momenti tromosti oko ishodišta i težišta, polumjeri tromosti, glavni momenti.</summary>
+    internal static IReadOnlyList<CadPropertyRow> Mass(MassProps m, string unit)
+    {
+        string Q(double v) => string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(v)} {unit}⁴");
+        string C(double v) => string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(v)} {unit}³");
+        var rows = new List<CadPropertyRow>
+        {
+            Area("Površina", m.Area, unit),
+            Len("Opseg", m.Perimeter, unit),
+            Plain("Težište X", m.Cx), Plain("Težište Y", m.Cy),
+        };
+
+        // Momenti otpora presjeka (savijanje) odmah ispod težišta: to je ono što se najčešće traži.
+        if (double.IsFinite(m.Wx) && double.IsFinite(m.Wy))
+        {
+            rows.Add(new("Moment otpora Wx = Ix/cy", C(m.Wx)));
+            rows.Add(new("Moment otpora Wy = Iy/cx", C(m.Wy)));
+            rows.Add(Len("Najdalje vlakno cy", m.ExtentY, unit));
+            rows.Add(Len("Najdalje vlakno cx", m.ExtentX, unit));
+        }
+
+        rows.Add(new("Ix (težište)", Q(m.IxxC)));
+        rows.Add(new("Iy (težište)", Q(m.IyyC)));
+        rows.Add(new("Ixy (težište)", Q(m.IxyC)));
+        rows.Add(new("Ix (ishodište)", Q(m.IxxO)));
+        rows.Add(new("Iy (ishodište)", Q(m.IyyO)));
+        rows.Add(new("Ixy (ishodište)", Q(m.IxyO)));
+        rows.Add(Len("Polumjer tromosti X", m.RxC, unit));
+        rows.Add(Len("Polumjer tromosti Y", m.RyC, unit));
+        rows.Add(new("Glavni moment I1", Q(m.I1)));
+        rows.Add(new("Glavni moment I2", Q(m.I2)));
+        rows.Add(Ang("Os najmanjeg momenta", m.AxisDegrees));
+        return rows;
+    }
+
     private static CadPropertyRow Len(string name, double v, string unit)
         => new(name, string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(v)} {unit}"));
 
