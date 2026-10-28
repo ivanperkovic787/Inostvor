@@ -51,7 +51,11 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         _saver = saver;
         _fileSave = fileSave;
         _messages = messages;
-        Viewport.RedrawRequested += (_, _) => UpdateHudScale();
+        Viewport.RedrawRequested += (_, _) =>
+        {
+            UpdateHudScale();
+            RefreshProperties();
+        };
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -131,6 +135,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
                 ResetInquiry();
                 ClearLog();
                 RebuildLayers();
+                RefreshProperties();
                 SaveStatus = string.Empty;
                 RaiseSaveState();
             }
@@ -1425,7 +1430,70 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         PushScene(keepView: true);
     }
 
+    private IReadOnlyList<CadPropertyRow> _properties = [];
+
+    /// <summary>Properties panel (samo čitanje): odabrani entitet, pogled i crtež. Prazno bez dokumenta. Color/Linetype/Lineweight nisu u modelu pa se ne prikazuju.</summary>
+    public IReadOnlyList<CadPropertyRow> Properties { get => _properties; private set => Set(ref _properties, value); }
+
+    private void RefreshProperties()
+    {
+        if (_document is not { } doc)
+        {
+            if (_properties.Count > 0)
+            {
+                Properties = [];
+            }
+
+            return;
+        }
+
+        var unit = UnitLabel(doc);
+        var rows = new List<CadPropertyRow> { new("Općenito", string.Empty, true) };
+        if (_selection.Count == 0)
+        {
+            rows.Add(new("Odabir", "ništa odabrano"));
+        }
+        else if (_selection.Count == 1 && doc.FindEntity(_selection.Ids.First()) is { } e)
+        {
+            rows.Add(new("Tip", e.TypeName));
+            rows.Add(new("Id", e.Id.ToString(CultureInfo.InvariantCulture)));
+            rows.Add(new("Sloj", e.Layer));
+            var geometry = CadPropertyRows.Geometry(e, unit);
+            if (geometry.Count > 0)
+            {
+                rows.Add(new("Geometrija", string.Empty, true));
+                rows.AddRange(geometry);
+            }
+        }
+        else
+        {
+            rows.Add(new("Odabrano", _selection.Count.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        var cam = Viewport.Camera;
+        var scale = cam.Scale > 0 && double.IsFinite(cam.Scale) ? cam.Scale : 1.0;
+        rows.Add(new("Pogled", string.Empty, true));
+        rows.Add(new("Središte X", CadEntityDescription.Num(cam.Center.X)));
+        rows.Add(new("Središte Y", CadEntityDescription.Num(cam.Center.Y)));
+        rows.Add(new("Visina", CadEntityDescription.Num(cam.ViewportHeight / scale)));
+        rows.Add(new("Širina", CadEntityDescription.Num(cam.ViewportWidth / scale)));
+        rows.Add(new("Crtež", string.Empty, true));
+        rows.Add(new("Jedinice", unit));
+        rows.Add(new("Entiteta", doc.Entities.Count.ToString(CultureInfo.InvariantCulture)));
+
+        if (!rows.SequenceEqual(_properties))
+        {
+            Properties = rows; // pan/zoom osvježava samo pogled; bez promjene vrijednosti panel se ne gradi iznova
+        }
+    }
+
     private void UpdateSelectionText()
+    {
+        UpdateSelectionTextCore();
+        RefreshProperties();
+    }
+
+    private void UpdateSelectionTextCore()
     {
         if (_inquiryKind == InquiryKind.Selection)
         {

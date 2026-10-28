@@ -1003,3 +1003,12 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineText.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.UnitsText.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsAreaActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsListActive.get -> bool
+Inostvor.ViewModels.Cad.CadPropertyRow
+Inostvor.ViewModels.Cad.CadPropertyRow.CadPropertyRow(string! Name, string! Value, bool IsHeader = false) -> void
+Inostvor.ViewModels.Cad.CadPropertyRow.IsHeader.get -> bool
+Inostvor.ViewModels.Cad.CadPropertyRow.IsHeader.init -> void
+Inostvor.ViewModels.Cad.CadPropertyRow.Name.get -> string!
+Inostvor.ViewModels.Cad.CadPropertyRow.Name.init -> void
+Inostvor.ViewModels.Cad.CadPropertyRow.Value.get -> string!
+Inostvor.ViewModels.Cad.CadPropertyRow.Value.init -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.Properties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadPropertyRow!>!

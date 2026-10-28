@@ -1,0 +1,186 @@
+using System.Globalization;
+using Inostvor.Cad;
+
+namespace Inostvor.ViewModels.Cad;
+
+/// <summary>
+/// Properties panel CAD-a: redci GEOMETRIJE jednog entiteta po tipu (kao AutoCAD Properties). Čista funkcija nad modelom — sve se izračunava
+/// iz postojećih podataka (bez promjene modela), u jedinicama crteža; kutovi u stupnjevima. Novi tip entiteta dobiva vlastitu granu.
+/// </summary>
+internal static class CadPropertyRows
+{
+    internal static IReadOnlyList<CadPropertyRow> Geometry(CadEntity entity, string unit)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return entity switch
+        {
+            CadLine l => ForLine(l, unit),
+            CadCircle c => ForCircle(c, unit),
+            CadArc a => ForArc(a, unit),
+            CadPolyline p => ForPolyline(p, unit),
+            CadEllipse e => ForEllipse(e, unit),
+            CadSpline s => ForSpline(s, unit),
+            _ => [],
+        };
+    }
+
+    private static CadPropertyRow Len(string name, double v, string unit)
+        => new(name, string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(v)} {unit}"));
+
+    private static CadPropertyRow Plain(string name, double v) => new(name, CadEntityDescription.Num(v));
+
+    private static CadPropertyRow Ang(string name, double degrees)
+        => new(name, string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(degrees)}°"));
+
+    private static CadPropertyRow Area(string name, double v, string unit)
+        => new(name, string.Create(CultureInfo.InvariantCulture, $"{CadEntityDescription.Num(v)} {unit}²"));
+
+    private static CadPropertyRow Text(string name, string v) => new(name, v);
+
+    private static string YesNo(bool b) => b ? "Da" : "Ne";
+
+    private static double Dist(double x1, double y1, double x2, double y2)
+    {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+
+    private static double Deg(double radians) => radians * 180.0 / Math.PI;
+
+    private static List<CadPropertyRow> ForLine(CadLine l, string unit)
+    {
+        var dx = l.End.X - l.Start.X;
+        var dy = l.End.Y - l.Start.Y;
+        var angle = Deg(Math.Atan2(dy, dx));
+        if (angle < 0)
+        {
+            angle += 360.0;
+        }
+
+        return
+        [
+            Plain("Početak X", l.Start.X), Plain("Početak Y", l.Start.Y),
+            Plain("Kraj X", l.End.X), Plain("Kraj Y", l.End.Y),
+            Plain("Delta X", dx), Plain("Delta Y", dy),
+            Len("Duljina", Math.Sqrt((dx * dx) + (dy * dy)), unit),
+            Ang("Kut", angle),
+        ];
+    }
+
+    private static List<CadPropertyRow> ForCircle(CadCircle c, string unit)
+        =>
+        [
+            Plain("Središte X", c.Center.X), Plain("Središte Y", c.Center.Y),
+            Len("Polumjer", c.Radius, unit), Len("Promjer", 2.0 * c.Radius, unit),
+            Len("Opseg", 2.0 * Math.PI * c.Radius, unit),
+            Area("Površina", Math.PI * c.Radius * c.Radius, unit),
+        ];
+
+    private static List<CadPropertyRow> ForArc(CadArc a, string unit)
+    {
+        var a0 = a.StartAngle * Math.PI / 180.0;
+        var a1 = a.EndAngle * Math.PI / 180.0;
+        return
+        [
+            Plain("Središte X", a.Center.X), Plain("Središte Y", a.Center.Y),
+            Len("Polumjer", a.Radius, unit),
+            Ang("Početni kut", a.StartAngle), Ang("Završni kut", a.EndAngle),
+            Ang("Ukupni kut", Deg(a.SweepRadians)),
+            Len("Duljina luka", a.Radius * a.SweepRadians, unit),
+            Plain("Početak X", a.Center.X + (a.Radius * Math.Cos(a0))), Plain("Početak Y", a.Center.Y + (a.Radius * Math.Sin(a0))),
+            Plain("Kraj X", a.Center.X + (a.Radius * Math.Cos(a1))), Plain("Kraj Y", a.Center.Y + (a.Radius * Math.Sin(a1))),
+        ];
+    }
+
+    /// <summary>Duljina polilinije uključujući lukove (bulge): luk = polumjer · |središnji kut|.</summary>
+    internal static double PolylineLength(CadPolyline p)
+    {
+        var v = p.Vertices;
+        var count = p.Closed ? v.Count : v.Count - 1;
+        var total = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            var a = v[i];
+            var b = v[(i + 1) % v.Count];
+            var chord = Dist(a.X, a.Y, b.X, b.Y);
+            var theta = Math.Abs(4.0 * Math.Atan(a.Bulge));
+            var sinHalf = Math.Sin(theta / 2.0);
+            total += a.Bulge != 0.0 && sinHalf > 0.0 ? chord / (2.0 * sinHalf) * theta : chord;
+        }
+
+        return total;
+    }
+
+    private static List<CadPropertyRow> ForPolyline(CadPolyline p, string unit)
+    {
+        var rows = new List<CadPropertyRow>
+        {
+            Text("Vrhova", p.Vertices.Count.ToString(CultureInfo.InvariantCulture)),
+            Text("Zatvorena", YesNo(p.Closed)),
+            Text("Zaobljenih segmenata", p.Vertices.Count(v => v.Bulge != 0.0).ToString(CultureInfo.InvariantCulture)),
+            Len("Duljina", PolylineLength(p), unit),
+        };
+        if (CadInquiry.TryArea(p, out var area, out _))
+        {
+            rows.Add(Area("Površina", area, unit));
+        }
+
+        return rows;
+    }
+
+    private static List<CadPropertyRow> ForEllipse(CadEllipse e, string unit)
+    {
+        // Duljina nema zatvorenog oblika: zbroj 360 tetiva po luku (relativna greška ispod 1e-4).
+        const int n = 360;
+        var length = 0.0;
+        var prev = e.PointAt(e.StartParameter);
+        for (var i = 1; i <= n; i++)
+        {
+            var q = e.PointAt(e.StartParameter + (e.SweepRadians * i / n));
+            length += Dist(prev.X, prev.Y, q.X, q.Y);
+            prev = q;
+        }
+
+        var rows = new List<CadPropertyRow>
+        {
+            Plain("Središte X", e.Center.X), Plain("Središte Y", e.Center.Y),
+            Len("Velika poluos", e.MajorRadius, unit), Len("Mala poluos", e.MinorRadius, unit),
+            Plain("Omjer osi", e.Ratio),
+            Ang("Kut velike osi", e.RotationDegrees),
+            Text("Puna elipsa", YesNo(e.IsFull)),
+        };
+        if (!e.IsFull)
+        {
+            rows.Add(Ang("Početni parametar", Deg(e.StartParameter)));
+            rows.Add(Ang("Završni parametar", Deg(e.EndParameter)));
+        }
+
+        rows.Add(Len("Duljina", length, unit));
+        if (e.IsFull)
+        {
+            rows.Add(Area("Površina", Math.PI * e.MajorRadius * e.MinorRadius, unit));
+        }
+
+        return rows;
+    }
+
+    private static List<CadPropertyRow> ForSpline(CadSpline s, string unit)
+    {
+        var length = 0.0;
+        for (var i = 1; i < s.Approximation.Count; i++)
+        {
+            length += Dist(s.Approximation[i - 1].X, s.Approximation[i - 1].Y, s.Approximation[i].X, s.Approximation[i].Y);
+        }
+
+        return
+        [
+            Text("Stupanj", s.Degree.ToString(CultureInfo.InvariantCulture)),
+            Text("Kontrolnih točaka", s.ControlPoints.Count.ToString(CultureInfo.InvariantCulture)),
+            Text("Čvorova", s.Knots.Count.ToString(CultureInfo.InvariantCulture)),
+            Text("Racionalna", YesNo(s.IsRational)),
+            Text("Zatvorena", YesNo(s.Closed)),
+            Len("Duljina (približno)", length, unit),
+        ];
+    }
+}

@@ -243,4 +243,41 @@ public sealed class CadEnvironmentViewModelTests
         vm.MeasureLine.ShouldBeNull();
         doc.Revision.ShouldBe(revision);
     }
+
+    // ---- Properties panel ----
+
+    private static string ValueOf(CadViewerViewModel vm, string name)
+        => vm.Properties.First(r => r.Name == name && !r.IsHeader).Value;
+
+    [Fact]
+    public void Svojstva_BezOdabira_PokazujuPogledICrtez()
+    {
+        var vm = Open(Doc(CadDrawingUnits.Centimeters));
+
+        ValueOf(vm, "Odabir").ShouldBe("ništa odabrano");
+        ValueOf(vm, "Jedinice").ShouldBe("cm");
+        ValueOf(vm, "Entiteta").ShouldBe("2");
+        vm.Properties.Count(r => r.IsHeader).ShouldBe(3);
+        vm.Properties.Any(r => r.Name == "Širina").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Svojstva_JedanEntitet_PokazujuTipSlojOpis_Odabir_Clear()
+    {
+        var vm = Open(Doc());
+
+        Click(vm, OnLine);
+
+        ValueOf(vm, "Tip").ShouldBe("LINE");
+        ValueOf(vm, "Sloj").ShouldBe("0");
+        ValueOf(vm, "Duljina").ShouldBe("50 cm");
+
+        Click(vm, new Point2(-500, -500)); // klik u prazno briše odabir
+
+        ValueOf(vm, "Odabir").ShouldBe("ništa odabrano");
+    }
+
+    [Fact]
+    public void Svojstva_BezDokumenta_Prazno()
+        => new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(null, "x"))).Properties.ShouldBeEmpty();
 }
