@@ -191,14 +191,18 @@ public sealed class CadInquiryViewModelTests
     }
 
     [Fact]
-    public void List_PromjenaOdabira_BriseZastarjeliRezultat()
+    public void List_PromjenaOdabira_OsvjezavaRezultat_EscGasi()
     {
         var vm = Open(Doc());
         Click(vm, OnLine);
         vm.ListSelected();
         vm.HasInquiryText.ShouldBeTrue();
 
-        Click(vm, OnCircle);
+        Click(vm, OnCircle); // LIST je aktivan: rezultat prati novi odabir, ne ostaje zastarjel
+
+        vm.InquiryText.ShouldStartWith("LIST: CIRCLE");
+
+        vm.CancelGesture();
 
         vm.InquiryText.ShouldBeEmpty();
     }
