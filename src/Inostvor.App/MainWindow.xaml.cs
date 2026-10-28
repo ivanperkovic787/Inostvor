@@ -34,7 +34,8 @@ public sealed partial class MainWindow : Window
         CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
-        CadDistButton.Click += (_, _) => CadViewer.ToggleDistance();
+        CadDistButton.Click += (_, _) => StartCadDistance();
+        CadCommandInput.KeyDown += OnCadCommandInputKeyDown;
         CadAreaButton.Click += (_, _) =>
         {
             CadViewer.AreaSelected();
@@ -62,7 +63,7 @@ public sealed partial class MainWindow : Window
         CadMenuSelectAll.Click += (_, _) => CadViewer.SelectAll();
         CadMenuDelete.Click += (_, _) => CadViewer.DeleteRequested();
         CadMenuFit.Click += (_, _) => CadViewer.Fit();
-        CadMenuDist.Click += (_, _) => CadViewer.ToggleDistance();
+        CadMenuDist.Click += (_, _) => StartCadDistance();
         CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
         CadMenuList.Click += (_, _) => CadViewer.ListSelected();
         CadMenuMass.Click += (_, _) => CadViewer.MassPropsSelected();
@@ -682,6 +683,44 @@ public sealed partial class MainWindow : Window
     /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
     /// Gridu, pa radi u oba moda.
     /// </summary>
+    /// <summary>DIST: uključuje naredbu i prebacuje fokus u polje za unos točke (može se i kliknuti na crtežu).</summary>
+    private void StartCadDistance()
+    {
+        CadViewer.ToggleDistance();
+        if (CadViewer.IsDistanceActive)
+        {
+            CadCommandInput.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>Enter = potvrdi upisanu točku (polje se briše samo kad je zapis ispravan); Esc = prekini naredbu i vrati fokus.</summary>
+    private void OnCadCommandInputKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            if (CadViewer.EnterCoordinates(CadCommandInput.Text))
+            {
+                CadCommandInput.Text = string.Empty;
+            }
+            else
+            {
+                CadCommandInput.SelectAll();
+            }
+
+            e.Handled = true;
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            CadCommandInput.Text = string.Empty;
+            CadViewer.CancelGesture();
+            if (CadViewer.IsDistanceActive)
+            {
+                CadViewer.ToggleDistance(); // Esc u AutoCAD-u završava naredbu
+            }
+            e.Handled = true;
+        }
+    }
+
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.F2)
@@ -690,6 +729,22 @@ public sealed partial class MainWindow : Window
             ConsoleRow.Height = _consoleExpanded
                 ? new GridLength(3, GridUnitType.Star)
                 : new GridLength(90, GridUnitType.Pixel);
+            e.Handled = true;
+            return;
+        }
+
+        // F3/F11 rade i dok se tipka u polju za točku (kao u AutoCAD-u: osnap se mijenja usred unosa).
+        if (ViewModel.IsCadMode && e.Key is Windows.System.VirtualKey.F3 or Windows.System.VirtualKey.F11 && IsTextInputFocused())
+        {
+            if (e.Key == Windows.System.VirtualKey.F3)
+            {
+                CadViewer.ToggleOsnap();
+            }
+            else
+            {
+                CadViewer.ToggleOtrack();
+            }
+
             e.Handled = true;
             return;
         }

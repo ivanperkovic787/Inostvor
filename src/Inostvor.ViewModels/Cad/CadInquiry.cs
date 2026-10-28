@@ -17,6 +17,55 @@ internal static class CadInquiry
         return Math.Sqrt((dx * dx) + (dy * dy));
     }
 
+    /// <summary>
+    /// Točka upisana u naredbeni redak: <c>X,Y</c> (apsolutno), <c>@dX,dY</c> (relativno prema prethodnoj točki) ili
+    /// <c>duljina&lt;kut</c> / <c>@duljina&lt;kut</c> (polarno, kut u stupnjevima, suprotno od kazaljke). Decimalna točka; zarez ili
+    /// točka-zarez dijeli X i Y. Relativni oblici traže prethodnu točku.
+    /// </summary>
+    internal static bool TryParsePoint(string text, Inostvor.Kernel.Primitives.Point2? previous, out Inostvor.Kernel.Primitives.Point2 point)
+    {
+        point = default;
+        var s = (text ?? string.Empty).Trim();
+        var relative = s.StartsWith('@');
+        if (relative)
+        {
+            if (previous is null)
+            {
+                return false;
+            }
+
+            s = s[1..];
+        }
+
+        var baseX = relative ? previous!.Value.X : 0;
+        var baseY = relative ? previous!.Value.Y : 0;
+
+        var polar = s.Split('<');
+        if (polar.Length == 2)
+        {
+            if (!TryNum(polar[0], out var length) || !TryNum(polar[1], out var angle))
+            {
+                return false;
+            }
+
+            var rad = angle * Math.PI / 180.0;
+            point = new Inostvor.Kernel.Primitives.Point2(baseX + (length * Math.Cos(rad)), baseY + (length * Math.Sin(rad)));
+            return true;
+        }
+
+        var parts = s.Split([',', ';']);
+        if (parts.Length != 2 || !TryNum(parts[0], out var x) || !TryNum(parts[1], out var y))
+        {
+            return false;
+        }
+
+        point = new Inostvor.Kernel.Primitives.Point2(baseX + x, baseY + y);
+        return true;
+    }
+
+    private static bool TryNum(string s, out double value)
+        => double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
     internal static string DistanceText(double x1, double y1, double x2, double y2, string unit)
         => string.Create(
             CultureInfo.InvariantCulture,

@@ -213,6 +213,9 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([8f, 5f], 0f),
     };
 
+    private readonly SKPaint _measureTextPaint = new() { IsAntialias = true, Color = new SKColor(0xFF, 0xD2, 0x3F) };
+    private readonly SKFont _measureFont = new() { Size = 12f };
+
     private readonly SKPaint _snapStroke = new()
     {
         IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.8f, Color = new SKColor(0xFF, 0xE0, 0x3A),
@@ -513,6 +516,7 @@ public sealed class SceneRenderer : IDisposable
             canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, _measureStroke);
             canvas.DrawCircle((float)a.X, (float)a.Y, 3.5f, _measureStroke);
             canvas.DrawCircle((float)b.X, (float)b.Y, 3.5f, _measureStroke);
+            DrawMeasureLabel(canvas, a, b, measure);
         }
 
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.SnapOverlay is { } snap)
@@ -529,6 +533,42 @@ public sealed class SceneRenderer : IDisposable
             _sortedCount = -1;
         }
     }
+
+    /// <summary>
+    /// DIST: duljina na sredini linije, poravnata s linijom (nikad naopako). Veličina slova je razmjerna duljini linije
+    /// na ekranu (uz granice čitljivosti); prekratka linija ne dobiva oznaku. Živi koliko i sama linija.
+    /// </summary>
+    private void DrawMeasureLabel(SKCanvas canvas, Point2 a, Point2 b, SceneMeasureLine measure)
+    {
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var screenLength = Math.Sqrt((dx * dx) + (dy * dy));
+        var worldLength = Math.Sqrt(Math.Pow(measure.End.X - measure.Start.X, 2) + Math.Pow(measure.End.Y - measure.Start.Y, 2));
+        if (screenLength < MeasureLabelMinLinePixels || worldLength <= 0 || !double.IsFinite(worldLength))
+        {
+            return;
+        }
+
+        var size = (float)Math.Clamp(screenLength * MeasureLabelFontPerLine, MeasureLabelMinFont, MeasureLabelMaxFont);
+        _measureFont.Size = size;
+        var label = worldLength.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var angle = Math.Atan2(dy, dx);
+        if (angle > Math.PI / 2 || angle < -Math.PI / 2)
+        {
+            angle += Math.PI; // tekst se uvijek čita slijeva nadesno
+        }
+
+        canvas.Save();
+        canvas.Translate((float)((a.X + b.X) / 2), (float)((a.Y + b.Y) / 2));
+        canvas.RotateRadians((float)angle);
+        canvas.DrawText(label, 0f, -(size * 0.35f), SKTextAlign.Center, _measureFont, _measureTextPaint);
+        canvas.Restore();
+    }
+
+    private const double MeasureLabelMinLinePixels = 40;
+    private const double MeasureLabelFontPerLine = 0.07;
+    private const double MeasureLabelMinFont = 10;
+    private const double MeasureLabelMaxFont = 34;
 
     /// <summary>CAD osnap/tracking: tragovi (crtkano), zahvaćene točke (+) i marker snapa po vrsti (veličina u pikselima).</summary>
     private void DrawSnapOverlay(SKCanvas canvas, Camera2D camera, SceneSnapOverlay snap)
@@ -1350,6 +1390,8 @@ public sealed class SceneRenderer : IDisposable
         _bandWindowStroke.Dispose();
         _bandCrossingStroke.Dispose();
         _measureStroke.Dispose();
+        _measureTextPaint.Dispose();
+        _measureFont.Dispose();
         _snapStroke.Dispose();
         _trackStroke.Dispose();
         _bandFill.Dispose();

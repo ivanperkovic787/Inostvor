@@ -1032,5 +1032,6 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.IsOtrackOn.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsSnapKindOn(Inostvor.Cad.CadSnapKinds kind) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetAllSnapKinds(bool on) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOsnap() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.EnterCoordinates(string? text) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOtrack() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleSnapKind(Inostvor.Cad.CadSnapKinds kind) -> void

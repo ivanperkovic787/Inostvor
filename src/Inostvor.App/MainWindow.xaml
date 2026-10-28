@@ -674,8 +674,18 @@
       <!-- 5: naredbeni redak u stilu AutoCAD-a — SAMO ČITANJE: zadnje tri linije povijesti naredbi (naredba, upit, rezultat) -->
       <Border Grid.Row="5" Padding="10,4" MinHeight="58" Background="#FF141414"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-        <TextBlock Text="{x:Bind CadViewer.CommandLineText, Mode=OneWay}" FontFamily="Consolas" FontSize="12"
-                   Foreground="#FFD8D8D8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        <Grid RowSpacing="4">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Text="{x:Bind CadViewer.CommandLineText, Mode=OneWay}" FontFamily="Consolas" FontSize="12"
+                     Foreground="#FFD8D8D8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <!-- Unos točke za aktivnu naredbu (DIST): X,Y · @dX,dY · @duljina&lt;kut. Enter potvrđuje, Esc otkazuje. -->
+          <TextBox x:Name="CadCommandInput" Grid.Row="1" FontFamily="Consolas" FontSize="12" Padding="6,3"
+                   IsEnabled="{x:Bind CadViewer.IsDistanceActive, Mode=OneWay}"
+                   PlaceholderText="Točka: X,Y   @dX,dY   @duljina&lt;kut   (Enter)" />
+        </Grid>
       </Border>
 
       <!-- 6: statusna traka: koordinate pokazivača lijevo (u jedinicama crteža), zatim odabir i njegova svojstva (E2). Prekidači

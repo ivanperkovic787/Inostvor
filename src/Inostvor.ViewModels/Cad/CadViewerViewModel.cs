@@ -594,6 +594,41 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         world = SnapForTool(world); // OSNAP: točka mjerenja je snapana (ako je uključen i ima pogotka)
         ClearAcquired(); // zahvaćene točke i smjerovi vrijede samo za jedan upit točke (kao u AutoCAD-u)
 
+        return DistancePointAccepted(world);
+    }
+
+    /// <summary>
+    /// DIST: točka upisana u naredbeni redak (X,Y · @dX,dY · @duljina&lt;kut). Koordinate se NE hvataju osnapom — upisana točka je
+    /// točna kakva je. <c>false</c> = nema aktivnog DIST-a, prazan unos ili neispravan zapis (poruka je u naredbenom retku).
+    /// </summary>
+    public bool EnterCoordinates(string? text)
+    {
+        var input = text?.Trim() ?? string.Empty;
+        if (!_distanceActive || _document is null || input.Length == 0)
+        {
+            return false;
+        }
+
+        Log("> " + input);
+        if (!CadInquiry.TryParsePoint(input, _distanceFirst, out var point))
+        {
+            const string error = "Neispravna točka. Unesite X,Y, @dX,dY ili @duljina<kut.";
+            Log(error);
+            InquiryText = "DIST: " + error;
+            return false;
+        }
+
+        ClearAcquired();
+        return DistancePointAccepted(point);
+    }
+
+    private bool DistancePointAccepted(Point2 world)
+    {
+        if (_document is null)
+        {
+            return true;
+        }
+
         if (_distanceFirst is not { } first)
         {
             _distanceFirst = world;
