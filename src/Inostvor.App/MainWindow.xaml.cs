@@ -35,8 +35,31 @@ public sealed partial class MainWindow : Window
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
         CadDistButton.Click += (_, _) => CadViewer.ToggleDistance();
-        CadAreaButton.Click += (_, _) => CadViewer.AreaSelected();
-        CadListButton.Click += (_, _) => CadViewer.ListSelected();
+        CadAreaButton.Click += (_, _) =>
+        {
+            CadViewer.AreaSelected();
+            CadAreaButton.IsChecked = CadViewer.IsAreaActive;
+        };
+        CadListButton.Click += (_, _) =>
+        {
+            CadViewer.ListSelected();
+            CadListButton.IsChecked = CadViewer.IsListActive;
+        };
+        CadSelectAllButton.Click += (_, _) => CadViewer.SelectAll();
+
+        // Izbornik: iste radnje kao gumbi (jedan put izvođenja, bez dupliciranja logike).
+        CadMenuOpen.Click += OnCadOpenClick;
+        CadMenuSave.Click += OnCadSaveClick;
+        CadMenuSaveAs.Click += OnCadSaveAsClick;
+        CadMenuBack.Click += (_, _) => ViewModel.BackFromCadCommand.Execute(null);
+        CadMenuUndo.Click += (_, _) => RunCadHistory(undo: true);
+        CadMenuRedo.Click += (_, _) => RunCadHistory(undo: false);
+        CadMenuSelectAll.Click += (_, _) => CadViewer.SelectAll();
+        CadMenuDelete.Click += (_, _) => CadViewer.DeleteRequested();
+        CadMenuFit.Click += (_, _) => CadViewer.Fit();
+        CadMenuDist.Click += (_, _) => CadViewer.ToggleDistance();
+        CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
+        CadMenuList.Click += (_, _) => CadViewer.ListSelected();
 
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();

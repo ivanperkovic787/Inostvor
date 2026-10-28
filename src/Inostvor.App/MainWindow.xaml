@@ -277,125 +277,129 @@
       </Grid>
     </Grid>
 
-    <!-- ======== CAD pregled (C1 izrez 2) — SAMO CITANJE: header + canvas + obavijesti ========
-         Nema alata za crtanje, uredjivanja, spremanja ni izvoza. Nepodrzani entiteti se UVIJEK navode. -->
+    <!-- ======== CAD modul — okruženje u stilu AutoCAD-a: izbornik, alatna traka, traka sloja, lijeva paleta,
+         platno, naredbeni redak i statusna traka. Prikazuje se SAMO ono što model stvarno podržava (otvaranje, spremanje,
+         odabir, brisanje, Undo/Redo, zoom, upiti DIST/AREA/LIST); naredbe crtanja i izmjene geometrije ne postoje pa se ne
+         prikazuju. Nema CAM ni Nesting kontrola. Izvorna datoteka se nikad ne prepisuje. ======== -->
     <Grid Grid.Row="1" Grid.RowSpan="4" Background="#FF1E1E1E"
           Visibility="{x:Bind BoolToVisibility(ViewModel.IsCadMode), Mode=OneWay}">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />   <!-- 0 izbornik -->
+        <RowDefinition Height="Auto" />   <!-- 1 alatna traka -->
+        <RowDefinition Height="Auto" />   <!-- 2 traka sloja -->
+        <RowDefinition Height="Auto" />   <!-- 3 obavijesti -->
+        <RowDefinition Height="*" />      <!-- 4 paleta + platno -->
+        <RowDefinition Height="Auto" />   <!-- 5 naredbeni redak -->
+        <RowDefinition Height="Auto" />   <!-- 6 statusna traka -->
       </Grid.RowDefinitions>
-      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
-                  Background="{ThemeResource LayerFillColorDefaultBrush}">
-        <Button x:Name="CadBackButton" ToolTipService.ToolTip="Natrag na Job (JOB ostaje netaknut)">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE72B;" FontSize="14" />
-            <TextBlock Text="Natrag" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadOpenButton" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" ToolTipService.ToolTip="Otvori DXF samo za citanje (izvor se nikad ne mijenja)">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE8E5;" FontSize="14" />
-            <TextBlock Text="Otvori DXF…" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadSaveButton" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" ToolTipService.ToolTip="Spremi u radnu datoteku (izvor se nikad ne prepisuje)">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE74E;" FontSize="14" />
-            <TextBlock Text="Spremi" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadSaveAsButton" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" ToolTipService.ToolTip="Spremi kao novu DXF datoteku (izvor se nikad ne prepisuje)">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE792;" FontSize="14" />
-            <TextBlock Text="Spremi kao…" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadDeleteButton" IsEnabled="{x:Bind CadViewer.CanDelete, Mode=OneWay}" ToolTipService.ToolTip="Obrisi odabrane entitete iz radnog crteza (Delete); izvorna datoteka se ne mijenja">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE74D;" FontSize="14" />
-            <TextBlock Text="Obriši" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadUndoButton" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CadViewer.UndoTooltip, Mode=OneWay}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE7A7;" FontSize="14" />
-            <TextBlock Text="Poništi" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadRedoButton" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CadViewer.RedoTooltip, Mode=OneWay}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE7A6;" FontSize="14" />
-            <TextBlock Text="Ponovi" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="CadFitButton" ToolTipService.ToolTip="Uklopi cijeli crtez">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <FontIcon Glyph="&#xE9A6;" FontSize="14" />
-            <TextBlock Text="Uklopi" />
-          </StackPanel>
-        </Button>
-        <AppBarSeparator />
-        <TextBlock Text="CAD pregled" VerticalAlignment="Center" FontSize="12"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <TextBlock Text="{x:Bind CadViewer.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
-        <TextBlock Text="Učitavam…" VerticalAlignment="Center" FontSize="12"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                   Visibility="{x:Bind BoolToVisibility(CadViewer.IsLoading), Mode=OneWay}" />
-      </StackPanel>
 
-      <!-- Gornja traka: aktivni sloj + upiti DIST / AREA / LIST. Svojstva entiteta (boja, vrsta linije) NISU ovdje: model entiteta
-           ih nema (samo sloj), pa se lažne kontrole ne prikazuju. Rezultati upita su u jedinicama crteža. -->
+      <!-- 0: tekstualni izbornik + naziv datoteke + Natrag na JOB -->
+      <Grid Grid.Row="0" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <MenuBar Grid.Column="0">
+          <MenuBarItem Title="Datoteka">
+            <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuBack" Text="Natrag na JOB" />
+          </MenuBarItem>
+          <MenuBarItem Title="Uredi">
+            <MenuFlyoutItem x:Name="CadMenuUndo" Text="Poništi" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuRedo" Text="Ponovi" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuSelectAll" Text="Odaberi sve" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDelete" Text="Obriši odabrano" IsEnabled="{x:Bind CadViewer.CanDelete, Mode=OneWay}" />
+          </MenuBarItem>
+          <MenuBarItem Title="Prikaz">
+            <MenuFlyoutItem x:Name="CadMenuFit" Text="Uklopi cijeli crtež" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
+          </MenuBarItem>
+          <MenuBarItem Title="Upit">
+            <MenuFlyoutItem x:Name="CadMenuDist" Text="DIST — udaljenost" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuArea" Text="AREA — površina" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuList" Text="LIST — detalji entiteta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+          </MenuBarItem>
+        </MenuBar>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="CAD modul" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{x:Bind CadViewer.HudName, Mode=OneWay}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+          <TextBlock Text="Učitavam…" FontSize="12" VerticalAlignment="Center"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="{x:Bind BoolToVisibility(CadViewer.IsLoading), Mode=OneWay}" />
+        </StackPanel>
+        <Button x:Name="CadBackButton" Grid.Column="2" Margin="6,2" Padding="10,3" MinHeight="0"
+                ToolTipService.ToolTip="Natrag na Job (JOB ostaje netaknut)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE72B;" FontSize="13" />
+            <TextBlock Text="Natrag na JOB" FontSize="12" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <!-- 1: alatna traka (samo ikone, tooltip imenuje naredbu) -->
       <Border Grid.Row="1" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Text="Layer:" VerticalAlignment="Center" FontSize="12"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <ComboBox x:Name="CadLayerCombo" Width="200" MinHeight="0" Padding="8,3" FontSize="12"
-                    ItemsSource="{x:Bind CadViewer.Layers, Mode=OneWay}"
-                    DisplayMemberPath="Display" SelectedValuePath="Name"
-                    SelectedValue="{x:Bind CadViewer.ActiveLayerName, Mode=TwoWay}"
-                    IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                    ToolTipService.ToolTip="Aktivni sloj — samo oznaka u prikazu. Crtanje na sloju i uređivanje svojstava (boja, vrsta linije, vidljivost, zaključavanje) još nisu podržani; crtež se ne mijenja." />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button x:Name="CadOpenButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
+                  ToolTipService.ToolTip="Otvori DXF samo za čitanje (izvor se nikad ne mijenja)">
+            <FontIcon Glyph="&#xE8E5;" FontSize="15" />
+          </Button>
+          <Button x:Name="CadSaveButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}"
+                  ToolTipService.ToolTip="Spremi u radnu datoteku (izvor se nikad ne prepisuje)">
+            <FontIcon Glyph="&#xE74E;" FontSize="15" />
+          </Button>
+          <Button x:Name="CadSaveAsButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}"
+                  ToolTipService.ToolTip="Spremi kao novu DXF datoteku (izvor se nikad ne prepisuje)">
+            <FontIcon Glyph="&#xE792;" FontSize="15" />
+          </Button>
           <AppBarSeparator />
-          <ToggleButton x:Name="CadDistButton" Padding="8,3" MinHeight="0"
-                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                        IsChecked="{x:Bind CadViewer.IsDistanceActive, Mode=OneWay}"
-                        ToolTipService.ToolTip="DIST — udaljenost dviju točaka (klik, klik; Esc prekida)">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE8AB;" FontSize="13" />
-              <TextBlock Text="DIST" FontSize="12" />
-            </StackPanel>
-          </ToggleButton>
-          <Button x:Name="CadAreaButton" Padding="8,3" MinHeight="0"
-                  IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                  ToolTipService.ToolTip="AREA — površina odabranog zatvorenog obrisa (kružnica, elipsa, zatvorena polilinija)">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE71A;" FontSize="13" />
-              <TextBlock Text="AREA" FontSize="12" />
-            </StackPanel>
+          <Button x:Name="CadUndoButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}"
+                  ToolTipService.ToolTip="{x:Bind CadViewer.UndoTooltip, Mode=OneWay}">
+            <FontIcon Glyph="&#xE7A7;" FontSize="15" />
           </Button>
-          <Button x:Name="CadListButton" Padding="8,3" MinHeight="0"
-                  IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                  ToolTipService.ToolTip="LIST — detalji odabranog entiteta">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE8FD;" FontSize="13" />
-              <TextBlock Text="LIST" FontSize="12" />
-            </StackPanel>
+          <Button x:Name="CadRedoButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}"
+                  ToolTipService.ToolTip="{x:Bind CadViewer.RedoTooltip, Mode=OneWay}">
+            <FontIcon Glyph="&#xE7A6;" FontSize="15" />
           </Button>
-          <AppBarSeparator Visibility="{x:Bind BoolToVisibility(CadViewer.HasInquiryText), Mode=OneWay}" />
-          <TextBlock Text="{x:Bind CadViewer.InquiryText, Mode=OneWay}" VerticalAlignment="Center" FontSize="12"
-                     TextTrimming="CharacterEllipsis" MaxWidth="900"
-                     ToolTipService.ToolTip="{x:Bind CadViewer.InquiryText, Mode=OneWay}"
-                     Visibility="{x:Bind BoolToVisibility(CadViewer.HasInquiryText), Mode=OneWay}" />
+          <AppBarSeparator />
+          <Button x:Name="CadFitButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                  ToolTipService.ToolTip="Uklopi cijeli crtež (Zoom Extents)">
+            <FontIcon Glyph="&#xE9A6;" FontSize="15" />
+          </Button>
         </StackPanel>
       </Border>
 
-      <!-- Greska otvaranja i obavijest o NEPRIKAZANIM entitetima: obje su uvijek vidljive kad postoje. -->
-      <StackPanel Grid.Row="2" Spacing="2">
+      <!-- 2: traka svojstava — aktivni sloj (samo oznaka u prikazu) + jedinice crteža. Boja i vrsta linije se ne prikazuju:
+           entitet u modelu ih nema (samo sloj). -->
+      <Border Grid.Row="2" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Layer:" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <ComboBox x:Name="CadLayerCombo" Width="220" MinHeight="0" Padding="8,3" FontSize="12"
+                      ItemsSource="{x:Bind CadViewer.Layers, Mode=OneWay}"
+                      DisplayMemberPath="Display" SelectedValuePath="Name"
+                      SelectedValue="{x:Bind CadViewer.ActiveLayerName, Mode=TwoWay}"
+                      IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
+                      ToolTipService.ToolTip="Aktivni sloj — samo oznaka u prikazu. Crtanje na sloju i uređivanje svojstava (boja, vrsta linije, vidljivost, zaključavanje) još nisu podržani; crtež se ne mijenja." />
+          </StackPanel>
+          <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.UnitsText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+      </Border>
+
+      <!-- 3: greška otvaranja i obavijest o NEPRIKAZANIM entitetima: obje su uvijek vidljive kad postoje. -->
+      <StackPanel Grid.Row="3" Spacing="2">
         <TextBlock Text="{x:Bind CadViewer.Error, Mode=OneWay}" TextWrapping="Wrap" Padding="10,6"
                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                    Visibility="{x:Bind BoolToVisibility(CadViewer.HasError), Mode=OneWay}" />
@@ -410,22 +414,83 @@
                    Visibility="{x:Bind BoolToVisibility(CadViewer.HasWarnings), Mode=OneWay}" />
       </StackPanel>
 
-      <controls:CanvasView Grid.Row="3" x:Name="CadCanvas"
-                           Context="{x:Bind CadViewer}" ShowReference="False" ShowViewButtons="False" DecimateSubPixel="True" />
+      <!-- 4: lijeva paleta naredbi (grupe kao u AutoCAD-u) + platno -->
+      <Grid Grid.Row="4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Padding="6,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+          <StackPanel Spacing="4" Width="84">
+            <TextBlock Text="ODABIR" FontSize="10" Opacity="0.7" Margin="2,0,0,0" />
+            <Button x:Name="CadSelectAllButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                    IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                    ToolTipService.ToolTip="Odaberi sve odabirljive entitete (Ctrl+A)">
+              <FontIcon Glyph="&#xE8B3;" FontSize="15" />
+            </Button>
+            <TextBlock Text="IZMJENA" FontSize="10" Opacity="0.7" Margin="2,8,0,0" />
+            <Button x:Name="CadDeleteButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                    IsEnabled="{x:Bind CadViewer.CanDelete, Mode=OneWay}"
+                    ToolTipService.ToolTip="Obriši odabrane entitete iz radnog crteža (Delete); izvorna datoteka se ne mijenja">
+              <FontIcon Glyph="&#xE74D;" FontSize="15" />
+            </Button>
+            <TextBlock Text="UPIT" FontSize="10" Opacity="0.7" Margin="2,8,0,0" />
+            <VariableSizedWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemWidth="40" ItemHeight="36">
+              <ToggleButton x:Name="CadDistButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                            IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                            IsChecked="{x:Bind CadViewer.IsDistanceActive, Mode=OneWay}"
+                            ToolTipService.ToolTip="DIST — udaljenost dviju točaka (klik, klik; Esc prekida)">
+                <StackPanel>
+                  <FontIcon Glyph="&#xE8AB;" FontSize="13" />
+                  <TextBlock Text="DIST" FontSize="8" HorizontalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton x:Name="CadAreaButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      IsChecked="{x:Bind CadViewer.IsAreaActive, Mode=OneWay}"
+                      ToolTipService.ToolTip="AREA — površina odabranog zatvorenog obrisa; Shift+klik odabire cijelu konturu (Esc izlazi)">
+                <StackPanel>
+                  <FontIcon Glyph="&#xE71A;" FontSize="13" />
+                  <TextBlock Text="AREA" FontSize="8" HorizontalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton x:Name="CadListButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      IsChecked="{x:Bind CadViewer.IsListActive, Mode=OneWay}"
+                      ToolTipService.ToolTip="LIST — detalji odabranog entiteta">
+                <StackPanel>
+                  <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                  <TextBlock Text="LIST" FontSize="8" HorizontalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
+            </VariableSizedWrapGrid>
+          </StackPanel>
+        </Border>
+        <controls:CanvasView Grid.Column="1" x:Name="CadCanvas"
+                             Context="{x:Bind CadViewer}" ShowReference="False" ShowViewButtons="False" DecimateSubPixel="True" />
+      </Grid>
 
-      <!-- E2: odabir i njegova svojstva lijevo, koordinate pokazivača desno (u jedinicama crteža; samo informacija) -->
-      <Border Grid.Row="4" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <!-- 5: naredbeni redak u stilu AutoCAD-a — SAMO ČITANJE: zadnje tri linije povijesti naredbi (naredba, upit, rezultat) -->
+      <Border Grid.Row="5" Padding="10,4" MinHeight="58" Background="#FF141414"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <TextBlock Text="{x:Bind CadViewer.CommandLineText, Mode=OneWay}" FontFamily="Consolas" FontSize="12"
+                   Foreground="#FFD8D8D8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      </Border>
+
+      <!-- 6: statusna traka: koordinate pokazivača lijevo (u jedinicama crteža), zatim odabir i njegova svojstva (E2). Prekidači
+           SNAP/GRID/ORTHO… se ne prikazuju: ne postoje. -->
+      <Border Grid.Row="6" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
         <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBlock Grid.Column="0" Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
-          <TextBlock Grid.Column="1" Text="{x:Bind CadViewer.SelectionDetailsText, Mode=OneWay}" FontSize="12"
+          <TextBlock Grid.Column="0" Text="{x:Bind CadViewer.CursorText, Mode=OneWay}" FontSize="12" FontFamily="Consolas" />
+          <TextBlock Grid.Column="1" Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
+          <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.SelectionDetailsText, Mode=OneWay}" FontSize="12"
                      TextTrimming="CharacterEllipsis" Opacity="0.85" />
-          <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.CursorText, Mode=OneWay}" FontSize="12"
-                     FontFamily="Consolas" HorizontalAlignment="Right" />
         </Grid>
       </Border>
     </Grid>

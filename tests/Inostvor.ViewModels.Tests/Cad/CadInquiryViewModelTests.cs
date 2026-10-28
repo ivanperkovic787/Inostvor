@@ -260,7 +260,7 @@ public sealed class CadInquiryViewModelTests
     }
 
     [Fact]
-    public void Area_ViseOdabranih_TraziJedan()
+    public void Area_KruzniceIPolilinija_NisuJednaKontura()
     {
         var vm = Open(Doc());
         Click(vm, OnCircle);
@@ -268,7 +268,145 @@ public sealed class CadInquiryViewModelTests
 
         vm.AreaSelected();
 
-        vm.InquiryText.ShouldBe("AREA: odabrano je 2 entiteta; odaberite jedan zatvoreni obris.");
+        vm.InquiryText.ShouldStartWith("AREA: nije moguće");
+    }
+
+    private static CadViewerViewModel OpenChain(params CadEntity[] entities)
+    {
+        var doc = new CadDocument("c.dxf");
+        doc.SetSourceUnits(CadDrawingUnits.Millimeters, null, null);
+        foreach (var e in entities)
+        {
+            doc.Add(e);
+        }
+
+        doc.MarkSaved(doc.Revision);
+        return Open(doc);
+    }
+
+    private static void ShiftClick(CadViewerViewModel vm, Point2 at)
+    {
+        vm.PointerPressed(at, false, true);
+        vm.PointerReleased(at);
+    }
+
+    [Fact]
+    public void Area_ShiftKlikKonturaOdCetiriDuzine_Povrsina()
+    {
+        var vm = OpenChain(
+            new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)),
+            new CadLine(0, "0", new CadPoint(10, 0), new CadPoint(10, 10)),
+            new CadLine(0, "0", new CadPoint(10, 10), new CadPoint(0, 10)),
+            new CadLine(0, "0", new CadPoint(0, 10), new CadPoint(0, 0)));
+
+        ShiftClick(vm, new Point2(5, 0));
+        vm.AreaSelected();
+
+        vm.InquiryText.ShouldBe("AREA: 100 mm² (kontura od 4 entiteta)");
+    }
+
+    [Fact]
+    public void Area_PoluKrugLukIDuzina_PiRKvadratPoDva()
+    {
+        var vm = OpenChain(
+            new CadArc(0, "0", new CadPoint(0, 0), 10, 0, 180),
+            new CadLine(0, "0", new CadPoint(10, 0), new CadPoint(-10, 0))); // suprotan smjer od luka na kraju
+
+        ShiftClick(vm, new Point2(0, 0));
+        vm.AreaSelected();
+
+        vm.InquiryText.ShouldBe("AREA: 157.08 mm² (kontura od 2 entiteta)");
+    }
+
+    [Fact]
+    public void Area_OtvorenLanac_JasnoOdbija()
+    {
+        var vm = OpenChain(
+            new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)),
+            new CadLine(0, "0", new CadPoint(10, 0), new CadPoint(10, 10)));
+
+        ShiftClick(vm, new Point2(5, 0));
+        vm.AreaSelected();
+
+        vm.InquiryText.ShouldStartWith("AREA: nije moguće — lanac ima otvoren kraj na (");
+    }
+
+    [Fact]
+    public void Area_ShiftKlikNaGranatojMrezi_NajmanjaPetlja()
+    {
+        // Kvadrat 10×10 podijeljen srednjom dužinom x=5: pet dužina, dva T-čvora (grananje).
+        var vm = OpenChain(
+            new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(5, 0)),
+            new CadLine(0, "0", new CadPoint(5, 0), new CadPoint(10, 0)),
+            new CadLine(0, "0", new CadPoint(10, 0), new CadPoint(10, 10)),
+            new CadLine(0, "0", new CadPoint(10, 10), new CadPoint(5, 10)),
+            new CadLine(0, "0", new CadPoint(5, 10), new CadPoint(0, 10)),
+            new CadLine(0, "0", new CadPoint(0, 10), new CadPoint(0, 0)),
+            new CadLine(0, "0", new CadPoint(5, 0), new CadPoint(5, 10)));
+
+        vm.AreaSelected();
+        ShiftClick(vm, new Point2(0, 5)); // lijeva stranica: manji (lijevi) pravokutnik 5×10
+
+        vm.IsAreaActive.ShouldBeTrue();
+        vm.InquiryText.ShouldStartWith("AREA: 50 mm² (najmanja petlja kroz #");
+        vm.InquiryText.ShouldEndWith(", 4 entiteta)");
+    }
+
+    [Fact]
+    public void Area_EscGasiNaredbu()
+    {
+        var vm = OpenChain(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)));
+        vm.AreaSelected();
+        vm.IsAreaActive.ShouldBeTrue();
+
+        vm.CancelGesture();
+
+        vm.IsAreaActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Area_ShiftKlikKonturaSRazmakom_PremostavaRazmak()
+    {
+        // Razmak 0.1 između dužina (veći od 0.05 lanca, manji od tolerancije petlje).
+        var vm = OpenChain(
+            new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)),
+            new CadLine(0, "0", new CadPoint(10, 0.1), new CadPoint(10, 10)),
+            new CadLine(0, "0", new CadPoint(10, 10), new CadPoint(0, 10)),
+            new CadLine(0, "0", new CadPoint(0, 10), new CadPoint(0, 0)));
+
+        vm.AreaSelected();
+        ShiftClick(vm, new Point2(0, 5));
+
+        vm.InquiryText.ShouldStartWith("AREA: 100 mm² (najmanja petlja kroz #");
+        vm.InquiryText.ShouldEndWith(", 4 entiteta, premošćeno razmaka: 1, najveći 0.1)");
+    }
+
+    [Fact]
+    public void Area_Aktivna_ObicanKlikNaZatvoreniEntitet_OdmahDajePovrsinu()
+    {
+        var vm = Open(Doc());
+        vm.AreaSelected();
+
+        Click(vm, OnClosedPolyline);
+
+        vm.InquiryText.ShouldStartWith("AREA: 100 cm² (");
+    }
+
+    [Fact]
+    public void List_Aktivan_KlikNaEntitet_OdmahIspisujeDetalje_EscGasi()
+    {
+        var vm = Open(Doc());
+        vm.ListSelected();
+        vm.IsListActive.ShouldBeTrue();
+
+        Click(vm, OnClosedPolyline);
+        vm.InquiryText.ShouldStartWith("LIST: LWPOLYLINE");
+
+        vm.AreaSelected();
+        vm.IsListActive.ShouldBeFalse(); // druga naredba gasi LIST
+        vm.ListSelected();
+        vm.CancelGesture();
+        vm.IsListActive.ShouldBeFalse();
     }
 
     // ---- DIST ----

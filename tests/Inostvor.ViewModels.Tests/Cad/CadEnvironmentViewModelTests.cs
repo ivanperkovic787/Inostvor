@@ -1,0 +1,246 @@
+using Inostvor.Cad;
+using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering.Scene;
+using Inostvor.ViewModels.Cad;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.ViewModels.Tests;
+
+/// <summary>
+/// AutoCAD-like okruženje CAD modula: oznaka jedinica u traci svojstava i naredbeni redak (zadnje tri linije povijesti naredbi).
+/// Sve je samo prikaz: ne ulazi u dokument, reviziju, povijest ni spremanje.
+/// </summary>
+public sealed class CadEnvironmentViewModelTests
+{
+    private sealed class FuncLoader(Func<string, CadLoadResult> load) : ICadDocumentLoader
+    {
+        public CadLoadResult Load(string path) => load(path);
+    }
+
+    private static CadDocument Doc(CadDrawingUnits? units = CadDrawingUnits.Centimeters)
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(30, 40)));
+        doc.Add(new CadCircle(0, "0", new CadPoint(100, 100), 10));
+        if (units is { } u)
+        {
+            doc.SetSourceUnits(u, null, u == CadDrawingUnits.Other ? 7 : null);
+        }
+
+        doc.MarkSaved(doc.Revision);
+        return doc;
+    }
+
+    private static CadViewerViewModel Open(CadDocument doc)
+    {
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        return vm;
+    }
+
+    private static void Click(CadViewerViewModel vm, Point2 at)
+    {
+        vm.PointerPressed(at, false, false);
+        vm.PointerReleased(at);
+    }
+
+    private static string[] Lines(CadViewerViewModel vm) => vm.CommandLineText.Split('\n');
+
+    private static readonly Point2 OnLine = new(15, 20);
+    private static readonly string[] ExpectedAfterDistStart = ["Otvoreno: a.dxf", "Naredba: DIST", "Prva točka:"];
+    private static readonly string[] ExpectedAfterDistResult = ["Druga točka:", "  DIST: 5 cm (ΔX 3, ΔY 4)", "Prva točka (Esc za izlaz):"];
+
+    // ---- jedinice u traci svojstava ----
+
+    [Fact]
+    public void Jedinice_Tekst_UJedinicamaCrteza()
+        => Open(Doc(CadDrawingUnits.Centimeters)).UnitsText.ShouldBe("Jedinice: cm");
+
+    [Fact]
+    public void Jedinice_Nedeklarirane_NoseOznakuJed()
+        => Open(Doc(CadDrawingUnits.Unitless)).UnitsText.ShouldBe("Jedinice: jed.");
+
+    [Fact]
+    public void Jedinice_BezDokumenta_Prazno()
+        => new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(null, "x"))).UnitsText.ShouldBeEmpty();
+
+    // ---- naredbeni redak ----
+
+    [Fact]
+    public void Redak_NakonOtvaranja_JavljaOtvoreno()
+        => Open(Doc()).CommandLineText.ShouldBe("Otvoreno: a.dxf");
+
+    [Fact]
+    public void Redak_Dist_NaredbaIUpit()
+    {
+        var vm = Open(Doc());
+
+        vm.ToggleDistance();
+
+        Lines(vm).ShouldBe(ExpectedAfterDistStart);
+    }
+
+    [Fact]
+    public void Redak_Dist_RezultatIPonovniUpit()
+    {
+        var vm = Open(Doc());
+        vm.ToggleDistance();
+
+        vm.PointerPressed(new Point2(0, 0));
+        vm.PointerPressed(new Point2(3, 4));
+
+        Lines(vm).ShouldBe(ExpectedAfterDistResult);
+    }
+
+    [Fact]
+    public void Redak_Esc_BiljeziPrekid()
+    {
+        var vm = Open(Doc());
+        vm.ToggleDistance();
+
+        vm.CancelGesture().ShouldBeTrue();
+
+        Lines(vm)[^1].ShouldBe("*Prekinuto*");
+    }
+
+    [Fact]
+    public void Redak_List_NaredbaIRezultat()
+    {
+        var vm = Open(Doc());
+        Click(vm, OnLine);
+
+        vm.ListSelected();
+
+        Lines(vm).ShouldContain("Naredba: LIST");
+        Lines(vm)[^1].ShouldStartWith("  LIST: LINE #");
+    }
+
+    [Fact]
+    public void Redak_Brisanje_BiljeziNaredbuIOpis()
+    {
+        var vm = Open(Doc());
+        Click(vm, OnLine);
+
+        vm.DeleteRequested();
+
+        Lines(vm).ShouldContain("Naredba: ERASE");
+        Lines(vm)[^1].ShouldStartWith("  Brisanje: LINE #");
+    }
+
+    [Fact]
+    public async Task Redak_Undo_BiljeziNaredbu()
+    {
+        var vm = Open(Doc());
+        Click(vm, OnLine);
+        vm.DeleteRequested();
+
+        await vm.UndoRequestedAsync();
+
+        Lines(vm)[^1].ShouldBe("Naredba: UNDO");
+    }
+
+    [Fact]
+    public void Redak_PokazujeNajvisheTriLinije()
+    {
+        var vm = Open(Doc());
+        Click(vm, OnLine);
+
+        vm.ListSelected();
+        vm.AreaSelected();
+        vm.ListSelected();
+
+        Lines(vm).Length.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Redak_ZatvaranjeIliNovoOtvaranje_BriseStaruPovijest()
+    {
+        var current = Doc();
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(current, null)));
+        vm.Open("a.dxf");
+        vm.ToggleDistance();
+
+        current = Doc();
+        vm.Open("b.dxf");
+        vm.CommandLineText.ShouldBe("Otvoreno: b.dxf");
+
+        vm.Close();
+        vm.CommandLineText.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Redak_SamoPrikaz_NeDirajeDokument()
+    {
+        var doc = Doc();
+        var vm = Open(doc);
+        var revision = doc.Revision;
+        Click(vm, OnLine);
+
+        vm.ListSelected();
+        vm.ToggleDistance();
+        vm.PointerPressed(new Point2(0, 0));
+        vm.PointerPressed(new Point2(3, 4));
+
+        doc.Revision.ShouldBe(revision);
+        doc.IsDirty.ShouldBeFalse();
+        vm.CanUndo.ShouldBeFalse();
+    }
+    // ---- DIST: prikaz mjerne dužine ----
+
+    [Fact]
+    public void Dist_PrvaTocka_PokazujeGumicuDoPokazivaca()
+    {
+        var vm = Open(Doc());
+        vm.ToggleDistance();
+        vm.MeasureLine.ShouldBeNull();
+
+        Click(vm, new Point2(0, 0));
+        vm.PointerHovered(new Point2(30, 40));
+
+        vm.MeasureLine.ShouldBe(new SceneMeasureLine(new Point2(0, 0), new Point2(30, 40)));
+    }
+
+    [Fact]
+    public void Dist_DrugaTocka_DuzinaOstajeVidljiva()
+    {
+        var vm = Open(Doc());
+        vm.ToggleDistance();
+        Click(vm, new Point2(0, 0));
+        Click(vm, new Point2(30, 40));
+
+        vm.MeasureLine.ShouldBe(new SceneMeasureLine(new Point2(0, 0), new Point2(30, 40)));
+        vm.PointerHovered(new Point2(99, 99)); // nakon mjerenja pokazivač ne pomiče dužinu
+        vm.MeasureLine.ShouldBe(new SceneMeasureLine(new Point2(0, 0), new Point2(30, 40)));
+    }
+
+    [Fact]
+    public void Dist_NovoMjerenje_ZamjenjujeDuzinu()
+    {
+        var vm = Open(Doc());
+        vm.ToggleDistance();
+        Click(vm, new Point2(0, 0));
+        Click(vm, new Point2(30, 40));
+        Click(vm, new Point2(5, 5));
+
+        vm.MeasureLine.ShouldBe(new SceneMeasureLine(new Point2(5, 5), new Point2(5, 5)));
+    }
+
+    [Fact]
+    public void Dist_Prekid_BriseDuzinu_BezIzmjeneDokumenta()
+    {
+        var doc = Doc();
+        var vm = Open(doc);
+        var revision = doc.Revision;
+        vm.ToggleDistance();
+        Click(vm, new Point2(0, 0));
+        Click(vm, new Point2(30, 40));
+
+        vm.CancelGesture();
+
+        vm.MeasureLine.ShouldBeNull();
+        doc.Revision.ShouldBe(revision);
+    }
+}

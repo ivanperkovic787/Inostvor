@@ -68,6 +68,7 @@ public sealed class RenderScene
         Segments = source.Segments;
         _contourBounds = source._contourBounds;
         Sheet = source.Sheet;
+        MeasureLine = source.MeasureLine;
         CutBounds = source.CutBounds;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
@@ -128,6 +129,12 @@ public sealed class RenderScene
     /// prestankom uklapanja kamere usred povlačenja.
     /// </summary>
     public SceneSelectionRect? SelectionRect { get; init; }
+
+    /// <summary>CAD DIST: prolazna mjerna dužina (svjetske koordinate) ili <c>null</c>. Samo prikaz; ne ulazi u <see cref="Bounds"/>.</summary>
+    public SceneMeasureLine? MeasureLine { get; init; }
+
+    /// <summary>Nova scena s istom geometrijom i zadanom mjernom dužinom (<c>null</c> je uklanja). Zadržava lim i ostala svojstva.</summary>
+    public RenderScene WithMeasureLine(SceneMeasureLine? line) => new(this) { MeasureLine = line };
 
     public IReadOnlyList<Contour> Contours { get; }
 
@@ -257,3 +264,6 @@ public sealed record SceneFillGroup(
 /// operater ne zna što će uhvatiti — zato Crossing crtamo ISPREKIDANO, a Window punom linijom.
 /// </param>
 public sealed record SceneSelectionRect(Aabb Bounds, bool IsCrossing);
+
+/// <summary>CAD DIST: mjerna dužina od prve do druge točke u svjetskim koordinatama.</summary>
+public sealed record SceneMeasureLine(Point2 Start, Point2 End);

@@ -207,6 +207,12 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
     };
 
+    private readonly SKPaint _measureStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = new SKColor(0xFF, 0xD2, 0x3F),
+        PathEffect = SKPathEffect.CreateDash([8f, 5f], 0f),
+    };
+
     private readonly SKPaint _bandFill = new()
     {
         IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x7A, 0xC6, 0xFF, 0x22),
@@ -487,6 +493,15 @@ public sealed class SceneRenderer : IDisposable
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.SelectionRect is { } band)
         {
             DrawSelectionRect(canvas, camera, band);
+        }
+
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.MeasureLine is { } measure)
+        {
+            var a = camera.WorldToScreen(measure.Start);
+            var b = camera.WorldToScreen(measure.End);
+            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, _measureStroke);
+            canvas.DrawCircle((float)a.X, (float)a.Y, 3.5f, _measureStroke);
+            canvas.DrawCircle((float)b.X, (float)b.Y, 3.5f, _measureStroke);
         }
 
         LastPrimitiveCount = primitives;
@@ -1223,6 +1238,7 @@ public sealed class SceneRenderer : IDisposable
         _dimFont.Dispose();
         _bandWindowStroke.Dispose();
         _bandCrossingStroke.Dispose();
+        _measureStroke.Dispose();
         _bandFill.Dispose();
         _labelPaint.Dispose();
         _labelBackdrop.Dispose();

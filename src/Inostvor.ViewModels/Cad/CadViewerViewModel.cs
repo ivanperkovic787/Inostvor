@@ -127,8 +127,10 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
                 Raise(nameof(HasDocument));
                 Raise(nameof(CanInquire));
-                RebuildLayers();
+                Raise(nameof(UnitsText));
                 ResetInquiry();
+                ClearLog();
+                RebuildLayers();
                 SaveStatus = string.Empty;
                 RaiseSaveState();
             }
@@ -328,6 +330,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             && double.IsFinite(p.X) && double.IsFinite(p.Y))
         {
             InquiryText = CadInquiry.DistanceText(first.X, first.Y, p.X, p.Y, UnitLabel(doc)) + " — kliknite drugu točku";
+            SetMeasureLine(new SceneMeasureLine(first, p));
         }
     }
 
@@ -398,11 +401,87 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         return flags.Count == 0 ? l.Name : l.Name + " (" + string.Join(", ", flags) + ")";
     }
 
+    /// <summary>Jedinice crteža za statusni prikaz (npr. „Jedinice: cm"; „jed." kad nisu poznate). Prazno bez dokumenta.</summary>
+    public string UnitsText => _document is null ? string.Empty : "Jedinice: " + UnitLabel(_document);
+
+    private const int CommandLogCapacity = 200;
+    private const int CommandLinesShown = 3;
+    private readonly List<string> _commandLog = [];
+
+    /// <summary>
+    /// Naredbeni redak u stilu AutoCAD-a, SAMO ZA ČITANJE: zadnje tri linije povijesti naredbi (naredba, upit, rezultat).
+    /// Nije ulaz za tipkanje i nije dio dokumenta, povijesti ni spremanja.
+    /// </summary>
+    public string CommandLineText => string.Join('\n', _commandLog.Skip(Math.Max(0, _commandLog.Count - CommandLinesShown)));
+
+    private void Log(string line)
+    {
+        _commandLog.Add(line);
+        if (_commandLog.Count > CommandLogCapacity)
+        {
+            _commandLog.RemoveRange(0, _commandLog.Count - CommandLogCapacity);
+        }
+
+        Raise(nameof(CommandLineText));
+    }
+
+    private void ClearLog()
+    {
+        if (_commandLog.Count > 0)
+        {
+            _commandLog.Clear();
+            Raise(nameof(CommandLineText));
+        }
+    }
+
     private enum InquiryKind { None, Distance, Selection }
 
     private InquiryKind _inquiryKind;
     private bool _distanceActive;
     private Point2? _distanceFirst;
+    private SceneMeasureLine? _measureLine;
+    private int? _lastShiftHitId;
+    private bool _areaActive;
+    private bool _listActive;
+
+    /// <summary>LIST je odabrana naredba (gumb istaknut) do Esc-a ili druge naredbe; klik na entitet odmah ispisuje detalje.</summary>
+    public bool IsListActive => _listActive;
+
+    private void SetListActive(bool value)
+    {
+        if (_listActive != value)
+        {
+            _listActive = value;
+            Raise(nameof(IsListActive));
+        }
+    }
+
+    /// <summary>AREA je odabrana naredba (gumb istaknut kao DIST) do Esc-a ili druge naredbe.</summary>
+    public bool IsAreaActive => _areaActive;
+
+    private void SetAreaActive(bool value)
+    {
+        if (_areaActive != value)
+        {
+            _areaActive = value;
+            Raise(nameof(IsAreaActive));
+        }
+    }
+
+
+    /// <summary>DIST: mjerna dužina za prikaz (gumica nakon prve točke, nakon druge ostaje do sljedećeg mjerenja/Esc). Samo prikaz.</summary>
+    internal SceneMeasureLine? MeasureLine => _measureLine;
+
+    private void SetMeasureLine(SceneMeasureLine? line)
+    {
+        if (_measureLine == line)
+        {
+            return;
+        }
+
+        _measureLine = line;
+        PushScene(keepView: true);
+    }
     private string _inquiryText = string.Empty;
 
     /// <summary>Rezultat zadnjeg upita (DIST, AREA, LIST) u jedinicama crteža; prazno kad nema upita.</summary>
@@ -429,8 +508,16 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     private void ResetInquiry()
     {
         var wasActive = _distanceActive;
+        if (wasActive)
+        {
+            Log("*Prekinuto*");
+        }
+
         _distanceActive = false;
         _distanceFirst = null;
+        SetMeasureLine(null);
+        SetAreaActive(false);
+        SetListActive(false);
         _inquiryKind = InquiryKind.None;
         InquiryText = string.Empty;
         if (wasActive)
@@ -457,6 +544,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         _distanceActive = true;
         _inquiryKind = InquiryKind.Distance;
         InquiryText = "DIST: kliknite prvu točku (Esc prekida).";
+        Log("Naredba: DIST");
+        Log("Prva točka:");
         Raise(nameof(IsDistanceActive));
     }
 
@@ -470,12 +559,18 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         if (_distanceFirst is not { } first)
         {
             _distanceFirst = world;
+            SetMeasureLine(new SceneMeasureLine(world, world));
             InquiryText = "DIST: kliknite drugu točku.";
+            Log(string.Create(CultureInfo.InvariantCulture, $"  {CadEntityDescription.Cursor(world.X, world.Y, UnitLabel(_document))}"));
+            Log("Druga točka:");
             return true;
         }
 
         _distanceFirst = null; // alat ostaje aktivan za sljedeće mjerenje
+        SetMeasureLine(new SceneMeasureLine(first, world)); // konačna dužina ostaje vidljiva
         InquiryText = CadInquiry.DistanceText(first.X, first.Y, world.X, world.Y, UnitLabel(_document));
+        Log("  " + InquiryText);
+        Log("Prva točka (Esc za izlaz):");
         return true;
     }
 
@@ -488,6 +583,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         }
 
         CancelDistanceOnly();
+        SetListActive(true);
         _inquiryKind = InquiryKind.Selection;
         InquiryText = _selection.Count switch
         {
@@ -495,6 +591,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             1 => "LIST: " + SelectionText + (SelectionDetailsText.Length > 0 ? " · " + SelectionDetailsText : " · (svojstva za ovaj tip još nisu podržana)"),
             _ => string.Create(CultureInfo.InvariantCulture, $"LIST: odabrano je {_selection.Count} entiteta; odaberite jedan."),
         };
+        Log("Naredba: LIST");
+        Log("  " + InquiryText);
     }
 
     /// <summary>AREA: površina odabranog zatvorenog obrisa (kružnica, puna elipsa, zatvorena polilinija); ostalo se jasno odbija.</summary>
@@ -506,6 +604,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         }
 
         CancelDistanceOnly();
+        SetAreaActive(true);
         _inquiryKind = InquiryKind.Selection;
         if (_selection.Count == 0)
         {
@@ -513,7 +612,20 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         }
         else if (_selection.Count > 1)
         {
-            InquiryText = string.Create(CultureInfo.InvariantCulture, $"AREA: odabrano je {_selection.Count} entiteta; odaberite jedan zatvoreni obris.");
+            // Shift+klik odabire cijelu konturu (lanac); AREA je tada zbraja kao jednu zatvorenu konturu.
+            var chain = new List<CadEntity>();
+            foreach (var id in _selection.Ids)
+            {
+                if (doc.FindEntity(id) is { } found)
+                {
+                    chain.Add(found);
+                }
+            }
+
+            InquiryText = CadInquiry.TryChainArea(chain, out _, out var chainReason) || _lastShiftHitId is not { } clickedId
+                || chainReason is not ("kontura se grana" or "lanac nije zatvoren")
+                ? CadInquiry.ChainAreaText(chain, UnitLabel(doc))
+                : CadInquiry.LoopAreaText(SelectableEntities(doc), clickedId, UnitLabel(doc));
         }
         else
         {
@@ -521,14 +633,34 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
                 ? CadInquiry.AreaText(e, UnitLabel(doc))
                 : "AREA: odabrani entitet više ne postoji.";
         }
+
+        Log("Naredba: AREA");
+        Log("  " + InquiryText);
+    }
+
+    private static List<CadEntity> SelectableEntities(CadDocument doc)
+    {
+        var all = new List<CadEntity>();
+        foreach (var e in doc.Entities)
+        {
+            if (doc.FindLayer(e.Layer) is { IsSelectable: true })
+            {
+                all.Add(e);
+            }
+        }
+
+        return all;
     }
 
     private void CancelDistanceOnly()
     {
+        SetAreaActive(false);
+        SetListActive(false);
         if (_distanceActive)
         {
             _distanceActive = false;
             _distanceFirst = null;
+            SetMeasureLine(null);
             Raise(nameof(IsDistanceActive));
         }
     }
@@ -651,6 +783,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         WarningsText = prepared.Warnings;
 
         HudName = Path.GetFileName(path);
+        Log("Otvoreno: " + HudName);
         HudStage = "CAD pregled";
         HudFootprint = prepared.Footprint;
 
@@ -989,6 +1122,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             return true;
         }
 
+        _lastShiftHitId = shift ? hit.Id : null;
         if (shift)
         {
             var chain = CadChains.ConnectedIds(_document, hit.Id);
@@ -1015,6 +1149,15 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         }
 
         OnSelectionChanged();
+        if (_areaActive)
+        {
+            AreaSelected(); // AREA odabrana: svaki klik na entitet (i Shift+klik na konturu) odmah daje površinu
+        }
+        else if (_listActive)
+        {
+            ListSelected(); // LIST odabran: klik na entitet odmah ispisuje detalje
+        }
+
         return true;
     }
 
@@ -1105,7 +1248,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     /// </summary>
     public bool CancelGesture()
     {
-        if (_distanceActive)
+        if (_distanceActive || _areaActive || _listActive)
         {
             ResetInquiry();
             return true;
@@ -1163,6 +1306,8 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         var description = targets.Length == 1
             ? string.Create(CultureInfo.InvariantCulture, $"Brisanje: {targets[0].TypeName} #{targets[0].Id}")
             : string.Create(CultureInfo.InvariantCulture, $"Brisanje odabira ({targets.Length})");
+        Log("Naredba: ERASE");
+        Log("  " + description);
         try
         {
             if (targets.Length > 0)
@@ -1212,6 +1357,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         var applied = document.Revision != revisionBefore;
         if (applied)
         {
+            Log(undo ? "Naredba: UNDO" : "Naredba: REDO");
             try
             {
                 if (undo)
@@ -1352,7 +1498,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
         // Izrez 7a: geometrija i prostorni indeks (_built.Scene) se NE grade iznova pri promjeni odabira — dijele se; mijenja se
         // samo odabir i okvir selekcije.
-        var scene = _built.Scene.WithSelection(
+        var scene = _built.Scene.WithMeasureLine(_measureLine).WithSelection(
             [.. _selection.Ids],
             _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
 

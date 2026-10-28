@@ -79,3 +79,12 @@ Inostvor.Rendering.Scene.RenderScene.WithSelection(System.Collections.Generic.IR
 Inostvor.Rendering.Skia.SceneRenderer.DecimateSubPixel.get -> bool
 Inostvor.Rendering.Skia.SceneRenderer.DecimateSubPixel.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.LastPrimitiveCount.get -> int
+Inostvor.Rendering.Scene.RenderScene.MeasureLine.get -> Inostvor.Rendering.Scene.SceneMeasureLine?
+Inostvor.Rendering.Scene.RenderScene.MeasureLine.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithMeasureLine(Inostvor.Rendering.Scene.SceneMeasureLine? line) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.SceneMeasureLine
+Inostvor.Rendering.Scene.SceneMeasureLine.End.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.SceneMeasureLine.End.init -> void
+Inostvor.Rendering.Scene.SceneMeasureLine.SceneMeasureLine(Inostvor.Kernel.Primitives.Point2 Start, Inostvor.Kernel.Primitives.Point2 End) -> void
+Inostvor.Rendering.Scene.SceneMeasureLine.Start.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.SceneMeasureLine.Start.init -> void

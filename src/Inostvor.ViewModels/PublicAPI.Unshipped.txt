@@ -999,3 +999,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.IsDistanceActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.Layers.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadLayerItem!>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.ListSelected() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleDistance() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.UnitsText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsAreaActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsListActive.get -> bool
