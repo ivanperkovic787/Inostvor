@@ -419,35 +419,109 @@
             </StackPanel>
           </ToggleButton>
           <AppBarSeparator />
-          <!-- Object snap (sivo): neće biti u prvom koraku, dolaze čim prije -->
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Endpoint — još nije podržano">
-            <TextBlock Text="END" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Midpoint — još nije podržano">
-            <TextBlock Text="MID" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Center — još nije podržano">
-            <TextBlock Text="CEN" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Intersection — još nije podržano">
-            <TextBlock Text="INT" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Perpendicular — još nije podržano">
-            <TextBlock Text="PER" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Tangent — još nije podržano">
-            <TextBlock Text="TAN" FontSize="9" />
-          </Button>
-          <Button Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                  ToolTipService.ToolTip="Object snap: Nearest — još nije podržano">
-            <TextBlock Text="NEA" FontSize="9" />
-          </Button>
+          <!-- Object snap: uključivanje pojedinih vrsta (F3 = ukupni OSNAP, F11 = OTRACK; Shift+desni klik na crtežu = izbornik) -->
+          <ToggleButton x:Name="CadSnapENDButton" Tag="END" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsEndSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Endpoint — krajnje točke">
+            <StackPanel>
+              <Path Data="M3,3 L13,3 L13,13 L3,13 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="END" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapMIDButton" Tag="MID" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsMidSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Midpoint — sredine">
+            <StackPanel>
+              <Path Data="M2.5,13 L13.5,13 L8,3 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="MID" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapCENButton" Tag="CEN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsCenSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Center — središta">
+            <StackPanel>
+              <Path Data="M2.5,8 A5.5,5.5 0 1 0 13.5,8 A5.5,5.5 0 1 0 2.5,8 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="CEN" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapQUAButton" Tag="QUA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsQuaSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Quadrant — kvadranti">
+            <StackPanel>
+              <Path Data="M8,2 L14,8 L8,14 L2,8 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="QUA" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapINTButton" Tag="INT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsIntSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Intersection — sjecišta">
+            <StackPanel>
+              <Path Data="M3,3 L13,13 M13,3 L3,13" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="INT" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapAPPButton" Tag="APP" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsAppSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Apparent intersection — prividno sjecište produžetaka dužina">
+            <StackPanel>
+              <Path Data="M2.5,2.5 L13.5,2.5 L13.5,13.5 L2.5,13.5 Z M5,5 L11,11 M11,5 L5,11" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="APP" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapEXTButton" Tag="EXT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsExtSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Extension — produžetak (zadržite pokazivač na kraju dužine, pa se pomaknite u njezinu smjeru; treba OTRACK)">
+            <StackPanel>
+              <Path Data="M2,8 L6,8 M8.5,8 L9,8 M11,8 L11.5,8 M13.5,8 L14,8" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="EXT" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapPERButton" Tag="PER" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsPerSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Perpendicular — okomito iz prethodne točke (npr. nakon prve točke DIST-a)">
+            <StackPanel>
+              <Path Data="M2,13 L14,13 M8,13 L8,3 M8,9.5 L11.5,9.5 L11.5,13" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="PER" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapTANButton" Tag="TAN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsTanSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Tangent — tangenta iz prethodne točke na kružnicu ili luk">
+            <StackPanel>
+              <Path Data="M3,9 A4,4 0 1 0 11,9 A4,4 0 1 0 3,9 Z M2,5 L14,5" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="TAN" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapPARButton" Tag="PAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsParSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Parallel — paralela s dužinom kroz prethodnu točku (zadržite pokazivač na dužini, pa se pomaknite)">
+            <StackPanel>
+              <Path Data="M3,12 L9,4 M7,14 L13,6" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="PAR" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="CadSnapNEAButton" Tag="NEA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsNeaSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Nearest — najbliža točka na entitetu">
+            <StackPanel>
+              <Path Data="M3,3 L13,3 L3,13 L13,13 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <TextBlock Text="NEA" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
+                        ToolTipService.ToolTip="Node — čvor (točka): model još nema POINT entitet — još nije podržano">
+            <StackPanel>
+              <Path Data="M2.5,8 A5.5,5.5 0 1 0 13.5,8 A5.5,5.5 0 1 0 2.5,8 Z M5,5 L11,11 M11,5 L5,11" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorDisabledBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
+              <TextBlock Text="NOD" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
+                        ToolTipService.ToolTip="Insertion — točka umetanja bloka/teksta: INSERT i TEXT još nisu u modelu — još nije podržano">
+            <StackPanel>
+              <Path Data="M2,2 L9,2 L9,9 L2,9 Z M7,7 L14,7 L14,14 L7,14 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorDisabledBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
+              <TextBlock Text="INS" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
         </StackPanel>
       </Border>
 
@@ -618,16 +692,23 @@
           <TextBlock Grid.Column="1" Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" />
           <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.SelectionDetailsText, Mode=OneWay}" FontSize="12"
                      TextTrimming="CharacterEllipsis" Opacity="0.85" />
-          <!-- Prekidači iz AutoCAD-a: onemogućeni jer ne crtamo (nema što hvatati/ograničavati). Samo orijentacija. -->
-          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" Opacity="0.35"
-                      ToolTipService.ToolTip="Nije podržano: CAD modul ne crta">
-            <TextBlock Text="SNAP" FontSize="11" />
-            <TextBlock Text="GRID" FontSize="11" />
-            <TextBlock Text="ORTHO" FontSize="11" />
-            <TextBlock Text="POLAR" FontSize="11" />
-            <TextBlock Text="OSNAP" FontSize="11" />
-            <TextBlock Text="OTRACK" FontSize="11" />
-            <TextBlock Text="LWT" FontSize="11" />
+          <!-- Prekidači iz AutoCAD-a: OSNAP (F3) i OTRACK (F11) rade; ostali su onemogućeni jer ne crtamo. -->
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="12" Opacity="0.35" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="Nije podržano: CAD modul ne crta">
+              <TextBlock Text="SNAP" FontSize="11" />
+              <TextBlock Text="GRID" FontSize="11" />
+              <TextBlock Text="ORTHO" FontSize="11" />
+              <TextBlock Text="POLAR" FontSize="11" />
+            </StackPanel>
+            <ToggleButton x:Name="CadOsnapStatusButton" Content="OSNAP" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+                          IsChecked="{x:Bind CadViewer.IsOsnapOn, Mode=OneWay}"
+                          ToolTipService.ToolTip="OSNAP (F3) — hvatanje točaka crteža; plavo = uključeno" />
+            <ToggleButton x:Name="CadOtrackStatusButton" Content="OTRACK" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+                          IsChecked="{x:Bind CadViewer.IsOtrackOn, Mode=OneWay}"
+                          ToolTipService.ToolTip="OTRACK (F11) — praćenje osnapa: zadržite pokazivač na snap točki pa se pomaknite; plavo = uključeno" />
+            <TextBlock Text="LWT" FontSize="11" Opacity="0.35" VerticalAlignment="Center"
+                       ToolTipService.ToolTip="Nije podržano: CAD modul ne crta" />
           </StackPanel>
         </Grid>
       </Border>

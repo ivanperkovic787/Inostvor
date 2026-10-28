@@ -1,0 +1,875 @@
+namespace Inostvor.Cad;
+
+/// <summary>Vrste object snapa (kao u AutoCAD-u). Zastavice se kombiniraju.</summary>
+[Flags]
+public enum CadSnapKinds
+{
+    None = 0,
+
+    /// <summary>Krajnje točke dužina, lukova, vrhovi polilinija, krajevi otvorenih splineova i eliptičnih lukova.</summary>
+    Endpoint = 1,
+
+    /// <summary>Sredine dužina, lukova (i lukova polilinija) i segmenata polilinije.</summary>
+    Midpoint = 2,
+
+    /// <summary>Središta kružnica, lukova, elipsi i lukova polilinija.</summary>
+    Center = 4,
+
+    /// <summary>Kvadranti (0°, 90°, 180°, 270°) kružnica i lukova; krajevi osi elipse.</summary>
+    Quadrant = 8,
+
+    /// <summary>Sjecišta dva entiteta (i polilinije sa samom sobom).</summary>
+    Intersection = 16,
+
+    /// <summary>Nožište okomice iz bazne točke na entitet (treba baznu točku).</summary>
+    Perpendicular = 32,
+
+    /// <summary>Diralište tangente iz bazne točke na kružnicu ili luk (treba baznu točku).</summary>
+    Tangent = 64,
+
+    /// <summary>Najbliža točka na entitetu.</summary>
+    Nearest = 128,
+
+    /// <summary>Produžetak dužine preko njezina kraja; vodič nastaje kad se pokazivač zadrži na krajnjoj točki (OTRACK).</summary>
+    Extension = 256,
+
+    /// <summary>Paralela s dužinom kroz baznu točku; vodič nastaje kad se pokazivač zadrži na dužini (treba baznu točku).</summary>
+    Parallel = 512,
+
+    /// <summary>Prividno (produženo) sjecište pravaca dviju dužina koje se u stvarnosti ne dodiruju.</summary>
+    ApparentIntersection = 1024,
+
+    All = Endpoint | Midpoint | Center | Quadrant | Intersection | Perpendicular | Tangent | Nearest
+        | Extension | Parallel | ApparentIntersection,
+}
+
+/// <summary>
+/// Vodič snapa: polupravac iz <see cref="Origin"/> u smjeru <see cref="Direction"/> (<see cref="Ray"/> = true, produžetak)
+/// ili cijeli pravac kroz <see cref="Origin"/> (paralela). <see cref="Direction"/> je jedinični vektor.
+/// </summary>
+public readonly record struct CadSnapGuide(CadPoint Origin, CadPoint Direction, bool Ray, CadSnapKinds Kind);
+
+/// <summary>Pogodak snapa: točka, vrsta, entitet na kojem leži (jedan od dvaju kod sjecišta) i vodič koji je pogođen (EXT/PAR).</summary>
+public readonly record struct CadSnapResult(CadPoint Point, CadSnapKinds Kind, int EntityId, CadSnapGuide? Guide = null);
+
+/// <summary>
+/// Object snap nad <see cref="CadDocument"/>: najbolja točka hvatanja u blizini pokazivača. Čista geometrija (bez stanja).
+/// Prvenstvo: (1) END, MID, QUA, sjecište i središte kad je pokazivač kod same točke; (2) PER, TAN i središte kad je pokazivač
+/// NA entitetu; (3) NEA. Unutar razine pobjeđuje točka najbliža pokazivaču. PER i TAN rade samo uz baznu točku.
+/// Elipse i splineovi su za sjecišta/PER/NEA aproksimirani lomljenom linijom.
+/// </summary>
+public static class CadSnap
+{
+    private const int MaxNearItems = 48;
+    private const double ApparentReachFactor = 40;
+    private const int EllipseSegments = 72;
+    private const double TwoPi = 2 * Math.PI;
+    private const double Eps = 1e-9;
+
+    /// <summary>
+    /// Najbolja točka hvatanja unutar <paramref name="tolerance"/> (jedinice crteža) od <paramref name="cursor"/> za tražene
+    /// <paramref name="kinds"/>; <c>null</c> ako je nema. Skriveni i zamrznuti slojevi se ne hvataju (zaključani da).
+    /// </summary>
+    public static CadSnapResult? Find(
+        CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
+        IReadOnlyList<CadSnapGuide>? guides = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (kinds == CadSnapKinds.None || !(tolerance > 0) || !double.IsFinite(cursor.X) || !double.IsFinite(cursor.Y))
+        {
+            return null;
+        }
+
+        var best = new Best();
+        var near = new List<Item>();
+        var reach = tolerance * ApparentReachFactor;
+        var reachable = (kinds & CadSnapKinds.ApparentIntersection) != 0 ? new List<(CadEntity E, Prim P)>() : null;
+
+        foreach (var e in document.Entities)
+        {
+            if (document.FindLayer(e.Layer) is not { IsDrawn: true })
+            {
+                continue;
+            }
+
+            var hover = e.DistanceTo(cursor);
+            var isNear = hover <= tolerance;
+            var prims = isNear || (reachable is not null && hover <= reach) ? PrimsOf(e) : null;
+
+            if (reachable is not null && prims is not null && hover <= reach && reachable.Count < MaxNearItems)
+            {
+                foreach (var pr in prims)
+                {
+                    if (!pr.IsArc)
+                    {
+                        reachable.Add((e, pr));
+                    }
+                }
+            }
+
+            if ((kinds & CadSnapKinds.Center) != 0)
+            {
+                foreach (var c in CentersOf(e, prims))
+                {
+                    var dc = Dist(c, cursor);
+                    if (dc <= tolerance)
+                    {
+                        best.Offer(0, dc, c, CadSnapKinds.Center, e.Id);
+                    }
+                    else if (isNear)
+                    {
+                        best.Offer(1, hover, c, CadSnapKinds.Center, e.Id);
+                    }
+                }
+            }
+
+            if (!isNear || prims is null)
+            {
+                continue;
+            }
+
+            OfferPoints(best, kinds, e, prims, cursor, tolerance);
+
+            for (var i = 0; i < prims.Count; i++)
+            {
+                var d = PrimDistance(prims[i], cursor);
+                if (d <= tolerance && near.Count < MaxNearItems)
+                {
+                    near.Add(new Item(e, prims[i], i, prims.Count, d));
+                }
+            }
+        }
+
+        OfferDerived(best, kinds, near, cursor, tolerance, basePoint);
+        if (reachable is not null)
+        {
+            OfferApparent(best, reachable, cursor, tolerance);
+        }
+
+        if (guides is not null)
+        {
+            OfferGuides(best, kinds, guides, cursor, tolerance);
+        }
+
+        return best.Result;
+    }
+
+    // ---------------------------------------------------------------- točke entiteta (END, MID, QUA)
+
+    private static void OfferPoints(Best best, CadSnapKinds kinds, CadEntity e, List<Prim> prims, CadPoint cursor, double tol)
+    {
+        if ((kinds & CadSnapKinds.Endpoint) != 0)
+        {
+            foreach (var p in EndpointsOf(e))
+            {
+                OfferNear(best, 0, p, CadSnapKinds.Endpoint, e.Id, cursor, tol);
+            }
+        }
+
+        if ((kinds & CadSnapKinds.Midpoint) != 0)
+        {
+            foreach (var p in MidpointsOf(e, prims))
+            {
+                OfferNear(best, 0, p, CadSnapKinds.Midpoint, e.Id, cursor, tol);
+            }
+        }
+
+        if ((kinds & CadSnapKinds.Quadrant) != 0)
+        {
+            foreach (var p in QuadrantsOf(e))
+            {
+                OfferNear(best, 0, p, CadSnapKinds.Quadrant, e.Id, cursor, tol);
+            }
+        }
+    }
+
+    private static void OfferNear(Best best, int tier, CadPoint p, CadSnapKinds kind, int id, CadPoint cursor, double tol)
+    {
+        var d = Dist(p, cursor);
+        if (d <= tol)
+        {
+            best.Offer(tier, d, p, kind, id);
+        }
+    }
+
+    private static List<CadPoint> EndpointsOf(CadEntity e)
+    {
+        var result = new List<CadPoint>();
+        switch (e)
+        {
+            case CadLine l:
+                result.Add(l.Start);
+                result.Add(l.End);
+                break;
+            case CadArc a:
+                var s = ToRad(a.StartAngle);
+                result.Add(OnCircle(a.Center, a.Radius, s));
+                result.Add(OnCircle(a.Center, a.Radius, s + a.SweepRadians));
+                break;
+            case CadPolyline p:
+                foreach (var v in p.Vertices)
+                {
+                    result.Add(new CadPoint(v.X, v.Y));
+                }
+
+                break;
+            case CadEllipse el when !el.IsFull:
+                result.Add(el.PointAt(el.StartParameter));
+                result.Add(el.PointAt(el.StartParameter + el.SweepRadians));
+                break;
+            case CadSpline sp when !sp.Closed && sp.Approximation.Count >= 2:
+                result.Add(sp.Approximation[0]);
+                result.Add(sp.Approximation[^1]);
+                break;
+        }
+
+        return result;
+    }
+
+    private static List<CadPoint> MidpointsOf(CadEntity e, List<Prim> prims)
+    {
+        var result = new List<CadPoint>();
+        switch (e)
+        {
+            case CadLine l:
+                result.Add(new CadPoint((l.Start.X + l.End.X) / 2, (l.Start.Y + l.End.Y) / 2));
+                break;
+            case CadArc a:
+                result.Add(OnCircle(a.Center, a.Radius, ToRad(a.StartAngle) + (a.SweepRadians / 2)));
+                break;
+            case CadPolyline:
+                foreach (var pr in prims)
+                {
+                    result.Add(pr.IsArc
+                        ? OnCircle(new CadPoint(pr.Cx, pr.Cy), pr.R, pr.Start + (pr.Sweep / 2))
+                        : new CadPoint((pr.X1 + pr.X2) / 2, (pr.Y1 + pr.Y2) / 2));
+                }
+
+                break;
+            case CadEllipse el when !el.IsFull:
+                result.Add(el.PointAt(el.StartParameter + (el.SweepRadians / 2)));
+                break;
+        }
+
+        return result;
+    }
+
+    private static List<CadPoint> QuadrantsOf(CadEntity e)
+    {
+        var result = new List<CadPoint>();
+        switch (e)
+        {
+            case CadCircle c:
+                for (var k = 0; k < 4; k++)
+                {
+                    result.Add(OnCircle(c.Center, c.Radius, k * Math.PI / 2));
+                }
+
+                break;
+            case CadArc a:
+                var start = Normalize(ToRad(a.StartAngle));
+                for (var k = 0; k < 4; k++)
+                {
+                    var ang = k * Math.PI / 2;
+                    if (CadArcMath.InSweep(ang, start, a.SweepRadians))
+                    {
+                        result.Add(OnCircle(a.Center, a.Radius, ang));
+                    }
+                }
+
+                break;
+            case CadEllipse el:
+                var es = Normalize(el.StartParameter);
+                for (var k = 0; k < 4; k++)
+                {
+                    var t = k * Math.PI / 2;
+                    if (el.IsFull || CadArcMath.InSweep(t, es, el.SweepRadians))
+                    {
+                        result.Add(el.PointAt(t));
+                    }
+                }
+
+                break;
+        }
+
+        return result;
+    }
+
+    private static List<CadPoint> CentersOf(CadEntity e, List<Prim>? prims)
+    {
+        var result = new List<CadPoint>();
+        switch (e)
+        {
+            case CadCircle c:
+                result.Add(c.Center);
+                break;
+            case CadArc a:
+                result.Add(a.Center);
+                break;
+            case CadEllipse el:
+                result.Add(el.Center);
+                break;
+            case CadPolyline when prims is not null:
+                foreach (var pr in prims)
+                {
+                    if (pr.IsArc)
+                    {
+                        result.Add(new CadPoint(pr.Cx, pr.Cy));
+                    }
+                }
+
+                break;
+        }
+
+        return result;
+    }
+
+    // ---------------------------------------------------------------- APP, EXT, PAR
+
+    private static void OfferApparent(Best best, List<(CadEntity E, Prim P)> segs, CadPoint cursor, double tol)
+    {
+        for (var i = 0; i < segs.Count; i++)
+        {
+            for (var j = i + 1; j < segs.Count; j++)
+            {
+                if (segs[i].E.Id == segs[j].E.Id)
+                {
+                    continue;
+                }
+
+                var a = segs[i].P;
+                var b = segs[j].P;
+                var rx = a.X2 - a.X1;
+                var ry = a.Y2 - a.Y1;
+                var sx = b.X2 - b.X1;
+                var sy = b.Y2 - b.Y1;
+                var denom = (rx * sy) - (ry * sx);
+                if (Math.Abs(denom) < Eps)
+                {
+                    continue;
+                }
+
+                var qx = b.X1 - a.X1;
+                var qy = b.Y1 - a.Y1;
+                var t = ((qx * sy) - (qy * sx)) / denom;
+                var u = ((qx * ry) - (qy * rx)) / denom;
+                var onA = t >= -Eps && t <= 1 + Eps;
+                var onB = u >= -Eps && u <= 1 + Eps;
+                if (onA && onB)
+                {
+                    continue; // pravo sjecište — to je INT
+                }
+
+                OfferNear(best, 0, new CadPoint(a.X1 + (t * rx), a.Y1 + (t * ry)), CadSnapKinds.ApparentIntersection, segs[i].E.Id, cursor, tol);
+            }
+        }
+    }
+
+    private static void OfferGuides(Best best, CadSnapKinds kinds, IReadOnlyList<CadSnapGuide> guides, CadPoint cursor, double tol)
+    {
+        foreach (var g in guides)
+        {
+            if ((kinds & g.Kind) == 0)
+            {
+                continue;
+            }
+
+            var t = ((cursor.X - g.Origin.X) * g.Direction.X) + ((cursor.Y - g.Origin.Y) * g.Direction.Y);
+            if (g.Ray && t <= tol)
+            {
+                continue; // produžetak se računa tek PREKO krajnje točke
+            }
+
+            var foot = new CadPoint(g.Origin.X + (t * g.Direction.X), g.Origin.Y + (t * g.Direction.Y));
+            var d = Dist(foot, cursor);
+            if (d <= tol)
+            {
+                best.Offer(1, d, foot, g.Kind, 0, g);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Vodiči produžetka za krajnju točku <paramref name="endpoint"/>: za svaku dužinu (i ravni segment krajnje točke otvorene
+    /// polilinije) koja tu završava, polupravac preko kraja. Lukovi se zasad ne produžuju.
+    /// </summary>
+    public static IReadOnlyList<CadSnapGuide> ExtensionGuides(CadDocument document, CadPoint endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var result = new List<CadSnapGuide>();
+        foreach (var e in document.Entities)
+        {
+            if (document.FindLayer(e.Layer) is not { IsDrawn: true })
+            {
+                continue;
+            }
+
+            switch (e)
+            {
+                case CadLine l:
+                    AddExtension(result, endpoint, l.Start, l.End);
+                    AddExtension(result, endpoint, l.End, l.Start);
+                    break;
+                case CadPolyline { Closed: false, Vertices.Count: >= 2 } p:
+                    var n = p.Vertices.Count;
+                    if (p.Vertices[0].Bulge == 0)
+                    {
+                        AddExtension(result, endpoint, new CadPoint(p.Vertices[0].X, p.Vertices[0].Y), new CadPoint(p.Vertices[1].X, p.Vertices[1].Y));
+                    }
+
+                    if (p.Vertices[n - 2].Bulge == 0)
+                    {
+                        AddExtension(result, endpoint, new CadPoint(p.Vertices[n - 1].X, p.Vertices[n - 1].Y), new CadPoint(p.Vertices[n - 2].X, p.Vertices[n - 2].Y));
+                    }
+
+                    break;
+            }
+        }
+
+        return result;
+    }
+
+    private static void AddExtension(List<CadSnapGuide> output, CadPoint endpoint, CadPoint end, CadPoint other)
+    {
+        if (Dist(end, endpoint) > 1e-6)
+        {
+            return;
+        }
+
+        var dx = end.X - other.X;
+        var dy = end.Y - other.Y;
+        var len = Math.Sqrt((dx * dx) + (dy * dy));
+        if (len > 0)
+        {
+            output.Add(new CadSnapGuide(end, new CadPoint(dx / len, dy / len), true, CadSnapKinds.Extension));
+        }
+    }
+
+    /// <summary>
+    /// Smjer ravne dužine (ili ravnog segmenta polilinije) ispod pokazivača, kao jedinični vektor; <c>null</c> ako pokazivač nije
+    /// na ravnom dijelu unutar <paramref name="tolerance"/>. Za paralelu: zadržavanje na dužini zahvaća njezin smjer.
+    /// </summary>
+    public static CadPoint? LineDirectionAt(CadDocument document, CadPoint cursor, double tolerance)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var best = double.PositiveInfinity;
+        CadPoint? direction = null;
+        foreach (var e in document.Entities)
+        {
+            if (document.FindLayer(e.Layer) is not { IsDrawn: true } || e is not (CadLine or CadPolyline) || e.DistanceTo(cursor) > tolerance)
+            {
+                continue;
+            }
+
+            foreach (var pr in PrimsOf(e))
+            {
+                if (pr.IsArc)
+                {
+                    continue;
+                }
+
+                var d = PrimDistance(pr, cursor);
+                var dx = pr.X2 - pr.X1;
+                var dy = pr.Y2 - pr.Y1;
+                var len = Math.Sqrt((dx * dx) + (dy * dy));
+                if (d <= tolerance && d < best && len > 0)
+                {
+                    best = d;
+                    direction = new CadPoint(dx / len, dy / len);
+                }
+            }
+        }
+
+        return direction;
+    }
+
+    // ---------------------------------------------------------------- INT, PER, TAN, NEA
+
+    private static void OfferDerived(Best best, CadSnapKinds kinds, List<Item> near, CadPoint cursor, double tol, CadPoint? basePoint)
+    {
+        if ((kinds & CadSnapKinds.Intersection) != 0)
+        {
+            var hits = new List<CadPoint>();
+            for (var i = 0; i < near.Count; i++)
+            {
+                for (var j = i + 1; j < near.Count; j++)
+                {
+                    if (!CanPair(near[i], near[j]))
+                    {
+                        continue;
+                    }
+
+                    hits.Clear();
+                    Intersect(near[i].P, near[j].P, hits);
+                    foreach (var h in hits)
+                    {
+                        OfferNear(best, 0, h, CadSnapKinds.Intersection, near[i].E.Id, cursor, tol);
+                    }
+                }
+            }
+        }
+
+        foreach (var item in near)
+        {
+            if ((kinds & CadSnapKinds.Perpendicular) != 0 && basePoint is { } bp
+                && NearestOf(Perpendiculars(item.P, bp), cursor) is { } foot)
+            {
+                best.Offer(1, item.Dist, foot, CadSnapKinds.Perpendicular, item.E.Id);
+            }
+
+            if ((kinds & CadSnapKinds.Tangent) != 0 && basePoint is { } tp
+                && NearestOf(Tangents(item.P, tp), cursor) is { } touch)
+            {
+                best.Offer(1, item.Dist, touch, CadSnapKinds.Tangent, item.E.Id);
+            }
+
+            if ((kinds & CadSnapKinds.Nearest) != 0)
+            {
+                best.Offer(2, item.Dist, NearestOn(item.P, cursor), CadSnapKinds.Nearest, item.E.Id);
+            }
+        }
+    }
+
+    private static bool CanPair(Item a, Item b)
+    {
+        if (a.E.Id != b.E.Id)
+        {
+            return true;
+        }
+
+        // Isti entitet: samo polilinija i to NE susjedni segmenti (dijele vrh). Elipsa i spline su uzorkovani — susjedni uzorci se dodiruju.
+        if (a.E is not CadPolyline poly)
+        {
+            return false;
+        }
+
+        var lo = Math.Min(a.Index, b.Index);
+        var hi = Math.Max(a.Index, b.Index);
+        return hi - lo > 1 && !(poly.Closed && lo == 0 && hi == a.Count - 1);
+    }
+
+    private static CadPoint? NearestOf(List<CadPoint> points, CadPoint cursor)
+    {
+        CadPoint? best = null;
+        var bestD = double.PositiveInfinity;
+        foreach (var p in points)
+        {
+            var d = Dist(p, cursor);
+            if (d < bestD)
+            {
+                bestD = d;
+                best = p;
+            }
+        }
+
+        return best;
+    }
+
+    private static List<CadPoint> Perpendiculars(Prim pr, CadPoint b)
+    {
+        var result = new List<CadPoint>();
+        if (!pr.IsArc)
+        {
+            var dx = pr.X2 - pr.X1;
+            var dy = pr.Y2 - pr.Y1;
+            var len2 = (dx * dx) + (dy * dy);
+            if (len2 > 0)
+            {
+                var t = (((b.X - pr.X1) * dx) + ((b.Y - pr.Y1) * dy)) / len2;
+                if (t >= -Eps && t <= 1 + Eps)
+                {
+                    result.Add(new CadPoint(pr.X1 + (t * dx), pr.Y1 + (t * dy)));
+                }
+            }
+
+            return result;
+        }
+
+        var ux = b.X - pr.Cx;
+        var uy = b.Y - pr.Cy;
+        var d = Math.Sqrt((ux * ux) + (uy * uy));
+        if (d < Eps)
+        {
+            return result;
+        }
+
+        ux /= d;
+        uy /= d;
+        AddIfInSweep(result, pr, pr.Cx + (pr.R * ux), pr.Cy + (pr.R * uy));
+        AddIfInSweep(result, pr, pr.Cx - (pr.R * ux), pr.Cy - (pr.R * uy));
+        return result;
+    }
+
+    private static List<CadPoint> Tangents(Prim pr, CadPoint b)
+    {
+        var result = new List<CadPoint>();
+        if (!pr.IsArc)
+        {
+            return result;
+        }
+
+        var dx = b.X - pr.Cx;
+        var dy = b.Y - pr.Cy;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        if (d <= pr.R * (1 + 1e-9))
+        {
+            return result;
+        }
+
+        var theta = Math.Atan2(dy, dx);
+        var phi = Math.Acos(pr.R / d);
+        foreach (var a in new[] { theta + phi, theta - phi })
+        {
+            AddIfInSweep(result, pr, pr.Cx + (pr.R * Math.Cos(a)), pr.Cy + (pr.R * Math.Sin(a)));
+        }
+
+        return result;
+    }
+
+    private static CadPoint NearestOn(Prim pr, CadPoint p)
+    {
+        if (!pr.IsArc)
+        {
+            var dx = pr.X2 - pr.X1;
+            var dy = pr.Y2 - pr.Y1;
+            var len2 = (dx * dx) + (dy * dy);
+            var t = len2 <= 0 ? 0 : Math.Clamp((((p.X - pr.X1) * dx) + ((p.Y - pr.Y1) * dy)) / len2, 0, 1);
+            return new CadPoint(pr.X1 + (t * dx), pr.Y1 + (t * dy));
+        }
+
+        var vx = p.X - pr.Cx;
+        var vy = p.Y - pr.Cy;
+        var angle = CadArcMath.Angle(pr.Cx, pr.Cy, p.X, p.Y);
+        if (CadArcMath.InSweep(angle, pr.Start, pr.Sweep))
+        {
+            var len = Math.Sqrt((vx * vx) + (vy * vy));
+            return len < Eps
+                ? OnCircle(new CadPoint(pr.Cx, pr.Cy), pr.R, pr.Start)
+                : new CadPoint(pr.Cx + (pr.R * vx / len), pr.Cy + (pr.R * vy / len));
+        }
+
+        var s = OnCircle(new CadPoint(pr.Cx, pr.Cy), pr.R, pr.Start);
+        var en = OnCircle(new CadPoint(pr.Cx, pr.Cy), pr.R, pr.Start + pr.Sweep);
+        return Dist(s, p) <= Dist(en, p) ? s : en;
+    }
+
+    private static void AddIfInSweep(List<CadPoint> list, Prim pr, double x, double y)
+    {
+        if (CadArcMath.InSweep(CadArcMath.Angle(pr.Cx, pr.Cy, x, y), pr.Start, pr.Sweep))
+        {
+            list.Add(new CadPoint(x, y));
+        }
+    }
+
+    // ---------------------------------------------------------------- sjecišta primitiva
+
+    private static void Intersect(Prim a, Prim b, List<CadPoint> output)
+    {
+        if (!a.IsArc && !b.IsArc)
+        {
+            SegSeg(a, b, output);
+        }
+        else if (!a.IsArc)
+        {
+            SegArc(a, b, output);
+        }
+        else if (!b.IsArc)
+        {
+            SegArc(b, a, output);
+        }
+        else
+        {
+            ArcArc(a, b, output);
+        }
+    }
+
+    private static void SegSeg(Prim a, Prim b, List<CadPoint> output)
+    {
+        var rx = a.X2 - a.X1;
+        var ry = a.Y2 - a.Y1;
+        var sx = b.X2 - b.X1;
+        var sy = b.Y2 - b.Y1;
+        var denom = (rx * sy) - (ry * sx);
+        if (Math.Abs(denom) < Eps)
+        {
+            return;
+        }
+
+        var qx = b.X1 - a.X1;
+        var qy = b.Y1 - a.Y1;
+        var t = ((qx * sy) - (qy * sx)) / denom;
+        var u = ((qx * ry) - (qy * rx)) / denom;
+        if (t >= -Eps && t <= 1 + Eps && u >= -Eps && u <= 1 + Eps)
+        {
+            output.Add(new CadPoint(a.X1 + (t * rx), a.Y1 + (t * ry)));
+        }
+    }
+
+    private static void SegArc(Prim seg, Prim arc, List<CadPoint> output)
+    {
+        var dx = seg.X2 - seg.X1;
+        var dy = seg.Y2 - seg.Y1;
+        var fx = seg.X1 - arc.Cx;
+        var fy = seg.Y1 - arc.Cy;
+        var qa = (dx * dx) + (dy * dy);
+        if (qa <= 0)
+        {
+            return;
+        }
+
+        var qb = 2 * ((fx * dx) + (fy * dy));
+        var qc = (fx * fx) + (fy * fy) - (arc.R * arc.R);
+        var disc = (qb * qb) - (4 * qa * qc);
+        if (disc < 0)
+        {
+            return;
+        }
+
+        var root = Math.Sqrt(disc);
+        var roots = disc == 0 ? new[] { -qb / (2 * qa) } : new[] { (-qb - root) / (2 * qa), (-qb + root) / (2 * qa) };
+        foreach (var t in roots)
+        {
+            if (t < -Eps || t > 1 + Eps)
+            {
+                continue;
+            }
+
+            AddIfInSweep(output, arc, seg.X1 + (t * dx), seg.Y1 + (t * dy));
+        }
+    }
+
+    private static void ArcArc(Prim a, Prim b, List<CadPoint> output)
+    {
+        var dx = b.Cx - a.Cx;
+        var dy = b.Cy - a.Cy;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        if (d < Eps || d > a.R + b.R + Eps || d < Math.Abs(a.R - b.R) - Eps)
+        {
+            return;
+        }
+
+        var along = ((a.R * a.R) - (b.R * b.R) + (d * d)) / (2 * d);
+        var h = Math.Sqrt(Math.Max(0, (a.R * a.R) - (along * along)));
+        var mx = a.Cx + (along * dx / d);
+        var my = a.Cy + (along * dy / d);
+        foreach (var sign in new[] { 1.0, -1.0 })
+        {
+            var x = mx + (sign * h * -dy / d);
+            var y = my + (sign * h * dx / d);
+            if (CadArcMath.InSweep(CadArcMath.Angle(a.Cx, a.Cy, x, y), a.Start, a.Sweep)
+                && CadArcMath.InSweep(CadArcMath.Angle(b.Cx, b.Cy, x, y), b.Start, b.Sweep))
+            {
+                output.Add(new CadPoint(x, y));
+            }
+
+            if (h < Eps)
+            {
+                break;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- primitivi
+
+    private static List<Prim> PrimsOf(CadEntity e)
+    {
+        var result = new List<Prim>();
+        switch (e)
+        {
+            case CadLine l:
+                result.Add(Prim.Seg(l.Start, l.End));
+                break;
+            case CadArc a:
+                result.Add(Prim.Arc(a.Center, a.Radius, Normalize(ToRad(a.StartAngle)), a.SweepRadians));
+                break;
+            case CadCircle c:
+                result.Add(Prim.Arc(c.Center, c.Radius, 0, TwoPi));
+                break;
+            case CadPolyline p when p.Vertices.Count >= 2:
+                var count = p.Closed ? p.Vertices.Count : p.Vertices.Count - 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var v1 = p.Vertices[i];
+                    var v2 = p.Vertices[(i + 1) % p.Vertices.Count];
+                    var a1 = new CadPoint(v1.X, v1.Y);
+                    var a2 = new CadPoint(v2.X, v2.Y);
+                    result.Add(CadArcMath.TryBulgeArc(a1, a2, v1.Bulge, out var cx, out var cy, out var r, out var st, out var sw)
+                        ? Prim.Arc(new CadPoint(cx, cy), r, st, sw)
+                        : Prim.Seg(a1, a2));
+                }
+
+                break;
+            case CadEllipse el:
+                var sweep = el.SweepRadians;
+                var prev = el.PointAt(el.StartParameter);
+                for (var i = 1; i <= EllipseSegments; i++)
+                {
+                    var next = el.PointAt(el.StartParameter + (sweep * i / EllipseSegments));
+                    result.Add(Prim.Seg(prev, next));
+                    prev = next;
+                }
+
+                break;
+            case CadSpline sp:
+                for (var i = 0; i + 1 < sp.Approximation.Count; i++)
+                {
+                    result.Add(Prim.Seg(sp.Approximation[i], sp.Approximation[i + 1]));
+                }
+
+                break;
+        }
+
+        return result;
+    }
+
+    private static double PrimDistance(Prim pr, CadPoint p)
+        => pr.IsArc
+            ? CadArcMath.DistanceToArc(pr.Cx, pr.Cy, pr.R, pr.Start, pr.Sweep, p)
+            : CadArcMath.DistanceToSegment(new CadPoint(pr.X1, pr.Y1), new CadPoint(pr.X2, pr.Y2), p);
+
+    private static CadPoint OnCircle(CadPoint c, double r, double angle)
+        => new(c.X + (r * Math.Cos(angle)), c.Y + (r * Math.Sin(angle)));
+
+    private static double ToRad(double degrees) => degrees * Math.PI / 180.0;
+
+    private static double Normalize(double angle)
+    {
+        var a = angle % TwoPi;
+        return a < 0 ? a + TwoPi : a;
+    }
+
+    private static double Dist(CadPoint a, CadPoint b)
+        => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+
+    private readonly record struct Prim(bool IsArc, double X1, double Y1, double X2, double Y2, double Cx, double Cy, double R, double Start, double Sweep)
+    {
+        public static Prim Seg(CadPoint a, CadPoint b) => new(false, a.X, a.Y, b.X, b.Y, 0, 0, 0, 0, 0);
+
+        public static Prim Arc(CadPoint c, double r, double start, double sweep) => new(true, 0, 0, 0, 0, c.X, c.Y, r, start, sweep);
+    }
+
+    private readonly record struct Item(CadEntity E, Prim P, int Index, int Count, double Dist);
+
+    private sealed class Best
+    {
+        private bool _has;
+        private int _tier;
+        private double _score;
+        private CadSnapResult _result;
+
+        public CadSnapResult? Result => _has ? _result : null;
+
+        public void Offer(int tier, double score, CadPoint p, CadSnapKinds kind, int id, CadSnapGuide? guide = null)
+        {
+            if (_has && (tier > _tier || (tier == _tier && score >= _score)))
+            {
+                return;
+            }
+
+            _has = true;
+            _tier = tier;
+            _score = score;
+            _result = new CadSnapResult(p, kind, id, guide);
+        }
+    }
+}

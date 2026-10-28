@@ -16,7 +16,7 @@ namespace Inostvor.ViewModels.Cad;
 /// (bez ovisnosti o DXF adapteru). Nepodrzani entiteti se NE prikazuju i to je uvijek vidljivo u
 /// <see cref="UnsupportedNotice"/>.
 /// </summary>
-public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICanvasHoverHandler
+public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICanvasHoverHandler
 {
     private const double PickRadiusPixels = 6.0;
 
@@ -326,6 +326,9 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
     /// </summary>
     public void PointerHovered(Point2? world)
     {
+        // OSNAP/OTRACK: pokazivač se hvata na točke crteža; koordinate i živa DIST linija koriste snapanu točku.
+        world = ApplySnapToHover(world);
+
         CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
             ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d))
             : string.Empty;
@@ -532,6 +535,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
     private void ResetInquiry()
     {
+        var hadSnapOverlay = ResetSnapState();
         var wasActive = _distanceActive;
         if (wasActive)
         {
@@ -549,6 +553,11 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         if (wasActive)
         {
             Raise(nameof(IsDistanceActive));
+        }
+
+        if (hadSnapOverlay)
+        {
+            PushScene(keepView: true); // marker snapa i zahvaćene točke nestaju s naredbom
         }
     }
 
@@ -581,6 +590,9 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
         {
             return true;
         }
+
+        world = SnapForTool(world); // OSNAP: točka mjerenja je snapana (ako je uključen i ima pogotka)
+        ClearAcquired(); // zahvaćene točke i smjerovi vrijede samo za jedan upit točke (kao u AutoCAD-u)
 
         if (_distanceFirst is not { } first)
         {
@@ -836,6 +848,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
     private void CancelDistanceOnly()
     {
+        ClearAcquired();
         SetAreaActive(false);
         SetListActive(false);
         SetMassActive(false);
@@ -1441,6 +1454,12 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
             return true;
         }
 
+        if (_acquired.Count > 0 || _parallelDirs.Count > 0)
+        {
+            ClearAcquired(); // Esc briše zahvaćene točke praćenja osnapa
+            return true;
+        }
+
         if (!_pressed)
         {
             return false;
@@ -1755,7 +1774,7 @@ public sealed class CadViewerViewModel : ICanvasHost, ICanvasPointerHandler, ICa
 
         // Izrez 7a: geometrija i prostorni indeks (_built.Scene) se NE grade iznova pri promjeni odabira — dijele se; mijenja se
         // samo odabir i okvir selekcije.
-        var scene = _built.Scene.WithMeasureLine(_measureLine).WithSelection(
+        var scene = _built.Scene.WithMeasureLine(_measureLine).WithSnapOverlay(_snapOverlay).WithSelection(
             [.. _selection.Ids],
             _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
 

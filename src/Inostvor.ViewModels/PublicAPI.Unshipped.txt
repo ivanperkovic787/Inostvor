@@ -1014,3 +1014,23 @@ Inostvor.ViewModels.Cad.CadPropertyRow.Value.init -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.Properties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadPropertyRow!>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsMassActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.MassPropsSelected() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsAppSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsCenSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsEndSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsExtSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsIntSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsMidSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsNeaSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsParSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsPerSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsQuaSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsTanSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOsnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOsnapOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOtrackOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOtrackOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsSnapKindOn(Inostvor.Cad.CadSnapKinds kind) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetAllSnapKinds(bool on) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOsnap() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOtrack() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleSnapKind(Inostvor.Cad.CadSnapKinds kind) -> void

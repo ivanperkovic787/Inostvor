@@ -35,6 +35,7 @@ public sealed class CadEnvironmentViewModelTests
     private static CadViewerViewModel Open(CadDocument doc)
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.IsOsnapOn = false; // osnap ima vlastite testove; ovdje klik znači točno zadanu točku
         vm.Open("a.dxf");
         vm.Viewport.SetViewportSize(1000, 1000);
         vm.Fit();
@@ -160,6 +161,7 @@ public sealed class CadEnvironmentViewModelTests
     {
         var current = Doc();
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(current, null)));
+        vm.IsOsnapOn = false; // osnap ima vlastite testove; ovdje klik znači točno zadanu točku
         vm.Open("a.dxf");
         vm.ToggleDistance();
 

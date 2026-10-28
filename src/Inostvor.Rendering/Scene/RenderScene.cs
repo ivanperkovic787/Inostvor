@@ -69,6 +69,7 @@ public sealed class RenderScene
         _contourBounds = source._contourBounds;
         Sheet = source.Sheet;
         MeasureLine = source.MeasureLine;
+        SnapOverlay = source.SnapOverlay;
         CutBounds = source.CutBounds;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
@@ -135,6 +136,12 @@ public sealed class RenderScene
 
     /// <summary>Nova scena s istom geometrijom i zadanom mjernom dužinom (<c>null</c> je uklanja). Zadržava lim i ostala svojstva.</summary>
     public RenderScene WithMeasureLine(SceneMeasureLine? line) => new(this) { MeasureLine = line };
+
+    /// <summary>CAD osnap/tracking: prolazni pokazivači (marker snapa, zahvaćene točke, tragovi) ili <c>null</c>. Samo prikaz; ne ulazi u <see cref="Bounds"/>.</summary>
+    public SceneSnapOverlay? SnapOverlay { get; init; }
+
+    /// <summary>Nova scena s istom geometrijom i zadanim osnap pokazivačima (<c>null</c> ih uklanja).</summary>
+    public RenderScene WithSnapOverlay(SceneSnapOverlay? overlay) => new(this) { SnapOverlay = overlay };
 
     public IReadOnlyList<Contour> Contours { get; }
 
@@ -267,3 +274,14 @@ public sealed record SceneSelectionRect(Aabb Bounds, bool IsCrossing);
 
 /// <summary>CAD DIST: mjerna dužina od prve do druge točke u svjetskim koordinatama.</summary>
 public sealed record SceneMeasureLine(Point2 Start, Point2 End);
+
+/// <summary>
+/// CAD osnap/tracking pokazivači u svjetskim koordinatama. <paramref name="Kind"/>: END, MID, CEN, QUA, INT, PER, TAN, NEA
+/// ili TRK (točka s traga); prazno = bez markera. <paramref name="Acquired"/> su zahvaćene točke (+), <paramref name="Tracks"/> su
+/// crtkani tragovi (dugačke dužine kroz zahvaćene točke).
+/// </summary>
+public sealed record SceneSnapOverlay(
+    Point2? Marker, string Kind, IReadOnlyList<Point2> Acquired, IReadOnlyList<SceneTrackLine> Tracks);
+
+/// <summary>Trag osnap trackinga: dužina u svjetskim koordinatama (VM je produži daleko izvan prikaza).</summary>
+public sealed record SceneTrackLine(Point2 From, Point2 To);

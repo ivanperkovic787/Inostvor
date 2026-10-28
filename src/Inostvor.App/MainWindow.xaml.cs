@@ -67,6 +67,42 @@ public sealed partial class MainWindow : Window
         CadMenuList.Click += (_, _) => CadViewer.ListSelected();
         CadMenuMass.Click += (_, _) => CadViewer.MassPropsSelected();
 
+        // Object snap: gumbi vrsta, prekidači OSNAP/OTRACK na statusnoj traci i izbornik (Shift + desni klik na crtežu).
+        (ToggleButton Button, Inostvor.Cad.CadSnapKinds Kind)[] snapButtons =
+        [
+            (CadSnapENDButton, Inostvor.Cad.CadSnapKinds.Endpoint),
+            (CadSnapMIDButton, Inostvor.Cad.CadSnapKinds.Midpoint),
+            (CadSnapCENButton, Inostvor.Cad.CadSnapKinds.Center),
+            (CadSnapQUAButton, Inostvor.Cad.CadSnapKinds.Quadrant),
+            (CadSnapINTButton, Inostvor.Cad.CadSnapKinds.Intersection),
+            (CadSnapAPPButton, Inostvor.Cad.CadSnapKinds.ApparentIntersection),
+            (CadSnapEXTButton, Inostvor.Cad.CadSnapKinds.Extension),
+            (CadSnapPERButton, Inostvor.Cad.CadSnapKinds.Perpendicular),
+            (CadSnapTANButton, Inostvor.Cad.CadSnapKinds.Tangent),
+            (CadSnapPARButton, Inostvor.Cad.CadSnapKinds.Parallel),
+            (CadSnapNEAButton, Inostvor.Cad.CadSnapKinds.Nearest),
+        ];
+        foreach (var (button, kind) in snapButtons)
+        {
+            button.Click += (_, _) =>
+            {
+                CadViewer.ToggleSnapKind(kind);
+                button.IsChecked = CadViewer.IsSnapKindOn(kind);
+            };
+        }
+
+        CadOsnapStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleOsnap();
+            CadOsnapStatusButton.IsChecked = CadViewer.IsOsnapOn;
+        };
+        CadOtrackStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleOtrack();
+            CadOtrackStatusButton.IsChecked = CadViewer.IsOtrackOn;
+        };
+        CadCanvas.ContextMenuRequested += OnCadContextMenuRequested;
+
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();
 
@@ -424,6 +460,71 @@ public sealed partial class MainWindow : Window
     /// <summary>„Otvori u Single Part" (naredbu izvršava Command): paleta je light-dismiss, pa se zatvara izričito.</summary>
     private void OnOpenSinglePartFromSheetClick(object sender, RoutedEventArgs e) => PlacementFlyout.Hide();
 
+    /// <summary>
+    /// Shift ILI Ctrl + desni klik na CAD crtežu: izbornik object snapa u rasporedu AutoCAD-a (kvačica = uključeno, ikona
+    /// svake vrste). Stavke koje model još ne podržava (geometrijsko središte, čvor, umetanje) vidljive su, ali sive.
+    /// Bez modifikatora desni klik ne radi ništa.
+    /// </summary>
+    private void OnCadContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
+    {
+        if (!ViewModel.IsCadMode || !e.Shift)
+        {
+            return;
+        }
+
+        var menu = new MenuFlyout();
+        (string Name, string Icon, Inostvor.Cad.CadSnapKinds? Kind)[] rows =
+        [
+            ("Završna točka (END)", SnapIcons.END, Inostvor.Cad.CadSnapKinds.Endpoint),
+            ("Sredina (MID)", SnapIcons.MID, Inostvor.Cad.CadSnapKinds.Midpoint),
+            ("Središte (CEN)", SnapIcons.CEN, Inostvor.Cad.CadSnapKinds.Center),
+            ("Geometrijsko središte", SnapIcons.GEO, null),
+            ("Čvor (NOD)", SnapIcons.NOD, null),
+            ("Kvadrant (QUA)", SnapIcons.QUA, Inostvor.Cad.CadSnapKinds.Quadrant),
+            ("Sjecište (INT)", SnapIcons.INT, Inostvor.Cad.CadSnapKinds.Intersection),
+            ("Produžetak (EXT)", SnapIcons.EXT, Inostvor.Cad.CadSnapKinds.Extension),
+            ("Umetanje (INS)", SnapIcons.INS, null),
+            ("Okomito (PER)", SnapIcons.PER, Inostvor.Cad.CadSnapKinds.Perpendicular),
+            ("Tangenta (TAN)", SnapIcons.TAN, Inostvor.Cad.CadSnapKinds.Tangent),
+            ("Najbliže (NEA)", SnapIcons.NEA, Inostvor.Cad.CadSnapKinds.Nearest),
+            ("Prividno sjecište (APP)", SnapIcons.APP, Inostvor.Cad.CadSnapKinds.ApparentIntersection),
+            ("Paralelno (PAR)", SnapIcons.PAR, Inostvor.Cad.CadSnapKinds.Parallel),
+        ];
+        foreach (var (name, icon, kind) in rows)
+        {
+            var item = kind is { } k
+                ? SnapToggle(name, CadViewer.IsSnapKindOn(k), () => CadViewer.ToggleSnapKind(k))
+                : new ToggleMenuFlyoutItem { Text = name + " — još nije podržano", IsEnabled = false };
+            item.Icon = SnapIcon(icon);
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(SnapToggle("Osnap uključen (F3)", CadViewer.IsOsnapOn, () => CadViewer.ToggleOsnap()));
+        menu.Items.Add(SnapToggle("Praćenje osnapa (F11)", CadViewer.IsOtrackOn, () => CadViewer.ToggleOtrack()));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var all = new MenuFlyoutItem { Text = "Uključi sve vrste" };
+        all.Click += (_, _) => CadViewer.SetAllSnapKinds(true);
+        var none = new MenuFlyoutItem { Text = "Isključi sve vrste" };
+        none.Click += (_, _) => CadViewer.SetAllSnapKinds(false);
+        menu.Items.Add(all);
+        menu.Items.Add(none);
+        menu.Items.Add(new MenuFlyoutItem { Text = "Postavke object snapa… — još nije podržano", IsEnabled = false });
+        menu.ShowAt(CadCanvas, new FlyoutShowOptions { Position = e.Position });
+    }
+
+    /// <summary>PathIcon iz ispunjenog obrisa (parsira se iz XAML-a; ne dijele se Geometry resursi — vidi RuleGlyphToGeometryConverter).</summary>
+    private static PathIcon SnapIcon(string data)
+        => (PathIcon)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<PathIcon xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"16\" Height=\"16\" Data=\"" + data + "\" />");
+
+    private static ToggleMenuFlyoutItem SnapToggle(string text, bool isChecked, Action toggle)
+    {
+        var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = isChecked };
+        item.Click += (_, _) => toggle();
+        return item;
+    }
+
     private void OnSinglePartContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
         // Neodabrana kontura → postaje jedini odabir; odabrana → odabir ostaje; prazno + odabir → izbornik za odabir;
@@ -597,6 +698,21 @@ public sealed partial class MainWindow : Window
         // odabirljivo. Esc bez aktivne geste ne radi nista (ne ponistava odabir). Samo u CAD modu, nikad u tekstualnom polju.
         if (ViewModel.IsCadMode && !IsTextInputFocused())
         {
+            // F3 = OSNAP, F11 = praćenje osnapa (OTRACK) — kao u AutoCAD-u; stanje je vidljivo na statusnoj traci.
+            if (e.Key == Windows.System.VirtualKey.F3)
+            {
+                CadViewer.ToggleOsnap();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.F11)
+            {
+                CadViewer.ToggleOtrack();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Windows.System.VirtualKey.Escape && CadViewer.CancelGesture())
             {
                 e.Handled = true;

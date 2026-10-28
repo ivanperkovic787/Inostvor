@@ -213,6 +213,17 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([8f, 5f], 0f),
     };
 
+    private readonly SKPaint _snapStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.8f, Color = new SKColor(0xFF, 0xE0, 0x3A),
+    };
+
+    private readonly SKPaint _trackStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, Color = new SKColor(0x9A, 0xD6, 0xFF, 0xC0),
+        PathEffect = SKPathEffect.CreateDash([5f, 4f], 0f),
+    };
+
     private readonly SKPaint _bandFill = new()
     {
         IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x7A, 0xC6, 0xFF, 0x22),
@@ -504,6 +515,11 @@ public sealed class SceneRenderer : IDisposable
             canvas.DrawCircle((float)b.X, (float)b.Y, 3.5f, _measureStroke);
         }
 
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.SnapOverlay is { } snap)
+        {
+            DrawSnapOverlay(canvas, camera, snap);
+        }
+
         LastPrimitiveCount = primitives;
         LastDrawnCount = drawn;
 
@@ -511,6 +527,80 @@ public sealed class SceneRenderer : IDisposable
         {
             Array.Clear(_sortItems, 0, _sortedCount); // ne drzi reference na segmente scene izmedju framea
             _sortedCount = -1;
+        }
+    }
+
+    /// <summary>CAD osnap/tracking: tragovi (crtkano), zahvaćene točke (+) i marker snapa po vrsti (veličina u pikselima).</summary>
+    private void DrawSnapOverlay(SKCanvas canvas, Camera2D camera, SceneSnapOverlay snap)
+    {
+        foreach (var t in snap.Tracks)
+        {
+            var a = camera.WorldToScreen(t.From);
+            var b = camera.WorldToScreen(t.To);
+            canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, _trackStroke);
+        }
+
+        foreach (var p in snap.Acquired)
+        {
+            var s = camera.WorldToScreen(p);
+            var x = (float)s.X;
+            var y = (float)s.Y;
+            canvas.DrawLine(x - 4, y, x + 4, y, _snapStroke);
+            canvas.DrawLine(x, y - 4, x, y + 4, _snapStroke);
+        }
+
+        if (snap.Marker is not { } m)
+        {
+            return;
+        }
+
+        var c = camera.WorldToScreen(m);
+        var cx = (float)c.X;
+        var cy = (float)c.Y;
+        const float h = 7f;
+        switch (snap.Kind)
+        {
+            case "END":
+                canvas.DrawRect(cx - h, cy - h, 2 * h, 2 * h, _snapStroke);
+                break;
+            case "MID":
+                canvas.DrawLine(cx - h, cy + h, cx + h, cy + h, _snapStroke);
+                canvas.DrawLine(cx + h, cy + h, cx, cy - h, _snapStroke);
+                canvas.DrawLine(cx, cy - h, cx - h, cy + h, _snapStroke);
+                break;
+            case "CEN":
+                canvas.DrawCircle(cx, cy, h, _snapStroke);
+                break;
+            case "QUA":
+                canvas.DrawLine(cx - h, cy, cx, cy - h, _snapStroke);
+                canvas.DrawLine(cx, cy - h, cx + h, cy, _snapStroke);
+                canvas.DrawLine(cx + h, cy, cx, cy + h, _snapStroke);
+                canvas.DrawLine(cx, cy + h, cx - h, cy, _snapStroke);
+                break;
+            case "INT":
+                canvas.DrawLine(cx - h, cy - h, cx + h, cy + h, _snapStroke);
+                canvas.DrawLine(cx - h, cy + h, cx + h, cy - h, _snapStroke);
+                break;
+            case "PER":
+                canvas.DrawLine(cx - h, cy + h, cx + h, cy + h, _snapStroke);
+                canvas.DrawLine(cx - h, cy - h, cx - h, cy + h, _snapStroke);
+                canvas.DrawLine(cx - h, cy, cx, cy, _snapStroke);
+                canvas.DrawLine(cx, cy, cx, cy + h, _snapStroke);
+                break;
+            case "TAN":
+                canvas.DrawCircle(cx, cy, h - 1, _snapStroke);
+                canvas.DrawLine(cx - h - 1, cy - h - 1, cx + h + 1, cy - h - 1, _snapStroke);
+                break;
+            case "NEA":
+                canvas.DrawLine(cx - h, cy - h, cx + h, cy - h, _snapStroke);
+                canvas.DrawLine(cx + h, cy - h, cx - h, cy + h, _snapStroke);
+                canvas.DrawLine(cx - h, cy + h, cx + h, cy + h, _snapStroke);
+                canvas.DrawLine(cx + h, cy + h, cx - h, cy - h, _snapStroke);
+                break;
+            default:
+                canvas.DrawLine(cx - 5, cy - 5, cx + 5, cy + 5, _snapStroke);
+                canvas.DrawLine(cx - 5, cy + 5, cx + 5, cy - 5, _snapStroke);
+                break;
         }
     }
 
@@ -1260,6 +1350,8 @@ public sealed class SceneRenderer : IDisposable
         _bandWindowStroke.Dispose();
         _bandCrossingStroke.Dispose();
         _measureStroke.Dispose();
+        _snapStroke.Dispose();
+        _trackStroke.Dispose();
         _bandFill.Dispose();
         _labelPaint.Dispose();
         _labelBackdrop.Dispose();

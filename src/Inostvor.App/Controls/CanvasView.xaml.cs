@@ -406,7 +406,10 @@ public sealed partial class CanvasView : UserControl
                 && Context is { } menuCtx)
             {
                 ContextMenuRequested?.Invoke(
-                    this, new CanvasContextMenuEventArgs(ToWorld(menuCtx, position), position));
+                    this, new CanvasContextMenuEventArgs(
+                        ToWorld(menuCtx, position), position,
+                        e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift)
+                        || e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control)));
             }
 
             _panWasRight = false;
@@ -450,11 +453,15 @@ public sealed partial class CanvasView : UserControl
 /// </summary>
 public sealed class CanvasContextMenuEventArgs : EventArgs
 {
-    public CanvasContextMenuEventArgs(Point2 world, Windows.Foundation.Point position)
+    public CanvasContextMenuEventArgs(Point2 world, Windows.Foundation.Point position, bool shift = false)
     {
         World = world;
         Position = position;
+        Shift = shift;
     }
+
+    /// <summary>Shift ILI Ctrl je bio pritisnut pri desnom kliku (CAD: izbornik object snapa; oba rade isto da se pri crtanju manje griješi).</summary>
+    public bool Shift { get; }
 
     /// <summary>Točka u koordinatama modela [mm].</summary>
     public Point2 World { get; }

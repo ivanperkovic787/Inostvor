@@ -89,3 +89,22 @@ Inostvor.Rendering.Scene.SceneMeasureLine.SceneMeasureLine(Inostvor.Kernel.Primi
 Inostvor.Rendering.Scene.SceneMeasureLine.Start.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Rendering.Scene.SceneMeasureLine.Start.init -> void
 Inostvor.Rendering.Skia.SceneRenderer.DrawOrigin(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Kernel.Primitives.Point2 originPoint) -> void
+Inostvor.Rendering.Scene.RenderScene.SnapOverlay.get -> Inostvor.Rendering.Scene.SceneSnapOverlay?
+Inostvor.Rendering.Scene.RenderScene.SnapOverlay.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithSnapOverlay(Inostvor.Rendering.Scene.SceneSnapOverlay? overlay) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.SceneSnapOverlay
+Inostvor.Rendering.Scene.SceneSnapOverlay.Acquired.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Rendering.Scene.SceneSnapOverlay.Acquired.init -> void
+Inostvor.Rendering.Scene.SceneSnapOverlay.Kind.get -> string!
+Inostvor.Rendering.Scene.SceneSnapOverlay.Kind.init -> void
+Inostvor.Rendering.Scene.SceneSnapOverlay.Marker.get -> Inostvor.Kernel.Primitives.Point2?
+Inostvor.Rendering.Scene.SceneSnapOverlay.Marker.init -> void
+Inostvor.Rendering.Scene.SceneSnapOverlay.SceneSnapOverlay(Inostvor.Kernel.Primitives.Point2? Marker, string! Kind, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! Acquired, System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneTrackLine!>! Tracks) -> void
+Inostvor.Rendering.Scene.SceneSnapOverlay.Tracks.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneTrackLine!>!
+Inostvor.Rendering.Scene.SceneSnapOverlay.Tracks.init -> void
+Inostvor.Rendering.Scene.SceneTrackLine
+Inostvor.Rendering.Scene.SceneTrackLine.From.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.SceneTrackLine.From.init -> void
+Inostvor.Rendering.Scene.SceneTrackLine.SceneTrackLine(Inostvor.Kernel.Primitives.Point2 From, Inostvor.Kernel.Primitives.Point2 To) -> void
+Inostvor.Rendering.Scene.SceneTrackLine.To.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.SceneTrackLine.To.init -> void
