@@ -227,7 +227,7 @@ public sealed class CadDeleteViewModelTests : IDisposable
         vm.IsDirty.ShouldBeTrue();
         doc.IsDirty.ShouldBeTrue();
         vm.CanSaveAs.ShouldBeTrue();
-        vm.CanSave.ShouldBeFalse("nema vezane radne datoteke");
+        vm.CanSave.ShouldBeTrue("izmijenjen crtež: Spremi je aktivan i bez vezane datoteke");
     }
 
     [Fact]

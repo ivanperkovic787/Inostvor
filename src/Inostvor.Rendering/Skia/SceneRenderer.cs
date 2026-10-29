@@ -67,6 +67,7 @@ public sealed class SceneRenderer : IDisposable
 
     private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = FillColor };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
+    private readonly SKPaint _gridPaint = new() { IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = new SKColor(0x6A, 0x6A, 0x6A) };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
 
     // Izrez 7d: isti izgled kao _highlightStroke, ali s OBLIM spojem — koristi se samo za prorijedjeni niz odabranih
@@ -219,6 +220,9 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
     };
 
+    // Pregled u boji vlastitog entiteta (npr. rubovi rezanja kod TRIM-a): puna, deblja linija.
+    private readonly SKPaint _previewOwnStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.6f };
+
     private readonly SKPaint _measureTextPaint = new() { IsAntialias = true, Color = new SKColor(0xFF, 0xD2, 0x3F) };
     private readonly SKFont _measureFont = new() { Size = 12f };
 
@@ -226,6 +230,11 @@ public sealed class SceneRenderer : IDisposable
     {
         IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.8f, Color = new SKColor(0xFF, 0xE0, 0x3A),
     };
+
+    private readonly SKPaint _snapHalo = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0xFF, 0xE0, 0x3A, 0x38) };
+    private readonly SKPaint _snapLabelBack = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0x1B, 0x1B, 0x1B, 0xE0) };
+    private readonly SKPaint _snapLabelText = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = new SKColor(0xFF, 0xE0, 0x3A) };
+    private readonly SKFont _snapLabelFont = new() { Size = 12f };
 
     private readonly SKPaint _trackStroke = new()
     {
@@ -365,6 +374,10 @@ public sealed class SceneRenderer : IDisposable
 
         canvas.Clear(BackgroundOverride ?? BackgroundColor);
         _sortedCount = -1;
+        if (scene.GridStep > 0)
+        {
+            DrawGrid(canvas, camera, scene.GridStep);
+        }
 
         // ADR-023: redoslijed crtanja je FIKSAN ovdje; vidljivost gejta `_layers` (Flags zastavica).
         var showSelection = _layers.HasFlag(ViewportLayers.Selection) && highlightedContourId >= 0;
@@ -592,17 +605,49 @@ public sealed class SceneRenderer : IDisposable
                 continue;
             }
 
+            var paint = _previewStroke;
+            if (path.Rgb is { } rgb)
+            {
+                _previewOwnStroke.Color = new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+                paint = _previewOwnStroke;
+            }
+
             var previous = camera.WorldToScreen(points[0]);
             for (var i = 1; i < points.Count; i++)
             {
                 var current = camera.WorldToScreen(points[i]);
-                canvas.DrawLine((float)previous.X, (float)previous.Y, (float)current.X, (float)current.Y, _previewStroke);
+                canvas.DrawLine((float)previous.X, (float)previous.Y, (float)current.X, (float)current.Y, paint);
                 previous = current;
             }
         }
     }
 
     /// <summary>CAD osnap/tracking: tragovi (crtkano), zahvaćene točke (+) i marker snapa po vrsti (veličina u pikselima).</summary>
+    private static string SnapName(string kind) => kind switch
+    {
+        "END" => "Endpoint",
+        "MID" => "Midpoint",
+        "CEN" => "Center",
+        "QUA" => "Quadrant",
+        "INT" => "Intersection",
+        "APP" => "Apparent Intersection",
+        "EXT" => "Extension",
+        "PER" => "Perpendicular",
+        "TAN" => "Tangent",
+        "PAR" => "Parallel",
+        "NEA" => "Nearest",
+        _ => kind,
+    };
+
+    /// <summary>Naziv vrste snapa uz marker (kao oznaka koja prati pokazivač); pozadina je tamna radi čitljivosti preko crteža.</summary>
+    private void DrawSnapLabel(SKCanvas canvas, string kind, float x, float y)
+    {
+        var text = SnapName(kind);
+        var width = _snapLabelFont.MeasureText(text);
+        canvas.DrawRect(x - 3f, y - 12f, width + 6f, 16f, _snapLabelBack);
+        canvas.DrawText(text, x, y, SKTextAlign.Left, _snapLabelFont, _snapLabelText);
+    }
+
     private void DrawSnapOverlay(SKCanvas canvas, Camera2D camera, SceneSnapOverlay snap)
     {
         foreach (var t in snap.Tracks)
@@ -630,6 +675,8 @@ public sealed class SceneRenderer : IDisposable
         var cx = (float)c.X;
         var cy = (float)c.Y;
         const float h = 7f;
+        canvas.DrawCircle(cx, cy, h + 4f, _snapHalo);
+        DrawSnapLabel(canvas, snap.Kind, cx + h + 8f, cy + h + 14f);
         switch (snap.Kind)
         {
             case "END":
@@ -694,6 +741,10 @@ public sealed class SceneRenderer : IDisposable
         _stroke.Color = item.Contour.Kind == ContourKind.Unclassified && scene.LayerColors.TryGetValue(item.Contour.Layer, out var layerRgb)
             ? new SKColor((byte)(layerRgb >> 16), (byte)(layerRgb >> 8), (byte)layerRgb)
             : ColorFor(item.Contour.Kind);
+        _stroke.StrokeWidth = scene.ShowLineweights && item.Contour.Kind == ContourKind.Unclassified
+            && scene.LayerLineweights.TryGetValue(item.Contour.Layer, out var hundredths) && hundredths > 0
+                ? Math.Max(1.2f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
+                : 1.2f;
         return _stroke;
     }
 
@@ -969,6 +1020,43 @@ public sealed class SceneRenderer : IDisposable
     /// N2b-1: ploha lima. Zaslonski Y je obrnut u odnosu na svjetski, pa gornji rub pravokutnika nastaje iz
     /// <c>MaxY</c> — isti obrazac koji već koristi crtanje footprinta.
     /// </summary>
+    /// <summary>GRID: točke u cijelim višekratnicima koraka; ako bi bile pregusto (&lt; 8 px) korak se množi s 10.</summary>
+    private void DrawGrid(SKCanvas canvas, Camera2D camera, double step)
+    {
+        if (!(step > 0) || !double.IsFinite(step) || !(camera.Scale > 0))
+        {
+            return;
+        }
+
+        var spacing = step;
+        for (var i = 0; i < 12 && spacing * camera.Scale < 8; i++)
+        {
+            spacing *= 10;
+        }
+
+        var view = camera.VisibleWorldBounds();
+        var firstX = Math.Floor(view.MinX / spacing);
+        var lastX = Math.Ceiling(view.MaxX / spacing);
+        var firstY = Math.Floor(view.MinY / spacing);
+        var lastY = Math.Ceiling(view.MaxY / spacing);
+        if ((lastX - firstX + 1) * (lastY - firstY + 1) > 90000)
+        {
+            return;
+        }
+
+        var points = new List<SKPoint>();
+        for (var gx = firstX; gx <= lastX; gx++)
+        {
+            for (var gy = firstY; gy <= lastY; gy++)
+            {
+                var screen = camera.WorldToScreen(new Point2(gx * spacing, gy * spacing));
+                points.Add(new SKPoint((float)screen.X, (float)screen.Y));
+            }
+        }
+
+        canvas.DrawPoints(SKPointMode.Points, [.. points], _gridPaint);
+    }
+
     private void DrawSheet(SKCanvas canvas, Camera2D camera, Aabb sheet)
     {
         var topLeft = camera.WorldToScreen(new Point2(sheet.MinX, sheet.MaxY));
@@ -1392,6 +1480,11 @@ public sealed class SceneRenderer : IDisposable
     public void Dispose()
     {
         _fill.Dispose();
+        _gridPaint.Dispose();
+        _snapHalo.Dispose();
+        _snapLabelBack.Dispose();
+        _snapLabelText.Dispose();
+        _snapLabelFont.Dispose();
         _sheetFill.Dispose();
         _sheetEdge.Dispose();
         _cutBoundsStroke.Dispose();
@@ -1425,6 +1518,7 @@ public sealed class SceneRenderer : IDisposable
         _bandCrossingStroke.Dispose();
         _measureStroke.Dispose();
         _previewStroke.Dispose();
+        _previewOwnStroke.Dispose();
         _measureTextPaint.Dispose();
         _measureFont.Dispose();
         _snapStroke.Dispose();

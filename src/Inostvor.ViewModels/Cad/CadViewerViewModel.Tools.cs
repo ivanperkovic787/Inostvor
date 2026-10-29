@@ -20,6 +20,8 @@ public sealed partial class CadViewerViewModel
     private string? _lastToolName;
     private Point2? _lastHover;
     private List<ScenePreviewPath> _previewPaths = [];
+    private Point2? _lastPoint;
+    private CadDocument? _toolDocument;
 
     private static readonly string[] DrawToolNames = ["LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE"];
 
@@ -46,6 +48,7 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(IsPointInputActive));
         Raise(nameof(LastToolName));
         Raise(nameof(CanDelete));
+        RefreshLayerEditorState();
         RaiseHistoryState();
     }
 
@@ -80,8 +83,8 @@ public sealed partial class CadViewerViewModel
         var preselected = isDraw ? [] : SelectedEntities();
         CadTool? tool = key switch
         {
-            "LINE" => new CadLineTool(polyline: false),
-            "PLINE" => new CadLineTool(polyline: true),
+            "LINE" => new CadLineTool(),
+            "PLINE" => new CadPolylineTool(),
             "CIRCLE" => new CadCircleTool(),
             "ARC" => new CadArcTool(),
             "RECT" => new CadRectTool(),
@@ -101,6 +104,7 @@ public sealed partial class CadViewerViewModel
         }
 
         _tool = tool;
+        _toolDocument = _document;
         _lastToolName = key;
         Log("Naredba: " + key);
         if (preselected.Length > 0)
@@ -150,7 +154,7 @@ public sealed partial class CadViewerViewModel
             : [.. _selection.Ids.OrderBy(id => id).Select(_document.FindEntity).OfType<CadEntity>()];
 
     private CadToolEnv ToolEnv()
-        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities);
+        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint);
 
     private void Announce(CadTool tool)
     {
@@ -166,7 +170,15 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
+        var tool = _tool!;
         _tool = null;
+        if (_document is { } document && ReferenceEquals(document, _toolDocument)
+            && tool.Cancel(new CadToolEnv(document, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint)) is { Edit: { } edit })
+        {
+            CommitToolEdit(edit, selectAdded: false);
+        }
+
+        _toolDocument = null;
         Log("*Prekinuto*");
         ClearToolPreview();
         RaiseToolState();
@@ -194,9 +206,25 @@ public sealed partial class CadViewerViewModel
     private void ApplyOutcome(CadTool tool, CadToolOutcome outcome)
     {
         var committed = true;
+        if (outcome.UndoLast && _document is { CanUndo: true } undoable)
+        {
+            try
+            {
+                undoable.Undo();
+            }
+            catch (InvalidOperationException ex)
+            {
+                committed = ReportEditFailure(ex);
+            }
+            finally
+            {
+                SynchronizeAfterModelChange(undoable);
+            }
+        }
+
         if (outcome.Edit is { } edit)
         {
-            committed = CommitToolEdit(edit, selectAdded: outcome.End);
+            committed = CommitToolEdit(edit, selectAdded: outcome.End && !edit.ContinueGroup, tool);
         }
 
         if (outcome.Message is { Length: > 0 } message)
@@ -231,12 +259,13 @@ public sealed partial class CadViewerViewModel
     }
 
     /// <summary>Jedan korak povijesti: ukloni, zamijeni, dodaj. Neuspjeh ne mijenja model (provjere su prije izmjene).</summary>
-    private bool CommitToolEdit(CadToolEdit edit, bool selectAdded)
+    private bool CommitToolEdit(CadToolEdit edit, bool selectAdded, CadTool? tool = null)
     {
         var document = _document!;
         try
         {
-            var added = document.ApplyEdit(edit.Remove, edit.Add, edit.Replace, edit.Description);
+            var added = document.ApplyEdit(edit.Remove, edit.Add, edit.Replace, edit.Description, edit.ContinueGroup);
+            tool?.Committed(added);
             if (selectAdded && added.Count > 0 && edit.Replace.Count == 0)
             {
                 _selection.Set(added.Select(e => e.Id));
@@ -285,6 +314,7 @@ public sealed partial class CadViewerViewModel
             ConsumeOneShotSnap();
             ClearAcquired();
             LogPoint(point);
+            _lastPoint = point;
             ApplyOutcome(tool, tool.Point(ToolEnv(), point));
             return true;
         }
@@ -295,9 +325,7 @@ public sealed partial class CadViewerViewModel
         var hit = CadHitTester.Pick(_document!, new CadPoint(world.X, world.Y), tolerance);
         if (hit is null)
         {
-            const string none = "Ondje nema objekta.";
-            Log(none);
-            InquiryText = none;
+            ApplyOutcome(tool, tool.PickEmpty(ToolEnv(), world));
             return true;
         }
 
@@ -327,6 +355,7 @@ public sealed partial class CadViewerViewModel
         {
             ConsumeOneShotSnap();
             ClearAcquired();
+            _lastPoint = point;
             ApplyOutcome(tool, tool.Point(env, point)); // upisana točka je točna: bez snapa
             return true;
         }
@@ -337,13 +366,13 @@ public sealed partial class CadViewerViewModel
             return true;
         }
 
-        if (input.All(char.IsLetter))
+        if (input.All(char.IsLetterOrDigit) && input.Any(char.IsLetter))
         {
             ApplyOutcome(tool, tool.Text(env, input.ToUpperInvariant()));
             return true;
         }
 
-        const string error = "Neispravan unos. Točka: X,Y · @dX,dY · @duljina<kut; broj gdje se traži; C ili U gdje ih naredba nudi.";
+        const string error = "Neispravan unos. Točka: X,Y · @dX,dY · @duljina<kut; broj gdje se traži; opcije u uglatim zagradama (npr. C, U, 3P, D).";
         Log(error);
         InquiryText = tool.Name + ": " + error;
         return false;
@@ -368,6 +397,19 @@ public sealed partial class CadViewerViewModel
         }
 
         List<ScenePreviewPath> paths = [];
+        foreach (var entity in tool.Emphasized)
+        {
+            if (_document.FindEntity(entity.Id) is null)
+            {
+                continue; // rub je u međuvremenu skraćen/zamijenjen
+            }
+
+            List<ScenePreviewPath> own = [];
+            SamplePreview(entity, own);
+            var rgb = _document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu;
+            paths.AddRange(own.Select(p => p with { Rgb = rgb }));
+        }
+
         if (effective is { } p && double.IsFinite(p.X) && double.IsFinite(p.Y))
         {
             foreach (var entity in tool.Preview(ToolEnv(), p))

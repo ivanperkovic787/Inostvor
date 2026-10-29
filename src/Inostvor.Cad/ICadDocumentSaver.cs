@@ -19,7 +19,9 @@ public enum CadSaveMode
 /// <param name="Mode">Vrsta spremanja.</param>
 /// <param name="AcknowledgeLoss">Korisnik je potvrdio gubitak (nepodržani entiteti, atributi).</param>
 /// <param name="AcknowledgeExternalChange">Korisnik je potvrdio prepisivanje vezane datoteke koja je izmijenjena izvana ili je nestala.</param>
-public sealed record CadSaveRequest(CadSaveMode Mode, bool AcknowledgeLoss = false, bool AcknowledgeExternalChange = false);
+/// <param name="AcknowledgeOverwriteSource">Korisnik je izričito potvrdio da se prepisuje IZVORNA datoteka crteža otvorenog izravno u CAD-u.</param>
+public sealed record CadSaveRequest(
+    CadSaveMode Mode, bool AcknowledgeLoss = false, bool AcknowledgeExternalChange = false, bool AcknowledgeOverwriteSource = false);
 
 /// <summary>
 /// Ishod spremanja. <see cref="Sha256"/> je hash STVARNO zapisane i provjerene odredišne datoteke (inače <c>null</c>).

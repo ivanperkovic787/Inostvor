@@ -114,6 +114,15 @@ Inostvor.Rendering.Scene.RenderScene.WithPreview(System.Collections.Generic.IRea
 Inostvor.Rendering.Scene.ScenePreviewPath
 Inostvor.Rendering.Scene.ScenePreviewPath.Points.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
 Inostvor.Rendering.Scene.ScenePreviewPath.Points.init -> void
-Inostvor.Rendering.Scene.ScenePreviewPath.ScenePreviewPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! Points) -> void
+Inostvor.Rendering.Scene.ScenePreviewPath.ScenePreviewPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! Points, uint? Rgb = null) -> void
+Inostvor.Rendering.Scene.ScenePreviewPath.Rgb.get -> uint?
+Inostvor.Rendering.Scene.ScenePreviewPath.Rgb.init -> void
 Inostvor.Rendering.Scene.RenderScene.LayerColors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, uint>!
 Inostvor.Rendering.Scene.RenderScene.LayerColors.init -> void
+Inostvor.Rendering.Scene.RenderScene.LayerLineweights.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+Inostvor.Rendering.Scene.RenderScene.LayerLineweights.init -> void
+Inostvor.Rendering.Scene.RenderScene.GridStep.get -> double
+Inostvor.Rendering.Scene.RenderScene.GridStep.init -> void
+Inostvor.Rendering.Scene.RenderScene.ShowLineweights.get -> bool
+Inostvor.Rendering.Scene.RenderScene.ShowLineweights.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithDisplay(double gridStep, bool showLineweights) -> Inostvor.Rendering.Scene.RenderScene!

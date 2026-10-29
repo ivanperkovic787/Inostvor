@@ -71,7 +71,12 @@ public sealed class RenderScene
         MeasureLine = source.MeasureLine;
         SnapOverlay = source.SnapOverlay;
         Preview = source.Preview;
+        _selectedContourIds.UnionWith(source._selectedContourIds);
+        SelectionRect = source.SelectionRect;
         LayerColors = source.LayerColors;
+        LayerLineweights = source.LayerLineweights;
+        GridStep = source.GridStep;
+        ShowLineweights = source.ShowLineweights;
         CutBounds = source.CutBounds;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
@@ -147,6 +152,18 @@ public sealed class RenderScene
 
     /// <summary>CAD: boja po nazivu sloja (0xRRGGBB) za konture bez vrste; sloj bez zapisa crta se zadanom bojom.</summary>
     public IReadOnlyDictionary<string, uint> LayerColors { get; init; } = new Dictionary<string, uint>();
+
+    /// <summary>CAD: debljina linije po nazivu sloja u stotinkama milimetra (≤ 0 = zadana); koristi se samo uz <see cref="ShowLineweights"/>.</summary>
+    public IReadOnlyDictionary<string, int> LayerLineweights { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>CAD GRID: razmak točaka mreže u jedinicama crteža; 0 = mreža isključena. Samo prikaz.</summary>
+    public double GridStep { get; init; }
+
+    /// <summary>CAD LWT: prikaži debljine linija slojeva.</summary>
+    public bool ShowLineweights { get; init; }
+
+    /// <summary>Nova scena s istom geometrijom i zadanim prikazom mreže (0 = bez mreže) i debljina linija.</summary>
+    public RenderScene WithDisplay(double gridStep, bool showLineweights) => new(this) { GridStep = gridStep, ShowLineweights = showLineweights };
 
     /// <summary>CAD crtanje/izmjena: prolazni pregled rezultata naredbe (gumica, pomaknute kopije…) kao lomljene linije; prazno = nema pregleda. Ne ulazi u <see cref="Bounds"/>.</summary>
     public IReadOnlyList<ScenePreviewPath> Preview { get; init; } = [];
@@ -302,4 +319,4 @@ public sealed record SceneSnapOverlay(
 public sealed record SceneTrackLine(Point2 From, Point2 To);
 
 /// <summary>Jedna lomljena linija pregleda naredbe (svjetske koordinate); kružnice i lukovi su već uzorkovani.</summary>
-public sealed record ScenePreviewPath(IReadOnlyList<Point2> Points);
+public sealed record ScenePreviewPath(IReadOnlyList<Point2> Points, uint? Rgb = null);

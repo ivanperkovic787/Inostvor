@@ -1060,3 +1060,17 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SetLayer(Inostvor.Cad.CadLayer! updat
 Inostvor.ViewModels.Cad.CadViewerViewModel.MakeLayerCurrent(string! name) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.MakeObjectLayerCurrent() -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.LayerPrevious() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOrthoOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsOrthoOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOrtho() -> void
+const Inostvor.ViewModels.Cad.CadViewerViewModel.GridSpacing = 10 -> double
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsGridOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsGridOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsLwtOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsLwtOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleGrid() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleLwt() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanChangeLayer.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.ChangeSelectionLayer(string? layerName) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionLayerName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionLayerName.set -> void

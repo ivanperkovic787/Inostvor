@@ -51,7 +51,6 @@ public sealed partial class MainWindow : Window
             CadViewer.ListSelected();
             CadListButton.IsChecked = CadViewer.IsListActive;
         };
-        CadSelectAllButton.Click += (_, _) => CadViewer.SelectAll();
 
         // Izbornik: iste radnje kao gumbi (jedan put izvođenja, bez dupliciranja logike).
         CadMenuOpen.Click += OnCadOpenClick;
@@ -151,6 +150,23 @@ public sealed partial class MainWindow : Window
         {
             CadViewer.ToggleOtrack();
             CadOtrackStatusButton.IsChecked = CadViewer.IsOtrackOn;
+        };
+        CadGroupDraw.Click += (_, _) => ShowCadToolGroup(modify: false);
+        CadGroupModify.Click += (_, _) => ShowCadToolGroup(modify: true);
+        CadGridStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleGrid();
+            CadGridStatusButton.IsChecked = CadViewer.IsGridOn;
+        };
+        CadOrthoStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleOrtho();
+            CadOrthoStatusButton.IsChecked = CadViewer.IsOrthoOn;
+        };
+        CadLwtStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleLwt();
+            CadLwtStatusButton.IsChecked = CadViewer.IsLwtOn;
         };
         CadCanvas.ContextMenuRequested += OnCadContextMenuRequested;
 
@@ -739,6 +755,16 @@ public sealed partial class MainWindow : Window
     /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
     /// Gridu, pa radi u oba moda.
     /// </summary>
+    /// <summary>Lijeva paleta: gore su grupe naredbi, ispod je traka odabrane grupe (Crtanje ili Izmjena).</summary>
+    private void ShowCadToolGroup(bool modify)
+    {
+        CadGroupDraw.IsChecked = !modify;
+        CadGroupModify.IsChecked = modify;
+        CadPanelDraw.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
+        CadPanelModify.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
+        CadGroupTitle.Text = modify ? "IZMJENA" : "CRTANJE";
+    }
+
     private void ReportLayerProblem(string? problem)
     {
         if (problem is not null)
@@ -931,6 +957,40 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Sloj odabranih objekata: samo korisnikov izbor (izbornik otvoren ili fokusiran) premješta objekte; programsko osvježavanje ne.</summary>
+    /// <summary>Ctrl+A u praznom naredbenom retku (naredba traži odabir): odabire sve objekte umjesto da označi tekst polja.</summary>
+    private void OnCadCommandPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.A && IsControlDown() && CadCommandInput.Text.Length == 0 && CadViewer.IsToolActive)
+        {
+            CadViewer.SelectAll();
+            e.Handled = true;
+        }
+    }
+
+    private bool _selectionLayerBusy;
+
+    private void OnSelectionLayerComboChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_selectionLayerBusy || sender is not ComboBox combo || (!combo.IsDropDownOpen && combo.FocusState == FocusState.Unfocused))
+        {
+            return;
+        }
+
+        _selectionLayerBusy = true;
+        try
+        {
+            if (combo.SelectedValue is string name)
+            {
+                CadViewer.ChangeSelectionLayer(name);
+            }
+        }
+        finally
+        {
+            _selectionLayerBusy = false;
+        }
+    }
+
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.F2)
@@ -944,11 +1004,19 @@ public sealed partial class MainWindow : Window
         }
 
         // F3/F11 rade i dok se tipka u polju za točku (kao u AutoCAD-u: osnap se mijenja usred unosa).
-        if (ViewModel.IsCadMode && e.Key is Windows.System.VirtualKey.F3 or Windows.System.VirtualKey.F11 && IsTextInputFocused())
+        if (ViewModel.IsCadMode && e.Key is Windows.System.VirtualKey.F3 or Windows.System.VirtualKey.F7 or Windows.System.VirtualKey.F8 or Windows.System.VirtualKey.F11 && IsTextInputFocused())
         {
             if (e.Key == Windows.System.VirtualKey.F3)
             {
                 CadViewer.ToggleOsnap();
+            }
+            else if (e.Key == Windows.System.VirtualKey.F8)
+            {
+                CadViewer.ToggleOrtho();
+            }
+            else if (e.Key == Windows.System.VirtualKey.F7)
+            {
+                CadViewer.ToggleGrid();
             }
             else
             {
@@ -967,6 +1035,20 @@ public sealed partial class MainWindow : Window
             if (e.Key == Windows.System.VirtualKey.F3)
             {
                 CadViewer.ToggleOsnap();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.F8)
+            {
+                CadViewer.ToggleOrtho();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.F7)
+            {
+                CadViewer.ToggleGrid();
                 e.Handled = true;
                 return;
             }

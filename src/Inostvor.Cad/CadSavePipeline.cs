@@ -31,7 +31,7 @@ internal static class CadSavePipeline
         ArgumentNullException.ThrowIfNull(serializeToTemp);
         ArgumentNullException.ThrowIfNull(committer);
 
-        var assessment = CadExportPolicy.Assess(document, destinationPath);
+        var assessment = CadExportPolicy.Assess(document, destinationPath, request.AcknowledgeOverwriteSource || (request.Mode == CadSaveMode.Save && document.FilePath is not null));
         if (!assessment.Allowed)
         {
             return new CadSaveResult(false, assessment.RefusalReason, [], null);

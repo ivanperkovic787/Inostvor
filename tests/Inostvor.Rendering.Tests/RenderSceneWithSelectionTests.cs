@@ -106,6 +106,18 @@ public sealed class RenderSceneWithSelectionTests
     }
 
     [Fact]
+    public void OdabirPrezivljavaPregledIPrikaz()
+    {
+        var scene = Build(out var contours).WithSelection([contours[0].Id], null);
+
+        var withPreview = scene.WithPreview([new ScenePreviewPath([new Point2(0, 0), new Point2(1, 1)])]);
+        var withDisplay = withPreview.WithDisplay(10, true);
+
+        withPreview.IsContourSelected(contours[0].Id).ShouldBeTrue();
+        withDisplay.IsContourSelected(contours[0].Id).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Null_Odabir_BacaIznimku()
     {
         Should.Throw<ArgumentNullException>(() => RenderScene.Empty.WithSelection(null!, null));

@@ -11,6 +11,26 @@ public sealed class CadEditTests
     private static CadLine Line(double x1, double y1, double x2, double y2) => new(0, "0", new CadPoint(x1, y1), new CadPoint(x2, y2));
 
     [Fact]
+    public void ApplyEdit_NastavakGrupe_PridruzujeSeZadnjemKorakuPaJedanUndoVracaSve()
+    {
+        var doc = new CadDocument();
+        doc.MarkSaved(doc.Revision);
+
+        doc.ApplyEdit([], [Line(0, 0, 10, 0)], [], "LINE");
+        doc.ApplyEdit([], [Line(10, 0, 10, 10)], [], "LINE", continueGroup: true);
+        doc.ApplyEdit([], [Line(10, 10, 0, 10)], [], "LINE", continueGroup: true);
+
+        doc.Entities.Count.ShouldBe(3);
+        doc.Undo();
+        doc.Entities.Count.ShouldBe(0);
+        doc.CanUndo.ShouldBeFalse();
+        doc.IsDirty.ShouldBeFalse();
+
+        doc.Redo();
+        doc.Entities.Count.ShouldBe(3);
+    }
+
+    [Fact]
     public void ApplyEdit_JedanKorak_UndoIRedoVracajuCijeluRadnju()
     {
         var doc = new CadDocument();
@@ -119,8 +139,10 @@ public sealed class CadEditTests
     {
         var ellipse = new CadEllipse(0, "0", new CadPoint(0, 0), new CadPoint(10, 0), 0.5, 0, 2 * Math.PI);
 
-        CadOffset.TryOffset(ellipse, new CadPoint(30, 0), 1, out var reason).ShouldBeNull();
+        var outer = CadOffset.TryOffset(ellipse, new CadPoint(30, 0), 1, out _).ShouldBeOfType<CadEllipse>();
+        outer.MajorAxisEnd.X.ShouldBe(11, Tol);
 
+        CadOffset.TryOffset(ellipse, new CadPoint(1, 0), 6, out var reason).ShouldBeNull();
         reason.ShouldNotBeNullOrWhiteSpace();
     }
 
@@ -137,6 +159,66 @@ public sealed class CadEditTests
         var piece = result.Pieces.ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
         piece.Start.X.ShouldBe(0, Tol);
         piece.End.X.ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Trim_Polilinija_SamosjecisteJeGranica()
+    {
+        var doc = new CadDocument();
+        var poly = doc.Add(new CadPolyline(0, "0", [new CadVertex(0, 0, 0), new CadVertex(10, 10, 0), new CadVertex(10, 0, 0), new CadVertex(0, 10, 0)], false));
+
+        var result = CadTrim.Trim(doc, poly, new CadPoint(1, 1));
+
+        result.Success.ShouldBeTrue();
+        var piece = result.Pieces.ShouldHaveSingleItem().ShouldBeOfType<CadPolyline>();
+        piece.Vertices[0].X.ShouldBe(5, Tol);
+        piece.Vertices[0].Y.ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Trim_Linija_KojaRubSamoDodirujeKrajem_NijeSkracena()
+    {
+        var doc = new CadDocument();
+        var edge = doc.Add(Line(10, -5, 10, 5));
+        var touching = doc.Add(Line(0, 0, 10, 0)); // završava NA rubu, ne prelazi ga
+
+        var result = CadTrim.Trim(doc, touching, new CadPoint(5, 0), [edge.Id]);
+
+        result.Success.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Trim_Ograda_PolilinijaSijecenaNaViseMjesta_SkracujeSeNaSvakom()
+    {
+        var doc = new CadDocument();
+        var poly = doc.Add(new CadPolyline(0, "0", [new CadVertex(0, 10, 0), new CadVertex(0, 0, 0), new CadVertex(20, 0, 0), new CadVertex(20, 10, 0)], false));
+        doc.Add(Line(-5, 5, 25, 5));
+
+        var targets = CadTrim.FenceTargets(doc, [new CadPoint(-2, 8), new CadPoint(22, 8)]).Where(t => t.Entity.Id == poly.Id).ToList();
+        targets.Count.ShouldBe(2);
+
+        var result = CadTrim.TrimMultiple(doc, poly, [.. targets.Select(t => t.Click)]);
+
+        result.Success.ShouldBeTrue();
+        var piece = result.Pieces.ShouldHaveSingleItem().ShouldBeOfType<CadPolyline>();
+        piece.Vertices.Count.ShouldBe(4);
+        piece.Vertices.Max(v => v.Y).ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Trim_Prozor_SkracujeSveDijeloveKojeProzorDodiruje_SamoOdabraniRub()
+    {
+        var doc = new CadDocument();
+        var edge = doc.Add(Line(-10, 5, 30, 5));
+        var poly = doc.Add(new CadPolyline(0, "0", [new CadVertex(0, 0, 0), new CadVertex(0, 10, 0), new CadVertex(10, 10, 0), new CadVertex(10, 0, 0)], false));
+
+        var clicks = CadTrim.CrossingClicks(doc, poly, -2, 7, 12, 12, [edge.Id]).ShouldNotBeNull();
+        clicks.Count.ShouldBe(3);
+
+        var result = CadTrim.TrimMultiple(doc, poly, clicks, [edge.Id]);
+
+        result.Success.ShouldBeTrue();
+        result.Pieces.Count.ShouldBe(2); // ostaju donji dijelovi nogu ispod ruba
     }
 
     [Fact]

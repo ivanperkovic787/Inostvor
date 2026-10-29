@@ -2,7 +2,7 @@ namespace Inostvor.Cad;
 
 /// <summary>
 /// OFFSET: paralelna kopija entiteta na zadanoj udaljenosti, na strani točke <c>side</c>. Podržano: dužina, kružnica, luk i polilinija
-/// BEZ lukova (spojevi su oštri — susjedni pomaknuti pravci se sijeku). Elipsa, SPLINE i polilinija s lukovima nisu podržani; razlog
+/// BEZ lukova (spojevi su oštri — susjedni pomaknuti pravci se sijeku). Elipsa (i eliptični luk) se pomiče kao u AutoCAD-u: nova elipsa istog središta i smjera osi s poluosima ±odmak. SPLINE i polilinija s lukovima nisu podržani; razlog
 /// se vraća kao tekst, a rezultat je <c>null</c>. Rezultat zadržava Id i sloj izvora (naredba ga dodaje kao novi entitet).
 /// </summary>
 public static class CadOffset
@@ -51,9 +51,8 @@ public static class CadOffset
             case CadPolyline p:
                 return OffsetPolyline(p, side, distance, out reason);
 
-            case CadEllipse:
-                reason = "OFFSET ne podržava elipsu.";
-                return null;
+            case CadEllipse el:
+                return OffsetEllipse(el, side, distance, out reason);
 
             case CadSpline:
                 reason = "OFFSET ne podržava SPLINE.";
@@ -63,6 +62,34 @@ public static class CadOffset
                 reason = "OFFSET ne podržava entitet " + entity.TypeName + ".";
                 return null;
         }
+    }
+
+    private static CadEllipse? OffsetEllipse(CadEllipse el, CadPoint side, double distance, out string reason)
+    {
+        reason = string.Empty;
+        var a = el.MajorRadius;
+        var b = el.MinorRadius;
+        if (!(a > Eps) || !(b > Eps))
+        {
+            reason = "Elipsa nulte veličine ne može se pomaknuti.";
+            return null;
+        }
+
+        var dx = side.X - el.Center.X;
+        var dy = side.Y - el.Center.Y;
+        var u = ((dx * el.MajorAxisEnd.X) + (dy * el.MajorAxisEnd.Y)) / a;
+        var v = ((-dx * el.MajorAxisEnd.Y) + (dy * el.MajorAxisEnd.X)) / a;
+        var inside = ((u * u) / (a * a)) + ((v * v) / (b * b)) < 1;
+        var newA = inside ? a - distance : a + distance;
+        var newB = inside ? b - distance : b + distance;
+        if (newA <= Eps || newB <= Eps)
+        {
+            reason = "Odmak je veći od poluosi elipse.";
+            return null;
+        }
+
+        var k = newA / a;
+        return el with { MajorAxisEnd = new CadPoint(el.MajorAxisEnd.X * k, el.MajorAxisEnd.Y * k), Ratio = newB / newA };
     }
 
     private static CadEntity? OffsetLine(CadLine l, CadPoint side, double distance, out string reason)

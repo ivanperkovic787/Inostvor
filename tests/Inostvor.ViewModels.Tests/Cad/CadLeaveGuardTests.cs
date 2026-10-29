@@ -224,7 +224,7 @@ public sealed class CadLeaveGuardTests : IDisposable
     }
 
     [Fact]
-    public async Task Spremi_ZastitaIzvora_Blokira_PorukaJednom()
+    public async Task Spremi_NaOtvorenomIzvoru_UzPotvrduPrepisujeIDokumentJeSpremljen()
     {
         var source = P("src.dxf");
         File.WriteAllText(source, "x");
@@ -232,12 +232,11 @@ public sealed class CadLeaveGuardTests : IDisposable
         var picker = new LeaveGuardKit.FakePicker { Next = source };
         var vm = LeaveGuardKit.OpenVm(_ => LeaveGuardKit.DirtyDoc(source), new DxfCadDocumentSaver(), picker, messages, out _);
 
-        (await vm.ConfirmDiscardAsync()).ShouldBeFalse();
+        (await vm.ConfirmDiscardAsync()).ShouldBeTrue();
 
-        messages.Shown.Count.ShouldBe(1);
-        messages.Shown[0].ShouldStartWith("Spremanje nije moguće");
-        File.ReadAllText(source).ShouldBe("x", "izvor se nikad ne prepisuje");
-        vm.IsDirty.ShouldBeTrue();
+        messages.Shown.ShouldBeEmpty();
+        File.ReadAllText(source).ShouldNotBe("x", "izvor je prepisan nakon izričite potvrde");
+        vm.IsDirty.ShouldBeFalse();
     }
 
     [Fact]

@@ -37,8 +37,9 @@ public static class CadDxfWriter
         bool acknowledgeUnsupported = false,
         CadDxfVersion version = CadDxfVersion.R2004,
         CadSaveMode mode = CadSaveMode.SaveAs,
-        bool acknowledgeExternalChange = false)
-        => WriteCore(document, destinationPath, acknowledgeUnsupported, version, mode, acknowledgeExternalChange, new AtomicFileCommitter());
+        bool acknowledgeExternalChange = false,
+        bool acknowledgeOverwriteSource = false)
+        => WriteCore(document, destinationPath, acknowledgeUnsupported, version, mode, acknowledgeExternalChange, new AtomicFileCommitter(), acknowledgeOverwriteSource);
 
     internal static CadWriteResult WriteCore(
         CadDocument document,
@@ -47,7 +48,8 @@ public static class CadDxfWriter
         CadDxfVersion version,
         CadSaveMode mode,
         bool acknowledgeExternalChange,
-        ICadFileCommitter committer)
+        ICadFileCommitter committer,
+        bool acknowledgeOverwriteSource = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
@@ -57,7 +59,7 @@ public static class CadDxfWriter
         var result = CadSavePipeline.Execute(
             document,
             destinationPath,
-            new CadSaveRequest(mode, acknowledgeUnsupported, acknowledgeExternalChange),
+            new CadSaveRequest(mode, acknowledgeUnsupported, acknowledgeExternalChange, acknowledgeOverwriteSource),
             (doc, temp) => Build(doc, version).Save(temp) ? null : "netDxf nije zapisao datoteku.",
             committer);
 

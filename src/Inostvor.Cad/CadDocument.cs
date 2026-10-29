@@ -479,13 +479,15 @@ public sealed class CadDocument
     /// stabilnim Id-evima. Sve se prvo provjeri (sloj mora postojati, zamjena mora imati postojeći Id, Id ne smije biti i uklonjen i
     /// zamijenjen); pri grešci se NE mijenja ništa. Bez ikakve stvarne promjene vraća prazno, bez revizije i bez koraka. Revizija raste
     /// za 1 po zahvaćenom entitetu. Vraća dodane entitete (s dodijeljenim Id-evima), istim redom kao <paramref name="additions"/>.
-    /// Događaj <see cref="StateChanged"/> podiže se tek nakon potpuno objavljene promjene.
+    /// Događaj <see cref="StateChanged"/> podiže se tek nakon potpuno objavljene promjene. S <paramref name="continueGroup"/> se izmjena
+    /// pridružuje zadnjem koraku povijesti (ako je izravno prethodni): cijela naredba je tada jedan Undo.
     /// </summary>
     public IReadOnlyList<CadEntity> ApplyEdit(
         IReadOnlyCollection<int> removeIds,
         IReadOnlyCollection<CadEntity> additions,
         IReadOnlyCollection<CadEntity> replacements,
-        string description)
+        string description,
+        bool continueGroup = false)
     {
         ArgumentNullException.ThrowIfNull(removeIds);
         ArgumentNullException.ThrowIfNull(additions);
@@ -576,10 +578,23 @@ public sealed class CadDocument
         _revision += touched;
         _removedEntityCount += removedCount;
         _redoSteps.Clear();
-        _undoSteps.Add(step);
-        if (_undoSteps.Count > HistoryCapacity)
+        if (continueGroup && _undoSteps.Count > 0 && _undoSteps[^1] is { IsSnapshot: true } previous && previous.StateAfter == step.StateBefore)
         {
-            _undoSteps.RemoveAt(0);
+            // Nastavak iste naredbe (npr. sljedeći segment LINE-a): jedan korak povijesti za cijelu naredbu.
+            _undoSteps[^1] = previous with
+            {
+                StateAfter = step.StateAfter,
+                After = step.After,
+                RemovedCount = previous.RemovedCount + step.RemovedCount,
+            };
+        }
+        else
+        {
+            _undoSteps.Add(step);
+            if (_undoSteps.Count > HistoryCapacity)
+            {
+                _undoSteps.RemoveAt(0);
+            }
         }
 
         Notify(before);

@@ -26,6 +26,24 @@ public static class CadShapes
     public static CadCircle? Circle(string layer, CadPoint center, double radius)
         => radius > Eps && double.IsFinite(radius) ? new CadCircle(0, layer, center, radius) : null;
 
+    /// <summary>Kružnica kroz tri točke; <c>null</c> kad su točke u pravcu ili se poklapaju.</summary>
+    public static CadCircle? CircleThroughPoints(string layer, CadPoint a, CadPoint b, CadPoint c)
+    {
+        var d = 2 * ((a.X * (b.Y - c.Y)) + (b.X * (c.Y - a.Y)) + (c.X * (a.Y - b.Y)));
+        if (Math.Abs(d) < 1e-12)
+        {
+            return null;
+        }
+
+        var a2 = (a.X * a.X) + (a.Y * a.Y);
+        var b2 = (b.X * b.X) + (b.Y * b.Y);
+        var c2 = (c.X * c.X) + (c.Y * c.Y);
+        var cx = ((a2 * (b.Y - c.Y)) + (b2 * (c.Y - a.Y)) + (c2 * (a.Y - b.Y))) / d;
+        var cy = ((a2 * (c.X - b.X)) + (b2 * (a.X - c.X)) + (c2 * (b.X - a.X))) / d;
+        var radius = Math.Sqrt(((a.X - cx) * (a.X - cx)) + ((a.Y - cy) * (a.Y - cy)));
+        return Circle(layer, new CadPoint(cx, cy), radius);
+    }
+
     /// <summary>
     /// Luk kroz tri točke: počinje u <paramref name="start"/>, prolazi kroz <paramref name="onArc"/> i završava u
     /// <paramref name="end"/>. Smjer (suprotno ili u smjeru kazaljke) određuje srednja točka; model uvijek čuva luk suprotno od
@@ -57,6 +75,87 @@ public static class CadShapes
         return turn > 0
             ? new CadArc(0, layer, center, radius, startDegrees, endDegrees)
             : new CadArc(0, layer, center, radius, endDegrees, startDegrees);
+    }
+
+    /// <summary>Luk: središte, početna točka i točka koja određuje smjer završetka (suprotno od kazaljke, kao u AutoCAD-u).</summary>
+    public static CadArc? ArcCenterStartEnd(string layer, CadPoint center, CadPoint start, CadPoint endDirection)
+    {
+        var radius = Dist(center, start);
+        if (!(radius > Eps) || Dist(center, endDirection) < Eps)
+        {
+            return null;
+        }
+
+        var startDegrees = AngleDegrees(center, start);
+        var endDegrees = AngleDegrees(center, endDirection);
+        return Math.Abs(startDegrees - endDegrees) < 1e-9 ? null : new CadArc(0, layer, center, radius, startDegrees, endDegrees);
+    }
+
+    /// <summary>Luk: središte, početna točka i obuhvaćeni kut u stupnjevima (pozitivan = suprotno od kazaljke, negativan = u smjeru kazaljke).</summary>
+    public static CadArc? ArcCenterStartAngle(string layer, CadPoint center, CadPoint start, double includedDegrees)
+    {
+        var radius = Dist(center, start);
+        if (!(radius > Eps) || !double.IsFinite(includedDegrees) || Math.Abs(includedDegrees) < 1e-9 || Math.Abs(includedDegrees) >= 360)
+        {
+            return null;
+        }
+
+        var startDegrees = AngleDegrees(center, start);
+        return includedDegrees > 0
+            ? new CadArc(0, layer, center, radius, startDegrees, Wrap(startDegrees + includedDegrees))
+            : new CadArc(0, layer, center, radius, Wrap(startDegrees + includedDegrees), startDegrees);
+    }
+
+    /// <summary>Luk: središte, početna točka i duljina tetive (manji luk, suprotno od kazaljke); tetiva ne smije biti veća od promjera.</summary>
+    public static CadArc? ArcCenterStartChord(string layer, CadPoint center, CadPoint start, double chord)
+    {
+        var radius = Dist(center, start);
+        if (!(radius > Eps) || !(chord > Eps) || chord > 2 * radius)
+        {
+            return null;
+        }
+
+        return ArcCenterStartAngle(layer, center, start, 2 * Math.Asin(chord / (2 * radius)) * 180.0 / Math.PI);
+    }
+
+    /// <summary>
+    /// Luk: početna točka, završna točka i polumjer. Pozitivan polumjer daje manji luk (suprotno od kazaljke od početka do kraja),
+    /// negativan veći luk; polumjer mora biti barem pola tetive.
+    /// </summary>
+    public static CadArc? ArcStartEndRadius(string layer, CadPoint start, CadPoint end, double radius)
+    {
+        var chord = Dist(start, end);
+        var r = Math.Abs(radius);
+        if (chord < Eps || !(r >= chord / 2 - 1e-12) || !double.IsFinite(r))
+        {
+            return null;
+        }
+
+        var h = Math.Sqrt(Math.Max((r * r) - (chord * chord / 4), 0));
+        var mx = (start.X + end.X) / 2;
+        var my = (start.Y + end.Y) / 2;
+        var lx = -(end.Y - start.Y) / chord; // lijeva normala smjera početak → kraj
+        var ly = (end.X - start.X) / chord;
+        var sign = radius > 0 ? 1 : -1;
+        var center = new CadPoint(mx + (sign * h * lx), my + (sign * h * ly));
+        return new CadArc(0, layer, center, r, AngleDegrees(center, start), AngleDegrees(center, end));
+    }
+
+    /// <summary>Luk: početna točka, središte i završna točka (smjer od središta); radijus je udaljenost središte–početak.</summary>
+    public static CadArc? ArcStartEndCenter(string layer, CadPoint start, CadPoint end, CadPoint center)
+        => ArcCenterStartEnd(layer, center, start, end);
+
+    private static double Wrap(double degrees)
+    {
+        var d = degrees % 360.0;
+        return d < 0 ? d + 360.0 : d;
+    }
+
+    private static double Dist(CadPoint a, CadPoint b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return Math.Sqrt((dx * dx) + (dy * dy));
     }
 
     /// <summary>

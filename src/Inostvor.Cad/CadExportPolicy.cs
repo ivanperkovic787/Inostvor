@@ -16,12 +16,32 @@ public static class CadExportPolicy
     /// <summary>C1: prepisivanje izvorne datoteke nije dopušteno ni uz potvrdu.</summary>
     public const bool CanOverwriteSource = false;
 
+    /// <summary>Procjena izvoza; izvorna datoteka se NE prepisuje (zadano).</summary>
     public static CadExportAssessment Assess(CadDocument document, string destinationPath)
+        => Assess(document, destinationPath, allowSourceOverwrite: false);
+
+    /// <summary>
+    /// Odredište je izvorna datoteka dokumenta (ista putanja ili ista datoteka pod drugim nazivom/poveznicom). Za pitanje „treba li
+    /// tražiti potvrdu prepisivanja izvora”; samo utvrđivanje, bez pisanja.
+    /// </summary>
+    public static bool TargetsSource(CadDocument document, string destinationPath)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        return IsSamePath(document.SourcePath, destinationPath)
+            || SourceIdentity.Compare(document.SourcePath, destinationPath) == SourceIdentity.Result.Same;
+    }
+
+    /// <summary>
+    /// Procjena izvoza. Uz <paramref name="allowSourceOverwrite"/> (korisnik je izričito potvrdio prepisivanje izvora crteža otvorenog
+    /// izravno u CAD-u) odredište koje je izvor je dopušteno; neutvrdiv identitet odredišta i dalje odbija zapis.
+    /// </summary>
+    public static CadExportAssessment Assess(CadDocument document, string destinationPath, bool allowSourceOverwrite)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
 
-        if (IsSamePath(document.SourcePath, destinationPath))
+        if (!allowSourceOverwrite && IsSamePath(document.SourcePath, destinationPath))
         {
             return new CadExportAssessment(false, false,
                 "Odredište je izvorna datoteka. Izvorni crtež se ne prepisuje; odaberi novu datoteku.", []);
@@ -31,7 +51,7 @@ public static class CadExportPolicy
         // Ako se ne može pouzdano utvrditi da odredište nije izvor, zapis se ODBIJA.
         switch (SourceIdentity.Compare(document.SourcePath, destinationPath))
         {
-            case SourceIdentity.Result.Same:
+            case SourceIdentity.Result.Same when !allowSourceOverwrite:
                 return new CadExportAssessment(false, false,
                     "Odredište je ista datoteka kao izvor (poveznica ili drugi naziv). Odaberi novu datoteku.", []);
             case SourceIdentity.Result.Unknown:

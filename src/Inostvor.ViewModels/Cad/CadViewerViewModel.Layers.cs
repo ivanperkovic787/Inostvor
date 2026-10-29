@@ -21,6 +21,79 @@ public sealed partial class CadViewerViewModel
     /// <summary>Svojstva aktivnog sloja (za prikaz ByLayer kontrola) ili <c>null</c>.</summary>
     public CadLayer? ActiveLayer => _activeLayerName is null ? null : _document?.FindLayer(_activeLayerName);
 
+    /// <summary>Sloj se odabranim objektima može promijeniti: ima odabira, nema aktivne naredbe ni geste.</summary>
+    public bool CanChangeLayer => _document is not null && _selection.Count > 0 && _tool is null && !_pressed && !_distanceActive;
+
+    /// <summary>Zajednički sloj odabranih objekata ili <c>null</c> (nema odabira ili su slojevi različiti). Postavljanje premješta odabrane objekte u taj sloj.</summary>
+    public string? SelectionLayerName
+    {
+        get
+        {
+            if (_document is null || _selection.Count == 0)
+            {
+                return null;
+            }
+
+            var names = SelectedEntities().Select(e => e.Layer).Distinct(StringComparer.Ordinal).Take(2).ToList();
+            return names.Count == 1 ? names[0] : null;
+        }
+
+        set
+        {
+            if (value is not null)
+            {
+                ChangeSelectionLayer(value);
+            }
+        }
+    }
+
+    /// <summary>Premješta odabrane objekte u zadani sloj (jedan korak Undo). Objekti na zaključanim slojevima se ne diraju; odredišni sloj ne smije biti isključen, zamrznut ni zaključan.</summary>
+    public bool ChangeSelectionLayer(string? layerName)
+    {
+        var ok = false;
+        try
+        {
+            if (!CanChangeLayer || string.IsNullOrEmpty(layerName) || _document is not { } doc || doc.FindLayer(layerName) is not { } layer)
+            {
+                return false;
+            }
+
+            if (!layer.Visible || layer.Frozen || layer.Locked)
+            {
+                const string refused = "Sloj nije moguće promijeniti: odredišni sloj je isključen, zamrznut ili zaključan.";
+                Log(refused);
+                InquiryText = refused;
+                return false;
+            }
+
+            var changed = SelectedEntities()
+                .Where(e => !string.Equals(e.Layer, layer.Name, StringComparison.Ordinal) && doc.FindLayer(e.Layer) is { Locked: false })
+                .Select(e => e with { Layer = layer.Name })
+                .ToList();
+            if (changed.Count == 0)
+            {
+                ok = true;
+                return true;
+            }
+
+            var description = string.Create(CultureInfo.InvariantCulture, $"Sloj: {changed.Count} objekata u {layer.Name}");
+            ok = CommitToolEdit(new CadToolEdit([], [], changed, description), selectAdded: false);
+            if (ok)
+            {
+                Log(description);
+            }
+
+            return ok;
+        }
+        finally
+        {
+            if (!ok)
+            {
+                Raise(nameof(SelectionLayerName)); // odbijeno: izbornik se vraća na stvarni sloj odabira (uspjeh to već javlja kroz osvježenje svojstava)
+            }
+        }
+    }
+
     private void AfterLayerChange()
     {
         if (_document is not { } document)

@@ -37,6 +37,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     private double _pressScale = 1.0;
     private bool _pressCtrl;
     private bool _pressShift;
+    private bool _pressAdditive;
     private int[] _baseSelection = [];
     private SelectionBandState? _band;
 
@@ -194,8 +195,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// <summary>Spremi kao je moguć: otvoren dokument, nije u tijeku učitavanje ni spremanje, a usluge su dostupne.</summary>
     public bool CanSaveAs => SavingPossible;
 
-    /// <summary>Spremi (u vezanu datoteku) je moguć: vezan i izmijenjen dokument.</summary>
-    public bool CanSave => SavingPossible && FilePath is not null && IsDirty;
+    /// <summary>
+    /// Spremi je moguć za izmijenjen dokument. Crtež otvoren izravno u CAD-u: prvo Spremi traži potvrdu prepisivanja izvorne DXF
+    /// datoteke (DWG izvor otvara „Spremi kao”); nakon toga je datoteka vezana pa Spremi piše bez pitanja.
+    /// </summary>
+    public bool CanSave => SavingPossible && IsDirty;
 
     /// <summary>
     /// Brisanje odabranih entiteta je moguće: otvoren dokument sa scenom, barem jedan odabrani entitet, nije u tijeku
@@ -1136,9 +1140,20 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
 
         var document = _document!;
-        if (document.FilePath is null)
+        var target = document.FilePath;
+        var mode = CadSaveMode.Save;
+        if (target is null)
         {
-            return await SaveAsAsync().ConfigureAwait(true);
+            // Crtež otvoren izravno u CAD-u: Spremi ide u izvornu DXF datoteku (uz potvrdu); za DWG nema zapisa u istom formatu.
+            if (document.SourcePath is { } source && string.Equals(Path.GetExtension(source), ".dxf", StringComparison.OrdinalIgnoreCase))
+            {
+                target = source;
+                mode = CadSaveMode.SaveAs;
+            }
+            else
+            {
+                return await SaveAsAsync().ConfigureAwait(true);
+            }
         }
 
         var version = _openVersion;
@@ -1146,7 +1161,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         SaveStatus = string.Empty;
         try
         {
-            return await SaveCoreAsync(document, version, document.FilePath, CadSaveMode.Save).ConfigureAwait(true);
+            return await SaveCoreAsync(document, version, target, mode).ConfigureAwait(true);
         }
         finally
         {
@@ -1161,11 +1176,25 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         var saver = _saver!;
         var messages = _messages!;
 
-        var assessment = saver.Assess(document, path);
+        var targetsSource = CadExportPolicy.TargetsSource(document, path);
+        var overwritesSource = mode != CadSaveMode.Save && targetsSource;
+        var assessment = targetsSource ? CadExportPolicy.Assess(document, path, allowSourceOverwrite: true) : saver.Assess(document, path);
         if (!assessment.Allowed)
         {
             await messages.ShowAsync("Spremanje nije moguće", assessment.RefusalReason ?? "Odredište nije dopušteno.").ConfigureAwait(true);
             return false;
+        }
+
+        if (overwritesSource)
+        {
+            var proceedSource = await messages.ConfirmAsync(
+                "Prepisivanje izvornog crteža",
+                "Spremanjem se prepisuje izvorna datoteka:" + Environment.NewLine + path + Environment.NewLine + Environment.NewLine +
+                "Sljedeća spremanja u ovoj datoteci neće pitati. Nastaviti?").ConfigureAwait(true);
+            if (!proceedSource || !StillCurrent(document, version))
+            {
+                return false;
+            }
         }
 
         var acknowledgeLoss = false;
@@ -1202,7 +1231,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return false; // dokument je zamijenjen tijekom dijaloga: nema zapisa
         }
 
-        var result = saver.Save(document, path, new CadSaveRequest(mode, acknowledgeLoss, acknowledgeExternal));
+        var result = saver.Save(document, path, new CadSaveRequest(mode, acknowledgeLoss, acknowledgeExternal, targetsSource));
         if (!result.Success)
         {
             await messages.ShowAsync("Spremanje nije uspjelo", result.Error ?? "Zapis nije uspio.").ConfigureAwait(true);
@@ -1364,6 +1393,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         _pressScale = scale > 0 && double.IsFinite(scale) ? scale : 1.0;
         _pressCtrl = ctrl;
         _pressShift = shift;
+        _pressAdditive = _tool is { Wants: CadToolWants.Selection }; // odabir objekata za naredbu (kao AutoCAD): klik i okvir DODAJU odabiru
         _baseSelection = [.. _selection.Ids];
         _band = null;
         Raise(nameof(CanDelete)); // gesta je u tijeku: brisanje je blokirano do otpuštanja
@@ -1375,7 +1405,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (hit is null)
         {
             // Klik u prazno bez Ctrl-a ponistava odabir; s Ctrl-om ga ne dira.
-            if (!ctrl && _selection.Count > 0)
+            if (!ctrl && !_pressAdditive && _selection.Count > 0)
             {
                 _selection.Clear();
                 OnSelectionChanged();
@@ -1404,6 +1434,10 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         else if (ctrl)
         {
             _selection.Toggle(hit.Id);
+        }
+        else if (_pressAdditive)
+        {
+            _selection.Set(_selection.Ids.Union([hit.Id]).ToArray());
         }
         else
         {
@@ -1474,6 +1508,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         PointerMoved(world); // uključi završnu poziciju
         _pressed = false;
+        RefreshLayerEditorState();
         Raise(nameof(CanDelete));
         RaiseHistoryState();
         if (_band is not { } band || _document is null)
@@ -1491,7 +1526,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             .ToArray();
 
         IEnumerable<int> result;
-        if (_pressShift)
+        if (_pressShift || _pressAdditive)
         {
             result = _baseSelection.Union(hits);
         }
@@ -1605,7 +1640,21 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// <see cref="CanUndo"/> nije istinit. Neuspjeh primjene ne mijenja model, korak ostaje u povijesti, korisnik dobiva poruku, a
     /// ponovnog pokušaja nema.
     /// </summary>
-    public Task UndoRequestedAsync() => ApplyHistoryAsync(undo: true);
+    public Task UndoRequestedAsync()
+    {
+        if (_tool is { } tool && _document is not null)
+        {
+            // Usred naredbe Ctrl+Z poništava samo zadnji korak naredbe (kao U); izvan naredbe cijelu prošlu naredbu.
+            if (tool.UndoStep(ToolEnv()) is { } step)
+            {
+                ApplyOutcome(tool, step);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        return ApplyHistoryAsync(undo: true);
+    }
 
     /// <summary>Ponavlja zadnje poništeno brisanje (Ctrl+Y / gumb Ponovi); odabir se čisti. Pravila kao <see cref="UndoRequestedAsync"/>.</summary>
     public Task RedoRequestedAsync() => ApplyHistoryAsync(undo: false);
@@ -1704,6 +1753,18 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         PushScene(keepView: true);
     }
 
+    private void RefreshLayerEditorState()
+    {
+        var canChange = CanChangeLayer;
+        if (canChange != _lastCanChangeLayer)
+        {
+            _lastCanChangeLayer = canChange;
+            Raise(nameof(CanChangeLayer));
+        }
+    }
+
+    private string? _lastSelectionLayer;
+    private bool _lastCanChangeLayer;
     private IReadOnlyList<CadPropertyRow> _properties = [];
 
     /// <summary>Properties panel (samo čitanje): odabrani entitet, pogled i crtež. Prazno bez dokumenta. Color/Linetype/Lineweight nisu u modelu pa se ne prikazuju.</summary>
@@ -1720,6 +1781,15 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
             return;
         }
+
+        var selectionLayer = SelectionLayerName;
+        if (!string.Equals(selectionLayer, _lastSelectionLayer, StringComparison.Ordinal))
+        {
+            _lastSelectionLayer = selectionLayer;
+            Raise(nameof(SelectionLayerName)); // samo kad se stvarno promijeni: bez suvišnih osvježenja izbornika
+        }
+
+        RefreshLayerEditorState();
 
         var unit = UnitLabel(doc);
         var rows = new List<CadPropertyRow> { new("Općenito", string.Empty, true) };
@@ -1853,6 +1923,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_previewPaths.Count > 0)
         {
             scene = scene.WithPreview(_previewPaths);
+        }
+
+        if (_gridOn || _lwtOn)
+        {
+            scene = scene.WithDisplay(_gridOn ? GridSpacing : 0, _lwtOn);
         }
 
         if (keepView)

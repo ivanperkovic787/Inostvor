@@ -222,7 +222,7 @@ public sealed class CadSaveViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task SpremiKao_OdredisteJeIzvor_Odbijeno_PorukaIIzvorNetaknut()
+    public async Task SpremiKao_OdredisteJeIzvor_BezPotvrde_NemaZapisaIIzvorNetaknut()
     {
         var source = P("izvor.dxf");
         CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
@@ -230,16 +230,44 @@ public sealed class CadSaveViewModelTests : IDisposable
         var loaded = CadDxfReader.Read(source).Document!;
         var (vm, picker, messages, saver, doc) = Make(loaded);
         picker.Next = source;
+        messages.ConfirmAnswer = false;
 
         var ok = await vm.SaveAsAsync();
 
         ok.ShouldBeFalse();
         saver.Requests.ShouldBeEmpty();
-        messages.Shown.Count.ShouldBe(1);
+        messages.Confirms.Count.ShouldBe(1);
+        messages.Confirms[0].ShouldContain("Prepisivanje izvornog crteža");
         Sha(source).ShouldBe(before);
         vm.FilePath.ShouldBeNull();
         doc.FilePath.ShouldBeNull();
         vm.SaveStatus.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Spremi_NaOtvorenomIzvoru_JednomPitaPaPisePoslijeBezPitanja()
+    {
+        var source = P("izvor.dxf");
+        CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
+        var loaded = CadDxfReader.Read(source).Document!;
+        var before = loaded.Entities.Count;
+        var (vm, _, messages, saver, doc) = Make(loaded);
+        doc.Add(new CadLine(0, "0", new CadPoint(1, 1), new CadPoint(2, 2)));
+        vm.CanSave.ShouldBeTrue();
+
+        (await vm.SaveAsync()).ShouldBeTrue();
+
+        messages.Confirms.Count.ShouldBe(1);
+        saver.Requests[0].AcknowledgeOverwriteSource.ShouldBeTrue();
+        vm.FilePath.ShouldNotBeNull();
+        CadDxfReader.Read(source).Document!.Entities.Count.ShouldBe(before + 1);
+
+        doc.Add(new CadLine(0, "0", new CadPoint(3, 3), new CadPoint(4, 4)));
+        (await vm.SaveAsync()).ShouldBeTrue();
+
+        messages.Confirms.Count.ShouldBe(1); // dalje bez pitanja
+        saver.Requests[^1].Mode.ShouldBe(CadSaveMode.Save);
+        CadDxfReader.Read(source).Document!.Entities.Count.ShouldBe(before + 2);
     }
 
     [Fact]
@@ -481,8 +509,9 @@ public sealed class CadSaveViewModelTests : IDisposable
         // odbijeno odredište (izvorna datoteka)
         var source = P("izvor.dxf");
         CadDxfWriter.Write(Doc(), source, mode: CadSaveMode.ExportCopy).Success.ShouldBeTrue();
-        var (vmSource, pickerSource, _, _, _) = Make(CadDxfReader.Read(source).Document!);
+        var (vmSource, pickerSource, messagesSource, _, _) = Make(CadDxfReader.Read(source).Document!);
         pickerSource.Next = source;
+        messagesSource.ConfirmAnswer = false;
         (await vmSource.SaveAsAsync()).ShouldBeFalse();
         vmSource.HudName.ShouldBe("x.dxf");
 

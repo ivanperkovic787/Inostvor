@@ -50,7 +50,7 @@ public sealed class CadToolsViewModelTests
         vm.StartTool("LINE").ShouldBeTrue();
         Click(vm, 10, 10);
         Click(vm, 50, 30);
-        Entities(vm).Count.ShouldBe(1); // do potvrde u dokumentu nema ničega
+        Entities(vm).Count.ShouldBe(2); // segment je u crtežu čim je zadana krajnja točka
 
         vm.FinishTool().ShouldBeTrue();
 
@@ -124,21 +124,145 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
-    public void Esc_OdbacujeNedovrsenuGeometrijuBezTraga()
+    public async Task Esc_ZadrzavaVecNacrtaneSegmenteIJedanUndoIhVraca()
     {
         var vm = Open();
-        var revision = vm.Document!.Revision;
         vm.StartTool("LINE");
         Click(vm, 10, 10);
         Click(vm, 60, 10);
+        Click(vm, 30, 50);
 
         vm.CancelGesture().ShouldBeTrue();
 
         vm.IsToolActive.ShouldBeFalse();
+        Entities(vm).Count.ShouldBe(3);
+        vm.IsDirty.ShouldBeTrue();
+        await vm.UndoRequestedAsync();
         Entities(vm).Count.ShouldBe(1);
-        vm.Document.Revision.ShouldBe(revision);
-        vm.Document.CanUndo.ShouldBeFalse();
-        vm.IsDirty.ShouldBeFalse();
+        vm.Document!.CanUndo.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Line_U_PonistavaZadnjiSegmentUIstomKorakuPovijesti()
+    {
+        var vm = Open();
+        vm.StartTool("LINE");
+        Type(vm, "10,10");
+        Type(vm, "60,10");
+        Type(vm, "60,50");
+
+        Type(vm, "U");
+
+        Entities(vm).Count.ShouldBe(2);
+        vm.IsToolActive.ShouldBeTrue();
+        Type(vm, "30,50");
+        vm.FinishTool();
+        Entities(vm).Count.ShouldBe(3);
+        Entities(vm)[2].ShouldBeOfType<CadLine>().Start.ShouldBe(new CadPoint(60, 10));
+        await vm.UndoRequestedAsync();
+        Entities(vm).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Line_EnterNaPrvomUpitu_NastavljaOdZadnjeTocke()
+    {
+        var vm = Open();
+        vm.StartTool("LINE");
+        Type(vm, "10,10");
+        Type(vm, "60,10");
+        vm.FinishTool();
+        vm.StartTool("LINE");
+
+        vm.FinishTool().ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeTrue();
+        Type(vm, "60,40");
+        var line = Entities(vm)[^1].ShouldBeOfType<CadLine>();
+        line.Start.ShouldBe(new CadPoint(60, 10));
+        line.End.ShouldBe(new CadPoint(60, 40));
+    }
+
+    [Fact]
+    public async Task Pline_SegmentJeOdmahStvaran_UndoUNaredbiVracaSamoZadnjiSegment_PoslijeCijeluNaredbu()
+    {
+        var vm = Open();
+        vm.StartTool("PLINE");
+        Click(vm, 10, 10);
+        Click(vm, 60, 10);
+        Click(vm, 60, 40);
+
+        Entities(vm).Count.ShouldBe(2); // polilinija je odmah u crtežu
+        await vm.UndoRequestedAsync(); // usred naredbe: samo zadnji segment
+        Entities(vm)[1].ShouldBeOfType<CadPolyline>().Vertices.Count.ShouldBe(2);
+        vm.IsToolActive.ShouldBeTrue();
+
+        Click(vm, 90, 40);
+        vm.FinishTool();
+        Entities(vm)[1].ShouldBeOfType<CadPolyline>().Vertices.Count.ShouldBe(3);
+
+        await vm.UndoRequestedAsync(); // izvan naredbe: cijela naredba
+        Entities(vm).Count.ShouldBe(1);
+    }
+
+    private static CadViewerViewModel OpenWithSecondLayer(bool targetLocked)
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.AddLayer(new CadLayer("1", Locked: targetLocked));
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        return vm;
+    }
+
+    [Fact]
+    public async Task SlojOdabira_PremjestaObjekteJednimKorakomUndo()
+    {
+        var vm = OpenWithSecondLayer(targetLocked: false);
+        vm.SelectedCount.ShouldBe(1);
+        vm.SelectionLayerName.ShouldBe("0");
+
+        vm.ChangeSelectionLayer("1").ShouldBeTrue();
+
+        Entities(vm).ShouldHaveSingleItem().Layer.ShouldBe("1");
+        vm.SelectionLayerName.ShouldBe("1");
+        vm.SelectedCount.ShouldBe(1);
+
+        await vm.UndoRequestedAsync();
+        Entities(vm).ShouldHaveSingleItem().Layer.ShouldBe("0");
+    }
+
+    [Fact]
+    public void SlojOdabira_ZakljucaniOdredisniSlojJeOdbijen()
+    {
+        var vm = OpenWithSecondLayer(targetLocked: true);
+
+        vm.ChangeSelectionLayer("1").ShouldBeFalse();
+
+        Entities(vm).ShouldHaveSingleItem().Layer.ShouldBe("0");
+    }
+
+    [Fact]
+    public void Pline_Esc_ZadrzavaPolilinijuAkoImaBarenDvijeTocke()
+    {
+        var vm = Open();
+        vm.StartTool("PLINE");
+        Type(vm, "10,10");
+        vm.CancelGesture();
+        Entities(vm).Count.ShouldBe(1); // jedna točka nije polilinija
+
+        vm.StartTool("PLINE");
+        Type(vm, "10,10");
+        Type(vm, "60,10");
+        Type(vm, "60,40");
+        vm.CancelGesture();
+
+        Entities(vm).Count.ShouldBe(2);
+        Entities(vm)[1].ShouldBeOfType<CadPolyline>().Vertices.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -246,6 +370,7 @@ public sealed class CadToolsViewModelTests
         var vm = Open();
         vm.SelectAll();
         vm.StartTool("COPY");
+        Type(vm, "M");
         Type(vm, "0,0");
         Type(vm, "@0,10");
         Type(vm, "@0,20");
@@ -281,8 +406,9 @@ public sealed class CadToolsViewModelTests
         vm.SelectAll();
         vm.StartTool("MIRROR");
         Type(vm, "0,0");
-
         Type(vm, "0,10");
+
+        vm.FinishTool(); // Enter = zadano N (izvornici ostaju)
 
         Entities(vm).Count.ShouldBe(2);
         var original = Entities(vm)[0].ShouldBeOfType<CadLine>();
@@ -315,6 +441,7 @@ public sealed class CadToolsViewModelTests
     {
         var vm = Open(vertical: true);
         vm.StartTool("TRIM");
+        vm.FinishTool(); // Enter na odabiru rubova: svi objekti
 
         Click(vm, 80, 0);
         vm.FinishTool();
@@ -437,5 +564,303 @@ public sealed class CadToolsViewModelTests
 
         vm.ActiveToolName.ShouldBe("LINE");
         vm.RepeatLastTool().ShouldBeFalse(); // već aktivna
+    }
+
+    [Fact]
+    public void Circle_3P_KruzniceKrozTriTocke()
+    {
+        var vm = Open();
+        vm.StartTool("CIRCLE");
+        Type(vm, "3P");
+        Type(vm, "0,10");
+        Type(vm, "10,0");
+        Type(vm, "0,-10");
+
+        var circle = Entities(vm)[^1].ShouldBeOfType<CadCircle>();
+        circle.Center.X.ShouldBe(0, Tol);
+        circle.Center.Y.ShouldBe(0, Tol);
+        circle.Radius.ShouldBe(10, Tol);
+        vm.IsToolActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Circle_2P_KrajeviPromjera()
+    {
+        var vm = Open();
+        vm.StartTool("CIRCLE");
+        Type(vm, "2P");
+        Type(vm, "0,20");
+        Type(vm, "10,20");
+
+        var circle = Entities(vm)[^1].ShouldBeOfType<CadCircle>();
+        circle.Center.X.ShouldBe(5, Tol);
+        circle.Radius.ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Circle_D_ZadajePromjerUmjestoPolumjera()
+    {
+        var vm = Open();
+        vm.StartTool("CIRCLE");
+        Type(vm, "5,25");
+        Type(vm, "D");
+        Type(vm, "8");
+
+        Entities(vm)[^1].ShouldBeOfType<CadCircle>().Radius.ShouldBe(4, Tol);
+    }
+
+    [Fact]
+    public void Circle_Ttr_DvijeTangenteIPolumjer_BiraRjesenjeUzKlikove()
+    {
+        var vm = Open(vertical: true);
+        vm.StartTool("CIRCLE");
+        Type(vm, "TTR");
+        Click(vm, 70, 0);
+        Click(vm, 50, 10);
+        Type(vm, "10");
+
+        var circle = Entities(vm)[^1].ShouldBeOfType<CadCircle>();
+        circle.Center.X.ShouldBe(60, Tol);
+        circle.Center.Y.ShouldBe(10, Tol);
+        circle.Radius.ShouldBe(10, Tol);
+    }
+
+    [Fact]
+    public void Ortho_OgranicavaKlikNaVodoravnoIliOkomitoOdPrethodneTocke_AUpisanaTockaNe()
+    {
+        var vm = Open();
+        vm.StartTool("LINE");
+        Type(vm, "10,10");
+        vm.ToggleOrtho();
+        vm.IsOrthoOn.ShouldBeTrue();
+
+        Click(vm, 60, 14);
+        var horizontal = Entities(vm)[^1].ShouldBeOfType<CadLine>();
+        horizontal.End.X.ShouldBe(60, Tol);
+        horizontal.End.Y.ShouldBe(10, Tol);
+
+        Click(vm, 63, 55);
+        var vertical = Entities(vm)[^1].ShouldBeOfType<CadLine>();
+        vertical.End.X.ShouldBe(60, Tol);
+        vertical.End.Y.ShouldBe(55, Tol);
+
+        Type(vm, "70,58");
+        Entities(vm)[^1].ShouldBeOfType<CadLine>().End.ShouldBe(new CadPoint(70, 58));
+    }
+
+    [Fact]
+    public void Trim_Ograda_SkracujeSveStoPrelazi()
+    {
+        var vm = Open(vertical: true);
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        Type(vm, "F");
+        Type(vm, "80,-5");
+        Type(vm, "80,5");
+        vm.FinishTool();
+
+        vm.IsToolActive.ShouldBeTrue();
+        Entities(vm).Count.ShouldBe(2);
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.Y) < Tol && Math.Abs(l.End.Y) < Tol && Math.Abs(l.End.X - 50) < Tol)
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_KlikUPrazno_ZapocinjeProzorBezOpcijeC()
+    {
+        var vm = Open(vertical: true);
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        vm.PointerPressed(new Point2(80, -5), false, false);
+        vm.PointerPressed(new Point2(90, 5), false, false);
+
+        vm.IsToolActive.ShouldBeTrue();
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.Y) < Tol && Math.Abs(l.End.Y) < Tol && Math.Abs(l.End.X - 50) < Tol)
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_U_PonistavaZadnjeSkracivanje()
+    {
+        var vm = Open(vertical: true);
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+        Click(vm, 80, 0);
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.End.X - 100) < Tol).ShouldBeFalse();
+
+        Type(vm, "U");
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.End.X - 100) < Tol).ShouldBeTrue();
+        vm.IsToolActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_RubProduzen_SkracujeNaImplicitnomSjecistu()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(50, 5), new CadPoint(50, 20)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        Click(vm, 80, 0);
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.End.X - 100) < Tol).ShouldBeTrue(); // nema stvarnog sjecišta
+
+        Type(vm, "E");
+        Click(vm, 80, 0);
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.End.X - 100) < Tol).ShouldBeFalse();
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.End.Y) < Tol && Math.Abs(l.End.X - 50) < Tol).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Move_EnterNaDrugojTocki_PrvaTockaJePomak()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("MOVE");
+        Type(vm, "7,3");
+
+        vm.FinishTool();
+
+        var moved = Entities(vm).ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        moved.Start.ShouldBe(new CadPoint(7, 3));
+        vm.IsToolActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Copy_ZadanoJednaKopijaITadaKraj()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("COPY");
+        Type(vm, "0,0");
+
+        Type(vm, "@0,10");
+
+        Entities(vm).Count.ShouldBe(2);
+        vm.IsToolActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Rotate_Reference_RotacijaJeRazlikaNovogIReferentnogKuta()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("ROTATE");
+        Type(vm, "0,0");
+        Type(vm, "R");
+        Type(vm, "30");
+
+        Type(vm, "120");
+
+        var rotated = Entities(vm).ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        rotated.End.X.ShouldBe(0, Tol);
+        rotated.End.Y.ShouldBe(100, Tol);
+    }
+
+    [Fact]
+    public void Mirror_Y_BrisaIzvornike()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("MIRROR");
+        Type(vm, "0,0");
+        Type(vm, "0,10");
+
+        Type(vm, "Y");
+
+        var mirrored = Entities(vm).ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        mirrored.End.X.ShouldBe(-100, Tol);
+    }
+
+    [Fact]
+    public void Offset_T_OdmakKrozZadanuTocku()
+    {
+        var vm = Open();
+        vm.StartTool("OFFSET");
+        vm.FinishTool(); // Enter na prvom upitu = zadano T (Through)
+        Click(vm, 50, 0);
+
+        Click(vm, 30, 12);
+
+        var shifted = Entities(vm)[^1].ShouldBeOfType<CadLine>();
+        shifted.Start.Y.ShouldBe(12, Tol);
+        shifted.End.Y.ShouldBe(12, Tol);
+    }
+
+    [Fact]
+    public void Arc_C_SredisteProtivPocetkaIKraja()
+    {
+        var vm = Open();
+        vm.StartTool("ARC");
+        Type(vm, "C");
+        Type(vm, "0,50");
+        Type(vm, "10,50");
+        Type(vm, "0,60");
+
+        var arc = Entities(vm)[^1].ShouldBeOfType<CadArc>();
+        arc.Center.Y.ShouldBe(50, Tol);
+        arc.Radius.ShouldBe(10, Tol);
+        arc.StartAngle.ShouldBe(0, Tol);
+        arc.EndAngle.ShouldBe(90, Tol);
+    }
+
+    [Fact]
+    public void Ellipse_C_SredisteOsIDrugaOs()
+    {
+        var vm = Open();
+        vm.StartTool("ELLIPSE");
+        Type(vm, "C");
+        Type(vm, "0,50");
+        Type(vm, "20,50");
+        Type(vm, "0,60");
+
+        var ellipse = Entities(vm)[^1].ShouldBeOfType<CadEllipse>();
+        ellipse.Center.Y.ShouldBe(50, Tol);
+        ellipse.MajorRadius.ShouldBe(20, Tol);
+        ellipse.MinorRadius.ShouldBe(10, Tol);
+    }
+
+    [Fact]
+    public void Ellipse_A_EliptickiLukPoKutovima()
+    {
+        var vm = Open();
+        vm.StartTool("ELLIPSE");
+        Type(vm, "A");
+        Type(vm, "0,50");
+        Type(vm, "40,50");
+        Type(vm, "20,60");
+        Type(vm, "0");
+        Type(vm, "90");
+
+        var arc = Entities(vm)[^1].ShouldBeOfType<CadEllipse>();
+        arc.IsFull.ShouldBeFalse();
+        arc.StartParameter.ShouldBe(0, Tol);
+        arc.EndParameter.ShouldBe(Math.PI / 2, 1e-6);
+    }
+
+    [Fact]
+    public void Grid_Lwt_PostavljajuPrikazNaSceniBezPromjeneDokumenta()
+    {
+        var vm = Open();
+        var revision = vm.Document!.Revision;
+
+        vm.ToggleGrid();
+        vm.ToggleLwt();
+
+        vm.Viewport.Scene.GridStep.ShouldBe(CadViewerViewModel.GridSpacing);
+        vm.Viewport.Scene.ShowLineweights.ShouldBeTrue();
+        vm.ToggleGrid();
+        vm.Viewport.Scene.GridStep.ShouldBe(0);
+        vm.Document.Revision.ShouldBe(revision);
+        vm.IsDirty.ShouldBeFalse();
     }
 }

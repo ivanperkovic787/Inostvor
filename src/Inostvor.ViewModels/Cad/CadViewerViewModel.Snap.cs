@@ -61,6 +61,82 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    private bool _orthoOn;
+    private bool _gridOn;
+    private bool _lwtOn;
+
+    /// <summary>Razmak točaka mreže u jedinicama crteža (kao zadano u AutoCAD-u: 10).</summary>
+    public const double GridSpacing = 10;
+
+    /// <summary>GRID (F7): prikaz mreže točaka. Samo prikaz; ne utječe na snap ni na dokument.</summary>
+    public bool IsGridOn
+    {
+        get => _gridOn;
+        set
+        {
+            if (Set(ref _gridOn, value))
+            {
+                PushScene(keepView: true);
+            }
+        }
+    }
+
+    /// <summary>LWT: prikaz debljina linija slojeva. Samo prikaz.</summary>
+    public bool IsLwtOn
+    {
+        get => _lwtOn;
+        set
+        {
+            if (Set(ref _lwtOn, value))
+            {
+                PushScene(keepView: true);
+            }
+        }
+    }
+
+    public void ToggleGrid()
+    {
+        IsGridOn = !_gridOn;
+        Log(_gridOn ? "<Mreža uključena>" : "<Mreža isključena>");
+    }
+
+    public void ToggleLwt()
+    {
+        IsLwtOn = !_lwtOn;
+        Log(_lwtOn ? "<Debljine linija uključene>" : "<Debljine linija isključene>");
+    }
+
+    /// <summary>ORTHO (F8): točka naredbe se ograničava na vodoravni ili okomiti smjer od prethodne točke (osnap ima prednost).</summary>
+    public bool IsOrthoOn
+    {
+        get => _orthoOn;
+        set
+        {
+            if (Set(ref _orthoOn, value))
+            {
+                RefreshHover();
+            }
+        }
+    }
+
+    public void ToggleOrtho()
+    {
+        IsOrthoOn = !_orthoOn;
+        Log(_orthoOn ? "<Ortho uključen>" : "<Ortho isključen>");
+    }
+
+    private Point2 OrthoConstrain(Point2 world)
+    {
+        if (!_orthoOn || !PointPromptActive || SnapBase is not { } origin || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
+        {
+            return world;
+        }
+
+        return Math.Abs(world.X - origin.X) >= Math.Abs(world.Y - origin.Y)
+            ? new Point2(world.X, origin.Y)
+            : new Point2(origin.X, world.Y);
+    }
+
     /// <summary>OTRACK (F11): praćenje osnapa — zahvaćene točke i tragovi. Radi samo kad je OSNAP uključen.</summary>
     public bool IsOtrackOn
     {
@@ -495,9 +571,9 @@ public sealed partial class CadViewerViewModel
         var pick = world is { } w ? ResolveSnap(w) : null;
         UpdateAcquisition(pick, world);
         UpdateSnapOverlay(pick);
-        return pick?.Point ?? world;
+        return pick?.Point ?? (world is { } raw ? OrthoConstrain(raw) : world);
     }
 
     /// <summary>Točka za alat (DIST): snapana kad je OSNAP uključen i pogodak postoji, inače izvorna.</summary>
-    private Point2 SnapForTool(Point2 world) => ResolveSnap(world)?.Point ?? world;
+    private Point2 SnapForTool(Point2 world) => ResolveSnap(world)?.Point ?? OrthoConstrain(world);
 }
