@@ -70,6 +70,8 @@ public sealed class RenderScene
         Sheet = source.Sheet;
         MeasureLine = source.MeasureLine;
         SnapOverlay = source.SnapOverlay;
+        Preview = source.Preview;
+        LayerColors = source.LayerColors;
         CutBounds = source.CutBounds;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
@@ -142,6 +144,19 @@ public sealed class RenderScene
 
     /// <summary>Nova scena s istom geometrijom i zadanim osnap pokazivačima (<c>null</c> ih uklanja).</summary>
     public RenderScene WithSnapOverlay(SceneSnapOverlay? overlay) => new(this) { SnapOverlay = overlay };
+
+    /// <summary>CAD: boja po nazivu sloja (0xRRGGBB) za konture bez vrste; sloj bez zapisa crta se zadanom bojom.</summary>
+    public IReadOnlyDictionary<string, uint> LayerColors { get; init; } = new Dictionary<string, uint>();
+
+    /// <summary>CAD crtanje/izmjena: prolazni pregled rezultata naredbe (gumica, pomaknute kopije…) kao lomljene linije; prazno = nema pregleda. Ne ulazi u <see cref="Bounds"/>.</summary>
+    public IReadOnlyList<ScenePreviewPath> Preview { get; init; } = [];
+
+    /// <summary>Nova scena s istom geometrijom i zadanim pregledom naredbe (prazna lista ga uklanja).</summary>
+    public RenderScene WithPreview(IReadOnlyList<ScenePreviewPath> preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        return new RenderScene(this) { Preview = preview };
+    }
 
     public IReadOnlyList<Contour> Contours { get; }
 
@@ -285,3 +300,6 @@ public sealed record SceneSnapOverlay(
 
 /// <summary>Trag osnap trackinga: dužina u svjetskim koordinatama (VM je produži daleko izvan prikaza).</summary>
 public sealed record SceneTrackLine(Point2 From, Point2 To);
+
+/// <summary>Jedna lomljena linija pregleda naredbe (svjetske koordinate); kružnice i lukovi su već uzorkovani.</summary>
+public sealed record ScenePreviewPath(IReadOnlyList<Point2> Points);

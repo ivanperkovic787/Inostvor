@@ -91,9 +91,9 @@ public sealed class CadAttributeLossTests : IDisposable
 
         doc.EntitiesWithAttributeLoss.ShouldBe(0);
         doc.AttributeLoss.Where(i => i.Scope == CadAttributeLossScope.Entity).ShouldBeEmpty();
-        // sloj sam nosi tip linije i debljinu koje CadLayer ne cuva -> to je gubitak NA RAZINI SLOJA, odvojeno
-        CountOf(doc, CadAttributeLossScope.Layer, "tip linije sloja").ShouldBe(1);
-        CountOf(doc, CadAttributeLossScope.Layer, "debljina sloja").ShouldBe(1);
+        // tip linije i debljina sloja sada se čuvaju u CadLayer -> nema gubitka na razini sloja
+        CountOf(doc, CadAttributeLossScope.Layer, "tip linije sloja").ShouldBe(0);
+        CountOf(doc, CadAttributeLossScope.Layer, "debljina sloja").ShouldBe(0);
     }
 
     // ---- stvarni gubitak: svaka vrsta, tocni brojevi ------------------------------------------------------------
@@ -254,7 +254,7 @@ public sealed class CadAttributeLossTests : IDisposable
     // ---- slojevi ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Sloj_NePisi_PrijavljujeSeOsimDefpoints()
+    public void Sloj_NePisi_VecSeNePrijavljujeJerSeCuva()
     {
         var src = new DxfDocument();
         var defpoints = new Layer("Defpoints") { Plot = false };
@@ -268,7 +268,7 @@ public sealed class CadAttributeLossTests : IDisposable
 
         var doc = ReadBack(src);
 
-        CountOf(doc, CadAttributeLossScope.Layer, "sloj „ne ispisuj“").ShouldBe(1);
+        CountOf(doc, CadAttributeLossScope.Layer, "sloj „ne ispisuj“").ShouldBe(0); // Plot se sada čuva
         doc.EntitiesWithAttributeLoss.ShouldBe(0);
     }
 
@@ -371,7 +371,7 @@ public sealed class CadAttributeLossTests : IDisposable
     }
 
     [Fact]
-    public void StvarniCrtez_100x100_PrijavljujeTipLinijeSloja()
+    public void StvarniCrtez_100x100_TipLinijeSlojaSeCuvaPaGubitkaNema()
     {
         var r = CadDxfReader.Read(TestData("ByVendor", "100x100_20xHF.dxf"));
         r.Success.ShouldBeTrue(r.Error);
@@ -380,6 +380,6 @@ public sealed class CadAttributeLossTests : IDisposable
             _out.WriteLine(line);
         }
 
-        CountOf(r.Document!, CadAttributeLossScope.Layer, "tip linije sloja").ShouldBeGreaterThan(0);
+        CountOf(r.Document!, CadAttributeLossScope.Layer, "tip linije sloja").ShouldBe(0);
     }
 }

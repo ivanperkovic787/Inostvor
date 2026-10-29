@@ -64,6 +64,16 @@ public static class CadDxfWriter
         return new CadWriteResult(result.Success, result.Error, result.Warnings, result.Sha256, result.PostSaveNotice);
     }
 
+    /// <summary>Tip linije sloja: poznati nazivi se mapiraju na ugrađene definicije, nepoznati se zapisuju kao Continuous.</summary>
+    private static Linetype LinetypeFor(string name) => (name ?? string.Empty).ToUpperInvariant() switch
+    {
+        "DASHED" => Linetype.Dashed,
+        "CENTER" => Linetype.Center,
+        "DASHDOT" => Linetype.DashDot,
+        "DOT" => Linetype.Dot,
+        _ => Linetype.Continuous,
+    };
+
     private static DxfDocument Build(CadDocument document, CadDxfVersion version)
     {
         // Izrez 6a: SPLINE se u CAD-u samo cita/prikazuje. Zapis nije dokazan (spike R-4: netDxf mijenja geometriju), a
@@ -89,6 +99,9 @@ public static class CadDxfWriter
             layer.IsVisible = l.Visible;
             layer.IsLocked = l.Locked;
             layer.IsFrozen = l.Frozen;
+            layer.Linetype = LinetypeFor(l.Linetype);
+            layer.Lineweight = (Lineweight)(short)l.LineweightHundredths;
+            layer.Plot = l.Plot;
             if (!isDefault)
             {
                 dxf.Layers.Add(layer);

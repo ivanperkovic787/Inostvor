@@ -1,0 +1,526 @@
+using System.Globalization;
+using Inostvor.Cad;
+using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering.Scene;
+
+namespace Inostvor.ViewModels.Cad;
+
+/// <summary>
+/// Naredbe crtanja (LINE, PLINE, CIRCLE, ARC, RECT, ELLIPSE) i izmjene (MOVE, COPY, ROTATE, MIRROR, OFFSET, TRIM) CAD pregledača.
+/// Naredba je stroj stanja (<see cref="CadTool"/>) koji ne dira dokument: dovršenu izmjenu vraća ovom sloju, a on je upisuje
+/// jednim korakom povijesti (<see cref="CadDocument.ApplyEdit"/>). Dok naredba nije potvrđena (ili je prekinuta Esc-om) u dokumentu
+/// nema NIKAKVE promjene; pregled (cijan crtkano) je samo prikaz na sceni.
+/// </summary>
+public sealed partial class CadViewerViewModel
+{
+    private const int CircleSamples = 96;
+    private const int EllipseSamples = 128;
+
+    private CadTool? _tool;
+    private string? _lastToolName;
+    private Point2? _lastHover;
+    private List<ScenePreviewPath> _previewPaths = [];
+
+    private static readonly string[] DrawToolNames = ["LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE"];
+
+    /// <summary>Naziv aktivne naredbe crtanja/izmjene (LINE, MOVE, …) ili <c>null</c>.</summary>
+    public string? ActiveToolName => _tool?.Name;
+
+    /// <summary>Naredba crtanja ili izmjene je aktivna.</summary>
+    public bool IsToolActive => _tool is not null;
+
+    /// <summary>Naredbeni redak prima unos: aktivan je DIST ili naredba crtanja/izmjene.</summary>
+    public bool IsPointInputActive => _distanceActive || _tool is not null;
+
+    /// <summary>Zadnje pokrenuta naredba (Enter bez aktivne naredbe je ponavlja) ili <c>null</c>.</summary>
+    public string? LastToolName => _lastToolName;
+
+    private bool PointPromptActive => _distanceActive || _tool is { Wants: CadToolWants.Point };
+
+    private Point2? SnapBase => _distanceActive ? _distanceFirst : _tool?.BasePoint;
+
+    private void RaiseToolState()
+    {
+        Raise(nameof(ActiveToolName));
+        Raise(nameof(IsToolActive));
+        Raise(nameof(IsPointInputActive));
+        Raise(nameof(LastToolName));
+        Raise(nameof(CanDelete));
+        RaiseHistoryState();
+    }
+
+    /// <summary>
+    /// Pokreće naredbu po nazivu (LINE, PLINE, CIRCLE, ARC, RECT, ELLIPSE, MOVE, COPY, ROTATE, MIRROR, OFFSET, TRIM). Ponovni poziv
+    /// iste naredbe je prekida. Prethodna naredba (i DIST/AREA/LIST) se prekida bez promjene dokumenta. Naredbe izmjene preuzimaju
+    /// već odabrane objekte, inače traže odabir. <c>false</c> = naredba nije pokrenuta (poruka je u naredbenom retku).
+    /// </summary>
+    public bool StartTool(string name)
+    {
+        if (_document is null || !CanInquire || _pressed || string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var key = name.Trim().ToUpperInvariant();
+        if (_tool is not null && string.Equals(_tool.Name, key, StringComparison.Ordinal))
+        {
+            ResetInquiry(); // isti gumb ponovno = prekid (kao DIST)
+            return true;
+        }
+
+        var isDraw = Array.IndexOf(DrawToolNames, key) >= 0;
+        if (isDraw && DrawLayerProblem() is { } problem)
+        {
+            Log(problem);
+            InquiryText = problem;
+            return false;
+        }
+
+        ResetInquiry();
+        var preselected = isDraw ? [] : SelectedEntities();
+        CadTool? tool = key switch
+        {
+            "LINE" => new CadLineTool(polyline: false),
+            "PLINE" => new CadLineTool(polyline: true),
+            "CIRCLE" => new CadCircleTool(),
+            "ARC" => new CadArcTool(),
+            "RECT" => new CadRectTool(),
+            "ELLIPSE" => new CadEllipseTool(),
+            "MOVE" => new CadMoveTool(preselected),
+            "COPY" => new CadCopyTool(preselected),
+            "ROTATE" => new CadRotateTool(preselected),
+            "MIRROR" => new CadMirrorTool(preselected),
+            "OFFSET" => new CadOffsetTool(),
+            "TRIM" => new CadTrimTool(),
+            _ => null,
+        };
+        if (tool is null)
+        {
+            Log("Nepoznata naredba: " + key);
+            return false;
+        }
+
+        _tool = tool;
+        _lastToolName = key;
+        Log("Naredba: " + key);
+        if (preselected.Length > 0)
+        {
+            Log(string.Create(CultureInfo.InvariantCulture, $"  Odabrano: {preselected.Length}"));
+        }
+
+        Announce(tool);
+        RaiseToolState();
+        return true;
+    }
+
+    /// <summary>Enter bez aktivne naredbe: ponavlja zadnju naredbu.</summary>
+    public bool RepeatLastTool() => _tool is null && _lastToolName is { } last && StartTool(last);
+
+    /// <summary>Enter (ili desni klik) u naredbi: potvrđuje ili završava. <c>false</c> kad nema aktivne naredbe.</summary>
+    public bool FinishTool()
+    {
+        if (_tool is not { } tool || _document is null)
+        {
+            return false;
+        }
+
+        ApplyOutcome(tool, tool.Finish(ToolEnv()));
+        return true;
+    }
+
+    private string? DrawLayerProblem()
+    {
+        var layer = _activeLayerName is null ? null : _document?.FindLayer(_activeLayerName);
+        if (layer is null)
+        {
+            return "Crtanje nije moguće: nema aktivnog sloja.";
+        }
+
+        if (!layer.Visible || layer.Frozen || layer.Locked)
+        {
+            return "Crtanje nije moguće: aktivni sloj '" + layer.Name + "' je isključen, zamrznut ili zaključan. Odaberite drugi sloj.";
+        }
+
+        return null;
+    }
+
+    private CadEntity[] SelectedEntities()
+        => _document is null
+            ? []
+            : [.. _selection.Ids.OrderBy(id => id).Select(_document.FindEntity).OfType<CadEntity>()];
+
+    private CadToolEnv ToolEnv()
+        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities);
+
+    private void Announce(CadTool tool)
+    {
+        Log(tool.Prompt);
+        InquiryText = tool.Prompt;
+    }
+
+    /// <summary>Prekida aktivnu naredbu: ništa se ne upisuje u dokument, pregled i snap stanje nestaju.</summary>
+    private bool AbortTool()
+    {
+        if (_tool is null)
+        {
+            return false;
+        }
+
+        _tool = null;
+        Log("*Prekinuto*");
+        ClearToolPreview();
+        RaiseToolState();
+        return true;
+    }
+
+    private void EndTool()
+    {
+        _tool = null;
+        ConsumeOneShotSnap();
+        ClearAcquired();
+        ClearToolPreview();
+        RaiseToolState();
+    }
+
+    private void ClearToolPreview()
+    {
+        if (_previewPaths.Count > 0)
+        {
+            _previewPaths = [];
+            PushScene(keepView: true);
+        }
+    }
+
+    private void ApplyOutcome(CadTool tool, CadToolOutcome outcome)
+    {
+        var committed = true;
+        if (outcome.Edit is { } edit)
+        {
+            committed = CommitToolEdit(edit, selectAdded: outcome.End);
+        }
+
+        if (outcome.Message is { Length: > 0 } message)
+        {
+            foreach (var line in message.Split('\n'))
+            {
+                Log(line);
+            }
+
+            InquiryText = message.Split('\n')[^1].Trim();
+        }
+
+        if (outcome.End || !committed)
+        {
+            EndTool();
+            return;
+        }
+
+        ConsumeOneShotSnap();
+        ClearAcquired();
+        if (outcome.Message is null)
+        {
+            Announce(tool);
+        }
+        else
+        {
+            Log(tool.Prompt);
+        }
+
+        RaiseToolState();
+        RefreshHover();
+    }
+
+    /// <summary>Jedan korak povijesti: ukloni, zamijeni, dodaj. Neuspjeh ne mijenja model (provjere su prije izmjene).</summary>
+    private bool CommitToolEdit(CadToolEdit edit, bool selectAdded)
+    {
+        var document = _document!;
+        try
+        {
+            var added = document.ApplyEdit(edit.Remove, edit.Add, edit.Replace, edit.Description);
+            if (selectAdded && added.Count > 0 && edit.Replace.Count == 0)
+            {
+                _selection.Set(added.Select(e => e.Id));
+            }
+
+            return true;
+        }
+        catch (ArgumentException ex)
+        {
+            return ReportEditFailure(ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ReportEditFailure(ex);
+        }
+        catch (OverflowException ex)
+        {
+            return ReportEditFailure(ex);
+        }
+        finally
+        {
+            SynchronizeAfterModelChange(document);
+        }
+    }
+
+    private bool ReportEditFailure(Exception ex)
+    {
+        var text = "Izmjena nije primijenjena: " + ex.Message;
+        Log(text);
+        InquiryText = text;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- ulaz: klik, tipkanje
+
+    private bool ToolPointerPressed(CadTool tool, Point2 world)
+    {
+        if (!double.IsFinite(world.X) || !double.IsFinite(world.Y))
+        {
+            return true;
+        }
+
+        if (tool.Wants == CadToolWants.Point)
+        {
+            var point = SnapForTool(world);
+            ConsumeOneShotSnap();
+            ClearAcquired();
+            LogPoint(point);
+            ApplyOutcome(tool, tool.Point(ToolEnv(), point));
+            return true;
+        }
+
+        // Entity: klik na crtež bira cilj naredbe (OFFSET, TRIM); odabir se ne mijenja.
+        var scale = Viewport.Camera.Scale;
+        var tolerance = scale > 0 ? PickRadiusPixels / scale : 1.0;
+        var hit = CadHitTester.Pick(_document!, new CadPoint(world.X, world.Y), tolerance);
+        if (hit is null)
+        {
+            const string none = "Ondje nema objekta.";
+            Log(none);
+            InquiryText = none;
+            return true;
+        }
+
+        ApplyOutcome(tool, tool.Pick(ToolEnv(), hit, world));
+        return true;
+    }
+
+    private void LogPoint(Point2 point)
+    {
+        if (_document is { } document)
+        {
+            Log(string.Create(CultureInfo.InvariantCulture, $"  {CadEntityDescription.Cursor(point.X, point.Y, UnitLabel(document))}"));
+        }
+    }
+
+    /// <summary>Unos u naredbenom retku za aktivnu naredbu: prazno = Enter; točka (X,Y · @dX,dY · @r&lt;kut); broj; ključna riječ (C, U).</summary>
+    private bool ToolText(CadTool tool, string input)
+    {
+        if (input.Length == 0)
+        {
+            return FinishTool();
+        }
+
+        Log("> " + input);
+        var env = ToolEnv();
+        if (tool.Wants == CadToolWants.Point && CadInquiry.TryParsePoint(input, tool.BasePoint, out var point))
+        {
+            ConsumeOneShotSnap();
+            ClearAcquired();
+            ApplyOutcome(tool, tool.Point(env, point)); // upisana točka je točna: bez snapa
+            return true;
+        }
+
+        if (tool.AcceptsNumber && CadInquiry.TryParseNumber(input, out var number))
+        {
+            ApplyOutcome(tool, tool.Number(env, number));
+            return true;
+        }
+
+        if (input.All(char.IsLetter))
+        {
+            ApplyOutcome(tool, tool.Text(env, input.ToUpperInvariant()));
+            return true;
+        }
+
+        const string error = "Neispravan unos. Točka: X,Y · @dX,dY · @duljina<kut; broj gdje se traži; C ili U gdje ih naredba nudi.";
+        Log(error);
+        InquiryText = tool.Name + ": " + error;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- pregled
+
+    /// <summary>Ponovno izračuna snap i pregled za zadnji položaj pokazivača (npr. nakon F3/F11 usred naredbe).</summary>
+    public void RefreshHover()
+    {
+        if (_lastHover is { } hover)
+        {
+            PointerHovered(hover);
+        }
+    }
+
+    private void UpdateToolPreview(Point2? effective)
+    {
+        if (_tool is not { } tool || _document is null)
+        {
+            return;
+        }
+
+        List<ScenePreviewPath> paths = [];
+        if (effective is { } p && double.IsFinite(p.X) && double.IsFinite(p.Y))
+        {
+            foreach (var entity in tool.Preview(ToolEnv(), p))
+            {
+                SamplePreview(entity, paths);
+            }
+        }
+
+        if (paths.Count == 0 && _previewPaths.Count == 0)
+        {
+            return;
+        }
+
+        _previewPaths = paths;
+        PushScene(keepView: true);
+    }
+
+    private static void SamplePreview(CadEntity entity, List<ScenePreviewPath> paths)
+    {
+        switch (entity)
+        {
+            case CadLine line:
+                paths.Add(new ScenePreviewPath([new Point2(line.Start.X, line.Start.Y), new Point2(line.End.X, line.End.Y)]));
+                break;
+            case CadCircle circle:
+                paths.Add(new ScenePreviewPath(ArcPoints(circle.Center, circle.Radius, 0, 2 * Math.PI, CircleSamples)));
+                break;
+            case CadArc arc:
+            {
+                var start = arc.StartAngle * Math.PI / 180.0;
+                var steps = Math.Max(8, (int)Math.Ceiling(CircleSamples * arc.SweepRadians / (2 * Math.PI)));
+                paths.Add(new ScenePreviewPath(ArcPoints(arc.Center, arc.Radius, start, arc.SweepRadians, steps)));
+                break;
+            }
+
+            case CadEllipse ellipse:
+            {
+                var points = new List<Point2>(EllipseSamples + 1);
+                for (var i = 0; i <= EllipseSamples; i++)
+                {
+                    var q = ellipse.PointAt(ellipse.StartParameter + (ellipse.SweepRadians * i / EllipseSamples));
+                    points.Add(new Point2(q.X, q.Y));
+                }
+
+                paths.Add(new ScenePreviewPath(points));
+                break;
+            }
+
+            case CadPolyline polyline:
+                paths.Add(new ScenePreviewPath(PolylinePoints(polyline)));
+                break;
+            default:
+                break; // SPLINE se ne prikazuje u pregledu (naredbe ga ne mijenjaju)
+        }
+    }
+
+    private static List<Point2> ArcPoints(CadPoint center, double radius, double startRadians, double sweepRadians, int steps)
+    {
+        var points = new List<Point2>(steps + 1);
+        for (var i = 0; i <= steps; i++)
+        {
+            var a = startRadians + (sweepRadians * i / steps);
+            points.Add(new Point2(center.X + (radius * Math.Cos(a)), center.Y + (radius * Math.Sin(a))));
+        }
+
+        return points;
+    }
+
+    private static List<Point2> PolylinePoints(CadPolyline polyline)
+    {
+        var v = polyline.Vertices;
+        var points = new List<Point2>(v.Count * 2);
+        var segments = polyline.Closed ? v.Count : v.Count - 1;
+        for (var i = 0; i < segments; i++)
+        {
+            var a = v[i];
+            var b = v[(i + 1) % v.Count];
+            if (i == 0)
+            {
+                points.Add(new Point2(a.X, a.Y));
+            }
+
+            if (Math.Abs(a.Bulge) > 1e-12)
+            {
+                var theta = 4 * Math.Atan(a.Bulge);
+                var cx = b.X - a.X;
+                var cy = b.Y - a.Y;
+                var length = Math.Sqrt((cx * cx) + (cy * cy));
+                if (length > 1e-12)
+                {
+                    var d = length / 2 / Math.Tan(theta / 2);
+                    var centerX = ((a.X + b.X) / 2) + (-cy / length * d);
+                    var centerY = ((a.Y + b.Y) / 2) + (cx / length * d);
+                    var radius = Math.Sqrt(((a.X - centerX) * (a.X - centerX)) + ((a.Y - centerY) * (a.Y - centerY)));
+                    var start = Math.Atan2(a.Y - centerY, a.X - centerX);
+                    var steps = Math.Max(4, (int)Math.Ceiling(Math.Abs(theta) / (2 * Math.PI) * CircleSamples));
+                    for (var k = 1; k < steps; k++)
+                    {
+                        var ang = start + (theta * k / steps);
+                        points.Add(new Point2(centerX + (radius * Math.Cos(ang)), centerY + (radius * Math.Sin(ang))));
+                    }
+                }
+            }
+
+            points.Add(new Point2(b.X, b.Y));
+        }
+
+        return points;
+    }
+
+    // ---------------------------------------------------------------- novi crtež
+
+    /// <summary>
+    /// Novi prazan crtež (bez datoteke) za crtanje od nule. Zamjenjuje otvoreni dokument BEZ pitanja o nespremljenim izmjenama —
+    /// pozivatelj to rješava prije (<see cref="NewDrawingGuardedAsync"/>).
+    /// </summary>
+    public void NewDrawing()
+    {
+        if (_isLoading || _isSaving)
+        {
+            return;
+        }
+
+        _openVersion++;
+        _selection.Clear();
+        ResetGesture();
+        var document = new CadDocument();
+        Document = document;
+        Error = null;
+        UnsupportedNotice = string.Empty;
+        _built = CadSceneBuilder.Build(document);
+        WarningsText = string.Empty;
+        HudName = "Novi crtež";
+        HudStage = "CAD crtanje";
+        HudFootprint = string.Empty;
+        CursorText = string.Empty;
+        Log("Novi crtež");
+        UpdateSelectionText();
+        RaiseSelectionState();
+        Viewport.Camera.CenterOn(new Point2(100, 75), 4.0);
+        PushScene(keepView: true);
+        UpdateHudScale();
+    }
+
+    /// <summary>Novi crtež tek nakon što zaštita nespremljenih izmjena dopusti odbacivanje trenutnog.</summary>
+    public async Task<bool> NewDrawingGuardedAsync()
+    {
+        if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        NewDrawing();
+        return true;
+    }
+}

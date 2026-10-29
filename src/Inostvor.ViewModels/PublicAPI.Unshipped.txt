@@ -1033,5 +1033,30 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.IsSnapKindOn(Inostvor.Cad.CadSnapKind
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetAllSnapKinds(bool on) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOsnap() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.EnterCoordinates(string? text) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.OneShotSnap.get -> Inostvor.Cad.CadSnapKinds?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetOneShotSnap(Inostvor.Cad.CadSnapKinds? kind) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOtrack() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleSnapKind(Inostvor.Cad.CadSnapKinds kind) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveToolName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsToolActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsPointInputActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.LastToolName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartTool(string! name) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.RepeatLastTool() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.FinishTool() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.RefreshHover() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.NewDrawing() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.NewDrawingGuardedAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsGeoSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.SnapKinds.get -> Inostvor.Cad.CadSnapKinds
+Inostvor.ViewModels.Cad.CadViewerViewModel.ApplySnapSettings(bool osnap, bool otrack, Inostvor.Cad.CadSnapKinds kinds) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CanLayerPrevious.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.LayerModels.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Cad.CadLayer!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveLayer.get -> Inostvor.Cad.CadLayer?
+Inostvor.ViewModels.Cad.CadViewerViewModel.NewLayer(string? name = null) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DeleteLayer(string! name) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.RenameLayer(string! oldName, string! newName) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetLayer(Inostvor.Cad.CadLayer! updated) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.MakeLayerCurrent(string! name) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.MakeObjectLayerCurrent() -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.LayerPrevious() -> bool

@@ -162,6 +162,86 @@ public sealed class CadDocument
         Notify(before);
     }
 
+    /// <summary>
+    /// Briše sloj. Nije dopušteno za sloj „0” i za sloj na kojem ima objekata (poruka kaže zašto). Vraća <c>null</c> kad je obrisan,
+    /// inače razlog odbijanja. Povijest se briše kao i kod ostalih izmjena slojeva.
+    /// </summary>
+    public string? RemoveLayer(string name)
+    {
+        var index = _layers.FindIndex(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return $"Sloj '{name}' ne postoji.";
+        }
+
+        if (string.Equals(_layers[index].Name, DefaultLayerName, StringComparison.Ordinal))
+        {
+            return "Sloj 0 se ne može obrisati.";
+        }
+
+        if (_entities.Exists(e => string.Equals(e.Layer, _layers[index].Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"Sloj '{_layers[index].Name}' sadrži objekte pa se ne može obrisati.";
+        }
+
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        _layers.RemoveAt(index);
+        Notify(before);
+        return null;
+    }
+
+    /// <summary>
+    /// Preimenuje sloj i prebacuje sve njegove objekte na novi naziv. Sloj „0” se ne preimenuje, a novi naziv ne smije biti prazan ni
+    /// već postojati. Vraća <c>null</c> kad je uspjelo, inače razlog odbijanja.
+    /// </summary>
+    public string? RenameLayer(string oldName, string newName)
+    {
+        newName = (newName ?? string.Empty).Trim();
+        var index = _layers.FindIndex(l => string.Equals(l.Name, oldName, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return $"Sloj '{oldName}' ne postoji.";
+        }
+
+        var current = _layers[index];
+        if (string.Equals(current.Name, DefaultLayerName, StringComparison.Ordinal))
+        {
+            return "Sloj 0 se ne može preimenovati.";
+        }
+
+        if (newName.Length == 0)
+        {
+            return "Naziv sloja ne smije biti prazan.";
+        }
+
+        if (string.Equals(current.Name, newName, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (_layers.Exists(l => string.Equals(l.Name, newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"Sloj '{newName}' već postoji.";
+        }
+
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        for (var i = 0; i < _entities.Count; i++)
+        {
+            if (string.Equals(_entities[i].Layer, current.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                _entities[i] = _entities[i] with { Layer = newName };
+            }
+        }
+
+        _layers[index] = current with { Name = newName };
+        Notify(before);
+        return null;
+    }
+
     /// <summary>Dodaje entitet i dodjeljuje mu novi stabilan Id. Sloj mora postojati. Vraća dodani entitet.</summary>
     public CadEntity Add(CadEntity entity)
     {
@@ -267,6 +347,11 @@ public sealed class CadDocument
         }
 
         var step = _undoSteps[^1];
+        if (step.IsSnapshot)
+        {
+            return UndoSnapshot(step);
+        }
+
         var items = step.Items;
         var k = items.Count;
         if (StateOf(_revision) != step.StateAfter)
@@ -335,6 +420,11 @@ public sealed class CadDocument
         }
 
         var step = _redoSteps[^1];
+        if (step.IsSnapshot)
+        {
+            return RedoSnapshot(step);
+        }
+
         var items = step.Items;
         var k = items.Count;
         if (StateOf(_revision) != step.StateBefore)
@@ -381,6 +471,225 @@ public sealed class CadDocument
 
         Notify(before);
         return removedIds;
+    }
+
+    /// <summary>
+    /// Crtanje i izmjena kao JEDNA evidentirana korisnička radnja (jedan korak Undo/Redo): ukloni <paramref name="removeIds"/>, zamijeni
+    /// entitete iz <paramref name="replacements"/> NA ISTOM MJESTU i s ISTIM Id-em, dodaj <paramref name="additions"/> na kraj s novim
+    /// stabilnim Id-evima. Sve se prvo provjeri (sloj mora postojati, zamjena mora imati postojeći Id, Id ne smije biti i uklonjen i
+    /// zamijenjen); pri grešci se NE mijenja ništa. Bez ikakve stvarne promjene vraća prazno, bez revizije i bez koraka. Revizija raste
+    /// za 1 po zahvaćenom entitetu. Vraća dodane entitete (s dodijeljenim Id-evima), istim redom kao <paramref name="additions"/>.
+    /// Događaj <see cref="StateChanged"/> podiže se tek nakon potpuno objavljene promjene.
+    /// </summary>
+    public IReadOnlyList<CadEntity> ApplyEdit(
+        IReadOnlyCollection<int> removeIds,
+        IReadOnlyCollection<CadEntity> additions,
+        IReadOnlyCollection<CadEntity> replacements,
+        string description)
+    {
+        ArgumentNullException.ThrowIfNull(removeIds);
+        ArgumentNullException.ThrowIfNull(additions);
+        ArgumentNullException.ThrowIfNull(replacements);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+
+        var removeSet = new HashSet<int>(removeIds);
+        var replaceMap = new Dictionary<int, CadEntity>();
+        foreach (var replacement in replacements)
+        {
+            ArgumentNullException.ThrowIfNull(replacement);
+            if (removeSet.Contains(replacement.Id))
+            {
+                throw new ArgumentException($"Entitet #{replacement.Id} ne može biti istovremeno uklonjen i zamijenjen.", nameof(replacements));
+            }
+
+            if (!replaceMap.TryAdd(replacement.Id, replacement))
+            {
+                throw new ArgumentException($"Entitet #{replacement.Id} je zamijenjen više puta.", nameof(replacements));
+            }
+
+            if (_entities.Find(e => e.Id == replacement.Id) is null)
+            {
+                throw new InvalidOperationException($"Entitet #{replacement.Id} ne postoji pa se ne može zamijeniti.");
+            }
+
+            if (FindLayer(replacement.Layer) is null)
+            {
+                throw new InvalidOperationException($"Sloj '{replacement.Layer}' ne postoji.");
+            }
+        }
+
+        foreach (var addition in additions)
+        {
+            ArgumentNullException.ThrowIfNull(addition);
+            if (FindLayer(addition.Layer) is null)
+            {
+                throw new InvalidOperationException($"Sloj '{addition.Layer}' ne postoji.");
+            }
+        }
+
+        var removedCount = _entities.Count(e => removeSet.Contains(e.Id));
+        var touched = removedCount + replaceMap.Count + additions.Count;
+        if (touched == 0)
+        {
+            return [];
+        }
+
+        if (_revision > long.MaxValue - touched)
+        {
+            throw new OverflowException("Brojač izmjena dokumenta je iscrpljen.");
+        }
+
+        var oldList = _entities.ToArray();
+        var newList = new List<CadEntity>(oldList.Length - removedCount + additions.Count);
+        foreach (var entity in oldList)
+        {
+            if (removeSet.Contains(entity.Id))
+            {
+                continue;
+            }
+
+            newList.Add(replaceMap.TryGetValue(entity.Id, out var replaced) ? replaced : entity);
+        }
+
+        var added = new List<CadEntity>(additions.Count);
+        var nextId = _nextId;
+        foreach (var addition in additions)
+        {
+            var withId = addition with { Id = nextId++ };
+            added.Add(withId);
+            newList.Add(withId);
+        }
+
+        var step = new CadHistoryStep(description, [], StateOf(_revision), _revision + touched)
+        {
+            Before = oldList,
+            After = newList.ToArray(),
+            RemovedCount = removedCount,
+        };
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+        _entities.EnsureCapacity(newList.Count);
+
+        var before = Snapshot();
+        _entities.Clear();
+        _entities.AddRange(newList);
+        _nextId = nextId;
+        _revision += touched;
+        _removedEntityCount += removedCount;
+        _redoSteps.Clear();
+        _undoSteps.Add(step);
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(before);
+        return added;
+    }
+
+    private int[] UndoSnapshot(CadHistoryStep step)
+    {
+        if (StateOf(_revision) != step.StateAfter || !SameInstances(_entities, step.After!))
+        {
+            throw new InvalidOperationException("Stanje dokumenta ne odgovara radnji koja se poništava.");
+        }
+
+        if (step.RemovedCount > _removedEntityCount)
+        {
+            throw new InvalidOperationException("Brojač uklonjenih entiteta nije dosljedan.");
+        }
+
+        foreach (var entity in step.Before!)
+        {
+            if (FindLayer(entity.Layer) is null)
+            {
+                throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
+            }
+        }
+
+        EnsureRevisionRoom(1);
+        _entities.EnsureCapacity(step.Before!.Count);
+        _restoredStateOfRevision.EnsureCapacity(_restoredStateOfRevision.Count + 1);
+        _redoSteps.EnsureCapacity(_redoSteps.Count + 1);
+
+        var changed = ChangedIds(step.After!, step.Before!);
+        var before = Snapshot();
+        _entities.Clear();
+        _entities.AddRange(step.Before!);
+        _revision++;
+        _restoredStateOfRevision[_revision] = step.StateBefore;
+        _removedEntityCount -= step.RemovedCount;
+        _undoSteps.RemoveAt(_undoSteps.Count - 1);
+        _redoSteps.Add(step);
+        Notify(before);
+        return changed;
+    }
+
+    private int[] RedoSnapshot(CadHistoryStep step)
+    {
+        if (StateOf(_revision) != step.StateBefore || !SameInstances(_entities, step.Before!))
+        {
+            throw new InvalidOperationException("Stanje dokumenta ne odgovara radnji koja se ponavlja.");
+        }
+
+        foreach (var entity in step.After!)
+        {
+            if (FindLayer(entity.Layer) is null)
+            {
+                throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
+            }
+        }
+
+        EnsureRevisionRoom(1);
+        _entities.EnsureCapacity(step.After!.Count);
+        _restoredStateOfRevision.EnsureCapacity(_restoredStateOfRevision.Count + 1);
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+
+        var changed = ChangedIds(step.Before!, step.After!);
+        var before = Snapshot();
+        _entities.Clear();
+        _entities.AddRange(step.After!);
+        _revision++;
+        _restoredStateOfRevision[_revision] = step.StateAfter;
+        _removedEntityCount += step.RemovedCount;
+        _redoSteps.RemoveAt(_redoSteps.Count - 1);
+        _undoSteps.Add(step);
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(before);
+        return changed;
+    }
+
+    private static bool SameInstances(List<CadEntity> current, IReadOnlyList<CadEntity> expected)
+    {
+        if (current.Count != expected.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            if (!ReferenceEquals(current[i], expected[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Id-evi entiteta koje <paramref name="after"/> ima, a <paramref name="before"/> nema ili ih ima kao drugu instancu.</summary>
+    private static int[] ChangedIds(IReadOnlyList<CadEntity> before, IReadOnlyList<CadEntity> after)
+    {
+        var previous = new Dictionary<int, CadEntity>(before.Count);
+        foreach (var entity in before)
+        {
+            previous[entity.Id] = entity;
+        }
+
+        return [.. after.Where(e => !previous.TryGetValue(e.Id, out var old) || !ReferenceEquals(old, e)).Select(e => e.Id)];
     }
 
     private void EnsureRevisionRoom(int needed)

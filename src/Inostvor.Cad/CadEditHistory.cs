@@ -4,7 +4,21 @@ namespace Inostvor.Cad;
 internal sealed record CadRemovedItem(int Index, CadEntity Entity);
 
 /// <summary>
-/// Jedna korisnička radnja brisanja. <see cref="Items"/> su poredane UZLAZNO po <see cref="CadRemovedItem.Index"/>;
-/// <see cref="StateBefore"/>/<see cref="StateAfter"/> su identiteti stanja (vidi <c>CadDocument.StateId</c>) prije i poslije radnje.
+/// Jedna korisnička radnja. Brisanje (<c>RemoveRange</c>): <see cref="Items"/> su poredane UZLAZNO po <see cref="CadRemovedItem.Index"/>.
+/// Crtanje i izmjena (<c>ApplyEdit</c>): <see cref="Before"/> i <see cref="After"/> su cijeli popisi entiteta (iste nepromjenjive
+/// instance) prije i poslije radnje; <see cref="Items"/> je tada prazan. <see cref="StateBefore"/>/<see cref="StateAfter"/> su
+/// identiteti stanja (vidi <c>CadDocument.StateId</c>) prije i poslije radnje.
 /// </summary>
-internal sealed record CadHistoryStep(string Description, IReadOnlyList<CadRemovedItem> Items, long StateBefore, long StateAfter);
+internal sealed record CadHistoryStep(string Description, IReadOnlyList<CadRemovedItem> Items, long StateBefore, long StateAfter)
+{
+    /// <summary>Popis entiteta PRIJE radnje (samo za korake crtanja/izmjene); <c>null</c> za brisanje.</summary>
+    public IReadOnlyList<CadEntity>? Before { get; init; }
+
+    /// <summary>Popis entiteta POSLIJE radnje (samo za korake crtanja/izmjene); <c>null</c> za brisanje.</summary>
+    public IReadOnlyList<CadEntity>? After { get; init; }
+
+    /// <summary>Koliko je entiteta radnja uklonila (za brojač <c>RemovedEntityCount</c>; zamjena i dodavanje se ne broje).</summary>
+    public int RemovedCount { get; init; }
+
+    public bool IsSnapshot => Before is not null;
+}

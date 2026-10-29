@@ -107,7 +107,11 @@ public static class CadDxfReader
                 doc.RegisterLayerAttributeLoss(lost);
             }
 
-            var layer = new CadLayer(l.Name, l.Color.Index, l.IsVisible, l.IsLocked, l.IsFrozen);
+            var layer = new CadLayer(
+                l.Name, l.Color.Index, l.IsVisible, l.IsLocked, l.IsFrozen,
+                string.IsNullOrWhiteSpace(l.Linetype?.Name) ? CadLayer.ContinuousLinetype : l.Linetype.Name,
+                (int)l.Lineweight,
+                l.Plot);
             if (doc.FindLayer(layer.Name) is null)
             {
                 doc.AddLayer(layer);
@@ -272,28 +276,13 @@ public static class CadDxfReader
         return lost;
     }
 
-    /// <summary>Svojstva sloja koja CadLayer ne cuva. AutoCAD-ov sloj Defpoints je „ne ispisuj" po definiciji pa se to ne prijavljuje.</summary>
+    /// <summary>Svojstva sloja koja CadLayer ne cuva (samo 24-bitna boja; tip linije, debljina i ispis se čuvaju).</summary>
     private static List<string> LayerAttributesLost(netDxf.Tables.Layer l)
     {
         var lost = new List<string>();
-        if (l.Linetype is not null && !string.Equals(l.Linetype.Name, "Continuous", StringComparison.OrdinalIgnoreCase))
-        {
-            lost.Add("tip linije sloja");
-        }
-
-        if (l.Lineweight != Lineweight.Default)
-        {
-            lost.Add("debljina sloja");
-        }
-
         if (l.Color.UseTrueColor)
         {
             lost.Add("24-bitna boja sloja");
-        }
-
-        if (!l.Plot && !string.Equals(l.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
-        {
-            lost.Add("sloj „ne ispisuj“");
         }
 
         return lost;

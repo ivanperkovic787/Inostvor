@@ -63,6 +63,9 @@ internal static class CadInquiry
         return true;
     }
 
+    /// <summary>Običan broj (decimalna točka) — za polumjer, kut i odmak upisane u naredbeni redak.</summary>
+    internal static bool TryParseNumber(string text, out double value) => TryNum(text ?? string.Empty, out value);
+
     private static bool TryNum(string s, out double value)
         => double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 

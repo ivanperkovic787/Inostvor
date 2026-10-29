@@ -108,3 +108,12 @@ Inostvor.Rendering.Scene.SceneTrackLine.From.init -> void
 Inostvor.Rendering.Scene.SceneTrackLine.SceneTrackLine(Inostvor.Kernel.Primitives.Point2 From, Inostvor.Kernel.Primitives.Point2 To) -> void
 Inostvor.Rendering.Scene.SceneTrackLine.To.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Rendering.Scene.SceneTrackLine.To.init -> void
+Inostvor.Rendering.Scene.RenderScene.Preview.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.ScenePreviewPath!>!
+Inostvor.Rendering.Scene.RenderScene.Preview.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithPreview(System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.ScenePreviewPath!>! preview) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.ScenePreviewPath
+Inostvor.Rendering.Scene.ScenePreviewPath.Points.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Rendering.Scene.ScenePreviewPath.Points.init -> void
+Inostvor.Rendering.Scene.ScenePreviewPath.ScenePreviewPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! Points) -> void
+Inostvor.Rendering.Scene.RenderScene.LayerColors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, uint>!
+Inostvor.Rendering.Scene.RenderScene.LayerColors.init -> void

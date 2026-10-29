@@ -88,7 +88,8 @@ internal static class CadSceneBuilder
             }
         }
 
-        var scene = new RenderScene(contours, []);
+        var layerColors = document.Layers.ToDictionary(l => l.Name, l => CadAci.ToRgb(l.ColorIndex), StringComparer.Ordinal);
+        var scene = new RenderScene(contours, []) { LayerColors = layerColors };
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
     }
 

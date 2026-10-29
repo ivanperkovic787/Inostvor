@@ -134,6 +134,8 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 Raise(nameof(UnitsText));
                 ResetInquiry();
                 ClearLog();
+                _activeLayerName = null;
+                _previousLayerName = null;
                 RebuildLayers();
                 RefreshProperties();
                 SaveStatus = string.Empty;
@@ -199,7 +201,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// Brisanje odabranih entiteta je moguće: otvoren dokument sa scenom, barem jedan odabrani entitet, nije u tijeku
     /// spremanje ni učitavanje i nema aktivne geste (tipka miša je još pritisnuta ili se razvlači okvir).
     /// </summary>
-    public bool CanDelete => _document is not null && _built is not null && !_isSaving && !_isLoading && !_pressed && _selection.Count > 0;
+    public bool CanDelete => _document is not null && _built is not null && !_isSaving && !_isLoading && !_pressed && _tool is null && _selection.Count > 0;
 
     /// <summary>
     /// Poništavanje je moguće: dokument ima radnju za poništiti i nije u tijeku spremanje, učitavanje, gesta ni odluka o
@@ -210,7 +212,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// <summary>Ponavljanje je moguće: isti uvjeti kao <see cref="CanUndo"/>, za poništenu radnju.</summary>
     public bool CanRedo => _document?.CanRedo == true && HistoryAllowed;
 
-    private bool HistoryAllowed => !_isSaving && !_isLoading && !_pressed && !_decisionPending;
+    private bool HistoryAllowed => !_isSaving && !_isLoading && !_pressed && !_decisionPending && _tool is null;
 
     /// <summary>Tooltip gumba Poništi, s opisom radnje koju bi poništio.</summary>
     public string UndoTooltip => _document?.UndoDescription is { } d ? $"Poništi: {d} (Ctrl+Z)" : "Poništi (Ctrl+Z)";
@@ -327,7 +329,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     public void PointerHovered(Point2? world)
     {
         // OSNAP/OTRACK: pokazivač se hvata na točke crteža; koordinate i živa DIST linija koriste snapanu točku.
+        _lastHover = world;
         world = ApplySnapToHover(world);
+        UpdateToolPreview(world);
 
         CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
             ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d))
@@ -371,8 +375,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 return;
             }
 
+            _previousLayerName = _activeLayerName;
             _activeLayerName = layer.Name;
             Raise(nameof(ActiveLayerName));
+            Raise(nameof(CanLayerPrevious));
+            Raise(nameof(ActiveLayer));
         }
     }
 
@@ -383,7 +390,14 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             : [.. _document.Layers.Select(l => new CadLayerItem(l.Name, LayerDisplay(l)))];
         _activeLayerName = _document is null
             ? null
-            : (_document.FindLayer(CadDocument.DefaultLayerName)?.Name ?? (_document.Layers.Count > 0 ? _document.Layers[0].Name : null));
+            : (_activeLayerName is not null && _document.FindLayer(_activeLayerName) is { } keep
+                ? keep.Name
+                : (_document.FindLayer(CadDocument.DefaultLayerName)?.Name ?? (_document.Layers.Count > 0 ? _document.Layers[0].Name : null)));
+        if (_document is null || (_previousLayerName is not null && _document.FindLayer(_previousLayerName) is null))
+        {
+            _previousLayerName = null;
+        }
+
         Raise(nameof(HasLayers));
         Raise(nameof(ActiveLayerName));
     }
@@ -535,6 +549,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     private void ResetInquiry()
     {
+        AbortTool();
         var hadSnapOverlay = ResetSnapState();
         var wasActive = _distanceActive;
         if (wasActive)
@@ -553,6 +568,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (wasActive)
         {
             Raise(nameof(IsDistanceActive));
+            Raise(nameof(IsPointInputActive));
         }
 
         if (hadSnapOverlay)
@@ -582,6 +598,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         Log("Naredba: DIST");
         Log("Prva točka:");
         Raise(nameof(IsDistanceActive));
+        Raise(nameof(IsPointInputActive));
     }
 
     private bool DistancePicked(Point2 world)
@@ -592,6 +609,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
 
         world = SnapForTool(world); // OSNAP: točka mjerenja je snapana (ako je uključen i ima pogotka)
+        ConsumeOneShotSnap(); // jednokratno nadjačavanje vrijedi samo za ovu točku
         ClearAcquired(); // zahvaćene točke i smjerovi vrijede samo za jedan upit točke (kao u AutoCAD-u)
 
         return DistancePointAccepted(world);
@@ -604,6 +622,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     public bool EnterCoordinates(string? text)
     {
         var input = text?.Trim() ?? string.Empty;
+        if (_tool is { } activeTool && _document is not null)
+        {
+            return ToolText(activeTool, input);
+        }
+
         if (!_distanceActive || _document is null || input.Length == 0)
         {
             return false;
@@ -618,6 +641,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return false;
         }
 
+        ConsumeOneShotSnap();
         ClearAcquired();
         return DistancePointAccepted(point);
     }
@@ -883,6 +907,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     private void CancelDistanceOnly()
     {
+        AbortTool();
         ClearAcquired();
         SetAreaActive(false);
         SetListActive(false);
@@ -893,6 +918,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             _distanceFirst = null;
             SetMeasureLine(null);
             Raise(nameof(IsDistanceActive));
+            Raise(nameof(IsPointInputActive));
         }
     }
 
@@ -1325,6 +1351,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return DistancePicked(world); // DIST troši klik: odabir se ne mijenja
         }
 
+        if (_tool is { } tool && tool.Wants != CadToolWants.Selection)
+        {
+            return ToolPointerPressed(tool, world); // točka ili cilj naredbe: odabir se ne mijenja
+        }
+
         var scale = Viewport.Camera.Scale;
 
         // Pocetak geste: pamti se odabir PRIJE pritiska (za okvir i za Esc) i modifikatori. Klik nize radi kao i prije.
@@ -1483,9 +1514,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public bool CancelGesture()
     {
-        if (_distanceActive || _areaActive || _listActive || _massActive)
+        if (_oneShotSnap is not null)
         {
-            ResetInquiry();
+            ConsumeOneShotSnap(); // Esc prvo poništava jednokratni snap, tek sljedeći Esc prekida naredbu
+            PushScene(keepView: true);
+            return true;
+        }
+
+        if (_distanceActive || _areaActive || _listActive || _massActive || _tool is not null)
+        {
+            ResetInquiry(); // Esc prekida naredbu; nedovršena geometrija se odbacuje, dokument ostaje netaknut
             return true;
         }
 
@@ -1812,6 +1850,10 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         var scene = _built.Scene.WithMeasureLine(_measureLine).WithSnapOverlay(_snapOverlay).WithSelection(
             [.. _selection.Ids],
             _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
+        if (_previewPaths.Count > 0)
+        {
+            scene = scene.WithPreview(_previewPaths);
+        }
 
         if (keepView)
         {

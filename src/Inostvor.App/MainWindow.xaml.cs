@@ -67,6 +67,56 @@ public sealed partial class MainWindow : Window
         CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
         CadMenuList.Click += (_, _) => CadViewer.ListSelected();
         CadMenuMass.Click += (_, _) => CadViewer.MassPropsSelected();
+        CadMenuNew.Click += OnCadNewClick;
+
+        // Slojevi: upravitelj, trenutni sloj iz objekta, prethodni sloj i prekidači trenutnog sloja (jedan put prema modelu).
+        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer);
+        CadLayerMakeCurrentButton.Click += (_, _) => ReportLayerProblem(CadViewer.MakeObjectLayerCurrent());
+        CadLayerPrevButton.Click += (_, _) => CadViewer.LayerPrevious();
+        CadLayerOnToggle.Click += (_, _) => EditActiveLayer(l => l with { Visible = CadLayerOnToggle.IsChecked == true });
+        CadLayerFreezeToggle.Click += (_, _) => EditActiveLayer(l => l with { Frozen = CadLayerFreezeToggle.IsChecked == true });
+        CadLayerLockToggle.Click += (_, _) => EditActiveLayer(l => l with { Locked = CadLayerLockToggle.IsChecked == true });
+        CadViewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CadViewer.ActiveLayer) or nameof(CadViewer.ActiveLayerName) or nameof(CadViewer.HasLayers) or nameof(CadViewer.HasDocument))
+            {
+                RefreshLayerBar();
+            }
+        };
+        RefreshLayerBar();
+
+        // Naredbe crtanja i izmjene: gumbi palete i stavke izbornika pokreću ISTU naredbu (StartTool); stanje gumba prati VM.
+        ToggleButton[] toolButtons =
+        [
+            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse,
+            CadToolMove, CadToolCopy, CadToolRotate, CadToolMirror, CadToolOffset, CadToolTrim,
+        ];
+        foreach (var toolButton in toolButtons)
+        {
+            toolButton.Click += (_, _) =>
+            {
+                StartCadTool((string)toolButton.Tag);
+                SyncCadToolButtons(toolButtons);
+            };
+        }
+
+        MenuFlyoutItem[] toolMenuItems =
+        [
+            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
+            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuMirror, CadMenuOffset, CadMenuTrim,
+        ];
+        foreach (var menuItem in toolMenuItems)
+        {
+            menuItem.Click += (_, _) => StartCadTool((string)menuItem.Tag);
+        }
+
+        CadViewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CadViewer.ActiveToolName))
+            {
+                SyncCadToolButtons(toolButtons);
+            }
+        };
 
         // Object snap: gumbi vrsta, prekidači OSNAP/OTRACK na statusnoj traci i izbornik (Shift + desni klik na crtežu).
         (ToggleButton Button, Inostvor.Cad.CadSnapKinds Kind)[] snapButtons =
@@ -462,14 +512,21 @@ public sealed partial class MainWindow : Window
     private void OnOpenSinglePartFromSheetClick(object sender, RoutedEventArgs e) => PlacementFlyout.Hide();
 
     /// <summary>
-    /// Shift ILI Ctrl + desni klik na CAD crtežu: izbornik object snapa u rasporedu AutoCAD-a (kvačica = uključeno, ikona
-    /// svake vrste). Stavke koje model još ne podržava (geometrijsko središte, čvor, umetanje) vidljive su, ali sive.
+    /// Shift ILI Ctrl + desni klik na CAD crtežu: izbornik JEDNOKRATNOG object snapa u rasporedu AutoCAD-a (ikona svake vrste).
+    /// Stavke koje model ne podržava (čvor, umetanje) vidljive su, ali sive. Bez modifikatora desni klik tijekom naredbe radi kao Enter.
     /// Bez modifikatora desni klik ne radi ništa.
     /// </summary>
     private void OnCadContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
-        if (!ViewModel.IsCadMode || !e.Shift)
+        if (!ViewModel.IsCadMode)
         {
+            return;
+        }
+
+        if (!e.Shift)
+        {
+            // Obični desni klik tijekom naredbe = Enter (potvrdi / završi), kao u AutoCAD-u.
+            CadViewer.FinishTool();
             return;
         }
 
@@ -479,7 +536,7 @@ public sealed partial class MainWindow : Window
             ("Završna točka (END)", SnapIcons.END, Inostvor.Cad.CadSnapKinds.Endpoint),
             ("Sredina (MID)", SnapIcons.MID, Inostvor.Cad.CadSnapKinds.Midpoint),
             ("Središte (CEN)", SnapIcons.CEN, Inostvor.Cad.CadSnapKinds.Center),
-            ("Geometrijsko središte", SnapIcons.GEO, null),
+            ("Geometrijsko središte (GEO)", SnapIcons.GEO, Inostvor.Cad.CadSnapKinds.GeometricCenter),
             ("Čvor (NOD)", SnapIcons.NOD, null),
             ("Kvadrant (QUA)", SnapIcons.QUA, Inostvor.Cad.CadSnapKinds.Quadrant),
             ("Sjecište (INT)", SnapIcons.INT, Inostvor.Cad.CadSnapKinds.Intersection),
@@ -491,26 +548,32 @@ public sealed partial class MainWindow : Window
             ("Prividno sjecište (APP)", SnapIcons.APP, Inostvor.Cad.CadSnapKinds.ApparentIntersection),
             ("Paralelno (PAR)", SnapIcons.PAR, Inostvor.Cad.CadSnapKinds.Parallel),
         ];
+        // Jednokratno nadjačavanje (kao u AutoCAD-u): vrijedi samo za sljedeću točku naredbe; trajne vrste mijenjaju se
+        // gumbima alatne trake, F3/F11 i prekidačima na statusnoj traci. Bez aktivne naredbe nema točke pa su stavke sive.
+        var active = CadViewer.IsPointInputActive;
         foreach (var (name, icon, kind) in rows)
         {
-            var item = kind is { } k
-                ? SnapToggle(name, CadViewer.IsSnapKindOn(k), () => CadViewer.ToggleSnapKind(k))
-                : new ToggleMenuFlyoutItem { Text = name + " — još nije podržano", IsEnabled = false };
-            item.Icon = SnapIcon(icon);
+            var item = new MenuFlyoutItem
+            {
+                Text = kind is null ? name + " — nije podržano (model nema ovaj objekt)" : name,
+                IsEnabled = kind is not null && active,
+                Icon = SnapIcon(icon),
+            };
+            if (kind is { } k)
+            {
+                item.Click += (_, _) => CadViewer.SetOneShotSnap(k);
+            }
+
             menu.Items.Add(item);
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(SnapToggle("Osnap uključen (F3)", CadViewer.IsOsnapOn, () => CadViewer.ToggleOsnap()));
-        menu.Items.Add(SnapToggle("Praćenje osnapa (F11)", CadViewer.IsOtrackOn, () => CadViewer.ToggleOtrack()));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var all = new MenuFlyoutItem { Text = "Uključi sve vrste" };
-        all.Click += (_, _) => CadViewer.SetAllSnapKinds(true);
-        var none = new MenuFlyoutItem { Text = "Isključi sve vrste" };
-        none.Click += (_, _) => CadViewer.SetAllSnapKinds(false);
-        menu.Items.Add(all);
+        var none = new MenuFlyoutItem { Text = "Ništa (sljedeća točka bez snapa)", IsEnabled = active };
+        none.Click += (_, _) => CadViewer.SetOneShotSnap(Inostvor.Cad.CadSnapKinds.None);
         menu.Items.Add(none);
-        menu.Items.Add(new MenuFlyoutItem { Text = "Postavke object snapa… — još nije podržano", IsEnabled = false });
+        var settings = new MenuFlyoutItem { Text = "Postavke object snapa…" };
+        settings.Click += (_, _) => OnCadSnapSettings();
+        menu.Items.Add(settings);
         menu.ShowAt(CadCanvas, new FlyoutShowOptions { Position = e.Position });
     }
 
@@ -518,13 +581,6 @@ public sealed partial class MainWindow : Window
     private static PathIcon SnapIcon(string data)
         => (PathIcon)Microsoft.UI.Xaml.Markup.XamlReader.Load(
             "<PathIcon xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"16\" Height=\"16\" Data=\"" + data + "\" />");
-
-    private static ToggleMenuFlyoutItem SnapToggle(string text, bool isChecked, Action toggle)
-    {
-        var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = isChecked };
-        item.Click += (_, _) => toggle();
-        return item;
-    }
 
     private void OnSinglePartContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
@@ -683,6 +739,47 @@ public sealed partial class MainWindow : Window
     /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
     /// Gridu, pa radi u oba moda.
     /// </summary>
+    private void ReportLayerProblem(string? problem)
+    {
+        if (problem is not null)
+        {
+            CadLayerLtText.Text = problem;
+        }
+    }
+
+    private void EditActiveLayer(Func<Inostvor.Cad.CadLayer, Inostvor.Cad.CadLayer> change)
+    {
+        if (CadViewer.ActiveLayer is { } layer)
+        {
+            ReportLayerProblem(CadViewer.SetLayer(change(layer)));
+        }
+
+        RefreshLayerBar();
+    }
+
+    /// <summary>Traka sloja prikazuje STVARNO stanje trenutnog sloja (On/Freeze/Lock, boja, tip i debljina linije).</summary>
+    private void RefreshLayerBar()
+    {
+        var layer = CadViewer.ActiveLayer;
+        CadLayerOnToggle.IsChecked = layer?.Visible ?? false;
+        CadLayerFreezeToggle.IsChecked = layer?.Frozen ?? false;
+        CadLayerLockToggle.IsChecked = layer?.Locked ?? false;
+        if (layer is null)
+        {
+            CadLayerColorText.Text = string.Empty;
+            CadLayerLtText.Text = string.Empty;
+            CadLayerLwText.Text = string.Empty;
+            CadLayerColorSwatch.Background = null;
+            return;
+        }
+
+        var rgb = Inostvor.Cad.CadAci.ToRgb(layer.ColorIndex);
+        CadLayerColorSwatch.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        CadLayerColorText.Text = "ByLayer (" + layer.ColorIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+        CadLayerLtText.Text = "ByLayer (" + layer.Linetype + ")";
+        CadLayerLwText.Text = "ByLayer (" + Controls.LayerManagerWindow.LineweightText(layer.LineweightHundredths) + ")";
+    }
+
     /// <summary>DIST: uključuje naredbu i prebacuje fokus u polje za unos točke (može se i kliknuti na crtežu).</summary>
     private void StartCadDistance()
     {
@@ -693,7 +790,119 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Enter = potvrdi upisanu točku (polje se briše samo kad je zapis ispravan); Esc = prekini naredbu i vrati fokus.</summary>
+    /// <summary>Pokreće naredbu crtanja/izmjene i prebacuje fokus u naredbeni redak (točke se mogu i tipkati).</summary>
+    private void StartCadTool(string name)
+    {
+        CadViewer.StartTool(name);
+        if (CadViewer.IsToolActive)
+        {
+            CadCommandInput.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void SyncCadToolButtons(ToggleButton[] buttons)
+    {
+        foreach (var button in buttons)
+        {
+            button.IsChecked = string.Equals(CadViewer.ActiveToolName, (string)button.Tag, StringComparison.Ordinal);
+        }
+    }
+
+    private async void OnCadNewClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await CadViewer.NewDrawingGuardedAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>Postavke object snapa: OSNAP/OTRACK i vrste snapa u jednom dijalogu (Shift + desni klik → Postavke…).</summary>
+    private async void OnCadSnapSettings()
+    {
+        try
+        {
+            var osnap = new CheckBox { Content = "Uključi object snap (F3)", IsChecked = CadViewer.IsOsnapOn };
+            var otrack = new CheckBox { Content = "Uključi praćenje object snapa (F11)", IsChecked = CadViewer.IsOtrackOn };
+            var panel = new StackPanel { Spacing = 2 };
+            panel.Children.Add(osnap);
+            panel.Children.Add(otrack);
+            panel.Children.Add(new TextBlock { Text = "Vrste object snapa", Margin = new Thickness(0, 8, 0, 2), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+
+            (string Name, Inostvor.Cad.CadSnapKinds? Kind, string? Reason)[] rows =
+            [
+                ("Završna točka (END)", Inostvor.Cad.CadSnapKinds.Endpoint, null),
+                ("Sredina (MID)", Inostvor.Cad.CadSnapKinds.Midpoint, null),
+                ("Središte (CEN)", Inostvor.Cad.CadSnapKinds.Center, null),
+                ("Geometrijsko središte (GEO)", Inostvor.Cad.CadSnapKinds.GeometricCenter, null),
+                ("Čvor (NOD)", null, "Nije podržano: crtež nema POINT objekte."),
+                ("Kvadrant (QUA)", Inostvor.Cad.CadSnapKinds.Quadrant, null),
+                ("Sjecište (INT)", Inostvor.Cad.CadSnapKinds.Intersection, null),
+                ("Produžetak (EXT)", Inostvor.Cad.CadSnapKinds.Extension, null),
+                ("Umetanje (INS)", null, "Nije podržano: crtež nema INSERT (blokove)."),
+                ("Okomito (PER)", Inostvor.Cad.CadSnapKinds.Perpendicular, null),
+                ("Tangenta (TAN)", Inostvor.Cad.CadSnapKinds.Tangent, null),
+                ("Najbliže (NEA)", Inostvor.Cad.CadSnapKinds.Nearest, null),
+                ("Prividno sjecište (APP)", Inostvor.Cad.CadSnapKinds.ApparentIntersection, null),
+                ("Paralelno (PAR)", Inostvor.Cad.CadSnapKinds.Parallel, null),
+            ];
+            var boxes = new List<(CheckBox Box, Inostvor.Cad.CadSnapKinds Kind)>();
+            foreach (var (name, kind, reason) in rows)
+            {
+                var box = new CheckBox
+                {
+                    Content = reason is null ? name : name + " — nije podržano",
+                    IsEnabled = kind is not null,
+                    IsChecked = kind is { } k && CadViewer.IsSnapKindOn(k),
+                };
+                if (reason is not null)
+                {
+                    ToolTipService.SetToolTip(box, reason);
+                }
+
+                if (kind is { } kk)
+                {
+                    boxes.Add((box, kk));
+                }
+
+                panel.Children.Add(box);
+            }
+
+            var dialog = new ContentDialog
+            {
+                Title = "Postavke object snapa",
+                Content = new ScrollViewer { Content = panel, MaxHeight = 520 },
+                PrimaryButtonText = "Primijeni",
+                CloseButtonText = "Odustani",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = ((FrameworkElement)Content).XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            var kinds = Inostvor.Cad.CadSnapKinds.None;
+            foreach (var (box, kind) in boxes)
+            {
+                if (box.IsChecked == true)
+                {
+                    kinds |= kind;
+                }
+            }
+
+            CadViewer.ApplySnapSettings(osnap.IsChecked == true, otrack.IsChecked == true, kinds);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>Enter = potvrdi upisano (polje se briše samo kad je unos ispravan; prazan Enter završava naredbu); Esc = prekini naredbu.</summary>
     private void OnCadCommandInputKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
@@ -717,6 +926,7 @@ public sealed partial class MainWindow : Window
             {
                 CadViewer.ToggleDistance(); // Esc u AutoCAD-u završava naredbu
             }
+
             e.Handled = true;
         }
     }
@@ -764,6 +974,18 @@ public sealed partial class MainWindow : Window
             if (e.Key == Windows.System.VirtualKey.F11)
             {
                 CadViewer.ToggleOtrack();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.Enter && (CadViewer.FinishTool() || CadViewer.RepeatLastTool()))
+            {
+                // Enter u naredbi potvrđuje/završava; bez naredbe ponavlja zadnju (kao u AutoCAD-u).
+                if (CadViewer.IsToolActive)
+                {
+                    CadCommandInput.Focus(FocusState.Programmatic);
+                }
+
                 e.Handled = true;
                 return;
             }

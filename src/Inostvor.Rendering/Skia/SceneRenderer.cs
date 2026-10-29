@@ -213,6 +213,12 @@ public sealed class SceneRenderer : IDisposable
         PathEffect = SKPathEffect.CreateDash([8f, 5f], 0f),
     };
 
+    private readonly SKPaint _previewStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, Color = new SKColor(0x5F, 0xE0, 0xFF),
+        PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f),
+    };
+
     private readonly SKPaint _measureTextPaint = new() { IsAntialias = true, Color = new SKColor(0xFF, 0xD2, 0x3F) };
     private readonly SKFont _measureFont = new() { Size = 12f };
 
@@ -519,6 +525,11 @@ public sealed class SceneRenderer : IDisposable
             DrawMeasureLabel(canvas, a, b, measure);
         }
 
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.Preview.Count > 0)
+        {
+            DrawPreview(canvas, camera, scene.Preview);
+        }
+
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.SnapOverlay is { } snap)
         {
             DrawSnapOverlay(canvas, camera, snap);
@@ -569,6 +580,27 @@ public sealed class SceneRenderer : IDisposable
     private const double MeasureLabelFontPerLine = 0.07;
     private const double MeasureLabelMinFont = 10;
     private const double MeasureLabelMaxFont = 34;
+
+    /// <summary>CAD naredbe: pregled rezultata (gumica, pomaknute/zrcaljene kopije…) kao crtkane lomljene linije.</summary>
+    private void DrawPreview(SKCanvas canvas, Camera2D camera, IReadOnlyList<ScenePreviewPath> paths)
+    {
+        foreach (var path in paths)
+        {
+            var points = path.Points;
+            if (points.Count < 2)
+            {
+                continue;
+            }
+
+            var previous = camera.WorldToScreen(points[0]);
+            for (var i = 1; i < points.Count; i++)
+            {
+                var current = camera.WorldToScreen(points[i]);
+                canvas.DrawLine((float)previous.X, (float)previous.Y, (float)current.X, (float)current.Y, _previewStroke);
+                previous = current;
+            }
+        }
+    }
 
     /// <summary>CAD osnap/tracking: tragovi (crtkano), zahvaćene točke (+) i marker snapa po vrsti (veličina u pikselima).</summary>
     private void DrawSnapOverlay(SKCanvas canvas, Camera2D camera, SceneSnapOverlay snap)
@@ -659,7 +691,9 @@ public sealed class SceneRenderer : IDisposable
             return _highlightStroke;
         }
 
-        _stroke.Color = ColorFor(item.Contour.Kind);
+        _stroke.Color = item.Contour.Kind == ContourKind.Unclassified && scene.LayerColors.TryGetValue(item.Contour.Layer, out var layerRgb)
+            ? new SKColor((byte)(layerRgb >> 16), (byte)(layerRgb >> 8), (byte)layerRgb)
+            : ColorFor(item.Contour.Kind);
         return _stroke;
     }
 
@@ -1390,6 +1424,7 @@ public sealed class SceneRenderer : IDisposable
         _bandWindowStroke.Dispose();
         _bandCrossingStroke.Dispose();
         _measureStroke.Dispose();
+        _previewStroke.Dispose();
         _measureTextPaint.Dispose();
         _measureFont.Dispose();
         _snapStroke.Dispose();

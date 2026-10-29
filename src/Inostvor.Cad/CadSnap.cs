@@ -39,8 +39,11 @@ public enum CadSnapKinds
     /// <summary>Prividno (produženo) sjecište pravaca dviju dužina koje se u stvarnosti ne dodiruju.</summary>
     ApparentIntersection = 1024,
 
+    /// <summary>Geometrijsko središte (težište) zatvorenih likova: zatvorena polilinija (i s lukovima), kružnica, puna elipsa.</summary>
+    GeometricCenter = 2048,
+
     All = Endpoint | Midpoint | Center | Quadrant | Intersection | Perpendicular | Tangent | Nearest
-        | Extension | Parallel | ApparentIntersection,
+        | Extension | Parallel | ApparentIntersection | GeometricCenter,
 }
 
 /// <summary>
@@ -120,6 +123,19 @@ public static class CadSnap
                     {
                         best.Offer(1, hover, c, CadSnapKinds.Center, e.Id);
                     }
+                }
+            }
+
+            if ((kinds & CadSnapKinds.GeometricCenter) != 0 && GeometricCenterOf(e) is { } geo)
+            {
+                var dg = Dist(geo, cursor);
+                if (dg <= tolerance)
+                {
+                    best.Offer(0, dg, geo, CadSnapKinds.GeometricCenter, e.Id);
+                }
+                else if (isNear)
+                {
+                    best.Offer(1, hover, geo, CadSnapKinds.GeometricCenter, e.Id);
                 }
             }
 
@@ -322,6 +338,81 @@ public static class CadSnap
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Geometrijsko središte zatvorenog lika: kružnica i puna elipsa → središte; zatvorena polilinija → težište ploštine
+    /// (Greenov poučak: poligon kroz vrhove + kružni odsječci za segmente s bulgeom). Otvoreni entiteti ga nemaju (<c>null</c>).
+    /// </summary>
+    internal static CadPoint? GeometricCenterOf(CadEntity e)
+    {
+        switch (e)
+        {
+            case CadCircle c:
+                return c.Center;
+            case CadEllipse { IsFull: true } el:
+                return el.Center;
+            case CadPolyline { Closed: true, Vertices.Count: >= 3 } p:
+                return PolylineCentroid(p);
+            default:
+                return null;
+        }
+    }
+
+    private static CadPoint? PolylineCentroid(CadPolyline p)
+    {
+        var n = p.Vertices.Count;
+        double area = 0, cx = 0, cy = 0;
+        for (var i = 0; i < n; i++)
+        {
+            var a = p.Vertices[i];
+            var b = p.Vertices[(i + 1) % n];
+            var cross = (a.X * b.Y) - (b.X * a.Y);
+            area += cross / 2;
+            cx += (a.X + b.X) * cross / 6;
+            cy += (a.Y + b.Y) * cross / 6;
+
+            // Kružni odsječak između tetive i luka (predznak prati predznak bulgea).
+            if (Math.Abs(a.Bulge) < 1e-12)
+            {
+                continue;
+            }
+
+            var p1 = new CadPoint(a.X, a.Y);
+            var p2 = new CadPoint(b.X, b.Y);
+            if (!CadArcMath.TryBulgeArc(p1, p2, a.Bulge, out var ox, out var oy, out var r, out _, out _))
+            {
+                continue;
+            }
+
+            var theta = 4 * Math.Atan(a.Bulge); // predznačen kut luka
+            var absTheta = Math.Abs(theta);
+            var segmentArea = r * r / 2 * (theta - Math.Sin(theta));
+            if (Math.Abs(absTheta - Math.Sin(absTheta)) < 1e-14)
+            {
+                continue;
+            }
+
+            var chord = Dist(p1, p2);
+            var midX = (p1.X + p2.X) / 2;
+            var midY = (p1.Y + p2.Y) / 2;
+            var sagitta = a.Bulge * chord / 2;
+            var mx = midX + ((p2.Y - p1.Y) / chord * sagitta);
+            var my = midY - ((p2.X - p1.X) / chord * sagitta);
+            var ux = (mx - ox) / r;
+            var uy = (my - oy) / r;
+            var d = 4 * r * Math.Pow(Math.Sin(absTheta / 2), 3) / (3 * (absTheta - Math.Sin(absTheta)));
+            area += segmentArea;
+            cx += segmentArea * (ox + (d * ux));
+            cy += segmentArea * (oy + (d * uy));
+        }
+
+        if (Math.Abs(area) < 1e-12)
+        {
+            return null;
+        }
+
+        return new CadPoint(cx / area, cy / area);
     }
 
     // ---------------------------------------------------------------- APP, EXT, PAR
@@ -663,7 +754,7 @@ public static class CadSnap
 
     // ---------------------------------------------------------------- sjecišta primitiva
 
-    private static void Intersect(Prim a, Prim b, List<CadPoint> output)
+    internal static void Intersect(Prim a, Prim b, List<CadPoint> output)
     {
         if (!a.IsArc && !b.IsArc)
         {
@@ -771,7 +862,7 @@ public static class CadSnap
 
     // ---------------------------------------------------------------- primitivi
 
-    private static List<Prim> PrimsOf(CadEntity e)
+    internal static List<Prim> PrimsOf(CadEntity e)
     {
         var result = new List<Prim>();
         switch (e)
@@ -841,7 +932,7 @@ public static class CadSnap
     private static double Dist(CadPoint a, CadPoint b)
         => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
-    private readonly record struct Prim(bool IsArc, double X1, double Y1, double X2, double Y2, double Cx, double Cy, double R, double Start, double Sweep)
+    internal readonly record struct Prim(bool IsArc, double X1, double Y1, double X2, double Y2, double Cx, double Cy, double R, double Start, double Sweep)
     {
         public static Prim Seg(CadPoint a, CadPoint b) => new(false, a.X, a.Y, b.X, b.Y, 0, 0, 0, 0, 0);
 

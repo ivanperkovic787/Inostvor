@@ -56,6 +56,7 @@ public sealed partial class CadViewerViewModel
                     UpdateSnapOverlay(null);
                 }
 
+                RefreshHover(); // F3 usred naredbe djeluje odmah: marker i pregled se računaju za zadnji položaj pokazivača
             }
         }
     }
@@ -74,9 +75,59 @@ public sealed partial class CadViewerViewModel
                     UpdateSnapOverlay(null);
                 }
 
+                RefreshHover();
             }
         }
     }
+
+    private CadSnapKinds? _oneShotSnap;
+
+    /// <summary>
+    /// Jednokratno nadjačavanje snapa (Shift/Ctrl + desni klik, kao u AutoCAD-u): vrijedi samo za SLJEDEĆU točku naredbe, pa se
+    /// trajne postavke vraćaju. <c>null</c> = nema nadjačavanja; <see cref="CadSnapKinds.None"/> = sljedeća točka bez snapa.
+    /// Radi i kad je OSNAP isključen. Ne mijenja trajne vrste snapa.
+    /// </summary>
+    public CadSnapKinds? OneShotSnap => _oneShotSnap;
+
+    /// <summary>Postavlja jednokratno nadjačavanje (ili ga briše s <c>null</c>). Bez aktivne naredbe nema učinka.</summary>
+    public void SetOneShotSnap(CadSnapKinds? kind)
+    {
+        if (kind is not null && !PointPromptActive)
+        {
+            return;
+        }
+
+        if (_oneShotSnap == kind)
+        {
+            return;
+        }
+
+        _oneShotSnap = kind;
+        _lastPick = null;
+        ClearAcquired();
+        if (kind is { } k)
+        {
+            Log(k == CadSnapKinds.None ? "<Sljedeća točka bez snapa>" : "<Jednokratni snap: " + KindCode(k) + ">");
+        }
+
+        Raise(nameof(OneShotSnap));
+    }
+
+    /// <summary>Nadjačavanje vrijedi za jednu točku: nakon što je točka uzeta, trajne postavke se vraćaju.</summary>
+    private void ConsumeOneShotSnap()
+    {
+        if (_oneShotSnap is not null)
+        {
+            _oneShotSnap = null;
+            _lastPick = null;
+            Raise(nameof(OneShotSnap));
+        }
+    }
+
+    /// <summary>Vrste koje trenutno vrijede: jednokratno nadjačavanje ako postoji, inače trajne (samo uz uključen OSNAP).</summary>
+    private CadSnapKinds EffectiveKinds => _oneShotSnap ?? (_osnapOn ? _snapKinds : CadSnapKinds.None);
+
+    private bool KindActive(CadSnapKinds kind) => (EffectiveKinds & kind) == kind;
 
     public void ToggleOsnap()
     {
@@ -149,6 +200,22 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(IsExtSnapOn));
         Raise(nameof(IsParSnapOn));
         Raise(nameof(IsAppSnapOn));
+        Raise(nameof(IsGeoSnapOn));
+        RefreshHover();
+    }
+
+    public bool IsGeoSnapOn => IsSnapKindOn(CadSnapKinds.GeometricCenter);
+
+    /// <summary>Trajno uključene vrste snapa (isti izvor istine kao gumbi alatne trake i izbornik).</summary>
+    public CadSnapKinds SnapKinds => _snapKinds;
+
+    /// <summary>Dijalog postavki object snapa: OSNAP, OTRACK i vrste odjednom. Nepodržani bitovi se odbacuju.</summary>
+    public void ApplySnapSettings(bool osnap, bool otrack, CadSnapKinds kinds)
+    {
+        SetSnapKinds(kinds & CadSnapKinds.All);
+        IsOsnapOn = osnap;
+        IsOtrackOn = otrack;
+        Log("<Postavke object snapa primijenjene>");
     }
 
     // ---------------------------------------------------------------- razrješavanje točke
@@ -163,26 +230,27 @@ public sealed partial class CadViewerViewModel
     private SnapPick? ResolveSnap(Point2 world)
     {
         // Snap vrijedi SAMO dok naredba traži točku (DIST); bez naredbe pokazivač se ne hvata i ništa se ne označava.
-        if (!_osnapOn || !_distanceActive || _document is null || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
+        var kinds = EffectiveKinds;
+        if (kinds == CadSnapKinds.None || !PointPromptActive || _document is null || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
         {
             return null;
         }
 
         var tol = SnapTolerance();
-        CadPoint? basePoint = _distanceActive && _distanceFirst is { } first ? new CadPoint(first.X, first.Y) : null;
-        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, _snapKinds, basePoint, BuildGuides(basePoint)) is { } hit)
+        CadPoint? basePoint = SnapBase is { } first ? new CadPoint(first.X, first.Y) : null;
+        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint)) is { } hit)
         {
             return new SnapPick(new Point2(hit.Point.X, hit.Point.Y), KindCode(hit.Kind), hit.Kind, null, null, hit.Guide);
         }
 
-        return _otrackOn ? ResolveTrack(world, tol) : null;
+        return _otrackOn && _oneShotSnap is null ? ResolveTrack(world, tol) : null;
     }
 
     /// <summary>Vodiči: produžeci iz zahvaćenih krajnjih točaka (EXT) i paralele kroz baznu točku (PAR).</summary>
     private List<CadSnapGuide>? BuildGuides(CadPoint? basePoint)
     {
         List<CadSnapGuide>? guides = null;
-        if (IsSnapKindOn(CadSnapKinds.Extension) && _document is not null)
+        if (KindActive(CadSnapKinds.Extension) && _document is not null)
         {
             foreach (var a in _acquired)
             {
@@ -190,7 +258,7 @@ public sealed partial class CadViewerViewModel
             }
         }
 
-        if (IsSnapKindOn(CadSnapKinds.Parallel) && basePoint is { } bp)
+        if (KindActive(CadSnapKinds.Parallel) && basePoint is { } bp)
         {
             foreach (var d in _parallelDirs)
             {
@@ -247,6 +315,7 @@ public sealed partial class CadViewerViewModel
         CadSnapKinds.Extension => "EXT",
         CadSnapKinds.Parallel => "PAR",
         CadSnapKinds.ApparentIntersection => "APP",
+        CadSnapKinds.GeometricCenter => "GEO",
         _ => string.Empty,
     };
 
@@ -281,7 +350,7 @@ public sealed partial class CadViewerViewModel
     private void UpdateParallelAcquisition(Point2? world)
     {
         CadPoint? now = null;
-        if (_osnapOn && IsSnapKindOn(CadSnapKinds.Parallel) && _distanceActive && _distanceFirst is not null
+        if (KindActive(CadSnapKinds.Parallel) && PointPromptActive && SnapBase is not null
             && world is { } w && _document is not null && double.IsFinite(w.X) && double.IsFinite(w.Y))
         {
             now = CadSnap.LineDirectionAt(_document, new CadPoint(w.X, w.Y), SnapTolerance());
@@ -361,6 +430,7 @@ public sealed partial class CadViewerViewModel
     private bool ResetSnapState()
     {
         var had = _snapOverlay is not null;
+        _oneShotSnap = null;
         _acquired.Clear();
         _parallelDirs.Clear();
         _acquiredVersion++;
