@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
         CadMenuNew.Click += OnCadNewClick;
 
         // Slojevi: upravitelj, trenutni sloj iz objekta, prethodni sloj i prekidači trenutnog sloja (jedan put prema modelu).
-        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer);
+        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer, this);
         CadLayerMakeCurrentButton.Click += (_, _) => ReportLayerProblem(CadViewer.MakeObjectLayerCurrent());
         CadLayerPrevButton.Click += (_, _) => CadViewer.LayerPrevious();
         CadLayerOnToggle.Click += (_, _) => EditActiveLayer(l => l with { Visible = CadLayerOnToggle.IsChecked == true });
@@ -83,6 +83,20 @@ public sealed partial class MainWindow : Window
             }
         };
         RefreshLayerBar();
+
+        // Bez otvorenog crteža sve je zasivljeno osim izbornika Datoteka, Novi i Otvori; platno kaže što treba napraviti.
+        CadViewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CadViewer.HasDocument))
+            {
+                ApplyCadNoDocumentState();
+                if (CadViewer.HasDocument && ViewModel.IsCadMode)
+                {
+                    CadCanvas.Focus(FocusState.Programmatic); // otvoren crtež: tipkanje odmah ide u naredbeni redak
+                }
+            }
+        };
+        ApplyCadNoDocumentState();
 
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
         CadViewer.PropertyChanged += (_, e) =>
@@ -189,6 +203,27 @@ public sealed partial class MainWindow : Window
             {
                 CadCanvas.Focus(FocusState.Programmatic);
             }
+        };
+
+        // Naredbeni redak: aliasi iz korisničke datoteke (stvara se sa zadanim aliasima, uređuje se običnim uređivačem teksta).
+        var aliasProblems = new List<string>();
+        var aliasPath = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Inostvor", "cad-aliases.json");
+        CadViewer.UseAliases(Inostvor.Cad.CadAliasTable.LoadOrCreate(aliasPath, aliasProblems), aliasProblems);
+
+        // Tipkanje na crtežu ide u naredbeni redak (kao u AutoCAD-u): prvi znak prebacuje fokus i ostaje upisan.
+        CadCanvas.CharacterReceived += (_, e) =>
+        {
+            var ch = e.Character;
+            if (!CadViewer.CanInquire || !CadCommandInput.IsEnabled || char.IsControl(ch) || char.IsWhiteSpace(ch) || IsControlDown())
+            {
+                return;
+            }
+
+            CadCommandInput.Focus(FocusState.Programmatic);
+            CadCommandInput.Text += ch;
+            CadCommandInput.SelectionStart = CadCommandInput.Text.Length;
+            e.Handled = true;
         };
 
         Title = ViewModel.WindowTitle;
@@ -562,8 +597,23 @@ public sealed partial class MainWindow : Window
 
         if (!e.Shift)
         {
-            // Obični desni klik tijekom naredbe = Enter (potvrdi / završi), kao u AutoCAD-u.
-            CadViewer.FinishTool();
+            if (CadCommandInput.Text.Length > 0)
+            {
+                SubmitCadCommandInput(); // upisano u naredbenom retku: desni klik = Enter nad tim tekstom
+                if (CadViewer.IsToolActive)
+                {
+                    CadCommandInput.Focus(FocusState.Programmatic);
+                }
+
+                return;
+            }
+
+            // Obični desni klik = Enter: u naredbi potvrdi/završi, bez naredbe ponovi zadnju (isto kao tipka Enter).
+            if ((CadViewer.FinishTool() || CadViewer.RepeatLastTool()) && CadViewer.IsToolActive)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+
             return;
         }
 
@@ -785,6 +835,60 @@ public sealed partial class MainWindow : Window
         CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ApplyCadNoDocumentState()
+    {
+        var has = CadViewer.HasDocument;
+        for (var i = 1; i < CadMenuBar.Items.Count; i++)
+        {
+            if (CadMenuBar.Items[i].Items.Count > 0)
+            {
+                CadMenuBar.Items[i].IsEnabled = has;
+            }
+        }
+
+        ButtonBase[] gated =
+        [
+            CadSnapENDButton, CadSnapMIDButton, CadSnapCENButton, CadSnapQUAButton, CadSnapINTButton, CadSnapAPPButton,
+            CadSnapEXTButton, CadSnapPERButton, CadSnapTANButton, CadSnapPARButton, CadSnapNEAButton,
+            CadGridStatusButton, CadOrthoStatusButton, CadOsnapStatusButton, CadOtrackStatusButton, CadLwtStatusButton,
+        ];
+        foreach (var b in gated)
+        {
+            b.IsEnabled = has;
+        }
+
+        SetPaletteEnabled(CadGroupStrip, has);
+        SetPaletteEnabled(CadGroupColumns, has);
+        CadEmptyHint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetPaletteEnabled(UIElement root, bool enabled)
+    {
+        switch (root)
+        {
+            case ButtonBase b:
+                if (!ReferenceEquals(b, CadGroupDim) && !ReferenceEquals(b, CadGroupSymbols) && !ReferenceEquals(b, CadDeleteButton))
+                {
+                    b.IsEnabled = enabled;
+                }
+
+                break;
+            case Panel p:
+                foreach (var c in p.Children)
+                {
+                    SetPaletteEnabled(c, enabled);
+                }
+
+                break;
+            case Border { Child: { } child }:
+                SetPaletteEnabled(child, enabled);
+                break;
+            case ScrollViewer { Content: UIElement content }:
+                SetPaletteEnabled(content, enabled);
+                break;
+        }
+    }
+
     private void RenderCadCommandLog()
     {
         var lines = CadViewer.CommandLineText.Split('\n');
@@ -979,20 +1083,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Potvrda upisanog teksta (Enter ili desni klik): polje se briše samo kad je unos ispravan.</summary>
+    private void SubmitCadCommandInput()
+    {
+        if (CadViewer.EnterCoordinates(CadCommandInput.Text))
+        {
+            CadCommandInput.Text = string.Empty;
+        }
+        else
+        {
+            CadCommandInput.SelectAll();
+        }
+    }
+
     /// <summary>Enter = potvrdi upisano (polje se briše samo kad je unos ispravan; prazan Enter završava naredbu); Esc = prekini naredbu.</summary>
     private void OnCadCommandInputKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
-            if (CadViewer.EnterCoordinates(CadCommandInput.Text))
-            {
-                CadCommandInput.Text = string.Empty;
-            }
-            else
-            {
-                CadCommandInput.SelectAll();
-            }
-
+            SubmitCadCommandInput();
             e.Handled = true;
         }
         else if (e.Key == Windows.System.VirtualKey.Escape)

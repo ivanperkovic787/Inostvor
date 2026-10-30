@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Inostvor.Cad;
@@ -629,6 +629,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_tool is { } activeTool && _document is not null)
         {
             return ToolText(activeTool, input);
+        }
+
+        if (!_distanceActive && _document is not null)
+        {
+            return RunTypedCommand(input);
         }
 
         if (!_distanceActive || _document is null || input.Length == 0)

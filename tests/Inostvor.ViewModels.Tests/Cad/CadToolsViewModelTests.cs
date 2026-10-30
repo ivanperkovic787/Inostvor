@@ -414,6 +414,97 @@ public sealed class CadToolsViewModelTests
         Entities(vm).Count.ShouldBe(before);
     }
 
+    [Theory]
+    [InlineData("L", "LINE")]
+    [InlineData("line", "LINE")]
+    [InlineData("pl", "PLINE")]
+    [InlineData("REC", "RECT")]
+    [InlineData("c", "CIRCLE")]
+    public void NaredbeniRedak_AliasIliNaziv_PokrecuNaredbu(string typed, string tool)
+    {
+        var vm = Open();
+
+        vm.EnterCoordinates(typed).ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeTrue();
+        vm.CommandLineText.ShouldContain("Naredba: " + tool);
+    }
+
+    [Fact]
+    public void NaredbeniRedak_U_PonistavaZadnjuNaredbu()
+    {
+        var vm = Open();
+        var before = Entities(vm).Count;
+        vm.EnterCoordinates("E").ShouldBeTrue();
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        vm.FinishTool().ShouldBeTrue();
+        Entities(vm).Count.ShouldBe(before - 1);
+
+        vm.EnterCoordinates("U").ShouldBeTrue();
+
+        Entities(vm).Count.ShouldBe(before);
+    }
+
+    [Fact]
+    public void NaredbeniRedak_EnterNakonU_PonavljaUndoANeStaruNaredbu()
+    {
+        var vm = Open(vertical: true);
+        var before = Entities(vm).Count;
+        foreach (var x in new[] { 50.0, 10.0 })
+        {
+            vm.EnterCoordinates("E").ShouldBeTrue();
+            vm.PointerPressed(new Point2(x, 0), false, false);
+            vm.PointerReleased(new Point2(x, 0));
+            vm.FinishTool().ShouldBeTrue();
+        }
+
+        Entities(vm).Count.ShouldBe(before - 2);
+        vm.EnterCoordinates("U").ShouldBeTrue();
+        Entities(vm).Count.ShouldBe(before - 1);
+
+        vm.EnterCoordinates(string.Empty).ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeFalse();
+        Entities(vm).Count.ShouldBe(before);
+    }
+
+    [Fact]
+    public void NaredbeniRedak_NepoznataNaredba_JavljaIJeNePokrece()
+    {
+        var vm = Open();
+
+        vm.EnterCoordinates("QQ").ShouldBeFalse();
+
+        vm.IsToolActive.ShouldBeFalse();
+        vm.CommandLineText.ShouldContain("Nepoznata naredba: QQ");
+    }
+
+    [Fact]
+    public void NaredbeniRedak_PrazanUnos_PonavljaZadnjuNaredbu()
+    {
+        var vm = Open();
+        vm.EnterCoordinates("L").ShouldBeTrue();
+        vm.CancelGesture();
+        vm.CancelGesture();
+        vm.IsToolActive.ShouldBeFalse();
+
+        vm.EnterCoordinates(string.Empty).ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void NaredbeniRedak_KorisnickiAlias_Radi()
+    {
+        var vm = Open();
+        vm.UseAliases(CadAliasTable.WithUser(new Dictionary<string, string> { ["KR"] = "CIRCLE" }));
+
+        vm.EnterCoordinates("kr").ShouldBeTrue();
+
+        vm.CommandLineText.ShouldContain("Naredba: CIRCLE");
+    }
+
     [Fact]
     public void Erase_SVecOdabranim_BriseOdmahBezNaredbe()
     {

@@ -106,6 +106,18 @@ public sealed class CadSnapTests
     }
 
     [Fact]
+    public void Perpendicular_IzvanDuzine_DajeNozisteNaProduzetku()
+    {
+        var d = Doc(Line(0, 0, 10, 0));
+
+        var r = Snap(d, 13, 0.1, CadSnapKinds.Perpendicular, new CadPoint(15, 7));
+
+        r.Kind.ShouldBe(CadSnapKinds.Perpendicular);
+        r.Point.X.ShouldBe(15, Eps);
+        r.Point.Y.ShouldBe(0, Eps);
+    }
+
+    [Fact]
     public void PerpendicularITangent_BezBazneTocke_NeRade()
     {
         var d = Doc(Line(0, 0, 10, 0), new CadCircle(0, "0", new CadPoint(0, 20), 5));

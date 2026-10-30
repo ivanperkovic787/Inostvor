@@ -1,4 +1,4 @@
-namespace Inostvor.Cad;
+﻿namespace Inostvor.Cad;
 
 /// <summary>Vrste object snapa (kao u AutoCAD-u). Zastavice se kombiniraju.</summary>
 [Flags]
@@ -87,6 +87,8 @@ public static class CadSnap
         var near = new List<Item>();
         var reach = tolerance * ApparentReachFactor;
         var reachable = (kinds & CadSnapKinds.ApparentIntersection) != 0 ? new List<(CadEntity E, Prim P)>() : null;
+        var perReach = (kinds & CadSnapKinds.Perpendicular) != 0 && basePoint is not null;
+        var perFar = perReach ? new List<(CadEntity E, Prim P, double D)>() : null;
 
         foreach (var e in document.Entities)
         {
@@ -97,7 +99,18 @@ public static class CadSnap
 
             var hover = e.DistanceTo(cursor);
             var isNear = hover <= tolerance;
-            var prims = isNear || (reachable is not null && hover <= reach) ? PrimsOf(e) : null;
+            var prims = isNear || (hover <= reach && (reachable is not null || perFar is not null)) ? PrimsOf(e) : null;
+
+            if (perFar is not null && prims is not null && !isNear && hover <= reach && e is CadLine or CadPolyline)
+            {
+                foreach (var pr in prims)
+                {
+                    if (!pr.IsArc)
+                    {
+                        perFar.Add((e, pr, PrimDistance(pr, cursor)));
+                    }
+                }
+            }
 
             if (reachable is not null && prims is not null && hover <= reach && reachable.Count < MaxNearItems)
             {
@@ -157,6 +170,20 @@ public static class CadSnap
         }
 
         OfferDerived(best, kinds, near, cursor, tolerance, basePoint);
+        if (perFar is not null && basePoint is { } pb && best.Result is null && perFar.Count > 0)
+        {
+            // PER bez linije pod pokazivačem: okomica na produžetak najbliže ravne linije (najniža razina — svaki pravi snap ima prednost).
+            var pick = perFar.OrderBy(x => x.D).First();
+            var dx = pick.P.X2 - pick.P.X1;
+            var dy = pick.P.Y2 - pick.P.Y1;
+            var len2 = (dx * dx) + (dy * dy);
+            if (len2 > 0)
+            {
+                var t = (((pb.X - pick.P.X1) * dx) + ((pb.Y - pick.P.Y1) * dy)) / len2;
+                best.Offer(3, pick.D, new CadPoint(pick.P.X1 + (t * dx), pick.P.Y1 + (t * dy)), CadSnapKinds.Perpendicular, pick.E.Id);
+            }
+        }
+
         if (reachable is not null)
         {
             OfferApparent(best, reachable, cursor, tolerance);

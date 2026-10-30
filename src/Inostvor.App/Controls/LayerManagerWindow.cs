@@ -1,4 +1,4 @@
-using Inostvor.Cad;
+﻿using Inostvor.Cad;
 using Inostvor.ViewModels.Cad;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,7 +13,22 @@ namespace Inostvor.App.Controls;
 /// </summary>
 internal sealed class LayerManagerWindow : Window
 {
+    private const int GwlpHwndParent = -8;
+
+    /// <summary>Širina redaka tablice u DIP-ovima (stupci + razmaci + rubovi) i dodatak za okvir prozora i klizač.</summary>
+    private const int ContentWidthDip = 960;
+
     private static LayerManagerWindow? _instance;
+
+#pragma warning disable SYSLIB1054 // LibraryImport traži unsafe blokove u projektu; ovdje su samo dva jednostavna poziva
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern uint GetDpiForWindow(nint hWnd);
+#pragma warning restore SYSLIB1054
 
     private static readonly string[] Linetypes = ["Continuous", "Dashed", "Center", "DashDot", "Dot"];
 
@@ -66,14 +81,26 @@ internal sealed class LayerManagerWindow : Window
         Rebuild();
     }
 
-    /// <summary>Otvara (ili dovodi u prvi plan) jedini prozor upravitelja slojeva.</summary>
-    public static void ShowFor(CadViewerViewModel vm)
+    /// <summary>
+    /// Otvara (ili dovodi u prvi plan) jedini prozor upravitelja slojeva. Prozor je u vlasništvu glavnog prozora: ostaje iznad
+    /// crteža, nema vlastitu stavku na traci zadataka i skriva se/zatvara zajedno s aplikacijom. Širok je taman da se vide svi stupci.
+    /// </summary>
+    public static void ShowFor(CadViewerViewModel vm, Window owner)
     {
         ArgumentNullException.ThrowIfNull(vm);
+        ArgumentNullException.ThrowIfNull(owner);
         if (_instance is null)
         {
-            _instance = new LayerManagerWindow(vm);
-            _instance.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 520));
+            var window = new LayerManagerWindow(vm);
+            _instance = window;
+            var ownerHandle = WinRT.Interop.WindowNative.GetWindowHandle(owner);
+            var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            _ = SetWindowLongPtr(handle, GwlpHwndParent, ownerHandle);
+
+            var scale = Math.Max(1.0, GetDpiForWindow(handle) / 96.0);
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(ContentWidthDip * scale), (int)(420 * scale)));
+            window.AppWindow.Move(new Windows.Graphics.PointInt32(
+                owner.AppWindow.Position.X + (int)(60 * scale), owner.AppWindow.Position.Y + (int)(130 * scale)));
         }
 
         _instance.Activate();

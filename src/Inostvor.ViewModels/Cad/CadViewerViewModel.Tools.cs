@@ -126,8 +126,84 @@ public sealed partial class CadViewerViewModel
         return true;
     }
 
+    /// <summary>Aliasi naredbenog retka (zadani acad.pgp + korisnička datoteka).</summary>
+    public CadAliasTable Aliases { get; private set; } = CadAliasTable.Defaults;
+
+    /// <summary>Postavlja aliase učitane iz korisničke datoteke; problemi u datoteci idu u naredbeni redak (ostali aliasi vrijede).</summary>
+    public void UseAliases(CadAliasTable aliases, IEnumerable<string>? problems = null)
+    {
+        ArgumentNullException.ThrowIfNull(aliases);
+        Aliases = aliases;
+        foreach (var problem in problems ?? [])
+        {
+            Log("Aliasi: " + problem);
+        }
+    }
+
+    /// <summary>
+    /// Tekst upisan u naredbeni redak dok nema aktivne naredbe: naziv naredbe ili alias (npr. L, PL, C); prazan unos ponavlja zadnju
+    /// naredbu. <c>false</c> = nepoznata naredba ili naredba nije pokrenuta (poruka je u naredbenom retku).
+    /// </summary>
+    private bool RunTypedCommand(string input)
+    {
+        if (input.Length == 0)
+        {
+            return RepeatLastTool();
+        }
+
+        Log("> " + input);
+        var command = Aliases.Resolve(input);
+        if (command is null)
+        {
+            Log("Nepoznata naredba: " + input.ToUpperInvariant());
+            return false;
+        }
+
+        return RunCommand(command);
+    }
+
+    /// <summary>Izvodi naredbu po kanonskom nazivu; zapamćena je kao zadnja pa je prazan Enter ponavlja (i UNDO, kao u AutoCAD-u).</summary>
+    private bool RunCommand(string command)
+    {
+        switch (command)
+        {
+            case "DIST":
+                _lastToolName = command;
+                if (!_distanceActive)
+                {
+                    ToggleDistance();
+                }
+
+                return _distanceActive;
+            case "AREA":
+                _lastToolName = command;
+                AreaSelected();
+                return true;
+            case "LIST":
+                _lastToolName = command;
+                ListSelected();
+                return true;
+            case "MASSPROP":
+                _lastToolName = command;
+                MassPropsSelected();
+                return true;
+            case "UNDO":
+                _lastToolName = command;
+                if (!CanUndo)
+                {
+                    Log("Nema ničega za poništiti.");
+                    return false;
+                }
+
+                _ = UndoRequestedAsync();
+                return true;
+            default:
+                return StartTool(command);
+        }
+    }
+
     /// <summary>Enter bez aktivne naredbe: ponavlja zadnju naredbu.</summary>
-    public bool RepeatLastTool() => _tool is null && _lastToolName is { } last && StartTool(last);
+    public bool RepeatLastTool() => _tool is null && _lastToolName is { } last && RunCommand(last);
 
     /// <summary>Enter (ili desni klik) u naredbi: potvrđuje ili završava. <c>false</c> kad nema aktivne naredbe.</summary>
     public bool FinishTool()

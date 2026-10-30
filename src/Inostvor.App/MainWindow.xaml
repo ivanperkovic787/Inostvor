@@ -74,11 +74,13 @@
       <AppBarSeparator />
       <Button Command="{x:Bind ViewModel.OpenDxfCommand}">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <Grid Width="21" Height="16">
-            <FontIcon Glyph="&#xE8E5;" FontSize="14" HorizontalAlignment="Left" />
-            <Path Data="M17.5,2 V10 M15,7.5 L17.5,10 L20,7.5" Stroke="#FFFF9F1C" StrokeThickness="1.8"
-                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-          </Grid>
+          <Viewbox Width="16" Height="16">
+              <Canvas Width="20" Height="20">
+                <Path Data="M3,12 V3 H17 V17 H8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                <Path Data="M3,17 L10.5,9.5 M10.5,14 V9.5 H6" Stroke="#FFFF9F1C" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Canvas>
+            </Viewbox>
           <TextBlock Text="Otvori crtež (DXF/DWG)" />
         </StackPanel>
       </Button>
@@ -305,7 +307,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <MenuBar Grid.Column="0">
+        <MenuBar x:Name="CadMenuBar" Grid.Column="0">
           <MenuBarItem Title="Datoteka">
             <MenuFlyoutItem x:Name="CadMenuNew" Text="Novi crtež" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
@@ -375,7 +377,13 @@
         <StackPanel Orientation="Horizontal" Spacing="4">
           <Button x:Name="CadOpenButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
                   ToolTipService.ToolTip="Otvori DXF samo za čitanje (izvor se nikad ne mijenja)">
-            <FontIcon Glyph="&#xE8E5;" FontSize="15" />
+            <Viewbox Width="17" Height="17">
+              <Canvas Width="20" Height="20">
+                <Path Data="M3,12 V3 H17 V17 H8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                <Path Data="M3,17 L10.5,9.5 M10.5,14 V9.5 H6" Stroke="#FFFF9F1C" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Canvas>
+            </Viewbox>
           </Button>
           <Button x:Name="CadSaveButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}"
                   ToolTipService.ToolTip="Spremi u radnu datoteku (izvor se nikad ne prepisuje)">
@@ -736,6 +744,9 @@
         </Border>
         <controls:CanvasView Grid.Column="1" x:Name="CadCanvas"
                              Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
+        <TextBlock x:Name="CadEmptyHint" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                   TextAlignment="Center" FontSize="15" LineHeight="24" Foreground="#FFB0B0B0"
+                   Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DXF." />
 
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Color/Linetype/Lineweight nisu u modelu pa ih nema. -->
         <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
@@ -788,8 +799,8 @@
                      Foreground="#FFFFFFFF" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
           <!-- Unos točke za aktivnu naredbu (DIST): X,Y · @dX,dY · @duljina&lt;kut. Enter potvrđuje, Esc otkazuje. -->
           <TextBox x:Name="CadCommandInput" Grid.Row="1" PreviewKeyDown="OnCadCommandPreviewKeyDown" FontFamily="Consolas" FontSize="13" Padding="8,4"
-                   IsEnabled="{x:Bind CadViewer.IsPointInputActive, Mode=OneWay}"
-                   PlaceholderText="Točka: X,Y   @dX,dY   @duljina&lt;kut   (Enter)">
+                   IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                   PlaceholderText="Naredba (L, C, M, …) ili točka: X,Y   @dX,dY   @duljina&lt;kut   (Enter)">
             <TextBox.Resources>
               <SolidColorBrush x:Key="TextControlBackground" Color="#FF1F1F1F" />
               <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FF262626" />

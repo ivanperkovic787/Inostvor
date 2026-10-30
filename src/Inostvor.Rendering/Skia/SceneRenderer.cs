@@ -1,4 +1,4 @@
-using Inostvor.Core.Model.Simulation;
+﻿using Inostvor.Core.Model.Simulation;
 using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Kernel.Primitives;
@@ -286,6 +286,8 @@ public sealed class SceneRenderer : IDisposable
     private int _sortedCount = -1; // -1 = niz za ovaj frame jos nije sortiran
     private Contour? _runContour;
     private SKPaint? _runPaint;
+    private SKColor _runColor;
+    private float _runWidth;
     private int _runLastIndex;
     private SKPoint _runLastEnd;
     private bool _runTailPending;
@@ -828,6 +830,8 @@ public sealed class SceneRenderer : IDisposable
                     primitives += FlushRun(canvas);
                     _runContour = item.Contour;
                     _runPaint = paint;
+                    _runColor = paint.Color; // zajednička olovka se prepisuje za sljedeću konturu prije ispisa niza
+                    _runWidth = paint.StrokeWidth;
                     _runPoints.Add(new SKPoint((float)a.X, (float)a.Y));
                 }
 
@@ -874,6 +878,11 @@ public sealed class SceneRenderer : IDisposable
         var drawn = 0;
         if (_runContour is not null && _runPaint is not null)
         {
+            // Olovka je zajednička i već je namještena za SLJEDEĆU konturu: privremeno vrati boju niza, a nakon ispisa vrati stanje.
+            var currentColor = _runPaint.Color;
+            var currentWidth = _runPaint.StrokeWidth;
+            _runPaint.Color = _runColor;
+            _runPaint.StrokeWidth = _runWidth;
             if (_runTailPending && _runPoints.Count > 0 && _runPoints[^1] != _runLastEnd)
             {
                 _runPoints.Add(_runLastEnd);
@@ -896,6 +905,9 @@ public sealed class SceneRenderer : IDisposable
                 canvas.DrawPath(_runPath, _runPaint);
                 drawn = _runPoints.Count - 1;
             }
+
+            _runPaint.Color = currentColor;
+            _runPaint.StrokeWidth = currentWidth;
         }
 
         ResetRun();
