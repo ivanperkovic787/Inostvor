@@ -64,13 +64,22 @@ internal abstract class CadTool
 
     public virtual CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click) => CadToolOutcome.Nothing;
 
+    /// <summary>Esc usred naredbe briše odabir koji je naredba koristila (kao AutoCAD: odabrani objekti se ne zadržavaju nakon prekinute naredbe).</summary>
+    public virtual bool ClearsSelectionOnAbort => false;
+
+    /// <summary>Završetak naredbe briše odabir (npr. TRIM: odabrani rubovi ne ostaju označeni).</summary>
+    public virtual bool ClearsSelectionOnEnd => false;
+
+    /// <summary>Shift je bio pritisnut pri zadnjem kliku (npr. TRIM: Shift+klik produžuje umjesto da skraćuje).</summary>
+    public bool ShiftDown { get; set; }
+
     /// <summary>Ctrl+Z usred naredbe: poništava samo zadnji korak naredbe (kao opcija U). <c>null</c> = naredba to ne podržava ili nema koraka.</summary>
     public virtual CadToolOutcome? UndoStep(CadToolEnv env) => null;
 
-    /// <summary>Klik u prazno dok se traži objekt (npr. početak prozora kod TRIM-a). Zadano: poruka da ondje nema objekta.</summary>
     /// <summary>Entiteti koje treba istaknuti u vlastitoj boji dok naredba traje (npr. rubovi rezanja kod TRIM-a).</summary>
     public virtual IReadOnlyList<CadEntity> Emphasized => [];
 
+    /// <summary>Klik u prazno dok se traži objekt (npr. početak prozora kod TRIM-a). Zadano: poruka da ondje nema objekta.</summary>
     public virtual CadToolOutcome PickEmpty(CadToolEnv env, Point2 world) => CadToolOutcome.Say("Ondje nema objekta.");
 
     public virtual CadToolOutcome Number(CadToolEnv env, double value) => CadToolOutcome.Say("Ovdje se broj ne očekuje.");
@@ -206,6 +215,9 @@ internal sealed class CadLineTool : CadTool
 internal sealed class CadPolylineTool : CadTool
 {
     private readonly List<Point2> _points = [];
+    private readonly List<double> _bulges = [];
+    private readonly List<double> _tangents = [];
+    private bool _arcMode;
     private int? _id;
 
     public override string Name => "PLINE";
@@ -214,11 +226,15 @@ internal sealed class CadPolylineTool : CadTool
 
     public override Point2? BasePoint => _points.Count > 0 ? _points[^1] : null;
 
+    private double Tangent => _tangents.Count > 0 ? _tangents[^1] : 0;
+
     public override string Prompt => _points.Count == 0
         ? "PLINE Odredite početnu točku:"
-        : _points.Count >= 3
-            ? "PLINE Odredite sljedeću točku ili [C/U]:"
-            : "PLINE Odredite sljedeću točku ili [U]:";
+        : _arcMode
+            ? "PLINE Odredite krajnju točku luka ili [L/U] (L = ravni segment):"
+            : _points.Count >= 3
+                ? "PLINE Odredite sljedeću točku ili [A/C/U] (A = luk):"
+                : "PLINE Odredite sljedeću točku ili [A/U] (A = luk):";
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
@@ -227,11 +243,42 @@ internal sealed class CadPolylineTool : CadTool
             return CadToolOutcome.Say("Točka se poklapa s prethodnom.");
         }
 
-        _points.Add(point);
-        if (_points.Count < 2)
+        if (_points.Count == 0)
         {
+            _points.Add(point);
             return CadToolOutcome.Nothing;
         }
+
+        var last = _points[^1];
+        var chord = Math.Atan2(point.Y - last.Y, point.X - last.X);
+        if (_arcMode)
+        {
+            var delta = chord - Tangent;
+            while (delta > Math.PI)
+            {
+                delta -= 2 * Math.PI;
+            }
+
+            while (delta <= -Math.PI)
+            {
+                delta += 2 * Math.PI;
+            }
+
+            if (Math.Abs(delta) > Math.PI - 1e-6)
+            {
+                return CadToolOutcome.Say("Luk tangentan na prethodni segment ne može ići u tom smjeru; odaberite drugu točku.");
+            }
+
+            _bulges.Add(Math.Tan(delta / 2));
+            _tangents.Add(Tangent + (2 * delta));
+        }
+        else
+        {
+            _bulges.Add(0);
+            _tangents.Add(chord);
+        }
+
+        _points.Add(point);
 
         // Svaki segment je odmah stvaran dio crteža (jedna polilinija koja raste); cijela naredba je JEDAN korak Undo.
         return Sync(env.Layer, closed: false, end: false);
@@ -251,6 +298,17 @@ internal sealed class CadPolylineTool : CadTool
     {
         switch (keyword)
         {
+            case "A":
+                if (_points.Count == 0)
+                {
+                    return CadToolOutcome.Say("Najprije zadajte početnu točku.");
+                }
+
+                _arcMode = true;
+                return CadToolOutcome.Nothing;
+            case "L":
+                _arcMode = false;
+                return CadToolOutcome.Nothing;
             case "U":
                 if (_points.Count == 0)
                 {
@@ -258,6 +316,12 @@ internal sealed class CadPolylineTool : CadTool
                 }
 
                 _points.RemoveAt(_points.Count - 1);
+                if (_bulges.Count > 0)
+                {
+                    _bulges.RemoveAt(_bulges.Count - 1);
+                    _tangents.RemoveAt(_tangents.Count - 1);
+                }
+
                 if (_points.Count == 1 && _id is { } only)
                 {
                     _id = null;
@@ -288,15 +352,49 @@ internal sealed class CadPolylineTool : CadTool
     }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
-        => _points.Count > 0 && Distance(_points[^1], cursor) > 1e-9
-            ? [new CadLine(0, env.Layer, Cp(_points[^1]), Cp(cursor))]
-            : [];
+    {
+        if (_points.Count == 0 || Distance(_points[^1], cursor) < 1e-9)
+        {
+            return [];
+        }
+
+        var last = _points[^1];
+        var bulge = 0.0;
+        if (_arcMode)
+        {
+            var delta = Math.Atan2(cursor.Y - last.Y, cursor.X - last.X) - Tangent;
+            while (delta > Math.PI)
+            {
+                delta -= 2 * Math.PI;
+            }
+
+            while (delta <= -Math.PI)
+            {
+                delta += 2 * Math.PI;
+            }
+
+            if (Math.Abs(delta) > Math.PI - 1e-6)
+            {
+                return [];
+            }
+
+            bulge = Math.Tan(delta / 2);
+        }
+
+        return [new CadPolyline(0, env.Layer, [new CadVertex(last.X, last.Y, bulge), new CadVertex(cursor.X, cursor.Y, 0)], false)];
+    }
 
     private static CadToolOutcome WithMessage(CadToolOutcome outcome, string message) => outcome with { Message = message };
 
     private CadToolOutcome Sync(string layer, bool closed, bool end)
     {
-        var polyline = new CadPolyline(_id ?? 0, layer, _points.Select(p => new CadVertex(p.X, p.Y, 0)).ToArray(), closed);
+        var vertices = new CadVertex[_points.Count];
+        for (var i = 0; i < _points.Count; i++)
+        {
+            vertices[i] = new CadVertex(_points[i].X, _points[i].Y, i < _bulges.Count ? _bulges[i] : 0);
+        }
+
+        var polyline = new CadPolyline(_id ?? 0, layer, vertices, closed);
         var edit = _id is null
             ? new CadToolEdit([], [polyline], [], "Crtanje: PLINE")
             : new CadToolEdit([], [], [polyline], "Crtanje: PLINE", ContinueGroup: true);
@@ -507,38 +605,139 @@ internal sealed class CadCircleTool : CadTool
 /// <summary>RECT: dva nasuprotna kuta → zatvorena polilinija.</summary>
 internal sealed class CadRectTool : CadTool
 {
+    private enum Stage
+    {
+        Corner,
+        ChamferFirst,
+        ChamferSecond,
+        FilletRadius,
+    }
+
     private Point2? _first;
+    private Stage _stage = Stage.Corner;
+    private double _chamfer1;
+    private double _chamfer2;
+    private double _fillet;
+    private double _pendingChamfer1;
 
     public override string Name => "RECT";
 
     public override CadToolWants Wants => CadToolWants.Point;
 
-    public override Point2? BasePoint => _first;
+    public override bool AcceptsNumber => _stage != Stage.Corner;
 
-    public override string Prompt => _first is null ? "RECT Odredite prvi kut:" : "RECT Odredite suprotni kut (ili @širina,visina):";
+    public override Point2? BasePoint => _stage == Stage.Corner ? _first : null;
+
+    public override string Prompt => _stage switch
+    {
+        Stage.ChamferFirst => Inv($"RECT Prva udaljenost ukošenja <{_chamfer1:0.###}>:"),
+        Stage.ChamferSecond => Inv($"RECT Druga udaljenost ukošenja <{_chamfer2:0.###}>:"),
+        Stage.FilletRadius => Inv($"RECT Polumjer zaobljenja <{_fillet:0.###}>:"),
+        _ => _first is null
+            ? "RECT Odredite prvi kut ili [C/F] (C = ukošenje, F = zaobljenje):"
+            : "RECT Odredite suprotni kut (ili @širina,visina):",
+    };
+
+    public override CadToolOutcome Text(CadToolEnv env, string keyword)
+    {
+        if (_stage != Stage.Corner || _first is not null)
+        {
+            return base.Text(env, keyword);
+        }
+
+        switch (keyword)
+        {
+            case "C":
+                _stage = Stage.ChamferFirst;
+                return CadToolOutcome.Nothing;
+            case "F":
+                _stage = Stage.FilletRadius;
+                return CadToolOutcome.Nothing;
+            default:
+                return base.Text(env, keyword);
+        }
+    }
+
+    public override CadToolOutcome Number(CadToolEnv env, double value)
+    {
+        if (!double.IsFinite(value) || value < 0)
+        {
+            return CadToolOutcome.Say("Udaljenost ne smije biti negativna.");
+        }
+
+        switch (_stage)
+        {
+            case Stage.ChamferFirst:
+                _pendingChamfer1 = value;
+                _stage = Stage.ChamferSecond;
+                return CadToolOutcome.Nothing;
+            case Stage.ChamferSecond:
+                _chamfer1 = _pendingChamfer1;
+                _chamfer2 = value;
+                _fillet = 0;
+                _stage = Stage.Corner;
+                return CadToolOutcome.Say(Inv($"  Ukošenje: {_chamfer1:0.###} × {_chamfer2:0.###}"));
+            case Stage.FilletRadius:
+                _fillet = value;
+                _chamfer1 = 0;
+                _chamfer2 = 0;
+                _stage = Stage.Corner;
+                return CadToolOutcome.Say(Inv($"  Zaobljenje: {_fillet:0.###}"));
+            default:
+                return base.Number(env, value);
+        }
+    }
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
+        if (_stage != Stage.Corner)
+        {
+            return CadToolOutcome.Say("Zadajte broj (ili Enter za zadano).");
+        }
+
         if (_first is not { } first)
         {
             _first = point;
             return CadToolOutcome.Nothing;
         }
 
-        var rect = CadShapes.Rectangle(env.Layer, Cp(first), Cp(point));
+        var rect = CadShapes.RectangleCorners(env.Layer, Cp(first), Cp(point), _chamfer1, _chamfer2, _fillet);
         if (rect is null)
         {
-            return CadToolOutcome.Say("Pravokutnik nulte širine ili visine; zadajte drugi kut.");
+            return CadToolOutcome.Say("Pravokutnik nulte veličine ili su ukošenja/zaobljenja prevelika; zadajte drugi kut.");
         }
 
         var description = Inv($"Crtanje: RECT ({Math.Abs(point.X - first.X):0.###} × {Math.Abs(point.Y - first.Y):0.###})");
         return new CadToolOutcome(new CadToolEdit([], [rect], [], description), "  " + description, End: true);
     }
 
-    public override CadToolOutcome Finish(CadToolEnv env) => new(null, null, End: true);
+    public override CadToolOutcome Finish(CadToolEnv env)
+    {
+        switch (_stage)
+        {
+            case Stage.ChamferFirst:
+                _pendingChamfer1 = _chamfer1;
+                _stage = Stage.ChamferSecond;
+                return CadToolOutcome.Nothing;
+            case Stage.ChamferSecond:
+                _chamfer1 = _pendingChamfer1;
+                _fillet = 0;
+                _stage = Stage.Corner;
+                return CadToolOutcome.Nothing;
+            case Stage.FilletRadius:
+                _chamfer1 = 0;
+                _chamfer2 = 0;
+                _stage = Stage.Corner;
+                return CadToolOutcome.Nothing;
+            default:
+                return new CadToolOutcome(null, null, End: true);
+        }
+    }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
-        => _first is { } f && CadShapes.Rectangle(env.Layer, Cp(f), Cp(cursor)) is { } rect ? [rect] : [];
+        => _stage == Stage.Corner && _first is { } f && CadShapes.RectangleCorners(env.Layer, Cp(f), Cp(cursor), _chamfer1, _chamfer2, _fillet) is { } rect
+            ? [rect]
+            : [];
 }
 
 /// <summary>
@@ -977,6 +1176,8 @@ internal sealed class CadEllipseTool : CadTool
 /// </summary>
 internal abstract class CadSelectTool : CadTool
 {
+    public override bool ClearsSelectionOnAbort => true;
+
     protected enum Phase
     {
         Select,
@@ -1531,12 +1732,17 @@ internal sealed class CadTrimTool : CadTool
     private Stage _stage = Stage.Edges;
     private HashSet<int>? _edgeIds;
     private IReadOnlyList<CadEntity> _edges = [];
+    private bool _windowExtend;
     private bool _extend;
     private int _trims;
     private readonly List<Point2> _fence = [];
     private Point2 _corner;
 
     public override string Name => "TRIM";
+
+    public override bool ClearsSelectionOnAbort => true;
+
+    public override bool ClearsSelectionOnEnd => true;
 
     public override IReadOnlyList<CadEntity> Emphasized => _stage == Stage.Edges ? [] : _edges;
 
@@ -1557,7 +1763,7 @@ internal sealed class CadTrimTool : CadTool
     public override string Prompt => _stage switch
     {
         Stage.Edges => "TRIM Odaberite rubove rezanja (klik ili okvir; Enter = svi objekti):",
-        Stage.Pick => "TRIM Kliknite objekt za skraćivanje, klik u prazno = prozor, ili [F/C/P/E/U]:",
+        Stage.Pick => "TRIM Kliknite objekt za skraćivanje (Shift = produži), klik u prazno = prozor, ili [F/C/P/E/V/N/U] (V/N = skrati sve vanjsko/unutarnje od konture):",
         Stage.Fence => _fence.Count == 0 ? "TRIM Odredite prvu točku ograde:" : "TRIM Odredite sljedeću točku ograde (Enter = primijeni):",
         Stage.CrossingFirst => "TRIM Odredite prvi kut prozora:",
         _ => "TRIM Odredite suprotni kut prozora:",
@@ -1601,6 +1807,9 @@ internal sealed class CadTrimTool : CadTool
             case "C":
                 _stage = Stage.CrossingFirst;
                 return CadToolOutcome.Nothing;
+            case "V":
+            case "N":
+                return ApplySide(env, outside: keyword == "V");
             case "P":
                 return CadToolOutcome.Say("  Projekcija: crtež je 2D, opcija nema učinka.");
             case "E":
@@ -1627,7 +1836,9 @@ internal sealed class CadTrimTool : CadTool
         }
 
         // Kao noviji AutoCAD: klik u prazno započinje prozor (bilo s lijeva bilo s desna) - sve što dodiruje prozor se skraćuje.
+        // Shift pri prvom ili drugom kliku: prozor PRODUŽUJE dužine i polilinije do rubova.
         _corner = world;
+        _windowExtend = ShiftDown;
         _stage = Stage.CrossingSecond;
         return CadToolOutcome.Say("  Prozor: odredite suprotni kut.");
     }
@@ -1639,14 +1850,17 @@ internal sealed class CadTrimTool : CadTool
             return base.Pick(env, entity, click);
         }
 
-        var result = CadTrim.Trim(env.Document, entity, Cp(click), _edgeIds, _extend);
+        var extending = ShiftDown;
+        var result = extending
+            ? CadTrim.Extend(env.Document, entity, Cp(click), _edgeIds)
+            : CadTrim.Trim(env.Document, entity, Cp(click), _edgeIds, _extend);
         if (!result.Success)
         {
-            return CadToolOutcome.Say("TRIM: " + result.Failure);
+            return CadToolOutcome.Say((extending ? "TRIM (produži): " : "TRIM: ") + result.Failure);
         }
 
         _trims++;
-        var description = Inv($"TRIM: {entity.TypeName} #{entity.Id}");
+        var description = Inv($"{(extending ? "TRIM produži" : "TRIM")}: {entity.TypeName} #{entity.Id}");
         return new CadToolOutcome(new CadToolEdit([entity.Id], result.Pieces, [], description), "  " + description);
     }
 
@@ -1718,6 +1932,12 @@ internal sealed class CadTrimTool : CadTool
         var maxX = Math.Max(_corner.X, opposite.X);
         var minY = Math.Min(_corner.Y, opposite.Y);
         var maxY = Math.Max(_corner.Y, opposite.Y);
+        if (_windowExtend || ShiftDown)
+        {
+            _windowExtend = false;
+            return ExtendInWindow(env, minX, minY, maxX, maxY);
+        }
+
         var targets = new List<(CadEntity Entity, CadPoint Click)>();
         foreach (var entity in env.Document.Entities)
         {
@@ -1742,6 +1962,101 @@ internal sealed class CadTrimTool : CadTool
         }
 
         return TrimMany(env, targets, "prozor");
+    }
+
+    /// <summary>V/N: skrati sve što prelazi odabranu zatvorenu konturu, i to dijelove izvan (V) odnosno unutar (N) konture.</summary>
+    private CadToolOutcome ApplySide(CadToolEnv env, bool outside)
+    {
+        if (_edgeIds is null)
+        {
+            return CadToolOutcome.Say("V/N traže odabranu zatvorenu konturu kao rub (ne 'svi objekti'). Prekinite naredbu i odaberite konturu.");
+        }
+
+        var targets = new List<(CadEntity Entity, CadPoint Click)>();
+        foreach (var entity in env.Document.Entities)
+        {
+            if (_edgeIds.Contains(entity.Id) || env.Document.FindLayer(entity.Layer) is not { IsSelectable: true })
+            {
+                continue;
+            }
+
+            if (CadTrim.SideClicks(env.Document, entity, _edgeIds, outside) is { } clicks)
+            {
+                targets.AddRange(clicks.Select(c => (entity, c)));
+            }
+        }
+
+        return TrimMany(env, targets, outside ? "vanjsko" : "unutarnje");
+    }
+
+    /// <summary>Shift+prozor (bilo kojeg smjera): sve što prozor dodiruje produžuje se do najbližeg ruba, s krajeva u prozoru (ili s kraja bližeg sredini prozora).</summary>
+    private CadToolOutcome ExtendInWindow(CadToolEnv env, double minX, double minY, double maxX, double maxY)
+    {
+        var remove = new List<int>();
+        var add = new List<CadEntity>();
+        foreach (var entity in env.Document.Entities)
+        {
+            if (env.Document.FindLayer(entity.Layer) is not { IsSelectable: true })
+            {
+                continue;
+            }
+
+            CadPoint[] ends = entity switch
+            {
+                CadLine l => [l.Start, l.End],
+                CadPolyline { Closed: false } p when p.Vertices.Count >= 2 =>
+                    [new CadPoint(p.Vertices[0].X, p.Vertices[0].Y), new CadPoint(p.Vertices[^1].X, p.Vertices[^1].Y)],
+                _ => [],
+            };
+            if (ends.Length == 0)
+            {
+                continue;
+            }
+
+            var inside = ends.Where(e => e.X >= minX && e.X <= maxX && e.Y >= minY && e.Y <= maxY).ToArray();
+            if (inside.Length == 0)
+            {
+                // Nijedan kraj nije u prozoru: ako prozor ipak dodiruje objekt, produžuje se kraj bliži sredini prozora.
+                if (CadTrim.CrossingClicks(env.Document, entity, minX, minY, maxX, maxY, _edgeIds) is not { Count: > 0 })
+                {
+                    continue;
+                }
+
+                var cx = (minX + maxX) / 2;
+                var cy = (minY + maxY) / 2;
+                inside = [ends.OrderBy(e => ((e.X - cx) * (e.X - cx)) + ((e.Y - cy) * (e.Y - cy))).First()];
+            }
+
+            // Svaki kraj u prozoru se produžuje zasebno (obje strane iste dužine ako su oba kraja u prozoru).
+            CadEntity current = entity;
+            var changed = false;
+            foreach (var end in inside)
+            {
+                var result = CadTrim.Extend(env.Document, current, end, _edgeIds);
+                if (result.Success && result.Pieces.Count == 1)
+                {
+                    current = result.Pieces[0] with { Id = entity.Id };
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+            {
+                continue;
+            }
+
+            remove.Add(entity.Id);
+            add.Add(current with { Id = 0 });
+        }
+
+        if (remove.Count == 0)
+        {
+            return CadToolOutcome.Say("TRIM (produži, prozor): ništa nije produženo.");
+        }
+
+        _trims++;
+        var description = Inv($"TRIM produži (prozor): {remove.Count} objekata");
+        return new CadToolOutcome(new CadToolEdit(remove, add, [], description), "  " + description);
     }
 
     private CadToolOutcome TrimMany(CadToolEnv env, List<(CadEntity Entity, CadPoint Click)> targets, string how)

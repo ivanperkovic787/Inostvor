@@ -1,4 +1,4 @@
-using Shouldly;
+﻿using Shouldly;
 using Xunit;
 
 namespace Inostvor.Cad.Tests;
@@ -219,6 +219,76 @@ public sealed class CadEditTests
 
         result.Success.ShouldBeTrue();
         result.Pieces.Count.ShouldBe(2); // ostaju donji dijelovi nogu ispod ruba
+    }
+
+    [Fact]
+    public void Pravokutnik_Zaobljen_ImaOsamVrhovaIBulgeNaKutovima()
+    {
+        var rect = CadShapes.RectangleCorners("0", new CadPoint(0, 0), new CadPoint(40, 20), 0, 0, 3).ShouldNotBeNull();
+
+        rect.Closed.ShouldBeTrue();
+        rect.Vertices.Count.ShouldBe(8);
+        rect.Vertices.Count(v => Math.Abs(v.Bulge) > 1e-9).ShouldBe(4);
+        rect.Vertices[0].X.ShouldBe(3, Tol);
+        CadShapes.RectangleCorners("0", new CadPoint(0, 0), new CadPoint(40, 20), 0, 0, 12).ShouldBeNull(); // 2·12 ≥ 20
+    }
+
+    [Fact]
+    public void Pravokutnik_Ukosen_ImaOsamVrhovaBezLukova()
+    {
+        var rect = CadShapes.RectangleCorners("0", new CadPoint(0, 0), new CadPoint(40, 20), 4, 2, 0).ShouldNotBeNull();
+
+        rect.Vertices.Count.ShouldBe(8);
+        rect.Vertices.All(v => Math.Abs(v.Bulge) < 1e-9).ShouldBeTrue();
+        rect.Vertices[0].X.ShouldBe(4, Tol);
+        rect.Vertices[7].Y.ShouldBe(2, Tol);
+    }
+
+    [Fact]
+    public void Extend_Linija_ProduzujeSeDoNajblizegaRuba()
+    {
+        var doc = new CadDocument();
+        var target = doc.Add(Line(0, 0, 30, 0));
+        doc.Add(Line(50, -20, 50, 20));
+
+        var result = CadTrim.Extend(doc, target, new CadPoint(28, 0));
+
+        result.Success.ShouldBeTrue();
+        var line = result.Pieces.ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        line.Start.X.ShouldBe(0, Tol);
+        line.End.X.ShouldBe(50, Tol);
+    }
+
+    [Fact]
+    public void Trim_Polilinija_SLukom_SkracujeSeNaSjecistuSLukom()
+    {
+        var doc = new CadDocument();
+        var poly = doc.Add(new CadPolyline(0, "0", [new CadVertex(0, 0, 1), new CadVertex(10, 0, 0), new CadVertex(10, 10, 0)], false));
+        doc.Add(Line(5, -10, 5, 10));
+
+        var result = CadTrim.Trim(doc, poly, new CadPoint(5 + (5 * Math.Cos(200 * Math.PI / 180)), 5 * Math.Sin(200 * Math.PI / 180)));
+
+        result.Success.ShouldBeTrue();
+        var piece = result.Pieces.ShouldHaveSingleItem().ShouldBeOfType<CadPolyline>();
+        piece.Vertices.Count.ShouldBe(3);
+        piece.Vertices[0].X.ShouldBe(5, 1e-6);
+        piece.Vertices[0].Y.ShouldBe(-5, 1e-6);
+        piece.Vertices[0].Bulge.ShouldBe(Math.Tan(Math.PI / 8), 1e-6);
+        piece.Vertices[2].Y.ShouldBe(10, 1e-6);
+    }
+
+    [Fact]
+    public void SideClicks_PolilinijaSLukom_VracaDijeloveIzvanRuba()
+    {
+        var doc = new CadDocument();
+        var poly = doc.Add(new CadPolyline(0, "0", [new CadVertex(0, 0, 1), new CadVertex(10, 0, 0), new CadVertex(10, 10, 0)], false));
+        var edge = doc.Add(new CadPolyline(0, "0", [new CadVertex(3, -20, 0), new CadVertex(7, -20, 0), new CadVertex(7, 20, 0), new CadVertex(3, 20, 0)], true));
+
+        var outside = CadTrim.SideClicks(doc, poly, [edge.Id], outside: true).ShouldNotBeNull();
+        var inside = CadTrim.SideClicks(doc, poly, [edge.Id], outside: false).ShouldNotBeNull();
+
+        outside.Count.ShouldBeGreaterThanOrEqualTo(2);
+        inside.Count.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Fact]

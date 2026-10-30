@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Inostvor.Cad;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Rendering.Scene;
@@ -181,13 +181,26 @@ public sealed partial class CadViewerViewModel
         _toolDocument = null;
         Log("*Prekinuto*");
         ClearToolPreview();
+        if (tool.ClearsSelectionOnAbort && _selection.Count > 0)
+        {
+            _selection.Clear();
+            OnSelectionChanged();
+        }
+
         RaiseToolState();
         return true;
     }
 
     private void EndTool()
     {
+        var ended = _tool;
         _tool = null;
+        if (ended is { ClearsSelectionOnEnd: true } && _selection.Count > 0)
+        {
+            _selection.Clear();
+            OnSelectionChanged();
+        }
+
         ConsumeOneShotSnap();
         ClearAcquired();
         ClearToolPreview();
@@ -224,7 +237,7 @@ public sealed partial class CadViewerViewModel
 
         if (outcome.Edit is { } edit)
         {
-            committed = CommitToolEdit(edit, selectAdded: outcome.End && !edit.ContinueGroup, tool);
+            committed = CommitToolEdit(edit, selectAdded: outcome.End && !edit.ContinueGroup && Array.IndexOf(DrawToolNames, tool.Name) < 0, tool);
         }
 
         if (outcome.Message is { Length: > 0 } message)
@@ -301,7 +314,7 @@ public sealed partial class CadViewerViewModel
 
     // ---------------------------------------------------------------- ulaz: klik, tipkanje
 
-    private bool ToolPointerPressed(CadTool tool, Point2 world)
+    private bool ToolPointerPressed(CadTool tool, Point2 world, bool shift = false)
     {
         if (!double.IsFinite(world.X) || !double.IsFinite(world.Y))
         {
@@ -315,7 +328,9 @@ public sealed partial class CadViewerViewModel
             ClearAcquired();
             LogPoint(point);
             _lastPoint = point;
+            tool.ShiftDown = shift;
             ApplyOutcome(tool, tool.Point(ToolEnv(), point));
+            tool.ShiftDown = false;
             return true;
         }
 
@@ -325,11 +340,15 @@ public sealed partial class CadViewerViewModel
         var hit = CadHitTester.Pick(_document!, new CadPoint(world.X, world.Y), tolerance);
         if (hit is null)
         {
+            tool.ShiftDown = shift;
             ApplyOutcome(tool, tool.PickEmpty(ToolEnv(), world));
+            tool.ShiftDown = false;
             return true;
         }
 
+        tool.ShiftDown = shift;
         ApplyOutcome(tool, tool.Pick(ToolEnv(), hit, world));
+        tool.ShiftDown = false;
         return true;
     }
 

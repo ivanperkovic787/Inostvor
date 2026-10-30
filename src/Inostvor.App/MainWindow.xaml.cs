@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -169,6 +169,17 @@ public sealed partial class MainWindow : Window
             CadLwtStatusButton.IsChecked = CadViewer.IsLwtOn;
         };
         CadCanvas.ContextMenuRequested += OnCadContextMenuRequested;
+
+        // Kad naredba završi, polje za unos se onemogući i WinUI bi fokus bacio na prvi element (izbornik Datoteka);
+        // zato fokus eksplicitno ostaje na crtežu (Enter/Esc tada ne otvaraju izbornik).
+        CadCanvas.IsTabStop = true;
+        CadCommandInput.IsEnabledChanged += (_, _) =>
+        {
+            if (!CadCommandInput.IsEnabled && ViewModel.IsCadMode)
+            {
+                CadCanvas.Focus(FocusState.Programmatic);
+            }
+        };
 
         Title = ViewModel.WindowTitle;
         SystemBackdrop = new MicaBackdrop();

@@ -1382,7 +1382,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         if (_tool is { } tool && tool.Wants != CadToolWants.Selection)
         {
-            return ToolPointerPressed(tool, world); // točka ili cilj naredbe: odabir se ne mijenja
+            return ToolPointerPressed(tool, world, shift); // točka ili cilj naredbe: odabir se ne mijenja
         }
 
         var scale = Viewport.Camera.Scale;

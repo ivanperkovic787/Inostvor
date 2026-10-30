@@ -247,6 +247,154 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void Rect_ZaobljenjeF_DajeZaobljenuPoliliniju()
+    {
+        var vm = Open();
+        vm.StartTool("RECT");
+        Type(vm, "F");
+        Type(vm, "5");
+        Click(vm, 10, 10);
+        Click(vm, 60, 50);
+
+        var poly = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        poly.Closed.ShouldBeTrue();
+        poly.Vertices.Count.ShouldBe(8);
+        poly.Vertices.Count(v => Math.Abs(v.Bulge) > 1e-9).ShouldBe(4);
+        vm.IsToolActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pline_LukA_StvaraTangentniSegmentSBulgeom()
+    {
+        var vm = Open();
+        vm.StartTool("PLINE");
+        Click(vm, 20, 30);
+        Type(vm, "A");
+        Click(vm, 40, 50); // prva tangenta 0°, tetiva 45° → bulge = tan(22,5°)
+
+        var poly = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        poly.Vertices.Count.ShouldBe(2);
+        poly.Vertices[0].Bulge.ShouldBe(Math.Tan(Math.PI / 8), Tol);
+    }
+
+    [Fact]
+    public void Trim_ShiftKlik_ProduzujeLinijuDoRuba()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(30, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(50, -20), new CadPoint(50, 20)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        vm.PointerPressed(new Point2(28, 0), false, true);
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.X) < Tol && Math.Abs(l.End.X - 50) < Tol).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_ShiftProzor_ProduzujeSveKrajeUProzoru()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(30, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 5), new CadPoint(30, 5)));
+        doc.Add(new CadLine(0, "0", new CadPoint(50, -20), new CadPoint(50, 20)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        vm.PointerPressed(new Point2(25, 12), false, true); // prazno + Shift: prozor koji produžuje
+        vm.PointerPressed(new Point2(36, -8), false, true);
+
+        Entities(vm).OfType<CadLine>().Count(l => Math.Abs(l.End.X - 50) < Tol && Math.Abs(l.Start.X) < Tol).ShouldBe(2);
+    }
+
+    [Fact]
+    public void Trim_ShiftProzor_ProduzujeObaKrajaUJednomProlazu()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(20, 0), new CadPoint(30, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(10, -20), new CadPoint(10, 20)));
+        doc.Add(new CadLine(0, "0", new CadPoint(50, -20), new CadPoint(50, 20)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        vm.PointerPressed(new Point2(15, 12), false, true);
+        vm.PointerPressed(new Point2(35, -8), false, true);
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.X - 10) < Tol && Math.Abs(l.End.X - 50) < Tol && Math.Abs(l.Start.Y) < Tol).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_ShiftProzor_ProduzujeIKadaNijedanKrajNijeUProzoru()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(20, 0), new CadPoint(30, 0)));
+        doc.Add(new CadLine(0, "0", new CadPoint(50, -20), new CadPoint(50, 20)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        vm.PointerPressed(new Point2(26, 6), false, true); // prozor bliže desnom kraju, bez ijednog kraja unutra
+        vm.PointerPressed(new Point2(28, -6), false, true);
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.X - 20) < Tol && Math.Abs(l.End.X - 50) < Tol).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Trim_V_SkracujeSveVanjskoOdOdabraneKonture()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadPolyline(0, "0", [new CadVertex(20, -10, 0), new CadVertex(60, -10, 0), new CadVertex(60, 30, 0), new CadVertex(20, 30, 0)], true));
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 10), new CadPoint(100, 10)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.PointerPressed(new Point2(40, -10), false, false); // odabir konture (klik na stranicu)
+        vm.PointerReleased(new Point2(40, -10));
+        vm.StartTool("TRIM");
+        vm.FinishTool();
+
+        Type(vm, "V");
+
+        Entities(vm).OfType<CadLine>().Any(l => Math.Abs(l.Start.X - 20) < Tol && Math.Abs(l.End.X - 60) < Tol).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Esc_UNaredbiIzmjene_BriseOdabir()
+    {
+        var vm = Open();
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        vm.SelectedCount.ShouldBe(1);
+        vm.StartTool("MOVE");
+
+        vm.CancelGesture().ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeFalse();
+        vm.SelectedCount.ShouldBe(0);
+    }
+
+    [Fact]
     public void Pline_Esc_ZadrzavaPolilinijuAkoImaBarenDvijeTocke()
     {
         var vm = Open();

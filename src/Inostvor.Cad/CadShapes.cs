@@ -23,6 +23,58 @@ public static class CadShapes
             true);
     }
 
+    /// <summary>
+    /// Pravokutnik sa zaobljenim (<paramref name="fillet"/>, luk kao bulge) ili ukošenim (<paramref name="chamfer1"/> uz vodoravne,
+    /// <paramref name="chamfer2"/> uz okomite stranice) kutovima; bez oba je običan pravokutnik. <c>null</c> kad je pravokutnik nulte
+    /// veličine ili su kutovi preveliki za njegove stranice.
+    /// </summary>
+    public static CadPolyline? RectangleCorners(string layer, CadPoint a, CadPoint b, double chamfer1, double chamfer2, double fillet)
+    {
+        if (fillet <= Eps && chamfer1 <= Eps && chamfer2 <= Eps)
+        {
+            return Rectangle(layer, a, b);
+        }
+
+        var w = Math.Abs(b.X - a.X);
+        var h = Math.Abs(b.Y - a.Y);
+        if (w < Eps || h < Eps)
+        {
+            return null;
+        }
+
+        var rounded = fillet > Eps;
+        var dxLen = rounded ? fillet : chamfer1;
+        var dyLen = rounded ? fillet : chamfer2;
+        if ((2 * dxLen) >= w - Eps || (2 * dyLen) >= h - Eps)
+        {
+            return null;
+        }
+
+        double sx = b.X >= a.X ? 1 : -1;
+        double sy = b.Y >= a.Y ? 1 : -1;
+        var bulge = Math.Tan(Math.PI / 8) * (sx * sy > 0 ? 1 : -1);
+        var arc = rounded ? bulge : 0;
+        CadPoint p0 = a;
+        CadPoint p1 = new(b.X, a.Y);
+        CadPoint p2 = b;
+        CadPoint p3 = new(a.X, b.Y);
+        CadVertex V(CadPoint p, double ox, double oy, double bu) => new(p.X + ox, p.Y + oy, bu);
+        return new CadPolyline(
+            0,
+            layer,
+            [
+                V(p0, sx * dxLen, 0, 0),
+                V(p1, -sx * dxLen, 0, arc),
+                V(p1, 0, sy * dyLen, 0),
+                V(p2, 0, -sy * dyLen, arc),
+                V(p2, -sx * dxLen, 0, 0),
+                V(p3, sx * dxLen, 0, arc),
+                V(p3, 0, -sy * dyLen, 0),
+                V(p0, 0, sy * dyLen, arc),
+            ],
+            true);
+    }
+
     public static CadCircle? Circle(string layer, CadPoint center, double radius)
         => radius > Eps && double.IsFinite(radius) ? new CadCircle(0, layer, center, radius) : null;
 

@@ -397,7 +397,7 @@
           </Button>
           <AppBarSeparator />
           <!-- Upit: DIST / AREA / LIST u vodoravnoj crti, lijevo od object snapova -->
-          <ToggleButton x:Name="CadDistButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadDistButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                           IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                           IsChecked="{x:Bind CadViewer.IsDistanceActive, Mode=OneWay}"
                           ToolTipService.ToolTip="DIST — udaljenost dviju točaka (klik, klik; Esc prekida)">
@@ -406,7 +406,7 @@
                 <TextBlock Text="DIST" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
-            <ToggleButton x:Name="CadAreaButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadAreaButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                     IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                     IsChecked="{x:Bind CadViewer.IsAreaActive, Mode=OneWay}"
                     ToolTipService.ToolTip="AREA — površina odabranog zatvorenog obrisa; Shift+klik odabire cijelu konturu (Esc izlazi)">
@@ -415,7 +415,7 @@
                 <TextBlock Text="AREA" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
-            <ToggleButton x:Name="CadListButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadListButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                     IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                     IsChecked="{x:Bind CadViewer.IsListActive, Mode=OneWay}"
                     ToolTipService.ToolTip="LIST — detalji odabranog entiteta">
@@ -424,7 +424,7 @@
                 <TextBlock Text="LIST" FontSize="8" HorizontalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
-          <ToggleButton x:Name="CadMassButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadMassButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                         IsChecked="{x:Bind CadViewer.IsMassActive, Mode=OneWay}"
                         ToolTipService.ToolTip="MASSPROP — težište i momenti tromosti zatvorenog lika (Shift+klik odabire cijelu konturu; Esc izlazi)">
@@ -435,7 +435,7 @@
           </ToggleButton>
           <AppBarSeparator />
           <!-- Object snap: uključivanje pojedinih vrsta (F3 = ukupni OSNAP, F11 = OTRACK; Shift+desni klik na crtežu = izbornik) -->
-          <ToggleButton x:Name="CadSnapENDButton" Tag="END" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapENDButton" Tag="END" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsEndSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Endpoint — krajnje točke">
             <StackPanel>
@@ -443,7 +443,7 @@
               <TextBlock Text="END" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapMIDButton" Tag="MID" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapMIDButton" Tag="MID" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsMidSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Midpoint — sredine">
             <StackPanel>
@@ -451,7 +451,7 @@
               <TextBlock Text="MID" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapCENButton" Tag="CEN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapCENButton" Tag="CEN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsCenSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Center — središta">
             <StackPanel>
@@ -459,7 +459,7 @@
               <TextBlock Text="CEN" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapQUAButton" Tag="QUA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapQUAButton" Tag="QUA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsQuaSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Quadrant — kvadranti">
             <StackPanel>
@@ -467,7 +467,7 @@
               <TextBlock Text="QUA" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapINTButton" Tag="INT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapINTButton" Tag="INT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsIntSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Intersection — sjecišta">
             <StackPanel>
@@ -475,7 +475,7 @@
               <TextBlock Text="INT" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapAPPButton" Tag="APP" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapAPPButton" Tag="APP" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsAppSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Apparent intersection — prividno sjecište produžetaka dužina">
             <StackPanel>
@@ -483,7 +483,7 @@
               <TextBlock Text="APP" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapEXTButton" Tag="EXT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapEXTButton" Tag="EXT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsExtSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Extension — produžetak (zadržite pokazivač na kraju dužine, pa se pomaknite u njezinu smjeru; treba OTRACK)">
             <StackPanel>
@@ -491,7 +491,7 @@
               <TextBlock Text="EXT" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapPERButton" Tag="PER" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapPERButton" Tag="PER" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsPerSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Perpendicular — okomito iz prethodne točke (npr. nakon prve točke DIST-a)">
             <StackPanel>
@@ -499,7 +499,7 @@
               <TextBlock Text="PER" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapTANButton" Tag="TAN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapTANButton" Tag="TAN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsTanSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Tangent — tangenta iz prethodne točke na kružnicu ili luk">
             <StackPanel>
@@ -507,7 +507,7 @@
               <TextBlock Text="TAN" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapPARButton" Tag="PAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapPARButton" Tag="PAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsParSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Parallel — paralela s dužinom kroz prethodnu točku (zadržite pokazivač na dužini, pa se pomaknite)">
             <StackPanel>
@@ -515,7 +515,7 @@
               <TextBlock Text="PAR" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton x:Name="CadSnapNEAButton" Tag="NEA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+          <ToggleButton IsTabStop="False" x:Name="CadSnapNEAButton" Tag="NEA" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                         IsChecked="{x:Bind CadViewer.IsNeaSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Nearest — najbliža točka na entitetu">
             <StackPanel>
@@ -563,15 +563,15 @@
                     ToolTipService.ToolTip="Prethodni trenutni sloj (Layer Previous)">
               <FontIcon Glyph="&#xE7A7;" FontSize="14" />
             </Button>
-            <ToggleButton x:Name="CadLayerOnToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
+            <ToggleButton IsTabStop="False" x:Name="CadLayerOnToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
                           ToolTipService.ToolTip="Trenutni sloj uključen (On)">
               <FontIcon Glyph="&#xE7B3;" FontSize="13" />
             </ToggleButton>
-            <ToggleButton x:Name="CadLayerFreezeToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
+            <ToggleButton IsTabStop="False" x:Name="CadLayerFreezeToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
                           ToolTipService.ToolTip="Zamrzni sloj (Freeze) — trenutni sloj se ne može zamrznuti">
               <FontIcon Glyph="&#xE9CA;" FontSize="13" />
             </ToggleButton>
-            <ToggleButton x:Name="CadLayerLockToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
+            <ToggleButton IsTabStop="False" x:Name="CadLayerLockToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
                           ToolTipService.ToolTip="Zaključaj sloj (Lock)">
               <FontIcon Glyph="&#xE72E;" FontSize="13" />
             </ToggleButton>
@@ -627,43 +627,43 @@
           <StackPanel Spacing="4" Width="84">
             <!-- grupe naredbi (gore) i traka odabrane grupe (ispod) -->
             <StackPanel Orientation="Horizontal" Spacing="4">
-              <ToggleButton x:Name="CadGroupDraw" Padding="0" Width="38" Height="30" MinHeight="0" MinWidth="0" IsChecked="True"
+              <ToggleButton IsTabStop="False" x:Name="CadGroupDraw" Padding="0" Width="38" Height="30" MinHeight="0" MinWidth="0" IsChecked="True"
                             ToolTipService.ToolTip="Crtanje">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,17 L4,13 L14,3 L17,6 L7,16 Z M12,5 L15,8" />
               </ToggleButton>
-              <ToggleButton x:Name="CadGroupModify" Padding="0" Width="38" Height="30" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadGroupModify" Padding="0" Width="38" Height="30" MinHeight="0" MinWidth="0"
                             ToolTipService.ToolTip="Izmjena">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,10 H18 M10,2 V18 M5,7 L2,10 L5,13 M15,7 L18,10 L15,13" />
               </ToggleButton>
             </StackPanel>
             <TextBlock x:Name="CadGroupTitle" Text="CRTANJE" FontSize="10" Opacity="0.7" Margin="2,2,0,0" />
             <VariableSizedWrapGrid x:Name="CadPanelDraw" Orientation="Horizontal" MaximumRowsOrColumns="2" ItemWidth="40" ItemHeight="36">
-              <ToggleButton x:Name="CadToolLine" Tag="LINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolLine" Tag="LINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="LINE — linija: niz segmenata (Enter = završi, C = zatvori, U = poništi zadnji segment, Esc = prekini; nacrtano ostaje).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,17 L17,3 M1.5,15.5 H4.5 V18.5 H1.5 Z M15.5,1.5 H18.5 V4.5 H15.5 Z" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolPline" Tag="PLINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolPline" Tag="PLINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="PLINE — polilinija: niz točaka kao jedan objekt (Enter ili Esc zadržavaju nacrtano, C = zatvori, U = poništi točku).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,16 L7,6 L12,13 L18,3" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolCircle" Tag="CIRCLE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolCircle" Tag="CIRCLE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="CIRCLE — kružnica: središte i polumjer; opcije 3P, 2P, Ttr, D.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,2 A8,8 0 1 1 9.99,2 Z" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolArc" Tag="ARC" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolArc" Tag="ARC" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="ARC — luk: tri točke ili opcije C (središte) i E (kraj).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,15 A8,8 0 0 1 17,15" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolRect" Tag="RECT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolRect" Tag="RECT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="RECT — pravokutnik: dva nasuprotna kuta (zatvorena polilinija).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,5 H17 V15 H3 Z" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolEllipse" Tag="ELLIPSE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolEllipse" Tag="ELLIPSE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="ELLIPSE — elipsa: osi, opcije C (središte) i A (luk).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,10 A8,5 0 1 1 2.01,10 Z" />
@@ -671,32 +671,32 @@
             </VariableSizedWrapGrid>
             <StackPanel x:Name="CadPanelModify" Spacing="4" Visibility="Collapsed">
               <VariableSizedWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" ItemWidth="40" ItemHeight="36">
-              <ToggleButton x:Name="CadToolMove" Tag="MOVE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolMove" Tag="MOVE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="MOVE — pomakni: bazna točka (ili pomak), druga točka; Enter = pomak je prva točka.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,2 V18 M2,10 H18 M10,2 L7.5,4.5 M10,2 L12.5,4.5 M10,18 L7.5,15.5 M10,18 L12.5,15.5 M2,10 L4.5,7.5 M2,10 L4.5,12.5 M18,10 L15.5,7.5 M18,10 L15.5,12.5" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolCopy" Tag="COPY" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolCopy" Tag="COPY" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="COPY — kopiraj: bazna točka, pa odredište; opcija M za više kopija.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,7 H12 V16 H3 Z M7,4 H17 V13 H12" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolRotate" Tag="ROTATE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolRotate" Tag="ROTATE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="ROTATE — zakreni oko bazne točke: kut klikom ili brojem; opcija R (referenca).">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M16,10 A6,6 0 1 1 10,4 M10,4 L13,1.8 M10,4 L13,6.5" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolMirror" Tag="MIRROR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolMirror" Tag="MIRROR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="MIRROR — zrcali oko osi od dvije točke; pita želite li obrisati izvornike.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,2 V18 M8,5 L3,15 H8 Z M12,5 L17,15 H12 Z" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolOffset" Tag="OFFSET" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolOffset" Tag="OFFSET" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="OFFSET — paralela: odmak ili T (kroz točku), objekt, strana.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,14 Q10,2 17,14 M6,16.5 Q10,9 14,16.5" />
               </ToggleButton>
-              <ToggleButton x:Name="CadToolTrim" Tag="TRIM" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <ToggleButton IsTabStop="False" x:Name="CadToolTrim" Tag="TRIM" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="TRIM — skrati: rubovi (Enter = svi), klik na dio; opcije F, C, P, E, U.">
                 <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,3 V17 M2,10 H7.5 M12.5,10 H18 M3,4 L8,8 M17,16 L12,12" />
@@ -781,23 +781,23 @@
           </Grid.ColumnDefinitions>
           <TextBlock Grid.Column="0" Text="{x:Bind CadViewer.CursorText, Mode=OneWay}" FontSize="12" FontFamily="Consolas" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <ToggleButton x:Name="CadSnapStatusButton" Content="SNAP" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0" IsEnabled="False"
+            <ToggleButton IsTabStop="False" x:Name="CadSnapStatusButton" Content="SNAP" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0" IsEnabled="False"
                           ToolTipService.ToolTip="SNAP — još nije podržano" />
-            <ToggleButton x:Name="CadGridStatusButton" Content="GRID" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadGridStatusButton" Content="GRID" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsGridOn, Mode=OneWay}"
                           ToolTipService.ToolTip="GRID (F7) — mreža točaka; plavo = uključeno" />
-            <ToggleButton x:Name="CadOrthoStatusButton" Content="ORTHO" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadOrthoStatusButton" Content="ORTHO" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsOrthoOn, Mode=OneWay}"
                           ToolTipService.ToolTip="ORTHO (F8) — točke samo vodoravno ili okomito od prethodne; plavo = uključeno" />
-            <ToggleButton x:Name="CadPolarStatusButton" Content="POLAR" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0" IsEnabled="False"
+            <ToggleButton IsTabStop="False" x:Name="CadPolarStatusButton" Content="POLAR" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0" IsEnabled="False"
                           ToolTipService.ToolTip="POLAR — još nije podržano" />
-            <ToggleButton x:Name="CadOsnapStatusButton" Content="OSNAP" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadOsnapStatusButton" Content="OSNAP" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsOsnapOn, Mode=OneWay}"
                           ToolTipService.ToolTip="OSNAP (F3) — hvatanje točaka crteža; plavo = uključeno" />
-            <ToggleButton x:Name="CadOtrackStatusButton" Content="OTRACK" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadOtrackStatusButton" Content="OTRACK" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsOtrackOn, Mode=OneWay}"
                           ToolTipService.ToolTip="OTRACK (F11) — praćenje osnapa: zadržite pokazivač na snap točki pa se pomaknite; plavo = uključeno" />
-            <ToggleButton x:Name="CadLwtStatusButton" Content="LWT" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+            <ToggleButton IsTabStop="False" x:Name="CadLwtStatusButton" Content="LWT" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsLwtOn, Mode=OneWay}"
                           ToolTipService.ToolTip="LWT — prikaz debljina linija slojeva; plavo = uključeno" />
           </StackPanel>

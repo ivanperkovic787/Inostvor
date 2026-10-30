@@ -1,4 +1,4 @@
-namespace Inostvor.Cad;
+﻿namespace Inostvor.Cad;
 
 /// <summary>
 /// Ishod TRIM-a: <see cref="Pieces"/> su novi entiteti (Id 0, sloj mete) koji zamjenjuju metu; prazno uz uspjeh znači da je meta
@@ -131,7 +131,7 @@ public static class CadTrim
             CadArc a => TrimArc(a, boundaries, click),
             CadCircle c => TrimCircle(c, boundaries, click),
             CadPolyline p when p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) =>
-                CadTrimResult.Fail("TRIM ne podržava polilinije s lukovima (bulge)."),
+                TrimPolylineBulge(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadPolyline p => TrimPolyline(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadEllipse el => TrimEllipse(el, boundaries, click),
             CadSpline => CadTrimResult.Fail("TRIM ne podržava SPLINE kao metu."),
@@ -172,6 +172,11 @@ public static class CadTrim
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(entity);
+        if (entity is CadPolyline bp && bp.Vertices.Any(v => Math.Abs(v.Bulge) >= 1e-12))
+        {
+            return BulgeCrossingClicks(document, bp, minX, minY, maxX, maxY, edgeIds, extendEdges);
+        }
+
         List<CadPoint> pts;
         switch (entity)
         {
@@ -255,6 +260,121 @@ public static class CadTrim
         return clicks;
     }
 
+    /// <summary>Točke klika po dijelovima polilinije s lukovima (između sjecišta); dio se računa ako mu je sredina u prozoru.</summary>
+    private static List<CadPoint>? BulgeCrossingClicks(
+        CadDocument document, CadPolyline p, double minX, double minY, double maxX, double maxY, IReadOnlyCollection<int>? edgeIds, bool extendEdges)
+    {
+        var v = p.Vertices;
+        var n = v.Count;
+        if (n < 2 || (p.Closed && n < 3))
+        {
+            return null;
+        }
+
+        var m = p.Closed ? n : n - 1;
+        var segs = new List<BulgeSeg>(m);
+        for (var i = 0; i < m; i++)
+        {
+            var a = new CadPoint(v[i].X, v[i].Y);
+            var b = new CadPoint(v[(i + 1) % n].X, v[(i + 1) % n].Y);
+            if (Math.Abs(a.X - b.X) < Eps && Math.Abs(a.Y - b.Y) < Eps)
+            {
+                return null;
+            }
+
+            segs.Add(CadArcMath.TryBulgeArc(a, b, v[i].Bulge, out var cx, out var cy, out var r, out var st, out var sw)
+                ? new BulgeSeg(a, b, v[i].Bulge, true, cx, cy, r, st, sw)
+                : new BulgeSeg(a, b, 0, false, 0, 0, 0, 0, 0));
+        }
+
+        var boundaries = BoundariesFor(document, p.Id, edgeIds, extendEdges);
+        var selfIsEdge = edgeIds is null || edgeIds.Contains(p.Id);
+        var clicks = new List<CadPoint>();
+        for (var i = 0; i < m; i++)
+        {
+            var all = new List<CadSnap.Prim>(boundaries);
+            if (selfIsEdge)
+            {
+                for (var j = 0; j < m; j++)
+                {
+                    var gap = Math.Abs(i - j);
+                    if (gap > 1 && !(p.Closed && gap >= m - 1))
+                    {
+                        all.Add(segs[j].Prim);
+                    }
+                }
+            }
+
+            var marks = new List<double> { 0, 1 };
+            foreach (var t in Cuts(segs[i].Prim, all, segs[i].Param))
+            {
+                if (t > 1e-9 && t < 1 - 1e-9)
+                {
+                    marks.Add(t);
+                }
+            }
+
+            marks.Sort();
+            for (var k = 1; k < marks.Count; k++)
+            {
+                if (marks[k] - marks[k - 1] > 1e-9)
+                {
+                    var q = segs[i].At((marks[k] + marks[k - 1]) / 2);
+                    if (q.X >= minX && q.X <= maxX && q.Y >= minY && q.Y <= maxY)
+                    {
+                        clicks.Add(q);
+                    }
+                }
+            }
+        }
+
+        return clicks;
+    }
+
+    /// <summary>
+    /// TRIM → Vanjsko/Unutarnje: točke klika po jedna u svakom dijelu (između dva sjecišta s odabranim zatvorenim rubovima) mete koji leži
+    /// izvan (<paramref name="outside"/>) odnosno unutar ruba. <c>null</c> = vrsta mete nije podržana (dužina i polilinija bez lukova).
+    /// </summary>
+    public static IReadOnlyList<CadPoint>? SideClicks(CadDocument document, CadEntity entity, IReadOnlyCollection<int> edgeIds, bool outside)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(edgeIds);
+        var b = entity.Bounds;
+        var spans = CrossingClicks(document, entity, b.MinX - 1, b.MinY - 1, b.MaxX + 1, b.MaxY + 1, edgeIds);
+        if (spans is null)
+        {
+            return null;
+        }
+
+        var edgePrims = new List<CadSnap.Prim>();
+        foreach (var id in edgeIds)
+        {
+            if (document.FindEntity(id) is { } edge)
+            {
+                edgePrims.AddRange(CadSnap.PrimsOf(edge));
+            }
+        }
+
+        return [.. spans.Where(c => IsInside(c, edgePrims) != outside)];
+    }
+
+    /// <summary>Parno-nepar pravilo: zraka u nepravilnom smjeru (da ne prolazi kroz vrhove) i broj sjecišta s rubom.</summary>
+    private static bool IsInside(CadPoint p, List<CadSnap.Prim> edge)
+    {
+        var ray = CadSnap.Prim.Seg(p, new CadPoint(p.X + (Math.Cos(0.3217) * ExtendReach), p.Y + (Math.Sin(0.3217) * ExtendReach)));
+        var count = 0;
+        var points = new List<CadPoint>();
+        foreach (var prim in edge)
+        {
+            points.Clear();
+            CadSnap.Intersect(ray, prim, points);
+            count += points.Count;
+        }
+
+        return (count % 2) == 1;
+    }
+
     private static bool ClipToWindow(CadPoint a, CadPoint b, double minX, double minY, double maxX, double maxY, out double t0, out double t1)
     {
         t0 = 0;
@@ -287,6 +407,94 @@ public static class CadTrim
         }
 
         return t1 - t0 > 1e-12;
+    }
+
+    /// <summary>
+    /// Shift+klik u TRIM-u: produži dužinu ili otvorenu poliliniju (bez lukova) s kraja bližeg kliku do najbližeg ruba u smjeru
+    /// produženja. Rubovi su kao kod skraćivanja (odabrani ili svi ostali nacrtani entiteti).
+    /// </summary>
+    public static CadTrimResult Extend(CadDocument document, CadEntity target, CadPoint click, IReadOnlyCollection<int>? edgeIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(target);
+        var boundaries = BoundariesFor(document, target.Id, edgeIds, false);
+        switch (target)
+        {
+            case CadLine l:
+            {
+                var atEnd = Hypot(click, l.End) < Hypot(click, l.Start);
+                var anchor = atEnd ? l.Start : l.End;
+                var tip = atEnd ? l.End : l.Start;
+                if (!ExtendTip(anchor, tip, boundaries, out var moved))
+                {
+                    return CadTrimResult.Fail("Nema ruba u smjeru produženja.");
+                }
+
+                return new CadTrimResult(true, null, [atEnd ? new CadLine(0, l.Layer, l.Start, moved) : new CadLine(0, l.Layer, moved, l.End)]);
+            }
+
+            case CadPolyline p when !p.Closed && p.Vertices.Count >= 2 && p.Vertices.All(v => Math.Abs(v.Bulge) < 1e-12):
+            {
+                var v = p.Vertices;
+                var n = v.Count;
+                var first = new CadPoint(v[0].X, v[0].Y);
+                var last = new CadPoint(v[n - 1].X, v[n - 1].Y);
+                var atEnd = Hypot(click, last) < Hypot(click, first);
+                var anchor = atEnd ? new CadPoint(v[n - 2].X, v[n - 2].Y) : new CadPoint(v[1].X, v[1].Y);
+                var tip = atEnd ? last : first;
+                if (!ExtendTip(anchor, tip, boundaries, out var moved))
+                {
+                    return CadTrimResult.Fail("Nema ruba u smjeru produženja.");
+                }
+
+                var vertices = v.ToArray();
+                var index = atEnd ? n - 1 : 0;
+                vertices[index] = new CadVertex(moved.X, moved.Y, 0);
+                return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
+            }
+
+            default:
+                return CadTrimResult.Fail("Produženje (Shift) podržano je za dužine i otvorene polilinije bez lukova.");
+        }
+    }
+
+    private static double Hypot(CadPoint a, CadPoint b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+
+    private static bool ExtendTip(CadPoint anchor, CadPoint tip, List<CadSnap.Prim> boundaries, out CadPoint moved)
+    {
+        moved = tip;
+        var length = Hypot(anchor, tip);
+        if (length < Eps)
+        {
+            return false;
+        }
+
+        var ux = (tip.X - anchor.X) / length;
+        var uy = (tip.Y - anchor.Y) / length;
+        var ray = CadSnap.Prim.Seg(tip, new CadPoint(tip.X + (ux * ExtendReach), tip.Y + (uy * ExtendReach)));
+        var best = double.PositiveInfinity;
+        var points = new List<CadPoint>();
+        foreach (var boundary in boundaries)
+        {
+            points.Clear();
+            CadSnap.Intersect(ray, boundary, points);
+            foreach (var q in points)
+            {
+                var t = ((q.X - tip.X) * ux) + ((q.Y - tip.Y) * uy);
+                if (t > 1e-7 && t < best)
+                {
+                    best = t;
+                }
+            }
+        }
+
+        if (double.IsPositiveInfinity(best))
+        {
+            return false;
+        }
+
+        moved = new CadPoint(tip.X + (ux * best), tip.Y + (uy * best));
+        return true;
     }
 
     private const double ExtendReach = 1e7;
@@ -741,6 +949,199 @@ public static class CadTrim
         var i = Math.Clamp((int)Math.Floor(t), 0, pts.Count - 2);
         var u = t - i;
         return new CadPoint(pts[i].X + (u * (pts[i + 1].X - pts[i].X)), pts[i].Y + (u * (pts[i + 1].Y - pts[i].Y)));
+    }
+
+    // ---------------------------------------------------------------- polilinija s lukovima (bulge)
+
+    private sealed record BulgeSeg(CadPoint A, CadPoint B, double Bulge, bool IsArc, double Cx, double Cy, double R, double Start, double Sweep)
+    {
+        public CadSnap.Prim Prim => IsArc ? CadSnap.Prim.Arc(new CadPoint(Cx, Cy), R, Start, Sweep) : CadSnap.Prim.Seg(A, B);
+
+        /// <summary>Parametar točke na segmentu: 0 = A, 1 = B.</summary>
+        public double Param(CadPoint q)
+        {
+            if (!IsArc)
+            {
+                var dx = B.X - A.X;
+                var dy = B.Y - A.Y;
+                return Math.Clamp((((q.X - A.X) * dx) + ((q.Y - A.Y) * dy)) / ((dx * dx) + (dy * dy)), 0, 1);
+            }
+
+            var d = Normalize(CadArcMath.Angle(Cx, Cy, q.X, q.Y) - Start);
+            double frac;
+            if (d > Sweep + 1e-6)
+            {
+                frac = d - Sweep < TwoPi - d ? 1 : 0;
+            }
+            else
+            {
+                frac = Math.Min(d / Sweep, 1);
+            }
+
+            return Bulge > 0 ? frac : 1 - frac;
+        }
+
+        public CadPoint At(double u)
+        {
+            if (!IsArc)
+            {
+                return new CadPoint(A.X + (u * (B.X - A.X)), A.Y + (u * (B.Y - A.Y)));
+            }
+
+            var angle = Bulge > 0 ? Start + (Sweep * u) : Start + (Sweep * (1 - u));
+            return new CadPoint(Cx + (R * Math.Cos(angle)), Cy + (R * Math.Sin(angle)));
+        }
+
+        public double Distance(CadPoint q)
+            => IsArc ? CadArcMath.DistanceToArc(Cx, Cy, R, Start, Sweep, q) : CadArcMath.DistanceToSegment(A, B, q);
+
+        /// <summary>Bulge dijela segmenta duljine <paramref name="fraction"/> (udio kuta luka).</summary>
+        public double SubBulge(double fraction) => IsArc ? Math.Tan(Math.Atan(Bulge) * fraction) : 0;
+    }
+
+    private static CadTrimResult TrimPolylineBulge(CadPolyline p, List<CadSnap.Prim> boundaries, CadPoint click, bool selfIsEdge)
+    {
+        var v = p.Vertices;
+        var n = v.Count;
+        if (n < 2 || (p.Closed && n < 3))
+        {
+            return CadTrimResult.Fail("Polilinija nema dovoljno vrhova.");
+        }
+
+        var m = p.Closed ? n : n - 1;
+        var segs = new List<BulgeSeg>(m);
+        for (var i = 0; i < m; i++)
+        {
+            var a = new CadPoint(v[i].X, v[i].Y);
+            var b = new CadPoint(v[(i + 1) % n].X, v[(i + 1) % n].Y);
+            if (Math.Abs(a.X - b.X) < Eps && Math.Abs(a.Y - b.Y) < Eps)
+            {
+                return CadTrimResult.Fail("Polilinija ima segment nulte duljine.");
+            }
+
+            segs.Add(CadArcMath.TryBulgeArc(a, b, v[i].Bulge, out var cx, out var cy, out var r, out var st, out var sw)
+                ? new BulgeSeg(a, b, v[i].Bulge, true, cx, cy, r, st, sw)
+                : new BulgeSeg(a, b, 0, false, 0, 0, 0, 0, 0));
+        }
+
+        var cuts = new List<double>();
+        var tc = double.NaN;
+        var bestDistance = double.PositiveInfinity;
+        for (var i = 0; i < m; i++)
+        {
+            var seg = segs[i];
+            var d = seg.Distance(click);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                tc = i + seg.Param(click);
+            }
+
+            var all = new List<CadSnap.Prim>(boundaries);
+            if (selfIsEdge)
+            {
+                for (var j = 0; j < m; j++)
+                {
+                    var gap = Math.Abs(i - j);
+                    if (gap > 1 && !(p.Closed && gap >= m - 1))
+                    {
+                        all.Add(segs[j].Prim);
+                    }
+                }
+            }
+
+            foreach (var t in Cuts(seg.Prim, all, seg.Param))
+            {
+                var global = i + t;
+                cuts.Add(p.Closed && global >= m - Eps ? 0 : global);
+            }
+        }
+
+        cuts = Distinct(cuts);
+        if (!p.Closed)
+        {
+            cuts = DropEndTouches(cuts, m);
+            var (lo, hi) = Neighbors(cuts, tc);
+            if (lo is null && hi is null)
+            {
+                return CadTrimResult.Fail("Nema granice: polilinija se ne siječe s drugim entitetima.");
+            }
+
+            var pieces = new List<CadEntity>();
+            if (lo is { } l && l > Eps)
+            {
+                pieces.Add(BulgePiece(p.Layer, segs, m, 0, l));
+            }
+
+            if (hi is { } h && m - h > Eps)
+            {
+                pieces.Add(BulgePiece(p.Layer, segs, m, h, m));
+            }
+
+            return new CadTrimResult(true, null, pieces);
+        }
+
+        if (cuts.Count < 2)
+        {
+            return CadTrimResult.Fail("Zatvorena polilinija treba barem dva sjecišta da bi se skratila.");
+        }
+
+        double loC = double.NaN;
+        double hiC = double.NaN;
+        foreach (var c in cuts)
+        {
+            if (c < tc - Eps)
+            {
+                loC = c;
+            }
+            else if (c > tc + Eps && double.IsNaN(hiC))
+            {
+                hiC = c;
+            }
+        }
+
+        if (double.IsNaN(loC))
+        {
+            loC = cuts[^1];
+        }
+
+        if (double.IsNaN(hiC))
+        {
+            hiC = cuts[0];
+        }
+
+        return new CadTrimResult(true, null, [BulgePiece(p.Layer, segs, m, hiC, hiC < loC ? loC : loC + m)]);
+    }
+
+    /// <summary>Dio polilinije od parametra t0 do t1 (indeks segmenta po modulu m, pa put može prijeći vrh 0 zatvorene polilinije).</summary>
+    private static CadPolyline BulgePiece(string layer, List<BulgeSeg> segs, int m, double t0, double t1)
+    {
+        var i0 = (int)Math.Floor(t0 + 1e-12);
+        var u0 = t0 - i0;
+        var i1 = Math.Max(i0, (int)Math.Ceiling(t1 - 1e-12) - 1);
+        var u1 = t1 - i1;
+        var first = segs[i0 % m];
+        var vertices = new List<CadVertex>();
+        var start = first.At(u0);
+        if (i0 == i1)
+        {
+            vertices.Add(new CadVertex(start.X, start.Y, first.SubBulge(u1 - u0)));
+            var end = first.At(u1);
+            vertices.Add(new CadVertex(end.X, end.Y, 0));
+            return new CadPolyline(0, layer, vertices, false);
+        }
+
+        vertices.Add(new CadVertex(start.X, start.Y, first.SubBulge(1 - u0)));
+        for (var k = i0 + 1; k <= i1; k++)
+        {
+            var seg = segs[k % m];
+            vertices.Add(new CadVertex(seg.A.X, seg.A.Y, k < i1 ? seg.Bulge : seg.SubBulge(u1)));
+        }
+
+        var last = segs[i1 % m];
+        var tip = last.At(u1);
+        vertices.Add(new CadVertex(tip.X, tip.Y, 0));
+        return new CadPolyline(0, layer, vertices, false);
     }
 
     // ---------------------------------------------------------------- zajedničko
