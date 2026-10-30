@@ -292,6 +292,23 @@ public sealed class CadEditTests
     }
 
     [Fact]
+    public void SideClicks_KruzniceLukoviIElipse_VracajuDijeloveIzvanRuba()
+    {
+        var doc = new CadDocument();
+        var edge = doc.Add(new CadPolyline(0, "0", [new CadVertex(-6, -6, 0), new CadVertex(6, -6, 0), new CadVertex(6, 6, 0), new CadVertex(-6, 6, 0)], true));
+        var circle = doc.Add(new CadCircle(0, "0", new CadPoint(0, 0), 8));
+        var arc = doc.Add(new CadArc(0, "0", new CadPoint(0, 0), 8, 0, 90));
+        var ellipse = doc.Add(new CadEllipse(0, "0", new CadPoint(0, 0), new CadPoint(7, 0), 0.5, 0, 2 * Math.PI));
+
+        // Kružnica polumjera 8 siječe kvadrat 12x12 u 8 točaka, pa ima 4 vanjska i 4 unutarnja dijela.
+        var circleOutside = CadTrim.SideClicks(doc, circle, [edge.Id], outside: true).ShouldNotBeNull();
+        circleOutside.Count.ShouldBe(4);
+        CadTrim.SideClicks(doc, circle, [edge.Id], outside: false).ShouldNotBeNull().Count.ShouldBe(4);
+        CadTrim.SideClicks(doc, arc, [edge.Id], outside: true).ShouldNotBeNull().ShouldNotBeEmpty();
+        CadTrim.SideClicks(doc, ellipse, [edge.Id], outside: true).ShouldNotBeNull().ShouldNotBeEmpty();
+    }
+
+    [Fact]
     public void Trim_BezGranice_NeUspijevaIJasnoKazeZasto()
     {
         var doc = new CadDocument();

@@ -766,14 +766,13 @@ public sealed partial class MainWindow : Window
     /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
     /// Gridu, pa radi u oba moda.
     /// </summary>
-    /// <summary>Lijeva paleta: gore su grupe naredbi, ispod je traka odabrane grupe (Crtanje ili Izmjena).</summary>
+    /// <summary>Paleta: ikone grupa gore, ispod su naredbe odabrane grupe (Crtanje ili Izmjena).</summary>
     private void ShowCadToolGroup(bool modify)
     {
         CadGroupDraw.IsChecked = !modify;
         CadGroupModify.IsChecked = modify;
-        CadPanelDraw.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
-        CadPanelModify.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
-        CadGroupTitle.Text = modify ? "IZMJENA" : "CRTANJE";
+        CadDrawFrame.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
+        CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ReportLayerProblem(string? problem)

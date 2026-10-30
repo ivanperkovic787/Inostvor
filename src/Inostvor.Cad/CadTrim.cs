@@ -177,6 +177,11 @@ public static class CadTrim
             return BulgeCrossingClicks(document, bp, minX, minY, maxX, maxY, edgeIds, extendEdges);
         }
 
+        if (entity is CadArc or CadCircle or CadEllipse)
+        {
+            return CurveCrossingClicks(document, entity, minX, minY, maxX, maxY, edgeIds, extendEdges);
+        }
+
         List<CadPoint> pts;
         switch (entity)
         {
@@ -254,6 +259,142 @@ public static class CadTrim
                     var mid = (marks[k] + marks[k - 1]) / 2;
                     clicks.Add(new CadPoint(a.X + (mid * dx), a.Y + (mid * dy)));
                 }
+            }
+        }
+
+        return clicks;
+    }
+
+    /// <summary>Točke klika po dijelovima luka, kružnice i elipse (između sjecišta); dio se računa ako mu je sredina u prozoru.</summary>
+    private static List<CadPoint> CurveCrossingClicks(
+        CadDocument document, CadEntity entity, double minX, double minY, double maxX, double maxY, IReadOnlyCollection<int>? edgeIds, bool extendEdges)
+    {
+        var boundaries = BoundariesFor(document, entity.Id, edgeIds, extendEdges);
+        List<double> cuts;
+        bool cyclic;
+        double span;
+        Func<double, CadPoint> at; // točka za parametar u [0, span] (otvoreno: udio 0..1, cikličko: kut)
+        switch (entity)
+        {
+            case CadArc a when a.Radius > Eps && a.SweepRadians > Eps:
+            {
+                var start = Normalize(a.StartAngle * Math.PI / 180.0);
+                var sweep = a.SweepRadians;
+                double Param(CadPoint p)
+                {
+                    var d = Normalize(CadArcMath.Angle(a.Center.X, a.Center.Y, p.X, p.Y) - start);
+                    return d > sweep + 1e-6 ? (d - sweep < TwoPi - d ? 1 : 0) : Math.Min(d / sweep, 1);
+                }
+
+                cuts = DropEndTouches(Cuts(CadSnap.Prim.Arc(a.Center, a.Radius, start, sweep), boundaries, Param), 1);
+                cyclic = false;
+                span = 1;
+                at = u => new CadPoint(a.Center.X + (a.Radius * Math.Cos(start + (sweep * u))), a.Center.Y + (a.Radius * Math.Sin(start + (sweep * u))));
+                break;
+            }
+
+            case CadCircle c when c.Radius > Eps:
+                cuts = Cuts(CadSnap.Prim.Arc(c.Center, c.Radius, 0, TwoPi), boundaries, p => CadArcMath.Angle(c.Center.X, c.Center.Y, p.X, p.Y));
+                cyclic = true;
+                span = TwoPi;
+                at = t => new CadPoint(c.Center.X + (c.Radius * Math.Cos(t)), c.Center.Y + (c.Radius * Math.Sin(t)));
+                break;
+
+            case CadEllipse el when el.MajorRadius > Eps && el.MinorRadius > Eps:
+            {
+                var ma = el.MajorRadius;
+                var mb = el.MinorRadius;
+                var e1x = el.MajorAxisEnd.X / ma;
+                var e1y = el.MajorAxisEnd.Y / ma;
+                var sweep = el.SweepRadians;
+                var start = Normalize(el.StartParameter);
+                var full = el.IsFull;
+                double Param(CadPoint p)
+                {
+                    var dx = p.X - el.Center.X;
+                    var dy = p.Y - el.Center.Y;
+                    var t = Normalize(Math.Atan2(((-dx * e1y) + (dy * e1x)) / mb, ((dx * e1x) + (dy * e1y)) / ma));
+                    if (full)
+                    {
+                        return t;
+                    }
+
+                    var d = Normalize(t - start);
+                    return d > sweep + 1e-6 ? (d - sweep < TwoPi - d ? 1 : 0) : Math.Min(d / sweep, 1);
+                }
+
+                var all = new List<double>();
+                var points = new List<CadPoint>();
+                var previous = el.PointAt(el.StartParameter);
+                for (var i = 1; i <= EllipseSamples; i++)
+                {
+                    var next = el.PointAt(el.StartParameter + (sweep * i / EllipseSamples));
+                    var segment = CadSnap.Prim.Seg(previous, next);
+                    foreach (var boundary in boundaries)
+                    {
+                        points.Clear();
+                        CadSnap.Intersect(segment, boundary, points);
+                        all.AddRange(points.Select(Param));
+                    }
+
+                    previous = next;
+                }
+
+                cuts = Distinct(all);
+                cyclic = full;
+                if (full)
+                {
+                    span = TwoPi;
+                    at = t => el.PointAt(t);
+                }
+                else
+                {
+                    cuts = DropEndTouches(cuts, 1);
+                    span = 1;
+                    at = u => el.PointAt(el.StartParameter + (sweep * u));
+                }
+
+                break;
+            }
+
+            default:
+                return [];
+        }
+
+        var marks = new List<(double From, double To)>();
+        if (cyclic)
+        {
+            if (cuts.Count < 2)
+            {
+                return [];
+            }
+
+            for (var i = 0; i < cuts.Count; i++)
+            {
+                marks.Add(i + 1 < cuts.Count ? (cuts[i], cuts[i + 1]) : (cuts[i], cuts[0] + span));
+            }
+        }
+        else
+        {
+            var edges = new List<double> { 0 };
+            edges.AddRange(cuts);
+            edges.Add(span);
+            for (var i = 1; i < edges.Count; i++)
+            {
+                if (edges[i] - edges[i - 1] > 1e-9)
+                {
+                    marks.Add((edges[i - 1], edges[i]));
+                }
+            }
+        }
+
+        var clicks = new List<CadPoint>();
+        foreach (var (from, to) in marks)
+        {
+            var q = at((from + to) / 2);
+            if (q.X >= minX && q.X <= maxX && q.Y >= minY && q.Y <= maxY)
+            {
+                clicks.Add(q);
             }
         }
 
