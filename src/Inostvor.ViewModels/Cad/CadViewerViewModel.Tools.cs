@@ -81,6 +81,14 @@ public sealed partial class CadViewerViewModel
 
         ResetInquiry();
         var preselected = isDraw ? [] : SelectedEntities();
+        if (key == "ERASE" && preselected.Length > 0)
+        {
+            // Kao u AutoCAD-u (PICKFIRST): već odabrani objekti se brišu odmah, bez traženja odabira.
+            _lastToolName = key;
+            DeleteRequested();
+            return true;
+        }
+
         CadTool? tool = key switch
         {
             "LINE" => new CadLineTool(),
@@ -93,6 +101,7 @@ public sealed partial class CadViewerViewModel
             "COPY" => new CadCopyTool(preselected),
             "ROTATE" => new CadRotateTool(preselected),
             "MIRROR" => new CadMirrorTool(preselected),
+            "ERASE" => new CadEraseTool(),
             "OFFSET" => new CadOffsetTool(),
             "TRIM" => new CadTrimTool(),
             _ => null,

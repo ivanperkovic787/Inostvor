@@ -1,4 +1,4 @@
-using Inostvor.Cad;
+﻿using Inostvor.Cad;
 using Inostvor.Kernel.Primitives;
 using Inostvor.ViewModels.Cad;
 using Shouldly;
@@ -391,6 +391,42 @@ public sealed class CadToolsViewModelTests
         vm.CancelGesture().ShouldBeTrue();
 
         vm.IsToolActive.ShouldBeFalse();
+        vm.SelectedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Erase_BezOdabira_TraziOdabirIBriseNaEnterJednimKorakomUndo()
+    {
+        var vm = Open();
+        var before = Entities(vm).Count;
+
+        vm.StartTool("ERASE").ShouldBeTrue();
+        vm.IsToolActive.ShouldBeTrue();
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        vm.FinishTool().ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeFalse();
+        Entities(vm).Count.ShouldBe(before - 1);
+        vm.SelectedCount.ShouldBe(0);
+
+        await vm.UndoRequestedAsync();
+        Entities(vm).Count.ShouldBe(before);
+    }
+
+    [Fact]
+    public void Erase_SVecOdabranim_BriseOdmahBezNaredbe()
+    {
+        var vm = Open();
+        var before = Entities(vm).Count;
+        vm.PointerPressed(new Point2(50, 0), false, false);
+        vm.PointerReleased(new Point2(50, 0));
+        vm.SelectedCount.ShouldBe(1);
+
+        vm.StartTool("ERASE").ShouldBeTrue();
+
+        vm.IsToolActive.ShouldBeFalse();
+        Entities(vm).Count.ShouldBe(before - 1);
         vm.SelectedCount.ShouldBe(0);
     }
 

@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
         CadOpenButton.Click += OnCadOpenClick;
         CadSaveButton.Click += OnCadSaveClick;
         CadSaveAsButton.Click += OnCadSaveAsClick;
-        CadDeleteButton.Click += (_, _) => CadViewer.DeleteRequested();
+        CadDeleteButton.Click += (_, _) => StartCadTool("ERASE");
         CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Window
         CadMenuUndo.Click += (_, _) => RunCadHistory(undo: true);
         CadMenuRedo.Click += (_, _) => RunCadHistory(undo: false);
         CadMenuSelectAll.Click += (_, _) => CadViewer.SelectAll();
-        CadMenuDelete.Click += (_, _) => CadViewer.DeleteRequested();
+        CadMenuDelete.Click += (_, _) => StartCadTool("ERASE");
         CadMenuFit.Click += (_, _) => CadViewer.Fit();
         CadMenuDist.Click += (_, _) => StartCadDistance();
         CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
@@ -83,6 +83,16 @@ public sealed partial class MainWindow : Window
             }
         };
         RefreshLayerBar();
+
+        // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
+        CadViewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CadViewer.CommandLineText))
+            {
+                RenderCadCommandLog();
+            }
+        };
+        RenderCadCommandLog();
 
         // Naredbe crtanja i izmjene: gumbi palete i stavke izbornika pokreću ISTU naredbu (StartTool); stanje gumba prati VM.
         ToggleButton[] toolButtons =
@@ -773,6 +783,37 @@ public sealed partial class MainWindow : Window
         CadGroupModify.IsChecked = modify;
         CadDrawFrame.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
         CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RenderCadCommandLog()
+    {
+        var lines = CadViewer.CommandLineText.Split('\n');
+        var dim = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 150, 150, 150));
+        var bright = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
+        var name = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 159, 28));
+        CadCommandLog.Inlines.Clear();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var last = i == lines.Length - 1;
+            var space = line.IndexOf(' ', StringComparison.Ordinal);
+            var token = space > 1 ? line[..space] : string.Empty;
+            var isName = token.Length > 1 && token.All(ch => ch is >= 'A' and <= 'Z');
+            if (i > 0)
+            {
+                CadCommandLog.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
+            }
+
+            if (isName)
+            {
+                CadCommandLog.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = token, Foreground = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                CadCommandLog.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line[space..], Foreground = last ? bright : dim });
+            }
+            else
+            {
+                CadCommandLog.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line, Foreground = last ? bright : dim });
+            }
+        }
     }
 
     private void ReportLayerProblem(string? problem)

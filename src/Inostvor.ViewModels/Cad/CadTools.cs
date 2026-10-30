@@ -1,4 +1,4 @@
-using Inostvor.Cad;
+﻿using Inostvor.Cad;
 using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.ViewModels.Cad;
@@ -1263,6 +1263,28 @@ internal abstract class CadSelectTool : CadTool
     }
 
     protected string SelectPrompt => Name + " Odaberite objekte (klik ili okvir), pa Enter:";
+}
+
+/// <summary>ERASE: odabir objekata (klik ili okvir), pa Enter briše; jedan korak Undo. Već odabrani objekti se brišu odmah (bez te naredbe).</summary>
+internal sealed class CadEraseTool() : CadSelectTool([])
+{
+    public override string Name => "ERASE";
+
+    public override string Prompt => SelectPrompt;
+
+    public override bool ClearsSelectionOnEnd => true;
+
+    public override CadToolOutcome Finish(CadToolEnv env)
+    {
+        var chosen = env.Selected;
+        if (chosen.Count == 0)
+        {
+            return CadToolOutcome.Say("ERASE: odaberite barem jedan objekt (klik ili okvir), pa Enter.");
+        }
+
+        var description = Inv($"ERASE ({chosen.Count})");
+        return new CadToolOutcome(new CadToolEdit([.. chosen.Select(e => e.Id)], [], [], description), "  " + description, End: true);
+    }
 }
 
 /// <summary>MOVE: bazna točka (ili pomak), pa druga točka; Enter na drugom upitu uzima prvu točku kao pomak (kao u AutoCAD-u).</summary>
