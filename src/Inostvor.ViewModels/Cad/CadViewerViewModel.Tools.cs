@@ -23,7 +23,11 @@ public sealed partial class CadViewerViewModel
     private Point2? _lastPoint;
     private CadDocument? _toolDocument;
 
-    private static readonly string[] DrawToolNames = ["LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE"];
+    private static readonly string[] DrawToolNames =
+    [
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE",
+        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE",
+    ];
 
     /// <summary>Naziv aktivne naredbe crtanja/izmjene (LINE, MOVE, …) ili <c>null</c>.</summary>
     public string? ActiveToolName => _tool?.Name;
@@ -104,6 +108,16 @@ public sealed partial class CadViewerViewModel
             "ERASE" => new CadEraseTool(),
             "OFFSET" => new CadOffsetTool(),
             "TRIM" => new CadTrimTool(),
+            "DIMLINEAR" => new CadDimLinearTool(aligned: false),
+            "DIMALIGNED" => new CadDimLinearTool(aligned: true),
+            "DIMCONTINUE" => new CadDimChainTool(baseline: false, _document),
+            "DIMBASELINE" => new CadDimChainTool(baseline: true, _document),
+            "DIMRADIUS" => new CadDimRadialTool(diameter: false),
+            "DIMDIAMETER" => new CadDimRadialTool(diameter: true),
+            "DIMCENTER" => new CadDimCenterTool(),
+            "DIMANGULAR" => new CadDimAngularTool(),
+            "DIMORDINATE" => new CadDimOrdinateTool(),
+            "DIMBREAK" => new CadDimBreakTool(),
             _ => null,
         };
         if (tool is null)
@@ -197,6 +211,14 @@ public sealed partial class CadViewerViewModel
 
                 _ = UndoRequestedAsync();
                 return true;
+            case "DIMREGEN":
+                _lastToolName = command;
+                ResetInquiry();
+                return RegenerateDimensions();
+            case "DIMSTYLE":
+                _lastToolName = command;
+                RequestDimStyleManager();
+                return true;
             case "REDO":
                 _lastToolName = command;
                 if (!CanRedo)
@@ -249,7 +271,7 @@ public sealed partial class CadViewerViewModel
             : [.. _selection.Ids.OrderBy(id => id).Select(_document.FindEntity).OfType<CadEntity>()];
 
     private CadToolEnv ToolEnv()
-        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint);
+        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint, ActiveDimStyle);
 
     private void Announce(CadTool tool)
     {
@@ -268,7 +290,7 @@ public sealed partial class CadViewerViewModel
         var tool = _tool!;
         _tool = null;
         if (_document is { } document && ReferenceEquals(document, _toolDocument)
-            && tool.Cancel(new CadToolEnv(document, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint)) is { Edit: { } edit })
+            && tool.Cancel(new CadToolEnv(document, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint, ActiveDimStyle)) is { Edit: { } edit })
         {
             CommitToolEdit(edit, selectAdded: false);
         }
@@ -465,6 +487,12 @@ public sealed partial class CadViewerViewModel
 
         Log("> " + input);
         var env = ToolEnv();
+        if (tool.AcceptsFreeText)
+        {
+            ApplyOutcome(tool, tool.Text(env, input)); // tekst kote: neizmijenjen (velika/mala slova, razmaci, simboli)
+            return true;
+        }
+
         if (tool.Wants == CadToolWants.Point && CadInquiry.TryParsePoint(input, tool.BasePoint, out var point))
         {
             ConsumeOneShotSnap();
@@ -575,6 +603,26 @@ public sealed partial class CadViewerViewModel
             case CadPolyline polyline:
                 paths.Add(new ScenePreviewPath(PolylinePoints(polyline)));
                 break;
+            case CadDimension dimension:
+            {
+                var graphic = CadDimGeometry.Build(dimension);
+                foreach (var poly in graphic.Lines.Concat(graphic.TextStrokes))
+                {
+                    if (poly.Count >= 2)
+                    {
+                        paths.Add(new ScenePreviewPath([.. poly.Select(p => new Point2(p.X, p.Y))]));
+                    }
+                }
+
+                foreach (var arc in graphic.Arcs)
+                {
+                    var steps = Math.Max(8, (int)Math.Ceiling(CircleSamples * arc.SweepRadians / (2 * Math.PI)));
+                    paths.Add(new ScenePreviewPath(ArcPoints(arc.Center, arc.Radius, arc.StartRadians, arc.SweepRadians, steps)));
+                }
+
+                break;
+            }
+
             default:
                 break; // SPLINE se ne prikazuje u pregledu (naredbe ga ne mijenjaju)
         }

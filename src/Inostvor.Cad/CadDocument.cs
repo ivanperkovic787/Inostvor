@@ -14,6 +14,7 @@ public sealed class CadDocument
 
     private readonly List<CadEntity> _entities = [];
     private readonly List<CadLayer> _layers = [new CadLayer(DefaultLayerName)];
+    private readonly List<CadDimStyle> _dimStyles = [CadDimStyle.Default];
     private readonly List<UnsupportedEntity> _unsupported = [];
     private readonly List<string> _warnings = [];
     private readonly List<CadAttributeLossItem> _attributeLoss = [];
@@ -33,6 +34,7 @@ public sealed class CadDocument
         SourcePath = sourcePath;
         Entities = _entities.AsReadOnly();
         Layers = _layers.AsReadOnly();
+        DimStyles = _dimStyles.AsReadOnly();
         Unsupported = _unsupported.AsReadOnly();
         Warnings = _warnings.AsReadOnly();
         AttributeLoss = _attributeLoss.AsReadOnly();
@@ -44,6 +46,9 @@ public sealed class CadDocument
     public IReadOnlyList<CadEntity> Entities { get; }
 
     public IReadOnlyList<CadLayer> Layers { get; }
+
+    /// <summary>Stilovi kotiranja (DIMSTYLE); uvijek sadrži barem zadani stil.</summary>
+    public IReadOnlyList<CadDimStyle> DimStyles { get; }
 
     /// <summary>Entiteti iz izvornika koje CAD ne modelira (neće postojati u izvezenom DXF-u).</summary>
     public IReadOnlyList<UnsupportedEntity> Unsupported { get; }
@@ -238,6 +243,146 @@ public sealed class CadDocument
         }
 
         _layers[index] = current with { Name = newName };
+        Notify(before);
+        return null;
+    }
+
+    public CadDimStyle? FindDimStyle(string name)
+        => _dimStyles.Find(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Broj kota koje koriste stil.</summary>
+    public int DimStyleUsage(string name)
+        => _entities.Count(e => e is CadDimension d && string.Equals(d.Style.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Dodaje stil kotiranja; ako već postoji (bez obzira na velika/mala slova) vraća postojeći i ništa ne mijenja.</summary>
+    public CadDimStyle AddDimStyle(CadDimStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        if (style.Validate() is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(style));
+        }
+
+        var existing = FindDimStyle(style.Name);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        _dimStyles.Add(style);
+        Notify(before);
+        return style;
+    }
+
+    /// <summary>
+    /// Zamjenjuje postavke postojećeg stila (naziv se ne mijenja) i osvježava SVE kote koje ga koriste. Kao i izmjene slojeva briše
+    /// povijest (tablica stilova nije dio koraka povijesti). Vraća <c>null</c> kad je uspjelo, inače razlog.
+    /// </summary>
+    public string? UpdateDimStyle(CadDimStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        var index = _dimStyles.FindIndex(s => string.Equals(s.Name, style.Name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return $"Stil kotiranja '{style.Name}' ne postoji.";
+        }
+
+        var updated = style with { Name = _dimStyles[index].Name };
+        if (updated.Validate() is { } problem)
+        {
+            return problem;
+        }
+
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        _dimStyles[index] = updated;
+        for (var i = 0; i < _entities.Count; i++)
+        {
+            if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, updated.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                _entities[i] = d with { Style = updated };
+            }
+        }
+
+        Notify(before);
+        return null;
+    }
+
+    /// <summary>Briše stil. Nije dopušteno za zadani stil i za stil koji koriste kote. Vraća <c>null</c> kad je obrisan, inače razlog.</summary>
+    public string? RemoveDimStyle(string name)
+    {
+        var index = _dimStyles.FindIndex(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return $"Stil kotiranja '{name}' ne postoji.";
+        }
+
+        if (string.Equals(_dimStyles[index].Name, CadDimStyle.DefaultName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Zadani stil '{CadDimStyle.DefaultName}' se ne može obrisati.";
+        }
+
+        if (DimStyleUsage(_dimStyles[index].Name) > 0)
+        {
+            return $"Stil '{_dimStyles[index].Name}' koriste kote pa se ne može obrisati.";
+        }
+
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        _dimStyles.RemoveAt(index);
+        Notify(before);
+        return null;
+    }
+
+    /// <summary>Preimenuje stil (i stil zapisan u njegovim kotama). Zadani stil se ne preimenuje. Vraća <c>null</c> kad je uspjelo, inače razlog.</summary>
+    public string? RenameDimStyle(string oldName, string newName)
+    {
+        newName = (newName ?? string.Empty).Trim();
+        var index = _dimStyles.FindIndex(s => string.Equals(s.Name, oldName, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return $"Stil kotiranja '{oldName}' ne postoji.";
+        }
+
+        var current = _dimStyles[index];
+        if (string.Equals(current.Name, CadDimStyle.DefaultName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Zadani stil '{CadDimStyle.DefaultName}' se ne može preimenovati.";
+        }
+
+        if (newName.Length == 0)
+        {
+            return "Naziv stila ne smije biti prazan.";
+        }
+
+        if (string.Equals(current.Name, newName, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (_dimStyles.Exists(s => string.Equals(s.Name, newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"Stil '{newName}' već postoji.";
+        }
+
+        var renamed = current with { Name = newName };
+        var before = Snapshot();
+        Touch();
+        ClearHistory();
+        _dimStyles[index] = renamed;
+        for (var i = 0; i < _entities.Count; i++)
+        {
+            if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, current.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                _entities[i] = d with { Style = renamed };
+            }
+        }
+
         Notify(before);
         return null;
     }
@@ -562,6 +707,13 @@ public sealed class CadDocument
             newList.Add(withId);
         }
 
+        // Asocijativne kote: kote čije veze pokazuju na izmijenjene entitete dobivaju nove definicijske točke u ISTOM koraku povijesti.
+        touched += RefreshAssociativeDimensions(newList, replaceMap);
+        if (_revision > long.MaxValue - touched)
+        {
+            throw new OverflowException("Brojač izmjena dokumenta je iscrpljen.");
+        }
+
         var step = new CadHistoryStep(description, [], StateOf(_revision), _revision + touched)
         {
             Before = oldList,
@@ -599,6 +751,44 @@ public sealed class CadDocument
 
         Notify(before);
         return added;
+    }
+
+    /// <summary>
+    /// Osvježava kote vezane na zamijenjene entitete (osim kota koje su i same zamijenjene u istoj izmjeni). Mijenja <paramref name="list"/>;
+    /// vraća broj osvježenih kota.
+    /// </summary>
+    private static int RefreshAssociativeDimensions(List<CadEntity> list, Dictionary<int, CadEntity> replaced)
+    {
+        if (replaced.Count == 0 || !list.Exists(e => e is CadDimension))
+        {
+            return 0;
+        }
+
+        var byId = new Dictionary<int, CadEntity>(list.Count);
+        foreach (var e in list)
+        {
+            byId[e.Id] = e;
+        }
+
+        CadEntity? Find(int id) => byId.TryGetValue(id, out var found) ? found : null;
+        var refreshed = 0;
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i] is not CadDimension dim || replaced.ContainsKey(dim.Id) || !dim.Links().Any(l => replaced.ContainsKey(l.Link.EntityId)))
+            {
+                continue;
+            }
+
+            var updated = CadDimAssociation.Update(dim, Find);
+            if (!ReferenceEquals(updated, dim))
+            {
+                list[i] = updated;
+                byId[updated.Id] = updated;
+                refreshed++;
+            }
+        }
+
+        return refreshed;
     }
 
     private int[] UndoSnapshot(CadHistoryStep step)

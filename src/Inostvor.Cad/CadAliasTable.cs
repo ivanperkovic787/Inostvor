@@ -15,6 +15,8 @@ public sealed class CadAliasTable
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "MOVE", "COPY", "ROTATE", "MIRROR", "OFFSET", "TRIM", "ERASE",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
+        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE",
+        "DIMSTYLE", "DIMREGEN", "DIMBREAK",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>
@@ -40,6 +42,25 @@ public sealed class CadAliasTable
         ["LI"] = "LIST",
         ["LS"] = "LIST",
         ["U"] = "UNDO",
+        ["DIMLIN"] = "DIMLINEAR",
+        ["DLI"] = "DIMLINEAR",
+        ["DIMALI"] = "DIMALIGNED",
+        ["DAL"] = "DIMALIGNED",
+        ["DIMCONT"] = "DIMCONTINUE",
+        ["DCO"] = "DIMCONTINUE",
+        ["DIMBASE"] = "DIMBASELINE",
+        ["DBA"] = "DIMBASELINE",
+        ["DIMRAD"] = "DIMRADIUS",
+        ["DRA"] = "DIMRADIUS",
+        ["DIMDIA"] = "DIMDIAMETER",
+        ["DDI"] = "DIMDIAMETER",
+        ["DCE"] = "DIMCENTER",
+        ["DIMANG"] = "DIMANGULAR",
+        ["DAN"] = "DIMANGULAR",
+        ["DIMORD"] = "DIMORDINATE",
+        ["DOR"] = "DIMORDINATE",
+        ["D"] = "DIMSTYLE",
+        ["DIMSTY"] = "DIMSTYLE",
     };
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };

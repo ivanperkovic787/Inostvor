@@ -20,8 +20,72 @@ internal static class CadPropertyRows
             CadPolyline p => ForPolyline(p, unit),
             CadEllipse e => ForEllipse(e, unit),
             CadSpline s => ForSpline(s, unit),
+            CadDimension d => ForDimension(d, unit),
             _ => [],
         };
+    }
+
+    private static string DimKindName(CadDimKind kind) => kind switch
+    {
+        CadDimKind.Linear => "Linearna",
+        CadDimKind.Aligned => "Poravnata",
+        CadDimKind.Radius => "Polumjer",
+        CadDimKind.Diameter => "Promjer",
+        CadDimKind.Angular => "Kutna",
+        CadDimKind.Ordinate => "Ordinatna",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>Kota: vrsta, izmjera, prikazani/zamjenski tekst, stil, definicijske točke, asocijativnost i prekidi.</summary>
+    private static List<CadPropertyRow> ForDimension(CadDimension d, string unit)
+    {
+        var rows = new List<CadPropertyRow> { Text("Vrsta kote", DimKindName(d.Kind)) };
+        switch (d.Kind)
+        {
+            case CadDimKind.Angular:
+                rows.Add(Ang("Izmjera", d.Measurement));
+                break;
+            case CadDimKind.Ordinate:
+                rows.Add(Len(d.OrdinateX ? "Izmjera (X)" : "Izmjera (Y)", d.Measurement, unit));
+                break;
+            default:
+                rows.Add(Len("Izmjera", d.Measurement, unit));
+                break;
+        }
+
+        rows.Add(Text("Tekst kote", d.DisplayText.Length == 0 ? "(bez teksta)" : d.DisplayText));
+        rows.Add(Text("Zamjenski tekst", string.IsNullOrEmpty(d.TextOverride) ? "—" : d.TextOverride));
+        rows.Add(Text("Stil kote", d.StyleName));
+        if (d.Kind == CadDimKind.Linear)
+        {
+            rows.Add(Ang("Kut kotne linije", d.Rotation));
+        }
+
+        rows.Add(Plain("Točka 1 X", d.P1.X));
+        rows.Add(Plain("Točka 1 Y", d.P1.Y));
+        rows.Add(Plain("Točka 2 X", d.P2.X));
+        rows.Add(Plain("Točka 2 Y", d.P2.Y));
+
+        if (d.Kind is CadDimKind.Linear or CadDimKind.Aligned or CadDimKind.Angular or CadDimKind.Ordinate)
+        {
+            rows.Add(Plain("Točka 3 X", d.P3.X));
+            rows.Add(Plain("Točka 3 Y", d.P3.Y));
+        }
+
+        if (d.Kind == CadDimKind.Angular)
+        {
+            rows.Add(Plain("Točka luka X", d.P4.X));
+            rows.Add(Plain("Točka luka Y", d.P4.Y));
+        }
+
+        var links = d.Links().Count();
+        rows.Add(Text("Asocijativna", links == 0 ? "Ne" : string.Create(CultureInfo.InvariantCulture, $"Da ({links} veza)")));
+        if (d.BreakIds.Count > 0)
+        {
+            rows.Add(Text("Prekida", d.BreakIds.Count.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return rows;
     }
 
     /// <summary>Redci MASSPROP-a za lik: površina, opseg, težište, momenti tromosti oko ishodišta i težišta, polumjeri tromosti, glavni momenti.</summary>

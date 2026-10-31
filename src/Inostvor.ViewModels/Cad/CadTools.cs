@@ -27,8 +27,12 @@ internal sealed record CadToolOutcome(CadToolEdit? Edit = null, string? Message 
 }
 
 /// <summary>Okolina naredbe: dokument, sloj za crtanje i (lijeno) trenutni odabir.</summary>
-internal sealed class CadToolEnv(CadDocument document, string layer, Func<IReadOnlyList<CadEntity>> selected, Point2? lastPoint = null)
+internal sealed class CadToolEnv(
+    CadDocument document, string layer, Func<IReadOnlyList<CadEntity>> selected, Point2? lastPoint = null, CadDimStyle? dimStyle = null)
 {
+    /// <summary>Aktivni stil kotiranja: nove kote ga dobivaju (DIMSTYLE).</summary>
+    public CadDimStyle DimStyle { get; } = dimStyle ?? document.FindDimStyle(CadDimStyle.DefaultName) ?? CadDimStyle.Default;
+
     /// <summary>Zadnja zadana točka (kao LASTPOINT): Enter na prvom upitu LINE-a nastavlja od nje.</summary>
     public Point2? LastPoint { get; } = lastPoint;
 
@@ -56,6 +60,9 @@ internal abstract class CadTool
 
     /// <summary>Prima li naredba sada i običan broj (polumjer, kut, odmak).</summary>
     public virtual bool AcceptsNumber => false;
+
+    /// <summary>Naredba sada očekuje slobodan tekst (npr. tekst kote); upisano se predaje <see cref="Text"/> neizmijenjeno.</summary>
+    public virtual bool AcceptsFreeText => false;
 
     /// <summary>Prethodna točka: baza za PER/TAN/PAR snap i za relativni unos (@dX,dY).</summary>
     public virtual Point2? BasePoint => null;

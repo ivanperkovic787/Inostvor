@@ -41,6 +41,16 @@ internal static class CadSceneBuilder
                 continue;
             }
 
+            if (entity is CadDimension dimension)
+            {
+                if (!AddDimension(contours, dimension, document))
+                {
+                    skipped++;
+                }
+
+                continue;
+            }
+
             var segments = new List<ISegment>();
             try
             {
@@ -253,6 +263,63 @@ internal static class CadSceneBuilder
         {
             AddLine(segments, previous, P(points[0]));
         }
+    }
+
+    /// <summary>
+    /// Kota: slika se izvodi iz podataka (<see cref="CadDimGeometry.Build"/>). Svaka kotna/pomoćna linija, strelica, kotni luk i potez
+    /// teksta je zasebna kontura s ISTIM Id-jem kote, pa odabir/označavanje cijele kote radi kao za ostale entitete.
+    /// Vraća false ako se ništa nije moglo nacrtati.
+    /// </summary>
+    private static bool AddDimension(List<Contour> contours, CadDimension dim, CadDocument document)
+    {
+        var graphic = CadDimGeometry.Build(dim, document.FindEntity);
+        var added = 0;
+        foreach (var poly in graphic.Lines.Concat(graphic.TextStrokes))
+        {
+            var segments = new List<ISegment>();
+            if (poly.Count > 0)
+            {
+                var previous = P(poly[0]);
+                for (var i = 1; i < poly.Count; i++)
+                {
+                    var current = P(poly[i]);
+                    if (previous.DistanceTo(current) < MinSegmentLength)
+                    {
+                        continue;
+                    }
+
+                    segments.Add(new LineSeg(previous, current));
+                    previous = current;
+                }
+            }
+
+            if (segments.Count > 0)
+            {
+                contours.Add(new Contour(dim.Id, new Polyline2(segments), dim.Layer, ContourKind.Unclassified, closedByTolerance: false));
+                added++;
+            }
+        }
+
+        foreach (var arc in graphic.Arcs)
+        {
+            var segments = new List<ISegment>();
+            try
+            {
+                AddArc(segments, P(arc.Center), arc.Radius, arc.StartRadians, arc.SweepRadians);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (segments.Count > 0)
+            {
+                contours.Add(new Contour(dim.Id, new Polyline2(segments), dim.Layer, ContourKind.Unclassified, closedByTolerance: false));
+                added++;
+            }
+        }
+
+        return added > 0;
     }
 
     /// <summary>Vraca true ako je elipsa morala biti ogranicena granicom segmenata.</summary>

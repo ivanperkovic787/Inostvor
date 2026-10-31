@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION" };
 
     private const double Tol = 1e-9;
 
@@ -122,10 +122,41 @@ public static class CadDxfReader
             }
         }
 
+        step[0] = "dimstyles";
+        CadDimStyle StyleOf(netDxf.Tables.DimensionStyle ds)
+        {
+            var mapped = CadDimDxf.FromNet(ds);
+            if (mapped.Validate() is not null)
+            {
+                mapped = CadDimStyle.Default with { Name = ds.Name };
+            }
+
+            return doc.FindDimStyle(mapped.Name) ?? doc.AddDimStyle(mapped);
+        }
+
+        foreach (var ds in source.DimensionStyles)
+        {
+            if (ds is null || string.Equals(ds.Name, netDxf.Tables.DimensionStyle.Default.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // „Standard" se uvodi tek kad ga neka kota koristi
+            }
+
+            var mapped = CadDimDxf.FromNet(ds);
+            if (doc.FindDimStyle(mapped.Name) is null)
+            {
+                StyleOf(ds);
+            }
+            else if (mapped.Validate() is null)
+            {
+                doc.UpdateDimStyle(mapped);
+            }
+        }
+
         step[0] = "entities";
         var seenModelled = 0;
         var flagged = 0;
         var splines = SplineContext.Create(raw);
+        var rotatedDims = source.Entities.Dimensions.Any() ? CadDimDxf.ScanRotated(File.ReadAllBytes(path)) : new Dictionary<string, double>();
         var netSplineHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in source.Entities.All)
         {
@@ -139,7 +170,7 @@ public static class CadDxfReader
                 netSplineHandles.Add(netSpline.Handle);
             }
 
-            if (!TryModel(e, splines, out var model, out var reason))
+            if (!TryModel(e, splines, StyleOf, rotatedDims, out var model, out var reason))
             {
                 if (reason is not null)
                 {
@@ -290,7 +321,7 @@ public static class CadDxfReader
 
     // netDxf ne vraća REGION, a SPLINE/HATCH/... se u CAD ne modeliraju: TryModel prihvaća samo modelirane tipove;
     // za ostale vraća false BEZ razloga jer ih bilježi sirovo skeniranje (jedan zapis po entitetu, bez duplikata).
-    private static bool TryModel(EntityObject e, SplineContext splines, out CadEntity? model, out string? reason)
+    private static bool TryModel(EntityObject e, SplineContext splines, Func<netDxf.Tables.DimensionStyle, CadDimStyle> styleOf, IReadOnlyDictionary<string, double> rotatedDims, out CadEntity? model, out string? reason)
     {
         model = null;
         reason = null;
@@ -298,6 +329,9 @@ public static class CadDxfReader
 
         switch (e)
         {
+            case Dimension dimension:
+                return CadDimDxf.TryRead(dimension, layer, styleOf, rotatedDims, out model, out reason);
+
             case Line line:
                 if (!IsPlanar(e, line.StartPoint.Z, line.EndPoint.Z, out reason))
                 {
@@ -588,6 +622,7 @@ public static class CadDxfReader
         Polyline2D => "LWPOLYLINE",
         Ellipse => "ELLIPSE",
         Spline => "SPLINE",
+        Dimension => "DIMENSION",
         _ => e.Type.ToString(),
     };
 }

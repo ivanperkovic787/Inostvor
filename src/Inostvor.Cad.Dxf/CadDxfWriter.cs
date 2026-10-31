@@ -110,11 +110,20 @@ public static class CadDxfWriter
             }
         }
 
+        // Kote: prava DIMENSION s blokom crteža koji gradi netDxf; stilovi se zapisuju u DIMSTYLE tablicu.
+        dxf.BuildDimensionBlocks = true;
+        var netStyles = new Dictionary<string, netDxf.Tables.DimensionStyle>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in document.DimStyles)
+        {
+            netStyles[s.Name] = CadDimDxf.ToNet(s);
+        }
+
         foreach (var e in document.Entities)
         {
             var layer = dxf.Layers[e.Layer];
             EntityObject entity = e switch
             {
+                CadDimension dim => CadDimDxf.ToNet(dim, netStyles.TryGetValue(dim.Style.Name, out var ns) ? ns : (netStyles[dim.Style.Name] = CadDimDxf.ToNet(dim.Style))),
                 CadLine l => new Line(new Vector2(l.Start.X, l.Start.Y), new Vector2(l.End.X, l.End.Y)),
                 CadArc a => new Arc(new Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle),
                 CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),

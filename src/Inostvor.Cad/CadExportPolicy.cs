@@ -75,6 +75,13 @@ public static class CadExportPolicy
             warnings.Add($"{s.TypeName} × {s.Count}: neće postojati u izvezenoj datoteci.");
         }
 
+        // Prekidi kota (DIMBREAK) nemaju zapis u DXF-u: kota se sprema cijela. Ne gubi se tiho — traži potvrdu.
+        var broken = document.Entities.OfType<CadDimension>().Count(d => d.BreakIds.Count > 0);
+        if (broken > 0)
+        {
+            warnings.Add($"DIMBREAK × {broken}: prekidi kota ne postoje u DXF-u; kote će u izvezenoj datoteci biti bez prekida.");
+        }
+
         // Atributi koje model ne cuva (boja/tip linije/debljina ...): izvoz ih ne prenosi, pa traži izričitu potvrdu.
         warnings.AddRange(CadAttributeLossText.Describe(document));
 

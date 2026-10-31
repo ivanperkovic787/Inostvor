@@ -1078,3 +1078,20 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.Aliases.get -> Inostvor.Cad.CadAliasT
 Inostvor.ViewModels.Cad.CadViewerViewModel.UseAliases(Inostvor.Cad.CadAliasTable! aliases, System.Collections.Generic.IEnumerable<string!>? problems = null) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.DefaultSnapKinds.get -> Inostvor.Cad.CadSnapKinds
 Inostvor.ViewModels.Cad.CadViewerViewModel.UseDefaultSnapKinds(Inostvor.Cad.CadSnapKinds kinds) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.DimStyleManagerRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DimStyleModels.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Cad.CadDimStyle!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveDimStyle.get -> Inostvor.Cad.CadDimStyle!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveDimStyleName.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedDimensionCount.get -> int
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasSelectedDimensions.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.DimStyleNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimStyleName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimStyleName.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.MakeDimStyleCurrent(string! name) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.NewDimStyle(string! name, string? basedOn = null) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetDimStyle(Inostvor.Cad.CadDimStyle! updated) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DeleteDimStyle(string! name) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.RenameDimStyle(string! oldName, string! newName) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyDimStyleToSelection(string! name) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.RunCommandByName(string! name) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.RegenerateDimensions() -> bool

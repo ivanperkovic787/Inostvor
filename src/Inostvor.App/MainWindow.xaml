@@ -340,7 +340,24 @@
             <MenuFlyoutItem x:Name="CadMenuRect" Tag="RECT" Text="RECT — pravokutnik" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuEllipse" Tag="ELLIPSE" Text="ELLIPSE — elipsa" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
-          <MenuBarItem Title="Kote" IsEnabled="False" />
+          <MenuBarItem Title="Kote">
+            <MenuFlyoutItem x:Name="CadMenuDimLinear" Tag="DIMLINEAR" Text="DIMLINEAR — linearna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimAligned" Tag="DIMALIGNED" Text="DIMALIGNED — poravnata" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimContinue" Tag="DIMCONTINUE" Text="DIMCONTINUE — nastavna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimBaseline" Tag="DIMBASELINE" Text="DIMBASELINE — bazna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuDimRadius" Tag="DIMRADIUS" Text="DIMRADIUS — polumjer" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimDiameter" Tag="DIMDIAMETER" Text="DIMDIAMETER — promjer" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimCenter" Tag="DIMCENTER" Text="DIMCENTER — oznaka središta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuDimAngular" Tag="DIMANGULAR" Text="DIMANGULAR — kut" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimOrdinate" Tag="DIMORDINATE" Text="DIMORDINATE — ordinata" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuDimBreak" Tag="DIMBREAK" Text="DIMBREAK — prekid kote" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimRegen" Text="DIMREGEN — ponovno izračunaj kote" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuDimStyle" Text="DIMSTYLE — stilovi kotiranja…" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+          </MenuBarItem>
           <MenuBarItem Title="Izmjena">
             <MenuFlyoutItem x:Name="CadMenuMove" Tag="MOVE" Text="MOVE — pomakni" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuCopy" Tag="COPY" Text="COPY — kopiraj" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -651,9 +668,9 @@
                             ToolTipService.ToolTip="Izmjena (MODIFY)">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2.5,8.5 L8.5,2.5 M5,2.5 H8.5 V6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M18.5,6.5 A3.5,3.5 0 1 1 15,3 M13.4,1.4 L15.4,3 L13.4,4.6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M10,11 V18.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Path Data="M2.5,18 H8 V12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M17.5,18 H12 V12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="12.9" Canvas.Top="4.4" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
-              <ToggleButton IsTabStop="False" x:Name="CadGroupDim" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                            ToolTipService.ToolTip="Kotiranje (DIMENSIONING) — još nije napravljeno">
-                <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,5 V15 M18,5 V15 M2,10 H18 M2,10 L5,8 M2,10 L5,12 M18,10 L15,8 M18,10 L15,12" />
+              <ToggleButton IsTabStop="False" x:Name="CadGroupDim" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                            ToolTipService.ToolTip="Kotiranje (DIMENSIONING)">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 V13 M17,3 V13 M3,8.5 H17 M3,8.5 L6,7.1 M3,8.5 L6,9.9 M17,8.5 L14,7.1 M17,8.5 L14,9.9" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M6.5,16.5 H13.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="6.4" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
               <ToggleButton IsTabStop="False" x:Name="CadGroupSymbols" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
                             ToolTipService.ToolTip="Strojarski simboli (MECHANICAL SYMBOLS) — još nije napravljeno">
@@ -741,6 +758,74 @@
               </Button>
             </StackPanel>
             </Border>
+            <Border x:Name="CadDimFrame" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+            <StackPanel x:Name="CadPanelDim" Spacing="2">
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimLinear" Tag="DIMLINEAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMLINEAR (DIMLIN) — linearna kota: dvije točke (ili Enter i odabir dužine), pa položaj kotne linije; opcije T, H, V, R.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3.5 V13.5 M17,3.5 V13.5 M3,10 H17 M3,10 L6,8.6 M3,10 L6,11.4 M17,10 L14,8.6 M17,10 L14,11.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="13.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="14.9" Canvas.Top="13.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimAligned" Tag="DIMALIGNED" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMALIGNED (DIMALI) — poravnata kota: kotna linija je usporedna s dužinom između dviju točaka.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M4.6,16.5 L1.8,13.1 M15.6,7.5 L12.8,4.1 M2.46,13.9 L13.46,4.9 M2.46,13.9 L5.49,12.85 M2.46,13.9 L4.09,11.15 M13.46,4.9 L11.83,7.65 M13.46,4.9 L10.43,5.95" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="2.9" Canvas.Top="14.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="13.9" Canvas.Top="5.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimContinue" Tag="DIMCONTINUE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMCONTINUE (DIMCONT) — nastavna kota: počinje na drugoj pomoćnoj liniji prethodne kote; U = poništi, S = odaberi osnovnu kotu.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2,3 V14 M9,3 V14 M18,3 V14 M2,9 H18 M2,9 L4.6,7.8 M2,9 L4.6,10.2 M9,9 L6.4,7.8 M9,9 L6.4,10.2 M9,9 L11.6,7.8 M9,9 L11.6,10.2 M18,9 L15.4,7.8 M18,9 L15.4,10.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="6.9" Canvas.Top="14.6" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimBaseline" Tag="DIMBASELINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMBASELINE (DIMBASE) — bazna kota: isto ishodište kao prethodna, kotna linija pomaknuta za razmak stila; U = poništi, S = odaberi osnovnu kotu.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,5 V17 M10,5 V17 M17,5 V11 M3,14 H10 M3,8 H17 M3,14 L5.5,12.9 M3,14 L5.5,15.1 M10,14 L7.5,12.9 M10,14 L7.5,15.1 M3,8 L5.5,6.9 M3,8 L5.5,9.1 M17,8 L14.5,6.9 M17,8 L14.5,9.1" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="15.3" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimRadius" Tag="DIMRADIUS" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMRADIUS (DIMRAD) — polumjer: odaberite luk ili kružnicu, pa položaj kotne linije.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="14" Height="14" Canvas.Left="2" Canvas.Top="3.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Path Data="M9,10.5 L13.95,5.55 M13.95,5.55 L11.2,6.2 M13.95,5.55 L13.3,8.3" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="6.9" Canvas.Top="8.4" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimDiameter" Tag="DIMDIAMETER" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMDIAMETER (DIMDIA) — promjer: odaberite luk ili kružnicu, pa položaj kotne linije.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="14" Height="14" Canvas.Left="2" Canvas.Top="3.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Path Data="M4.05,15.45 L13.95,5.55 M4.05,15.45 L4.7,12.7 M4.05,15.45 L6.8,14.8 M13.95,5.55 L13.3,8.3 M13.95,5.55 L11.2,6.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="6.9" Canvas.Top="8.4" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimCenter" Tag="DIMCENTER" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMCENTER — oznaka središta luka ili kružnice (veličina iz stila kotiranja).">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="16" Height="16" Canvas.Left="2" Canvas.Top="2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Path Data="M10,5.5 V14.5 M5.5,10 H14.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimAngular" Tag="DIMANGULAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMANGULAR (DIMANG) — kut: dvije dužine, luk ili Enter i tri točke; položaj kotnog luka određuje kvadrant.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,16.5 H17.5 M3,16.5 L14,3.5 M11,16.5 A8,8 0 0 0 8.17,10.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="14.4" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimOrdinate" Tag="DIMORDINATE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMORDINATE (DIMORD) — ordinatna kota: točka značajke, pa kraj vodilice; opcije X, Y, T.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M4,15 V6.5 L7.5,3 H17" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M9,9 H15 M9,12 H13" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="1.9" Canvas.Top="12.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+              <ToggleButton IsTabStop="False" x:Name="CadToolDimBreak" Tag="DIMBREAK" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMBREAK — prekid kote: odaberite kotu, pa objekte kojima se prekida; A = automatski, R = ukloni prekide.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2,12 H7.5 M12.5,12 H18 M2,12 L4.6,10.8 M2,12 L4.6,13.2 M18,12 L15.4,10.8 M18,12 L15.4,13.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M10,3 V18" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="5.4" Canvas.Top="9.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="10.4" Canvas.Top="9.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <Button x:Name="CadDimRegenButton" IsTabStop="False" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMREGEN — ponovno izračunaj asocijativne kote prema trenutnoj geometriji (jedan Undo).">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M16,9 A6.5,6.5 0 0 0 4.5,7 M4,3.5 V7.5 H8 M4,11 A6.5,6.5 0 0 0 15.5,13 M16,16.5 V12.5 H12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </Button>
+              <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+              <Button x:Name="CadDimStyleButton" IsTabStop="False" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="DIMSTYLE — stilovi kotiranja: novi, izmjena, brisanje, trenutni stil, promjena stila postojećih kota.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2,5 H18 M2,10 H18 M2,15 H18" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="3.9" Canvas.Top="2.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="10.9" Canvas.Top="7.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="5.9" Canvas.Top="12.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </Button>
+            </StackPanel>
+            </Border>
             </StackPanel>
             </ScrollViewer>
           </StackPanel>
@@ -754,7 +839,7 @@
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Color/Linetype/Lineweight nisu u modelu pa ih nema. -->
         <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
-          <Grid RowDefinitions="Auto,Auto,*">
+          <Grid RowDefinitions="Auto,Auto,Auto,*">
             <TextBlock Text="Svojstva" FontSize="12" FontWeight="SemiBold" Margin="10,8,10,6" />
             <Grid Grid.Row="1" Padding="10,0,10,6" ColumnSpacing="8">
               <Grid.ColumnDefinitions>
@@ -771,7 +856,22 @@
                         IsEnabled="{x:Bind CadViewer.CanChangeLayer, Mode=OneWay}"
                         ToolTipService.ToolTip="Premješta odabrane objekte u odabrani sloj (jedan Undo)." />
             </Grid>
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid Grid.Row="2" Padding="10,0,10,6" ColumnSpacing="8"
+                  Visibility="{x:Bind BoolToVisibility(CadViewer.HasSelectedDimensions), Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="92" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Stil kote" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                        ItemsSource="{x:Bind CadViewer.DimStyleNames, Mode=OneWay}"
+                        SelectedItem="{x:Bind CadViewer.SelectionDimStyleName, Mode=OneWay}"
+                        SelectionChanged="OnSelectionDimStyleComboChanged"
+                        DropDownClosed="OnSelectionLayerComboDropDownClosed"
+                        IsEnabled="{x:Bind CadViewer.CanChangeLayer, Mode=OneWay}"
+                        ToolTipService.ToolTip="Mijenja stil odabranih kota (jedan Undo). Stilovi se uređuju naredbom DIMSTYLE." />
+            </Grid>
+            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{x:Bind CadViewer.Properties, Mode=OneWay}" Margin="0,0,0,8">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="cadvm:CadPropertyRow">

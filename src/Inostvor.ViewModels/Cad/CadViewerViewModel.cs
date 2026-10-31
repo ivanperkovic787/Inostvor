@@ -144,6 +144,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 _previousLayerName = null;
                 RebuildLayers();
                 RefreshProperties();
+                RaiseDimStyleState();
                 SaveStatus = string.Empty;
                 RaiseSaveState();
             }
@@ -1753,6 +1754,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         Raise(nameof(SelectedCount));
         Raise(nameof(CanDelete));
+        Raise(nameof(SelectedDimensionCount));
+        Raise(nameof(HasSelectedDimensions));
+        Raise(nameof(SelectionDimStyleName));
         RaiseHistoryState();
     }
 

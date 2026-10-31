@@ -17,6 +17,14 @@ public static class CadTransforms
             CadArc a => a with { Center = Shift(a.Center, dx, dy) },
             CadEllipse el => el with { Center = Shift(el.Center, dx, dy) },
             CadPolyline p => WithVertices(p, p.Vertices.Select(v => v with { X = v.X + dx, Y = v.Y + dy })),
+            CadDimension dim => dim with
+            {
+                P1 = Shift(dim.P1, dx, dy),
+                P2 = Shift(dim.P2, dx, dy),
+                P3 = Shift(dim.P3, dx, dy),
+                P4 = Shift(dim.P4, dx, dy),
+                TextPosition = dim.TextPosition is { } t ? Shift(t, dx, dy) : null,
+            },
             _ => null,
         };
     }
@@ -46,6 +54,16 @@ public static class CadTransforms
                 var q = RotatePoint(new CadPoint(v.X, v.Y), pivot, radians);
                 return v with { X = q.X, Y = q.Y };
             })),
+            CadDimension { Kind: CadDimKind.Ordinate } => null, // ordinatna kota mjeri u osima crteža: zakretanjem gubi značenje
+            CadDimension dim => dim with
+            {
+                P1 = RotatePoint(dim.P1, pivot, radians),
+                P2 = RotatePoint(dim.P2, pivot, radians),
+                P3 = RotatePoint(dim.P3, pivot, radians),
+                P4 = RotatePoint(dim.P4, pivot, radians),
+                Rotation = NormalizeDegrees(dim.Rotation + degrees),
+                TextPosition = dim.TextPosition is { } t ? RotatePoint(t, pivot, radians) : null,
+            },
             _ => null,
         };
     }
@@ -83,6 +101,16 @@ public static class CadTransforms
                 var q = MirrorPoint(new CadPoint(v.X, v.Y), a, phi);
                 return new CadVertex(q.X, q.Y, -v.Bulge);
             })),
+            CadDimension { Kind: CadDimKind.Ordinate } => null,
+            CadDimension dim => dim with
+            {
+                P1 = MirrorPoint(dim.P1, a, phi),
+                P2 = MirrorPoint(dim.P2, a, phi),
+                P3 = MirrorPoint(dim.P3, a, phi),
+                P4 = MirrorPoint(dim.P4, a, phi),
+                Rotation = NormalizeDegrees((2 * phiDegrees) - dim.Rotation),
+                TextPosition = dim.TextPosition is { } t ? MirrorPoint(t, a, phi) : null,
+            },
             _ => null,
         };
     }

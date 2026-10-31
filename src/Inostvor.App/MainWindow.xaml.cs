@@ -113,6 +113,8 @@ public sealed partial class MainWindow : Window
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse,
             CadToolMove, CadToolCopy, CadToolRotate, CadToolMirror, CadToolOffset, CadToolTrim,
+            CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
+            CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];
         foreach (var toolButton in toolButtons)
         {
@@ -127,17 +129,31 @@ public sealed partial class MainWindow : Window
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuMirror, CadMenuOffset, CadMenuTrim,
+            CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
+            CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
         ];
         foreach (var menuItem in toolMenuItems)
         {
             menuItem.Click += (_, _) => StartCadTool((string)menuItem.Tag);
         }
 
+        // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
+        // javlja VM događajem, a sučelje otvara upravitelj stilova.
+        CadDimRegenButton.Click += (_, _) => CadViewer.RunCommandByName("DIMREGEN");
+        CadMenuDimRegen.Click += (_, _) => CadViewer.RunCommandByName("DIMREGEN");
+        CadDimStyleButton.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
+        CadMenuDimStyle.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
+        CadViewer.DimStyleManagerRequested += (_, _) => OpenDimStyleManager();
+
         CadViewer.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CadViewer.ActiveToolName))
             {
                 SyncCadToolButtons(toolButtons);
+                if (CadViewer.ActiveToolName?.StartsWith("DIM", StringComparison.Ordinal) == true)
+                {
+                    ShowCadToolGroup(CadToolGroup.Dim); // naredba kotiranja pokrenuta tipkanjem: paleta pokazuje skupinu kota
+                }
             }
         };
 
@@ -175,8 +191,9 @@ public sealed partial class MainWindow : Window
             CadViewer.ToggleOtrack();
             CadOtrackStatusButton.IsChecked = CadViewer.IsOtrackOn;
         };
-        CadGroupDraw.Click += (_, _) => ShowCadToolGroup(modify: false);
-        CadGroupModify.Click += (_, _) => ShowCadToolGroup(modify: true);
+        CadGroupDraw.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Draw);
+        CadGroupModify.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Modify);
+        CadGroupDim.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Dim);
         CadGridStatusButton.Click += (_, _) =>
         {
             CadViewer.ToggleGrid();
@@ -842,13 +859,36 @@ public sealed partial class MainWindow : Window
     /// nije bio dostupan nikako — a rotacija se mijenja isključivo ondje. Handler je na korijenskom
     /// Gridu, pa radi u oba moda.
     /// </summary>
-    /// <summary>Paleta: ikone grupa gore, ispod su naredbe odabrane grupe (Crtanje ili Izmjena).</summary>
-    private void ShowCadToolGroup(bool modify)
+    private enum CadToolGroup
     {
-        CadGroupDraw.IsChecked = !modify;
-        CadGroupModify.IsChecked = modify;
-        CadDrawFrame.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
-        CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
+        Draw,
+        Modify,
+        Dim,
+    }
+
+    /// <summary>Paleta: ikone grupa gore, ispod su naredbe odabrane grupe (Crtanje, Izmjena ili Kotiranje).</summary>
+    private void ShowCadToolGroup(CadToolGroup group)
+    {
+        CadGroupDraw.IsChecked = group == CadToolGroup.Draw;
+        CadGroupModify.IsChecked = group == CadToolGroup.Modify;
+        CadGroupDim.IsChecked = group == CadToolGroup.Dim;
+        CadDrawFrame.Visibility = group == CadToolGroup.Draw ? Visibility.Visible : Visibility.Collapsed;
+        CadModifyFrame.Visibility = group == CadToolGroup.Modify ? Visibility.Visible : Visibility.Collapsed;
+        CadDimFrame.Visibility = group == CadToolGroup.Dim ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>DIMSTYLE: upravitelj stilova kotiranja; nakon zatvaranja fokus se vraća u naredbeni redak.</summary>
+    private async void OpenDimStyleManager()
+    {
+        try
+        {
+            await Controls.DimStyleDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
     }
 
     private void ReturnFocusToCadCommand()
@@ -931,7 +971,7 @@ public sealed partial class MainWindow : Window
         switch (root)
         {
             case ButtonBase b:
-                if (!ReferenceEquals(b, CadGroupDim) && !ReferenceEquals(b, CadGroupSymbols) && !ReferenceEquals(b, CadDeleteButton))
+                if (!ReferenceEquals(b, CadGroupSymbols) && !ReferenceEquals(b, CadDeleteButton))
                 {
                     b.IsEnabled = enabled;
                 }
@@ -1201,6 +1241,28 @@ public sealed partial class MainWindow : Window
     }
 
     private bool _selectionLayerBusy;
+
+    /// <summary>Properties: stil odabranih kota; izbor u izborniku mijenja stil svim odabranim kotama (jedan Undo).</summary>
+    private void OnSelectionDimStyleComboChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_selectionLayerBusy || sender is not ComboBox combo || (!combo.IsDropDownOpen && combo.FocusState == FocusState.Unfocused))
+        {
+            return;
+        }
+
+        _selectionLayerBusy = true;
+        try
+        {
+            if (combo.SelectedItem is string name)
+            {
+                CadViewer.SelectionDimStyleName = name;
+            }
+        }
+        finally
+        {
+            _selectionLayerBusy = false;
+        }
+    }
 
     private void OnSelectionLayerComboChanged(object sender, SelectionChangedEventArgs e)
     {

@@ -30,6 +30,9 @@ internal static class CadEntityDescription
                 CultureInfo.InvariantCulture,
                 $"središte ({Num(c.Center.X)}, {Num(c.Center.Y)}) · polumjer {Num(c.Radius)} {unit}"),
             CadArc a => DescribeArc(a, unit),
+            CadDimension d => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{d.Kind} · izmjera {Num(d.Measurement)}{(d.Kind == CadDimKind.Angular ? "°" : " " + unit)} · stil {d.StyleName}"),
             _ => string.Empty,
         };
     }
