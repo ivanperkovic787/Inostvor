@@ -1076,3 +1076,5 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionLayerName.get -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionLayerName.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.Aliases.get -> Inostvor.Cad.CadAliasTable!
 Inostvor.ViewModels.Cad.CadViewerViewModel.UseAliases(Inostvor.Cad.CadAliasTable! aliases, System.Collections.Generic.IEnumerable<string!>? problems = null) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.DefaultSnapKinds.get -> Inostvor.Cad.CadSnapKinds
+Inostvor.ViewModels.Cad.CadViewerViewModel.UseDefaultSnapKinds(Inostvor.Cad.CadSnapKinds kinds) -> void

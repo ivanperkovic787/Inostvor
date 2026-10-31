@@ -470,6 +470,24 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void ZadaneVrsteSnapa_PrimjenjujuSePriOtvaranjuCrteza_AneOdmah()
+    {
+        var vm = Open();
+        var before = vm.SnapKinds;
+        var chosen = CadSnapKinds.Perpendicular | CadSnapKinds.Quadrant;
+
+        vm.UseDefaultSnapKinds(chosen);
+
+        vm.DefaultSnapKinds.ShouldBe(chosen);
+        vm.SnapKinds.ShouldBe(before); // tekuće trajne vrste se ne diraju
+
+        vm.Close();
+        vm.Open("a.dxf"); // novi crtež počinje sa zadanim vrstama
+
+        vm.SnapKinds.ShouldBe(chosen);
+    }
+
+    [Fact]
     public void NaredbeniRedak_NepoznataNaredba_JavljaIJeNePokrece()
     {
         var vm = Open();

@@ -206,10 +206,18 @@ public sealed partial class MainWindow : Window
         };
 
         // Naredbeni redak: aliasi iz korisničke datoteke (stvara se sa zadanim aliasima, uređuje se običnim uređivačem teksta).
-        var aliasProblems = new List<string>();
-        var aliasPath = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Inostvor", "cad-aliases.json");
-        CadViewer.UseAliases(Inostvor.Cad.CadAliasTable.LoadOrCreate(aliasPath, aliasProblems), aliasProblems);
+        var settingsProblems = new List<string>();
+        var aliasTable = Inostvor.Cad.CadAliasTable.LoadOrCreate(Inostvor.App.Services.CadUserSettings.AliasPath, settingsProblems);
+        var optionsProblems = new List<string>();
+        var options = Inostvor.Cad.CadUserOptions.LoadOrCreate(Inostvor.App.Services.CadUserSettings.OptionsPath, optionsProblems);
+        CadViewer.UseDefaultSnapKinds(options.DefaultSnapKinds);
+        CadViewer.UseAliases(aliasTable, settingsProblems.Concat(optionsProblems.Select(problem => "cad-options.json: " + problem)));
+
+        // Alati → Opcije (CAD izbornik) i desni klik na alatnu traku svakog moda otvaraju isti dijalog.
+        CadMenuOptions.Click += (_, _) => OpenOptions(Controls.OptionsMode.Cad);
+        CadToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.Cad);
+        JobToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.Job);
+        SinglePartToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.SinglePart);
 
         // Tipkanje na crtežu ide u naredbeni redak (kao u AutoCAD-u): prvi znak prebacuje fokus i ostaje upisan.
         CadCanvas.CharacterReceived += (_, e) =>
@@ -833,6 +841,44 @@ public sealed partial class MainWindow : Window
         CadGroupModify.IsChecked = modify;
         CadDrawFrame.Visibility = modify ? Visibility.Collapsed : Visibility.Visible;
         CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OpenOptions(Controls.OptionsMode mode)
+    {
+        try
+        {
+            await Controls.OptionsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer, mode);
+            if (mode == Controls.OptionsMode.Cad && CadViewer.CanInquire)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>Desni klik na praznu površinu alatne trake: izbornik s „Opcije…". Klik na gumb, polje ili klizač ne otvara izbornik.</summary>
+    private void OnToolbarRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e, Controls.OptionsMode mode)
+    {
+        var node = e.OriginalSource as DependencyObject;
+        while (node is not null && !ReferenceEquals(node, sender))
+        {
+            if (node is ButtonBase or TextBox or ComboBox or ScrollBar)
+            {
+                return;
+            }
+
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        var item = new MenuFlyoutItem { Text = "Opcije…" };
+        item.Click += (_, _) => OpenOptions(mode);
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+        menu.ShowAt((UIElement)sender, e.GetPosition((UIElement)sender));
+        e.Handled = true;
     }
 
     private void ApplyCadNoDocumentState()

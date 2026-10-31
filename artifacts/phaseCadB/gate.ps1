@@ -9,8 +9,8 @@ New-Item -ItemType Directory -Force -Path $trxDir | Out-Null
 # Pocetno stanje (HEAD 7ba6369): 4144 = Cad.Tests 433 + ViewModels.Tests 1365 + Integration.Tests 469 + ostalo 1877.
 # Ocekivano (zapisano PRIJE pokretanja): +13 novih testova (CadEnvironmentViewModelTests), postojeci nepromijenjeni:
 #   ViewModels.Tests 1411, ukupno 4223.
-$expectedTotal = 4374   # 4341 + 19 (Cad.Tests: aliasi) + 8 (ViewModels.Tests: naredbeni redak)
-$expected = @{ 'Inostvor.Cad.Tests' = 517; 'Inostvor.Integration.Tests' = 469; 'Inostvor.ViewModels.Tests' = 1507 }
+$expectedTotal = 4394   # 4394 = 4374 (zadnji zeleni) + 19 (Cad.Tests: aliasi, validacija, spremanje, opcije) + 1 (ViewModels.Tests: zadane vrste snapa)
+$expected = @{ 'Inostvor.Cad.Tests' = 536; 'Inostvor.Integration.Tests' = 469; 'Inostvor.ViewModels.Tests' = 1508 }
 
 "START $(Get-Date -Format s)" | Out-File $log -Encoding ascii
 "HEAD: $(git rev-parse --short HEAD)" | Out-File $log -Append -Encoding ascii

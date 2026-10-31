@@ -133,6 +133,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 Raise(nameof(HasDocument));
                 Raise(nameof(CanInquire));
                 Raise(nameof(UnitsText));
+                if (value is not null)
+                {
+                    SetSnapKinds(_defaultSnapKinds); // novi crtež počinje sa zadanim vrstama snapa iz korisničkih postavki
+                }
+
                 ResetInquiry();
                 ClearLog();
                 _activeLayerName = null;

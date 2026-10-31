@@ -136,7 +136,7 @@ public sealed partial class CadViewerViewModel
         Aliases = aliases;
         foreach (var problem in problems ?? [])
         {
-            Log("Aliasi: " + problem);
+            Log("Postavke: " + problem);
         }
     }
 

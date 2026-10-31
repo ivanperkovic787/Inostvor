@@ -1,4 +1,4 @@
-using Inostvor.Cad;
+﻿using Inostvor.Cad;
 using Inostvor.Kernel.Primitives;
 using Inostvor.Rendering.Scene;
 
@@ -284,6 +284,14 @@ public sealed partial class CadViewerViewModel
 
     /// <summary>Trajno uključene vrste snapa (isti izvor istine kao gumbi alatne trake i izbornik).</summary>
     public CadSnapKinds SnapKinds => _snapKinds;
+
+    private CadSnapKinds _defaultSnapKinds = CadUserOptions.FactorySnapKinds;
+
+    /// <summary>Zadane vrste snapa (korisničke postavke): primjenjuju se pri otvaranju svakog crteža.</summary>
+    public CadSnapKinds DefaultSnapKinds => _defaultSnapKinds;
+
+    /// <summary>Postavlja zadane vrste snapa; vrijede od sljedećeg otvorenog crteža (tekuće trajne vrste se ne diraju). Nepodržani bitovi se odbacuju.</summary>
+    public void UseDefaultSnapKinds(CadSnapKinds kinds) => _defaultSnapKinds = kinds & CadSnapKinds.All;
 
     /// <summary>Dijalog postavki object snapa: OSNAP, OTRACK i vrste odjednom. Nepodržani bitovi se odbacuju.</summary>
     public void ApplySnapSettings(bool osnap, bool otrack, CadSnapKinds kinds)

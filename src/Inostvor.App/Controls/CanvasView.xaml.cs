@@ -361,6 +361,11 @@ public sealed partial class CanvasView : UserControl
         }
 
         var position = e.GetCurrentPoint(Canvas).Position;
+        if (_panWasRight && host is ICanvasPointerHandler)
+        {
+            return; // CAD: desni miš je samo Enter/izbornik, nikad pan (srednja tipka panira)
+        }
+
         host.Viewport.Pan(
             (position.X - _lastPointerPosition.X) * _dpiScale,
             (position.Y - _lastPointerPosition.Y) * _dpiScale);

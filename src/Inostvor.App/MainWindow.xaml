@@ -36,6 +36,7 @@
          Sada: lijevi Auto stupac = gumbi (stabilne X pozicije), desni * stupac = razlog, poravnat udesno.
          Ponašanje i tekst razloga se NE mijenjaju — 10.7 je isključivo raspored. -->
     <Grid
+        x:Name="JobToolbar"
         Grid.Row="0" Padding="8,6,8,6"
         Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
@@ -229,7 +230,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
-      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
+      <StackPanel x:Name="SinglePartToolbar" Grid.Row="0" Orientation="Horizontal" Spacing="10" Padding="8,6"
                   Background="{ThemeResource LayerFillColorDefaultBrush}">
         <!-- Single Part: „← Natrag" vodi na nesting lim ako se s njega ušlo, inače u Job. -->
         <Button Command="{x:Bind ViewModel.BackFromSinglePartCommand}"
@@ -328,7 +329,9 @@
           </MenuBarItem>
           <MenuBarItem Title="Umetni" IsEnabled="False" />
           <MenuBarItem Title="Format" IsEnabled="False" />
-          <MenuBarItem Title="Alati" IsEnabled="False" />
+          <MenuBarItem Title="Alati">
+            <MenuFlyoutItem x:Name="CadMenuOptions" Text="Opcije…" />
+          </MenuBarItem>
           <MenuBarItem Title="Crtanje">
             <MenuFlyoutItem x:Name="CadMenuLine" Tag="LINE" Text="LINE — linija" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuPline" Tag="PLINE" Text="PLINE — polilinija" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -372,7 +375,7 @@
       </Grid>
 
       <!-- 1: alatna traka (samo ikone, tooltip imenuje naredbu) -->
-      <Border Grid.Row="1" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
+      <Border x:Name="CadToolbar" Grid.Row="1" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <StackPanel Orientation="Horizontal" Spacing="4">
           <Button x:Name="CadOpenButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"

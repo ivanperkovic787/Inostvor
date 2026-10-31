@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace Inostvor.Cad;
 
 /// <summary>
-/// Tablica naredbi i aliasa naredbenog retka. Naredbe su engleske (kao u AutoCAD-u); zadani aliasi su iz acad.pgp. Korisnik ih
-/// mijenja u JSON datoteci <c>{ "aliases": { "L": "LINE", "KR": "CIRCLE" } }</c> — korisnički unos nadjačava zadani, a ključ i
-/// vrijednost se ne razlikuju po veličini slova. Cijeli naziv naredbe uvijek radi.
+/// Tablica naredbi i aliasa naredbenog retka. Naredbe su engleske (kao u AutoCAD-u); zadani aliasi su iz acad.pgp. Datoteka
+/// <c>{ "aliases": { "L": "LINE", "KR": "CIRCLE" } }</c> je POTPUNA tablica (stvara se sa zadanim aliasima; što u njoj nema, ne
+/// postoji, pa se alias može i obrisati). Ključ i vrijednost se ne razlikuju po veličini slova. Cijeli naziv naredbe uvijek radi.
 /// </summary>
 public sealed class CadAliasTable
 {
@@ -50,6 +50,64 @@ public sealed class CadAliasTable
 
     /// <summary>Samo zadani aliasi.</summary>
     public static CadAliasTable Defaults { get; } = new(new Dictionary<string, string>(DefaultAliases, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Svi aliasi (alias → naredba), abecedno.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Entries
+        => [.. _map.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// Provjera jednog unosa aliasa; <c>null</c> = ispravno, inače tekst greške. <paramref name="otherAliases"/> su ostali aliasi u
+    /// tablici (za provjeru duplikata). Alias smije imati samo slova, brojke i _, a ne smije biti naziv naredbe.
+    /// </summary>
+    public static string? ValidateEntry(string? alias, string? command, IEnumerable<string> otherAliases)
+    {
+        ArgumentNullException.ThrowIfNull(otherAliases);
+        var a = alias?.Trim() ?? string.Empty;
+        if (a.Length == 0)
+        {
+            return "Alias ne smije biti prazan.";
+        }
+
+        if (!a.All(c => char.IsLetterOrDigit(c) || c == '_'))
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"Alias \"{a}\" smije sadržavati samo slova, brojke i _.");
+        }
+
+        if (Commands.Contains(a.ToUpperInvariant()))
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"\"{a}\" je naziv naredbe i ne može biti alias.");
+        }
+
+        if (!Commands.Contains(command?.Trim().ToUpperInvariant() ?? string.Empty))
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"Alias \"{a}\": odaberite naredbu.");
+        }
+
+        return otherAliases.Any(o => string.Equals(o?.Trim(), a, StringComparison.OrdinalIgnoreCase))
+            ? string.Create(CultureInfo.InvariantCulture, $"Alias \"{a}\" već postoji.")
+            : null;
+    }
+
+    /// <summary>Potpuna tablica iz zadanih unosa (bez dodavanja zadanih). Neispravni i dvostruki unosi se preskaču i idu u <paramref name="problems"/>.</summary>
+    public static CadAliasTable FromEntries(IEnumerable<KeyValuePair<string, string>> entries, ICollection<string>? problems = null)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (alias, command) in entries)
+        {
+            var error = ValidateEntry(alias, command, map.Keys);
+            if (error is null)
+            {
+                map[alias.Trim()] = command.Trim().ToUpperInvariant();
+            }
+            else
+            {
+                problems?.Add(error);
+            }
+        }
+
+        return new CadAliasTable(map);
+    }
 
     /// <summary>Zadani aliasi + korisnički (nadjačavaju). Nepoznata naredba u korisničkom unosu se preskače i ide u <paramref name="problems"/>.</summary>
     public static CadAliasTable WithUser(IReadOnlyDictionary<string, string>? user, ICollection<string>? problems = null)
@@ -97,6 +155,27 @@ public sealed class CadAliasTable
         return Commands.Contains(upper) ? upper : null;
     }
 
+    /// <summary>JSON ove tablice ({ "aliases": { ... } }, abecedno).</summary>
+    public string ToJson()
+        => JsonSerializer.Serialize(
+            new Dictionary<string, SortedDictionary<string, string>> { ["aliases"] = new(_map.ToDictionary(p => p.Key, p => p.Value), StringComparer.Ordinal) },
+            WriteOptions);
+
+    /// <summary>Sprema tablicu u <paramref name="path"/> (stvara mapu); piše u privremenu datoteku pa je premješta, da prekid ne ostavi pola datoteke.</summary>
+    public void Save(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, ToJson());
+        File.Move(temp, path, overwrite: true);
+    }
+
     /// <summary>Datoteka aliasa u JSON-u (zadani aliasi, abecedno) — polazište koje korisnik uređuje.</summary>
     public static string DefaultJson()
         => JsonSerializer.Serialize(
@@ -125,20 +204,19 @@ public sealed class CadAliasTable
             }
 
             using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-            var user = new Dictionary<string, string>();
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("aliases", out var aliases) && aliases.ValueKind == JsonValueKind.Object)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("aliases", out var aliases) || aliases.ValueKind != JsonValueKind.Object)
             {
-                foreach (var p in aliases.EnumerateObject())
-                {
-                    user[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? string.Empty : string.Empty;
-                }
-            }
-            else
-            {
-                problems?.Add("nedostaje objekt \"aliases\"");
+                problems?.Add("nedostaje objekt \"aliases\"; vrijede zadani aliasi");
+                return Defaults;
             }
 
-            return WithUser(user, problems);
+            var entries = new List<KeyValuePair<string, string>>();
+            foreach (var p in aliases.EnumerateObject())
+            {
+                entries.Add(new(p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? string.Empty : string.Empty));
+            }
+
+            return FromEntries(entries, problems);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
