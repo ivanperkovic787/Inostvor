@@ -21,6 +21,7 @@ public sealed class CadAliasTableTests
     [InlineData("line", "LINE")]
     [InlineData("  Trim ", "TRIM")]
     [InlineData("MASSPROP", "MASSPROP")]
+    [InlineData("redo", "REDO")]
     public void Defaults_RazrjesavajuAliasIliCijeliNaziv(string typed, string expected)
         => CadAliasTable.Defaults.Resolve(typed).ShouldBe(expected);
 

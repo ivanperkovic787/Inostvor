@@ -219,6 +219,14 @@ public sealed partial class MainWindow : Window
         JobToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.Job);
         SinglePartToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.SinglePart);
 
+        // Nakon promjene sloja fokus se vraća u naredbeni redak (inače tipkanje ostaje u izborniku slojeva).
+        CadLayerCombo.DropDownClosed += (_, _) => ReturnFocusToCadCommand();
+        CadLayerMakeCurrentButton.Click += (_, _) => ReturnFocusToCadCommand();
+        CadLayerPrevButton.Click += (_, _) => ReturnFocusToCadCommand();
+        CadLayerOnToggle.Click += (_, _) => ReturnFocusToCadCommand();
+        CadLayerFreezeToggle.Click += (_, _) => ReturnFocusToCadCommand();
+        CadLayerLockToggle.Click += (_, _) => ReturnFocusToCadCommand();
+
         // Tipkanje na crtežu ide u naredbeni redak (kao u AutoCAD-u): prvi znak prebacuje fokus i ostaje upisan.
         CadCanvas.CharacterReceived += (_, e) =>
         {
@@ -843,6 +851,16 @@ public sealed partial class MainWindow : Window
         CadModifyFrame.Visibility = modify ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ReturnFocusToCadCommand()
+    {
+        if (ViewModel.IsCadMode && CadViewer.CanInquire)
+        {
+            CadCommandInput.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void OnSelectionLayerComboDropDownClosed(object sender, object e) => ReturnFocusToCadCommand();
+
     private async void OpenOptions(Controls.OptionsMode mode)
     {
         try
@@ -1167,6 +1185,14 @@ public sealed partial class MainWindow : Window
     /// <summary>Ctrl+A u praznom naredbenom retku (naredba traži odabir): odabire sve objekte umjesto da označi tekst polja.</summary>
     private void OnCadCommandPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        // Delete u praznom retku briše odabir. Mora na tunelirajućem događaju: TextBox sam troši Delete prije korijenskog rukovatelja.
+        if (e.Key == Windows.System.VirtualKey.Delete && CadCommandInput.Text.Length == 0 && CadViewer.CanDelete)
+        {
+            CadViewer.DeleteRequested();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Windows.System.VirtualKey.A && IsControlDown() && CadCommandInput.Text.Length == 0 && CadViewer.IsToolActive)
         {
             CadViewer.SelectAll();
@@ -1235,6 +1261,19 @@ public sealed partial class MainWindow : Window
 
         // C1 izrez 5: CAD pregled — Esc otkazuje okvir u tijeku (odabir se vraca na stanje prije), Ctrl+A odabire sve
         // odabirljivo. Esc bez aktivne geste ne radi nista (ne ponistava odabir). Samo u CAD modu, nikad u tekstualnom polju.
+        // Delete kad fokus drži PRAZAN naredbeni redak (nakon naredbe/Entera fokus ide tamo): briše odabir kao ERASE.
+        // Ako u retku ima teksta, Delete ostaje običan unos.
+        if (ViewModel.IsCadMode
+            && e.Key == Windows.System.VirtualKey.Delete
+            && CadCommandInput.FocusState != FocusState.Unfocused
+            && string.IsNullOrEmpty(CadCommandInput.Text)
+            && CadViewer.CanDelete)
+        {
+            CadViewer.DeleteRequested();
+            e.Handled = true;
+            return;
+        }
+
         if (ViewModel.IsCadMode && !IsTextInputFocused())
         {
             // F3 = OSNAP, F11 = praćenje osnapa (OTRACK) — kao u AutoCAD-u; stanje je vidljivo na statusnoj traci.

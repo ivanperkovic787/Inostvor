@@ -1761,7 +1761,19 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         UpdateSelectionText();
         RaiseSelectionState();
         PushScene(keepView: true);
+
+        // Obavijest u naredbenom retku (kao u AutoCAD-u): koliko je objekata odabrano; ista brojka se ne ponavlja.
+        if (_selection.Count != _lastLoggedSelectionCount)
+        {
+            _lastLoggedSelectionCount = _selection.Count;
+            if (_selection.Count > 0)
+            {
+                Log(string.Create(CultureInfo.InvariantCulture, $"Odabrano: {_selection.Count} {(_selection.Count == 1 ? "objekt" : "objekata")}."));
+            }
+        }
     }
+
+    private int _lastLoggedSelectionCount;
 
     private void RefreshLayerEditorState()
     {

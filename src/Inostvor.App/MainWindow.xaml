@@ -767,6 +767,7 @@
                         DisplayMemberPath="Display" SelectedValuePath="Name"
                         SelectedValue="{x:Bind CadViewer.SelectionLayerName, Mode=OneWay}"
                         SelectionChanged="OnSelectionLayerComboChanged"
+                        DropDownClosed="OnSelectionLayerComboDropDownClosed"
                         IsEnabled="{x:Bind CadViewer.CanChangeLayer, Mode=OneWay}"
                         ToolTipService.ToolTip="Premješta odabrane objekte u odabrani sloj (jedan Undo)." />
             </Grid>

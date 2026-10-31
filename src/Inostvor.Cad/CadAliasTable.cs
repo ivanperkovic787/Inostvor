@@ -14,7 +14,7 @@ public sealed class CadAliasTable
     public static IReadOnlyList<string> Commands { get; } =
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "MOVE", "COPY", "ROTATE", "MIRROR", "OFFSET", "TRIM", "ERASE",
-        "DIST", "AREA", "LIST", "MASSPROP", "UNDO",
+        "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>

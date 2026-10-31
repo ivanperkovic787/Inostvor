@@ -197,6 +197,16 @@ public sealed partial class CadViewerViewModel
 
                 _ = UndoRequestedAsync();
                 return true;
+            case "REDO":
+                _lastToolName = command;
+                if (!CanRedo)
+                {
+                    Log("Nema ničega za ponoviti.");
+                    return false;
+                }
+
+                _ = RedoRequestedAsync();
+                return true;
             default:
                 return StartTool(command);
         }
