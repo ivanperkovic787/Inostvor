@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
         CadViewer = App.Services.GetRequiredService<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 
         InitializeComponent();
+        Inostvor.App.Services.CadUiColors.LoadAndApply(); // akcentna boja ikona iz korisničkih postavki (zadano narančasta)
 
         // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
         EnterCadButton.Command = ViewModel.EnterCadModeCommand;
@@ -35,6 +36,7 @@ public sealed partial class MainWindow : Window
         CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
         CadFitButton.Click += (_, _) => CadViewer.Fit();
+        CadZoomButton.Click += (_, _) => StartCadTool("ZOOM");
         CadDistButton.Click += (_, _) => StartCadDistance();
         CadCommandInput.KeyDown += OnCadCommandInputKeyDown;
         CadAreaButton.Click += (_, _) =>

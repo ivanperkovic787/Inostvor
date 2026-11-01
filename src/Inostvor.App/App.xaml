@@ -16,6 +16,9 @@
 
       <!-- A-8.3.8: jantarno = pravilo je pogodilo konture (ista boja kao halo); sivo = nema pogodaka. -->
       <conv:RuleMatchBrushConverter x:Key="RuleMatchBrush" />
+
+      <!-- Akcentna boja ikona CAD sučelja (narančasta). Jedna kist za sve ikone: Opcije → Boje sučelja mijenja samo njezinu Color. -->
+      <SolidColorBrush x:Key="CadAccentBrush" Color="#FFFF9F1C" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

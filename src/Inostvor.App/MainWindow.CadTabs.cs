@@ -1,113 +1,129 @@
 using System.Collections.Specialized;
+using Inostvor.App.Controls;
 using Inostvor.ViewModels.Cad;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Inostvor.App;
 
 /// <summary>
-/// Traka kartica otvorenih CAD crteža. Izvor istine je <see cref="CadViewerViewModel.Tabs"/> / <see cref="CadViewerViewModel.ActiveTab"/>;
-/// traka ih samo prikazuje, a klik i zatvaranje prosljeđuje VM-u (ActivateTab / CloseTabAsync). VM može odbiti (npr. spremanje u tijeku
-/// ili Odustani), pa se odabir tada vraća na stvarno aktivnu karticu.
+/// Traka kartica otvorenih CAD crteža: niska, uske kartice; aktivna je istaknuta (pozadina + narančasta crta), neaktivne su
+/// zasivljene ali čitljive. Izvor istine je <see cref="CadViewerViewModel.Tabs"/> / <see cref="CadViewerViewModel.ActiveTab"/>;
+/// traka ih samo prikazuje, a klik i zatvaranje prosljeđuje VM-u (ActivateTab / CloseTabAsync). VM može odbiti (spremanje u tijeku
+/// ili Odustani), pa traka tada opet pokazuje stvarno aktivnu karticu.
 /// </summary>
 public sealed partial class MainWindow
 {
-    private bool _syncingCadTabs;
+    private const double CadTabMaxWidth = 150;
 
     private void InitializeCadTabStrip()
     {
-        ((INotifyCollectionChanged)CadViewer.Tabs).CollectionChanged += OnCadTabsChanged;
+        ((INotifyCollectionChanged)CadViewer.Tabs).CollectionChanged += (_, _) => RebuildCadTabStrip();
         CadViewer.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CadViewer.ActiveTab))
             {
-                SelectActiveCadTab();
+                RefreshCadTabStrip();
             }
         };
-        CadTabView.SelectionChanged += OnCadTabSelectionChanged;
-        CadTabView.TabCloseRequested += OnCadTabCloseRequested;
         RebuildCadTabStrip();
     }
 
-    private void OnCadTabsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildCadTabStrip();
-
     private void RebuildCadTabStrip()
     {
-        _syncingCadTabs = true;
-        try
+        CadTabPanel.Children.Clear();
+        foreach (var tab in CadViewer.Tabs)
         {
-            CadTabView.TabItems.Clear();
-            foreach (var tab in CadViewer.Tabs)
-            {
-                var item = new TabViewItem { Tag = tab };
-                UpdateCadTabItem(item, tab);
-                tab.PropertyChanged += (_, _) => UpdateCadTabItem(item, tab);
-                CadTabView.TabItems.Add(item);
-            }
-        }
-        finally
-        {
-            _syncingCadTabs = false;
+            CadTabPanel.Children.Add(BuildCadTabItem(tab));
         }
 
-        CadTabView.Visibility = CadViewer.Tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectActiveCadTab();
+        CadTabStrip.Visibility = CadViewer.Tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshCadTabStrip();
     }
 
-    private static void UpdateCadTabItem(TabViewItem item, CadDrawingTab tab)
+    private Border BuildCadTabItem(CadDrawingTab tab)
     {
-        item.Header = tab.IsDirty ? tab.Title + " *" : tab.Title;
-        ToolTipService.SetToolTip(item, tab.DisplayPath.Length > 0 ? tab.DisplayPath : tab.Title);
-    }
-
-    private void SelectActiveCadTab()
-    {
-        var active = CadViewer.ActiveTab;
-        _syncingCadTabs = true;
-        try
+        var title = new TextBlock
         {
-            foreach (var entry in CadTabView.TabItems)
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = CadTabMaxWidth - 34,
+        };
+        var close = new Button
+        {
+            Width = 18,
+            Height = 18,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            Margin = new Thickness(4, 0, 0, 0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Content = new FontIcon { Glyph = "", FontSize = 9 },
+        };
+        ToolTipService.SetToolTip(close, "Zatvori crtež");
+        close.Click += async (_, _) => await CloseCadTabAsync(tab).ConfigureAwait(true);
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(title);
+        row.Children.Add(close);
+
+        var item = new Border
+        {
+            Tag = tab,
+            Child = row,
+            Padding = new Thickness(8, 1, 3, 1),
+            Margin = new Thickness(0, 0, 2, 0),
+            MinHeight = 22,
+            BorderThickness = new Thickness(0, 0, 0, 2),
+            MaxWidth = CadTabMaxWidth,
+        };
+        item.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(item).Properties.IsLeftButtonPressed && !ReferenceEquals(tab, CadViewer.ActiveTab))
             {
-                if (entry is TabViewItem item && ReferenceEquals(item.Tag, active))
+                if (!CadViewer.ActivateTab(tab))
                 {
-                    CadTabView.SelectedItem = item;
+                    RefreshCadTabStrip(); // VM je odbio prebacivanje (spremanje u tijeku)
                     return;
                 }
+
+                FocusCadCommandLine();
+            }
+        };
+        tab.PropertyChanged += (_, _) => RefreshCadTabStrip();
+        return item;
+    }
+
+    /// <summary>Naslovi (s * kad je nespremljeno), tooltipovi i isticanje aktivne kartice.</summary>
+    private void RefreshCadTabStrip()
+    {
+        var active = CadViewer.ActiveTab;
+        foreach (var element in CadTabPanel.Children)
+        {
+            if (element is not Border { Tag: CadDrawingTab tab } item || item.Child is not StackPanel row || row.Children[0] is not TextBlock title)
+            {
+                continue;
             }
 
-            CadTabView.SelectedItem = null;
-        }
-        finally
-        {
-            _syncingCadTabs = false;
+            var isActive = ReferenceEquals(tab, active);
+            title.Text = tab.IsDirty ? tab.Title + " *" : tab.Title;
+            title.Foreground = OptionsDialog.ThemeBrush(isActive ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+            title.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            item.Background = OptionsDialog.ThemeBrush(isActive ? "ControlFillColorDefaultBrush" : "ControlFillColorSecondaryBrush");
+            item.BorderBrush = isActive
+                ? (Brush)Application.Current.Resources["CadAccentBrush"]
+                : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            ToolTipService.SetToolTip(item, tab.DisplayPath.Length > 0 ? tab.DisplayPath : tab.Title);
         }
     }
 
-    private void OnCadTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async Task CloseCadTabAsync(CadDrawingTab tab)
     {
-        if (_syncingCadTabs || CadTabView.SelectedItem is not TabViewItem { Tag: CadDrawingTab tab })
-        {
-            return;
-        }
-
-        if (!ReferenceEquals(tab, CadViewer.ActiveTab) && !CadViewer.ActivateTab(tab))
-        {
-            SelectActiveCadTab(); // VM je odbio prebacivanje (spremanje u tijeku): traka opet pokazuje aktivnu karticu
-            return;
-        }
-
-        FocusCadCommandLine();
-    }
-
-    private async void OnCadTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
-    {
-        if (args.Tab.Tag is not CadDrawingTab tab)
-        {
-            return;
-        }
-
         await CadViewer.CloseTabAsync(tab).ConfigureAwait(true);
-        SelectActiveCadTab(); // Odustani / neuspjelo spremanje: kartica ostaje, traka mora pokazivati stvarno aktivnu
+        RefreshCadTabStrip(); // Odustani / neuspjelo spremanje: kartica ostaje, traka mora pokazivati stvarno aktivnu
         FocusCadCommandLine();
     }
 
@@ -118,4 +134,10 @@ public sealed partial class MainWindow
             CadCommandInput.Focus(FocusState.Programmatic);
         }
     }
+
+    /// <summary>Neaktivna (onemogućena) ikona povijesti je prigušena; aktivna ima punu boju.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno (this.EnabledOpacity).")]
+    public double EnabledOpacity(bool enabled) => enabled ? 1.0 : 0.35;
 }

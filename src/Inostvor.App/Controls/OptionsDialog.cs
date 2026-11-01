@@ -133,7 +133,83 @@ internal static class OptionsDialog
             ? brush
             : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
-    private static IOptionsPage[] BuildPages(CadViewerViewModel cad, OptionsMode mode) => [new UserSettingsPage(cad, mode)];
+    private static IOptionsPage[] BuildPages(CadViewerViewModel cad, OptionsMode mode) => [new UserSettingsPage(cad, mode), new UiColorsPage()];
+}
+
+/// <summary>Kartica „Prikaz → Boje sučelja": akcentna boja ikona (zadano narančasta).</summary>
+internal sealed class UiColorsPage : IOptionsPage
+{
+    private readonly ComboBox _preset = new() { MinWidth = 220 };
+    private readonly TextBox _hex = new() { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9 };
+    private readonly Border _swatch = new() { Width = 28, Height = 28, CornerRadius = new CornerRadius(4) };
+
+    public UiColorsPage()
+    {
+        Title = "Prikaz: boje sučelja";
+        foreach (var (name, _) in Services.CadUiColors.Presets)
+        {
+            _preset.Items.Add(name);
+        }
+
+        _hex.Text = Services.CadUiColors.CurrentAccentHex;
+        _preset.SelectedIndex = IndexOf(_hex.Text);
+        _preset.SelectionChanged += (_, _) =>
+        {
+            if (_preset.SelectedIndex >= 0)
+            {
+                _hex.Text = Services.CadUiColors.Presets[_preset.SelectedIndex].Hex;
+            }
+        };
+        _hex.TextChanged += (_, _) =>
+        {
+            if (Services.CadUiColors.TryParse(_hex.Text, out var color))
+            {
+                _swatch.Background = new SolidColorBrush(color);
+            }
+        };
+        _swatch.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x9F, 0x1C));
+        if (Services.CadUiColors.TryParse(_hex.Text, out var current))
+        {
+            _swatch.Background = new SolidColorBrush(current);
+        }
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        row.Children.Add(_preset);
+        row.Children.Add(_hex);
+        row.Children.Add(_swatch);
+
+        var root = new StackPanel { Spacing = 10 };
+        root.Children.Add(new TextBlock { Text = "Akcentna boja ikona", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
+        root.Children.Add(new TextBlock
+        {
+            Text = "Boja detalja na ikonama alatnih traka (zadano narančasta). Izbor ili #RRGGBB / #AARRGGBB; primjenjuje se odmah po „U redu“.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        root.Children.Add(row);
+        Content = root;
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => Services.CadUiColors.TryParse(_hex.Text, out _) ? null : "Boja mora biti u obliku #RRGGBB ili #AARRGGBB.";
+
+    public void Apply() => Services.CadUiColors.SaveAndApply(_hex.Text.Trim());
+
+    private static int IndexOf(string hex)
+    {
+        for (var i = 0; i < Services.CadUiColors.Presets.Count; i++)
+        {
+            if (string.Equals(Services.CadUiColors.Presets[i].Hex, hex, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 }
 
 /// <summary>Kartica „Korisničke postavke": aliasi naredbi, mjesto datoteka postavki i zadane vrste snapa.</summary>
