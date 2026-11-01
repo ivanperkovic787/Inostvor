@@ -2114,7 +2114,37 @@ internal sealed class CadTrimTool : CadTool
 
         _trims++;
         var description = Inv($"{(extending ? "TRIM produži" : "TRIM")}: {entity.TypeName} #{entity.Id}");
+        MarkEdgesReplaced([entity.Id]);
         return new CadToolOutcome(new CadToolEdit([entity.Id], result.Pieces, [], description), "  " + description);
+    }
+
+    private List<int>? _pendingEdgeRemoved;
+
+    /// <summary>Rub koji je upravo skraćen zamijenjen je novim komadima: oni nastavljaju biti rubovi (kao u AutoCAD-u).</summary>
+    private void MarkEdgesReplaced(IEnumerable<int> removed)
+    {
+        _pendingEdgeRemoved = _edgeIds is null ? null : [.. removed.Where(_edgeIds.Contains)];
+    }
+
+    public override void Committed(IReadOnlyList<CadEntity> added)
+    {
+        var removed = _pendingEdgeRemoved;
+        if (removed is { Count: > 0 } && _edgeIds is not null)
+        {
+            foreach (var id in removed)
+            {
+                _edgeIds.Remove(id);
+            }
+
+            foreach (var piece in added)
+            {
+                _edgeIds.Add(piece.Id);
+            }
+
+            _edges = [.. _edges.Where(e => !removed.Contains(e.Id)), .. added];
+        }
+
+        _pendingEdgeRemoved = null;
     }
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
@@ -2309,6 +2339,7 @@ internal sealed class CadTrimTool : CadTool
 
         _trims++;
         var description = Inv($"TRIM produži (prozor): {remove.Count} objekata");
+        MarkEdgesReplaced(remove);
         return new CadToolOutcome(new CadToolEdit(remove, add, [], description), "  " + description);
     }
 
@@ -2336,6 +2367,7 @@ internal sealed class CadTrimTool : CadTool
 
         _trims++;
         var description = Inv($"TRIM ({how}): {remove.Count} objekata");
+        MarkEdgesReplaced(remove);
         return new CadToolOutcome(new CadToolEdit(remove, add, [], description), "  " + description);
     }
 }

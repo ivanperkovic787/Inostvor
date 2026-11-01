@@ -942,6 +942,28 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void Trim_RubKojiJeSkracen_OstajeRubZaSljedeciKlik()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadCircle(0, "0", new CadPoint(0, 0), 30));
+        doc.Add(new CadCircle(0, "0", new CadPoint(40, 0), 30));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null)));
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        vm.StartTool("TRIM");
+        vm.SelectAll(); // obje kružnice su rubovi
+        vm.FinishTool();
+
+        Click(vm, 30, 0); // unutarnji luk prve kružnice
+        Click(vm, 10, 0); // unutarnji luk druge kružnice: rub je u međuvremenu zamijenjen lukom, ali mora i dalje vrijediti
+
+        Entities(vm).OfType<CadCircle>().ShouldBeEmpty();
+        Entities(vm).OfType<CadArc>().Count().ShouldBe(2);
+    }
+
+    [Fact]
     public void Trim_Ograda_SkracujeSveStoPrelazi()
     {
         var vm = Open(vertical: true);
