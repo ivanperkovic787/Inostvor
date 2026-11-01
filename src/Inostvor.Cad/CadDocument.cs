@@ -466,6 +466,7 @@ public sealed class CadDocument
     /// </summary>
     public IReadOnlyList<int> Undo()
     {
+        RestoredViewSettings = null;
         if (_undoSteps.Count == 0)
         {
             throw new InvalidOperationException("Nema radnje za poništavanje.");
@@ -539,6 +540,7 @@ public sealed class CadDocument
     /// </summary>
     public IReadOnlyList<int> Redo()
     {
+        RestoredViewSettings = null;
         if (_redoSteps.Count == 0)
         {
             throw new InvalidOperationException("Nema radnje za ponavljanje.");
@@ -806,6 +808,7 @@ public sealed class CadDocument
         _removedEntityCount -= step.RemovedCount;
         _undoSteps.RemoveAt(_undoSteps.Count - 1);
         _redoSteps.Add(step);
+        RestoredViewSettings = step.SettingsBefore;
         Notify(before);
         return changed;
     }
@@ -845,6 +848,7 @@ public sealed class CadDocument
             _undoSteps.RemoveAt(0);
         }
 
+        RestoredViewSettings = step.SettingsAfter;
         Notify(before);
         return changed;
     }
@@ -927,6 +931,47 @@ public sealed class CadDocument
         }
 
         Notify(before);
+    }
+
+    /// <summary>
+    /// Postavke crtanja koje je vratio ZADNJI Undo/Redo kad je poništen/ponovljen korak promjene postavki; inače <c>null</c>
+    /// (pozivatelj ih tada primjenjuje na prikaz).
+    /// </summary>
+    public CadViewSettings? RestoredViewSettings { get; private set; }
+
+    /// <summary>
+    /// Bilježi promjenu postavki crtanja kao korak povijesti. Sadržaj se ne mijenja: identitet stanja ostaje isti pa crtež ne postaje
+    /// „izmijenjen“, a Ponovi (Redo) ostaje valjan. Nema promjene (<paramref name="before"/> jednako <paramref name="after"/>) = ništa.
+    /// </summary>
+    public void RecordViewSettings(CadViewSettings before, CadViewSettings after, string description)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        if (before == after)
+        {
+            return;
+        }
+
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+
+        // Revizija se NE mijenja (sadržaj je isti): spremanje u tijeku i druge provjere revizije ostaju netaknuti.
+        var state = StateOf(_revision);
+        var entities = _entities.ToArray();
+        var snapshot = Snapshot();
+        _undoSteps.Add(new CadHistoryStep(description, [], state, state)
+        {
+            Before = entities,
+            After = entities,
+            SettingsBefore = before,
+            SettingsAfter = after,
+        });
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(snapshot);
     }
 
     private bool HasLayer(IReadOnlyList<CadLayer>? table, string name)

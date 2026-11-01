@@ -48,6 +48,7 @@ public sealed partial class CadViewerViewModel
         get => _osnapOn;
         set
         {
+            var before = CurrentViewSettings;
             if (Set(ref _osnapOn, value))
             {
                 if (!value)
@@ -57,7 +58,63 @@ public sealed partial class CadViewerViewModel
                 }
 
                 RefreshHover(); // F3 usred naredbe djeluje odmah: marker i pregled se računaju za zadnji položaj pokazivača
+                RecordViewSettings(value ? "Osnap uključen" : "Osnap isključen", before);
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- postavke u povijesti (Undo/Redo)
+
+    private int _settingsSuppress;
+
+    private CadViewSettings CurrentViewSettings => new(_osnapOn, _otrackOn, _orthoOn, _gridOn, _lwtOn, _snapKinds);
+
+    /// <summary>
+    /// Promjena postavke crtanja postaje korak Undo/Redo-a (ne mijenja „izmijenjeno“). Usred naredbe se ne bilježi da ne prekine
+    /// grupiranje koraka naredbe; tada promjena vrijedi, ali je nema u povijesti.
+    /// </summary>
+    private void RecordViewSettings(string description, CadViewSettings before)
+    {
+        if (_settingsSuppress > 0 || _document is null || _tool is not null)
+        {
+            return;
+        }
+
+        _document.RecordViewSettings(before, CurrentViewSettings, description);
+        Raise(nameof(CanUndo));
+        Raise(nameof(CanRedo));
+    }
+
+    /// <summary>Postavlja vrste snapa pri otvaranju/prebacivanju kartice: bez koraka u povijesti.</summary>
+    private void SetSnapKindsSilently(CadSnapKinds kinds)
+    {
+        _settingsSuppress++;
+        try
+        {
+            SetSnapKinds(kinds);
+        }
+        finally
+        {
+            _settingsSuppress--;
+        }
+    }
+
+    /// <summary>Vraća postavke iz poništenog/ponovljenog koraka (bez novog koraka u povijesti).</summary>
+    private void ApplyViewSettings(CadViewSettings settings)
+    {
+        _settingsSuppress++;
+        try
+        {
+            IsOsnapOn = settings.Osnap;
+            IsOtrackOn = settings.Otrack;
+            IsOrthoOn = settings.Ortho;
+            IsGridOn = settings.Grid;
+            IsLwtOn = settings.Lwt;
+            SetSnapKinds(settings.SnapKinds);
+        }
+        finally
+        {
+            _settingsSuppress--;
         }
     }
 
@@ -74,9 +131,11 @@ public sealed partial class CadViewerViewModel
         get => _gridOn;
         set
         {
+            var before = CurrentViewSettings;
             if (Set(ref _gridOn, value))
             {
                 PushScene(keepView: true);
+                RecordViewSettings(value ? "Mreža uključena" : "Mreža isključena", before);
             }
         }
     }
@@ -87,9 +146,11 @@ public sealed partial class CadViewerViewModel
         get => _lwtOn;
         set
         {
+            var before = CurrentViewSettings;
             if (Set(ref _lwtOn, value))
             {
                 PushScene(keepView: true);
+                RecordViewSettings(value ? "Debljine linija uključene" : "Debljine linija isključene", before);
             }
         }
     }
@@ -112,9 +173,11 @@ public sealed partial class CadViewerViewModel
         get => _orthoOn;
         set
         {
+            var before = CurrentViewSettings;
             if (Set(ref _orthoOn, value))
             {
                 RefreshHover();
+                RecordViewSettings(value ? "Ortho uključen" : "Ortho isključen", before);
             }
         }
     }
@@ -143,6 +206,7 @@ public sealed partial class CadViewerViewModel
         get => _otrackOn;
         set
         {
+            var before = CurrentViewSettings;
             if (Set(ref _otrackOn, value))
             {
                 if (!value)
@@ -152,6 +216,7 @@ public sealed partial class CadViewerViewModel
                 }
 
                 RefreshHover();
+                RecordViewSettings(value ? "Praćenje osnapa uključeno" : "Praćenje osnapa isključeno", before);
             }
         }
     }
@@ -263,6 +328,7 @@ public sealed partial class CadViewerViewModel
             return;
         }
 
+        var beforeSettings = CurrentViewSettings;
         _snapKinds = kinds;
         _lastPick = null; // marker se računa iznova pri sljedećem pomaku
         Raise(nameof(IsEndSnapOn));
@@ -278,6 +344,7 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(IsAppSnapOn));
         Raise(nameof(IsGeoSnapOn));
         RefreshHover();
+        RecordViewSettings("Vrste object snapa", beforeSettings);
     }
 
     public bool IsGeoSnapOn => IsSnapKindOn(CadSnapKinds.GeometricCenter);
@@ -296,9 +363,20 @@ public sealed partial class CadViewerViewModel
     /// <summary>Dijalog postavki object snapa: OSNAP, OTRACK i vrste odjednom. Nepodržani bitovi se odbacuju.</summary>
     public void ApplySnapSettings(bool osnap, bool otrack, CadSnapKinds kinds)
     {
-        SetSnapKinds(kinds & CadSnapKinds.All);
-        IsOsnapOn = osnap;
-        IsOtrackOn = otrack;
+        var before = CurrentViewSettings;
+        _settingsSuppress++;
+        try
+        {
+            SetSnapKinds(kinds & CadSnapKinds.All);
+            IsOsnapOn = osnap;
+            IsOtrackOn = otrack;
+        }
+        finally
+        {
+            _settingsSuppress--;
+        }
+
+        RecordViewSettings("Postavke object snapa", before);
         Log("<Postavke object snapa primijenjene>");
     }
 

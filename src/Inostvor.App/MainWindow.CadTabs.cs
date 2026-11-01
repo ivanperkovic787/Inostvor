@@ -38,8 +38,38 @@ public sealed partial class MainWindow
             CadTabPanel.Children.Add(BuildCadTabItem(tab));
         }
 
+        if (CadViewer.Tabs.Count > 0)
+        {
+            CadTabPanel.Children.Add(BuildNewCadTabButton());
+        }
+
         CadTabStrip.Visibility = CadViewer.Tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshCadTabStrip();
+    }
+
+    /// <summary>Polu-kartica „+“ iza zadnjeg crteža: otvara idući novi crtež (kao New), bez odlaska u izbornik.</summary>
+    private Button BuildNewCadTabButton()
+    {
+        var button = new Button
+        {
+            Width = 26,
+            Height = 22,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Content = new FontIcon { Glyph = "", FontSize = 11, Foreground = (Brush)Application.Current.Resources["CadAccentBrush"] },
+        };
+        ToolTipService.SetToolTip(button, "Novi crtež");
+        button.Click += (_, _) =>
+        {
+            if (CadViewer.NewDrawingInNewTab())
+            {
+                FocusCadCommandLine();
+            }
+        };
+        return button;
     }
 
     private Border BuildCadTabItem(CadDrawingTab tab)

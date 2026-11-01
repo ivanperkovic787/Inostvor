@@ -281,7 +281,7 @@ public sealed partial class CadViewerViewModel
         _lastPoint = tab.LastPoint;
         _activeDimStyleName = tab.DimStyleName ?? CadDimStyle.DefaultName;
         RaiseDimStyleState();
-        SetSnapKinds(tab.SnapKinds ?? _defaultSnapKinds);
+        SetSnapKindsSilently(tab.SnapKinds ?? _defaultSnapKinds);
 
         _commandLog.Clear();
         _commandLog.AddRange(tab.CommandLog);

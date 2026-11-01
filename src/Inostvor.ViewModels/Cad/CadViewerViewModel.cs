@@ -135,7 +135,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 Raise(nameof(UnitsText));
                 if (value is not null)
                 {
-                    SetSnapKinds(_defaultSnapKinds); // novi crtež počinje sa zadanim vrstama snapa iz korisničkih postavki
+                    SetSnapKindsSilently(_defaultSnapKinds); // novi crtež počinje sa zadanim vrstama snapa iz korisničkih postavki
                 }
 
                 ResetInquiry();
@@ -1793,7 +1793,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             Log(undo ? "Naredba: UNDO" : "Naredba: REDO");
             try
             {
-                if (undo)
+                if (document.RestoredViewSettings is { } restoredSettings)
+                {
+                    ApplyViewSettings(restoredSettings);
+                }
+                else if (undo)
                 {
                     _selection.Set(document.Entities.Select(e => e.Id).Where(id => !idsBefore.Contains(id)));
                 }

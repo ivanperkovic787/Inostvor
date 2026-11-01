@@ -32,5 +32,11 @@ internal sealed record CadHistoryStep(string Description, IReadOnlyList<CadRemov
     /// <summary>Tablica stilova kotiranja POSLIJE radnje (vidi <see cref="StylesBefore"/>).</summary>
     public IReadOnlyList<CadDimStyle>? StylesAfter { get; init; }
 
+    /// <summary>Postavke crtanja PRIJE radnje (samo korak promjene postavki); inače <c>null</c>.</summary>
+    public CadViewSettings? SettingsBefore { get; init; }
+
+    /// <summary>Postavke crtanja POSLIJE radnje (vidi <see cref="SettingsBefore"/>).</summary>
+    public CadViewSettings? SettingsAfter { get; init; }
+
     public bool IsSnapshot => Before is not null;
 }
