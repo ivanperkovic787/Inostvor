@@ -236,6 +236,10 @@ public sealed partial class MainWindow : Window
             {
                 CadCanvas.Focus(FocusState.Programmatic);
             }
+            else if (CadCommandInput.IsEnabled && ViewModel.IsCadMode && CadViewer.HasDocument)
+            {
+                FocusCadCommandLineDeferred(); // ponovno omogućen (kraj učitavanja/spremanja): fokus natrag u naredbeni redak
+            }
         };
 
         // Naredbeni redak: aliasi iz korisničke datoteke (stvara se sa zadanim aliasima, uređuje se običnim uređivačem teksta).
@@ -576,6 +580,7 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSingleFileAsync();
         if (file is null)
         {
+            FocusCadCommandLineDeferred(); // dijalog je zatvoren: fokus se vraća u naredbeni redak
             return;
         }
 
@@ -585,10 +590,13 @@ public sealed partial class MainWindow : Window
         // Faza A: otvaranje drugog crteža ne smije tiho odbaciti nespremljene izmjene (odluka tek NAKON odabira datoteke).
         // Kartice: crtež se otvara u NOVOJ kartici (aktivni ostaje netaknut, pa nema pitanja o spremanju); isti crtež se samo aktivira.
         var before = CadViewer.Tabs.Count;
-        if (await CadViewer.OpenInNewTabAsync(file.Path) && CadViewer.Tabs.Count > before)
+        if (await CadViewer.OpenInNewTabAsync(file.Path).ConfigureAwait(true) && CadViewer.Tabs.Count > before)
         {
             CadCanvas.RequestFit();
         }
+
+        // Dok se crtež učitava, naredbeni redak je onemogućen (fokus ode na platno/izbornik); po završetku se vraća u njega.
+        FocusCadCommandLineDeferred();
     }
 
     /// <summary>Nesting N2b-1: host canvasa otvorenog lima.</summary>

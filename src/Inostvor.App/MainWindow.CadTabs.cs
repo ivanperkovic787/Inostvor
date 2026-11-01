@@ -160,7 +160,33 @@ public sealed partial class MainWindow
 
     /// <summary>Fokus u naredbeni redak nakon završetka obrade klika (inače ga klik na karticu odmah preuzima).</summary>
     private void FocusCadCommandLineDeferred()
-        => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusCadCommandLine);
+    {
+        // Prebacivanje kartice pokreće više asinkronih osvježavanja (scena, odabir, svojstva) koja mogu preuzeti fokus POSLIJE prvog
+        // poziva; zato se fokus kratko ponavlja dok se ne zadrži u naredbenom retku (zadnji zahtjev poništava prethodne).
+        var token = ++_cadFocusToken;
+        var attempts = 0;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(60);
+        timer.IsRepeating = true;
+        timer.Tick += (t, _) =>
+        {
+            attempts++;
+            if (token != _cadFocusToken || attempts > 8)
+            {
+                t.Stop();
+                return;
+            }
+
+            FocusCadCommandLine();
+            if (attempts >= 3 && CadCommandInput.FocusState != FocusState.Unfocused)
+            {
+                t.Stop();
+            }
+        };
+        timer.Start();
+    }
+
+    private int _cadFocusToken;
 
     private void FocusCadCommandLine()
     {
