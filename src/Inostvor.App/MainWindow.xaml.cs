@@ -569,7 +569,9 @@ public sealed partial class MainWindow : Window
         // Izrez 9b: citanje i izgradnja scene idu na pozadinsku nit; rezultat se primjenjuje ovdje (UI nit). Uklapanje samo
         // ako je rezultat primijenjen (zastarjeli zahtjev ili Close ne smiju uklopiti tudji dokument).
         // Faza A: otvaranje drugog crteža ne smije tiho odbaciti nespremljene izmjene (odluka tek NAKON odabira datoteke).
-        if (await CadViewer.OpenGuardedAsync(file.Path))
+        // Kartice: crtež se otvara u NOVOJ kartici (aktivni ostaje netaknut, pa nema pitanja o spremanju); isti crtež se samo aktivira.
+        var before = CadViewer.Tabs.Count;
+        if (await CadViewer.OpenInNewTabAsync(file.Path) && CadViewer.Tabs.Count > before)
         {
             CadCanvas.RequestFit();
         }
@@ -1112,11 +1114,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnCadNewClick(object sender, RoutedEventArgs e)
+    private void OnCadNewClick(object sender, RoutedEventArgs e)
     {
         try
         {
-            await CadViewer.NewDrawingGuardedAsync();
+            CadViewer.NewDrawingInNewTab(); // nova kartica; aktivni crtež ostaje otvoren sa svim stanjem
+            FocusCadCommandLine();
         }
         catch (Exception ex)
         {
