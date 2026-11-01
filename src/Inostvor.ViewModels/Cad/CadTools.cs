@@ -85,6 +85,9 @@ internal abstract class CadTool
     /// <summary>Naredba u fazi odabira (Wants = Selection) primjenjuje se ODMAH na svaki klik ili okvir (MATCHPROP), bez Entera.</summary>
     public virtual bool AppliesOnSelection => false;
 
+    /// <summary>Odabir objekata podržava ključnu riječ P (Previous): ponovno odabire objekte zadnje naredbe izmjene.</summary>
+    public virtual bool SupportsPreviousSelection => false;
+
     /// <summary>Objekti upravo odabrani klikom ili okvirom (samo kad je <see cref="AppliesOnSelection"/>); odabir se nakon toga briše.</summary>
     public virtual CadToolOutcome SelectionPicked(CadToolEnv env, IReadOnlyList<CadEntity> picked) => CadToolOutcome.Nothing;
 
@@ -1275,6 +1278,9 @@ internal abstract class CadSelectTool : CadTool
 {
     public override bool ClearsSelectionOnAbort => true;
 
+    // Kao u AutoCAD-u: nakon izvršene radnje objekti ostaju neodabrani, a naredbeni redak čeka novu naredbu (odabir se vraća s P).
+    public override bool ClearsSelectionOnEnd => true;
+
     protected enum Phase
     {
         Select,
@@ -1298,6 +1304,8 @@ internal abstract class CadSelectTool : CadTool
     protected Point2 First { get; set; }
 
     public override CadToolWants Wants => CurrentPhase == Phase.Select ? CadToolWants.Selection : CadToolWants.Point;
+
+    public override bool SupportsPreviousSelection => CurrentPhase == Phase.Select;
 
     public override CadToolOutcome Finish(CadToolEnv env)
     {
@@ -1359,7 +1367,7 @@ internal abstract class CadSelectTool : CadTool
         return shown;
     }
 
-    protected string SelectPrompt => Name + " Odaberite objekte (klik ili okvir) ili [ALL], pa Enter:";
+    protected string SelectPrompt => Name + " Odaberite objekte (klik ili okvir) ili [ALL/P], pa Enter:";
 }
 
 /// <summary>ERASE: odabir objekata (klik ili okvir), pa Enter briše; jedan korak Undo. Već odabrani objekti se brišu odmah (bez te naredbe).</summary>
@@ -2094,8 +2102,8 @@ internal sealed class CadTrimTool : CadTool
 
         var extending = ShiftDown;
         var result = extending
-            ? CadTrim.Extend(env.Document, entity, Cp(click), _edgeIds)
-            : CadTrim.Trim(env.Document, entity, Cp(click), _edgeIds, _extend);
+            ? CadTrim.Extend(env.Document, entity, Cp(click), _edgeIds).WithStyleFrom(entity)
+            : CadTrim.Trim(env.Document, entity, Cp(click), _edgeIds, _extend).WithStyleFrom(entity);
         if (!result.Success)
         {
             return CadToolOutcome.Say((extending ? "TRIM (produži): " : "TRIM: ") + result.Failure);
@@ -2274,7 +2282,7 @@ internal sealed class CadTrimTool : CadTool
             var changed = false;
             foreach (var end in inside)
             {
-                var result = CadTrim.Extend(env.Document, current, end, _edgeIds);
+                var result = CadTrim.Extend(env.Document, current, end, _edgeIds).WithStyleFrom(current);
                 if (result.Success && result.Pieces.Count == 1)
                 {
                     current = result.Pieces[0] with { Id = entity.Id };
@@ -2308,7 +2316,7 @@ internal sealed class CadTrimTool : CadTool
         foreach (var group in targets.GroupBy(t => t.Entity.Id))
         {
             var entity = group.First().Entity;
-            var result = CadTrim.TrimMultiple(env.Document, entity, [.. group.Select(t => t.Click)], _edgeIds, _extend);
+            var result = CadTrim.TrimMultiple(env.Document, entity, [.. group.Select(t => t.Click)], _edgeIds, _extend).WithStyleFrom(entity);
             if (!result.Success)
             {
                 continue;

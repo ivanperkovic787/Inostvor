@@ -1873,6 +1873,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         Raise(nameof(HasSelectedDimensions));
         Raise(nameof(SelectionDimStyleName));
         Raise(nameof(SelectionDimProperties));
+        Raise(nameof(SelectionGeneralProperties));
         RaiseHistoryState();
     }
 

@@ -18,6 +18,7 @@ public sealed partial class CadViewerViewModel
 
     private CadTool? _tool;
     private string? _lastToolName;
+    private int[] _previousSelection = [];
     private Point2? _lastHover;
     private List<ScenePreviewPath> _previewPaths = [];
     private Point2? _lastPoint;
@@ -100,6 +101,11 @@ public sealed partial class CadViewerViewModel
 
         ResetInquiry();
         var preselected = isDraw ? [] : SelectedEntities();
+        if (preselected.Length > 0 && key != "ERASE")
+        {
+            RememberPreviousSelection(); // odabir preuzet iz PICKFIRST-a vrijedi kao „prethodni”
+        }
+
         if (key == "ERASE" && preselected.Length > 0)
         {
             // Kao u AutoCAD-u (PICKFIRST): već odabrani objekti se brišu odmah, bez traženja odabira.
@@ -292,6 +298,11 @@ public sealed partial class CadViewerViewModel
         if (_tool is not { } tool || _document is null)
         {
             return false;
+        }
+
+        if (tool.Wants == CadToolWants.Selection && tool.SupportsPreviousSelection)
+        {
+            RememberPreviousSelection(); // odabir potvrđen Enterom: postaje „prethodni” za sljedeću naredbu
         }
 
         ApplyOutcome(tool, tool.Finish(ToolEnv()));
@@ -539,6 +550,37 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    private void SelectPrevious()
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        var selectable = CadHitTester.PickAll(_document).Select(e => e.Id).ToHashSet();
+        var restored = _previousSelection.Where(selectable.Contains).ToArray();
+        if (restored.Length == 0)
+        {
+            Log("  Nema prethodnog odabira.");
+            InquiryText = "Nema prethodnog odabira.";
+            return;
+        }
+
+        _selection.Set(_selection.Ids.Union(restored));
+        OnSelectionChanged();
+        Log(string.Create(CultureInfo.InvariantCulture, $"  Odabrano: {_selection.Count}"));
+        ApplySelectionTool(); // MATCHPROP: P odmah prenosi svojstva
+        RaiseToolState();
+    }
+
+    private void RememberPreviousSelection()
+    {
+        if (_selection.Count > 0)
+        {
+            _previousSelection = [.. _selection.Ids];
+        }
+    }
+
     /// <summary>Unos u naredbenom retku za aktivnu naredbu: prazno = Enter; točka (X,Y · @dX,dY · @r&lt;kut); broj; ključna riječ (C, U).</summary>
     private bool ToolText(CadTool tool, string input)
     {
@@ -576,6 +618,12 @@ public sealed partial class CadViewerViewModel
             Log(string.Create(CultureInfo.InvariantCulture, $"  Odabrano: {_selection.Count}"));
             ApplySelectionTool(); // MATCHPROP: ALL odmah prenosi svojstva
             RaiseToolState();
+            return true;
+        }
+
+        if (tool.SupportsPreviousSelection && (string.Equals(input, "P", StringComparison.OrdinalIgnoreCase) || string.Equals(input, "PREVIOUS", StringComparison.OrdinalIgnoreCase)))
+        {
+            SelectPrevious(); // ključna riječ P: objekti zadnje naredbe izmjene (koji još postoje i odabirljivi su)
             return true;
         }
 

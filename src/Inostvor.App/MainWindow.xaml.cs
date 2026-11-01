@@ -102,6 +102,7 @@ public sealed partial class MainWindow : Window
         ApplyCadNoDocumentState();
         InitializeCadTabStrip();
         InitializeCadDimProps();
+        InitializeCadGeneralProps();
 
         // MATCHPROP i PROPERTIES: gumbi trake, izbornik Izmjena i X na prozoru Svojstva (isti VM, jedno mjesto stanja).
         CadMatchPropButton.Click += (_, _) => StartCadTool("MATCHPROP");

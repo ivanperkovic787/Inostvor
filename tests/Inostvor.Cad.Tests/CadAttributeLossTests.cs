@@ -120,25 +120,31 @@ public sealed class CadAttributeLossTests : IDisposable
 
         var doc = ReadBack(src);
 
-        CountOf(doc, CadAttributeLossScope.Entity, "boja").ShouldBe(1);
-        CountOf(doc, CadAttributeLossScope.Entity, "tip linije").ShouldBe(1);
-        CountOf(doc, CadAttributeLossScope.Entity, "debljina").ShouldBe(1);
-        CountOf(doc, CadAttributeLossScope.Entity, "mjerilo tipa linije").ShouldBe(1);
+        // Boja (ACI), podržani tip linije, debljina i mjerilo tipa linije sada se ČUVAJU u modelu — nisu gubitak.
+        CountOf(doc, CadAttributeLossScope.Entity, "boja").ShouldBe(0);
+        CountOf(doc, CadAttributeLossScope.Entity, "tip linije").ShouldBe(0);
+        CountOf(doc, CadAttributeLossScope.Entity, "debljina").ShouldBe(0);
+        CountOf(doc, CadAttributeLossScope.Entity, "mjerilo tipa linije").ShouldBe(0);
         CountOf(doc, CadAttributeLossScope.Entity, "nevidljiv entitet").ShouldBe(1);
-        doc.EntitiesWithAttributeLoss.ShouldBe(5);
+        doc.EntitiesWithAttributeLoss.ShouldBe(1);
         doc.Entities.Count.ShouldBe(6);
+        doc.Entities[0].Color.ShouldBe(1);
+        doc.Entities[1].Linetype.ShouldBe("Dashed");
+        doc.Entities[2].Lineweight.ShouldBe(50);
+        doc.Entities[3].LinetypeScale.ShouldBe(2.0, 1e-9);
+        doc.Entities[5].Color.ShouldBe(CadEntity.ByLayerColor);
         var text = CadAttributeLossText.Describe(doc).ShouldHaveSingleItem();
-        text.ShouldContain("boja × 1");
-        text.ShouldContain("zahvaćeno entiteta: 5 od 6");
+        text.ShouldContain("nevidljiv entitet × 1");
+        text.ShouldContain("zahvaćeno entiteta: 1 od 6");
     }
 
     [Fact]
     public void JedanEntitetSViseAtributa_BrojiSeKaoJedanZahvacenEntitet()
     {
         var line = L(0);
-        line.Color = AciColor.Red;
-        line.Linetype = Linetype.Dashed;
-        line.Lineweight = Lineweight.W50;
+        line.Color = AciColor.ByBlock;
+        line.Linetype = Linetype.ByBlock;
+        line.Lineweight = Lineweight.ByBlock;
         var src = new DxfDocument();
         src.Entities.Add(line);
 
@@ -278,9 +284,9 @@ public sealed class CadAttributeLossTests : IDisposable
     public void Izvoz_BezPotvrdeJeOdbijen_SPotvrdomProlazi_AssessIWriteDajuIstaUpozorenja()
     {
         var line = L(0);
-        line.Color = AciColor.Red;
-        line.Linetype = Linetype.Dashed;
-        line.Lineweight = Lineweight.W50;
+        line.Color = AciColor.ByBlock;
+        line.Linetype = Linetype.ByBlock;
+        line.Lineweight = Lineweight.ByBlock;
         var src = new DxfDocument();
         src.Entities.Add(line);
         var doc = ReadBack(src);
@@ -288,9 +294,9 @@ public sealed class CadAttributeLossTests : IDisposable
         var assess = CadExportPolicy.Assess(doc, P("izlaz.dxf"));
         assess.Allowed.ShouldBeTrue();
         assess.RequiresAcknowledgement.ShouldBeTrue();
-        assess.Warnings.ShouldContain(w => w.Contains("boja × 1", StringComparison.Ordinal));
-        assess.Warnings.ShouldContain(w => w.Contains("tip linije × 1", StringComparison.Ordinal));
-        assess.Warnings.ShouldContain(w => w.Contains("debljina × 1", StringComparison.Ordinal));
+        assess.Warnings.ShouldContain(w => w.Contains("boja (ByBlock) × 1", StringComparison.Ordinal));
+        assess.Warnings.ShouldContain(w => w.Contains("tip linije (ByBlock) × 1", StringComparison.Ordinal));
+        assess.Warnings.ShouldContain(w => w.Contains("debljina (ByBlock) × 1", StringComparison.Ordinal));
 
         var denied = CadDxfWriter.Write(doc, P("izlaz.dxf"));
         denied.Success.ShouldBeFalse();
@@ -308,7 +314,7 @@ public sealed class CadAttributeLossTests : IDisposable
     public void Nepodrzani_IAtributi_ZajednoImajuObaUpozorenja_PorukaOdbijanjaOstajeZaNepodrzane()
     {
         var line = L(0);
-        line.Color = AciColor.Red;
+        line.Color = AciColor.ByBlock;
         var src = new DxfDocument();
         src.Entities.Add(line);
         src.Entities.Add(new Text("abc", new Vector2(5, 5), 2));
@@ -319,7 +325,7 @@ public sealed class CadAttributeLossTests : IDisposable
         denied.Success.ShouldBeFalse();
         denied.Error.ShouldNotBeNull().ShouldContain("ne modelira");
         denied.Warnings.ShouldContain(w => w.Contains("TEXT × 1", StringComparison.Ordinal));
-        denied.Warnings.ShouldContain(w => w.Contains("boja × 1", StringComparison.Ordinal));
+        denied.Warnings.ShouldContain(w => w.Contains("boja (ByBlock) × 1", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -356,7 +362,7 @@ public sealed class CadAttributeLossTests : IDisposable
     }
 
     [Fact]
-    public void StvarniCrtez_Grunf_PrijavljujeAtributeEntiteta()
+    public void StvarniCrtez_Grunf_BojeEntitetaSeCuvajuUModelu()
     {
         var r = CadDxfReader.Read(TestData("ByVendor", "grunf_boljenesto_700x850.dxf"));
         r.Success.ShouldBeTrue(r.Error);
@@ -365,9 +371,9 @@ public sealed class CadAttributeLossTests : IDisposable
             _out.WriteLine(line);
         }
 
-        r.Document!.HasAttributeLoss.ShouldBeTrue();
-        r.Document.EntitiesWithAttributeLoss.ShouldBeGreaterThan(0);
-        CountOf(r.Document, CadAttributeLossScope.Entity, "boja").ShouldBeGreaterThan(0);
+        // Eksplicitna boja entiteta (ACI) više nije gubitak: čuva se u modelu i zapisuje natrag.
+        CountOf(r.Document!, CadAttributeLossScope.Entity, "boja").ShouldBe(0);
+        r.Document!.Entities.Any(e => e.Color is >= 1 and <= 255).ShouldBeTrue();
     }
 
     [Fact]

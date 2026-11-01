@@ -76,6 +76,8 @@ public sealed class RenderScene
         SelectionRect = source.SelectionRect;
         LayerColors = source.LayerColors;
         LayerLineweights = source.LayerLineweights;
+        ContourColors = source.ContourColors;
+        ContourLineweights = source.ContourLineweights;
         GridStep = source.GridStep;
         ShowLineweights = source.ShowLineweights;
         CutBounds = source.CutBounds;
@@ -166,6 +168,12 @@ public sealed class RenderScene
 
     /// <summary>CAD: debljina linije po nazivu sloja u stotinkama milimetra (≤ 0 = zadana); koristi se samo uz <see cref="ShowLineweights"/>.</summary>
     public IReadOnlyDictionary<string, int> LayerLineweights { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>CAD: boja (0xRRGGBB) pojedine konture po njezinom Id-u; nadjačava boju sloja. Kontura bez zapisa koristi boju sloja.</summary>
+    public IReadOnlyDictionary<int, uint> ContourColors { get; init; } = new Dictionary<int, uint>();
+
+    /// <summary>CAD: debljina linije pojedine konture po Id-u u stotinkama mm; nadjačava debljinu sloja (koristi se uz <see cref="ShowLineweights"/>).</summary>
+    public IReadOnlyDictionary<int, int> ContourLineweights { get; init; } = new Dictionary<int, int>();
 
     /// <summary>CAD GRID: razmak točaka mreže u jedinicama crteža; 0 = mreža isključena. Samo prikaz.</summary>
     public double GridStep { get; init; }

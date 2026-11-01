@@ -7,6 +7,13 @@
 public sealed record CadTrimResult(bool Success, string? Failure, IReadOnlyList<CadEntity> Pieces)
 {
     public static CadTrimResult Fail(string reason) => new(false, reason, []);
+
+    /// <summary>Dijelovi nasljeđuju boju, tip i debljinu linije mete (sloj već nasljeđuju).</summary>
+    public CadTrimResult WithStyleFrom(CadEntity source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return Success ? this with { Pieces = [.. Pieces.Select(p => CadEntityStyle.CopyFrom(p, source))] } : this;
+    }
 }
 
 /// <summary>Meta skraćivanja i točka klika po kojoj se računa koji dio nestaje.</summary>

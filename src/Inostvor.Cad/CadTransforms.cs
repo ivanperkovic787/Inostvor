@@ -180,7 +180,7 @@ public static class CadTransforms
     }
 
     private static CadPolyline WithVertices(CadPolyline source, IEnumerable<CadVertex> vertices)
-        => new CadPolyline(source.Id, source.Layer, vertices.ToArray(), source.Closed);
+        => CadEntityStyle.CopyFrom(new CadPolyline(source.Id, source.Layer, vertices.ToArray(), source.Closed), source);
 
     private static CadPoint Shift(CadPoint p, double dx, double dy) => new(p.X + dx, p.Y + dy);
 

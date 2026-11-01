@@ -112,7 +112,7 @@ public static class CadGrips
             vertices[i] = vertices[i] with { X = vertices[i].X + dx, Y = vertices[i].Y + dy };
         }
 
-        return new CadPolyline(poly.Id, poly.Layer, vertices, poly.Closed);
+        return CadEntityStyle.CopyFrom(new CadPolyline(poly.Id, poly.Layer, vertices, poly.Closed), poly);
     }
 
     private static List<Grip> BuildDimension(CadDimension dim)

@@ -1117,6 +1117,15 @@ Inostvor.ViewModels.Cad.CadDimPropertyRow.Key.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Label.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Value.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimProperties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadDimPropertyRow!>!
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.CadGeneralPropertyRow(string! key, string! label, string! value, System.Collections.Generic.IReadOnlyList<string!>! options, bool editable) -> void
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.Editable.get -> bool
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.Key.get -> string!
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.Label.get -> string!
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.Options.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadGeneralPropertyRow.Value.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionGeneralProperties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadGeneralPropertyRow!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetSelectionGeneralProperty(string! key, string! text) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetSelectionDimProperty(string! key, string! text) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetDimVariable(string! variable, double value) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateSelectedDimensions() -> bool

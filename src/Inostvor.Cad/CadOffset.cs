@@ -209,7 +209,7 @@ public static class CadOffset
             }
         }
 
-        return new CadPolyline(p.Id, p.Layer, result, p.Closed);
+        return CadEntityStyle.CopyFrom(new CadPolyline(p.Id, p.Layer, result, p.Closed), p);
     }
 
     private static CadPoint IntersectLines(CadPoint p1, CadPoint d1, CadPoint p2, CadPoint d2)

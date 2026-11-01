@@ -763,13 +763,25 @@ public sealed class SceneRenderer : IDisposable
             return _highlightStroke;
         }
 
-        _stroke.Color = item.Contour.Kind == ContourKind.Unclassified && scene.LayerColors.TryGetValue(item.Contour.Layer, out var layerRgb)
+        var unclassified = item.Contour.Kind == ContourKind.Unclassified;
+        var rgbFound = false;
+        uint layerRgb = 0;
+        if (unclassified)
+        {
+            rgbFound = scene.ContourColors.TryGetValue(item.Contour.Id, out layerRgb)
+                || scene.LayerColors.TryGetValue(item.Contour.Layer, out layerRgb);
+        }
+
+        _stroke.Color = rgbFound
             ? new SKColor((byte)(layerRgb >> 16), (byte)(layerRgb >> 8), (byte)layerRgb)
             : ColorFor(item.Contour.Kind);
-        _stroke.StrokeWidth = scene.ShowLineweights && item.Contour.Kind == ContourKind.Unclassified
-            && scene.LayerLineweights.TryGetValue(item.Contour.Layer, out var hundredths) && hundredths > 0
-                ? Math.Max(1.2f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
-                : 1.2f;
+        var hundredths = 0;
+        var weightFound = scene.ShowLineweights && unclassified
+            && (scene.ContourLineweights.TryGetValue(item.Contour.Id, out hundredths)
+                || scene.LayerLineweights.TryGetValue(item.Contour.Layer, out hundredths));
+        _stroke.StrokeWidth = weightFound && hundredths > 0
+            ? Math.Max(1.2f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
+            : 1.2f;
         return _stroke;
     }
 

@@ -6,6 +6,27 @@ namespace Inostvor.Cad;
 /// </summary>
 public abstract record CadEntity(int Id, string Layer)
 {
+    /// <summary>Boja po sloju (zadano): entitet se crta bojom svog sloja.</summary>
+    public const int ByLayerColor = 256;
+
+    /// <summary>Tip linije po sloju (zadano).</summary>
+    public const string ByLayerLinetype = "ByLayer";
+
+    /// <summary>Debljina po sloju (zadano; DXF kod 370 = -1).</summary>
+    public const int ByLayerLineweight = -1;
+
+    /// <summary>ACI boja entiteta (1–255) ili <see cref="ByLayerColor"/> (256, zadano).</summary>
+    public int Color { get; init; } = ByLayerColor;
+
+    /// <summary>Tip linije entiteta (Continuous, Dashed, Center, DashDot, Dot) ili <see cref="ByLayerLinetype"/> (zadano).</summary>
+    public string Linetype { get; init; } = ByLayerLinetype;
+
+    /// <summary>Mjerilo tipa linije (LTSCALE entiteta); 1 = zadano.</summary>
+    public double LinetypeScale { get; init; } = 1.0;
+
+    /// <summary>Debljina linije u stotinkama milimetra ili <see cref="ByLayerLineweight"/> (-1, zadano).</summary>
+    public int Lineweight { get; init; } = ByLayerLineweight;
+
     /// <summary>Naziv tipa kako ga piše DXF (LINE, ARC, CIRCLE, LWPOLYLINE).</summary>
     public abstract string TypeName { get; }
 

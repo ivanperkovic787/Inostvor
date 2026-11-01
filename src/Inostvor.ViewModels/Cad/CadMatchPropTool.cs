@@ -19,13 +19,15 @@ internal sealed class CadMatchPropTool : CadTool
 
     public override bool AppliesOnSelection => _source is not null;
 
+    public override bool SupportsPreviousSelection => _source is not null;
+
     public override IReadOnlyList<CadEntity> Emphasized => _source is null ? [] : [_source];
 
     public override uint? EmphasisRgb => 0xFFFFFF00u;
 
     public override string Prompt => _source is null
         ? "MATCHPROP Odaberite izvorni objekt:"
-        : "MATCHPROP Odaberite odredišne objekte (klik, okvir ili [ALL], Enter = gotovo):";
+        : "MATCHPROP Odaberite odredišne objekte (klik, okvir ili [ALL/P], Enter = gotovo):";
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
@@ -72,6 +74,12 @@ internal sealed class CadMatchPropTool : CadTool
         if (!string.Equals(result.Layer, source.Layer, StringComparison.Ordinal))
         {
             result = result with { Layer = source.Layer };
+        }
+
+        if (result.Color != source.Color || result.Linetype != source.Linetype
+            || Math.Abs(result.LinetypeScale - source.LinetypeScale) > 1e-12 || result.Lineweight != source.Lineweight)
+        {
+            result = CadEntityStyle.CopyFrom(result, source);
         }
 
         if (source is CadDimension sourceDim && result is CadDimension targetDim && targetDim.Style != sourceDim.Style)

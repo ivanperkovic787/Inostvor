@@ -110,7 +110,28 @@ internal static class CadSceneBuilder
 
         var layerWeights = document.Layers.ToDictionary(l => l.Name, l => l.LineweightHundredths, StringComparer.Ordinal);
         var layerColors = document.Layers.ToDictionary(l => l.Name, l => CadAci.ToRgb(l.ColorIndex), StringComparer.Ordinal);
-        var scene = new RenderScene(contours, []) { LayerColors = layerColors, LayerLineweights = layerWeights };
+        var contourColors = new Dictionary<int, uint>();
+        var contourWeights = new Dictionary<int, int>();
+        foreach (var entity in document.Entities)
+        {
+            if (entity.Color is >= 1 and <= 255)
+            {
+                contourColors[entity.Id] = CadAci.ToRgb(entity.Color);
+            }
+
+            if (entity.Lineweight >= 0)
+            {
+                contourWeights[entity.Id] = entity.Lineweight;
+            }
+        }
+
+        var scene = new RenderScene(contours, [])
+        {
+            LayerColors = layerColors,
+            LayerLineweights = layerWeights,
+            ContourColors = contourColors,
+            ContourLineweights = contourWeights,
+        };
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
     }
 

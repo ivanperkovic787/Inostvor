@@ -273,6 +273,7 @@ public sealed partial class CanvasView : UserControl
     // ---------------------------------------------------------------- CAD pokazivač (AutoCAD stil)
 
     private Windows.Foundation.Point? _crosshair; // položaj pokazivača u DIP-ovima ili null kad je izvan canvasa
+    private const double CrosshairArmDip = 28.35; // pola od 15 mm
     private bool _cursorHidden;
     private int _cursorDisplayCount; // zadnji brojač prikaza kursora (rezultat ShowCursor)
 
@@ -324,8 +325,9 @@ public sealed partial class CanvasView : UserControl
 
         if (!picking)
         {
-            e.Canvas.DrawLine(0, y, e.Width, y, paint);
-            e.Canvas.DrawLine(x, 0, x, e.Height, paint);
+            var arm = (float)(CrosshairArmDip * _dpiScale); // križ je ~15 mm (96 DIP = 25,4 mm), ne preko cijelog canvasa
+            e.Canvas.DrawLine(x - arm, y, x + arm, y, paint);
+            e.Canvas.DrawLine(x, y - arm, x, y + arm, paint);
         }
 
         e.Canvas.DrawRect(x - half, y - half, 2 * half, 2 * half, paint);

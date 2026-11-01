@@ -182,7 +182,7 @@ public static class CadDxfReader
             }
 
             seenModelled++;
-            doc.Add(model!);
+            doc.Add(ApplyEntityStyle(model!, e));
             doc.RegisterEntityAttributeLoss(EntityAttributesLost(e));
         }
 
@@ -248,8 +248,9 @@ public static class CadDxfReader
     /// </summary>
     private static List<string> EntityAttributesLost(EntityObject e)
     {
+        // Boja (ACI), podržani tip linije, debljina i mjerilo tipa linije entiteta sada se ČUVAJU u modelu (ApplyEntityStyle).
+        // Gubitak ostaje samo za ono što model ne zna: 24-bitna boja, ByBlock i tipovi linije izvan podržanog popisa.
         var lost = new List<string>();
-        var layer = e.Layer;
 
         var color = e.Color;
         if (color.UseTrueColor)
@@ -260,13 +261,6 @@ public static class CadDxfReader
         {
             lost.Add("boja (ByBlock)");
         }
-        else if (!color.IsByLayer)
-        {
-            if (layer is null || layer.Color.UseTrueColor || color.Index != layer.Color.Index)
-            {
-                lost.Add("boja");
-            }
-        }
 
         var lt = e.Linetype?.Name;
         if (lt is not null && !string.Equals(lt, "ByLayer", StringComparison.OrdinalIgnoreCase))
@@ -275,28 +269,15 @@ public static class CadDxfReader
             {
                 lost.Add("tip linije (ByBlock)");
             }
-            else if (layer?.Linetype is null || !string.Equals(lt, layer.Linetype.Name, StringComparison.OrdinalIgnoreCase))
+            else if (CadEntityStyle.CanonicalLinetype(lt) is null)
             {
                 lost.Add("tip linije");
             }
         }
 
-        var lw = e.Lineweight;
-        if (lw != Lineweight.ByLayer)
+        if (e.Lineweight == Lineweight.ByBlock)
         {
-            if (lw == Lineweight.ByBlock)
-            {
-                lost.Add("debljina (ByBlock)");
-            }
-            else if (layer is null || lw != layer.Lineweight)
-            {
-                lost.Add("debljina");
-            }
-        }
-
-        if (Math.Abs(e.LinetypeScale - 1.0) > 1e-9)
-        {
-            lost.Add("mjerilo tipa linije");
+            lost.Add("debljina (ByBlock)");
         }
 
         if (!e.IsVisible)
@@ -305,6 +286,19 @@ public static class CadDxfReader
         }
 
         return lost;
+    }
+
+    /// <summary>Prenosi boju (ACI), podržani tip linije, debljinu i mjerilo tipa linije entiteta u model; ByLayer/ByBlock/nepodržano ostaje ByLayer.</summary>
+    private static CadEntity ApplyEntityStyle(CadEntity model, EntityObject e)
+    {
+        var color = e.Color;
+        var colorIndex = color.UseTrueColor || color.IsByBlock || color.IsByLayer || color.Index is < 1 or > 255
+            ? CadEntity.ByLayerColor
+            : color.Index;
+        var linetype = CadEntityStyle.CanonicalLinetype(e.Linetype?.Name) ?? CadEntity.ByLayerLinetype;
+        var weight = e.Lineweight == Lineweight.ByLayer || e.Lineweight == Lineweight.ByBlock ? CadEntity.ByLayerLineweight : (int)e.Lineweight;
+        var scale = double.IsFinite(e.LinetypeScale) && e.LinetypeScale > 0 ? e.LinetypeScale : 1.0;
+        return model with { Color = colorIndex, Linetype = linetype, Lineweight = weight, LinetypeScale = scale };
     }
 
     /// <summary>Svojstva sloja koja CadLayer ne cuva (samo 24-bitna boja; tip linije, debljina i ispis se čuvaju).</summary>

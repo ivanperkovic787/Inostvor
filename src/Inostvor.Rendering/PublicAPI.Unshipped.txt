@@ -128,6 +128,10 @@ Inostvor.Rendering.Scene.ScenePreviewPath.Rgb.get -> uint?
 Inostvor.Rendering.Scene.ScenePreviewPath.Rgb.init -> void
 Inostvor.Rendering.Scene.RenderScene.LayerColors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, uint>!
 Inostvor.Rendering.Scene.RenderScene.LayerColors.init -> void
+Inostvor.Rendering.Scene.RenderScene.ContourColors.get -> System.Collections.Generic.IReadOnlyDictionary<int, uint>!
+Inostvor.Rendering.Scene.RenderScene.ContourColors.init -> void
+Inostvor.Rendering.Scene.RenderScene.ContourLineweights.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
+Inostvor.Rendering.Scene.RenderScene.ContourLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.LayerLineweights.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
 Inostvor.Rendering.Scene.RenderScene.LayerLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.GridStep.get -> double

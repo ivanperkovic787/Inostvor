@@ -127,6 +127,7 @@ public static class CadDxfWriter
                 foreach (var stroke in block.Strokes.Where(s => s.Count >= 2))
                 {
                     var poly = new Polyline2D(stroke.Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), false) { Layer = layer };
+                    ApplyStyle(poly, e);
                     dxf.Entities.Add(poly);
                 }
 
@@ -144,10 +145,35 @@ public static class CadDxfWriter
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
             entity.Layer = layer;
+            ApplyStyle(entity, e);
             dxf.Entities.Add(entity);
         }
 
         return dxf;
+    }
+
+    /// <summary>Boja, tip linije, debljina i mjerilo tipa linije entiteta (ByLayer ostaje zadano).</summary>
+    private static void ApplyStyle(EntityObject target, CadEntity source)
+    {
+        if (source.Color is >= 1 and <= 255)
+        {
+            target.Color = new AciColor((short)source.Color);
+        }
+
+        if (CadEntityStyle.CanonicalLinetype(source.Linetype) is { } linetype)
+        {
+            target.Linetype = LinetypeFor(linetype);
+        }
+
+        if (source.Lineweight != CadEntity.ByLayerLineweight)
+        {
+            target.Lineweight = (Lineweight)(short)source.Lineweight;
+        }
+
+        if (Math.Abs(source.LinetypeScale - 1.0) > 1e-9)
+        {
+            target.LinetypeScale = source.LinetypeScale;
+        }
     }
 
     /// <summary>Kota s pripadnim stilom; razlike kote prema stilu istog naziva u tablici zapisuju se kao nadjačavanja stila kote.</summary>
