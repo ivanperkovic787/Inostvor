@@ -21,8 +21,23 @@ public sealed partial class MainWindow
             {
                 RebuildCadDimProps();
             }
+            else if (e.PropertyName == nameof(CadViewer.CanChangeLayer))
+            {
+                UpdateCadDimPropsEnabled(); // omogućenost se mijenja i bez promjene vrijednosti (odabir, kraj naredbe)
+            }
         };
         RebuildCadDimProps();
+    }
+
+    private void UpdateCadDimPropsEnabled()
+    {
+        foreach (var child in CadDimPropsPanel.Children)
+        {
+            if (child is Grid { Children.Count: > 1 } row && row.Children[1] is TextBox box)
+            {
+                box.IsEnabled = CadViewer.CanChangeLayer;
+            }
+        }
     }
 
     private void RebuildCadDimProps()
@@ -54,6 +69,8 @@ public sealed partial class MainWindow
             {
                 CadDimPropsPanel.Children.Add(BuildDimPropRow(row));
             }
+
+            UpdateCadDimPropsEnabled();
         }
         finally
         {

@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         {
             if (CadViewer.NewDrawingInNewTab())
             {
-                FocusCadCommandLine();
+                FocusCadCommandLineDeferred();
             }
         };
         return button;
@@ -120,9 +120,10 @@ public sealed partial class MainWindow
                     return;
                 }
 
-                FocusCadCommandLine();
+                FocusCadCommandLineDeferred();
             }
         };
+        item.PointerReleased += (_, _) => FocusCadCommandLineDeferred(); // klik na karticu: fokus se uzima tek nakon što je sustav obradio klik
         tab.PropertyChanged += (_, _) => RefreshCadTabStrip();
         return item;
     }
@@ -154,8 +155,12 @@ public sealed partial class MainWindow
     {
         await CadViewer.CloseTabAsync(tab).ConfigureAwait(true);
         RefreshCadTabStrip(); // Odustani / neuspjelo spremanje: kartica ostaje, traka mora pokazivati stvarno aktivnu
-        FocusCadCommandLine();
+        FocusCadCommandLineDeferred();
     }
+
+    /// <summary>Fokus u naredbeni redak nakon završetka obrade klika (inače ga klik na karticu odmah preuzima).</summary>
+    private void FocusCadCommandLineDeferred()
+        => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusCadCommandLine);
 
     private void FocusCadCommandLine()
     {
