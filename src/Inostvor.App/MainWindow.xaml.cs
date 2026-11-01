@@ -103,6 +103,17 @@ public sealed partial class MainWindow : Window
         InitializeCadTabStrip();
         InitializeCadDimProps();
 
+        // MATCHPROP i PROPERTIES: gumbi trake, izbornik Izmjena i X na prozoru Svojstva (isti VM, jedno mjesto stanja).
+        CadMatchPropButton.Click += (_, _) => StartCadTool("MATCHPROP");
+        CadMenuProperties.Click += (_, _) => CadViewer.ShowProperties();
+        CadPropertiesButton.Click += (_, _) =>
+        {
+            CadViewer.IsPropertiesVisible = !CadViewer.IsPropertiesVisible;
+            CadPropertiesButton.IsChecked = CadViewer.IsPropertiesVisible;
+        };
+        CadPropertiesCloseButton.Click += (_, _) => CadViewer.HideProperties();
+        InitializeCadMenuIcons();
+
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
         CadViewer.PropertyChanged += (_, e) =>
         {
@@ -133,7 +144,7 @@ public sealed partial class MainWindow : Window
         MenuFlyoutItem[] toolMenuItems =
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
-            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim,
+            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
             CadMenuDimArc, CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
         ];

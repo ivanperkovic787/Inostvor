@@ -374,6 +374,9 @@
             <MenuFlyoutItem x:Name="CadMenuMirror" Tag="MIRROR" Text="MIRROR — zrcali" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuOffset" Tag="OFFSET" Text="OFFSET — paralela" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuTrim" Tag="TRIM" Text="TRIM — skrati" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuMatchProp" Tag="MATCHPROP" Text="MATCHPROP — prenesi svojstva" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuProperties" Text="PROPERTIES — prozor Svojstva" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Upit">
             <MenuFlyoutItem x:Name="CadMenuDist" Text="DIST — udaljenost" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -404,7 +407,7 @@
       <Border x:Name="CadToolbar" Grid.Row="1" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <StackPanel Orientation="Horizontal" Spacing="4">
-          <Button x:Name="CadNewButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
+          <Button x:Name="CadNewButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
                   ToolTipService.ToolTip="Novi crtež (NEW)">
             <Viewbox Width="17" Height="17">
               <Canvas Width="20" Height="20">
@@ -413,7 +416,7 @@
               </Canvas>
             </Viewbox>
           </Button>
-          <Button x:Name="CadOpenButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
+          <Button x:Name="CadOpenButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
                   ToolTipService.ToolTip="Otvori DXF samo za čitanje (izvor se nikad ne mijenja)">
             <Viewbox Width="17" Height="17">
               <Canvas Width="20" Height="20">
@@ -423,7 +426,7 @@
               </Canvas>
             </Viewbox>
           </Button>
-          <Button x:Name="CadSaveButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}"
+          <Button x:Name="CadSaveButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}"
                   ToolTipService.ToolTip="Spremi u radnu datoteku (izvor se nikad ne prepisuje)">
             <Viewbox Width="17" Height="17">
               <Canvas Width="20" Height="20">
@@ -432,7 +435,7 @@
               </Canvas>
             </Viewbox>
           </Button>
-          <Button x:Name="CadSaveAsButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}"
+          <Button x:Name="CadSaveAsButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}"
                   ToolTipService.ToolTip="Spremi kao novu DXF datoteku (izvor se nikad ne prepisuje)">
             <Viewbox Width="17" Height="17">
               <Canvas Width="20" Height="20">
@@ -441,21 +444,30 @@
               </Canvas>
             </Viewbox>
           </Button>
+          <Button x:Name="CadMatchPropButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                  ToolTipService.ToolTip="MATCHPROP (MA) — prenesi svojstva (sloj, stil kote) s izvornog objekta na odabrane objekte">
+            <Viewbox Width="17" Height="17">
+              <Canvas Width="20" Height="20">
+                <Path Data="M16.5,2.5 L10.5,8.5 M8,7.5 L12.5,12 L9.5,17 H3.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Path Data="M6,14.5 L8,11.5 M8.5,15.5 L10,12.8" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Canvas>
+            </Viewbox>
+          </Button>
           <AppBarSeparator />
-          <Button x:Name="CadUndoButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}"
+          <Button x:Name="CadUndoButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanUndo, Mode=OneWay}"
                   ToolTipService.ToolTip="{x:Bind CadViewer.UndoTooltip, Mode=OneWay}">
             <Viewbox Width="17" Height="17" Opacity="{x:Bind EnabledOpacity(CadViewer.CanUndo), Mode=OneWay}"><Canvas Width="20" Height="20"><Path Data="M3.5,6.5 H11.5 A4.5,4.5 0 0 1 11.5,15.5 H6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /><Path Data="M7.5,2.5 L3.5,6.5 L7.5,10.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox>
           </Button>
-          <Button x:Name="CadRedoButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}"
+          <Button x:Name="CadRedoButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanRedo, Mode=OneWay}"
                   ToolTipService.ToolTip="{x:Bind CadViewer.RedoTooltip, Mode=OneWay}">
             <Viewbox Width="17" Height="17" Opacity="{x:Bind EnabledOpacity(CadViewer.CanRedo), Mode=OneWay}"><Canvas Width="20" Height="20"><Path Data="M16.5,6.5 H8.5 A4.5,4.5 0 0 0 8.5,15.5 H14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /><Path Data="M12.5,2.5 L16.5,6.5 L12.5,10.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox>
           </Button>
-          <Button x:Name="CadZoomButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+          <Button x:Name="CadZoomButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                   ToolTipService.ToolTip="ZOOM (Z) — prozor, faktor, opcije A/E/P/C/S/W">
             <Viewbox Width="18" Height="18"><Canvas Width="20" Height="20"><Ellipse Canvas.Left="1.5" Canvas.Top="1.5" Width="14" Height="14" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="2" /><Path Data="M13.2,13.2 L18,18" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
           </Button>
           <AppBarSeparator />
-          <Button x:Name="CadFitButton" Padding="8,5" MinHeight="0" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+          <Button x:Name="CadFitButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
                   ToolTipService.ToolTip="Uklopi cijeli crtež (Zoom Extents)">
             <Viewbox Width="19" Height="19"><Canvas Width="20" Height="20"><Ellipse Canvas.Left="0.5" Canvas.Top="0.5" Width="16" Height="16" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" /><Path Data="M14,14 L18.5,18.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8.5,3.6 V13.4 M3.6,8.5 H13.4 M8.5,3.6 L7,5.1 M8.5,3.6 L10,5.1 M8.5,13.4 L7,11.9 M8.5,13.4 L10,11.9 M3.6,8.5 L5.1,7 M3.6,8.5 L5.1,10 M13.4,8.5 L11.9,7 M13.4,8.5 L11.9,10" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"><Path.RenderTransform><RotateTransform Angle="45" CenterX="8.5" CenterY="8.5" /></Path.RenderTransform></Path></Canvas></Viewbox>
           </Button>
@@ -599,6 +611,16 @@
             <StackPanel>
               <Path Data="M2,2 L9,2 L9,9 L2,9 Z M7,7 L14,7 L14,14 L7,14 Z" Width="16" Height="16" Stretch="None" Stroke="{ThemeResource TextFillColorDisabledBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
               <TextBlock Text="INS" FontSize="8" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <AppBarSeparator />
+          <ToggleButton IsTabStop="False" x:Name="CadPropertiesButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                        IsChecked="{x:Bind CadViewer.IsPropertiesVisible, Mode=OneWay}"
+                        ToolTipService.ToolTip="PROPERTIES (PR) — prozor Svojstva (prikaži / sakrij)">
+            <StackPanel>
+              <Viewbox Width="16" Height="16"><Canvas Width="20" Height="20"><Path Data="M3,3 H17 V17 H3 Z M3,7 H17 M9,10.5 H15 M9,14 H15" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="8.7" Fill="{StaticResource CadAccentBrush}" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="12.2" Fill="{StaticResource CadAccentBrush}" /></Canvas></Viewbox>
+              <TextBlock Text="PROP" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
         </StackPanel>
@@ -900,9 +922,16 @@
 
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Color/Linetype/Lineweight nisu u modelu pa ih nema. -->
         <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
+                Visibility="{x:Bind BoolToVisibility(CadViewer.IsPropertiesVisible), Mode=OneWay}">
           <Grid RowDefinitions="Auto,Auto,Auto,*">
-            <TextBlock Text="Svojstva" FontSize="12" FontWeight="SemiBold" Margin="10,8,10,6" />
+            <Grid Margin="10,4,4,2">
+              <TextBlock Text="Svojstva" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Button x:Name="CadPropertiesCloseButton" HorizontalAlignment="Right" Width="24" Height="24" MinWidth="0" MinHeight="0" Padding="0"
+                      Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Zatvori Svojstva (vraća se ikonom PROP, naredbom PROPERTIES ili izbornikom Izmjena)">
+                <FontIcon Glyph="&#xE711;" FontSize="10" />
+              </Button>
+            </Grid>
             <Grid Grid.Row="1" Padding="10,0,10,6" ColumnSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="92" />

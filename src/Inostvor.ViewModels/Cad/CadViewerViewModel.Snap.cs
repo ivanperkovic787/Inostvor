@@ -63,6 +63,25 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    private bool _propertiesVisible = true;
+
+    /// <summary>Prozor Svojstva (Properties) je prikazan. Zatvara se X-om, naredbom ili izbornikom; vraća ikonom, naredbom PROPERTIES ili izbornikom Izmjena.</summary>
+    public bool IsPropertiesVisible
+    {
+        get => _propertiesVisible;
+        set => Set(ref _propertiesVisible, value);
+    }
+
+    /// <summary>PROPERTIES: prikazuje prozor Svojstva.</summary>
+    public void ShowProperties()
+    {
+        IsPropertiesVisible = true;
+        Log("Naredba: PROPERTIES");
+    }
+
+    /// <summary>Zatvara prozor Svojstva (X na rubu).</summary>
+    public void HideProperties() => IsPropertiesVisible = false;
+
     // ---------------------------------------------------------------- postavke u povijesti (Undo/Redo)
 
     private int _settingsSuppress;

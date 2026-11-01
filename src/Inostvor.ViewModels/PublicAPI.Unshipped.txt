@@ -1119,3 +1119,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimProperties.get -> System.
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetSelectionDimProperty(string! key, string! text) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetDimVariable(string! variable, double value) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateSelectedDimensions() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsPropertiesVisible.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsPropertiesVisible.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ShowProperties() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.HideProperties() -> void

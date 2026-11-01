@@ -17,6 +17,7 @@ public sealed class CadAliasTable
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
+        "PROPERTIES", "MATCHPROP",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>
@@ -45,6 +46,10 @@ public sealed class CadAliasTable
         ["LI"] = "LIST",
         ["LS"] = "LIST",
         ["U"] = "UNDO",
+        ["MA"] = "MATCHPROP",
+        ["MATCHPROPERTIES"] = "MATCHPROP",
+        ["PR"] = "PROPERTIES",
+        ["PROPS"] = "PROPERTIES",
         ["DIMLIN"] = "DIMLINEAR",
         ["DLI"] = "DIMLINEAR",
         ["DIMALI"] = "DIMALIGNED",

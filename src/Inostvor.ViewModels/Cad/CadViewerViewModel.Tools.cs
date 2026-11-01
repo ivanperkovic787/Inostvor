@@ -154,6 +154,7 @@ public sealed partial class CadViewerViewModel
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
             "DIMBREAK" => new CadDimBreakTool(),
+            "MATCHPROP" => new CadMatchPropTool(),
             "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
             _ => null,
@@ -256,6 +257,10 @@ public sealed partial class CadViewerViewModel
             case "DIMSTYLE":
                 _lastToolName = command;
                 RequestDimStyleManager();
+                return true;
+            case "PROPERTIES":
+                _lastToolName = command;
+                ShowProperties();
                 return true;
             case "DIMUPDATE":
                 _lastToolName = command;
