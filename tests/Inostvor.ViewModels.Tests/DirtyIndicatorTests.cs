@@ -233,6 +233,56 @@ public sealed class DirtyIndicatorProjectionTests : IDisposable
         vm.WindowTitle.ShouldBe("Inostvor — prvi.ino");
     }
 
+    private Task Stored(string path)
+        => _store.Received(1).SaveAsync(
+            Arg.Any<ProjectDocument>(), path, Arg.Any<ToolpathCache?>(), Arg.Any<PartToolpathCache?>(), Arg.Any<BaseToolpathCacheSnapshot?>());
+
+    [Fact]
+    public async Task SpremiKao_UvijekPitaZaPutanju_IOriginalOstajeNetaknut()
+    {
+        var vm = Create();
+        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns("C:\\a\\prvi.ino", "C:\\a\\drugi.ino");
+        await vm.SaveProjectCommand.ExecuteAsync(null);
+        await vm.SaveProjectCommand.ExecuteAsync(null); // već ima ime: obično Spremi NE pita
+
+        await _fileSave.Received(1).PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>());
+
+        await vm.SaveProjectAsCommand.ExecuteAsync(null);
+
+        await _fileSave.Received(2).PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>());
+        await Stored("C:\\a\\drugi.ino");
+        await _store.Received(2).SaveAsync(
+            Arg.Any<ProjectDocument>(), "C:\\a\\prvi.ino", Arg.Any<ToolpathCache?>(), Arg.Any<PartToolpathCache?>(), Arg.Any<BaseToolpathCacheSnapshot?>());
+        vm.ProjectDisplayName.ShouldBe("drugi.ino");
+        vm.HasUnsavedChanges.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SpremiKao_OdustajanjeOdDijaloga_NistaNeSprema()
+    {
+        var vm = Create();
+        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Task.FromResult<string?>(null));
+        _session.MarkDirty();
+
+        await vm.SaveProjectAsCommand.ExecuteAsync(null);
+
+        await _store.DidNotReceiveWithAnyArgs().SaveAsync(default!, default!, default, default, default);
+        vm.HasUnsavedChanges.ShouldBeTrue();
+        vm.ProjectDisplayName.ShouldBe("Bez naziva");
+    }
+
+    [Fact]
+    public async Task SpremiKao_PrijedlogImenaJeTrenutnoImeBeznastavka()
+    {
+        var vm = Create();
+        _fileSave.PickSavePathAsync(Arg.Any<string>(), Arg.Any<string>()).Returns("C:\\a\\prvi.ino", "C:\\a\\kopija.ino");
+        await vm.SaveProjectCommand.ExecuteAsync(null);
+
+        await vm.SaveProjectAsCommand.ExecuteAsync(null);
+
+        await _fileSave.Received(1).PickSavePathAsync("prvi", ".ino");
+    }
+
     [Fact]
     public void PromjenaPrljavosti_NeDiraStatusText()
     {
