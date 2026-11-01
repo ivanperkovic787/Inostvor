@@ -126,6 +126,7 @@ public sealed partial class MainWindow
             {
                 Commit();
                 e.Handled = true;
+                ReturnFocusToCadCommandLine();
             }
         };
         return grid;

@@ -2040,6 +2040,18 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         var result = new List<CadEntity>(candidates.Count);
         foreach (var entity in candidates)
         {
+            if (entity is CadDimension dimension)
+            {
+                // Kota se crta iz vlastite geometrije (kotne i pomoćne linije, strelice, tekst), a scena za nju ima samo obris teksta:
+                // zato se Crossing provjerava nad svim potezima kote, a ne samo nad tekstom.
+                if (window.Contains(entity.Bounds) || DimensionTouchesWindow(dimension, window))
+                {
+                    result.Add(entity);
+                }
+
+                continue;
+            }
+
             if (window.Contains(entity.Bounds)
                 || !contours.TryGetValue(entity.Id, out var found)
                 || ContourSelection.Touches(found, band))
@@ -2049,6 +2061,64 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
 
         return result;
+    }
+
+    private static bool DimensionTouchesWindow(CadDimension dimension, CadBounds window)
+    {
+        var geometry = CadDimGeometry.Build(dimension);
+        foreach (var poly in geometry.Lines.Concat(geometry.TextStrokes))
+        {
+            for (var i = 0; i < poly.Count; i++)
+            {
+                var a = poly[i];
+                var b = i + 1 < poly.Count ? poly[i + 1] : a;
+                if (SegmentTouchesWindow(a, b, window))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return geometry.Arcs.Count > 0 && window.Intersects(geometry.Bounds);
+    }
+
+    /// <summary>Dužina siječe ili dodiruje pravokutnik (Liang–Barsky).</summary>
+    private static bool SegmentTouchesWindow(CadPoint a, CadPoint b, CadBounds w)
+    {
+        double t0 = 0, t1 = 1;
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        ReadOnlySpan<double> p = [-dx, dx, -dy, dy];
+        ReadOnlySpan<double> q = [a.X - w.MinX, w.MaxX - a.X, a.Y - w.MinY, w.MaxY - a.Y];
+        for (var i = 0; i < 4; i++)
+        {
+            if (p[i] == 0)
+            {
+                if (q[i] < 0)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            var r = q[i] / p[i];
+            if (p[i] < 0)
+            {
+                t0 = Math.Max(t0, r);
+            }
+            else
+            {
+                t1 = Math.Min(t1, r);
+            }
+
+            if (t0 > t1)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void PushScene(bool keepView)

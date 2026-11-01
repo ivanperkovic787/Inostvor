@@ -28,6 +28,18 @@ public sealed partial class MainWindow
         RebuildCadGeneralProps();
     }
 
+    /// <summary>Nakon potvrde vrijednosti u Properties tipkovnica opet ide u naredbeni redak (odgođeno: panel se može još graditi).</summary>
+    private void ReturnFocusToCadCommandLine()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ViewModel.IsCadMode && CadViewer.CanInquire)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+        });
+    }
+
     private void UpdateCadGeneralPropsEnabled()
     {
         foreach (var child in CadGeneralPropsPanel.Children)
@@ -116,6 +128,7 @@ public sealed partial class MainWindow
                 {
                     Commit(box.Text);
                     e.Handled = true;
+                    ReturnFocusToCadCommandLine();
                 }
             };
             Grid.SetColumn(box, 1);
@@ -152,6 +165,7 @@ public sealed partial class MainWindow
             if (!_buildingGeneralProps && combo.SelectedItem is string chosen)
             {
                 Commit(chosen);
+                ReturnFocusToCadCommandLine();
             }
         };
         if (row.Editable)
@@ -162,6 +176,7 @@ public sealed partial class MainWindow
                 {
                     Commit(combo.Text);
                     e.Handled = true;
+                    ReturnFocusToCadCommandLine();
                 }
             };
         }
