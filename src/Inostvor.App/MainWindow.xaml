@@ -866,11 +866,20 @@
             </ScrollViewer>
           </StackPanel>
         </Border>
-        <controls:CanvasView Grid.Column="1" x:Name="CadCanvas"
-                             Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
-        <TextBlock x:Name="CadEmptyHint" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
-                   TextAlignment="Center" FontSize="15" LineHeight="24" Foreground="#FFB0B0B0"
-                   Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DXF." />
+        <Grid Grid.Column="1">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <!-- Kartice otvorenih crteža: popunjava ih i usklađuje MainWindow.CadTabs.cs s CadViewer.Tabs / ActiveTab. -->
+          <TabView x:Name="CadTabView" Grid.Row="0" VerticalAlignment="Top" IsAddTabButtonVisible="False" CanReorderTabs="False"
+                   Visibility="Collapsed" />
+          <controls:CanvasView Grid.Row="1" x:Name="CadCanvas"
+                               Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
+          <TextBlock x:Name="CadEmptyHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                     TextAlignment="Center" FontSize="15" LineHeight="24" Foreground="#FFB0B0B0"
+                     Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DXF." />
+        </Grid>
 
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Color/Linetype/Lineweight nisu u modelu pa ih nema. -->
         <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
