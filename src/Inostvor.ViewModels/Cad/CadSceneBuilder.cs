@@ -112,8 +112,21 @@ internal static class CadSceneBuilder
         var layerColors = document.Layers.ToDictionary(l => l.Name, l => CadAci.ToRgb(l.ColorIndex), StringComparer.Ordinal);
         var contourColors = new Dictionary<int, uint>();
         var contourWeights = new Dictionary<int, int>();
+        var layerLinetypes = document.Layers.ToDictionary(l => l.Name, l => l.Linetype, StringComparer.Ordinal);
+        var contourLinetypes = new Dictionary<int, string>();
+        var contourLinetypeScales = new Dictionary<int, double>();
         foreach (var entity in document.Entities)
         {
+            if (CadEntityStyle.CanonicalLinetype(entity.Linetype) is { } linetype)
+            {
+                contourLinetypes[entity.Id] = linetype;
+            }
+
+            if (entity.LinetypeScale > 0 && Math.Abs(entity.LinetypeScale - 1.0) > 1e-12)
+            {
+                contourLinetypeScales[entity.Id] = entity.LinetypeScale;
+            }
+
             if (entity.Color is >= 1 and <= 255)
             {
                 contourColors[entity.Id] = CadAci.ToRgb(entity.Color);
@@ -131,6 +144,9 @@ internal static class CadSceneBuilder
             LayerLineweights = layerWeights,
             ContourColors = contourColors,
             ContourLineweights = contourWeights,
+            LayerLinetypes = layerLinetypes,
+            ContourLinetypes = contourLinetypes,
+            ContourLinetypeScales = contourLinetypeScales,
         };
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
     }

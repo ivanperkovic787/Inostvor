@@ -637,6 +637,42 @@ public sealed class SceneRenderer : IDisposable
                 paint = _previewOwnStroke;
             }
 
+            if (path.Linetype is { } linetype && LinetypePatterns.TryGetValue(linetype, out var pattern))
+            {
+                var unit = (float)((path.LinetypeScale > 0 ? path.LinetypeScale : 1.0) * camera.Scale);
+                var period = 0f;
+                foreach (var p in pattern)
+                {
+                    period += p * unit;
+                }
+
+                if (period >= 4f && float.IsFinite(period))
+                {
+                    var intervals = new float[pattern.Length];
+                    for (var i = 0; i < pattern.Length; i++)
+                    {
+                        intervals[i] = Math.Max(0.5f, pattern[i] * unit);
+                    }
+
+                    _runPath.Reset();
+                    var first = camera.WorldToScreen(points[0]);
+                    _runPath.MoveTo((float)first.X, (float)first.Y);
+                    for (var i = 1; i < points.Count; i++)
+                    {
+                        var q = camera.WorldToScreen(points[i]);
+                        _runPath.LineTo((float)q.X, (float)q.Y);
+                    }
+
+                    var previousEffect = paint.PathEffect;
+                    using var dash = SKPathEffect.CreateDash(intervals, 0f);
+                    paint.PathEffect = dash;
+                    canvas.DrawPath(_runPath, paint);
+                    paint.PathEffect = previousEffect;
+                    _runPath.Reset();
+                    continue;
+                }
+            }
+
             var previous = camera.WorldToScreen(points[0]);
             for (var i = 1; i < points.Count; i++)
             {
@@ -828,6 +864,7 @@ public sealed class SceneRenderer : IDisposable
         var drawn = 0;
         primitives = 0;
         ResetRun();
+        ResetDashRun();
         for (var i = 0; i < _sortedCount; i++)
         {
             var item = _sortItems[i];
@@ -851,6 +888,15 @@ public sealed class SceneRenderer : IDisposable
             var paint = selectedOnly
                 ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _selectionRunStroke)
                 : PaintFor(scene, item, showSelection, highlightedContourId);
+
+            if (!selectedOnly && item.Contour.Kind == ContourKind.Unclassified && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke))
+                && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale)
+                && TryLinetypePattern(scene, item, out var linetypePattern, out var linetypeScale))
+            {
+                primitives += FlushRun(canvas);
+                primitives += AddToDashRun(canvas, camera, item, paint, linetypePattern, linetypeScale);
+                continue;
+            }
 
             if (item.Contour.Kind == ContourKind.Unclassified && DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
             {
@@ -895,7 +941,187 @@ public sealed class SceneRenderer : IDisposable
         }
 
         primitives += FlushRun(canvas);
+        primitives += FlushDashRun(canvas);
         return drawn;
+    }
+
+    // Uzorci tipova linija u jedinicama crteža (kao acad.lin pri LTSCALE 1): crta, razmak, ... (točka ≈ 0,5).
+    private static readonly Dictionary<string, float[]> LinetypePatterns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Dashed"] = [12f, 6f],
+        ["Center"] = [32f, 6f, 6f, 6f],
+        ["DashDot"] = [12f, 6f, 0.5f, 6f],
+        ["Dot"] = [0.5f, 6f],
+    };
+
+    private readonly SKPath _dashRunPath = new();
+    private Contour? _dashRunContour;
+    private int _dashRunLastIndex;
+    private bool _dashRunHasPoint;
+    private int _dashRunCount;
+    private float[]? _dashRunIntervals;
+    private float _dashRunPhase;
+    private SKColor _dashRunColor;
+    private SKPaint? _dashRunPaint;
+    private float _dashRunWidth;
+    private Contour? _dashPhaseContour;
+    private int _dashPhaseNextIndex;
+    private double _dashPhaseLength;
+
+    /// <summary>Uzorak tipa linije konture (njezin, inače sloja) i LTSCALE; <c>false</c> = puna linija (Continuous ili nepoznat tip).</summary>
+    private static bool TryLinetypePattern(RenderScene scene, SceneSegment item, out float[] pattern, out double ltScale)
+    {
+        ltScale = 1.0;
+        pattern = [];
+        if (!(scene.ContourLinetypes.TryGetValue(item.Contour.Id, out var name) || scene.LayerLinetypes.TryGetValue(item.Contour.Layer, out name))
+            || !LinetypePatterns.TryGetValue(name, out var found))
+        {
+            return false;
+        }
+
+        pattern = found;
+        ltScale = scene.ContourLinetypeScales.TryGetValue(item.Contour.Id, out var s) && s > 0 ? s : 1.0;
+        return true;
+    }
+
+    /// <summary>
+    /// Isprekidana kontura se crta kao JEDAN put (linije i tetive lukova uzastopnih segmenata), pa uzorak teče preko vrhova i kroz lukove;
+    /// crtkanje po tetivi bi svaku kratku tetivu nacrtalo punom. Faza na početku niza = duljina prethodnih (možda nevidljivih) segmenata.
+    /// </summary>
+    private int AddToDashRun(SKCanvas canvas, Camera2D camera, SceneSegment item, SKPaint paint, float[] pattern, double ltScale)
+    {
+        var drawn = 0;
+        var continues = _dashRunHasPoint
+            && ReferenceEquals(_dashRunContour, item.Contour)
+            && item.SegmentIndex == _dashRunLastIndex + 1;
+        if (!continues)
+        {
+            drawn += FlushDashRun(canvas);
+            _dashRunContour = item.Contour;
+            _dashRunColor = paint.Color;
+            _dashRunWidth = paint.StrokeWidth;
+            _dashRunPaint = paint; // olovka konture (obična ili istaknuta): istaknuta kontura zadržava tip linije
+
+            var unit = (float)(ltScale * camera.Scale);
+            var period = 0f;
+            foreach (var p in pattern)
+            {
+                period += p * unit;
+            }
+
+            if (period >= 4f && float.IsFinite(period))
+            {
+                if (!ReferenceEquals(_dashPhaseContour, item.Contour) || item.SegmentIndex < _dashPhaseNextIndex)
+                {
+                    _dashPhaseContour = item.Contour;
+                    _dashPhaseNextIndex = 0;
+                    _dashPhaseLength = 0;
+                }
+
+                var polyline = item.Contour.Polyline;
+                while (_dashPhaseNextIndex < item.SegmentIndex && _dashPhaseNextIndex < polyline.Count)
+                {
+                    _dashPhaseLength += polyline[_dashPhaseNextIndex].Length;
+                    _dashPhaseNextIndex++;
+                }
+
+                var intervals = new float[pattern.Length];
+                for (var i = 0; i < pattern.Length; i++)
+                {
+                    intervals[i] = Math.Max(0.5f, pattern[i] * unit);
+                }
+
+                _dashRunIntervals = intervals;
+                _dashRunPhase = (float)(_dashPhaseLength * camera.Scale % period);
+            }
+            else
+            {
+                _dashRunIntervals = null; // pri velikom smanjenju crte bi se spojile: puna linija
+                _dashRunPhase = 0;
+            }
+
+            _dashRunPath.Reset();
+        }
+
+        switch (item.Segment)
+        {
+            case LineSeg line:
+            {
+                var a = camera.WorldToScreen(line.StartPoint);
+                var b = camera.WorldToScreen(line.EndPoint);
+                if (!continues)
+                {
+                    _dashRunPath.MoveTo((float)a.X, (float)a.Y);
+                }
+
+                _dashRunPath.LineTo((float)b.X, (float)b.Y);
+                _dashRunCount++;
+                break;
+            }
+
+            case ArcSeg arc:
+            {
+                var segmentId = (item.Contour.Id << 16) | (item.SegmentIndex & 0xFFFF);
+                var points = _display.GetArcPoints(segmentId, arc, camera.Scale);
+                var first = camera.WorldToScreen(points[0]);
+                if (!continues)
+                {
+                    _dashRunPath.MoveTo((float)first.X, (float)first.Y);
+                }
+
+                for (var i = 1; i < points.Count; i++)
+                {
+                    var current = camera.WorldToScreen(points[i]);
+                    _dashRunPath.LineTo((float)current.X, (float)current.Y);
+                }
+
+                _dashRunCount += points.Count - 1;
+                break;
+            }
+
+            default:
+                return drawn;
+        }
+
+        _dashRunHasPoint = true;
+        _dashRunLastIndex = item.SegmentIndex;
+        return drawn;
+    }
+
+    /// <summary>Iscrta skupljeni isprekidani put (olovka se privremeno namješta za tu konturu i vraća); vraća broj linijskih primitiva.</summary>
+    private int FlushDashRun(SKCanvas canvas)
+    {
+        var drawn = 0;
+        if (_dashRunHasPoint && _dashRunPaint is { } pen)
+        {
+            var color = pen.Color;
+            var width = pen.StrokeWidth;
+            var previousEffect = pen.PathEffect;
+            pen.Color = _dashRunColor;
+            pen.StrokeWidth = _dashRunWidth;
+            var effect = _dashRunIntervals is null ? null : SKPathEffect.CreateDash(_dashRunIntervals, _dashRunPhase);
+            pen.PathEffect = effect;
+            canvas.DrawPath(_dashRunPath, pen);
+            pen.PathEffect = previousEffect;
+            effect?.Dispose();
+            pen.Color = color;
+            pen.StrokeWidth = width;
+            drawn = _dashRunCount;
+        }
+
+        ResetDashRun();
+        return drawn;
+    }
+
+    private void ResetDashRun()
+    {
+        _dashRunPath.Reset();
+        _dashRunContour = null;
+        _dashRunHasPoint = false;
+        _dashRunCount = 0;
+        _dashRunLastIndex = int.MinValue / 2;
+        _dashRunIntervals = null;
+        _dashRunPaint = null;
     }
 
     private void ResetRun()
@@ -1579,6 +1805,7 @@ public sealed class SceneRenderer : IDisposable
         _labelFont.Dispose();
         _lockShackle.Dispose();
         _runPath.Dispose();
+        _dashRunPath.Dispose();
         _selectionRunStroke.Dispose();
     }
 }

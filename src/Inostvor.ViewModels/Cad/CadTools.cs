@@ -2106,7 +2106,10 @@ internal sealed class CadTrimTool : CadTool
             : CadTrim.Trim(env.Document, entity, Cp(click), _edgeIds, _extend).WithStyleFrom(entity);
         if (!result.Success)
         {
-            return CadToolOutcome.Say((extending ? "TRIM (produži): " : "TRIM: ") + result.Failure);
+            var hint = _edgeIds is { Count: > 0 }
+                ? Inv($" (rubovi su samo odabrani objekti: {_edgeIds.Count}; za sve objekte pokrenite TRIM i odmah pritisnite Enter)")
+                : string.Empty;
+            return CadToolOutcome.Say((extending ? "TRIM (produži): " : "TRIM: ") + result.Failure + hint);
         }
 
         _trims++;

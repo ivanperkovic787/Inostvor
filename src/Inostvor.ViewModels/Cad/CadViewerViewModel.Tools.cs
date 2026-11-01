@@ -163,7 +163,9 @@ public sealed partial class CadViewerViewModel
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
             "DIMBREAK" => new CadDimBreakTool(),
-            "MATCHPROP" => new CadMatchPropTool(),            "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
+            "MATCHPROP" => new CadMatchPropTool(),
+            "DIMUPDATE" => new CadDimUpdateTool(() => ApplyDimStyleToSelection(ActiveDimStyleName), ActiveDimStyleName),
+            "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
             _ => null,
         };
@@ -273,7 +275,9 @@ public sealed partial class CadViewerViewModel
             case "DIMUPDATE":
                 _lastToolName = command;
                 ResetInquiry();
-                return UpdateSelectedDimensions();
+                return SelectedDimensionCount > 0
+                    ? UpdateSelectedDimensions() // odabrane kote (PICKFIRST): odmah
+                    : StartTool("DIMUPDATE"); // inače: odabir kota (klik, okvir, ALL, P), pa Enter
             case "REDO":
                 _lastToolName = command;
                 if (!CanRedo)
@@ -668,7 +672,10 @@ public sealed partial class CadViewerViewModel
             List<ScenePreviewPath> own = [];
             SamplePreview(entity, own);
             var rgb = tool.EmphasisRgb ?? (_document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu);
-            paths.AddRange(own.Select(p => p with { Rgb = rgb }));
+            // Istaknuti objekt zadržava svoj tip linije (npr. izvor MATCHPROP-a na sloju AXIS ostaje isprekidan).
+            var linetype = CadEntityStyle.CanonicalLinetype(entity.Linetype) ?? CadEntityStyle.CanonicalLinetype(_document.FindLayer(entity.Layer)?.Linetype);
+            var ltScale = entity.LinetypeScale > 0 ? entity.LinetypeScale : 1.0;
+            paths.AddRange(own.Select(p => p with { Rgb = rgb, Linetype = linetype, LinetypeScale = ltScale }));
         }
 
         if (effective is { } p && double.IsFinite(p.X) && double.IsFinite(p.Y))

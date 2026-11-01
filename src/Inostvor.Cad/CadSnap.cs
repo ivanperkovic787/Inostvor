@@ -174,14 +174,27 @@ public static class CadSnap
         if (perFar is not null && basePoint is { } pb && best.Result is null && perFar.Count > 0)
         {
             // PER bez linije pod pokazivačem: okomica na produžetak najbliže ravne linije (najniža razina — svaki pravi snap ima prednost).
-            var pick = perFar.OrderBy(x => x.D).First();
-            var dx = pick.P.X2 - pick.P.X1;
-            var dy = pick.P.Y2 - pick.P.Y1;
-            var len2 = (dx * dx) + (dy * dy);
-            if (len2 > 0)
+            // Pokazivač mora biti uz sam produžetak pravca (unutar tolerancije), ne samo "negdje blizu" dužine.
+            foreach (var pick in perFar.OrderBy(x => x.D))
             {
+                var dx = pick.P.X2 - pick.P.X1;
+                var dy = pick.P.Y2 - pick.P.Y1;
+                var len2 = (dx * dx) + (dy * dy);
+                if (len2 <= 0)
+                {
+                    continue;
+                }
+
+                var lineDist = Math.Abs(((cursor.X - pick.P.X1) * dy) - ((cursor.Y - pick.P.Y1) * dx)) / Math.Sqrt(len2);
+                if (lineDist > tolerance)
+                {
+                    continue;
+                }
+
                 var t = (((pb.X - pick.P.X1) * dx) + ((pb.Y - pick.P.Y1) * dy)) / len2;
-                best.Offer(3, pick.D, new CadPoint(pick.P.X1 + (t * dx), pick.P.Y1 + (t * dy)), CadSnapKinds.Perpendicular, pick.E.Id);
+                var foot = new CadPoint(pick.P.X1 + (t * dx), pick.P.Y1 + (t * dy));
+                best.Offer(3, pick.D, foot, CadSnapKinds.Perpendicular, pick.E.Id);
+                break;
             }
         }
 

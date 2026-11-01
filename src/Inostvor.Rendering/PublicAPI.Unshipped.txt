@@ -121,6 +121,10 @@ Inostvor.Rendering.Scene.RenderScene.Preview.get -> System.Collections.Generic.I
 Inostvor.Rendering.Scene.RenderScene.Preview.init -> void
 Inostvor.Rendering.Scene.RenderScene.WithPreview(System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.ScenePreviewPath!>! preview) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Scene.ScenePreviewPath
+Inostvor.Rendering.Scene.ScenePreviewPath.Linetype.get -> string?
+Inostvor.Rendering.Scene.ScenePreviewPath.Linetype.init -> void
+Inostvor.Rendering.Scene.ScenePreviewPath.LinetypeScale.get -> double
+Inostvor.Rendering.Scene.ScenePreviewPath.LinetypeScale.init -> void
 Inostvor.Rendering.Scene.ScenePreviewPath.Points.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
 Inostvor.Rendering.Scene.ScenePreviewPath.Points.init -> void
 Inostvor.Rendering.Scene.ScenePreviewPath.ScenePreviewPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! Points, uint? Rgb = null) -> void
@@ -132,6 +136,12 @@ Inostvor.Rendering.Scene.RenderScene.ContourColors.get -> System.Collections.Gen
 Inostvor.Rendering.Scene.RenderScene.ContourColors.init -> void
 Inostvor.Rendering.Scene.RenderScene.ContourLineweights.get -> System.Collections.Generic.IReadOnlyDictionary<int, int>!
 Inostvor.Rendering.Scene.RenderScene.ContourLineweights.init -> void
+Inostvor.Rendering.Scene.RenderScene.LayerLinetypes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Inostvor.Rendering.Scene.RenderScene.LayerLinetypes.init -> void
+Inostvor.Rendering.Scene.RenderScene.ContourLinetypes.get -> System.Collections.Generic.IReadOnlyDictionary<int, string!>!
+Inostvor.Rendering.Scene.RenderScene.ContourLinetypes.init -> void
+Inostvor.Rendering.Scene.RenderScene.ContourLinetypeScales.get -> System.Collections.Generic.IReadOnlyDictionary<int, double>!
+Inostvor.Rendering.Scene.RenderScene.ContourLinetypeScales.init -> void
 Inostvor.Rendering.Scene.RenderScene.LayerLineweights.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
 Inostvor.Rendering.Scene.RenderScene.LayerLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.GridStep.get -> double

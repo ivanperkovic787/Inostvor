@@ -23,6 +23,18 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Inostvor.App.Services.CadUiColors.LoadAndApply(); // akcentna boja ikona iz korisničkih postavki (zadano narančasta)
 
+        // Klik na CAD gumb (traka, paleta crtanja/izmjene/kota) ne smije oteti fokus naredbenom retku.
+        if (Content is FrameworkElement root)
+        {
+            root.Loaded += (_, _) =>
+            {
+                foreach (var host in new FrameworkElement[] { CadToolbar, CadPanelDraw, CadPanelModify, CadPanelDim, CadGroupStrip })
+                {
+                    DisableFocusOnButtons(host);
+                }
+            };
+        }
+
         // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
         EnterCadButton.Command = ViewModel.EnterCadModeCommand;
         CadBackButton.Command = ViewModel.BackFromCadCommand;
@@ -35,7 +47,7 @@ public sealed partial class MainWindow : Window
         CadDeleteButton.Click += (_, _) => StartCadTool("ERASE");
         CadUndoButton.Click += (_, _) => RunCadHistory(undo: true);
         CadRedoButton.Click += (_, _) => RunCadHistory(undo: false);
-        CadFitButton.Click += (_, _) => CadViewer.Fit();
+        CadFitButton.Click += (_, _) => FitAndRestoreFocus();
         CadZoomButton.Click += (_, _) => StartCadTool("ZOOM");
         CadDistButton.Click += (_, _) => StartCadDistance();
         CadCommandInput.KeyDown += OnCadCommandInputKeyDown;
@@ -64,7 +76,7 @@ public sealed partial class MainWindow : Window
         CadMenuRedo.Click += (_, _) => RunCadHistory(undo: false);
         CadMenuSelectAll.Click += (_, _) => CadViewer.SelectAll();
         CadMenuDelete.Click += (_, _) => StartCadTool("ERASE");
-        CadMenuFit.Click += (_, _) => CadViewer.Fit();
+        CadMenuFit.Click += (_, _) => FitAndRestoreFocus();
         CadMenuDist.Click += (_, _) => StartCadDistance();
         CadMenuArea.Click += (_, _) => CadViewer.AreaSelected();
         CadMenuList.Click += (_, _) => CadViewer.ListSelected();
@@ -1556,6 +1568,31 @@ public sealed partial class MainWindow : Window
         if (ViewModel.IsCadMode && CadViewer.CanInquire)
         {
             CadCommandInput.Focus(FocusState.Programmatic); // ikona/izbornik ne smiju oteti fokus naredbenom retku
+        }
+    }
+
+    private static void DisableFocusOnButtons(DependencyObject parent)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button)
+            {
+                button.AllowFocusOnInteraction = false; // klik ne uzima fokus; tipkanje ostaje u naredbenom retku
+            }
+
+            DisableFocusOnButtons(child);
+        }
+    }
+
+    /// <summary>Zoom Extents ne smije oteti fokus naredbenom retku (tipkanje nastavlja bez ponovnog klika).</summary>
+    private void FitAndRestoreFocus()
+    {
+        CadViewer.Fit();
+        if (ViewModel.IsCadMode && CadViewer.CanInquire)
+        {
+            CadCommandInput.Focus(FocusState.Programmatic);
         }
     }
 

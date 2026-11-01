@@ -45,7 +45,9 @@ internal static class CadArcMath
 
         var d = angle - start;
         d -= Math.Floor(d / TwoPi) * TwoPi;
-        return d <= sweep;
+        // Mala tolerancija: sjecište točno na kraju luka (npr. susjedni, već skraćeni luk) ne smije "ispasti" zbog zaokruživanja.
+        const double angleTolerance = 1e-9;
+        return d <= sweep + angleTolerance || d >= TwoPi - angleTolerance;
     }
 
     public static CadBounds ArcBounds(double cx, double cy, double r, double start, double sweep)

@@ -118,6 +118,15 @@ public sealed class CadSnapTests
     }
 
     [Fact]
+    public void Perpendicular_PokazivacDalekOdLinijeIPoduzetka_NeNudiSe()
+    {
+        var d = Doc(Line(0, 0, 10, 0));
+
+        // Pokazivač je 10 jedinica iznad linije (tolerancija 0,5): prije je PER nudio nožište "negdje" na pravcu.
+        CadSnap.Find(d, new CadPoint(4.8, 10), Tol, CadSnapKinds.Perpendicular, new CadPoint(5, 7)).ShouldBeNull();
+    }
+
+    [Fact]
     public void PerpendicularITangent_BezBazneTocke_NeRade()
     {
         var d = Doc(Line(0, 0, 10, 0), new CadCircle(0, "0", new CadPoint(0, 20), 5));

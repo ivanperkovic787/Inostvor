@@ -78,6 +78,9 @@ public sealed class RenderScene
         LayerLineweights = source.LayerLineweights;
         ContourColors = source.ContourColors;
         ContourLineweights = source.ContourLineweights;
+        LayerLinetypes = source.LayerLinetypes;
+        ContourLinetypes = source.ContourLinetypes;
+        ContourLinetypeScales = source.ContourLinetypeScales;
         GridStep = source.GridStep;
         ShowLineweights = source.ShowLineweights;
         CutBounds = source.CutBounds;
@@ -174,6 +177,15 @@ public sealed class RenderScene
 
     /// <summary>CAD: debljina linije pojedine konture po Id-u u stotinkama mm; nadjačava debljinu sloja (koristi se uz <see cref="ShowLineweights"/>).</summary>
     public IReadOnlyDictionary<int, int> ContourLineweights { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>CAD: tip linije po nazivu sloja (Continuous, Dashed, Center, DashDot, Dot); sloj bez zapisa crta se punom linijom.</summary>
+    public IReadOnlyDictionary<string, string> LayerLinetypes { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>CAD: tip linije pojedine konture po Id-u; nadjačava tip sloja.</summary>
+    public IReadOnlyDictionary<int, string> ContourLinetypes { get; init; } = new Dictionary<int, string>();
+
+    /// <summary>CAD: mjerilo tipa linije (LTSCALE) pojedine konture po Id-u; bez zapisa je 1.</summary>
+    public IReadOnlyDictionary<int, double> ContourLinetypeScales { get; init; } = new Dictionary<int, double>();
 
     /// <summary>CAD GRID: razmak točaka mreže u jedinicama crteža; 0 = mreža isključena. Samo prikaz.</summary>
     public double GridStep { get; init; }
@@ -341,4 +353,11 @@ public sealed record SceneGrip(Point2 Position, bool Hot);
 public sealed record SceneTrackLine(Point2 From, Point2 To);
 
 /// <summary>Jedna lomljena linija pregleda naredbe (svjetske koordinate); kružnice i lukovi su već uzorkovani.</summary>
-public sealed record ScenePreviewPath(IReadOnlyList<Point2> Points, uint? Rgb = null);
+public sealed record ScenePreviewPath(IReadOnlyList<Point2> Points, uint? Rgb = null)
+{
+    /// <summary>Tip linije istaknutog objekta (Dashed, Center, ...); <c>null</c> = pregled se crta kao dosad.</summary>
+    public string? Linetype { get; init; }
+
+    /// <summary>Mjerilo tipa linije (LTSCALE) uz <see cref="Linetype"/>.</summary>
+    public double LinetypeScale { get; init; } = 1.0;
+}
