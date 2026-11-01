@@ -94,6 +94,25 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    /// <summary>
+    /// Nakon Undo/Redo-a koji je vratio i tablice (slojevi, stilovi kotiranja): popisi, trenutni sloj i stil, svojstva. Trenutni sloj/stil
+    /// kojeg više nema vraća se na zadani (sloj 0, ISO-25).
+    /// </summary>
+    private void AfterTablesRestored()
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        RebuildLayers();
+        RefreshProperties();
+        Raise(nameof(ActiveLayer));
+        Raise(nameof(CanLayerPrevious));
+        Raise(nameof(LayerModels));
+        RaiseDimStyleState();
+    }
+
     private void AfterLayerChange()
     {
         if (_document is not { } document)
@@ -131,7 +150,7 @@ public sealed partial class CadViewerViewModel
             return $"Sloj '{wanted}' već postoji.";
         }
 
-        document.AddLayer(new CadLayer(wanted));
+        document.AddLayer(new CadLayer(wanted), "Novi sloj: " + wanted);
         Log("Novi sloj: " + wanted);
         AfterLayerChange();
         return null;
@@ -150,7 +169,7 @@ public sealed partial class CadViewerViewModel
             return "Trenutni sloj se ne može obrisati.";
         }
 
-        var reason = document.RemoveLayer(name);
+        var reason = document.RemoveLayer(name, "Brisanje sloja: " + name);
         if (reason is null)
         {
             Log("Obrisan sloj: " + name);
@@ -170,7 +189,7 @@ public sealed partial class CadViewerViewModel
 
         var wasActive = string.Equals(oldName, _activeLayerName, StringComparison.OrdinalIgnoreCase);
         var wasPrevious = string.Equals(oldName, _previousLayerName, StringComparison.OrdinalIgnoreCase);
-        var reason = document.RenameLayer(oldName, newName);
+        var reason = document.RenameLayer(oldName, newName, "Preimenovanje sloja: " + oldName);
         if (reason is null)
         {
             var renamed = newName.Trim();
@@ -210,7 +229,7 @@ public sealed partial class CadViewerViewModel
             return "Trenutni sloj se ne može zamrznuti.";
         }
 
-        document.UpdateLayer(updated);
+        document.UpdateLayer(updated, "Sloj: " + updated.Name);
         AfterLayerChange();
         return null;
     }

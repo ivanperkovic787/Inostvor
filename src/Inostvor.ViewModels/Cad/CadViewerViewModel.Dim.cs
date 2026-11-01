@@ -61,6 +61,156 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    /// <summary>
+    /// Svojstva odabranih kota za Properties: svako svojstvo s vrijednošću koju sve odabrane kote dijele (prazno = različito). Prazno
+    /// kad nema odabranih kota. Kota nosi vlastitu kopiju stila, pa se svako svojstvo može mijenjati samo na odabranim kotama.
+    /// </summary>
+    public IReadOnlyList<CadDimPropertyRow> SelectionDimProperties
+    {
+        get
+        {
+            var dims = SelectedEntities().OfType<CadDimension>().ToList();
+            if (dims.Count == 0)
+            {
+                return [];
+            }
+
+            return [.. CadDimProperties.All.Select(def =>
+            {
+                var values = dims.Select(d => def.Get(d.Style)).Distinct(StringComparer.Ordinal).Take(2).ToList();
+                return new CadDimPropertyRow(def.Key, def.Label, values.Count == 1 ? values[0] : string.Empty, def.Hint);
+            })];
+        }
+    }
+
+    /// <summary>Postavlja svojstvo (ključ iz <see cref="SelectionDimProperties"/>) svim odabranim kotama: jedan korak Undo-a. Vraća razlog odbijanja ili <c>null</c>.</summary>
+    public string? SetSelectionDimProperty(string key, string text)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(text);
+        if (_document is null || !CanInquire)
+        {
+            return "Nema otvorenog crteža.";
+        }
+
+        if (CadDimProperties.Find(key) is not { } def)
+        {
+            return $"Nepoznato svojstvo kote: {key}.";
+        }
+
+        var changed = new List<CadEntity>();
+        string? error = null;
+        foreach (var dim in SelectedEntities().OfType<CadDimension>())
+        {
+            var (style, problem) = def.Set(dim.Style, text);
+            error = style is null ? problem : style.Validate();
+            if (error is not null)
+            {
+                break;
+            }
+
+            if (style != dim.Style)
+            {
+                changed.Add(dim with { Style = style! });
+            }
+        }
+
+        if (error is not null)
+        {
+            Log(error);
+            InquiryText = error;
+            Raise(nameof(SelectionDimProperties));
+            return error;
+        }
+
+        if (changed.Count == 0)
+        {
+            return null;
+        }
+
+        var description = string.Create(CultureInfo.InvariantCulture, $"{def.Key}: {changed.Count} kota");
+        if (!CommitToolEdit(new CadToolEdit([], [], changed, description), selectAdded: false))
+        {
+            return "Izmjena nije primijenjena.";
+        }
+
+        Log(description);
+        RaiseDimStyleState();
+        return null;
+    }
+
+    /// <summary>
+    /// DIMSCALE / DIMLFAC: mijenja zadanu vrijednost trenutnog stila za nove kote (jedan korak Undo-a); postojeće kote se ne mijenjaju.
+    /// Vraća razlog odbijanja ili <c>null</c>.
+    /// </summary>
+    public string? SetDimVariable(string variable, double value)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+        if (_document is not { } document || !CanInquire)
+        {
+            return "Nema otvorenog crteža.";
+        }
+
+        var style = ActiveDimStyle;
+        var updated = variable.ToUpperInvariant() switch
+        {
+            "DIMSCALE" => style with { OverallScale = value },
+            "DIMLFAC" => style with { LinearScale = value },
+            _ => null,
+        };
+        if (updated is null)
+        {
+            return $"Nepoznata varijabla kotiranja: {variable}.";
+        }
+
+        if (updated.Validate() is { } problem)
+        {
+            return problem;
+        }
+
+        if (updated == style)
+        {
+            return null;
+        }
+
+        var description = variable.ToUpperInvariant() + " = " + CadDimProperties.FormatNumber(value);
+        var reason = document.UpdateDimStyle(updated, description, refreshDimensions: false);
+        if (reason is null)
+        {
+            Log(description + " (stil " + updated.Name + "; postojeće kote se ne mijenjaju, vidi DIMUPDATE)");
+            AfterDimStyleChange();
+        }
+
+        return reason;
+    }
+
+    /// <summary>DIMUPDATE: odabrane kote postavlja prema trenutnom stilu (jedan korak Undo-a). <c>false</c> kad nema odabranih kota.</summary>
+    public bool UpdateSelectedDimensions()
+    {
+        if (_document is null || !CanInquire)
+        {
+            return false;
+        }
+
+        if (SelectedDimensionCount == 0)
+        {
+            const string hint = "DIMUPDATE: odaberite kote pa ponovite naredbu.";
+            Log(hint);
+            InquiryText = hint;
+            return false;
+        }
+
+        if (ApplyDimStyleToSelection(ActiveDimStyleName) is { } problem)
+        {
+            Log(problem);
+            InquiryText = problem;
+            return false;
+        }
+
+        Log("DIMUPDATE: odabrane kote su prema stilu '" + ActiveDimStyleName + "'.");
+        return true;
+    }
+
     /// <summary>Stil postaje trenutni (nove kote ga dobivaju). Vraća razlog odbijanja ili <c>null</c>.</summary>
     public string? MakeDimStyleCurrent(string name)
     {
@@ -101,7 +251,7 @@ public sealed partial class CadViewerViewModel
             return problem;
         }
 
-        document.AddDimStyle(created);
+        document.AddDimStyle(created, "Novi stil kotiranja: " + wanted);
         Log("Novi stil kotiranja: " + wanted);
         AfterDimStyleChange();
         return null;
@@ -116,7 +266,7 @@ public sealed partial class CadViewerViewModel
             return "Nema otvorenog crteža.";
         }
 
-        var reason = document.UpdateDimStyle(updated);
+        var reason = document.UpdateDimStyle(updated, "Stil kotiranja: " + updated.Name);
         if (reason is null)
         {
             Log("Izmijenjen stil kotiranja: " + updated.Name);
@@ -139,7 +289,7 @@ public sealed partial class CadViewerViewModel
             return "Trenutni stil kotiranja se ne može obrisati.";
         }
 
-        var reason = document.RemoveDimStyle(name);
+        var reason = document.RemoveDimStyle(name, "Brisanje stila kotiranja: " + name);
         if (reason is null)
         {
             Log("Obrisan stil kotiranja: " + name);
@@ -158,7 +308,7 @@ public sealed partial class CadViewerViewModel
         }
 
         var wasActive = string.Equals(oldName, ActiveDimStyleName, StringComparison.OrdinalIgnoreCase);
-        var reason = document.RenameDimStyle(oldName, newName);
+        var reason = document.RenameDimStyle(oldName, newName, "Preimenovanje stila kotiranja: " + oldName);
         if (reason is null)
         {
             if (wasActive)
@@ -271,5 +421,6 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(SelectedDimensionCount));
         Raise(nameof(HasSelectedDimensions));
         Raise(nameof(SelectionDimStyleName));
+        Raise(nameof(SelectionDimProperties));
     }
 }

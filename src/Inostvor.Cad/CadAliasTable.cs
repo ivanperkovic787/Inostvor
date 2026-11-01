@@ -16,7 +16,7 @@ public sealed class CadAliasTable
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "MOVE", "COPY", "ROTATE", "SCALE", "MIRROR", "OFFSET", "TRIM", "ERASE", "EXPLODE", "ZOOM",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
-        "DIMSTYLE", "DIMREGEN", "DIMBREAK",
+        "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>

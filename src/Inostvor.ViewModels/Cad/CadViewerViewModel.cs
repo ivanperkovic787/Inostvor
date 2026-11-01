@@ -1805,6 +1805,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             finally
             {
                 SynchronizeAfterModelChange(document);
+                AfterTablesRestored();
             }
         }
 
@@ -1851,6 +1852,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         Raise(nameof(SelectedDimensionCount));
         Raise(nameof(HasSelectedDimensions));
         Raise(nameof(SelectionDimStyleName));
+        Raise(nameof(SelectionDimProperties));
         RaiseHistoryState();
     }
 

@@ -1109,3 +1109,13 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.OpenInNewTabAsync(string! path) -> Sy
 Inostvor.ViewModels.Cad.CadViewerViewModel.NewDrawingInNewTab() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.ActivateTab(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CloseTabAsync(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadDimPropertyRow
+Inostvor.ViewModels.Cad.CadDimPropertyRow.CadDimPropertyRow(string! key, string! label, string! value, string! hint) -> void
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Hint.get -> string!
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Key.get -> string!
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Label.get -> string!
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Value.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimProperties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadDimPropertyRow!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetSelectionDimProperty(string! key, string! text) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetDimVariable(string! variable, double value) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateSelectedDimensions() -> bool

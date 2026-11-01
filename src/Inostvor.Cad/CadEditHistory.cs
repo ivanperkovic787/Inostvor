@@ -20,5 +20,17 @@ internal sealed record CadHistoryStep(string Description, IReadOnlyList<CadRemov
     /// <summary>Koliko je entiteta radnja uklonila (za brojač <c>RemovedEntityCount</c>; zamjena i dodavanje se ne broje).</summary>
     public int RemovedCount { get; init; }
 
+    /// <summary>Tablica slojeva PRIJE radnje (samo za izmjene slojeva/stilova koje se bilježe u povijest); inače <c>null</c> = slojevi se ne diraju.</summary>
+    public IReadOnlyList<CadLayer>? LayersBefore { get; init; }
+
+    /// <summary>Tablica slojeva POSLIJE radnje (vidi <see cref="LayersBefore"/>).</summary>
+    public IReadOnlyList<CadLayer>? LayersAfter { get; init; }
+
+    /// <summary>Tablica stilova kotiranja PRIJE radnje (samo za izmjene slojeva/stilova koje se bilježe u povijest); inače <c>null</c>.</summary>
+    public IReadOnlyList<CadDimStyle>? StylesBefore { get; init; }
+
+    /// <summary>Tablica stilova kotiranja POSLIJE radnje (vidi <see cref="StylesBefore"/>).</summary>
+    public IReadOnlyList<CadDimStyle>? StylesAfter { get; init; }
+
     public bool IsSnapshot => Before is not null;
 }

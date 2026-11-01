@@ -934,6 +934,9 @@
                         ToolTipService.ToolTip="Mijenja stil odabranih kota (jedan Undo). Stilovi se uređuju naredbom DIMSTYLE." />
             </Grid>
             <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+              <!-- Svojstva odabranih kota (DIMSCALE, DIMLFAC, ...): redove gradi MainWindow.CadDimProps.cs prema CadViewer.SelectionDimProperties. -->
+              <StackPanel x:Name="CadDimPropsPanel" Spacing="3" Padding="10,2,10,6" Visibility="Collapsed" />
               <ItemsControl ItemsSource="{x:Bind CadViewer.Properties, Mode=OneWay}" Margin="0,0,0,8">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="cadvm:CadPropertyRow">
@@ -948,6 +951,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              </StackPanel>
             </ScrollViewer>
           </Grid>
         </Border>

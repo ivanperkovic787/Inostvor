@@ -80,7 +80,12 @@ public sealed partial class CadViewerViewModel
         if (isDim)
         {
             // Sloj kota nastaje pri prvoj naredbi kotiranja (cijan, zadana debljina, Continuous).
-            _document.AddLayer(key == "DIMCENTER" ? CadDimension.AxisLayer : CadDimension.DimensionLayer);
+            var dimLayer = key == "DIMCENTER" ? CadDimension.AxisLayer : CadDimension.DimensionLayer;
+            if (_document.FindLayer(dimLayer.Name) is null)
+            {
+                _document.AddLayer(dimLayer, "Sloj " + dimLayer.Name);
+                AfterLayerChange();
+            }
         }
 
         if (isDraw && DrawLayerProblem(DimToolLayerName(key) ?? _activeLayerName) is { } problem)
@@ -149,6 +154,8 @@ public sealed partial class CadViewerViewModel
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
             "DIMBREAK" => new CadDimBreakTool(),
+            "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
+            "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
             _ => null,
         };
         if (tool is null)
@@ -250,6 +257,10 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 RequestDimStyleManager();
                 return true;
+            case "DIMUPDATE":
+                _lastToolName = command;
+                ResetInquiry();
+                return UpdateSelectedDimensions();
             case "REDO":
                 _lastToolName = command;
                 if (!CanRedo)

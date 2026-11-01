@@ -135,7 +135,7 @@ public static class CadDxfWriter
 
             EntityObject entity = e switch
             {
-                CadDimension dim => CadDimDxf.ToNet(dim, netStyles.TryGetValue(dim.Style.Name, out var ns) ? ns : (netStyles[dim.Style.Name] = CadDimDxf.ToNet(dim.Style))),
+                CadDimension dim => BuildDimension(dim, document, netStyles),
                 CadLine l => new Line(new Vector2(l.Start.X, l.Start.Y), new Vector2(l.End.X, l.End.Y)),
                 CadArc a => new Arc(new Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle),
                 CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),
@@ -148,6 +148,19 @@ public static class CadDxfWriter
         }
 
         return dxf;
+    }
+
+    /// <summary>Kota s pripadnim stilom; razlike kote prema stilu istog naziva u tablici zapisuju se kao nadjačavanja stila kote.</summary>
+    private static Dimension BuildDimension(CadDimension dim, CadDocument document, Dictionary<string, netDxf.Tables.DimensionStyle> netStyles)
+    {
+        var netStyle = netStyles.TryGetValue(dim.Style.Name, out var found) ? found : (netStyles[dim.Style.Name] = CadDimDxf.ToNet(dim.Style));
+        var result = CadDimDxf.ToNet(dim, netStyle);
+        if (document.FindDimStyle(dim.Style.Name) is { } table && table != dim.Style)
+        {
+            CadDimDxf.AddOverrides(result, dim.Style, table);
+        }
+
+        return result;
     }
 
     /// <summary>Parametri t → polarni kutovi u stupnjevima (netDxf): θ = atan2(b·sin t, a·cos t).</summary>

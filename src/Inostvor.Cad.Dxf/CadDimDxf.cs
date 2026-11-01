@@ -1,3 +1,4 @@
+using System.Globalization;
 using netDxf;
 using netDxf.Entities;
 using netDxf.Tables;
@@ -83,6 +84,129 @@ internal static class CadDimDxf
     }
 
     private static double Positive(double value, double fallback) => value > Tol ? value : fallback;
+
+    // ---- Nadjačavanja stila po koti (DSTYLE) ----
+    // Kota nosi vlastitu kopiju stila. Ono u čemu se razlikuje od stila istog naziva u tablici zapisuje se kao nadjačavanje stila
+    // kote (kao u AutoCAD-u), pa preživi spremanje. Pokriveno je nadjačavanje najčešćih veličina; ostala svojstva po koti vrijede
+    // u programu, a u datoteci slijede stil.
+
+    internal static void AddOverrides(Dimension target, CadDimStyle own, CadDimStyle table)
+    {
+        void Add(DimensionStyleOverrideType type, object value) => target.StyleOverrides.Add(new DimensionStyleOverride(type, value));
+
+        if (own.OverallScale != table.OverallScale)
+        {
+            Add(DimensionStyleOverrideType.DimScaleOverall, own.OverallScale);
+        }
+
+        if (own.LinearScale != table.LinearScale)
+        {
+            Add(DimensionStyleOverrideType.DimScaleLinear, own.LinearScale);
+        }
+
+        if (own.TextHeight != table.TextHeight)
+        {
+            Add(DimensionStyleOverrideType.TextHeight, own.TextHeight);
+        }
+
+        if (own.ArrowSize != table.ArrowSize)
+        {
+            Add(DimensionStyleOverrideType.ArrowSize, own.ArrowSize);
+        }
+
+        if (own.ExtensionOffset != table.ExtensionOffset)
+        {
+            Add(DimensionStyleOverrideType.ExtLineOffset, own.ExtensionOffset);
+        }
+
+        if (own.ExtensionExtend != table.ExtensionExtend)
+        {
+            Add(DimensionStyleOverrideType.ExtLineExtend, own.ExtensionExtend);
+        }
+
+        if (own.TextGap != table.TextGap)
+        {
+            Add(DimensionStyleOverrideType.TextOffset, own.TextGap);
+        }
+
+        if (own.CenterMarkSize != table.CenterMarkSize)
+        {
+            Add(DimensionStyleOverrideType.CenterMarkSize, own.CenterMarkSize);
+        }
+
+        if (own.Decimals != table.Decimals)
+        {
+            Add(DimensionStyleOverrideType.LengthPrecision, (short)own.Decimals);
+        }
+
+        if (own.AngularDecimals != table.AngularDecimals)
+        {
+            Add(DimensionStyleOverrideType.AngularPrecision, (short)own.AngularDecimals);
+        }
+
+        if (!string.Equals(own.Prefix, table.Prefix, StringComparison.Ordinal))
+        {
+            Add(DimensionStyleOverrideType.DimPrefix, own.Prefix ?? string.Empty);
+        }
+
+        if (!string.Equals(own.Suffix, table.Suffix, StringComparison.Ordinal))
+        {
+            Add(DimensionStyleOverrideType.DimSuffix, own.Suffix ?? string.Empty);
+        }
+    }
+
+    internal static CadDimStyle ApplyOverrides(CadDimStyle style, Dimension source)
+    {
+        var s = style;
+        foreach (var o in source.StyleOverrides.Values)
+        {
+            switch (o.Type)
+            {
+                case DimensionStyleOverrideType.DimScaleOverall:
+                    s = s with { OverallScale = Positive(Num(o.Value), s.OverallScale) };
+                    break;
+                case DimensionStyleOverrideType.DimScaleLinear:
+                    s = s with { LinearScale = Positive(Num(o.Value), s.LinearScale) };
+                    break;
+                case DimensionStyleOverrideType.TextHeight:
+                    s = s with { TextHeight = Positive(Num(o.Value), s.TextHeight) };
+                    break;
+                case DimensionStyleOverrideType.ArrowSize:
+                    s = s with { ArrowSize = Positive(Num(o.Value), s.ArrowSize) };
+                    break;
+                case DimensionStyleOverrideType.ExtLineOffset:
+                    s = s with { ExtensionOffset = Num(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.ExtLineExtend:
+                    s = s with { ExtensionExtend = Num(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.TextOffset:
+                    s = s with { TextGap = Num(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.CenterMarkSize:
+                    s = s with { CenterMarkSize = Num(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.LengthPrecision:
+                    s = s with { Decimals = Math.Clamp((int)Num(o.Value), 0, 8) };
+                    break;
+                case DimensionStyleOverrideType.AngularPrecision:
+                    s = s with { AngularDecimals = Math.Clamp((int)Num(o.Value), 0, 8) };
+                    break;
+                case DimensionStyleOverrideType.DimPrefix:
+                    s = s with { Prefix = Convert.ToString(o.Value, CultureInfo.InvariantCulture) ?? string.Empty };
+                    break;
+                case DimensionStyleOverrideType.DimSuffix:
+                    s = s with { Suffix = Convert.ToString(o.Value, CultureInfo.InvariantCulture) ?? string.Empty };
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return s;
+    }
+
+    private static double Num(object value) => Convert.ToDouble(value, CultureInfo.InvariantCulture);
 
     private static netDxf.Blocks.Block ArrowBlock(CadDimArrow arrow) => arrow switch
     {
@@ -227,7 +351,7 @@ internal static class CadDimDxf
             return false;
         }
 
-        var cs = style(d.Style);
+        var cs = ApplyOverrides(style(d.Style), d);
         CadDimension? dim = null;
         switch (d)
         {

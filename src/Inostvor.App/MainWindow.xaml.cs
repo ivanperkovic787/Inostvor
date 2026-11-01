@@ -101,6 +101,7 @@ public sealed partial class MainWindow : Window
         };
         ApplyCadNoDocumentState();
         InitializeCadTabStrip();
+        InitializeCadDimProps();
 
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
         CadViewer.PropertyChanged += (_, e) =>

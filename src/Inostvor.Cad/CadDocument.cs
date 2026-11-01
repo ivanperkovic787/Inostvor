@@ -133,7 +133,7 @@ public sealed class CadDocument
     public CadEntity? FindEntity(int id) => _entities.Find(e => e.Id == id);
 
     /// <summary>Dodaje sloj; ako već postoji (bez obzira na velika/mala slova) vraća postojeći i ništa ne mijenja.</summary>
-    public CadLayer AddLayer(CadLayer layer)
+    public CadLayer AddLayer(CadLayer layer, string? undoDescription = null)
     {
         ArgumentNullException.ThrowIfNull(layer);
         var existing = FindLayer(layer.Name);
@@ -142,16 +142,12 @@ public sealed class CadDocument
             return existing;
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _layers.Add(layer);
-        Notify(before);
+        CommitTableChange(undoDescription, () => _layers.Add(layer));
         return layer;
     }
 
     /// <summary>Zamjenjuje svojstva postojećeg sloja (boja, vidljivost, zaključanost, zamrznutost). Naziv se ne mijenja.</summary>
-    public void UpdateLayer(CadLayer layer)
+    public void UpdateLayer(CadLayer layer, string? undoDescription = null)
     {
         ArgumentNullException.ThrowIfNull(layer);
         var index = _layers.FindIndex(l => string.Equals(l.Name, layer.Name, StringComparison.OrdinalIgnoreCase));
@@ -160,18 +156,14 @@ public sealed class CadDocument
             throw new InvalidOperationException($"Sloj '{layer.Name}' ne postoji.");
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _layers[index] = layer with { Name = _layers[index].Name };
-        Notify(before);
+        CommitTableChange(undoDescription, () => _layers[index] = layer with { Name = _layers[index].Name });
     }
 
     /// <summary>
     /// Briše sloj. Nije dopušteno za sloj „0” i za sloj na kojem ima objekata (poruka kaže zašto). Vraća <c>null</c> kad je obrisan,
     /// inače razlog odbijanja. Povijest se briše kao i kod ostalih izmjena slojeva.
     /// </summary>
-    public string? RemoveLayer(string name)
+    public string? RemoveLayer(string name, string? undoDescription = null)
     {
         var index = _layers.FindIndex(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
@@ -189,11 +181,7 @@ public sealed class CadDocument
             return $"Sloj '{_layers[index].Name}' sadrži objekte pa se ne može obrisati.";
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _layers.RemoveAt(index);
-        Notify(before);
+        CommitTableChange(undoDescription, () => _layers.RemoveAt(index));
         return null;
     }
 
@@ -201,7 +189,7 @@ public sealed class CadDocument
     /// Preimenuje sloj i prebacuje sve njegove objekte na novi naziv. Sloj „0” se ne preimenuje, a novi naziv ne smije biti prazan ni
     /// već postojati. Vraća <c>null</c> kad je uspjelo, inače razlog odbijanja.
     /// </summary>
-    public string? RenameLayer(string oldName, string newName)
+    public string? RenameLayer(string oldName, string newName, string? undoDescription = null)
     {
         newName = (newName ?? string.Empty).Trim();
         var index = _layers.FindIndex(l => string.Equals(l.Name, oldName, StringComparison.OrdinalIgnoreCase));
@@ -231,19 +219,18 @@ public sealed class CadDocument
             return $"Sloj '{newName}' već postoji.";
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        for (var i = 0; i < _entities.Count; i++)
+        CommitTableChange(undoDescription, () =>
         {
-            if (string.Equals(_entities[i].Layer, current.Name, StringComparison.OrdinalIgnoreCase))
+            for (var i = 0; i < _entities.Count; i++)
             {
-                _entities[i] = _entities[i] with { Layer = newName };
+                if (string.Equals(_entities[i].Layer, current.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _entities[i] = _entities[i] with { Layer = newName };
+                }
             }
-        }
 
-        _layers[index] = current with { Name = newName };
-        Notify(before);
+            _layers[index] = current with { Name = newName };
+        });
         return null;
     }
 
@@ -255,7 +242,7 @@ public sealed class CadDocument
         => _entities.Count(e => e is CadDimension d && string.Equals(d.Style.Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Dodaje stil kotiranja; ako već postoji (bez obzira na velika/mala slova) vraća postojeći i ništa ne mijenja.</summary>
-    public CadDimStyle AddDimStyle(CadDimStyle style)
+    public CadDimStyle AddDimStyle(CadDimStyle style, string? undoDescription = null)
     {
         ArgumentNullException.ThrowIfNull(style);
         if (style.Validate() is { } problem)
@@ -269,11 +256,7 @@ public sealed class CadDocument
             return existing;
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _dimStyles.Add(style);
-        Notify(before);
+        CommitTableChange(undoDescription, () => _dimStyles.Add(style));
         return style;
     }
 
@@ -281,7 +264,7 @@ public sealed class CadDocument
     /// Zamjenjuje postavke postojećeg stila (naziv se ne mijenja) i osvježava SVE kote koje ga koriste. Kao i izmjene slojeva briše
     /// povijest (tablica stilova nije dio koraka povijesti). Vraća <c>null</c> kad je uspjelo, inače razlog.
     /// </summary>
-    public string? UpdateDimStyle(CadDimStyle style)
+    public string? UpdateDimStyle(CadDimStyle style, string? undoDescription = null, bool refreshDimensions = true)
     {
         ArgumentNullException.ThrowIfNull(style);
         var index = _dimStyles.FindIndex(s => string.Equals(s.Name, style.Name, StringComparison.OrdinalIgnoreCase));
@@ -296,24 +279,27 @@ public sealed class CadDocument
             return problem;
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _dimStyles[index] = updated;
-        for (var i = 0; i < _entities.Count; i++)
+        CommitTableChange(undoDescription, () =>
         {
-            if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, updated.Name, StringComparison.OrdinalIgnoreCase))
+            _dimStyles[index] = updated;
+            if (!refreshDimensions)
             {
-                _entities[i] = d with { Style = updated };
+                return; // samo zadane vrijednosti stila (nove kote); postojeće kote zadržavaju vlastite vrijednosti
             }
-        }
 
-        Notify(before);
+            for (var i = 0; i < _entities.Count; i++)
+            {
+                if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, updated.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _entities[i] = d with { Style = updated };
+                }
+            }
+        });
         return null;
     }
 
     /// <summary>Briše stil. Nije dopušteno za zadani stil i za stil koji koriste kote. Vraća <c>null</c> kad je obrisan, inače razlog.</summary>
-    public string? RemoveDimStyle(string name)
+    public string? RemoveDimStyle(string name, string? undoDescription = null)
     {
         var index = _dimStyles.FindIndex(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
@@ -331,16 +317,12 @@ public sealed class CadDocument
             return $"Stil '{_dimStyles[index].Name}' koriste kote pa se ne može obrisati.";
         }
 
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _dimStyles.RemoveAt(index);
-        Notify(before);
+        CommitTableChange(undoDescription, () => _dimStyles.RemoveAt(index));
         return null;
     }
 
     /// <summary>Preimenuje stil (i stil zapisan u njegovim kotama). Zadani stil se ne preimenuje. Vraća <c>null</c> kad je uspjelo, inače razlog.</summary>
-    public string? RenameDimStyle(string oldName, string newName)
+    public string? RenameDimStyle(string oldName, string newName, string? undoDescription = null)
     {
         newName = (newName ?? string.Empty).Trim();
         var index = _dimStyles.FindIndex(s => string.Equals(s.Name, oldName, StringComparison.OrdinalIgnoreCase));
@@ -371,19 +353,17 @@ public sealed class CadDocument
         }
 
         var renamed = current with { Name = newName };
-        var before = Snapshot();
-        Touch();
-        ClearHistory();
-        _dimStyles[index] = renamed;
-        for (var i = 0; i < _entities.Count; i++)
+        CommitTableChange(undoDescription, () =>
         {
-            if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, current.Name, StringComparison.OrdinalIgnoreCase))
+            _dimStyles[index] = renamed;
+            for (var i = 0; i < _entities.Count; i++)
             {
-                _entities[i] = d with { Style = renamed };
+                if (_entities[i] is CadDimension d && string.Equals(d.Style.Name, current.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _entities[i] = d with { Style = renamed };
+                }
             }
-        }
-
-        Notify(before);
+        });
         return null;
     }
 
@@ -805,7 +785,7 @@ public sealed class CadDocument
 
         foreach (var entity in step.Before!)
         {
-            if (FindLayer(entity.Layer) is null)
+            if (!HasLayer(step.LayersBefore, entity.Layer))
             {
                 throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
             }
@@ -820,6 +800,7 @@ public sealed class CadDocument
         var before = Snapshot();
         _entities.Clear();
         _entities.AddRange(step.Before!);
+        RestoreTables(step.LayersBefore, step.StylesBefore);
         _revision++;
         _restoredStateOfRevision[_revision] = step.StateBefore;
         _removedEntityCount -= step.RemovedCount;
@@ -838,7 +819,7 @@ public sealed class CadDocument
 
         foreach (var entity in step.After!)
         {
-            if (FindLayer(entity.Layer) is null)
+            if (!HasLayer(step.LayersAfter, entity.Layer))
             {
                 throw new InvalidOperationException($"Sloj '{entity.Layer}' ne postoji.");
             }
@@ -853,6 +834,7 @@ public sealed class CadDocument
         var before = Snapshot();
         _entities.Clear();
         _entities.AddRange(step.After!);
+        RestoreTables(step.LayersAfter, step.StylesAfter);
         _revision++;
         _restoredStateOfRevision[_revision] = step.StateAfter;
         _removedEntityCount += step.RemovedCount;
@@ -902,6 +884,66 @@ public sealed class CadDocument
         if (_revision > long.MaxValue - needed || _restoredStateOfRevision.ContainsKey(_revision + needed))
         {
             throw new OverflowException("Brojač izmjena dokumenta je iscrpljen.");
+        }
+    }
+
+    /// <summary>
+    /// Izmjena tablice slojeva/stilova kotiranja (i entiteta koje ona povlači: preimenovanje, stil kota). Bez opisa (<c>null</c>, čitač
+    /// datoteke) izmjena nije korak povijesti i briše je; s opisom je JEDAN korak Undo/Redo koji vraća i tablice i entitete.
+    /// </summary>
+    private void CommitTableChange(string? undoDescription, Action mutate)
+    {
+        var before = Snapshot();
+        if (undoDescription is null)
+        {
+            Touch();
+            ClearHistory();
+            mutate();
+            Notify(before);
+            return;
+        }
+
+        var oldEntities = _entities.ToArray();
+        var oldLayers = _layers.ToArray();
+        var oldStyles = _dimStyles.ToArray();
+        var stateBefore = StateOf(_revision);
+        _undoSteps.EnsureCapacity(Math.Min(_undoSteps.Count + 1, HistoryCapacity + 1));
+        Touch();
+        mutate();
+        var step = new CadHistoryStep(undoDescription, [], stateBefore, _revision)
+        {
+            Before = oldEntities,
+            After = _entities.ToArray(),
+            LayersBefore = oldLayers,
+            LayersAfter = _layers.ToArray(),
+            StylesBefore = oldStyles,
+            StylesAfter = _dimStyles.ToArray(),
+        };
+        _redoSteps.Clear();
+        _undoSteps.Add(step);
+        if (_undoSteps.Count > HistoryCapacity)
+        {
+            _undoSteps.RemoveAt(0);
+        }
+
+        Notify(before);
+    }
+
+    private bool HasLayer(IReadOnlyList<CadLayer>? table, string name)
+        => (table ?? _layers).Any(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private void RestoreTables(IReadOnlyList<CadLayer>? layers, IReadOnlyList<CadDimStyle>? styles)
+    {
+        if (layers is not null)
+        {
+            _layers.Clear();
+            _layers.AddRange(layers);
+        }
+
+        if (styles is not null)
+        {
+            _dimStyles.Clear();
+            _dimStyles.AddRange(styles);
         }
     }
 
