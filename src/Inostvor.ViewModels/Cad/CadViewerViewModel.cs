@@ -1054,10 +1054,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             CursorText = string.Empty;
             RaiseSelectionState();
             Viewport.SetScene(RenderScene.Empty);
+            ActivateNeighbourAfterLoss(); // otvorene kartice ostaju; bez njih je pregledač prazan
             return;
         }
 
         Document = result.Document!;
+        BindDocumentToActiveTab(result.Document!);
         Error = null;
         _built = prepared.Built;
 
@@ -1293,6 +1295,32 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public async Task<bool> ConfirmDiscardAsync()
     {
+        if (_tabs.Count <= 1)
+        {
+            return await ConfirmDiscardActiveAsync().ConfigureAwait(true);
+        }
+
+        // Više otvorenih crteža: svaki nespremljen mora proći odluku (aktivni prvi); Odustani na bilo kojem prekida cijelu radnju.
+        var pending = _tabs.Where(t => t.IsDirty).OrderBy(t => ReferenceEquals(t, _activeTab) ? 0 : 1).ToList();
+        foreach (var tab in pending)
+        {
+            if (!tab.IsDirty || !_tabs.Contains(tab))
+            {
+                continue; // u međuvremenu spremljena ili zatvorena
+            }
+
+            if (!ActivateTab(tab) || !await ConfirmDiscardActiveAsync().ConfigureAwait(true))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Odluka o nespremljenim izmjenama SAMO aktivnog crteža (zamjena aktivnog dokumenta, zatvaranje jedne kartice).</summary>
+    private async Task<bool> ConfirmDiscardActiveAsync()
+    {
         var document = _document;
         if (document is null || !document.IsDirty)
         {
@@ -1341,7 +1369,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     public async Task<bool> OpenGuardedAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+        if (!await ConfirmDiscardActiveAsync().ConfigureAwait(true))
         {
             return false;
         }
@@ -1349,11 +1377,17 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         return await OpenAsync(path).ConfigureAwait(true);
     }
 
-    /// <summary>Zatvara dokument i prazni scenu (izlazak iz CAD moda). Ne dira JOB.</summary>
+    /// <summary>Zatvara SVE crteže (kartice) i prazni scenu (izlazak iz CAD moda). Ne dira JOB.</summary>
     public void Close()
     {
         _openVersion++; // poništava ucitavanje u tijeku — njegov rezultat se nece primijeniti
         IsLoading = false;
+        ClearAllTabs();
+        ResetViewer();
+    }
+
+    private void ResetViewer()
+    {
         _selection.Clear();
         ResetGesture();
         Document = null;

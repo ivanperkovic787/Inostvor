@@ -754,6 +754,7 @@ public sealed partial class CadViewerViewModel
         ResetGesture();
         var document = new CadDocument();
         Document = document;
+        BindDocumentToActiveTab(document);
         Error = null;
         UnsupportedNotice = string.Empty;
         _built = CadSceneBuilder.Build(document);
@@ -773,7 +774,7 @@ public sealed partial class CadViewerViewModel
     /// <summary>Novi crtež tek nakon što zaštita nespremljenih izmjena dopusti odbacivanje trenutnog.</summary>
     public async Task<bool> NewDrawingGuardedAsync()
     {
-        if (!await ConfirmDiscardAsync().ConfigureAwait(true))
+        if (!await ConfirmDiscardActiveAsync().ConfigureAwait(true))
         {
             return false;
         }

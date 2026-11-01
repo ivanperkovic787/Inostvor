@@ -1095,3 +1095,17 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.RenameDimStyle(string! oldName, strin
 Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyDimStyleToSelection(string! name) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.RunCommandByName(string! name) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.RegenerateDimensions() -> bool
+Inostvor.ViewModels.Cad.CadDrawingTab
+Inostvor.ViewModels.Cad.CadDrawingTab.Document.get -> Inostvor.Cad.CadDocument!
+Inostvor.ViewModels.Cad.CadDrawingTab.Title.get -> string!
+Inostvor.ViewModels.Cad.CadDrawingTab.DisplayPath.get -> string!
+Inostvor.ViewModels.Cad.CadDrawingTab.IsDirty.get -> bool
+Inostvor.ViewModels.Cad.CadDrawingTab.PropertyChanged -> System.ComponentModel.PropertyChangedEventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.Tabs.get -> System.Collections.ObjectModel.ReadOnlyObservableCollection<Inostvor.ViewModels.Cad.CadDrawingTab!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveTab.get -> Inostvor.ViewModels.Cad.CadDrawingTab?
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasTabs.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.OpenInNewTab(string! path) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.OpenInNewTabAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.NewDrawingInNewTab() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.ActivateTab(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CloseTabAsync(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> System.Threading.Tasks.Task<bool>!
