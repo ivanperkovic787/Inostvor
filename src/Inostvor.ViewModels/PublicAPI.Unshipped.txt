@@ -1039,6 +1039,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOtrack() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleSnapKind(Inostvor.Cad.CadSnapKinds kind) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveToolName.get -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsToolActive.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsPickingObjects.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsPointInputActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.LastToolName.get -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartTool(string! name) -> bool

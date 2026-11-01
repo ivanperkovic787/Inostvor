@@ -35,6 +35,9 @@ public sealed partial class CadViewerViewModel
     /// <summary>Naredba crtanja ili izmjene je aktivna.</summary>
     public bool IsToolActive => _tool is not null;
 
+    /// <summary>Naredba trenutno traži odabir objekata (klik ili okvir): pokazivač je tada samo mali kvadratić (pickbox), bez križa.</summary>
+    public bool IsPickingObjects => _tool is { Wants: CadToolWants.Entity or CadToolWants.Selection };
+
     /// <summary>Naredbeni redak prima unos: aktivan je DIST ili naredba crtanja/izmjene.</summary>
     public bool IsPointInputActive => _distanceActive || _tool is not null || _gripDrag is not null;
 
@@ -154,8 +157,7 @@ public sealed partial class CadViewerViewModel
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
             "DIMBREAK" => new CadDimBreakTool(),
-            "MATCHPROP" => new CadMatchPropTool(),
-            "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
+            "MATCHPROP" => new CadMatchPropTool(),            "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
             _ => null,
         };
@@ -565,6 +567,15 @@ public sealed partial class CadViewerViewModel
         if (tool.AcceptsNumber && CadInquiry.TryParseNumber(input, out var number))
         {
             ApplyOutcome(tool, tool.Number(env, number));
+            return true;
+        }
+
+        if (tool.Wants == CadToolWants.Selection && string.Equals(input, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            SelectAll(); // ključna riječ ALL u odabiru objekata: svi odabirljivi objekti
+            Log(string.Create(CultureInfo.InvariantCulture, $"  Odabrano: {_selection.Count}"));
+            ApplySelectionTool(); // MATCHPROP: ALL odmah prenosi svojstva
+            RaiseToolState();
             return true;
         }
 

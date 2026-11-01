@@ -82,6 +82,12 @@ internal abstract class CadTool
 
     public virtual CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click) => CadToolOutcome.Nothing;
 
+    /// <summary>Naredba u fazi odabira (Wants = Selection) primjenjuje se ODMAH na svaki klik ili okvir (MATCHPROP), bez Entera.</summary>
+    public virtual bool AppliesOnSelection => false;
+
+    /// <summary>Objekti upravo odabrani klikom ili okvirom (samo kad je <see cref="AppliesOnSelection"/>); odabir se nakon toga briše.</summary>
+    public virtual CadToolOutcome SelectionPicked(CadToolEnv env, IReadOnlyList<CadEntity> picked) => CadToolOutcome.Nothing;
+
     /// <summary>Esc usred naredbe briše odabir koji je naredba koristila (kao AutoCAD: odabrani objekti se ne zadržavaju nakon prekinute naredbe).</summary>
     public virtual bool ClearsSelectionOnAbort => false;
 
@@ -1353,7 +1359,7 @@ internal abstract class CadSelectTool : CadTool
         return shown;
     }
 
-    protected string SelectPrompt => Name + " Odaberite objekte (klik ili okvir), pa Enter:";
+    protected string SelectPrompt => Name + " Odaberite objekte (klik ili okvir) ili [ALL], pa Enter:";
 }
 
 /// <summary>ERASE: odabir objekata (klik ili okvir), pa Enter briše; jedan korak Undo. Već odabrani objekti se brišu odmah (bez te naredbe).</summary>

@@ -16,7 +16,7 @@ namespace Inostvor.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private sealed record MenuSvg(int Size, string[] Paths, (double X, double Y)[] Dots, string? Accent = null);
+    private sealed record MenuSvg(int Size, string[] Paths, (double X, double Y)[] Dots, string? Accent = null, double Rotate = 0);
 
     private static readonly Dictionary<string, MenuSvg> MenuSvgs = new()
     {
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         ["MIRROR"] = new(20, ["M10,2 V18", "M8,5 L3,15 H8 Z", "M12,5 L17,15 H12 Z"], [(10, 10)]),
         ["OFFSET"] = new(20, ["M3,14 Q10,2 17,14", "M6,16.5 Q10,9 14,16.5"], [(10, 7.5)]),
         ["TRIM"] = new(20, ["M8,2.5 V17.5 M2,10 H8"], [], "M8,10 H18"),
-        ["MATCHPROP"] = new(20, ["M16.5,2.5 L10.5,8.5 M8,7.5 L12.5,12 L9.5,17 H3.5 Z"], [], "M6,14.5 L8,11.5 M8.5,15.5 L10,12.8"),
+        ["MATCHPROP"] = new(20, ["M8.8,8 V3 A1.2,1.2 0 0 1 11.2,3 V8 M7.5,8 H12.5 V10.5 H7.5 Z M7.5,10.5 H12.5 L13.5,17 Q10,18.5 6.5,17 Z"], [], "M10,12.8 V15.8", 45),
         ["PROPERTIES"] = new(20, ["M3,3 H17 V17 H3 Z M3,7 H17 M9,10.5 H15 M9,14 H15"], [(6, 10.5), (6, 14)]),
         ["DIMLINEAR"] = new(20, ["M3,3.5 V13.5 M17,3.5 V13.5 M3,10 H17 M3,10 L6,8.6 M3,10 L6,11.4 M17,10 L14,8.6 M17,10 L14,11.4"], [(3, 16), (17, 16)]),
         ["DIMALIGNED"] = new(20, ["M4.6,16.5 L1.8,13.1 M15.6,7.5 L12.8,4.1 M2.46,13.9 L13.46,4.9 M2.46,13.9 L5.49,12.85 M2.46,13.9 L4.09,11.15 M13.46,4.9 L11.83,7.65 M13.46,4.9 L10.43,5.95"], [(5, 17), (16, 8)]),
@@ -125,6 +125,11 @@ public sealed partial class MainWindow
         var s = svg.Size;
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 {s} {s}\">");
+        if (svg.Rotate != 0)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"<g transform=\"rotate({N(svg.Rotate)} {N(s / 2.0)} {N(s / 2.0)})\">");
+        }
+
         sb.Append(CultureInfo.InvariantCulture, $"<g fill=\"none\" stroke=\"{primary}\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
         foreach (var d in svg.Paths)
         {
@@ -140,6 +145,11 @@ public sealed partial class MainWindow
         foreach (var (x, y) in svg.Dots)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<circle cx=\"{N(x)}\" cy=\"{N(y)}\" r=\"{N(s * 0.105)}\" fill=\"{accent}\"/>");
+        }
+
+        if (svg.Rotate != 0)
+        {
+            sb.Append("</g>");
         }
 
         sb.Append("</svg>");

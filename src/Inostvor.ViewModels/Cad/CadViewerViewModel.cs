@@ -1599,6 +1599,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_band is not { } band || _document is null)
         {
             _band = null;
+            ApplySelectionTool();
             return;
         }
 
@@ -1626,6 +1627,21 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         _selection.Set(result);
         OnSelectionChanged();
+        ApplySelectionTool();
+    }
+
+    /// <summary>Naredba koja se primjenjuje odmah na odabir (MATCHPROP): klik ili okvir se predaju alatu, odabir se briše.</summary>
+    private void ApplySelectionTool()
+    {
+        if (_tool is not { AppliesOnSelection: true } tool || _selection.Count == 0)
+        {
+            return;
+        }
+
+        var picked = SelectedEntities();
+        _selection.Clear();
+        OnSelectionChanged();
+        ApplyOutcome(tool, tool.SelectionPicked(ToolEnv(), picked));
     }
 
     /// <summary>

@@ -13,6 +13,7 @@
         PaintSurface="OnPaintSurface"
         PointerWheelChanged="OnCanvasWheel"
         PointerPressed="OnCanvasPointerPressed"
+        PointerEntered="OnCanvasPointerEntered"
         PointerMoved="OnCanvasPointerMoved"
         PointerExited="OnCanvasPointerExited"
         PointerReleased="OnCanvasPointerReleased" />

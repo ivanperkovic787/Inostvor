@@ -73,6 +73,7 @@ public sealed partial class CanvasView : UserControl
 
         Unloaded += (_, _) =>
         {
+            RestoreSystemCursor();
             _simulationTicker.Stop();
             Detach(Context);
             KerfWidthChanged -= OnKerfWidthChanged; // static event drži referencu — bez odjave curi instanca
@@ -265,7 +266,84 @@ public sealed partial class CanvasView : UserControl
         {
             _renderer.DrawOrigin(e.Canvas, viewport.Camera, new Point2(0.0, 0.0));
         }
+
+        DrawCrosshair(e, host);
     }
+
+    // ---------------------------------------------------------------- CAD pokazivač (AutoCAD stil)
+
+    private Windows.Foundation.Point? _crosshair; // položaj pokazivača u DIP-ovima ili null kad je izvan canvasa
+    private bool _cursorHidden;
+    private int _cursorDisplayCount; // zadnji brojač prikaza kursora (rezultat ShowCursor)
+
+#pragma warning disable SYSLIB1054 // LibraryImport traži unsafe blokove u projektu; ovdje je samo jedan jednostavan poziv
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern int ShowCursor([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool show);
+#pragma warning restore SYSLIB1054
+
+    private bool IsCadHost => Context is ICanvasPointerHandler;
+
+    private void HideSystemCursor()
+    {
+        if (!_cursorHidden && IsCadHost)
+        {
+            _cursorHidden = true;
+            _cursorDisplayCount = ShowCursor(false);
+        }
+    }
+
+    private void RestoreSystemCursor()
+    {
+        if (_cursorHidden)
+        {
+            _cursorHidden = false;
+            _cursorDisplayCount = ShowCursor(true);
+        }
+    }
+
+    /// <summary>Dva ukrižena pravca preko cijelog canvasa s pickboxom u sredini; pri odabiru objekata samo pickbox.</summary>
+    private void DrawCrosshair(SkiaPaintEventArgs e, ICanvasHost host)
+    {
+        if (!IsCadHost || _crosshair is not { } pos)
+        {
+            return;
+        }
+
+        var x = (float)(pos.X * _dpiScale);
+        var y = (float)(pos.Y * _dpiScale);
+        var half = (float)(5.0 * _dpiScale);
+        var picking = host is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPickingObjects: true };
+        using var paint = new SkiaSharp.SKPaint
+        {
+            Color = new SkiaSharp.SKColor(235, 235, 235),
+            Style = SkiaSharp.SKPaintStyle.Stroke,
+            StrokeWidth = 1f,
+            IsAntialias = false,
+        };
+
+        if (!picking)
+        {
+            e.Canvas.DrawLine(0, y, e.Width, y, paint);
+            e.Canvas.DrawLine(x, 0, x, e.Height, paint);
+        }
+
+        e.Canvas.DrawRect(x - half, y - half, 2 * half, 2 * half, paint);
+    }
+
+    private void UpdateCrosshair(PointerRoutedEventArgs e)
+    {
+        if (!IsCadHost)
+        {
+            return;
+        }
+
+        _crosshair = e.GetCurrentPoint(Canvas).Position;
+        HideSystemCursor();
+        Canvas.Invalidate();
+    }
+
+    private void OnCanvasPointerEntered(object sender, PointerRoutedEventArgs e) => UpdateCrosshair(e);
 
     /// <summary>
     /// Nalaz 9.2: toggle širine kerfa. Piše u zajedničko stanje i javlja ga SVIM instancama, pa Job i Single
@@ -341,6 +419,8 @@ public sealed partial class CanvasView : UserControl
 
     private void OnCanvasPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        UpdateCrosshair(e);
+
         // E2: koordinate pokazivača samo za hostove koji ih traže (CAD pregled); Job, Single Part i Nesting ne implementiraju
         // ICanvasHoverHandler pa se za njih ništa ne mijenja. Poziva se i tijekom geste, prije svih ostalih grana.
         if (Context is ICanvasHoverHandler hover && Context is { } hoverHost)
@@ -376,6 +456,9 @@ public sealed partial class CanvasView : UserControl
     /// <summary>E2: pokazivač je napustio canvas — koordinate se brišu (samo za hostove s <see cref="ICanvasHoverHandler"/>).</summary>
     private void OnCanvasPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        _crosshair = null;
+        RestoreSystemCursor();
+        Canvas.Invalidate();
         if (Context is ICanvasHoverHandler hover)
         {
             hover.PointerHovered(null);

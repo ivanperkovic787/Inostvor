@@ -4,8 +4,9 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.ViewModels.Cad;
 
 /// <summary>
-/// MATCHPROP (MA): odaberite izvorni objekt, pa objekte kojima se svojstva prenose (Enter = gotovo). Prenose se sloj i, među kotama,
-/// cijeli stil kote (sve vrijednosti kote). Svaki odredišni objekt je jedan korak Undo-a; sve unutar jedne naredbe je jedna skupina.
+/// MATCHPROP (MA): izvorni objekt se bira klikom (istaknut je žutom bojom), a odredišni klikom i/ili okvirom (slijeva udesno = Window,
+/// zdesna ulijevo = Crossing); svako takvo biranje odmah prenosi svojstva. Enter = gotovo. Prenose se sloj i, među kotama, cijeli stil
+/// kote. Sve unutar jedne naredbe je jedna skupina u Undo-u.
 /// </summary>
 internal sealed class CadMatchPropTool : CadTool
 {
@@ -14,34 +15,49 @@ internal sealed class CadMatchPropTool : CadTool
 
     public override string Name => "MATCHPROP";
 
-    public override CadToolWants Wants => CadToolWants.Entity;
+    public override CadToolWants Wants => _source is null ? CadToolWants.Entity : CadToolWants.Selection;
+
+    public override bool AppliesOnSelection => _source is not null;
+
+    public override IReadOnlyList<CadEntity> Emphasized => _source is null ? [] : [_source];
+
+    public override uint? EmphasisRgb => 0xFFFFFF00u;
 
     public override string Prompt => _source is null
         ? "MATCHPROP Odaberite izvorni objekt:"
-        : "MATCHPROP Odaberite odredišni objekt (Enter = gotovo):";
+        : "MATCHPROP Odaberite odredišne objekte (klik, okvir ili [ALL], Enter = gotovo):";
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        _source = entity;
+        return CadToolOutcome.Say(Inv($"  Izvor: {entity.Layer}"));
+    }
+
+    public override CadToolOutcome SelectionPicked(CadToolEnv env, IReadOnlyList<CadEntity> picked)
+    {
+        ArgumentNullException.ThrowIfNull(picked);
         if (_source is null)
         {
-            _source = entity;
-            return CadToolOutcome.Say(Inv($"  Izvor: {entity.Layer}"));
+            return CadToolOutcome.Nothing;
         }
 
-        if (entity.Id == _source.Id)
+        List<CadEntity> updated = [];
+        foreach (var entity in picked)
         {
-            return CadToolOutcome.Say("  Izvorni objekt nije odredište.");
+            if (entity.Id != _source.Id && Match(_source, entity) is { } changed)
+            {
+                updated.Add(changed);
+            }
         }
 
-        var updated = Match(_source, entity);
-        if (updated is null)
+        if (updated.Count == 0)
         {
-            return CadToolOutcome.Say("  Odredište već ima ista svojstva.");
+            return CadToolOutcome.Say("  Nema objekata za promjenu.");
         }
 
-        var edit = new CadToolEdit([], [], [updated], "MATCHPROP", ContinueGroup: _matched > 0);
-        _matched++;
+        var edit = new CadToolEdit([], [], updated, "MATCHPROP", ContinueGroup: _matched > 0);
+        _matched += updated.Count;
         return new CadToolOutcome(edit, Inv($"  Prenesena svojstva: {_matched}"));
     }
 
