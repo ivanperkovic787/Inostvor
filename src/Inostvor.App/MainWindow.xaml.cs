@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
         CadBackButton.Command = ViewModel.BackFromCadCommand;
         // C1 izrez 9c: svaki izlazak iz CAD moda zatvara CAD pregled i time poništava ucitavanje u tijeku.
         ViewModel.CadModeExited += (_, _) => CadViewer.Close();
+        CadNewButton.Click += OnCadNewClick;
         CadOpenButton.Click += OnCadOpenClick;
         CadSaveButton.Click += OnCadSaveClick;
         CadSaveAsButton.Click += OnCadSaveAsClick;
@@ -112,9 +113,9 @@ public sealed partial class MainWindow : Window
         ToggleButton[] toolButtons =
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse,
-            CadToolMove, CadToolCopy, CadToolRotate, CadToolMirror, CadToolOffset, CadToolTrim,
+            CadToolMove, CadToolCopy, CadToolRotate, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
-            CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
+            CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];
         foreach (var toolButton in toolButtons)
         {
@@ -130,7 +131,7 @@ public sealed partial class MainWindow : Window
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuMirror, CadMenuOffset, CadMenuTrim,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
-            CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
+            CadMenuDimArc, CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
         ];
         foreach (var menuItem in toolMenuItems)
         {
@@ -650,57 +651,74 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var menu = new MenuFlyout();
-        (string Name, string Icon, Inostvor.Cad.CadSnapKinds? Kind)[] rows =
-        [
-            ("Završna točka (END)", SnapIcons.END, Inostvor.Cad.CadSnapKinds.Endpoint),
-            ("Sredina (MID)", SnapIcons.MID, Inostvor.Cad.CadSnapKinds.Midpoint),
-            ("Središte (CEN)", SnapIcons.CEN, Inostvor.Cad.CadSnapKinds.Center),
-            ("Geometrijsko središte (GEO)", SnapIcons.GEO, Inostvor.Cad.CadSnapKinds.GeometricCenter),
-            ("Čvor (NOD)", SnapIcons.NOD, null),
-            ("Kvadrant (QUA)", SnapIcons.QUA, Inostvor.Cad.CadSnapKinds.Quadrant),
-            ("Sjecište (INT)", SnapIcons.INT, Inostvor.Cad.CadSnapKinds.Intersection),
-            ("Produžetak (EXT)", SnapIcons.EXT, Inostvor.Cad.CadSnapKinds.Extension),
-            ("Umetanje (INS)", SnapIcons.INS, null),
-            ("Okomito (PER)", SnapIcons.PER, Inostvor.Cad.CadSnapKinds.Perpendicular),
-            ("Tangenta (TAN)", SnapIcons.TAN, Inostvor.Cad.CadSnapKinds.Tangent),
-            ("Najbliže (NEA)", SnapIcons.NEA, Inostvor.Cad.CadSnapKinds.Nearest),
-            ("Prividno sjecište (APP)", SnapIcons.APP, Inostvor.Cad.CadSnapKinds.ApparentIntersection),
-            ("Paralelno (PAR)", SnapIcons.PAR, Inostvor.Cad.CadSnapKinds.Parallel),
-        ];
-        // Jednokratno nadjačavanje (kao u AutoCAD-u): vrijedi samo za sljedeću točku naredbe; trajne vrste mijenjaju se
-        // gumbima alatne trake, F3/F11 i prekidačima na statusnoj traci. Bez aktivne naredbe nema točke pa su stavke sive.
+        // Jednokratno nadjačavanje (kao u AutoCAD-u): vrijedi samo za sljedeću točku naredbe (ili rastezanje grippa); trajne vrste
+        // mijenjaju se gumbima alatne trake, F3/F11 i prekidačima na statusnoj traci. Bez aktivne točke stavke su sive.
+        // Izbornik je Flyout s gumbima (a ne MenuFlyout) jer MenuFlyoutItem prima samo jednostavne ikone, a ovdje su ISTE slike kao na traci.
+        var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        var list = new StackPanel { Spacing = 0, MinWidth = 300 };
         var active = CadViewer.IsPointInputActive;
-        foreach (var (name, icon, kind) in rows)
+
+        Button Row(string name, string? code, Inostvor.Cad.CadSnapKinds? kind, bool enabled, string? text = null)
         {
-            var item = new MenuFlyoutItem
+            var button = new Button
             {
-                Text = kind is null ? name + " — nije podržano (model nema ovaj objekt)" : name,
-                IsEnabled = kind is not null && active,
-                Icon = SnapIcon(icon),
+                Content = code is null ? new TextBlock { Text = text ?? name } : SnapIcons.Label(name, text ?? name),
+                IsEnabled = enabled,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 5, 10, 5),
+                MinHeight = 0,
             };
             if (kind is { } k)
             {
-                item.Click += (_, _) => CadViewer.SetOneShotSnap(k);
+                button.Click += (_, _) =>
+                {
+                    flyout.Hide();
+                    CadViewer.SetOneShotSnap(k);
+                };
             }
 
-            menu.Items.Add(item);
+            return button;
         }
 
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var none = new MenuFlyoutItem { Text = "Ništa (sljedeća točka bez snapa)", IsEnabled = active };
-        none.Click += (_, _) => CadViewer.SetOneShotSnap(Inostvor.Cad.CadSnapKinds.None);
-        menu.Items.Add(none);
-        var settings = new MenuFlyoutItem { Text = "Postavke object snapa…" };
-        settings.Click += (_, _) => OnCadSnapSettings();
-        menu.Items.Add(settings);
-        menu.ShowAt(CadCanvas, new FlyoutShowOptions { Position = e.Position });
+        (string Name, Inostvor.Cad.CadSnapKinds? Kind)[] rows =
+        [
+            ("Završna točka (END)", Inostvor.Cad.CadSnapKinds.Endpoint),
+            ("Sredina (MID)", Inostvor.Cad.CadSnapKinds.Midpoint),
+            ("Središte (CEN)", Inostvor.Cad.CadSnapKinds.Center),
+            ("Geometrijsko središte (GEO)", Inostvor.Cad.CadSnapKinds.GeometricCenter),
+            ("Čvor (NOD)", null),
+            ("Kvadrant (QUA)", Inostvor.Cad.CadSnapKinds.Quadrant),
+            ("Sjecište (INT)", Inostvor.Cad.CadSnapKinds.Intersection),
+            ("Produžetak (EXT)", Inostvor.Cad.CadSnapKinds.Extension),
+            ("Umetanje (INS)", null),
+            ("Okomito (PER)", Inostvor.Cad.CadSnapKinds.Perpendicular),
+            ("Tangenta (TAN)", Inostvor.Cad.CadSnapKinds.Tangent),
+            ("Najbliže (NEA)", Inostvor.Cad.CadSnapKinds.Nearest),
+            ("Prividno sjecište (APP)", Inostvor.Cad.CadSnapKinds.ApparentIntersection),
+            ("Paralelno (PAR)", Inostvor.Cad.CadSnapKinds.Parallel),
+        ];
+        foreach (var (name, kind) in rows)
+        {
+            list.Children.Add(Row(name, SnapIcons.CodeOf(name), kind, kind is not null && active, kind is null ? name + " — nije podržano (model nema ovaj objekt)" : name));
+        }
+
+        list.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray) { Opacity = 0.4 } });
+        var none = Row("Ništa (sljedeća točka bez snapa)", null, Inostvor.Cad.CadSnapKinds.None, active);
+        list.Children.Add(none);
+        var settings = Row("Postavke object snapa…", null, null, true);
+        settings.Click += (_, _) =>
+        {
+            flyout.Hide();
+            OnCadSnapSettings();
+        };
+        list.Children.Add(settings);
+        flyout.Content = list;
+        flyout.ShowAt(CadCanvas, new FlyoutShowOptions { Position = e.Position });
     }
 
-    /// <summary>PathIcon iz ispunjenog obrisa (parsira se iz XAML-a; ne dijele se Geometry resursi — vidi RuleGlyphToGeometryConverter).</summary>
-    private static PathIcon SnapIcon(string data)
-        => (PathIcon)Microsoft.UI.Xaml.Markup.XamlReader.Load(
-            "<PathIcon xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"16\" Height=\"16\" Data=\"" + data + "\" />");
 
     private void OnSinglePartContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
@@ -1139,7 +1157,7 @@ public sealed partial class MainWindow : Window
             {
                 var box = new CheckBox
                 {
-                    Content = reason is null ? name : name + " — nije podržano",
+                    Content = SnapIcons.Label(name, reason is null ? name : name + " — nije podržano"),
                     IsEnabled = kind is not null,
                     IsChecked = kind is { } k && CadViewer.IsSnapKindOn(k),
                 };

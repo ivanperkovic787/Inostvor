@@ -243,7 +243,8 @@ public sealed partial class NestingView : UserControl
             Unclassified.Add(Tile(part));
         }
 
-        Bindings.Update(); // UnclassifiedVisibility je računat — bez ovoga ostaje na staroj vrijednosti
+        UnclassifiedPanel.Visibility = UnclassifiedVisibility;
+        Bindings.Update();
         UpdateSelection();
     }
 

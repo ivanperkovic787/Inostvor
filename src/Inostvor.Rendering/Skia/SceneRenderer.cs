@@ -550,6 +550,11 @@ public sealed class SceneRenderer : IDisposable
             DrawSnapOverlay(canvas, camera, snap);
         }
 
+        if (_layers.HasFlag(ViewportLayers.Selection) && scene.Grips.Count > 0)
+        {
+            DrawGrips(canvas, camera, scene.Grips);
+        }
+
         LastPrimitiveCount = primitives;
         LastDrawnCount = drawn;
 
@@ -595,6 +600,24 @@ public sealed class SceneRenderer : IDisposable
     private const double MeasureLabelFontPerLine = 0.07;
     private const double MeasureLabelMinFont = 10;
     private const double MeasureLabelMaxFont = 34;
+
+    /// <summary>CAD gripovi: popunjeni kvadratići veličine snap markera (cijan; odabrani crveni).</summary>
+    private void DrawGrips(SKCanvas canvas, Camera2D camera, IReadOnlyList<SceneGrip> grips)
+    {
+        const float h = 7f;
+        foreach (var grip in grips)
+        {
+            var s = camera.WorldToScreen(grip.Position);
+            var x = (float)s.X;
+            var y = (float)s.Y;
+            canvas.DrawRect(x - h, y - h, 2 * h, 2 * h, grip.Hot ? _gripHotFill : _gripFill);
+            canvas.DrawRect(x - h, y - h, 2 * h, 2 * h, _gripOutline);
+        }
+    }
+
+    private readonly SKPaint _gripFill = new() { IsAntialias = false, Style = SKPaintStyle.Fill, Color = new SKColor(0x00, 0xFF, 0xFF) };
+    private readonly SKPaint _gripHotFill = new() { IsAntialias = false, Style = SKPaintStyle.Fill, Color = new SKColor(0xFF, 0x20, 0x20) };
+    private readonly SKPaint _gripOutline = new() { IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, Color = new SKColor(0x20, 0x20, 0x20) };
 
     /// <summary>CAD naredbe: pregled rezultata (gumica, pomaknute/zrcaljene kopije…) kao crtkane lomljene linije.</summary>
     private void DrawPreview(SKCanvas canvas, Camera2D camera, IReadOnlyList<ScenePreviewPath> paths)
@@ -1534,6 +1557,9 @@ public sealed class SceneRenderer : IDisposable
         _measureTextPaint.Dispose();
         _measureFont.Dispose();
         _snapStroke.Dispose();
+        _gripFill.Dispose();
+        _gripHotFill.Dispose();
+        _gripOutline.Dispose();
         _trackStroke.Dispose();
         _bandFill.Dispose();
         _labelPaint.Dispose();

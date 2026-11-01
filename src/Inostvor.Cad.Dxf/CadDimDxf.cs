@@ -165,6 +165,15 @@ internal static class CadDimDxf
                 break;
             }
 
+            case CadDimKind.Arc:
+            {
+                // DXF zapis nema kotu duljine luka: sprema se kao kutna kota s tekstom duljine luka (pri učitavanju je obična kutna kota).
+                var dim = new Angular3PointDimension(V(d.P1), V(d.P2), V(d.P3), 1.0, style);
+                dim.SetDimensionLinePosition(V(d.P4));
+                result = dim;
+                break;
+            }
+
             case CadDimKind.Ordinate:
             {
                 var axis = d.OrdinateX ? OrdinateDimensionAxis.X : OrdinateDimensionAxis.Y;
@@ -179,6 +188,10 @@ internal static class CadDimDxf
         if (!string.IsNullOrEmpty(d.TextOverride))
         {
             result.UserText = d.TextOverride;
+        }
+        else if (d.Kind == CadDimKind.Arc)
+        {
+            result.UserText = d.DisplayText;
         }
 
         if (d.TextPosition is { } t)

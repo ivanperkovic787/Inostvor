@@ -560,6 +560,25 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return;
         }
 
+        await SaveProjectToAsync(path).ConfigureAwait(true);
+    }
+
+    /// <summary>„Spremi kao": uvijek pita za novo ime; original ostaje netaknut, a projekt se nadalje vodi pod novim imenom.</summary>
+    [RelayCommand]
+    private async Task SaveProjectAsAsync()
+    {
+        var suggested = _project.FilePath is { } current ? Path.GetFileNameWithoutExtension(current) : _project.Name;
+        var path = await _fileSave.PickSavePathAsync(suggested, ".ino").ConfigureAwait(true);
+        if (path is null)
+        {
+            return;
+        }
+
+        await SaveProjectToAsync(path).ConfigureAwait(true);
+    }
+
+    private async Task SaveProjectToAsync(string path)
+    {
         // ProjectSession je jedini izvor istine za persistenciju (ADR-013 rev.2): sastavljeni
         // dokument uđe u sesiju, sprema se sesijin dokument, pa se sesija označi „čistom".
         _session.Update(CurrentDocument());

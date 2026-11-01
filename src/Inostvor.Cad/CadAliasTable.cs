@@ -13,9 +13,9 @@ public sealed class CadAliasTable
     /// <summary>Naredbe naredbenog retka (kanonski nazivi; RECT je AutoCAD-ov RECTANG).</summary>
     public static IReadOnlyList<string> Commands { get; } =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "MOVE", "COPY", "ROTATE", "MIRROR", "OFFSET", "TRIM", "ERASE",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "MOVE", "COPY", "ROTATE", "MIRROR", "OFFSET", "TRIM", "ERASE", "EXPLODE",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
-        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE",
+        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK",
     ];
 
@@ -37,6 +37,7 @@ public sealed class CadAliasTable
         ["O"] = "OFFSET",
         ["TR"] = "TRIM",
         ["E"] = "ERASE",
+        ["X"] = "EXPLODE",
         ["DI"] = "DIST",
         ["AA"] = "AREA",
         ["LI"] = "LIST",
@@ -55,6 +56,7 @@ public sealed class CadAliasTable
         ["DIMDIA"] = "DIMDIAMETER",
         ["DDI"] = "DIMDIAMETER",
         ["DCE"] = "DIMCENTER",
+        ["DAR"] = "DIMARC",
         ["DIMANG"] = "DIMANGULAR",
         ["DAN"] = "DIMANGULAR",
         ["DIMORD"] = "DIMORDINATE",

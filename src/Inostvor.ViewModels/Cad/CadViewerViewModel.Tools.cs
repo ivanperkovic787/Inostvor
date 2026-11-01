@@ -26,7 +26,7 @@ public sealed partial class CadViewerViewModel
     private static readonly string[] DrawToolNames =
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE",
-        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE",
+        "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
     /// <summary>Naziv aktivne naredbe crtanja/izmjene (LINE, MOVE, …) ili <c>null</c>.</summary>
@@ -36,14 +36,14 @@ public sealed partial class CadViewerViewModel
     public bool IsToolActive => _tool is not null;
 
     /// <summary>Naredbeni redak prima unos: aktivan je DIST ili naredba crtanja/izmjene.</summary>
-    public bool IsPointInputActive => _distanceActive || _tool is not null;
+    public bool IsPointInputActive => _distanceActive || _tool is not null || _gripDrag is not null;
 
     /// <summary>Zadnje pokrenuta naredba (Enter bez aktivne naredbe je ponavlja) ili <c>null</c>.</summary>
     public string? LastToolName => _lastToolName;
 
-    private bool PointPromptActive => _distanceActive || _tool is { Wants: CadToolWants.Point };
+    private bool PointPromptActive => _distanceActive || _tool is { Wants: CadToolWants.Point } || _gripDrag is not null;
 
-    private Point2? SnapBase => _distanceActive ? _distanceFirst : _tool?.BasePoint;
+    private Point2? SnapBase => _distanceActive ? _distanceFirst : _tool?.BasePoint ?? (_gripDrag is { } g ? g.Start : null);
 
     private void RaiseToolState()
     {
@@ -76,7 +76,14 @@ public sealed partial class CadViewerViewModel
         }
 
         var isDraw = Array.IndexOf(DrawToolNames, key) >= 0;
-        if (isDraw && DrawLayerProblem() is { } problem)
+        var isDim = IsDimCreationTool(key);
+        if (isDim)
+        {
+            // Sloj kota nastaje pri prvoj naredbi kotiranja (cijan, zadana debljina, Continuous).
+            _document.AddLayer(key == "DIMCENTER" ? CadDimension.AxisLayer : CadDimension.DimensionLayer);
+        }
+
+        if (isDraw && DrawLayerProblem(DimToolLayerName(key) ?? _activeLayerName) is { } problem)
         {
             Log(problem);
             InquiryText = problem;
@@ -93,8 +100,29 @@ public sealed partial class CadViewerViewModel
             return true;
         }
 
+        if (key == "EXPLODE" && preselected.Length > 0)
+        {
+            // Kao ERASE (PICKFIRST): već odabrani objekti se razbijaju odmah.
+            _lastToolName = key;
+            var outcome = CadExplodeTool.Explode(preselected, _activeLayerName ?? CadDocument.DefaultLayerName);
+            if (outcome.Edit is { } explodeEdit)
+            {
+                CommitToolEdit(explodeEdit, selectAdded: true);
+                Log("Naredba: EXPLODE");
+                Log(outcome.Message ?? string.Empty);
+            }
+            else
+            {
+                Log(outcome.Message ?? "EXPLODE: ništa za razbiti.");
+                InquiryText = outcome.Message ?? string.Empty;
+            }
+
+            return outcome.Edit is not null;
+        }
+
         CadTool? tool = key switch
         {
+            "EXPLODE" => new CadExplodeTool(),
             "LINE" => new CadLineTool(),
             "PLINE" => new CadPolylineTool(),
             "CIRCLE" => new CadCircleTool(),
@@ -116,6 +144,7 @@ public sealed partial class CadViewerViewModel
             "DIMDIAMETER" => new CadDimRadialTool(diameter: true),
             "DIMCENTER" => new CadDimCenterTool(),
             "DIMANGULAR" => new CadDimAngularTool(),
+            "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
             "DIMBREAK" => new CadDimBreakTool(),
             _ => null,
@@ -249,9 +278,19 @@ public sealed partial class CadViewerViewModel
         return true;
     }
 
-    private string? DrawLayerProblem()
+    private static bool IsDimCreationTool(string? name)
+        => name is "DIMLINEAR" or "DIMALIGNED" or "DIMCONTINUE" or "DIMBASELINE" or "DIMRADIUS" or "DIMDIAMETER" or "DIMCENTER" or "DIMANGULAR" or "DIMORDINATE" or "DIMARC";
+
+    // Sloj za nove objekte aktivne naredbe: kote idu na sloj DIMENSION, osni križići (DIMCENTER) na AXIS, ostalo na aktivni sloj.
+    private string ToolLayerName()
+        => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
+
+    private static string? DimToolLayerName(string? name)
+        => name == "DIMCENTER" ? CadDimension.AxisLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+
+    private string? DrawLayerProblem(string? layerName)
     {
-        var layer = _activeLayerName is null ? null : _document?.FindLayer(_activeLayerName);
+        var layer = layerName is null ? null : _document?.FindLayer(layerName);
         if (layer is null)
         {
             return "Crtanje nije moguće: nema aktivnog sloja.";
@@ -271,7 +310,7 @@ public sealed partial class CadViewerViewModel
             : [.. _selection.Ids.OrderBy(id => id).Select(_document.FindEntity).OfType<CadEntity>()];
 
     private CadToolEnv ToolEnv()
-        => new(_document!, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint, ActiveDimStyle);
+        => new(_document!, ToolLayerName(), SelectedEntities, _lastPoint, ActiveDimStyle);
 
     private void Announce(CadTool tool)
     {
@@ -288,9 +327,10 @@ public sealed partial class CadViewerViewModel
         }
 
         var tool = _tool!;
+        var toolLayer = ToolLayerName();
         _tool = null;
         if (_document is { } document && ReferenceEquals(document, _toolDocument)
-            && tool.Cancel(new CadToolEnv(document, _activeLayerName ?? CadDocument.DefaultLayerName, SelectedEntities, _lastPoint, ActiveDimStyle)) is { Edit: { } edit })
+            && tool.Cancel(new CadToolEnv(document, toolLayer, SelectedEntities, _lastPoint, ActiveDimStyle)) is { Edit: { } edit })
         {
             CommitToolEdit(edit, selectAdded: false);
         }

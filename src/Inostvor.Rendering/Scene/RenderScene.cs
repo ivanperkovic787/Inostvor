@@ -70,6 +70,7 @@ public sealed class RenderScene
         Sheet = source.Sheet;
         MeasureLine = source.MeasureLine;
         SnapOverlay = source.SnapOverlay;
+        Grips = source.Grips;
         Preview = source.Preview;
         _selectedContourIds.UnionWith(source._selectedContourIds);
         SelectionRect = source.SelectionRect;
@@ -149,6 +150,16 @@ public sealed class RenderScene
 
     /// <summary>Nova scena s istom geometrijom i zadanim osnap pokazivačima (<c>null</c> ih uklanja).</summary>
     public RenderScene WithSnapOverlay(SceneSnapOverlay? overlay) => new(this) { SnapOverlay = overlay };
+
+    /// <summary>CAD gripovi odabranih entiteta (kvadratići); prazno = bez gripova. Samo prikaz; ne ulaze u <see cref="Bounds"/>.</summary>
+    public IReadOnlyList<SceneGrip> Grips { get; init; } = [];
+
+    /// <summary>Nova scena s istom geometrijom i zadanim gripovima.</summary>
+    public RenderScene WithGrips(IReadOnlyList<SceneGrip> grips)
+    {
+        ArgumentNullException.ThrowIfNull(grips);
+        return new RenderScene(this) { Grips = grips };
+    }
 
     /// <summary>CAD: boja po nazivu sloja (0xRRGGBB) za konture bez vrste; sloj bez zapisa crta se zadanom bojom.</summary>
     public IReadOnlyDictionary<string, uint> LayerColors { get; init; } = new Dictionary<string, uint>();
@@ -314,6 +325,9 @@ public sealed record SceneMeasureLine(Point2 Start, Point2 End);
 /// </summary>
 public sealed record SceneSnapOverlay(
     Point2? Marker, string Kind, IReadOnlyList<Point2> Acquired, IReadOnlyList<SceneTrackLine> Tracks);
+
+/// <summary>CAD grip odabranog entiteta u svjetskim koordinatama: <paramref name="Hot"/> = odabran grip (crven), inače cijan.</summary>
+public sealed record SceneGrip(Point2 Position, bool Hot);
 
 /// <summary>Trag osnap trackinga: dužina u svjetskim koordinatama (VM je produži daleko izvan prikaza).</summary>
 public sealed record SceneTrackLine(Point2 From, Point2 To);

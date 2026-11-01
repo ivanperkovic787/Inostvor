@@ -20,6 +20,9 @@ public enum CadDimKind
 
     /// <summary>Ordinatna kota (DIMORDINATE): X ili Y koordinata značajke od ishodišta.</summary>
     Ordinate,
+
+    /// <summary>Duljina luka (DIMARC): <c>P1</c> = središte, <c>P2</c>/<c>P3</c> = početak i kraj luka (suprotno od kazaljke), <c>P4</c> = točka kotnog luka.</summary>
+    Arc,
 }
 
 /// <summary>
@@ -47,8 +50,28 @@ public sealed record CadDimLink(int EntityId, int KeyIndex)
 public sealed record CadDimension(int Id, string Layer, CadDimKind Kind, CadDimStyle Style, CadPoint P1, CadPoint P2, CadPoint P3, CadPoint P4)
     : CadEntity(Id, Layer)
 {
+    /// <summary>Naziv sloja na koji idu sve nove kote (stvara se pri prvoj naredbi kotiranja).</summary>
+    public const string DimensionLayerName = "DIMENSION";
+
+    /// <summary>Boja sloja kota: cijan (AutoCAD indeks 4).</summary>
+    public const int DimensionLayerColor = 4;
+
+    /// <summary>Sloj kota: cijan, zadana debljina linije, vrsta linije Continuous.</summary>
+    public static CadLayer DimensionLayer => new(DimensionLayerName, DimensionLayerColor);
+
+    /// <summary>Naziv sloja osnih križića (DIMCENTER); stvara se pri prvom pokretanju naredbe.</summary>
+    public const string AxisLayerName = "AXIS";
+
+    /// <summary>Sloj osi: crven (ACI 1), tip linije CENTER.</summary>
+    public static CadLayer AxisLayer => new(AxisLayerName, 1, Linetype: "CENTER");
+
     /// <summary>Kut kotne linije u stupnjevima (samo Linear): 0 = vodoravna kota, 90 = okomita.</summary>
     public double Rotation { get; init; }
+
+    /// <summary>
+    /// Samo polumjer: udaljenost od središta na kojoj počinje kotna linija (skraćena linija ne ide do središta); 0 = do središta (zadano).
+    /// </summary>
+    public double LineStart { get; init; }
 
     /// <summary>Zamjenski tekst; <c>null</c> ili prazno = izmjereno. „&lt;&gt;" u tekstu zamjenjuje izmjerenu vrijednost; jedan razmak = bez teksta.</summary>
     public string? TextOverride { get; init; }

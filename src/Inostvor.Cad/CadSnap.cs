@@ -75,7 +75,7 @@ public static class CadSnap
     /// </summary>
     public static CadSnapResult? Find(
         CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
-        IReadOnlyList<CadSnapGuide>? guides = null)
+        IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (kinds == CadSnapKinds.None || !(tolerance > 0) || !double.IsFinite(cursor.X) || !double.IsFinite(cursor.Y))
@@ -92,7 +92,7 @@ public static class CadSnap
 
         foreach (var e in document.Entities)
         {
-            if (document.FindLayer(e.Layer) is not { IsDrawn: true })
+            if (document.FindLayer(e.Layer) is not { IsDrawn: true } || (!includeDimensions && e is CadDimension))
             {
                 continue;
             }
@@ -932,6 +932,33 @@ public static class CadSnap
                 for (var i = 0; i + 1 < sp.Approximation.Count; i++)
                 {
                     result.Add(Prim.Seg(sp.Approximation[i], sp.Approximation[i + 1]));
+                }
+
+                break;
+            case CadBlock block:
+                foreach (var stroke in block.Strokes)
+                {
+                    for (var i = 1; i < stroke.Count; i++)
+                    {
+                        result.Add(Prim.Seg(stroke[i - 1], stroke[i]));
+                    }
+                }
+
+                break;
+            case CadDimension dim:
+                // Kota se hvata kao i druga geometrija: pomoćne i kotna linija, strelice i kotni luk (tekst se ne hvata).
+                var picture = CadDimGeometry.Build(dim);
+                foreach (var poly in picture.Lines)
+                {
+                    for (var i = 1; i < poly.Count; i++)
+                    {
+                        result.Add(Prim.Seg(poly[i - 1], poly[i]));
+                    }
+                }
+
+                foreach (var arc in picture.Arcs)
+                {
+                    result.Add(Prim.Arc(arc.Center, arc.Radius, Normalize(arc.StartRadians), arc.SweepRadians));
                 }
 
                 break;

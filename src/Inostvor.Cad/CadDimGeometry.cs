@@ -19,8 +19,12 @@ public sealed class CadDimGraphic
         CadPoint textCenter,
         double textAngleRadians,
         CadPoint anchor,
-        IReadOnlyList<IReadOnlyList<CadPoint>> plainLines)
+        IReadOnlyList<IReadOnlyList<CadPoint>> plainLines,
+        int bodyLineCount,
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<CadPoint>>> arrows)
     {
+        BodyLineCount = bodyLineCount;
+        Arrows = arrows;
         PlainLines = plainLines;
         Lines = lines;
         Arcs = arcs;
@@ -33,6 +37,12 @@ public sealed class CadDimGraphic
 
     /// <summary>Kotne i pomoćne linije te strelice (otvorene polilinije).</summary>
     public IReadOnlyList<IReadOnlyList<CadPoint>> Lines { get; }
+
+    /// <summary>Broj prvih poteza u <see cref="Lines"/> koji su kotne i pomoćne linije (iza njih su potezi strelica).</summary>
+    public int BodyLineCount { get; }
+
+    /// <summary>Strelice: svaka je skup poteza (obris i ispuna) jedne strelice.</summary>
+    public IReadOnlyList<IReadOnlyList<IReadOnlyList<CadPoint>>> Arrows { get; }
 
     /// <summary>Samo kotne i pomoćne linije (dvije točke) — dio <see cref="Lines"/> koji se može prekinuti (DIMBREAK); bez strelica.</summary>
     public IReadOnlyList<IReadOnlyList<CadPoint>> PlainLines { get; }
@@ -129,6 +139,8 @@ public static class CadDimGeometry
                 return AngularArc(dim, out _, out var sweep) ? sweep * 180.0 / Math.PI : 0.0;
             case CadDimKind.Ordinate:
                 return dim.OrdinateX ? dim.P1.X - dim.P3.X : dim.P1.Y - dim.P3.Y;
+            case CadDimKind.Arc:
+                return AngularArc(dim, out _, out var arcSweep) ? Dist(dim.P1, dim.P2) * arcSweep : 0.0;
             default:
                 return 0.0;
         }
@@ -206,6 +218,7 @@ public static class CadDimGeometry
                 BuildDiameter(c, dim);
                 break;
             case CadDimKind.Angular:
+            case CadDimKind.Arc:
                 BuildAngular(c, dim);
                 break;
             case CadDimKind.Ordinate:
@@ -310,6 +323,14 @@ public static class CadDimGeometry
             return false;
         }
 
+        if (dim.Kind == CadDimKind.Arc)
+        {
+            // Kota luka mjeri točno luk od P2 do P3 suprotno od kazaljke (P4 samo određuje polumjer kotnog luka).
+            start = Normalize(aA);
+            sweep = s1;
+            return true;
+        }
+
         var through = Dist(v, dim.P4) < Eps ? aA + (s1 / 2) : Math.Atan2(dim.P4.Y - v.Y, dim.P4.X - v.X);
         if (CadArcMath.InSweep(Normalize(through), Normalize(aA), s1))
         {
@@ -338,6 +359,8 @@ public static class CadDimGeometry
                 return "Ø" + s.Prefix + FormatNumber(Measure(dim), s, angular: false) + s.Suffix;
             case CadDimKind.Ordinate:
                 return FormatNumber(Measure(dim), s, angular: false);
+            case CadDimKind.Arc:
+                return "⌒" + s.Prefix + FormatNumber(Measure(dim), s, angular: false) + s.Suffix;
             default:
                 return s.Prefix + FormatNumber(Measure(dim), s, angular: false) + s.Suffix;
         }
@@ -596,6 +619,9 @@ public static class CadDimGeometry
         }
 
         var e = Mul(Sub(q, center), 1.0 / r);
+
+        // Kotna linija zadano ide do središta; korisnik je može skratiti pa počinje na udaljenosti LineStart od središta.
+        var from = d.LineStart > Eps && d.LineStart < r - Eps ? Add(center, Mul(e, d.LineStart)) : center;
         var s = c.Style;
         var text = c.Text;
         var w = c.TextWidth(text);
@@ -612,7 +638,7 @@ public static class CadDimGeometry
             var toText = Sub(manual, q);
             var dist = Len(toText);
             var end = dist > Eps ? Sub(manual, Mul(toText, Math.Min(dist, (w / 2) + g) / dist)) : q;
-            c.Line(center, q);
+            c.Line(from, q);
             c.Line(q, end);
             c.SetText(text, manual, ta);
             return;
@@ -622,7 +648,7 @@ public static class CadDimGeometry
         if (inside)
         {
             c.Arrowhead(q, Mul(e, -1));
-            var mid = Lerp(center, q, 0.5);
+            var mid = Lerp(from, q, 0.5);
             var tc = mid;
             TextBox? box = null;
             if (w > 0)
@@ -637,7 +663,7 @@ public static class CadDimGeometry
                 }
             }
 
-            ClippedLine(c, center, q, box);
+            ClippedLine(c, from, q, box);
             c.SetText(text, tc, ta);
             return;
         }
@@ -886,7 +912,7 @@ public static class CadDimGeometry
 
         public double Scaled(double value) => value * Style.OverallScale;
 
-        public double TextWidth(string text) => text.Length == 0 ? 0.0 : CadStrokeFont.Width(text, TextHeight);
+        public double TextWidth(string text) => text.Length == 0 ? 0.0 : CadStrokeFont.Width(text, TextHeight, Style.Font, Style.FontFamily);
 
         public void Line(CadPoint a, CadPoint b)
         {
@@ -954,7 +980,7 @@ public static class CadDimGeometry
             _text = text;
             _textCenter = center;
             _textAngle = angle;
-            _textStrokes = text.Length == 0 ? [] : CadStrokeFont.Layout(text, TextHeight, center, angle);
+            _textStrokes = text.Length == 0 ? [] : CadStrokeFont.Layout(text, TextHeight, center, angle, Style.Font, Style.FontFamily);
         }
 
         /// <summary>Strelica s vrhom u <paramref name="tip"/>; <paramref name="back"/> je jedinični smjer kojim se tijelo strelice proteže od vrha.</summary>
@@ -967,6 +993,7 @@ public static class CadDimGeometry
             }
 
             var perp = new CadPoint(-back.Y, back.X);
+            var shape = new List<IReadOnlyList<CadPoint>>();
             switch (Style.Arrow)
             {
                 case CadDimArrow.ClosedFilled:
@@ -976,13 +1003,13 @@ public static class CadDimGeometry
                     var half = size / 6.0;
                     var b1 = Add(baseCenter, Mul(perp, half));
                     var b2 = Sub(baseCenter, Mul(perp, half));
-                    _lines.Add([tip, b1, b2, tip]);
+                    shape.Add([tip, b1, b2, tip]);
                     if (Style.Arrow == CadDimArrow.ClosedFilled)
                     {
                         // Renderer ne ispunjava; ispuna se oponaša gustim crtama od vrha prema osnovici.
                         foreach (var k in FillFractions)
                         {
-                            _lines.Add([tip, Add(baseCenter, Mul(perp, half * k))]);
+                            shape.Add([tip, Add(baseCenter, Mul(perp, half * k))]);
                         }
                     }
 
@@ -993,24 +1020,41 @@ public static class CadDimGeometry
                 {
                     var baseCenter = Add(tip, Mul(back, size));
                     var half = size * 0.2679;
-                    _lines.Add([Add(baseCenter, Mul(perp, half)), tip, Sub(baseCenter, Mul(perp, half))]);
+                    shape.Add([Add(baseCenter, Mul(perp, half)), tip, Sub(baseCenter, Mul(perp, half))]);
                     break;
                 }
 
                 case CadDimArrow.Oblique:
                 {
                     var t = Mul(Add(back, perp), 1.0 / Math.Sqrt(2));
-                    _lines.Add([Sub(tip, Mul(t, size / 2)), Add(tip, Mul(t, size / 2))]);
+                    shape.Add([Sub(tip, Mul(t, size / 2)), Add(tip, Mul(t, size / 2))]);
                     break;
                 }
 
                 default:
                     break;
             }
+
+            if (shape.Count > 0)
+            {
+                _arrows.Add(shape);
+            }
         }
 
         public CadDimGraphic Finish(CadPoint anchor)
-            => new(_lines.AsReadOnly(), _arcs.AsReadOnly(), _textStrokes, _text, _textCenter, _textAngle, anchor, _plain.AsReadOnly());
+            => new(
+                [.. _lines, .. _arrows.SelectMany(a => a)],
+                _arcs.AsReadOnly(),
+                _textStrokes,
+                _text,
+                _textCenter,
+                _textAngle,
+                anchor,
+                _plain.AsReadOnly(),
+                _lines.Count,
+                _arrows.Select(a => (IReadOnlyList<IReadOnlyList<CadPoint>>)a.AsReadOnly()).ToList().AsReadOnly());
+
+        private readonly List<List<IReadOnlyList<CadPoint>>> _arrows = [];
 
         private static readonly double[] FillFractions = [-0.67, -0.33, 0.0, 0.33, 0.67];
     }

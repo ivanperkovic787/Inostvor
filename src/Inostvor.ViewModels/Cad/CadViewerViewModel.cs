@@ -340,6 +340,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         // OSNAP/OTRACK: pokazivač se hvata na točke crteža; koordinate i živa DIST linija koriste snapanu točku.
         _lastHover = world;
+        if (_gripDrag is not null && _gripSticky)
+        {
+            if (world is { } hover)
+            {
+                UpdateGripDrag(hover); // grip čeka drugi klik: pokazivač vuče entitet, snap je aktivan
+            }
+
+            return;
+        }
+
         world = ApplySnapToHover(world);
         UpdateToolPreview(world);
 
@@ -1386,6 +1396,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return false;
         }
 
+        if (_gripDrag is not null && _gripSticky)
+        {
+            EndGripDrag(world); // drugi klik postavlja grip (kao u AutoCAD-u), snap vrijedi
+            return true;
+        }
+
         if (_distanceActive)
         {
             return DistancePicked(world); // DIST troši klik: odabir se ne mijenja
@@ -1394,6 +1410,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_tool is { } tool && tool.Wants != CadToolWants.Selection)
         {
             return ToolPointerPressed(tool, world, shift); // točka ili cilj naredbe: odabir se ne mijenja
+        }
+
+        if (!ctrl && !shift && TryBeginGrip(world))
+        {
+            return true; // grip odabranog entiteta: povlačenje rasteže entitet, odabir se ne mijenja
         }
 
         var scale = Viewport.Camera.Scale;
@@ -1482,6 +1503,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public void PointerMoved(Point2 world)
     {
+        if (_gripDrag is not null)
+        {
+            UpdateGripDrag(world);
+            return;
+        }
+
         if (!_pressed)
         {
             return;
@@ -1512,6 +1539,19 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public void PointerReleased(Point2 world)
     {
+        if (_gripDrag is not null)
+        {
+            if (!_gripMoved)
+            {
+                _gripSticky = true; // klik na grip bez povlačenja: rastezanje čeka sljedeći klik
+                RaiseToolState();
+                return;
+            }
+
+            EndGripDrag(world);
+            return;
+        }
+
         if (!_pressed)
         {
             return;
@@ -1560,10 +1600,17 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public bool CancelGesture()
     {
+        Log("*ESC*"); // svaki pritisak Esc ostaje u povijesti naredbenog retka (F2), koliko god puta zaredom
+
         if (_oneShotSnap is not null)
         {
-            ConsumeOneShotSnap(); // Esc prvo poništava jednokratni snap, tek sljedeći Esc prekida naredbu
+            ConsumeOneShotSnap(); // Esc prvo poništava jednokratni snap, tek sljedeći Esc prekida naredbu (ili rastezanje grippa)
             PushScene(keepView: true);
+            return true;
+        }
+
+        if (CancelGripDrag())
+        {
             return true;
         }
 
@@ -1949,6 +1996,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_previewPaths.Count > 0)
         {
             scene = scene.WithPreview(_previewPaths);
+        }
+
+        var gripScene = GripScene();
+        if (gripScene.Count > 0)
+        {
+            scene = scene.WithGrips(gripScene);
         }
 
         if (_gridOn || _lwtOn)

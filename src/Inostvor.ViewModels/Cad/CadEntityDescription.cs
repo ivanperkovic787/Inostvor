@@ -33,6 +33,9 @@ internal static class CadEntityDescription
             CadDimension d => string.Create(
                 CultureInfo.InvariantCulture,
                 $"{d.Kind} · izmjera {Num(d.Measurement)}{(d.Kind == CadDimKind.Angular ? "°" : " " + unit)} · stil {d.StyleName}"),
+            CadBlock b => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{(b.Kind == CadBlockKind.Text ? "tekst kote" : "strelica kote")} · {b.Strokes.Count} poteza"),
             _ => string.Empty,
         };
     }

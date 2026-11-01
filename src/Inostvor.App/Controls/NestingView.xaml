@@ -125,7 +125,7 @@
       </ItemsControl>
 
       <!-- Nedefinirane pozicije: VIDE se, odvojene, i svaka nosi SVOJ razlog. -->
-      <StackPanel Spacing="6" Visibility="{x:Bind UnclassifiedVisibility, Mode=OneWay}">
+      <StackPanel x:Name="UnclassifiedPanel" Spacing="6" Visibility="Collapsed">
         <TextBlock Text="Nije za nesting" FontWeight="SemiBold" FontSize="13"
                    Foreground="{ThemeResource SystemFillColorCautionBrush}" />
         <Border BorderBrush="{ThemeResource SystemFillColorCautionBrush}" BorderThickness="1"

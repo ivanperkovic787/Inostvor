@@ -657,6 +657,69 @@ internal sealed class CadDimRadialTool(bool diameter) : CadDimTool
     }
 }
 
+/// <summary>DIMARC: duljina kružnog luka. Odabir luka, zatim položaj kotnog luka (polumjer). Kota prati luk (središte, početak, kraj).</summary>
+internal sealed class CadDimArcTool : CadDimTool
+{
+    private CadArc? _arc;
+
+    public override string Name => "DIMARC";
+
+    public override CadToolWants Wants => _arc is null ? CadToolWants.Entity : CadToolWants.Point;
+
+    public override Point2? BasePoint => _arc is null ? null : ToPoint(_arc.Center);
+
+    public override string Prompt => _arc is null
+        ? "DIMARC Odaberite kružni luk:"
+        : "DIMARC Odredite položaj kotnog luka ili [T]:" + TextHint;
+
+    public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
+    {
+        if (_arc is not null)
+        {
+            return CadToolOutcome.Nothing;
+        }
+
+        if (entity is not CadArc arc)
+        {
+            return CadToolOutcome.Say("Odaberite kružni luk.");
+        }
+
+        _arc = arc;
+        return CadToolOutcome.Nothing;
+    }
+
+    public override CadToolOutcome Point(CadToolEnv env, Point2 point)
+        => _arc is null ? CadToolOutcome.Say("Najprije odaberite kružni luk.") : Place(Build(env, Cp(point)), Name, end: true);
+
+    public override CadToolOutcome Text(CadToolEnv env, string keyword)
+    {
+        if (TryAcceptText(keyword))
+        {
+            return CadToolOutcome.Say("  Tekst kote: " + (TextOverride ?? "<>"));
+        }
+
+        return _arc is not null && TryTextKeyword(keyword, out var outcome) ? outcome : base.Text(env, keyword);
+    }
+
+    public override CadToolOutcome Finish(CadToolEnv env) => new(null, null, End: true);
+
+    public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
+        => _arc is null ? [] : [Build(env, Cp(cursor))];
+
+    private CadDimension Build(CadToolEnv env, CadPoint location)
+    {
+        var arc = _arc!;
+        var keys = CadKeyPoints.Of(arc); // središte, početak, kraj, sredina
+        return Create(env, CadDimKind.Arc, keys[0], keys[1], keys[2], location) with
+        {
+            TextOverride = TextOverride,
+            Link1 = new CadDimLink(arc.Id, 0),
+            Link2 = new CadDimLink(arc.Id, 1),
+            Link3 = new CadDimLink(arc.Id, 2),
+        };
+    }
+}
+
 /// <summary>DIMCENTER: oznaka središta kružnice ili luka (križić, ili središnje linije za negativni DIMCEN) kao obične dužine.</summary>
 internal sealed class CadDimCenterTool : CadDimTool
 {
@@ -680,6 +743,7 @@ internal sealed class CadDimCenterTool : CadDimTool
             return CadToolOutcome.Say("Veličina oznake središta u stilu je nula.");
         }
 
+        // Osni križić: svjetla oznaka središta ide na sloj AXIS (crven, CENTER) — stvara ga StartTool pri prvom pokretanju.
         var arm = style.CenterMarkSize < 0 ? r + size : size;
         CadEntity[] lines =
         [

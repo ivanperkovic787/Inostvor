@@ -33,6 +33,7 @@ internal static class CadPropertyRows
         CadDimKind.Diameter => "Promjer",
         CadDimKind.Angular => "Kutna",
         CadDimKind.Ordinate => "Ordinatna",
+        CadDimKind.Arc => "Duljina luka",
         _ => kind.ToString(),
     };
 
@@ -66,13 +67,13 @@ internal static class CadPropertyRows
         rows.Add(Plain("Točka 2 X", d.P2.X));
         rows.Add(Plain("Točka 2 Y", d.P2.Y));
 
-        if (d.Kind is CadDimKind.Linear or CadDimKind.Aligned or CadDimKind.Angular or CadDimKind.Ordinate)
+        if (d.Kind is CadDimKind.Linear or CadDimKind.Aligned or CadDimKind.Angular or CadDimKind.Ordinate or CadDimKind.Arc)
         {
             rows.Add(Plain("Točka 3 X", d.P3.X));
             rows.Add(Plain("Točka 3 Y", d.P3.Y));
         }
 
-        if (d.Kind == CadDimKind.Angular)
+        if (d.Kind is CadDimKind.Angular or CadDimKind.Arc)
         {
             rows.Add(Plain("Točka luka X", d.P4.X));
             rows.Add(Plain("Točka luka Y", d.P4.Y));

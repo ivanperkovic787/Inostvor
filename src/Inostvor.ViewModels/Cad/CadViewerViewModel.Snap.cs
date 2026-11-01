@@ -322,7 +322,7 @@ public sealed partial class CadViewerViewModel
 
         var tol = SnapTolerance();
         CadPoint? basePoint = SnapBase is { } first ? new CadPoint(first.X, first.Y) : null;
-        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint)) is { } hit)
+        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint), includeDimensions: !(_tool is { } creating && IsDimCreationTool(creating.Name))) is { } hit)
         {
             return new SnapPick(new Point2(hit.Point.X, hit.Point.Y), KindCode(hit.Kind), hit.Kind, null, null, hit.Guide);
         }

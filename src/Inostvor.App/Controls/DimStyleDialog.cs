@@ -79,6 +79,8 @@ internal sealed class DimStyleEditor
 
     private static readonly string[] ArrowNames = ["Zatvorena ispunjena", "Zatvorena prazna", "Otvorena", "Kosa crtica", "Bez strelice"];
 
+    private static readonly string[] FontNames = ["Standard (uspravni)", "Kurziv (nagnuti)", "Široki", "Uski"];
+
     private readonly CadViewerViewModel _cad;
     private readonly ListView _list = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 4, 0, 4), MinHeight = 200, MaxHeight = 260 };
     private readonly TextBox _name = new() { MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), PlaceholderText = "Naziv stila", MaxLength = 64 };
@@ -87,6 +89,17 @@ internal sealed class DimStyleEditor
     private readonly List<NumField> _numbers = [];
     private readonly List<BoolField> _flags = [];
     private readonly ComboBox _arrow = new() { ItemsSource = ArrowNames, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4), Width = 190 };
+    private const string BuiltInFont = "(ugrađeni jednolinijski)";
+
+    private readonly ComboBox _family = new()
+    {
+        ItemsSource = new[] { BuiltInFont }.Concat(Inostvor.Cad.CadGlyphs.Source?.Families ?? []).ToList(),
+        MinHeight = 0,
+        Padding = new Thickness(8, 4, 8, 4),
+        Width = 190,
+    };
+
+    private readonly ComboBox _font =new() { ItemsSource = FontNames, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4), Width = 190 };
     private readonly TextBox _prefix = new() { MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), Width = 190 };
     private readonly TextBox _suffix = new() { MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), Width = 190 };
     private readonly TextBox _separator = new() { MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), Width = 60, MaxLength = 1 };
@@ -117,6 +130,8 @@ internal sealed class DimStyleEditor
 
         // Tekst
         var text = new StackPanel { Spacing = 6 };
+        text.Children.Add(Row("Font teksta", _font));
+        text.Children.Add(Row("Obitelj fonta", _family));
         text.Children.Add(Row("Visina teksta", Num("Visina teksta", s => s.TextHeight, (s, v) => s with { TextHeight = v })));
         text.Children.Add(Row("Razmak teksta od kotne linije", Num("Razmak teksta", s => s.TextGap, (s, v) => s with { TextGap = v })));
         text.Children.Add(Flag("Tekst iznad kotne linije", s => s.TextAbove, (s, v) => s with { TextAbove = v }));
@@ -288,6 +303,12 @@ internal sealed class DimStyleEditor
         }
 
         _arrow.SelectedIndex = (int)style.Arrow;
+        _font.SelectedIndex = (int)style.Font;
+        _family.SelectedItem = string.IsNullOrEmpty(style.FontFamily) ? BuiltInFont : style.FontFamily;
+        if (_family.SelectedItem is null)
+        {
+            _family.SelectedIndex = 0;
+        }
         _prefix.Text = style.Prefix ?? string.Empty;
         _suffix.Text = style.Suffix ?? string.Empty;
         _separator.Text = style.DecimalSeparator.ToString();
@@ -321,6 +342,8 @@ internal sealed class DimStyleEditor
         s = s with
         {
             Arrow = _arrow.SelectedIndex >= 0 ? (CadDimArrow)_arrow.SelectedIndex : s.Arrow,
+            Font = _font.SelectedIndex >= 0 ? (CadDimFont)_font.SelectedIndex : s.Font,
+            FontFamily = _family.SelectedItem is string fam && fam != BuiltInFont ? fam : string.Empty,
             Prefix = _prefix.Text,
             Suffix = _suffix.Text,
             DecimalSeparator = _separator.Text.Length > 0 ? _separator.Text[0] : '.',

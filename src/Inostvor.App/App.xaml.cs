@@ -38,6 +38,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var messenger = WeakReferenceMessenger.Default;
+        Inostvor.Cad.CadGlyphs.Source = new SkiaGlyphSource();
 
         var logDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

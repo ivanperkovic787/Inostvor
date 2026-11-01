@@ -121,6 +121,18 @@ public static class CadDxfWriter
         foreach (var e in document.Entities)
         {
             var layer = dxf.Layers[e.Layer];
+            if (e is CadBlock block)
+            {
+                // Blok (razbijena kota) se u DXF-u sprema kao otvorene polilinije svojih poteza; pri učitavanju je to obična geometrija.
+                foreach (var stroke in block.Strokes.Where(s => s.Count >= 2))
+                {
+                    var poly = new Polyline2D(stroke.Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), false) { Layer = layer };
+                    dxf.Entities.Add(poly);
+                }
+
+                continue;
+            }
+
             EntityObject entity = e switch
             {
                 CadDimension dim => CadDimDxf.ToNet(dim, netStyles.TryGetValue(dim.Style.Name, out var ns) ? ns : (netStyles[dim.Style.Name] = CadDimDxf.ToNet(dim.Style))),

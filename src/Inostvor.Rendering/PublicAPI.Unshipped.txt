@@ -92,6 +92,15 @@ Inostvor.Rendering.Skia.SceneRenderer.DrawOrigin(SkiaSharp.SKCanvas! canvas, Ino
 Inostvor.Rendering.Scene.RenderScene.SnapOverlay.get -> Inostvor.Rendering.Scene.SceneSnapOverlay?
 Inostvor.Rendering.Scene.RenderScene.SnapOverlay.init -> void
 Inostvor.Rendering.Scene.RenderScene.WithSnapOverlay(Inostvor.Rendering.Scene.SceneSnapOverlay? overlay) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.RenderScene.Grips.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneGrip!>!
+Inostvor.Rendering.Scene.RenderScene.Grips.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithGrips(System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.SceneGrip!>! grips) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.SceneGrip
+Inostvor.Rendering.Scene.SceneGrip.Hot.get -> bool
+Inostvor.Rendering.Scene.SceneGrip.Hot.init -> void
+Inostvor.Rendering.Scene.SceneGrip.Position.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Rendering.Scene.SceneGrip.Position.init -> void
+Inostvor.Rendering.Scene.SceneGrip.SceneGrip(Inostvor.Kernel.Primitives.Point2 Position, bool Hot) -> void
 Inostvor.Rendering.Scene.SceneSnapOverlay
 Inostvor.Rendering.Scene.SceneSnapOverlay.Acquired.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
 Inostvor.Rendering.Scene.SceneSnapOverlay.Acquired.init -> void

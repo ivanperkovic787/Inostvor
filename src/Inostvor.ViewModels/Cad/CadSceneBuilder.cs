@@ -51,6 +51,16 @@ internal static class CadSceneBuilder
                 continue;
             }
 
+            if (entity is CadBlock block)
+            {
+                if (!AddStrokes(contours, block.Strokes, block.Id, block.Layer))
+                {
+                    skipped++;
+                }
+
+                continue;
+            }
+
             var segments = new List<ISegment>();
             try
             {
@@ -270,6 +280,38 @@ internal static class CadSceneBuilder
     /// teksta je zasebna kontura s ISTIM Id-jem kote, pa odabir/označavanje cijele kote radi kao za ostale entitete.
     /// Vraća false ako se ništa nije moglo nacrtati.
     /// </summary>
+    private static bool AddStrokes(List<Contour> contours, IEnumerable<IReadOnlyList<CadPoint>> strokes, int id, string layer)
+    {
+        var added = 0;
+        foreach (var poly in strokes)
+        {
+            var segments = new List<ISegment>();
+            if (poly.Count > 0)
+            {
+                var previous = P(poly[0]);
+                for (var i = 1; i < poly.Count; i++)
+                {
+                    var current = P(poly[i]);
+                    if (previous.DistanceTo(current) < MinSegmentLength)
+                    {
+                        continue;
+                    }
+
+                    segments.Add(new LineSeg(previous, current));
+                    previous = current;
+                }
+            }
+
+            if (segments.Count > 0)
+            {
+                contours.Add(new Contour(id, new Polyline2(segments), layer, ContourKind.Unclassified, closedByTolerance: false));
+                added++;
+            }
+        }
+
+        return added > 0;
+    }
+
     private static bool AddDimension(List<Contour> contours, CadDimension dim, CadDocument document)
     {
         var graphic = CadDimGeometry.Build(dim, document.FindEntity);

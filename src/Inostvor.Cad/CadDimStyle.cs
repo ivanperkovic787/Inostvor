@@ -20,6 +20,25 @@ public enum CadDimArrow
 }
 
 /// <summary>
+/// Izvedba ugrađenog vektorskog fonta teksta kote. Font je jednolinijski (potezi), pa se izvedbe razlikuju nagibom i širinom slova;
+/// prave (TrueType) fontove renderer za sada ne podržava.
+/// </summary>
+public enum CadDimFont
+{
+    /// <summary>Uspravna slova normalne širine (zadano).</summary>
+    Standard,
+
+    /// <summary>Nagnuta slova (kurziv, 15°).</summary>
+    Italic,
+
+    /// <summary>Široka slova (130 %).</summary>
+    Wide,
+
+    /// <summary>Uska slova (75 %).</summary>
+    Narrow,
+}
+
+/// <summary>
 /// Stil kotiranja (DIMSTYLE). Nepromjenjiv zapis; sve duljine su u jedinicama crteža i množe se s <see cref="OverallScale"/> (DIMSCALE).
 /// Zadane vrijednosti odgovaraju metričkom stilu ISO-25 iz AutoCAD-a.
 /// </summary>
@@ -100,6 +119,12 @@ public sealed record CadDimStyle(string Name)
     /// <summary>Drugi dio kotne linije isključen (DIMSD2).</summary>
     public bool SuppressDimLine2 { get; init; }
 
+    /// <summary>Izvedba fonta teksta kote.</summary>
+    public CadDimFont Font { get; init; } = CadDimFont.Standard;
+
+    /// <summary>Sistemski font teksta (npr. "Arial"); prazno = ugrađeni jednolinijski font.</summary>
+    public string FontFamily { get; init; } = string.Empty;
+
     /// <summary>Širina prekida kote (DIMBREAK) na mjestu presjecanja s drugim objektom (DIMBRKGAP).</summary>
     public double BreakSize { get; init; } = 3.75;
 
@@ -132,6 +157,11 @@ public sealed record CadDimStyle(string Name)
         if (!double.IsFinite(LinearScale) || LinearScale == 0)
         {
             return "Faktor mjerila ne smije biti nula.";
+        }
+
+        if (!Enum.IsDefined(Font))
+        {
+            return "Nepoznata izvedba fonta.";
         }
 
         if (Decimals is < 0 or > 8 || AngularDecimals is < 0 or > 8)

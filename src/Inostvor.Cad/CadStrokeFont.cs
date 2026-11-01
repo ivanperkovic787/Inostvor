@@ -20,7 +20,10 @@ public static class CadStrokeFont
     private static readonly Glyph Fallback = Parse("0,0 4,0 4,7 0,7 0,0");
 
     /// <summary>Širina teksta u jedinicama crteža za zadanu visinu slova.</summary>
-    public static double Width(string text, double height)
+    public static double Width(string text, double height) => Width(text, height, CadDimFont.Standard);
+
+    /// <summary>Širina teksta u jedinicama crteža za zadanu visinu slova i izvedbu fonta.</summary>
+    public static double Width(string text, double height, CadDimFont font)
     {
         ArgumentNullException.ThrowIfNull(text);
         var advance = 0.0;
@@ -30,14 +33,39 @@ public static class CadStrokeFont
         }
 
         // Zadnji razmak iza posljednjeg slova ne ulazi u širinu.
-        return text.Length == 0 ? 0.0 : (advance - Spacing) * (height / CapHeight);
+        return text.Length == 0 ? 0.0 : (advance - Spacing) * (height / CapHeight) * WidthFactor(font);
     }
+
+    /// <summary>Širina teksta; sa zadanom obitelji koristi sistemski font ako je dostupan, inače ugrađeni.</summary>
+    public static double Width(string text, double height, CadDimFont font, string? family)
+        => CadGlyphs.TryWidth(text, family, height, WidthFactor(font), out var w) ? w : Width(text, height, font);
+
+    /// <summary>Raspored teksta; sa zadanom obitelji koristi obrise sistemskog fonta ako je dostupan, inače ugrađeni font.</summary>
+    public static IReadOnlyList<IReadOnlyList<CadPoint>> Layout(string text, double height, CadPoint center, double angleRadians, CadDimFont font, string? family)
+        => CadGlyphs.TryLayout(text, family, height, center, angleRadians, Slant(font), WidthFactor(font), out var r, out _)
+            ? r
+            : Layout(text, height, center, angleRadians, font);
+
+    /// <summary>Faktor širine slova izvedbe fonta (Standard 1).</summary>
+    public static double WidthFactor(CadDimFont font) => font switch
+    {
+        CadDimFont.Wide => 1.3,
+        CadDimFont.Narrow => 0.75,
+        _ => 1.0,
+    };
+
+    /// <summary>Nagib slova izvedbe fonta: pomak u x po jedinici visine (Italic = tan 15°).</summary>
+    public static double Slant(CadDimFont font) => font == CadDimFont.Italic ? 0.2679 : 0.0;
 
     /// <summary>
     /// Potezi teksta: središte bloka (po širini i visini velikog slova) je u <paramref name="center"/>, a blok je zakrenut za
     /// <paramref name="angleRadians"/> oko tog središta.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<CadPoint>> Layout(string text, double height, CadPoint center, double angleRadians)
+        => Layout(text, height, center, angleRadians, CadDimFont.Standard);
+
+    /// <summary>Kao <see cref="Layout(string, double, CadPoint, double)"/>, uz izvedbu fonta (nagib i širina slova).</summary>
+    public static IReadOnlyList<IReadOnlyList<CadPoint>> Layout(string text, double height, CadPoint center, double angleRadians, CadDimFont font)
     {
         ArgumentNullException.ThrowIfNull(text);
         var result = new List<IReadOnlyList<CadPoint>>();
@@ -47,7 +75,9 @@ public static class CadStrokeFont
         }
 
         var scale = height / CapHeight;
-        var total = Width(text, height);
+        var widthFactor = WidthFactor(font);
+        var slant = Slant(font);
+        var total = Width(text, height, font);
         var cos = Math.Cos(angleRadians);
         var sin = Math.Sin(angleRadians);
         var cursor = 0.0;
@@ -59,7 +89,7 @@ public static class CadStrokeFont
                 var points = new List<CadPoint>(stroke.Count);
                 foreach (var (gx, gy) in stroke)
                 {
-                    var lx = ((cursor + gx) * scale) - (total / 2.0);
+                    var lx = (((cursor + gx + (slant * gy)) * scale) * widthFactor) - (total / 2.0);
                     var ly = (gy * scale) - (height / 2.0);
                     points.Add(new CadPoint(center.X + (lx * cos) - (ly * sin), center.Y + (lx * sin) + (ly * cos)));
                 }
@@ -123,6 +153,7 @@ public static class CadStrokeFont
             [')'] = Parse("0,-1 2,2 2,5 0,8"),
             ['='] = Parse("0,2.5 4,2.5;0,4.5 4,4.5"),
             ['%'] = Parse("0,0 4,7;0,6 1,6 1,7 0,7 0,6;3,0 4,0 4,1 3,1 3,0"),
+            ['⌒'] = Parse("0,2 1,4 2,4.8 3,4 4,2"), // znak luka ⌒ ispred duljine luka (DIMARC)
             ['<'] = Parse("4,6 0,3.5 4,1"),
             ['>'] = Parse("0,6 4,3.5 0,1"),
             ['*'] = Parse("0,2 4,6;0,6 4,2;2,1.5 2,6.5"),

@@ -382,7 +382,7 @@ internal sealed class UserSettingsPage : IOptionsPage
             var (name, kind) = rows[i];
             var box = new CheckBox
             {
-                Content = name,
+                Content = Inostvor.App.SnapIcons.Label(name, name),
                 IsEnabled = kind is not null,
                 IsChecked = kind is { } k && (_cad.DefaultSnapKinds & k) == k,
                 MinHeight = 0,
