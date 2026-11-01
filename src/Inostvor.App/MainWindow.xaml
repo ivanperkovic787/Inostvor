@@ -369,6 +369,8 @@
             <MenuFlyoutItem x:Name="CadMenuMove" Tag="MOVE" Text="MOVE — pomakni" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuCopy" Tag="COPY" Text="COPY — kopiraj" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuRotate" Tag="ROTATE" Text="ROTATE — zakreni" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuScale" Tag="SCALE" Text="SCALE — mjerilo" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuZoom" Tag="ZOOM" Text="ZOOM — zumiranje" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuMirror" Tag="MIRROR" Text="MIRROR — zrcali" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuOffset" Tag="OFFSET" Text="OFFSET — paralela" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuTrim" Tag="TRIM" Text="TRIM — skrati" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -748,6 +750,16 @@
                       ToolTipService.ToolTip="ROTATE — zakreni oko bazne točke: kut klikom ili brojem; opcija R (referenca).">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M16,10 A6,6 0 1 1 10,4 M8,2 L10.5,4 L8,6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolScale" Tag="SCALE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="SCALE (SC) — mjerilo oko bazne točke: faktor brojem ili klikom; opcija R (referenca).">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,17 H9 V11 H3 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Path Data="M3,17 L17,3 M12,3 H17 V8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="14.9" Fill="#FFFF9F1C" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolZoom" Tag="ZOOM" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="ZOOM (Z) — prozor (dva kuta), faktor brojem, opcije: A/E cijeli crtež, P prethodni pogled, C središte, S mjerilo, W prozor.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="10.5" Height="10.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Path Data="M11.5,11.5 L17,17 M5.5,7.8 H10 M7.8,5.5 V10" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+              </ToggleButton>
               <ToggleButton IsTabStop="False" x:Name="CadToolMirror" Tag="MIRROR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="MIRROR — zrcali oko osi od dvije točke; pita želite li obrisati izvornike.">
@@ -767,7 +779,7 @@
               <ToggleButton IsTabStop="False" x:Name="CadToolExplode" Tag="EXPLODE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="EXPLODE (X) — razbij: kota postaje dužine, lukovi te blokovi teksta i strelica na trenutnom sloju; tekst-blok se razbija još jednom u dužine.">
-                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M4,4 H9 V9 H4 Z M11,11 H16 V16 H11 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Path Data="M12,3 L16,7 M3,12 L7,16 M10,10 L10,10" Stroke="#FFFF9F1C" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Canvas.Left="2.5" Canvas.Top="7" Width="10.5" Height="10.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" Fill="{ThemeResource TextFillColorPrimaryBrush}" /><Path Data="M11.5,8.5 L13,6.5 Q14.5,5 16,4.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" /><Path Data="M16,2 V4.5 M13.8,3 L14.8,4.2 M18,3 L17,4.2 M13.5,5.5 H15 M17,5.5 H18.5" Stroke="#FFFF9F1C" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M5,11 Q5.5,9.8 7,9.5" Stroke="{ThemeResource ApplicationPageBackgroundThemeBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" /></Canvas></Viewbox>
               </ToggleButton>
               <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
               <Button x:Name="CadDeleteButton" IsTabStop="False" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"

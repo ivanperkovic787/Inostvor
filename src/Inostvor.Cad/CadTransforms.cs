@@ -30,6 +30,48 @@ public static class CadTransforms
         };
     }
 
+    /// <summary>
+    /// Jednoliko mjerilo oko <paramref name="basePoint"/> s faktorom <paramref name="factor"/> (veći od nule). Kota se skalira geometrijski,
+    /// a izmjereni iznos prati novu geometriju (osim ako je tekst ručno zadan).
+    /// </summary>
+    public static CadEntity? Scale(CadEntity entity, CadPoint basePoint, double factor)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!(factor > 0) || !double.IsFinite(factor))
+        {
+            return null;
+        }
+
+        CadPoint S(CadPoint p) => new(basePoint.X + ((p.X - basePoint.X) * factor), basePoint.Y + ((p.Y - basePoint.Y) * factor));
+        return entity switch
+        {
+            CadLine l => l with { Start = S(l.Start), End = S(l.End) },
+            CadCircle c => c with { Center = S(c.Center), Radius = c.Radius * factor },
+            CadArc a => a with { Center = S(a.Center), Radius = a.Radius * factor },
+            CadEllipse el => el with
+            {
+                Center = S(el.Center),
+                MajorAxisEnd = new CadPoint(el.MajorAxisEnd.X * factor, el.MajorAxisEnd.Y * factor),
+            },
+            CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
+            {
+                var q = S(new CadPoint(v.X, v.Y));
+                return v with { X = q.X, Y = q.Y };
+            })),
+            CadDimension dim => dim with
+            {
+                P1 = S(dim.P1),
+                P2 = S(dim.P2),
+                P3 = S(dim.P3),
+                P4 = S(dim.P4),
+                LineStart = dim.LineStart * factor,
+                TextPosition = dim.TextPosition is { } t ? S(t) : null,
+            },
+            CadBlock block => block.Map(S),
+            _ => null,
+        };
+    }
+
     /// <summary>Rotacija oko <paramref name="pivot"/> za <paramref name="radians"/> (suprotno od kazaljke na satu).</summary>
     public static CadEntity? Rotate(CadEntity entity, CadPoint pivot, double radians)
     {

@@ -113,7 +113,7 @@ public sealed partial class MainWindow : Window
         ToggleButton[] toolButtons =
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse,
-            CadToolMove, CadToolCopy, CadToolRotate, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExplode,
+            CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];
@@ -129,7 +129,7 @@ public sealed partial class MainWindow : Window
         MenuFlyoutItem[] toolMenuItems =
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
-            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuMirror, CadMenuOffset, CadMenuTrim,
+            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
             CadMenuDimArc, CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
         ];
@@ -1524,7 +1524,13 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Poništi/Ponovi CAD brisanja. VM prikazuje poruku o neuspjehu; ovdje nema ničeg za uhvatiti.</summary>
     private async void RunCadHistory(bool undo)
-        => await (undo ? CadViewer.UndoRequestedAsync() : CadViewer.RedoRequestedAsync()).ConfigureAwait(true);
+    {
+        await (undo ? CadViewer.UndoRequestedAsync() : CadViewer.RedoRequestedAsync()).ConfigureAwait(true);
+        if (ViewModel.IsCadMode && CadViewer.CanInquire)
+        {
+            CadCommandInput.Focus(FocusState.Programmatic); // ikona/izbornik ne smiju oteti fokus naredbenom retku
+        }
+    }
 
     private bool IsTextInputFocused()
         => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or NumberBox;

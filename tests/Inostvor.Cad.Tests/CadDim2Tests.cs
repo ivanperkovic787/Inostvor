@@ -42,7 +42,7 @@ public sealed class CadDim2Tests
         var lines = CadExplode.Of(text, "L");
         lines.ShouldNotBeNull();
         lines.ShouldNotBeEmpty();
-        lines.ShouldAllBe(e => e is CadLine && e.Layer == "L");
+        lines.ShouldAllBe(e => e is CadPolyline && e.Layer == "L");
         CadExplode.Of(arrow, "0").ShouldBeNull();
         CadExplode.Of(new CadLine(3, "0", default, new CadPoint(1, 1)), "0").ShouldBeNull();
     }
@@ -139,6 +139,58 @@ public sealed class CadDim2Tests
 
         var top = (IReadOnlyList<IReadOnlyList<CadPoint>> s) => s.SelectMany(x => x).MaxBy(p => p.Y);
         top(italic).X.ShouldBeGreaterThan(top(upright).X);
+    }
+
+    [Fact]
+    public void Scale_LinijaIKrug_OkoBaznojTocke()
+    {
+        var line = CadTransforms.Scale(new CadLine(1, "0", new CadPoint(10, 10), new CadPoint(20, 10)), new CadPoint(10, 10), 2) as CadLine;
+        line.ShouldNotBeNull();
+        line.End.X.ShouldBe(30, 1e-12);
+        line.Start.X.ShouldBe(10, 1e-12);
+
+        var circle = CadTransforms.Scale(new CadCircle(2, "0", new CadPoint(5, 5), 3), new CadPoint(0, 0), 0.5) as CadCircle;
+        circle.ShouldNotBeNull();
+        circle.Radius.ShouldBe(1.5, 1e-12);
+        circle.Center.X.ShouldBe(2.5, 1e-12);
+    }
+
+    [Fact]
+    public void Scale_NeispravanFaktor_DajeNull()
+    {
+        var line = new CadLine(1, "0", default, new CadPoint(1, 0));
+        CadTransforms.Scale(line, default, 0).ShouldBeNull();
+        CadTransforms.Scale(line, default, -2).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Alias_SC_JeSCALE()
+        => CadAliasTable.Defaults.Resolve("SC").ShouldBe("SCALE");
+
+    [Fact]
+    public void Alias_Z_JeZOOM()
+        => CadAliasTable.Defaults.Resolve("Z").ShouldBe("ZOOM");
+
+    [Fact]
+    public void Explode_Pravokutnik_DajeCetiriLinijeIlLukove()
+    {
+        var rect = new CadPolyline(3, "L", [new CadVertex(0, 0, 0), new CadVertex(10, 0, 0), new CadVertex(10, 5, 0), new CadVertex(0, 5, 0)], true);
+        var parts = CadExplode.Of(rect, "0");
+        parts.ShouldNotBeNull();
+        parts.Count.ShouldBe(4);
+        parts.ShouldAllBe(e => e is CadLine && e.Layer == "L");
+    }
+
+    [Fact]
+    public void Explode_TekstBlok_ZatvoreniPotezPostajeZatvorenaPolilinija()
+    {
+        var text = new CadBlock(4, "0", CadBlockKind.Text, [[new CadPoint(0, 0), new CadPoint(4, 0), new CadPoint(4, 7), new CadPoint(0, 0)]]);
+        var parts = CadExplode.Of(text, "0");
+        parts.ShouldNotBeNull();
+        var poly = parts.Single() as CadPolyline;
+        poly.ShouldNotBeNull();
+        poly.Closed.ShouldBeTrue();
+        poly.Vertices.Count.ShouldBe(3);
     }
 
     [Fact]

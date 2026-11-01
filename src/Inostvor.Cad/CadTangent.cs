@@ -53,6 +53,90 @@ public static class CadTangent
         return best;
     }
 
+    /// <summary>Središte i polumjer kružnice ili luka (kao pune kružnice); <c>false</c> za ostale entitete.</summary>
+    public static bool TryCircle(CadEntity entity, out CadPoint center, out double radius)
+    {
+        switch (entity)
+        {
+            case CadCircle c:
+                (center, radius) = (c.Center, c.Radius);
+                return true;
+            case CadArc a:
+                (center, radius) = (a.Center, a.Radius);
+                return true;
+            default:
+                center = default;
+                radius = 0;
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Zajedničke tangente dviju kružnica (vanjske i unutarnje): parovi točaka dodira (na prvoj, na drugoj). Prazno kad se kružnice
+    /// poklapaju u središtu ili jedna leži unutar druge (nema zajedničke tangente).
+    /// </summary>
+    public static IReadOnlyList<(CadPoint T1, CadPoint T2)> CommonTangents(CadPoint c1, double r1, CadPoint c2, double r2)
+    {
+        var result = new List<(CadPoint, CadPoint)>();
+        var dx = c2.X - c1.X;
+        var dy = c2.Y - c1.Y;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        if (d < Eps || !(r1 > Eps) || !(r2 > Eps))
+        {
+            return result;
+        }
+
+        var ux = dx / d;
+        var uy = dy / d;
+        foreach (var s1 in new[] { 1.0, -1.0 })
+        {
+            foreach (var s2 in new[] { 1.0, -1.0 })
+            {
+                var a = ((s2 * r2) - (s1 * r1)) / d;
+                if (Math.Abs(a) > 1 + Eps)
+                {
+                    continue;
+                }
+
+                var b = Math.Sqrt(Math.Max(1 - (a * a), 0));
+                foreach (var sign in new[] { 1.0, -1.0 })
+                {
+                    var nx = (a * ux) + (sign * b * -uy);
+                    var ny = (a * uy) + (sign * b * ux);
+                    result.Add((
+                        new CadPoint(c1.X - (s1 * r1 * nx), c1.Y - (s1 * r1 * ny)),
+                        new CadPoint(c2.X - (s2 * r2 * nx), c2.Y - (s2 * r2 * ny))));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Točka dodira tangente iz vanjske točke <paramref name="from"/> na kružnicu/luk; od dviju bira onu bližu <paramref name="hint"/>.</summary>
+    public static CadPoint? TouchFrom(CadEntity circle, CadPoint from, CadPoint hint)
+    {
+        ArgumentNullException.ThrowIfNull(circle);
+        if (!TryCircle(circle, out var c, out var r))
+        {
+            return null;
+        }
+
+        var dx = from.X - c.X;
+        var dy = from.Y - c.Y;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        if (d <= r * (1 + 1e-9))
+        {
+            return null;
+        }
+
+        var theta = Math.Atan2(dy, dx);
+        var phi = Math.Acos(r / d);
+        var p1 = new CadPoint(c.X + (r * Math.Cos(theta + phi)), c.Y + (r * Math.Sin(theta + phi)));
+        var p2 = new CadPoint(c.X + (r * Math.Cos(theta - phi)), c.Y + (r * Math.Sin(theta - phi)));
+        return Dist(p1, hint) <= Dist(p2, hint) ? p1 : p2;
+    }
+
     /// <summary>Točka na objektu najbliža pravcu/kružnici tangente iz središta (za odabir rješenja i za provjeru).</summary>
     private static CadPoint? TangentPoint(CadEntity entity, CadPoint center)
     {

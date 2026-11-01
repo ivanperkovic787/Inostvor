@@ -71,18 +71,35 @@ public sealed record CadBlock(int Id, string Layer, CadBlockKind Kind, IReadOnly
         return this with { Strokes = [.. Strokes.Select(s => (IReadOnlyList<CadPoint>)[.. s.Select(transform)])] };
     }
 
-    /// <summary>Dužine svih poteza (za razbijanje tekst-bloka); Id je 0 (dodjeljuje ga dokument).</summary>
+    /// <summary>
+    /// Potezi kao polilinije (za razbijanje tekst-bloka): jedan potez = jedna polilinija, a potez kojem se početak i kraj podudaraju
+    /// postaje ZATVORENA polilinija (slova ostaju zatvorene konture, ne hrpa dužina). Id je 0 (dodjeljuje ga dokument).
+    /// </summary>
     public IReadOnlyList<CadEntity> ToLines(string layer)
     {
         var result = new List<CadEntity>();
         foreach (var stroke in Strokes)
         {
-            for (var i = 1; i < stroke.Count; i++)
+            var points = new List<CadPoint>(stroke.Count);
+            foreach (var p in stroke)
             {
-                if (Math.Abs(stroke[i].X - stroke[i - 1].X) > 1e-12 || Math.Abs(stroke[i].Y - stroke[i - 1].Y) > 1e-12)
+                if (points.Count == 0 || Math.Abs(p.X - points[^1].X) > 1e-12 || Math.Abs(p.Y - points[^1].Y) > 1e-12)
                 {
-                    result.Add(new CadLine(0, layer, stroke[i - 1], stroke[i]));
+                    points.Add(p);
                 }
+            }
+
+            var closed = points.Count > 2
+                && Math.Abs(points[0].X - points[^1].X) <= 1e-12
+                && Math.Abs(points[0].Y - points[^1].Y) <= 1e-12;
+            if (closed)
+            {
+                points.RemoveAt(points.Count - 1);
+            }
+
+            if (points.Count >= 2)
+            {
+                result.Add(new CadPolyline(0, layer, [.. points.Select(p => new CadVertex(p.X, p.Y, 0.0))], closed));
             }
         }
 

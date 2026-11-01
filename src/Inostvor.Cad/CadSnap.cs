@@ -75,7 +75,8 @@ public static class CadSnap
     /// </summary>
     public static CadSnapResult? Find(
         CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
-        IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true)
+        IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true,
+        CadEntity? deferredTangent = null, bool deferTangent = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (kinds == CadSnapKinds.None || !(tolerance > 0) || !double.IsFinite(cursor.X) || !double.IsFinite(cursor.Y))
@@ -169,7 +170,7 @@ public static class CadSnap
             }
         }
 
-        OfferDerived(best, kinds, near, cursor, tolerance, basePoint);
+        OfferDerived(best, kinds, near, cursor, tolerance, basePoint, deferredTangent, deferTangent);
         if (perFar is not null && basePoint is { } pb && best.Result is null && perFar.Count > 0)
         {
             // PER bez linije pod pokazivačem: okomica na produžetak najbliže ravne linije (najniža razina — svaki pravi snap ima prednost).
@@ -603,7 +604,9 @@ public static class CadSnap
 
     // ---------------------------------------------------------------- INT, PER, TAN, NEA
 
-    private static void OfferDerived(Best best, CadSnapKinds kinds, List<Item> near, CadPoint cursor, double tol, CadPoint? basePoint)
+    private static void OfferDerived(
+        Best best, CadSnapKinds kinds, List<Item> near, CadPoint cursor, double tol, CadPoint? basePoint,
+        CadEntity? deferredTangent = null, bool deferTangent = false)
     {
         if ((kinds & CadSnapKinds.Intersection) != 0)
         {
@@ -635,16 +638,58 @@ public static class CadSnap
                 best.Offer(1, item.Dist, foot, CadSnapKinds.Perpendicular, item.E.Id);
             }
 
-            if ((kinds & CadSnapKinds.Tangent) != 0 && basePoint is { } tp
-                && NearestOf(Tangents(item.P, tp), cursor) is { } touch)
+            if ((kinds & CadSnapKinds.Tangent) != 0)
             {
-                best.Offer(1, item.Dist, touch, CadSnapKinds.Tangent, item.E.Id);
+                OfferTangent(best, item, cursor, basePoint, deferredTangent, deferTangent);
             }
 
             if ((kinds & CadSnapKinds.Nearest) != 0)
             {
                 best.Offer(2, item.Dist, NearestOn(item.P, cursor), CadSnapKinds.Nearest, item.E.Id);
             }
+        }
+    }
+
+    /// <summary>
+    /// TAN kao u AutoCAD-u. Bez bazne točke (prva točka) tangenta je ODGOĐENA: nudi se najbliža točka kružnice/luka, a stvarna točka
+    /// dodira računa se kad je poznata druga točka. S odgođenom prvom kružnicom druga točka je točka dodira ZAJEDNIČKE tangente.
+    /// Inače je to klasična tangenta iz bazne točke na kružnicu.
+    /// </summary>
+    private static void OfferTangent(Best best, Item item, CadPoint cursor, CadPoint? basePoint, CadEntity? deferred, bool deferTangent)
+    {
+        var isCircle = item.P.IsArc && item.E is CadCircle or CadArc;
+        if (basePoint is null)
+        {
+            if (deferTangent && isCircle)
+            {
+                best.Offer(1, item.Dist, NearestOn(item.P, cursor), CadSnapKinds.Tangent, item.E.Id);
+            }
+
+            return;
+        }
+
+        if (deferred is not null && CadTangent.TryCircle(deferred, out var c1, out var r1))
+        {
+            if (isCircle && item.E.Id != deferred.Id)
+            {
+                var touches = new List<CadPoint>();
+                foreach (var (_, t2) in CadTangent.CommonTangents(c1, r1, new CadPoint(item.P.Cx, item.P.Cy), item.P.R))
+                {
+                    AddIfInSweep(touches, item.P, t2.X, t2.Y);
+                }
+
+                if (NearestOf(touches, cursor) is { } common)
+                {
+                    best.Offer(1, item.Dist, common, CadSnapKinds.Tangent, item.E.Id);
+                }
+            }
+
+            return;
+        }
+
+        if (NearestOf(Tangents(item.P, basePoint.Value), cursor) is { } touch)
+        {
+            best.Offer(1, item.Dist, touch, CadSnapKinds.Tangent, item.E.Id);
         }
     }
 

@@ -69,6 +69,17 @@ internal abstract class CadTool
 
     public virtual CadToolOutcome Point(CadToolEnv env, Point2 point) => CadToolOutcome.Nothing;
 
+    /// <summary>Naredba prihvaća ODGOĐENU tangentu: TAN na prvoj točki nudi najbližu točku kružnice, a točka dodira se računa s drugom točkom (LINE).</summary>
+    public virtual bool DefersTangent => false;
+
+    /// <summary>Kružnica/luk odabrani odgođenom tangentom na prvoj točki (za zajedničku tangentu na drugoj točki) ili <c>null</c>.</summary>
+    public virtual CadEntity? DeferredTangent => null;
+
+    /// <summary>Javlja vrstu snapa i entitet kojim je točka upravo odabrana (poziva se PRIJE <see cref="Point"/>).</summary>
+    public virtual void NoteSnap(CadToolEnv env, CadSnapKinds kind, int entityId)
+    {
+    }
+
     public virtual CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click) => CadToolOutcome.Nothing;
 
     /// <summary>Esc usred naredbe briše odabir koji je naredba koristila (kao AutoCAD: odabrani objekti se ne zadržavaju nakon prekinute naredbe).</summary>
@@ -85,6 +96,9 @@ internal abstract class CadTool
 
     /// <summary>Entiteti koje treba istaknuti u vlastitoj boji dok naredba traje (npr. rubovi rezanja kod TRIM-a).</summary>
     public virtual IReadOnlyList<CadEntity> Emphasized => [];
+
+    /// <summary>Boja isticanja (<see cref="Emphasized"/>); <c>null</c> = boja sloja entiteta.</summary>
+    public virtual uint? EmphasisRgb => null;
 
     /// <summary>Klik u prazno dok se traži objekt (npr. početak prozora kod TRIM-a). Zadano: poruka da ondje nema objekta.</summary>
     public virtual CadToolOutcome PickEmpty(CadToolEnv env, Point2 world) => CadToolOutcome.Say("Ondje nema objekta.");
@@ -143,12 +157,65 @@ internal sealed class CadLineTool : CadTool
             ? "LINE Odredite sljedeću točku ili [C/U]:"
             : "LINE Odredite sljedeću točku ili [U]:";
 
+    // Odgođena tangenta: prva točka je na kružnici, a stvarna točka dodira se računa kad je poznata druga točka.
+    private CadEntity? _tangentCircle;
+    private CadEntity? _pendingTangent;
+
+    public override bool DefersTangent => _points.Count == 0;
+
+    public override CadEntity? DeferredTangent => _points.Count == 1 ? _tangentCircle : null;
+
+    public override void NoteSnap(CadToolEnv env, CadSnapKinds kind, int entityId)
+    {
+        _pendingTangent = _points.Count == 0 && kind == CadSnapKinds.Tangent
+            ? env.Document.Entities.FirstOrDefault(e => e.Id == entityId)
+            : null;
+    }
+
+    /// <summary>Početak segmenta: ako je prva točka bila odgođena tangenta, dodirna točka za tekući kursor (zajednička tangenta ili tangenta iz točke).</summary>
+    private Point2 StartFor(CadToolEnv env, Point2 cursor)
+    {
+        if (_points.Count != 1 || _tangentCircle is null)
+        {
+            return _points[^1];
+        }
+
+        var hint = Cp(_points[0]);
+        var cur = Cp(cursor);
+        var second = env.Document.Entities.FirstOrDefault(e =>
+            e.Id != _tangentCircle.Id && e is CadCircle or CadArc && e.DistanceTo(cur) < 1e-6);
+        if (second is not null
+            && CadTangent.TryCircle(_tangentCircle, out var c1, out var r1)
+            && CadTangent.TryCircle(second, out var c2, out var r2))
+        {
+            var best = CadTangent.CommonTangents(c1, r1, c2, r2)
+                .Select(t => (t.T1, Gap: Math.Abs(t.T2.X - cur.X) + Math.Abs(t.T2.Y - cur.Y), Near: Math.Abs(t.T1.X - hint.X) + Math.Abs(t.T1.Y - hint.Y)))
+                .Where(t => t.Gap < 1e-6)
+                .OrderBy(t => t.Near)
+                .FirstOrDefault();
+            if (best.Gap < 1e-6)
+            {
+                return new Point2(best.T1.X, best.T1.Y);
+            }
+        }
+
+        return CadTangent.TouchFrom(_tangentCircle, cur, hint) is { } touch ? new Point2(touch.X, touch.Y) : _points[0];
+    }
+
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
         if (_points.Count == 0)
         {
             _points.Add(point);
+            _tangentCircle = _pendingTangent;
+            _pendingTangent = null;
             return CadToolOutcome.Nothing;
+        }
+
+        if (_points.Count == 1 && _tangentCircle is not null)
+        {
+            _points[0] = StartFor(env, point);
+            _tangentCircle = null;
         }
 
         if (Distance(_points[^1], point) < 1e-9)
@@ -210,9 +277,15 @@ internal sealed class CadLineTool : CadTool
     }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
-        => _points.Count > 0 && Distance(_points[^1], cursor) > 1e-9
-            ? [new CadLine(0, env.Layer, Cp(_points[^1]), Cp(cursor))]
-            : [];
+    {
+        if (_points.Count == 0)
+        {
+            return [];
+        }
+
+        var start = StartFor(env, cursor);
+        return Distance(start, cursor) > 1e-9 ? [new CadLine(0, env.Layer, Cp(start), Cp(cursor))] : [];
+    }
 }
 
 /// <summary>
@@ -576,6 +649,17 @@ internal sealed class CadCircleTool : CadTool
     }
 
     public override CadToolOutcome Finish(CadToolEnv env) => new(null, null, End: true);
+
+    /// <summary>Ttr: već odabrani objekti tangente ostaju istaknuti (žuto) dok se ne zada polumjer.</summary>
+    public override IReadOnlyList<CadEntity> Emphasized
+        => _mode switch
+        {
+            Mode.TanTanPick2 when _tangent1 is { } a => [a],
+            Mode.TanTanRadius when _tangent1 is { } a && _tangent2 is { } b => [a, b],
+            _ => [],
+        };
+
+    public override uint? EmphasisRgb => 0xFFFFD400u;
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
     {
@@ -1529,6 +1613,129 @@ internal sealed class CadRotateTool(IReadOnlyList<CadEntity> preselected) : CadS
 
         var description = Inv($"ROTATE ({rotated.Count}, {radians * 180.0 / Math.PI:0.###}°)");
         return new CadToolOutcome(new CadToolEdit([], [], rotated, description), CadMoveTool.CombineNotes("  " + description, note), End: true);
+    }
+}
+
+/// <summary>
+/// SCALE: bazna točka, pa faktor (broj ili točka: faktor je udaljenost od bazne točke) ili opcija R (Reference): referentna duljina
+/// <1>, pa nova duljina; faktor je nova / referentna. Faktor mora biti veći od nule.
+/// </summary>
+internal sealed class CadScaleTool(IReadOnlyList<CadEntity> preselected) : CadSelectTool(preselected)
+{
+    private enum Ref
+    {
+        None,
+        Reference,
+        NewLength,
+    }
+
+    private Ref _ref = Ref.None;
+    private double _referenceLength = 1.0;
+
+    public override string Name => "SCALE";
+
+    public override bool AcceptsNumber => CurrentPhase == Phase.Second;
+
+    public override Point2? BasePoint => CurrentPhase == Phase.Second ? First : null;
+
+    public override string Prompt => CurrentPhase switch
+    {
+        Phase.Select => SelectPrompt,
+        Phase.First => "SCALE Odredite baznu točku:",
+        _ => _ref switch
+        {
+            Ref.Reference => "SCALE Odredite referentnu duljinu <1>:",
+            Ref.NewLength => "SCALE Odredite novu duljinu:",
+            _ => "SCALE Odredite faktor mjerila ili [R]:",
+        },
+    };
+
+    public override CadToolOutcome Text(CadToolEnv env, string keyword)
+    {
+        if (keyword == "R" && CurrentPhase == Phase.Second && _ref == Ref.None)
+        {
+            _ref = Ref.Reference;
+            return CadToolOutcome.Nothing;
+        }
+
+        return base.Text(env, keyword);
+    }
+
+    public override CadToolOutcome Finish(CadToolEnv env)
+    {
+        if (CurrentPhase == Phase.Second && _ref == Ref.Reference)
+        {
+            _referenceLength = 1.0;
+            _ref = Ref.NewLength;
+            return CadToolOutcome.Nothing;
+        }
+
+        return base.Finish(env);
+    }
+
+    public override CadToolOutcome Point(CadToolEnv env, Point2 point)
+    {
+        if (CurrentPhase == Phase.First)
+        {
+            First = point;
+            CurrentPhase = Phase.Second;
+            return CadToolOutcome.Nothing;
+        }
+
+        var length = Distance(First, point);
+        return length < 1e-9 ? CadToolOutcome.Say("Točka se poklapa s baznom; zadajte drugu točku ili faktor.") : Value(length);
+    }
+
+    public override CadToolOutcome Number(CadToolEnv env, double value)
+        => CurrentPhase == Phase.Second ? Value(value) : base.Number(env, value);
+
+    public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
+    {
+        if (CurrentPhase != Phase.Second || _ref == Ref.Reference)
+        {
+            return [];
+        }
+
+        var length = Distance(First, cursor);
+        if (length < 1e-9)
+        {
+            return [];
+        }
+
+        var factor = _ref == Ref.NewLength ? length / _referenceLength : length;
+        return PreviewOf(e => CadTransforms.Scale(e, Cp(First), factor));
+    }
+
+    private CadToolOutcome Value(double value)
+    {
+        if (!(value > 0) || !double.IsFinite(value))
+        {
+            return CadToolOutcome.Say("Faktor / duljina mora biti veći od nule.");
+        }
+
+        switch (_ref)
+        {
+            case Ref.Reference:
+                _referenceLength = value;
+                _ref = Ref.NewLength;
+                return CadToolOutcome.Nothing;
+            case Ref.NewLength:
+                return Apply(value / _referenceLength);
+            default:
+                return Apply(value);
+        }
+    }
+
+    private CadToolOutcome Apply(double factor)
+    {
+        var (scaled, note) = Transform(e => CadTransforms.Scale(e, Cp(First), factor));
+        if (scaled.Count == 0)
+        {
+            return new CadToolOutcome(null, "SCALE: nijedan odabrani entitet nije podržan.", End: true);
+        }
+
+        var description = Inv($"SCALE ({scaled.Count}, {factor:0.####})");
+        return new CadToolOutcome(new CadToolEdit([], [], scaled, description), CadMoveTool.CombineNotes("  " + description, note), End: true);
     }
 }
 

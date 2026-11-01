@@ -123,6 +123,7 @@ public sealed partial class CadViewerViewModel
         CadTool? tool = key switch
         {
             "EXPLODE" => new CadExplodeTool(),
+            "ZOOM" => NewZoomTool(),
             "LINE" => new CadLineTool(),
             "PLINE" => new CadPolylineTool(),
             "CIRCLE" => new CadCircleTool(),
@@ -132,6 +133,7 @@ public sealed partial class CadViewerViewModel
             "MOVE" => new CadMoveTool(preselected),
             "COPY" => new CadCopyTool(preselected),
             "ROTATE" => new CadRotateTool(preselected),
+            "SCALE" => new CadScaleTool(preselected),
             "MIRROR" => new CadMirrorTool(preselected),
             "ERASE" => new CadEraseTool(),
             "OFFSET" => new CadOffsetTool(),
@@ -480,11 +482,13 @@ public sealed partial class CadViewerViewModel
 
         if (tool.Wants == CadToolWants.Point)
         {
-            var point = SnapForTool(world);
+            var pick = ResolveSnap(world);
+            var point = pick?.Point ?? OrthoConstrain(world);
             ConsumeOneShotSnap();
             ClearAcquired();
             LogPoint(point);
             _lastPoint = point;
+            tool.NoteSnap(ToolEnv(), pick?.Geometric ?? CadSnapKinds.None, pick?.EntityId ?? 0);
             tool.ShiftDown = shift;
             ApplyOutcome(tool, tool.Point(ToolEnv(), point));
             tool.ShiftDown = false;
@@ -588,7 +592,7 @@ public sealed partial class CadViewerViewModel
 
             List<ScenePreviewPath> own = [];
             SamplePreview(entity, own);
-            var rgb = _document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu;
+            var rgb = tool.EmphasisRgb ?? (_document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu);
             paths.AddRange(own.Select(p => p with { Rgb = rgb }));
         }
 
@@ -642,6 +646,16 @@ public sealed partial class CadViewerViewModel
 
             case CadPolyline polyline:
                 paths.Add(new ScenePreviewPath(PolylinePoints(polyline)));
+                break;
+            case CadBlock block:
+                foreach (var stroke in block.Strokes)
+                {
+                    if (stroke.Count >= 2)
+                    {
+                        paths.Add(new ScenePreviewPath([.. stroke.Select(p => new Point2(p.X, p.Y))]));
+                    }
+                }
+
                 break;
             case CadDimension dimension:
             {

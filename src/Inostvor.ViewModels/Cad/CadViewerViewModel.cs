@@ -1617,6 +1617,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (_distanceActive || _areaActive || _listActive || _massActive || _tool is not null)
         {
             ResetInquiry(); // Esc prekida naredbu; nedovršena geometrija se odbacuje, dokument ostaje netaknut
+            DeselectAll(); // kao u AutoCAD-u: Esc skida i odabir s crteža
             return true;
         }
 
@@ -1628,12 +1629,24 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         if (!_pressed)
         {
-            return false;
+            return DeselectAll(); // bez geste: Esc poništava odabir (true samo kad je išta bilo odabrano)
         }
 
         _pressed = false;
         _band = null;
         _selection.Set(_baseSelection);
+        OnSelectionChanged();
+        return true;
+    }
+
+    private bool DeselectAll()
+    {
+        if (_selection.Count == 0)
+        {
+            return false;
+        }
+
+        _selection.Set([]);
         OnSelectionChanged();
         return true;
     }

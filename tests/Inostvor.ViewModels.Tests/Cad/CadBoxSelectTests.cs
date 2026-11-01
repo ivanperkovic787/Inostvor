@@ -168,18 +168,21 @@ public sealed class CadBoxSelectTests
     }
 
     [Fact]
-    public void Esc_BezAktivneGeste_NistaNeMijenja()
+    public void Esc_BezAktivneGeste_PonistavaOdabir()
     {
         var s = Open();
         Click(s.Vm, new Point2(105, 100));
-
-        s.Vm.CancelGesture().ShouldBeFalse();
-
         Sorted(s.Vm).ShouldBe(new[] { s.C });
 
+        s.Vm.CancelGesture().ShouldBeTrue(); // kao u AutoCAD-u: Esc skida odabir
+        s.Vm.SelectedCount.ShouldBe(0);
+
+        s.Vm.CancelGesture().ShouldBeFalse(); // nema više što poništiti
+
         s.Vm.SelectAll();
-        s.Vm.CancelGesture().ShouldBeFalse();
         s.Vm.SelectedCount.ShouldBe(3);
+        s.Vm.CancelGesture().ShouldBeTrue();
+        s.Vm.SelectedCount.ShouldBe(0);
     }
 
     [Fact]

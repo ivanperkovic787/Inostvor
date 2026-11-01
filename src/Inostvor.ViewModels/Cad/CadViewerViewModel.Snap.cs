@@ -40,7 +40,7 @@ public sealed partial class CadViewerViewModel
 
     /// <summary>Rezultat razrješavanja točke: efektivna točka, oznaka vrste i počeci tragova (ako je točka na tragu).</summary>
     private sealed record SnapPick(
-        Point2 Point, string Kind, CadSnapKinds Geometric, Point2? HorizontalOrigin, Point2? VerticalOrigin, CadSnapGuide? Guide = null);
+        Point2 Point, string Kind, CadSnapKinds Geometric, Point2? HorizontalOrigin, Point2? VerticalOrigin, CadSnapGuide? Guide = null, int EntityId = 0);
 
     /// <summary>OSNAP (F3): uključen = pokazivač se hvata na točke crteža.</summary>
     public bool IsOsnapOn
@@ -322,9 +322,10 @@ public sealed partial class CadViewerViewModel
 
         var tol = SnapTolerance();
         CadPoint? basePoint = SnapBase is { } first ? new CadPoint(first.X, first.Y) : null;
-        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint), includeDimensions: !(_tool is { } creating && IsDimCreationTool(creating.Name))) is { } hit)
+        if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint), includeDimensions: !(_tool is { } creating && IsDimCreationTool(creating.Name)),
+            deferredTangent: _tool?.DeferredTangent, deferTangent: _tool?.DefersTangent == true) is { } hit)
         {
-            return new SnapPick(new Point2(hit.Point.X, hit.Point.Y), KindCode(hit.Kind), hit.Kind, null, null, hit.Guide);
+            return new SnapPick(new Point2(hit.Point.X, hit.Point.Y), KindCode(hit.Kind), hit.Kind, null, null, hit.Guide, hit.EntityId);
         }
 
         return _otrackOn && _oneShotSnap is null ? ResolveTrack(world, tol) : null;
