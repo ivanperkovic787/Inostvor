@@ -369,9 +369,9 @@ public sealed class CadToolsViewModelTests
         vm.Open("a.dxf");
         vm.Viewport.SetViewportSize(1000, 1000);
         vm.Fit();
+        vm.StartTool("TRIM"); // kao u AutoCAD-u: rubovi se biraju NAKON pokretanja naredbe
         vm.PointerPressed(new Point2(40, -10), false, false); // odabir konture (klik na stranicu)
         vm.PointerReleased(new Point2(40, -10));
-        vm.StartTool("TRIM");
         vm.FinishTool();
 
         Type(vm, "V");

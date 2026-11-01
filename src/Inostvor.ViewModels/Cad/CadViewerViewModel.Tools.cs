@@ -100,6 +100,13 @@ public sealed partial class CadViewerViewModel
         }
 
         ResetInquiry();
+        if (key == "TRIM" && _selection.Count > 0)
+        {
+            // Kao u AutoCAD-u: TRIM ne koristi prethodni odabir kao rubove; Enter u fazi rubova = svi objekti.
+            _selection.Clear();
+            OnSelectionChanged();
+        }
+
         var preselected = isDraw ? [] : SelectedEntities();
         if (preselected.Length > 0 && key != "ERASE")
         {
