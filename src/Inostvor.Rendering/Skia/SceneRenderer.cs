@@ -66,7 +66,7 @@ public sealed class SceneRenderer : IDisposable
     };
 
     private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill, Color = FillColor };
-    private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f };
+    private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f };
     private readonly SKPaint _gridPaint = new() { IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = new SKColor(0x6A, 0x6A, 0x6A) };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
 
@@ -816,8 +816,8 @@ public sealed class SceneRenderer : IDisposable
             && (scene.ContourLineweights.TryGetValue(item.Contour.Id, out hundredths)
                 || scene.LayerLineweights.TryGetValue(item.Contour.Layer, out hundredths));
         _stroke.StrokeWidth = weightFound && hundredths > 0
-            ? Math.Max(1.2f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
-            : 1.2f;
+            ? Math.Max(1.5f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
+            : 1.5f;
         return _stroke;
     }
 
