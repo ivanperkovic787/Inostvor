@@ -884,7 +884,7 @@ internal sealed class CadDimAngularTool : CadDimTool
                     return CadToolOutcome.Say("Odaberite drugu dužinu.");
                 }
 
-                if (!CadDimAssociation.TryIntersect(_line1, second, out var vertex))
+                if (!CadDimAssociation.TryIntersect(_line1!, second, out var vertex))
                 {
                     return CadToolOutcome.Say("Dužine su usporedne: kut nije određen.");
                 }
