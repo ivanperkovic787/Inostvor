@@ -60,7 +60,21 @@ public static class CadDxfWriter
             document,
             destinationPath,
             new CadSaveRequest(mode, acknowledgeUnsupported, acknowledgeExternalChange, acknowledgeOverwriteSource),
-            (doc, temp) => Build(doc, version).Save(temp) ? null : "netDxf nije zapisao datoteku.",
+            (doc, temp) =>
+            {
+                if (!Build(doc, version).Save(temp))
+                {
+                    return "netDxf nije zapisao datoteku.";
+                }
+
+                // Pogled pri spremanju (VPORT *Active): AutoCAD i naš čitač otvaraju crtež u istom pogledu.
+                if (doc.SavedView is { IsValid: true } view)
+                {
+                    DxfViewScanner.Patch(temp, view);
+                }
+
+                return null;
+            },
             committer);
 
         return new CadWriteResult(result.Success, result.Error, result.Warnings, result.Sha256, result.PostSaveNotice);
@@ -92,13 +106,6 @@ public static class CadDxfWriter
         // E1b: deklarirane jedinice se čuvaju (samo zaglavlje, koordinate se ne diraju). Undeclared / bez podatka → 0, jer netDxf ne može
         // izostaviti varijablu (provjereno: UnitsProbe); pri ponovnom čitanju to je Unitless. Kod za Other je izvorni, ne rekonstruiran.
         dxf.DrawingVariables.InsUnits = (netDxf.Units.DrawingUnits)(document.SourceUnitsCode ?? 0);
-
-        // Pogled pri spremanju (VPORT *Active): središte i visina; AutoCAD i naš čitač otvaraju crtež u istom pogledu.
-        if (document.SavedView is { IsValid: true } view && dxf.VPorts["*Active"] is { } vport)
-        {
-            vport.ViewCenter = new netDxf.Vector2(view.CenterX, view.CenterY);
-            vport.ViewHeight = view.Height;
-        }
 
         foreach (var l in document.Layers)
         {

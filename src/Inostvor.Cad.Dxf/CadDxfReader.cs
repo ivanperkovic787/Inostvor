@@ -58,7 +58,9 @@ public static class CadDxfReader
 
         try
         {
-            return new CadReadResult(Build(sourcePath ?? path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes)), null);
+            var document = Build(sourcePath ?? path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes));
+            document.SavedView = DxfViewScanner.Read(bytes); // pogled iz datoteke (VPORT *Active), ne ulazi u reviziju
+            return new CadReadResult(document, null);
         }
         catch (Exception ex)
         {
@@ -93,16 +95,6 @@ public static class CadDxfReader
         step[0] = "units";
         var units = CadDrawingUnitsInfo.FromInsUnitsCode(insUnits);
         doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null, insUnits);
-        step[0] = "view";
-        if (source.VPorts["*Active"] is { } vport)
-        {
-            var saved = new CadSavedView(vport.ViewCenter.X, vport.ViewCenter.Y, vport.ViewHeight);
-            if (saved.IsValid)
-            {
-                doc.SavedView = saved;
-            }
-        }
-
         step[0] = "layers";
 
         foreach (var l in source.Layers)
