@@ -41,6 +41,7 @@ public sealed class CadDimPropertyRow(string key, string label, string value, st
 /// </summary>
 internal static class CadDimProperties
 {
+    internal const string GroupGeneral = "Mjerilo";
     internal const string GroupMisc = "Razno";
     internal const string GroupGeometry = "Geometrija";
     internal const string GroupLines = "Linije i strelice";
@@ -70,6 +71,10 @@ internal static class CadDimProperties
 
     internal static IReadOnlyList<Def> All { get; } =
     [
+        // Mjerilo (u Svojstvima odmah ispod Stila kote, iznad bloka Općenito; nije sklopiva grupa)
+        Number("DIMSCALE", GroupGeneral, "Opće mjerilo (DIMSCALE)", "×", s => s.OverallScale, (s, v) => s with { OverallScale = v }, positive: true),
+        Number("DIMLFAC", GroupGeneral, "Faktor mjerila (DIMLFAC)", "×", s => s.LinearScale, (s, v) => s with { LinearScale = v }, nonZero: true),
+
         // Razno
         Info("DIMKIND", GroupMisc, "Vrsta kote", d => KindName(d.Kind)),
         Info("DIMSTYLENAME", GroupMisc, "Stil kote", d => d.Style.Name),
@@ -103,11 +108,9 @@ internal static class CadDimProperties
         TextValue("DIMFONTFAMILY", GroupText, "Font (obitelj)", s => s.FontFamily, (s, v) => s with { FontFamily = v.Trim() }),
 
         // Prilagodba
-        Number("DIMSCALE", GroupFit, "Opće mjerilo (DIMSCALE)", "×", s => s.OverallScale, (s, v) => s with { OverallScale = v }, positive: true),
         Number("DIMBRKGAP", GroupFit, "Veličina prekida (DIMBRKGAP)", string.Empty, s => s.BreakSize, (s, v) => s with { BreakSize = v }),
 
         // Primarne jedinice
-        Number("DIMLFAC", GroupUnits, "Faktor mjerila (DIMLFAC)", "×", s => s.LinearScale, (s, v) => s with { LinearScale = v }, nonZero: true),
         Integer("DIMDEC", GroupUnits, "Decimale mjere (DIMDEC)", s => s.Decimals, (s, v) => s with { Decimals = v }),
         Integer("DIMADEC", GroupUnits, "Decimale kuta (DIMADEC)", s => s.AngularDecimals, (s, v) => s with { AngularDecimals = v }),
         Choice("DIMDSEP", GroupUnits, "Decimalni znak", Separators, s => s.DecimalSeparator == ',' ? Separators[1] : Separators[0], (s, i) => s with { DecimalSeparator = i == 1 ? ',' : '.' }),

@@ -1,4 +1,4 @@
-﻿<Window
+<Window
     x:Class="Inostvor.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -970,6 +970,8 @@
             </Grid>
             <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
               <StackPanel>
+              <!-- DIMSCALE i DIMLFAC odabranih kota: odmah ispod Stila kote, iznad Općenito; redove gradi MainWindow.CadDimProps.cs. -->
+              <StackPanel x:Name="CadDimScalePanel" Spacing="3" Padding="10,2,10,0" Visibility="Collapsed" />
               <!-- Općenito (boja, tip i mjerilo linije, debljina) odabranih objekata: redove gradi MainWindow.CadGeneralProps.cs prema CadViewer.SelectionGeneralProperties. -->
               <StackPanel x:Name="CadGeneralPropsPanel" Spacing="3" Padding="10,2,10,6" Visibility="Collapsed" />
               <!-- Svojstva odabranih kota (DIMSCALE, DIMLFAC, ...): redove gradi MainWindow.CadDimProps.cs prema CadViewer.SelectionDimProperties. -->

@@ -69,6 +69,11 @@ public sealed partial class MainWindow
 
     private void UpdateCadDimPropsEnabled()
     {
+        foreach (var scaleRow in CadDimScalePanel.Children)
+        {
+            SetDimRowEnabled(scaleRow);
+        }
+
         foreach (var child in CadDimPropsPanel.Children)
         {
             if (child is StackPanel group)
@@ -104,8 +109,10 @@ public sealed partial class MainWindow
         try
         {
             CadDimPropsPanel.Children.Clear();
+            CadDimScalePanel.Children.Clear();
             var rows = CadViewer.SelectionDimProperties;
             CadDimPropsPanel.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CadDimScalePanel.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (rows.Count == 0)
             {
                 return;
@@ -122,6 +129,12 @@ public sealed partial class MainWindow
             StackPanel? container = null;
             foreach (var row in rows)
             {
+                if (string.Equals(row.Group, "Mjerilo", StringComparison.Ordinal))
+                {
+                    CadDimScalePanel.Children.Add(BuildDimPropRow(row)); // DIMSCALE i DIMLFAC: odmah ispod Stila kote, bez sklopive grupe
+                    continue;
+                }
+
                 if (row.Group.Length > 0 && !string.Equals(row.Group, group, StringComparison.Ordinal))
                 {
                     group = row.Group;
