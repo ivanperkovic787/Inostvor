@@ -159,11 +159,6 @@ internal static class CadDimDxf
             Add(DimensionStyleOverrideType.DimLineExtend, own.DimLineExtend);
         }
 
-        if (own.BaselineSpacing != table.BaselineSpacing)
-        {
-            Add(DimensionStyleOverrideType.DimBaselineSpacing, own.BaselineSpacing);
-        }
-
         if (own.SuppressExtension1 != table.SuppressExtension1)
         {
             Add(DimensionStyleOverrideType.ExtLine1Off, own.SuppressExtension1);
@@ -253,9 +248,6 @@ internal static class CadDimDxf
                     break;
                 case DimensionStyleOverrideType.DimLineExtend:
                     s = s with { DimLineExtend = Num(o.Value) };
-                    break;
-                case DimensionStyleOverrideType.DimBaselineSpacing:
-                    s = s with { BaselineSpacing = Positive(Num(o.Value), s.BaselineSpacing) };
                     break;
                 case DimensionStyleOverrideType.ExtLine1Off:
                     s = s with { SuppressExtension1 = Flag(o.Value) };

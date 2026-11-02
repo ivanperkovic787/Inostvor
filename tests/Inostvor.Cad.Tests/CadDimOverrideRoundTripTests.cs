@@ -25,7 +25,6 @@ public sealed class CadDimOverrideRoundTripTests : IDisposable
             DecimalSeparator = ',',
             SuppressTrailingZeros = true,
             DimLineExtend = 1.5,
-            BaselineSpacing = 5,
         };
         var doc = new CadDocument();
         doc.Add(new CadDimension(0, "0", CadDimKind.Linear, style, new CadPoint(0, 0), new CadPoint(100, 0), new CadPoint(50, 10), default));
@@ -45,6 +44,5 @@ public sealed class CadDimOverrideRoundTripTests : IDisposable
         s.DecimalSeparator.ShouldBe(',');
         s.SuppressTrailingZeros.ShouldBeTrue();
         s.DimLineExtend.ShouldBe(1.5, 1e-9);
-        s.BaselineSpacing.ShouldBe(5, 1e-9);
     }
 }
