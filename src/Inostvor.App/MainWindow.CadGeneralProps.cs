@@ -37,6 +37,23 @@ public sealed partial class MainWindow
         FocusCadCommandLineDeferred();
     }
 
+    /// <summary>Izlazak iz polja svojstava (Tab, klik na crtež…): ako fokus nije prešao na drugo polje svojstava, vraća se u naredbeni redak.</summary>
+    private void ReturnFocusIfLeftProperties()
+    {
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is DependencyObject focused)
+        {
+            for (var node = focused; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+            {
+                if (ReferenceEquals(node, CadGeneralPropsPanel) || ReferenceEquals(node, CadDimScalePanel) || ReferenceEquals(node, CadDimPropsPanel))
+                {
+                    return;
+                }
+            }
+        }
+
+        ReturnFocusToCadCommandLine();
+    }
+
     private void UpdateCadGeneralPropsEnabled()
     {
         foreach (var child in CadGeneralPropsPanel.Children)
@@ -126,7 +143,11 @@ public sealed partial class MainWindow
         if (row.Options.Count == 0)
         {
             var box = new TextBox { Text = row.Value, PlaceholderText = row.Value.Length == 0 ? "različito" : string.Empty, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3) };
-            box.LostFocus += (_, _) => Commit(box.Text);
+            box.LostFocus += (_, _) =>
+            {
+                Commit(box.Text);
+                ReturnFocusIfLeftProperties();
+            };
             box.KeyDown += (_, e) =>
             {
                 if (e.Key == Windows.System.VirtualKey.Enter)

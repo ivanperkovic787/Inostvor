@@ -53,6 +53,18 @@ public sealed partial class MainWindow
 
     private void InitializeCadDimProps()
     {
+        // Esc u bilo kojem polju svojstava (izbornik, tekst) vraća tipkovnicu u naredbeni redak; Esc se i dalje obrađuje kao prije.
+        foreach (var panel in new StackPanel[] { CadGeneralPropsPanel, CadDimScalePanel, CadDimPropsPanel })
+        {
+            panel.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Windows.System.VirtualKey.Escape)
+                {
+                    ReturnFocusToCadCommandLine();
+                }
+            };
+        }
+
         CadViewer.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CadViewer.SelectionDimProperties))
@@ -266,7 +278,11 @@ public sealed partial class MainWindow
             }
         }
 
-        box.LostFocus += (_, _) => Commit();
+        box.LostFocus += (_, _) =>
+        {
+            Commit();
+            ReturnFocusIfLeftProperties();
+        };
         box.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter)

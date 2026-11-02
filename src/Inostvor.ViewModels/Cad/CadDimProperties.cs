@@ -65,6 +65,11 @@ internal static class CadDimProperties
     private static readonly string[] YesNo = [Yes, No];
     private static readonly string[] ArrowNames = ["Zatvorena puna", "Zatvorena prazna", "Otvorena", "Kosa crtica", "Bez strelice", "Točka", "Točka prazna", "Kvadrat prazan", "Kvadrat pun"];
     private static readonly string[] FontNames = ["Standardni", "Kurziv", "Široki", "Uski"];
+    private const string BuiltInFamily = "(ugrađeni jednolinijski)";
+
+    // Ugrađeni font i svi sistemski fontovi koje poznaje izvor glifova (isti popis kao u DIMSTYLE dijalogu).
+    private static readonly string[] FamilyNames = [BuiltInFamily, .. CadGlyphs.Source?.Families ?? []];
+
     private static readonly string[] TextPositions = ["Iznad kotne linije", "U kotnoj liniji"];
     private static readonly string[] TextAlignments = ["S kotnom linijom", "Vodoravno"];
     private static readonly string[] Separators = ["Točka", "Zarez"];
@@ -105,7 +110,8 @@ internal static class CadDimProperties
         Choice("DIMTAD", GroupText, "Položaj teksta", TextPositions, s => s.TextAbove ? TextPositions[0] : TextPositions[1], (s, i) => s with { TextAbove = i == 0 }),
         Choice("DIMTIH", GroupText, "Poravnanje teksta", TextAlignments, s => s.TextAligned ? TextAlignments[0] : TextAlignments[1], (s, i) => s with { TextAligned = i == 0 }),
         Choice("DIMFONT", GroupText, "Izvedba fonta", FontNames, s => FontNames[(int)s.Font], (s, i) => s with { Font = (CadDimFont)i }),
-        TextValue("DIMFONTFAMILY", GroupText, "Font (obitelj)", s => s.FontFamily, (s, v) => s with { FontFamily = v.Trim() }),
+        Choice("DIMFONTFAMILY", GroupText, "Font (obitelj)", FamilyNames, s => string.IsNullOrEmpty(s.FontFamily) ? BuiltInFamily : s.FontFamily,
+            (s, i) => s with { FontFamily = i == 0 ? string.Empty : FamilyNames[i] }),
 
         // Prilagodba
         Number("DIMBRKGAP", GroupFit, "Veličina prekida (DIMBRKGAP)", string.Empty, s => s.BreakSize, (s, v) => s with { BreakSize = v }),
