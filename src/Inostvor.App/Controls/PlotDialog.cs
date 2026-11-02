@@ -247,7 +247,7 @@ internal sealed class PlotDialog
         var s = _settings;
         _destination.SelectedIndex = s.Destination == PlotDestination.Printer ? 1 : 0;
         var printers = PlotPrinter.Printers();
-        var printer = s.PrinterName is { } p && printers.Contains(p) ? p : PlotPrinter.DefaultPrinter() ?? printers.FirstOrDefault();
+        var printer = s.PrinterName is { } p && printers.Contains(p) ? p : PlotPrinter.DefaultPrinter() ?? (printers.Count > 0 ? printers[0] : null);
         _printer.SelectedItem = printer;
         _copies.Text = s.Copies.ToString(CultureInfo.InvariantCulture);
         _paper.SelectedItem = PlotPapers.Find(s.PaperName).Name;
