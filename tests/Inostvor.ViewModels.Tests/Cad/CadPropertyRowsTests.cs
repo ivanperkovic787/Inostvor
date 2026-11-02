@@ -55,6 +55,15 @@ public sealed class CadPropertyRowsTests
     }
 
     [Fact]
+    public void Polilinija_SirinaIVisinaPoVrhovima()
+    {
+        var p = new CadPolyline(1, "0", [new CadVertex(0, 0, 0), new CadVertex(30, 5, 0), new CadVertex(10, 20, 0)], false);
+
+        V(p, "Širina (vrhovi)").ShouldBe("30 mm");
+        V(p, "Visina (vrhovi)").ShouldBe("20 mm");
+    }
+
+    [Fact]
     public void OtvorenaPolilinijaSLukom_DuljinaBezPovrsine()
     {
         // Polukrug: tetiva 20, bulge 1 (središnji kut 180°) → luk = π · 10.

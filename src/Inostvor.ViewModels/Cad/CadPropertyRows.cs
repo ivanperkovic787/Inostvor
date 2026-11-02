@@ -226,6 +226,12 @@ internal static class CadPropertyRows
             rows.Add(Area("Površina", area, unit));
         }
 
+        if (p.Vertices.Count > 0)
+        {
+            rows.Add(Len("Širina (vrhovi)", p.Vertices.Max(v => v.X) - p.Vertices.Min(v => v.X), unit));
+            rows.Add(Len("Visina (vrhovi)", p.Vertices.Max(v => v.Y) - p.Vertices.Min(v => v.Y), unit));
+        }
+
         return rows;
     }
 

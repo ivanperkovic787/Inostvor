@@ -165,6 +165,20 @@ public sealed class CadDimVariableTests
     }
 
     [Fact]
+    public void OpceSvojstvo_Debljina_UndoVracaPrethodnuVrijednost()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        var before = Dim(vm).Lineweight;
+
+        vm.SetSelectionGeneralProperty("LINEWEIGHT", "0.33").ShouldBeNull();
+        Dim(vm).Lineweight.ShouldBe(35);
+
+        vm.Document!.Undo();
+        Dim(vm).Lineweight.ShouldBe(before);
+    }
+
+    [Fact]
     public void OpceSvojstvo_Debljina_VlastitaVrijednostSeZaokruzujeNaStandardnu()
     {
         var vm = Open();
