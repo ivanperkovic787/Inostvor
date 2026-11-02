@@ -19,12 +19,12 @@ internal enum PlotDialogResult
     Closed,
     PickWindow,
     FullPreview,
+    EditStyle,
 }
 
 internal sealed class PlotDialog
 {
     private static readonly string[] AreaNames = ["Display — trenutni prikaz", "Extents — cijeli crtež", "Limits — zadnji spremljeni pogled", "Window — prozor (koordinate)"];
-    private static readonly string[] StyleNames = ["Boje objekata", "Crno-bijelo", "Sivi tonovi"];
 
     private readonly PlotSource _source;
     private readonly PlotSettings _settings;
@@ -52,7 +52,9 @@ internal sealed class PlotDialog
     private readonly TextBox _offX = Box();
     private readonly TextBox _offY = Box();
     private readonly CheckBox _usePlotStyles = new() { Content = "Ispis sa stilovima ispisa (plot styles)" };
-    private readonly ComboBox _styleMode = new();
+    private readonly PlotStyleLibrary _library = new(PlotStyleLibrary.DefaultDirectory);
+    private readonly ComboBox _styleTable = new();
+    private readonly Button _styleEdit = new() { Content = "Uredi / nova tablica…", Padding = new Thickness(8, 2, 8, 2) };
     private readonly CheckBox _lineweights = new() { Content = "Ispis debljina linija (lineweights)" };
     private readonly TextBox _defaultWeight = Box();
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
@@ -88,6 +90,17 @@ internal sealed class PlotDialog
             if (result == PlotDialogResult.FullPreview && await dialog.ShowFullPreviewAsync(xamlRoot))
             {
                 continue; // natrag na postavke
+            }
+
+            if (result == PlotDialogResult.EditStyle)
+            {
+                var edited = await PlotStyleEditor.ShowAsync(xamlRoot, settings.StyleTable, dialog._library);
+                if (edited is not null)
+                {
+                    settings.StyleTable = edited;
+                }
+
+                continue; // natrag na postavke s odabranom/uređenom tablicom
             }
 
             return false;
@@ -148,7 +161,8 @@ internal sealed class PlotDialog
         left.Children.Add(Row("Pomak X, Y", _offX, _offY));
         left.Children.Add(Heading("Stil ispisa"));
         left.Children.Add(_usePlotStyles);
-        left.Children.Add(Row("Boje", _styleMode));
+        left.Children.Add(Row("Tablica stilova", _styleTable));
+        left.Children.Add(Row(string.Empty, _styleEdit));
         left.Children.Add(_lineweights);
         left.Children.Add(Row("Zadana debljina mm", _defaultWeight));
 
@@ -218,7 +232,7 @@ internal sealed class PlotDialog
         _paper.ItemsSource = PlotPapers.All.Select(p => p.Name).ToList();
         _orientation.ItemsSource = new[] { "Landscape — položeno", "Portrait — uspravno" };
         _units.ItemsSource = new[] { "mm", "inch" };
-        _styleMode.ItemsSource = StyleNames;
+        _styleTable.ItemsSource = _library.All().Select(t => t.Name).ToList();
         foreach (var name in AreaNames)
         {
             _area.Items.Add(new ComboBoxItem { Content = name });
@@ -228,7 +242,7 @@ internal sealed class PlotDialog
         ((ComboBoxItem)_area.Items[1]).IsEnabled = _source.Extents is not null;
         ((ComboBoxItem)_area.Items[2]).IsEnabled = _source.Limits is not null;
 
-        foreach (var combo in new[] { _destination, _printer, _paper, _orientation, _units, _area, _styleMode })
+        foreach (var combo in new[] { _destination, _printer, _paper, _orientation, _units, _area, _styleTable })
         {
             combo.MinWidth = 220;
             combo.FontSize = 12;
@@ -262,6 +276,12 @@ internal sealed class PlotDialog
             ReadToSettings();
             _settings.Area = PlotArea.Window;
             _result = PlotDialogResult.PickWindow;
+            _dialog?.Hide();
+        };
+        _styleEdit.Click += (_, _) =>
+        {
+            ReadToSettings();
+            _result = PlotDialogResult.EditStyle;
             _dialog?.Hide();
         };
         _fullPreview.Click += (_, _) =>
@@ -323,7 +343,7 @@ internal sealed class PlotDialog
         _offX.Text = Num(s.OffsetX);
         _offY.Text = Num(s.OffsetY);
         _usePlotStyles.IsChecked = s.UsePlotStyles;
-        _styleMode.SelectedIndex = (int)s.StyleMode;
+        _styleTable.SelectedItem = s.StyleTable.Name;
         _lineweights.IsChecked = s.UseLineweights && _source.SupportsLineweights;
         _defaultWeight.Text = Num(s.DefaultLineweightMm);
     }
@@ -350,7 +370,7 @@ internal sealed class PlotDialog
         s.OffsetX = ParseNum(_offX, s.OffsetX);
         s.OffsetY = ParseNum(_offY, s.OffsetY);
         s.UsePlotStyles = _usePlotStyles.IsChecked == true;
-        s.StyleMode = _styleMode.SelectedIndex >= 0 ? (PlotStyleMode)_styleMode.SelectedIndex : s.StyleMode;
+        s.StyleTable = _styleTable.SelectedItem is string tableName ? _library.Find(tableName) ?? s.StyleTable : s.StyleTable;
         s.UseLineweights = _lineweights.IsChecked == true && _source.SupportsLineweights;
         s.DefaultLineweightMm = Math.Clamp(ParseNum(_defaultWeight, s.DefaultLineweightMm), 0.0, 5.0);
     }
@@ -382,7 +402,8 @@ internal sealed class PlotDialog
         _scaleDrawing.IsEnabled = !_settings.FitToPaper;
         _offX.IsEnabled = !_settings.CenterPlot;
         _offY.IsEnabled = !_settings.CenterPlot;
-        _styleMode.IsEnabled = _settings.UsePlotStyles;
+        _styleTable.IsEnabled = _settings.UsePlotStyles;
+        _styleEdit.IsEnabled = _settings.UsePlotStyles;
         _lineweights.IsEnabled = _source.SupportsLineweights;
         _defaultWeight.IsEnabled = true;
         _scaleUnit.Text = _settings.Inches ? "inch" : "mm";
@@ -478,12 +499,7 @@ internal sealed class PlotDialog
             PlotArea.Limits => "Limits (zadnji spremljeni pogled)",
             _ => string.Create(inv, $"Window ({a.MinX:0.##}, {a.MinY:0.##}) – ({a.MaxX:0.##}, {a.MaxY:0.##})"),
         };
-        var style = !_settings.UsePlotStyles ? "boje objekata (bez stilova ispisa)" : _settings.StyleMode switch
-        {
-            PlotStyleMode.Monochrome => "crno-bijelo",
-            PlotStyleMode.Grayscale => "sivi tonovi",
-            _ => "boje objekata",
-        };
+        var style = !_settings.UsePlotStyles ? "boje objekata (bez stilova ispisa)" : "tablica „" + _settings.StyleTable.Name + "”";
         var weights = _settings.UseLineweights ? "po objektima/slojevima" : string.Create(inv, $"jedinstvena {_settings.DefaultLineweightMm:0.##} mm");
         var output = _settings.Destination == PlotDestination.Pdf ? "PDF datoteka" : "Pisač: " + _settings.PrinterName + string.Create(inv, $", kopija {_settings.Copies}");
         var summary = string.Join(

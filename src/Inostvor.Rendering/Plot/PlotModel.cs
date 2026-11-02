@@ -13,15 +13,6 @@ public enum PlotArea
     Window,
 }
 
-/// <summary>Način boja ispisa (ugrađeni stilovi umjesto CTB datoteke).</summary>
-public enum PlotStyleMode
-{
-    /// <summary>Boje objekata (bijela se ispisuje crno).</summary>
-    Color,
-    Monochrome,
-    Grayscale,
-}
-
 public enum PlotDestination
 {
     Pdf,
@@ -112,7 +103,8 @@ public sealed class PlotSettings
 
     public bool UsePlotStyles { get; set; } = true;
 
-    public PlotStyleMode StyleMode { get; set; } = PlotStyleMode.Color;
+    /// <summary>Tablica stilova ispisa; vrijedi samo kad je <see cref="UsePlotStyles"/> uključeno.</summary>
+    public PlotStyleTable StyleTable { get; set; } = PlotStyleTables.Color;
 
     public bool UseLineweights { get; set; } = true;
 
@@ -121,7 +113,7 @@ public sealed class PlotSettings
 
     public int Copies { get; set; } = 1;
 
-    public PlotStyleMode EffectiveStyle => UsePlotStyles ? StyleMode : PlotStyleMode.Color;
+    public PlotStyleTable EffectiveStyleTable => UsePlotStyles ? StyleTable : PlotStyleTables.Color;
 }
 
 /// <summary>Izračunat raspored: papir (mm), prozor crteža, mjerilo (mm papira po jedinici crteža) i pomak prozora na papiru (mm).</summary>

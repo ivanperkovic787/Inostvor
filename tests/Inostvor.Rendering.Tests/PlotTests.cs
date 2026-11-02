@@ -123,7 +123,7 @@ public sealed class PlotTests
     public void Bitmapa_CrtaLiniju_SlojBezIspisaSePreskace()
     {
         var scene = Scene(Line(1, "0", 0, 25, 100, 25), Line(2, "HID", 0, 10, 100, 10));
-        var settings = new PlotSettings { StyleMode = PlotStyleMode.Color };
+        var settings = new PlotSettings { StyleTable = PlotStyleTables.Color };
         var layout = PlotLayoutCalculator.Compute(settings, new Aabb(0, 0, 100, 50));
 
         using var all = PlotRenderer.RenderBitmap(scene, layout, settings, [], 50, paperFrame: false);
@@ -138,7 +138,7 @@ public sealed class PlotTests
     public void Bitmapa_CrnoBijeliStil_SveJeCrno()
     {
         var scene = Scene(Line(1, "0", 0, 25, 100, 25));
-        var settings = new PlotSettings { UsePlotStyles = true, StyleMode = PlotStyleMode.Monochrome };
+        var settings = new PlotSettings { UsePlotStyles = true, StyleTable = PlotStyleTables.Monochrome };
         var layout = PlotLayoutCalculator.Compute(settings, new Aabb(0, 0, 100, 50));
 
         using var bitmap = PlotRenderer.RenderBitmap(scene, layout, settings, [], 50, paperFrame: false);
@@ -151,7 +151,7 @@ public sealed class PlotTests
     public void Bitmapa_StilIsklucen_ZadrzavaBojeObjekata()
     {
         var scene = Scene(Line(1, "0", 0, 25, 100, 25));
-        var settings = new PlotSettings { UsePlotStyles = false, StyleMode = PlotStyleMode.Monochrome };
+        var settings = new PlotSettings { UsePlotStyles = false, StyleTable = PlotStyleTables.Monochrome };
         var layout = PlotLayoutCalculator.Compute(settings, new Aabb(0, 0, 100, 50));
 
         using var bitmap = PlotRenderer.RenderBitmap(scene, layout, settings, [], 50, paperFrame: false);

@@ -39,7 +39,7 @@ public static class PlotRenderer
         }
 
         var skip = new HashSet<string>(nonPlotLayers, StringComparer.Ordinal);
-        var style = settings.EffectiveStyle;
+        var table = settings.EffectiveStyleTable;
         var a = Map(layout, layout.MinX, layout.MinY);
         var b = Map(layout, layout.MaxX, layout.MaxY);
         canvas.Save();
@@ -54,11 +54,13 @@ public static class PlotRenderer
             }
 
             using var path = BuildPath(contour, layout);
-            paint.Color = ResolveColor(scene, contour, style);
-            paint.StrokeWidth = (float)ResolveWidthMm(scene, contour, settings);
+            var rgb = ObjectRgb(scene, contour);
+            var entry = table.Resolve(rgb);
+            paint.Color = ResolveColor(rgb, entry);
+            paint.StrokeWidth = (float)ResolveWidthMm(scene, contour, settings, entry);
             paint.PathEffect = null;
             SKPathEffect? effect = null;
-            if (TryPattern(scene, contour, layout.Scale, out var intervals))
+            if (TryPattern(scene, contour, layout.Scale, entry.Linetype, out var intervals))
             {
                 effect = SKPathEffect.CreateDash(intervals, 0f);
                 paint.PathEffect = effect;
@@ -162,31 +164,44 @@ public static class PlotRenderer
         return path;
     }
 
-    private static SKColor ResolveColor(RenderScene scene, Contour contour, PlotStyleMode style)
+    private static uint ObjectRgb(RenderScene scene, Contour contour)
+        => scene.ContourColors.TryGetValue(contour.Id, out var own) || scene.LayerColors.TryGetValue(contour.Layer, out own) ? own & 0xFFFFFF : 0u;
+
+    /// <summary>Boja ispisa: stil po boji objekta (zadana boja ili boja objekta), bijela = crna, sivo, pa screening prema bijelom papiru.</summary>
+    public static SKColor ResolveColor(uint objectRgb, PlotStyleEntry entry)
     {
-        var rgb = 0u;
-        if (scene.ContourColors.TryGetValue(contour.Id, out var own) || scene.LayerColors.TryGetValue(contour.Layer, out own))
+        var rgb = entry.Color ?? objectRgb;
+        double r = (byte)(rgb >> 16);
+        double g = (byte)(rgb >> 8);
+        double b = (byte)rgb;
+        if (entry.Color is null && r > 240 && g > 240 && b > 240)
         {
-            rgb = own;
+            r = g = b = 0; // bijela na papiru = crna (AutoCAD ACI 7)
         }
 
-        var r = (byte)(rgb >> 16);
-        var g = (byte)(rgb >> 8);
-        var b = (byte)rgb;
-        switch (style)
+        if (entry.Grayscale)
         {
-            case PlotStyleMode.Monochrome:
-                return SKColors.Black;
-            case PlotStyleMode.Grayscale:
-                var luma = (byte)Math.Round((0.299 * r) + (0.587 * g) + (0.114 * b));
-                return luma > 230 ? SKColors.Black : new SKColor(luma, luma, luma);
-            default:
-                return r > 240 && g > 240 && b > 240 ? SKColors.Black : new SKColor(r, g, b); // bijela na papiru = crna (AutoCAD ACI 7)
+            r = g = b = (0.299 * r) + (0.587 * g) + (0.114 * b);
         }
+
+        var k = Math.Clamp(entry.Screening, 0, 100) / 100.0;
+        if (k < 1.0)
+        {
+            r = 255.0 - ((255.0 - r) * k);
+            g = 255.0 - ((255.0 - g) * k);
+            b = 255.0 - ((255.0 - b) * k);
+        }
+
+        return new SKColor((byte)Math.Round(r), (byte)Math.Round(g), (byte)Math.Round(b));
     }
 
-    private static double ResolveWidthMm(RenderScene scene, Contour contour, PlotSettings settings)
+    private static double ResolveWidthMm(RenderScene scene, Contour contour, PlotSettings settings, PlotStyleEntry entry)
     {
+        if (entry.LineweightMm is { } styled)
+        {
+            return Math.Max(styled, HairlineMm); // stil ima prednost pred debljinom objekta
+        }
+
         if (!settings.UseLineweights)
         {
             return Math.Max(settings.DefaultLineweightMm, HairlineMm);
@@ -201,11 +216,12 @@ public static class PlotRenderer
         return Math.Max(hundredths / 100.0, HairlineMm);
     }
 
-    private static bool TryPattern(RenderScene scene, Contour contour, double scale, out float[] intervals)
+    private static bool TryPattern(RenderScene scene, Contour contour, double scale, string? styleLinetype, out float[] intervals)
     {
         intervals = [];
-        if (!(scene.ContourLinetypes.TryGetValue(contour.Id, out var name) || scene.LayerLinetypes.TryGetValue(contour.Layer, out name))
-            || !Patterns.TryGetValue(name, out var pattern))
+        var name = styleLinetype;
+        if ((name is null && !(scene.ContourLinetypes.TryGetValue(contour.Id, out name) || scene.LayerLinetypes.TryGetValue(contour.Layer, out name)))
+            || !Patterns.TryGetValue(name!, out var pattern))
         {
             return false;
         }
