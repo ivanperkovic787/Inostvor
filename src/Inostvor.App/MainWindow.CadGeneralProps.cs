@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     /// <summary>Izlazak iz polja svojstava (Tab, klik na crtež…): ako fokus nije prešao na drugo polje svojstava, vraća se u naredbeni redak.</summary>
     private void ReturnFocusIfLeftProperties()
     {
-        if (FocusManager.GetFocusedElement(Content.XamlRoot) is DependencyObject focused)
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is DependencyObject focused)
         {
             for (var node = focused; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
             {
