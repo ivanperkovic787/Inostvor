@@ -45,4 +45,20 @@ public sealed class CadDimOverrideRoundTripTests : IDisposable
         s.SuppressTrailingZeros.ShouldBeTrue();
         s.DimLineExtend.ShouldBe(1.5, 1e-9);
     }
+
+    [Theory]
+    [InlineData(CadDimArrow.Oblique)]
+    [InlineData(CadDimArrow.Dot)]
+    public void OblikStrelicePoKoti_PreživljavaSpremanjeIOtvaranje(CadDimArrow arrow)
+    {
+        var doc = new CadDocument();
+        doc.Add(new CadDimension(0, "0", CadDimKind.Linear, CadDimStyle.Default with { Arrow = arrow }, new CadPoint(0, 0), new CadPoint(100, 0), new CadPoint(50, 10), default));
+
+        var path = Path.Combine(_dir, "arrow-" + arrow + ".dxf");
+        CadDxfWriter.Write(doc, path, acknowledgeUnsupported: true).Error.ShouldBeNull();
+
+        var read = CadDxfReader.Read(path);
+        read.Error.ShouldBeNull();
+        read.Document!.Entities.OfType<CadDimension>().Single().Style.Arrow.ShouldBe(arrow);
+    }
 }

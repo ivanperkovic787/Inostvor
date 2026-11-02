@@ -201,6 +201,13 @@ internal static class CadDimDxf
             Add(DimensionStyleOverrideType.TextInsideAlign, own.TextAligned);
             Add(DimensionStyleOverrideType.TextOutsideAlign, own.TextAligned);
         }
+
+        if (own.Arrow != table.Arrow)
+        {
+            var block = ArrowBlock(own.Arrow);
+            Add(DimensionStyleOverrideType.DimArrow1, block);
+            Add(DimensionStyleOverrideType.DimArrow2, block);
+        }
     }
 
     internal static CadDimStyle ApplyOverrides(CadDimStyle style, Dimension source)
@@ -278,6 +285,9 @@ internal static class CadDimDxf
                 case DimensionStyleOverrideType.TextInsideAlign:
                     s = s with { TextAligned = Flag(o.Value) };
                     break;
+                case DimensionStyleOverrideType.DimArrow1:
+                    s = s with { Arrow = ArrowOfValue(o.Value, s.Arrow) };
+                    break;
                 default:
                     break;
             }
@@ -303,9 +313,17 @@ internal static class CadDimDxf
         _ => DimensionArrowhead.Closed,
     };
 
-    private static CadDimArrow ArrowOf(netDxf.Blocks.Block? block)
+    private static CadDimArrow ArrowOf(netDxf.Blocks.Block? block) => ArrowOfName(block?.Name);
+
+    private static CadDimArrow ArrowOfValue(object? value, CadDimArrow fallback) => value switch
     {
-        var name = block?.Name;
+        netDxf.Blocks.Block block => ArrowOf(block),
+        string name => ArrowOfName(name),
+        _ => fallback,
+    };
+
+    private static CadDimArrow ArrowOfName(string? name)
+    {
         if (string.IsNullOrEmpty(name) || Same(name, DimensionArrowhead.Closed.Name))
         {
             return CadDimArrow.ClosedFilled;
