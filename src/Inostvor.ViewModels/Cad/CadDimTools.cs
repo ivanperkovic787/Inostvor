@@ -781,6 +781,37 @@ internal sealed class CadDimAngularTool : CadDimTool
     private CadPoint _b;
     private CadPoint _lineVertex;
 
+    // Ravni segment polilinije (npr. stranica pravokutnika) mjeri se kao dužina; Index >= 0 = segment polilinije (kota nije asocijativna).
+    private (int Id, int Index) _key1;
+    private (int Id, int Index) _key2;
+
+    /// <summary>Odabrani objekti (prva i druga dužina ili luk) ističu se žuto dok traje naredba, da se vidi što se mjeri.</summary>
+    public override IReadOnlyList<CadEntity> Emphasized
+    {
+        get
+        {
+            var list = new List<CadEntity>(2);
+            if (_line1 is not null)
+            {
+                list.Add(_line1);
+            }
+
+            if (_line2 is not null)
+            {
+                list.Add(_line2);
+            }
+
+            if (_arc is not null)
+            {
+                list.Add(_arc);
+            }
+
+            return list;
+        }
+    }
+
+    public override uint? EmphasisRgb => 0xFFFFD400u;
+
     public override string Name => "DIMANGULAR";
 
     public override CadToolWants Wants => _stage is Stage.First or Stage.Second ? CadToolWants.Entity : CadToolWants.Point;
@@ -810,6 +841,12 @@ internal sealed class CadDimAngularTool : CadDimTool
                 {
                     case CadLine l:
                         _line1 = l;
+                        _key1 = (l.Id, -1);
+                        _stage = Stage.Second;
+                        return CadToolOutcome.Nothing;
+                    case CadPolyline poly when SegmentAt(poly, click) is { } segment:
+                        _line1 = segment.Line;
+                        _key1 = (poly.Id, segment.Index);
                         _stage = Stage.Second;
                         return CadToolOutcome.Nothing;
                     case CadArc a:
@@ -825,7 +862,24 @@ internal sealed class CadDimAngularTool : CadDimTool
                 }
 
             case Stage.Second:
-                if (entity is not CadLine second || second.Id == _line1!.Id)
+                CadLine second;
+                (int Id, int Index) key2;
+                if (entity is CadLine pickedLine)
+                {
+                    second = pickedLine;
+                    key2 = (pickedLine.Id, -1);
+                }
+                else if (entity is CadPolyline poly && SegmentAt(poly, click) is { } segment)
+                {
+                    second = segment.Line;
+                    key2 = (poly.Id, segment.Index);
+                }
+                else
+                {
+                    return CadToolOutcome.Say("Odaberite drugu dužinu.");
+                }
+
+                if (key2 == _key1)
                 {
                     return CadToolOutcome.Say("Odaberite drugu dužinu.");
                 }
@@ -836,6 +890,7 @@ internal sealed class CadDimAngularTool : CadDimTool
                 }
 
                 _line2 = second;
+                _key2 = key2;
                 _lineVertex = vertex;
                 _stage = Stage.Location;
                 return CadToolOutcome.Nothing;
@@ -982,9 +1037,49 @@ internal sealed class CadDimAngularTool : CadDimTool
         return Create(env, CadDimKind.Angular, v, p2, p3, location) with
         {
             TextOverride = TextOverride,
-            Link2 = new CadDimLink(l1.Id, CadDimLink.WholeEntity),
-            Link3 = new CadDimLink(l2.Id, CadDimLink.WholeEntity),
+            Link2 = _key1.Index < 0 ? new CadDimLink(l1.Id, CadDimLink.WholeEntity) : null,
+            Link3 = _key2.Index < 0 ? new CadDimLink(l2.Id, CadDimLink.WholeEntity) : null,
         };
+    }
+
+    /// <summary>Ravni segment polilinije najbliži točki klika (lukovi s bulge ≠ 0 se preskaču); <c>null</c> kad polilinija nema ravnih segmenata.</summary>
+    private static (CadLine Line, int Index)? SegmentAt(CadPolyline poly, Point2 click)
+    {
+        var n = poly.Vertices.Count;
+        var count = n < 2 ? 0 : (poly.Closed ? n : n - 1);
+        var best = -1;
+        var bestDistance = double.PositiveInfinity;
+        for (var i = 0; i < count; i++)
+        {
+            var a = poly.Vertices[i];
+            var b = poly.Vertices[(i + 1) % n];
+            if (Math.Abs(a.Bulge) > 1e-12)
+            {
+                continue;
+            }
+
+            var dx = b.X - a.X;
+            var dy = b.Y - a.Y;
+            var length2 = (dx * dx) + (dy * dy);
+            var t = length2 < 1e-24 ? 0.0 : Math.Clamp((((click.X - a.X) * dx) + ((click.Y - a.Y) * dy)) / length2, 0.0, 1.0);
+            var px = a.X + (t * dx) - click.X;
+            var py = a.Y + (t * dy) - click.Y;
+            var distance = (px * px) + (py * py);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+
+        if (best < 0)
+        {
+            return null;
+        }
+
+        var v1 = poly.Vertices[best];
+        var v2 = poly.Vertices[(best + 1) % n];
+        return (new CadLine(0, poly.Layer, new CadPoint(v1.X, v1.Y), new CadPoint(v2.X, v2.Y)), best);
     }
 
     private static CadPoint Unit(CadLine l)

@@ -69,10 +69,11 @@ public sealed partial class CadViewerViewModel
     {
         get
         {
-            var dims = SelectedEntities().OfType<CadDimension>().ToList();
-            if (dims.Count == 0)
+            var selected = SelectedEntities();
+            var dims = selected.OfType<CadDimension>().ToList();
+            if (dims.Count == 0 || dims.Count != selected.Count())
             {
-                return [];
+                return []; // u odabiru su i objekti koji nisu kote: ostaju samo zajednička (opća) svojstva
             }
 
             return [.. CadDimProperties.All.Select(def =>

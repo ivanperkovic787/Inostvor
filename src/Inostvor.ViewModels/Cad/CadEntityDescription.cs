@@ -18,6 +18,29 @@ internal static class CadEntityDescription
     /// Svojstva jednog entiteta. LINE, CIRCLE i ARC imaju svojstva; ostali tipovi (polilinija, elipsa, spline) zasad daju prazan tekst
     /// (tip, id i sloj već prikazuje <see cref="CadViewerViewModel.SelectionText"/>).
     /// </summary>
+    /// <summary>Naslov odabranog objekta na vrhu Svojstava: hrvatski naziv i AutoCAD naziv u zagradi (npr. „Kutna kota (Angular Dimension)”).</summary>
+    internal static string Title(CadEntity entity) => entity switch
+    {
+        CadDimension d => d.Kind switch
+        {
+            CadDimKind.Linear => "Linearna kota (Linear Dimension)",
+            CadDimKind.Aligned => "Poravnata kota (Aligned Dimension)",
+            CadDimKind.Radius => "Kota polumjera (Radius Dimension)",
+            CadDimKind.Diameter => "Kota promjera (Diameter Dimension)",
+            CadDimKind.Angular => "Kutna kota (Angular Dimension)",
+            CadDimKind.Ordinate => "Ordinatna kota (Ordinate Dimension)",
+            CadDimKind.Arc => "Kota duljine luka (Arc Length Dimension)",
+            _ => "Kota (Dimension)",
+        },
+        CadLine => "Linija (Line)",
+        CadCircle => "Kružnica (Circle)",
+        CadArc => "Luk (Arc)",
+        CadPolyline => "Polilinija (Polyline)",
+        CadEllipse => "Elipsa (Ellipse)",
+        CadSpline => "Spline (Spline)",
+        _ => entity.TypeName,
+    };
+
     internal static string Describe(CadEntity entity, string unit)
     {
         ArgumentNullException.ThrowIfNull(entity);

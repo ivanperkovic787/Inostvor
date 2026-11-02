@@ -726,7 +726,6 @@ public static class CadDimGeometry
         c.Arrowhead(tip2, new CadPoint(Math.Sin(end), -Math.Cos(end)));
 
         var am = start + (sweep / 2);
-        var ur = new CadPoint(Math.Cos(am), Math.Sin(am));
         var ta = s.TextAligned ? ReadableAngle(am + (Math.PI / 2)) : 0.0;
         var mid = PointOnCircle(v, radius, am);
         var center = mid;
@@ -741,7 +740,10 @@ public static class CadDimGeometry
         {
             if (s.TextAbove)
             {
-                center = Add(mid, Mul(ur, g + HalfExtent(ta, ur, w, h)));
+                // „Iznad” = na strani u koju gleda vrh slova (gore u smjeru čitanja), a ne radijalno van: kad je luk ispod vrha kuta,
+                // tekst je ipak iznad luka.
+                var up = new CadPoint(-Math.Sin(ta), Math.Cos(ta));
+                center = Add(mid, Mul(up, g + HalfExtent(ta, up, w, h)));
             }
             else
             {

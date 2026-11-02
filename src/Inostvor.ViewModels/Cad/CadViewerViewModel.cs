@@ -1913,6 +1913,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// <summary>Properties panel (samo čitanje): odabrani entitet, pogled i crtež. Prazno bez dokumenta. Color/Linetype/Lineweight nisu u modelu pa se ne prikazuju.</summary>
     public IReadOnlyList<CadPropertyRow> Properties { get => _properties; private set => Set(ref _properties, value); }
 
+    private string _selectionTitle = string.Empty;
+
+    /// <summary>Naslov na vrhu Svojstava: vrsta odabranog objekta (npr. „Kutna kota (Angular Dimension)”), „ALL (n)” za više objekata ili „Nema odabira”.</summary>
+    public string SelectionTitle { get => _selectionTitle; private set => Set(ref _selectionTitle, value); }
+
     private void RefreshProperties()
     {
         if (_document is not { } doc)
@@ -1935,16 +1940,14 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         RefreshLayerEditorState();
 
         var unit = UnitLabel(doc);
-        var rows = new List<CadPropertyRow> { new("Općenito", string.Empty, true) };
+        var rows = new List<CadPropertyRow>();
         if (_selection.Count == 0)
         {
-            rows.Add(new("Odabir", "ništa odabrano"));
+            SelectionTitle = "Nema odabira";
         }
         else if (_selection.Count == 1 && doc.FindEntity(_selection.Ids.First()) is { } e)
         {
-            rows.Add(new("Tip", e.TypeName));
-            rows.Add(new("Id", e.Id.ToString(CultureInfo.InvariantCulture)));
-            rows.Add(new("Sloj", e.Layer));
+            SelectionTitle = CadEntityDescription.Title(e);
             var geometry = CadPropertyRows.Geometry(e, unit);
             if (geometry.Count > 0)
             {
@@ -1954,7 +1957,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
         else
         {
-            rows.Add(new("Odabrano", _selection.Count.ToString(CultureInfo.InvariantCulture)));
+            SelectionTitle = string.Create(CultureInfo.InvariantCulture, $"ALL ({_selection.Count})");
         }
 
         if (_massRows.Count > 0)

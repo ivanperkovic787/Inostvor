@@ -256,10 +256,10 @@ public sealed class CadEnvironmentViewModelTests
     {
         var vm = Open(Doc(CadDrawingUnits.Centimeters));
 
-        ValueOf(vm, "Odabir").ShouldBe("ništa odabrano");
+        vm.SelectionTitle.ShouldBe("Nema odabira");
         ValueOf(vm, "Jedinice").ShouldBe("cm");
         ValueOf(vm, "Entiteta").ShouldBe("2");
-        vm.Properties.Count(r => r.IsHeader).ShouldBe(3);
+        vm.Properties.Count(r => r.IsHeader).ShouldBe(2);
         vm.Properties.Any(r => r.Name == "Širina").ShouldBeTrue();
     }
 
@@ -270,13 +270,12 @@ public sealed class CadEnvironmentViewModelTests
 
         Click(vm, OnLine);
 
-        ValueOf(vm, "Tip").ShouldBe("LINE");
-        ValueOf(vm, "Sloj").ShouldBe("0");
+        vm.SelectionTitle.ShouldBe("Linija (Line)");
         ValueOf(vm, "Duljina").ShouldBe("50 cm");
 
         Click(vm, new Point2(-500, -500)); // klik u prazno briše odabir
 
-        ValueOf(vm, "Odabir").ShouldBe("ništa odabrano");
+        vm.SelectionTitle.ShouldBe("Nema odabira");
     }
 
     [Fact]
