@@ -9,8 +9,8 @@ New-Item -ItemType Directory -Force -Path $trxDir | Out-Null
 # Pocetno stanje (HEAD 7ba6369): 4144 = Cad.Tests 433 + ViewModels.Tests 1365 + Integration.Tests 469 + ostalo 1877.
 # Ocekivano (zapisano PRIJE pokretanja): +13 novih testova (CadEnvironmentViewModelTests), postojeci nepromijenjeni:
 #   ViewModels.Tests 1411, ukupno 4223.
-$expectedTotal = 4561   # 4550 = 4543 + 7 (ViewModels.Tests +7 MATCHPROP klik/okvir/Undo, SELECT ALL). Ranije 4543 = 4539 + 4 (Cad.Tests +1 aliasi MA/PR, ViewModels.Tests +3 PROPERTIES/MATCHPROP). Ranije 4539 = 4529 + 10 (Cad.Tests +5 postavke u povijesti, ViewModels.Tests +5 Undo postavki). Ranije 4529 = 4513 + 16 (Cad.Tests +10 tablice/DXF po koti, ViewModels.Tests +6 DIMSCALE/DIMLFAC/DIMUPDATE). Ranije 4513 = 4485 (commit 7c31c7f) + 28 (ViewModels.Tests: CadTabsTests, vise kartica crteza). Ranije: 4485 = 4442 (commit 87b5093) + 43 (Cad.Tests +25: zajednicka tangenta/snap, fontovi; ViewModels.Tests +18: ZOOM, LINE tangenta, DIMARC/AXIS, Spremi kao) (Cad.Tests: SCALE, alias SC, EXPLODE polilinije/teksta)
-$expected = @{ 'Inostvor.Cad.Tests' = 630; 'Inostvor.Integration.Tests' = 469; 'Inostvor.ViewModels.Tests' = 1581 }
+$expectedTotal = 4562   # 4550 = 4543 + 7 (ViewModels.Tests +7 MATCHPROP klik/okvir/Undo, SELECT ALL). Ranije 4543 = 4539 + 4 (Cad.Tests +1 aliasi MA/PR, ViewModels.Tests +3 PROPERTIES/MATCHPROP). Ranije 4539 = 4529 + 10 (Cad.Tests +5 postavke u povijesti, ViewModels.Tests +5 Undo postavki). Ranije 4529 = 4513 + 16 (Cad.Tests +10 tablice/DXF po koti, ViewModels.Tests +6 DIMSCALE/DIMLFAC/DIMUPDATE). Ranije 4513 = 4485 (commit 7c31c7f) + 28 (ViewModels.Tests: CadTabsTests, vise kartica crteza). Ranije: 4485 = 4442 (commit 87b5093) + 43 (Cad.Tests +25: zajednicka tangenta/snap, fontovi; ViewModels.Tests +18: ZOOM, LINE tangenta, DIMARC/AXIS, Spremi kao) (Cad.Tests: SCALE, alias SC, EXPLODE polilinije/teksta)
+$expected = @{ 'Inostvor.Cad.Tests' = 631; 'Inostvor.Integration.Tests' = 469; 'Inostvor.ViewModels.Tests' = 1581 }
 
 "START $(Get-Date -Format s)" | Out-File $log -Encoding ascii
 "HEAD: $(git rev-parse --short HEAD)" | Out-File $log -Append -Encoding ascii

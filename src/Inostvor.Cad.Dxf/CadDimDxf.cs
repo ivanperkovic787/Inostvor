@@ -153,6 +153,59 @@ internal static class CadDimDxf
         {
             Add(DimensionStyleOverrideType.DimSuffix, own.Suffix ?? string.Empty);
         }
+
+        if (own.DimLineExtend != table.DimLineExtend)
+        {
+            Add(DimensionStyleOverrideType.DimLineExtend, own.DimLineExtend);
+        }
+
+        if (own.BaselineSpacing != table.BaselineSpacing)
+        {
+            Add(DimensionStyleOverrideType.DimBaselineSpacing, own.BaselineSpacing);
+        }
+
+        if (own.SuppressExtension1 != table.SuppressExtension1)
+        {
+            Add(DimensionStyleOverrideType.ExtLine1Off, own.SuppressExtension1);
+        }
+
+        if (own.SuppressExtension2 != table.SuppressExtension2)
+        {
+            Add(DimensionStyleOverrideType.ExtLine2Off, own.SuppressExtension2);
+        }
+
+        if (own.SuppressDimLine1 != table.SuppressDimLine1)
+        {
+            Add(DimensionStyleOverrideType.DimLine1Off, own.SuppressDimLine1);
+        }
+
+        if (own.SuppressDimLine2 != table.SuppressDimLine2)
+        {
+            Add(DimensionStyleOverrideType.DimLine2Off, own.SuppressDimLine2);
+        }
+
+        if (own.SuppressTrailingZeros != table.SuppressTrailingZeros)
+        {
+            Add(DimensionStyleOverrideType.SuppressLinearTrailingZeros, own.SuppressTrailingZeros);
+        }
+
+        if (own.DecimalSeparator != table.DecimalSeparator)
+        {
+            Add(DimensionStyleOverrideType.DecimalSeparator, own.DecimalSeparator);
+        }
+
+        if (own.TextAbove != table.TextAbove)
+        {
+            Add(
+                DimensionStyleOverrideType.TextVerticalPlacement,
+                own.TextAbove ? DimensionStyleTextVerticalPlacement.Above : DimensionStyleTextVerticalPlacement.Centered);
+        }
+
+        if (own.TextAligned != table.TextAligned)
+        {
+            Add(DimensionStyleOverrideType.TextInsideAlign, own.TextAligned);
+            Add(DimensionStyleOverrideType.TextOutsideAlign, own.TextAligned);
+        }
     }
 
     internal static CadDimStyle ApplyOverrides(CadDimStyle style, Dimension source)
@@ -198,6 +251,41 @@ internal static class CadDimDxf
                 case DimensionStyleOverrideType.DimSuffix:
                     s = s with { Suffix = Convert.ToString(o.Value, CultureInfo.InvariantCulture) ?? string.Empty };
                     break;
+                case DimensionStyleOverrideType.DimLineExtend:
+                    s = s with { DimLineExtend = Num(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.DimBaselineSpacing:
+                    s = s with { BaselineSpacing = Positive(Num(o.Value), s.BaselineSpacing) };
+                    break;
+                case DimensionStyleOverrideType.ExtLine1Off:
+                    s = s with { SuppressExtension1 = Flag(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.ExtLine2Off:
+                    s = s with { SuppressExtension2 = Flag(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.DimLine1Off:
+                    s = s with { SuppressDimLine1 = Flag(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.DimLine2Off:
+                    s = s with { SuppressDimLine2 = Flag(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.SuppressLinearTrailingZeros:
+                    s = s with { SuppressTrailingZeros = Flag(o.Value) };
+                    break;
+                case DimensionStyleOverrideType.DecimalSeparator:
+                    s = s with { DecimalSeparator = o.Value is char c ? c : (char)Convert.ToInt32(o.Value, CultureInfo.InvariantCulture) };
+                    break;
+                case DimensionStyleOverrideType.TextVerticalPlacement:
+                    s = s with
+                    {
+                        TextAbove = o.Value is DimensionStyleTextVerticalPlacement placement
+                            ? placement != DimensionStyleTextVerticalPlacement.Centered
+                            : Convert.ToInt32(o.Value, CultureInfo.InvariantCulture) != (int)DimensionStyleTextVerticalPlacement.Centered,
+                    };
+                    break;
+                case DimensionStyleOverrideType.TextInsideAlign:
+                    s = s with { TextAligned = Flag(o.Value) };
+                    break;
                 default:
                     break;
             }
@@ -205,6 +293,8 @@ internal static class CadDimDxf
 
         return s;
     }
+
+    private static bool Flag(object value) => value is bool b ? b : Convert.ToInt32(value, CultureInfo.InvariantCulture) != 0;
 
     private static double Num(object value) => Convert.ToDouble(value, CultureInfo.InvariantCulture);
 
