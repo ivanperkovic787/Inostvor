@@ -14,6 +14,13 @@ namespace Inostvor.App.Controls;
 /// PLOT: jedan dijalog ispisa za cijeli Inostvor (AutoCAD-ov „Plot"). Modul daje <see cref="PlotSource"/>; opcije koje modul ne nudi
 /// (npr. Limits bez spremljenog pogleda, debljine linija) su onemogućene. Izlaz je PDF ili pisač; pregled se crta istim rendererom.
 /// </summary>
+internal enum PlotDialogResult
+{
+    Closed,
+    PickWindow,
+    FullPreview,
+}
+
 internal sealed class PlotDialog
 {
     private static readonly string[] AreaNames = ["Display — trenutni prikaz", "Extents — cijeli crtež", "Limits — zadnji spremljeni pogled", "Window — prozor (koordinate)"];
@@ -50,6 +57,9 @@ internal sealed class PlotDialog
     private readonly TextBox _defaultWeight = Box();
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Image _preview = new() { Stretch = Stretch.Uniform };
+    private readonly Button _wPick = new() { Content = "Odaberi na crtežu <", Padding = new Thickness(8, 2, 8, 2) };
+    private readonly Button _fullPreview = new() { Content = "Puni pregled…", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
+    private PlotDialogResult _result = PlotDialogResult.Closed;
     private ContentDialog? _dialog;
     private int _refreshToken;
 
@@ -60,12 +70,28 @@ internal sealed class PlotDialog
         _hwnd = hwnd;
     }
 
-    public static async Task ShowAsync(XamlRoot xamlRoot, PlotSource source, PlotSettings settings, nint hwnd)
+    /// <summary>Prikazuje dijalog ispisa (i puni pregled po želji). <c>true</c> = korisnik traži označavanje prozora na crtežu: pozivatelj pokreće odabir.</summary>
+    public static async Task<bool> ShowAsync(XamlRoot xamlRoot, PlotSource source, PlotSettings settings, nint hwnd)
     {
         ArgumentNullException.ThrowIfNull(xamlRoot);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(settings);
-        await new PlotDialog(source, settings, hwnd).RunAsync(xamlRoot);
+        while (true)
+        {
+            var dialog = new PlotDialog(source, settings, hwnd);
+            var result = await dialog.RunAsync(xamlRoot);
+            if (result == PlotDialogResult.PickWindow)
+            {
+                return true;
+            }
+
+            if (result == PlotDialogResult.FullPreview && await dialog.ShowFullPreviewAsync(xamlRoot))
+            {
+                continue; // natrag na postavke
+            }
+
+            return false;
+        }
     }
 
     private static TextBox Box() => new() { MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), FontSize = 12, MinWidth = 70 };
@@ -94,7 +120,7 @@ internal sealed class PlotDialog
     private static double ParseNum(TextBox box, double fallback)
         => double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : fallback;
 
-    private async Task RunAsync(XamlRoot xamlRoot)
+    private async Task<PlotDialogResult> RunAsync(XamlRoot xamlRoot)
     {
         BuildControls();
         LoadFromSettings();
@@ -114,7 +140,7 @@ internal sealed class PlotDialog
         left.Children.Add(Row("Što ispisati", _area));
         left.Children.Add(Row("Window X1, Y1", _wx1, _wy1));
         left.Children.Add(Row("Window X2, Y2", _wx2, _wy2));
-        left.Children.Add(Row(string.Empty, _wCurrent));
+        left.Children.Add(Row(string.Empty, _wCurrent, _wPick));
         left.Children.Add(Heading("Mjerilo i položaj"));
         left.Children.Add(_fit);
         left.Children.Add(Row("Mjerilo", _scalePaper, _scaleUnit, new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center }, _scaleDrawing, new TextBlock { Text = "jedinica crteža", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, FontSize = 11 }));
@@ -136,6 +162,7 @@ internal sealed class PlotDialog
             Child = _preview,
         });
         right.Children.Add(_info);
+        right.Children.Add(_fullPreview);
 
         var root = new Grid { ColumnSpacing = 16 };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -181,6 +208,7 @@ internal sealed class PlotDialog
 
         await Refresh();
         _ = await _dialog.ShowAsync();
+        return _result;
     }
 
     private void BuildControls()
@@ -229,6 +257,19 @@ internal sealed class PlotDialog
             };
         }
 
+        _wPick.Click += (_, _) =>
+        {
+            ReadToSettings();
+            _settings.Area = PlotArea.Window;
+            _result = PlotDialogResult.PickWindow;
+            _dialog?.Hide();
+        };
+        _fullPreview.Click += (_, _) =>
+        {
+            ReadToSettings();
+            _result = PlotDialogResult.FullPreview;
+            _dialog?.Hide();
+        };
         _wCurrent.Click += async (_, _) =>
         {
             if ((_source.Display ?? _source.Extents) is { } a)
@@ -336,6 +377,7 @@ internal sealed class PlotDialog
         }
 
         _wCurrent.IsEnabled = window;
+        _wPick.IsEnabled = true;
         _scalePaper.IsEnabled = !_settings.FitToPaper;
         _scaleDrawing.IsEnabled = !_settings.FitToPaper;
         _offX.IsEnabled = !_settings.CenterPlot;
@@ -396,6 +438,90 @@ internal sealed class PlotDialog
             CultureInfo.InvariantCulture,
             $"Papir {layout.PaperWidthMm:0.#} × {layout.PaperHeightMm:0.#} mm; ispis {layout.PlottedWidthMm:0.#} × {layout.PlottedHeightMm:0.#} mm; mjerilo {ratio}.")
             + (layout.Overflows ? " UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : string.Empty);
+    }
+
+    /// <summary>Veliki pregled stranice uz sažetak što se i kako ispisuje. <c>true</c> = povratak na postavke.</summary>
+    private async Task<bool> ShowFullPreviewAsync(XamlRoot xamlRoot)
+    {
+        var area = PlotLayoutCalculator.ResolveArea(_settings, _source);
+        if (area is not { } a)
+        {
+            return true;
+        }
+
+        var layout = PlotLayoutCalculator.Compute(_settings, a);
+        if (!layout.Valid)
+        {
+            return true;
+        }
+
+        var png = PlotRenderer.RenderPng(_source.Scene, layout, _settings, _source.NonPlotLayers, 150);
+        using var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(png);
+            _ = await writer.StoreAsync();
+            _ = await writer.FlushAsync();
+            _ = writer.DetachStream();
+        }
+
+        stream.Seek(0);
+        var image = new BitmapImage();
+        await image.SetSourceAsync(stream);
+
+        var inv = CultureInfo.InvariantCulture;
+        var scale = layout.Scale >= 1 ? string.Create(inv, $"{layout.Scale:0.###} : 1") : string.Create(inv, $"1 : {1 / layout.Scale:0.###}");
+        var areaName = _settings.Area switch
+        {
+            PlotArea.Display => "Display (trenutni prikaz)",
+            PlotArea.Extents => "Extents (cijeli crtež)",
+            PlotArea.Limits => "Limits (zadnji spremljeni pogled)",
+            _ => string.Create(inv, $"Window ({a.MinX:0.##}, {a.MinY:0.##}) – ({a.MaxX:0.##}, {a.MaxY:0.##})"),
+        };
+        var style = !_settings.UsePlotStyles ? "boje objekata (bez stilova ispisa)" : _settings.StyleMode switch
+        {
+            PlotStyleMode.Monochrome => "crno-bijelo",
+            PlotStyleMode.Grayscale => "sivi tonovi",
+            _ => "boje objekata",
+        };
+        var weights = _settings.UseLineweights ? "po objektima/slojevima" : string.Create(inv, $"jedinstvena {_settings.DefaultLineweightMm:0.##} mm");
+        var output = _settings.Destination == PlotDestination.Pdf ? "PDF datoteka" : "Pisač: " + _settings.PrinterName + string.Create(inv, $", kopija {_settings.Copies}");
+        var summary = string.Join(
+            Environment.NewLine,
+            "Izlaz: " + output,
+            string.Create(inv, $"Papir: {_settings.PaperName}, {(_settings.Landscape ? "položeno" : "uspravno")}, {layout.PaperWidthMm:0.#} × {layout.PaperHeightMm:0.#} mm{(_settings.UpsideDown ? ", okrenuto naopako" : string.Empty)}"),
+            "Područje: " + areaName,
+            string.Create(inv, $"Mjerilo: {scale}; ispis {layout.PlottedWidthMm:0.#} × {layout.PlottedHeightMm:0.#} mm; pomak {layout.OffsetXMm:0.#}, {layout.OffsetYMm:0.#} mm"),
+            "Boje: " + style + "; debljine linija: " + weights,
+            layout.Overflows ? "UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : "Ispis stane na papir.");
+
+        var size = xamlRoot.Size;
+        var width = Math.Max(600, size.Width - 160);
+        var height = Math.Max(400, size.Height - 330);
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(new Border
+        {
+            Width = width,
+            Height = height,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 90, 90, 90)),
+            Padding = new Thickness(10),
+            Child = new Image { Source = image, Stretch = Stretch.Uniform },
+        });
+        content.Children.Add(new TextBlock { Text = summary, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Pregled ispisa — " + _source.Title,
+            Content = content,
+            PrimaryButtonText = "Natrag na postavke",
+            CloseButtonText = "Zatvori",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot,
+        };
+        dialog.Resources["ContentDialogMinWidth"] = width + 60;
+        dialog.Resources["ContentDialogMaxWidth"] = width + 60;
+        dialog.Resources["ContentDialogMaxHeight"] = height + 260;
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private async Task<bool> ExecuteAsync()

@@ -56,6 +56,28 @@ public sealed class CadPlotCommandTests
     }
 
     [Fact]
+    public void Plot_OdabirProzora_DvaKutaPostavljajuWindowIPonovnoOtvarajuDijalog()
+    {
+        var vm = Open();
+        var requested = 0;
+        vm.PlotRequested += (_, _) => requested++;
+
+        vm.StartPlotWindowPick().ShouldBeTrue();
+        vm.ActiveToolName.ShouldBe("PLOTWINDOW");
+        vm.EnterCoordinates("100,50");
+        vm.EnterCoordinates("0,10");
+
+        vm.PlotSettings.Area.ShouldBe(Inostvor.Rendering.Plot.PlotArea.Window);
+        vm.PlotSettings.WindowMinX.ShouldBe(0, 1e-9);
+        vm.PlotSettings.WindowMinY.ShouldBe(10, 1e-9);
+        vm.PlotSettings.WindowMaxX.ShouldBe(100, 1e-9);
+        vm.PlotSettings.WindowMaxY.ShouldBe(50, 1e-9);
+        requested.ShouldBe(1);
+        vm.ActiveToolName.ShouldBeNull();
+        vm.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Plot_BezCrteza_NemaIzvoraINijeNaredba()
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(new CadDocument("a.dxf"), null)));

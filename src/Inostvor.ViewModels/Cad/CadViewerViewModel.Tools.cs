@@ -145,6 +145,7 @@ public sealed partial class CadViewerViewModel
         {
             "EXPLODE" => new CadExplodeTool(),
             "ZOOM" => NewZoomTool(),
+            "PLOTWINDOW" => new CadPlotWindowTool(PlotWindowPicked),
             "LINE" => new CadLineTool(),
             "PLINE" => new CadPolylineTool(),
             "CIRCLE" => new CadCircleTool(),

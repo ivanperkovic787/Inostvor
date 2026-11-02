@@ -43,6 +43,19 @@ public sealed partial class CadViewerViewModel
         };
     }
 
+    /// <summary>PLOT → Window: korisnik označava područje klikom na crtežu; po drugom kutu se dijalog ispisa ponovno otvara.</summary>
+    public bool StartPlotWindowPick() => StartTool("PLOTWINDOW");
+
+    private void PlotWindowPicked(Point2 a, Point2 b)
+    {
+        PlotSettings.Area = PlotArea.Window;
+        PlotSettings.WindowMinX = Math.Min(a.X, b.X);
+        PlotSettings.WindowMinY = Math.Min(a.Y, b.Y);
+        PlotSettings.WindowMaxX = Math.Max(a.X, b.X);
+        PlotSettings.WindowMaxY = Math.Max(a.Y, b.Y);
+        PlotRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     private bool RequestPlot()
     {
         if (_document is null)

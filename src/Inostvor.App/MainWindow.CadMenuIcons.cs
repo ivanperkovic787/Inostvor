@@ -53,6 +53,12 @@ public sealed partial class MainWindow
         ["AREA"] = new(16, ["M2,6 L8,2 L14,6 L13,14 H3 Z"], [], "M5,11 L11,5"),
         ["LIST"] = new(16, ["M5.25,3.5 H14.75 M5.25,8 H14.75 M5.25,12.5 H14.75"], [(2.8, 3.5), (2.8, 8), (2.8, 12.5)]),
         ["MASS"] = new(16, ["M3,8 A5,5 0 1 0 13,8 A5,5 0 1 0 3,8"], [], "M8,0.8 V15.2 M0.8,8 H15.2"),
+        ["FILE_NEW"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [], "M10,10 V15 M7.5,12.5 H12.5"),
+        ["FILE_OPEN"] = new(20, ["M3,12 V3 H17 V17 H8"], [], "M3,17 L10.5,9.5 M10.5,14 V9.5 H6"),
+        ["FILE_SAVE"] = new(20, ["M3,3 H14 L17,6 V17 H3 Z M6,3 V7 H12 V3"], [], "M6,11 H14 V17 H6 Z"),
+        ["FILE_SAVEAS"] = new(20, ["M2,2 H10 L13,5 V8 M2,2 V15 H8 M5,2 V6 H9"], [], "M9,18 L10,14 L16,8 L18.5,10.5 L12.5,16.5 Z M14.5,9.5 L17,12"),
+        ["FILE_PLOT"] = new(20, ["M2.5,11 H17.5 V16.5 H2.5 Z", "M6,11 V7.5 A4,4 0 0 1 14,7.5 V11", "M5,16.5 V19 H15 V16.5"], [(15.5, 3.5)], "M10,7.5 L15.5,3.5 M7.5,13.5 H12.5"),
+        ["FILE_BACK"] = new(20, ["M17,10 H4"], [], "M8.5,5 L4,10 L8.5,15"),
         ["ERASE"] = new(20, ["M4,6 H16 M8,6 V3.5 H12 V6 M5.5,6 L6.5,17 H13.5 L14.5,6"], [], "M8.5,9 V14 M11.5,9 V14"),
     };
 
@@ -84,6 +90,7 @@ public sealed partial class MainWindow
             (CadMenuDimLinear, "DIMLINEAR"), (CadMenuDimAligned, "DIMALIGNED"), (CadMenuDimContinue, "DIMCONTINUE"), (CadMenuDimBaseline, "DIMBASELINE"),
             (CadMenuDimRadius, "DIMRADIUS"), (CadMenuDimDiameter, "DIMDIAMETER"), (CadMenuDimArc, "DIMARC"), (CadMenuDimCenter, "DIMCENTER"),
             (CadMenuDimAngular, "DIMANGULAR"), (CadMenuDimOrdinate, "DIMORDINATE"), (CadMenuDimBreak, "DIMBREAK"), (CadMenuDimRegen, "DIMREGEN"),
+            (CadMenuNew, "FILE_NEW"), (CadMenuOpen, "FILE_OPEN"), (CadMenuSave, "FILE_SAVE"), (CadMenuSaveAs, "FILE_SAVEAS"), (CadMenuPlot, "FILE_PLOT"), (CadMenuBack, "FILE_BACK"),
             (CadMenuDimStyle, "DIMSTYLE"), (CadMenuDist, "DIST"), (CadMenuArea, "AREA"), (CadMenuList, "LIST"), (CadMenuMass, "MASS"),
         ];
 

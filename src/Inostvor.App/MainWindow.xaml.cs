@@ -178,6 +178,7 @@ public sealed partial class MainWindow : Window
         CadMenuDimStyle.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
         CadViewer.DimStyleManagerRequested += (_, _) => OpenDimStyleManager();
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
+        CadPlotButton.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadViewer.PlotRequested += (_, _) => OpenPlotDialog();
 
         CadViewer.PropertyChanged += (_, e) =>
@@ -960,9 +961,10 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (CadViewer.BuildPlotSource() is { } source)
+            if (CadViewer.BuildPlotSource() is { } source
+                && await Controls.PlotDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, source, CadViewer.PlotSettings, WinRT.Interop.WindowNative.GetWindowHandle(this)))
             {
-                await Controls.PlotDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, source, CadViewer.PlotSettings, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                _ = CadViewer.StartPlotWindowPick(); // korisnik označava prozor klikom na crtežu; po drugom kutu se dijalog sam otvara
             }
 
             ReturnFocusToCadCommand();
