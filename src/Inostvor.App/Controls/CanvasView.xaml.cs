@@ -247,7 +247,10 @@ public sealed partial class CanvasView : UserControl
         if (_fitPending)
         {
             _fitPending = false;
-            var useView = FitView is { } provider && provider(out var cx, out var cy, out var viewHeight);
+            var cx = 0.0;
+            var cy = 0.0;
+            var viewHeight = 0.0;
+            var useView = FitView is { } provider && provider(out cx, out cy, out viewHeight);
             if (useView)
             {
                 viewport.Camera.CenterOn(new Point2(cx, cy), viewport.Camera.ViewportHeight / viewHeight);
