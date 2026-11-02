@@ -1041,6 +1041,9 @@ public sealed class CadDocument
     /// </summary>
     public CadSavedView? SavedView { get; set; }
 
+    /// <summary>Korisnik je mijenjao pogled (zoom/pan) od zadnjeg otvaranja/spremanja; pita se za spremanje, ali nije u povijesti ni reviziji.</summary>
+    public bool ViewChanged { get; set; }
+
     /// <summary>Ime jedinica kad je <see cref="SourceUnits"/> jednako <see cref="CadDrawingUnits.Other"/> (inače <c>null</c>).</summary>
     public string? SourceUnitsName { get; private set; }
 

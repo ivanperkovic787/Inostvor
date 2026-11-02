@@ -70,6 +70,11 @@ public sealed class SceneRenderer : IDisposable
     private readonly SKPaint _gridPaint = new() { IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, Color = new SKColor(0x6A, 0x6A, 0x6A) };
     private readonly SKPaint _highlightStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.8f, Color = HighlightColor };
 
+    private readonly SKPaint _selectionHalo = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 5f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+    };
+
     // Izrez 7d: isti izgled kao _highlightStroke, ali s OBLIM spojem — koristi se samo za prorijedjeni niz odabranih
     // kontura (tupi kutovi, bez miter siljaka na oštrim zavojima). _highlightStroke se ne mijenja.
     private readonly SKPaint _selectionRunStroke = new()
@@ -910,6 +915,13 @@ public sealed class SceneRenderer : IDisposable
             if (hasPattern)
             {
                 primitives += FlushRun(canvas);
+                if (keepStyle && ReferenceEquals(paint, _stroke) && !ReferenceEquals(linetypePattern, SelectionDashPattern))
+                {
+                    // Odabrani objekt s vlastitim tipom linije: isti uzorak kao i neodabran, pa se odabir vidi kao blagi poluprozirni oreol ispod njega.
+                    _selectionHalo.Color = paint.Color.WithAlpha(90);
+                    primitives += DrawSegment(canvas, camera, item, _selectionHalo);
+                }
+
                 primitives += AddToDashRun(canvas, camera, item, paint, linetypePattern, linetypeScale);
                 continue;
             }
@@ -1849,5 +1861,6 @@ public sealed class SceneRenderer : IDisposable
         _runPath.Dispose();
         _dashRunPath.Dispose();
         _selectionRunStroke.Dispose();
+        _selectionHalo.Dispose();
     }
 }

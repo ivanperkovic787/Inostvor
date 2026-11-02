@@ -28,7 +28,7 @@ public sealed class CadDrawingTab : INotifyPropertyChanged
     public string DisplayPath => Document.FilePath ?? Document.SourcePath ?? string.Empty;
 
     /// <summary>Crtež ima nespremljene promjene.</summary>
-    public bool IsDirty => Document.IsDirty;
+    public bool IsDirty => Document.IsDirty || Document.ViewChanged;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

@@ -217,7 +217,7 @@ public sealed partial class CadViewerViewModel
 
         // Crtež se prvi put prikazuje u pogledu iz datoteke (zadnji pogled pri spremanju), a ne uklopljen na cijeli crtež.
         _savedViewPending = result.Document!.SavedView is not null;
-        _viewDirty = false;
+        result.Document.ViewChanged = false;
         return true;
     }
 

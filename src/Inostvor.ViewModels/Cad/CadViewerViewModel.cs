@@ -206,19 +206,18 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// Spremi je moguć za izmijenjen dokument. Crtež otvoren izravno u CAD-u: prvo Spremi traži potvrdu prepisivanja izvorne DXF
     /// datoteke (DWG izvor otvara „Spremi kao”); nakon toga je datoteka vezana pa Spremi piše bez pitanja.
     /// </summary>
-    public bool CanSave => SavingPossible && (IsDirty || _viewDirty);
+    public bool CanSave => SavingPossible && (IsDirty || _document?.ViewChanged == true);
 
-    // Promjena pogleda (zoom/pan) omogućuje Spremi, jer se pogled zapisuje u datoteku; ne ulazi u Undo ni u „izmijenjeno" dokumenta.
-    private bool _viewDirty;
-
+    // Promjena pogleda (zoom/pan) omogućuje Spremi i traži odluku pri zatvaranju, jer se pogled zapisuje u datoteku; ne ulazi u Undo.
+    // Zastavica živi u dokumentu, pa preživi promjenu kartice.
     private void MarkViewChanged()
     {
-        if (_document is null || _viewDirty)
+        if (_document is null || _document.ViewChanged)
         {
             return;
         }
 
-        _viewDirty = true;
+        _document.ViewChanged = true;
         Raise(nameof(CanSave));
     }
 
@@ -1091,7 +1090,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         RaiseSelectionState();
         PushScene(keepView: false);
         _savedViewPending = result.Document!.SavedView is not null;
-        _viewDirty = false;
+        result.Document.ViewChanged = false;
         UpdateHudScale(); // oznaka jedinica ovisi o novom dokumentu, ne samo o kameri
     }
 
@@ -1328,7 +1327,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (StillCurrent(document, version))
         {
             SaveStatus = "Spremljeno: " + path;
-            _viewDirty = false;
+            document.ViewChanged = false;
             Raise(nameof(CanSave));
 
             // Naslov prati stvarno vezanu datoteku (ne izvor) i mijenja se TEK nakon uspješnog spremanja: svi neuspjesi i odbijanja
@@ -1388,7 +1387,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     private async Task<bool> ConfirmDiscardActiveAsync()
     {
         var document = _document;
-        if (document is null || !document.IsDirty)
+        if (document is null || (!document.IsDirty && !document.ViewChanged))
         {
             return true;
         }
@@ -1414,7 +1413,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                     return true; // svjesno odbacivanje
                 case UnsavedChangesChoice.Save:
                     var saved = await SaveAsync().ConfigureAwait(true);
-                    return saved && ReferenceEquals(_document, document) && !document.IsDirty;
+                    return saved && ReferenceEquals(_document, document) && !document.IsDirty && !document.ViewChanged;
                 default:
                     return false; // Odustani
             }
