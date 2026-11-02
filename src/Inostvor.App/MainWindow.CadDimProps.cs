@@ -13,6 +13,44 @@ public sealed partial class MainWindow
 {
     private bool _buildingDimProps;
 
+    // Grupe svojstava kote su zadano zatvorene; otvorene grupe se pamte dok se panel ponovno gradi (promjena odabira, vrijednosti).
+    private readonly HashSet<string> _expandedDimGroups = new(StringComparer.Ordinal);
+
+    private Button BuildDimGroupHeader(string group, StackPanel container)
+    {
+        var sign = new TextBlock { Text = container.Visibility == Visibility.Visible ? "−" : "+", FontSize = 13, Width = 16, VerticalAlignment = VerticalAlignment.Center };
+        var header = new Button
+        {
+            Padding = new Thickness(0, 2, 0, 2),
+            MinHeight = 0,
+            MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(0, 6, 0, 0),
+            AllowFocusOnInteraction = false,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    sign,
+                    new TextBlock { Text = group, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+        header.Click += (_, _) =>
+        {
+            var open = container.Visibility != Visibility.Visible;
+            container.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            sign.Text = open ? "−" : "+";
+            _ = open ? _expandedDimGroups.Add(group) : _expandedDimGroups.Remove(group);
+            ReturnFocusToCadCommandLine();
+        };
+        return header;
+    }
+
     private void InitializeCadDimProps()
     {
         CadViewer.PropertyChanged += (_, e) =>
@@ -33,10 +71,25 @@ public sealed partial class MainWindow
     {
         foreach (var child in CadDimPropsPanel.Children)
         {
-            if (child is Grid { Children.Count: > 1 } row && row.Children[1] is Control control && control.Tag is not "readonly")
+            if (child is StackPanel group)
             {
-                control.IsEnabled = CadViewer.CanChangeLayer;
+                foreach (var inner in group.Children)
+                {
+                    SetDimRowEnabled(inner);
+                }
             }
+            else
+            {
+                SetDimRowEnabled(child);
+            }
+        }
+    }
+
+    private void SetDimRowEnabled(UIElement child)
+    {
+        if (child is Grid { Children.Count: > 1 } row && row.Children[1] is Control control && control.Tag is not "readonly")
+        {
+            control.IsEnabled = CadViewer.CanChangeLayer;
         }
     }
 
@@ -66,21 +119,25 @@ public sealed partial class MainWindow
                 Margin = new Thickness(0, 4, 0, 2),
             });
             var group = string.Empty;
+            StackPanel? container = null;
             foreach (var row in rows)
             {
                 if (row.Group.Length > 0 && !string.Equals(row.Group, group, StringComparison.Ordinal))
                 {
                     group = row.Group;
-                    CadDimPropsPanel.Children.Add(new TextBlock
-                    {
-                        Text = group,
-                        FontSize = 12,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                        Margin = new Thickness(0, 8, 0, 2),
-                    });
+                    container = new StackPanel { Visibility = _expandedDimGroups.Contains(group) ? Visibility.Visible : Visibility.Collapsed };
+                    CadDimPropsPanel.Children.Add(BuildDimGroupHeader(group, container));
+                    CadDimPropsPanel.Children.Add(container);
                 }
 
-                CadDimPropsPanel.Children.Add(BuildDimPropRow(row));
+                if (container is not null)
+                {
+                    container.Children.Add(BuildDimPropRow(row));
+                }
+                else
+                {
+                    CadDimPropsPanel.Children.Add(BuildDimPropRow(row));
+                }
             }
 
             UpdateCadDimPropsEnabled();
