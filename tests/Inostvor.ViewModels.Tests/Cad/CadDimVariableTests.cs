@@ -119,7 +119,7 @@ public sealed class CadDimVariableTests
 
         groups.ShouldBe(["Mjerilo", "Razno", "Geometrija", "Linije i strelice", "Tekst", "Prilagodba", "Primarne jedinice"]);
         vm.SelectionDimProperties.Single(r => r.Key == "DIMKIND").ReadOnly.ShouldBeTrue();
-        vm.SelectionDimProperties.Single(r => r.Key == "DIMBLK").Options.Count.ShouldBe(5);
+        vm.SelectionDimProperties.Single(r => r.Key == "DIMBLK").Options.Count.ShouldBe(9);
     }
 
     [Fact]

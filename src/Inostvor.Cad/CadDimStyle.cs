@@ -17,6 +17,18 @@ public enum CadDimArrow
 
     /// <summary>Bez strelice.</summary>
     None,
+
+    /// <summary>Ispunjena točka (krug) na vrhu kote.</summary>
+    Dot,
+
+    /// <summary>Prazna točka (samo obris kruga).</summary>
+    DotBlank,
+
+    /// <summary>Prazan kvadrat.</summary>
+    Box,
+
+    /// <summary>Ispunjen kvadrat.</summary>
+    BoxFilled,
 }
 
 /// <summary>

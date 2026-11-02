@@ -296,6 +296,10 @@ internal static class CadDimDxf
         CadDimArrow.Open => DimensionArrowhead.Open,
         CadDimArrow.Oblique => DimensionArrowhead.Oblique,
         CadDimArrow.None => DimensionArrowhead.None,
+        CadDimArrow.Dot => DimensionArrowhead.Dot,
+        CadDimArrow.DotBlank => DimensionArrowhead.DotBlank,
+        CadDimArrow.Box => DimensionArrowhead.Box,
+        CadDimArrow.BoxFilled => DimensionArrowhead.BoxFilled,
         _ => DimensionArrowhead.Closed,
     };
 
@@ -320,6 +324,26 @@ internal static class CadDimDxf
         if (Same(name, DimensionArrowhead.Oblique.Name))
         {
             return CadDimArrow.Oblique;
+        }
+
+        if (Same(name, DimensionArrowhead.Dot.Name))
+        {
+            return CadDimArrow.Dot;
+        }
+
+        if (Same(name, DimensionArrowhead.DotBlank.Name))
+        {
+            return CadDimArrow.DotBlank;
+        }
+
+        if (Same(name, DimensionArrowhead.Box.Name))
+        {
+            return CadDimArrow.Box;
+        }
+
+        if (Same(name, DimensionArrowhead.BoxFilled.Name))
+        {
+            return CadDimArrow.BoxFilled;
         }
 
         return Same(name, DimensionArrowhead.None.Name) ? CadDimArrow.None : CadDimArrow.ClosedFilled;

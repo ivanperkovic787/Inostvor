@@ -1031,6 +1031,44 @@ public static class CadDimGeometry
                     break;
                 }
 
+                case CadDimArrow.Dot:
+                case CadDimArrow.DotBlank:
+                {
+                    // Krug promjera DIMASZ sa središtem u vrhu; ispuna kao koncentrični krugovi (renderer ne ispunjava).
+                    var r = size / 2.0;
+                    shape.Add(CirclePoints(tip, r));
+                    if (Style.Arrow == CadDimArrow.Dot)
+                    {
+                        foreach (var k in DotFillFractions)
+                        {
+                            shape.Add(CirclePoints(tip, r * k));
+                        }
+                    }
+
+                    break;
+                }
+
+                case CadDimArrow.Box:
+                case CadDimArrow.BoxFilled:
+                {
+                    var h = size / 2.0;
+                    var p1 = Add(Add(tip, Mul(back, h)), Mul(perp, h));
+                    var p2 = Add(Sub(tip, Mul(back, h)), Mul(perp, h));
+                    var p3 = Sub(Sub(tip, Mul(back, h)), Mul(perp, h));
+                    var p4 = Sub(Add(tip, Mul(back, h)), Mul(perp, h));
+                    shape.Add([p1, p2, p3, p4, p1]);
+                    if (Style.Arrow == CadDimArrow.BoxFilled)
+                    {
+                        foreach (var k in BoxFillFractions)
+                        {
+                            var off = Mul(perp, h * k);
+                            shape.Add([Add(Add(tip, Mul(back, h)), off), Add(Sub(tip, Mul(back, h)), off)]);
+                        }
+                    }
+
+                    break;
+                }
+
                 default:
                     break;
             }
@@ -1040,6 +1078,23 @@ public static class CadDimGeometry
                 _arrows.Add(shape);
             }
         }
+
+        private static IReadOnlyList<CadPoint> CirclePoints(CadPoint center, double radius)
+        {
+            const int n = 24;
+            var points = new CadPoint[n + 1];
+            for (var i = 0; i <= n; i++)
+            {
+                var a = 2.0 * Math.PI * (i % n) / n;
+                points[i] = new CadPoint(center.X + (radius * Math.Cos(a)), center.Y + (radius * Math.Sin(a)));
+            }
+
+            return points;
+        }
+
+        private static readonly double[] DotFillFractions = [0.8, 0.6, 0.4, 0.2];
+
+        private static readonly double[] BoxFillFractions = [-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75];
 
         public CadDimGraphic Finish(CadPoint anchor)
             => new(

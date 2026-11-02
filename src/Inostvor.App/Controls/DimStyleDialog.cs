@@ -77,8 +77,6 @@ internal sealed class DimStyleEditor
         public CheckBox Box { get; } = new() { Content = label, MinHeight = 0 };
     }
 
-    private static readonly string[] ArrowNames = ["Zatvorena ispunjena", "Zatvorena prazna", "Otvorena", "Kosa crtica", "Bez strelice"];
-
     private static readonly string[] FontNames = ["Standard (uspravni)", "Kurziv (nagnuti)", "Široki", "Uski"];
 
     private readonly CadViewerViewModel _cad;
@@ -88,7 +86,7 @@ internal sealed class DimStyleEditor
     private readonly Canvas _preview = new() { Width = 380, Height = 250 };
     private readonly List<NumField> _numbers = [];
     private readonly List<BoolField> _flags = [];
-    private readonly ComboBox _arrow = new() { ItemsSource = ArrowNames, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4), Width = 190 };
+    private readonly ComboBox _arrow = DimArrowPreview.CreateCombo();
     private const string BuiltInFont = "(ugrađeni jednolinijski)";
 
     private readonly ComboBox _family = new()

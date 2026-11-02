@@ -204,19 +204,30 @@ public sealed partial class MainWindow
                 PlaceholderText = row.IsMixed ? "različito" : string.Empty,
                 IsEnabled = CadViewer.CanChangeLayer,
             };
-            foreach (var option in row.Options)
+            var arrowRow = row.Key == "DIMBLK" && row.Options.Count == Controls.DimArrowPreview.Names.Length;
+            for (var i = 0; i < row.Options.Count; i++)
             {
-                combo.Items.Add(option);
+                combo.Items.Add(arrowRow
+                    ? new ComboBoxItem { Tag = row.Options[i], Content = Controls.DimArrowPreview.Build(i, Controls.DimArrowPreview.Names[i]) }
+                    : row.Options[i]);
             }
 
             if (!row.IsMixed && row.Options.Contains(row.Value))
             {
-                combo.SelectedItem = row.Value;
+                combo.SelectedItem = arrowRow
+                    ? combo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => string.Equals(i.Tag as string, row.Value, StringComparison.Ordinal))
+                    : row.Value;
             }
 
             combo.SelectionChanged += (_, _) =>
             {
-                if (_buildingDimProps || combo.SelectedItem is not string chosen)
+                var chosen = combo.SelectedItem switch
+                {
+                    string text => text,
+                    ComboBoxItem { Tag: string tag } => tag,
+                    _ => null,
+                };
+                if (_buildingDimProps || chosen is null)
                 {
                     return;
                 }

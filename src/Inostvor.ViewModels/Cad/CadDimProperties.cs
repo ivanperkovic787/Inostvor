@@ -63,7 +63,7 @@ internal static class CadDimProperties
         Func<CadDimension, string, (CadDimension? Dim, string? Error)> Set);
 
     private static readonly string[] YesNo = [Yes, No];
-    private static readonly string[] ArrowNames = ["Zatvorena puna", "Zatvorena prazna", "Otvorena", "Kosa crtica", "Bez strelice"];
+    private static readonly string[] ArrowNames = ["Zatvorena puna", "Zatvorena prazna", "Otvorena", "Kosa crtica", "Bez strelice", "Točka", "Točka prazna", "Kvadrat prazan", "Kvadrat pun"];
     private static readonly string[] FontNames = ["Standardni", "Kurziv", "Široki", "Uski"];
     private static readonly string[] TextPositions = ["Iznad kotne linije", "U kotnoj liniji"];
     private static readonly string[] TextAlignments = ["S kotnom linijom", "Vodoravno"];
