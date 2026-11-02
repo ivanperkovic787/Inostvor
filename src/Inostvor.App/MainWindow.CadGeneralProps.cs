@@ -32,13 +32,9 @@ public sealed partial class MainWindow
     /// <summary>Nakon potvrde vrijednosti u Properties tipkovnica opet ide u naredbeni redak (odgođeno: panel se može još graditi).</summary>
     private void ReturnFocusToCadCommandLine()
     {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (ViewModel.IsCadMode && CadViewer.CanInquire)
-            {
-                CadCommandInput.Focus(FocusState.Programmatic);
-            }
-        });
+        // Jedan odgođeni poziv nije dovoljan: izbornik se zatvara i panel se ponovno gradi POSLIJE, pa bi fokus ostao u svojstvima.
+        // Zato se koristi isto kratko ponavljanje kao pri promjeni kartice.
+        FocusCadCommandLineDeferred();
     }
 
     private void UpdateCadGeneralPropsEnabled()
