@@ -214,6 +214,10 @@ public sealed partial class CadViewerViewModel
         };
         tab.CommandLog.Add("Otvoreno: " + name);
         AddAndActivate(tab);
+
+        // Crtež se prvi put prikazuje u pogledu iz datoteke (zadnji pogled pri spremanju), a ne uklopljen na cijeli crtež.
+        _savedViewPending = result.Document!.SavedView is not null;
+        _viewDirty = false;
         return true;
     }
 
@@ -266,6 +270,7 @@ public sealed partial class CadViewerViewModel
     private void InstallTab(CadDrawingTab tab)
     {
         var document = tab.Document;
+        _savedViewPending = false; // tab ima vlastiti pogled (HasView); pogled iz datoteke vrijedi samo pri prvom otvaranju
         _selection.Clear();
         ResetGesture();
         _previewPaths = [];
