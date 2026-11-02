@@ -10,7 +10,7 @@ internal static class PlotPrinter
 
     public static string? DefaultPrinter()
     {
-        using var settings = new PrinterSettings();
+        var settings = new PrinterSettings();
         return settings.IsValid ? settings.PrinterName : null;
     }
 
