@@ -210,6 +210,96 @@ internal static class CadDimDxf
         }
     }
 
+    // ---- Dodatna svojstva kote koja DXF nema kao nadjačavanje (DIMDLI, prekid, font) ----
+    // Zapisuju se kao prošireni podaci (XDATA) kote, aplikacija INOSTVOR_DIM, tekstualni zapisi "KLJUC=vrijednost".
+    // Zapisuje se samo ono što se razlikuje od zadanog stila; drugi CAD programi ove podatke ignoriraju.
+
+    private const string ExtraApp = "INOSTVOR_DIM";
+
+    internal static void AddExtras(Dimension target, CadDimStyle own)
+    {
+        var d = CadDimStyle.Default;
+        var records = new List<string>();
+        if (own.BaselineSpacing != d.BaselineSpacing)
+        {
+            records.Add("DLI=" + own.BaselineSpacing.ToString("R", CultureInfo.InvariantCulture));
+        }
+
+        if (own.BreakSize != d.BreakSize)
+        {
+            records.Add("BRK=" + own.BreakSize.ToString("R", CultureInfo.InvariantCulture));
+        }
+
+        if (own.Font != d.Font)
+        {
+            records.Add("FNT=" + ((int)own.Font).ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (!string.IsNullOrEmpty(own.FontFamily))
+        {
+            records.Add("FAM=" + own.FontFamily);
+        }
+
+        if (records.Count == 0)
+        {
+            return;
+        }
+
+        var xdata = new XData(new ApplicationRegistry(ExtraApp));
+        foreach (var record in records)
+        {
+            xdata.XDataRecord.Add(new XDataRecord(XDataCode.String, record));
+        }
+
+        target.XData.Add(xdata);
+    }
+
+    internal static CadDimStyle ApplyExtras(CadDimStyle style, Dimension source)
+    {
+        if (!source.XData.TryGetValue(ExtraApp, out var xdata))
+        {
+            return style;
+        }
+
+        var s = style;
+        foreach (var record in xdata.XDataRecord)
+        {
+            if (record.Value is not string text)
+            {
+                continue;
+            }
+
+            var eq = text.IndexOf('=', StringComparison.Ordinal);
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var key = text[..eq];
+            var value = text[(eq + 1)..];
+            var hasNumber = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number);
+            switch (key)
+            {
+                case "DLI" when hasNumber && number > 0:
+                    s = s with { BaselineSpacing = number };
+                    break;
+                case "BRK" when hasNumber && number >= 0:
+                    s = s with { BreakSize = number };
+                    break;
+                case "FNT" when hasNumber && Enum.IsDefined((CadDimFont)(int)number):
+                    s = s with { Font = (CadDimFont)(int)number };
+                    break;
+                case "FAM":
+                    s = s with { FontFamily = value };
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return s;
+    }
+
     internal static CadDimStyle ApplyOverrides(CadDimStyle style, Dimension source)
     {
         var s = style;
@@ -475,7 +565,7 @@ internal static class CadDimDxf
             return false;
         }
 
-        var cs = ApplyOverrides(style(d.Style), d);
+        var cs = ApplyExtras(ApplyOverrides(style(d.Style), d), d);
         CadDimension? dim = null;
         switch (d)
         {

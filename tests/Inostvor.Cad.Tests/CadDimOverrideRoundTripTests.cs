@@ -46,6 +46,25 @@ public sealed class CadDimOverrideRoundTripTests : IDisposable
         s.DimLineExtend.ShouldBe(1.5, 1e-9);
     }
 
+    [Fact]
+    public void DodatnaSvojstvaKote_DimdliPrekidFont_PreživljavajuSpremanjeIOtvaranje()
+    {
+        var style = CadDimStyle.Default with { BaselineSpacing = 5.5, BreakSize = 2.25, Font = CadDimFont.Italic, FontFamily = "Arial" };
+        var doc = new CadDocument();
+        doc.Add(new CadDimension(0, "0", CadDimKind.Linear, style, new CadPoint(0, 0), new CadPoint(100, 0), new CadPoint(50, 10), default));
+
+        var path = Path.Combine(_dir, "extras.dxf");
+        CadDxfWriter.Write(doc, path, acknowledgeUnsupported: true).Error.ShouldBeNull();
+
+        var read = CadDxfReader.Read(path);
+        read.Error.ShouldBeNull();
+        var s = read.Document!.Entities.OfType<CadDimension>().Single().Style;
+        s.BaselineSpacing.ShouldBe(5.5, 1e-9);
+        s.BreakSize.ShouldBe(2.25, 1e-9);
+        s.Font.ShouldBe(CadDimFont.Italic);
+        s.FontFamily.ShouldBe("Arial");
+    }
+
     [Theory]
     [InlineData(CadDimArrow.Oblique)]
     [InlineData(CadDimArrow.Dot)]

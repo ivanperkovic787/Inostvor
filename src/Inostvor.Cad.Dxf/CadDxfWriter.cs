@@ -200,6 +200,8 @@ public static class CadDxfWriter
             CadDimDxf.AddOverrides(result, dim.Style, table);
         }
 
+        CadDimDxf.AddExtras(result, dim.Style);
+
         return result;
     }
 
