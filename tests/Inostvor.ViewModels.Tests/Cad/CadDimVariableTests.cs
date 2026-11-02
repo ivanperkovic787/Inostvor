@@ -108,4 +108,47 @@ public sealed class CadDimVariableTests
 
         Dim(vm).Style.ShouldBe(CadDimStyle.Default);
     }
+
+    [Fact]
+    public void SvojstvaKote_SuUGrupamaKaoUAutoCadu()
+    {
+        var vm = Open();
+        vm.SelectAll();
+
+        var groups = vm.SelectionDimProperties.Select(r => r.Group).Distinct().ToList();
+
+        groups.ShouldBe(["Razno", "Geometrija", "Linije i strelice", "Tekst", "Prilagodba", "Primarne jedinice"]);
+        vm.SelectionDimProperties.Single(r => r.Key == "DIMKIND").ReadOnly.ShouldBeTrue();
+        vm.SelectionDimProperties.Single(r => r.Key == "DIMBLK").Options.Count.ShouldBe(5);
+    }
+
+    [Fact]
+    public void SvojstvoKote_IzbornaPolja_MijenjajuStilIZamjenskiTekst()
+    {
+        var vm = Open();
+        vm.SelectAll();
+
+        vm.SetSelectionDimProperty("DIMSE1", "Ne").ShouldBeNull();
+        vm.SetSelectionDimProperty("DIMBLK", "Kosa crtica").ShouldBeNull();
+        vm.SetSelectionDimProperty("DIMTEXTOVR", "R<>").ShouldBeNull();
+
+        Dim(vm).Style.SuppressExtension1.ShouldBeTrue();
+        Dim(vm).Style.Arrow.ShouldBe(CadDimArrow.Oblique);
+        Dim(vm).TextOverride.ShouldBe("R<>");
+        vm.SetSelectionDimProperty("DIMSE1", "možda").ShouldNotBeNull();
+        vm.SetSelectionDimProperty("DIMKIND", "Radijus").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void SvojstvoKote_PrazanZamjenskiTekst_VracaIzmjerenuVrijednost()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.SetSelectionDimProperty("DIMTEXTOVR", "X").ShouldBeNull();
+
+        vm.SetSelectionDimProperty("DIMTEXTOVR", string.Empty).ShouldBeNull();
+
+        Dim(vm).TextOverride.ShouldBeNull();
+        vm.SelectionDimProperties.Single(r => r.Key == "DIMTEXTOVR").IsMixed.ShouldBeFalse();
+    }
 }

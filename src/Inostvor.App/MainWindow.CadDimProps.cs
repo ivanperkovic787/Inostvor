@@ -33,9 +33,9 @@ public sealed partial class MainWindow
     {
         foreach (var child in CadDimPropsPanel.Children)
         {
-            if (child is Grid { Children.Count: > 1 } row && row.Children[1] is TextBox box)
+            if (child is Grid { Children.Count: > 1 } row && row.Children[1] is Control control && control.Tag is not "readonly")
             {
-                box.IsEnabled = CadViewer.CanChangeLayer;
+                control.IsEnabled = CadViewer.CanChangeLayer;
             }
         }
     }
@@ -65,8 +65,21 @@ public sealed partial class MainWindow
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 4, 0, 2),
             });
+            var group = string.Empty;
             foreach (var row in rows)
             {
+                if (row.Group.Length > 0 && !string.Equals(row.Group, group, StringComparison.Ordinal))
+                {
+                    group = row.Group;
+                    CadDimPropsPanel.Children.Add(new TextBlock
+                    {
+                        Text = group,
+                        FontSize = 12,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Margin = new Thickness(0, 8, 0, 2),
+                    });
+                }
+
                 CadDimPropsPanel.Children.Add(BuildDimPropRow(row));
             }
 
@@ -92,17 +105,70 @@ public sealed partial class MainWindow
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         ToolTipService.SetToolTip(label, row.Label);
+        grid.Children.Add(label);
+
+        if (row.ReadOnly)
+        {
+            var value = new TextBlock
+            {
+                Text = row.IsMixed ? "različito" : row.Value,
+                FontSize = 12,
+                Opacity = 0.9,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Tag = "readonly",
+            };
+            Grid.SetColumn(value, 1);
+            grid.Children.Add(value);
+            return grid;
+        }
+
+        if (row.Options.Count > 0)
+        {
+            var combo = new ComboBox
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 0,
+                Padding = new Thickness(6, 3, 6, 3),
+                FontSize = 12,
+                PlaceholderText = row.IsMixed ? "različito" : string.Empty,
+                IsEnabled = CadViewer.CanChangeLayer,
+            };
+            foreach (var option in row.Options)
+            {
+                combo.Items.Add(option);
+            }
+
+            if (!row.IsMixed && row.Options.Contains(row.Value))
+            {
+                combo.SelectedItem = row.Value;
+            }
+
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (_buildingDimProps || combo.SelectedItem is not string chosen)
+                {
+                    return;
+                }
+
+                _ = CadViewer.SetSelectionDimProperty(row.Key, chosen);
+                ReturnFocusToCadCommandLine();
+            };
+            Grid.SetColumn(combo, 1);
+            grid.Children.Add(combo);
+            return grid;
+        }
+
         var box = new TextBox
         {
             Text = row.Value,
-            PlaceholderText = row.Value.Length == 0 ? "različito" : string.Empty,
+            PlaceholderText = row.IsMixed ? "različito" : string.Empty,
             FontSize = 12,
             MinHeight = 0,
             Padding = new Thickness(6, 3, 6, 3),
             IsEnabled = CadViewer.CanChangeLayer,
         };
         Grid.SetColumn(box, 1);
-        grid.Children.Add(label);
         grid.Children.Add(box);
 
         void Commit()

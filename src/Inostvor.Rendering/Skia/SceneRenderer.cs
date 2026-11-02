@@ -1055,8 +1055,63 @@ public sealed class SceneRenderer : IDisposable
                 return drawn;
         }
 
+        FitDashPatternToSegment();
         _dashRunHasPoint = true;
         return drawn;
+    }
+
+    /// <summary>
+    /// Uzorak se po segmentu prilagođava tako da segment počinje I završava punom crtom iste duljine (kao u AutoCAD-u): razmaci i
+    /// ostale crte se blago rastegnu ili stisnu, pa su svi kutovi jednaki. Prekratak segment ostaje jedna crta.
+    /// </summary>
+    private void FitDashPatternToSegment()
+    {
+        if (_dashRunIntervals is not { Length: > 1 } intervals)
+        {
+            return;
+        }
+
+        float length;
+        using (var measure = new SKPathMeasure(_dashRunPath, false))
+        {
+            length = measure.Length;
+        }
+
+        var first = intervals[0];
+        var period = 0f;
+        foreach (var interval in intervals)
+        {
+            period += interval;
+        }
+
+        var rest = period - first;
+        if (!float.IsFinite(length) || length <= first + 0.5f || rest <= 0f)
+        {
+            return;
+        }
+
+        var floor = Math.Max(1, (int)Math.Floor((length - first) / period));
+        var best = 0f;
+        var bestDistance = float.MaxValue;
+        for (var n = floor; n <= floor + 1; n++)
+        {
+            var factor = (((length - first) / n) - first) / rest;
+            if (factor is >= 0.3f and <= 3f && Math.Abs(factor - 1f) < bestDistance)
+            {
+                best = factor;
+                bestDistance = Math.Abs(factor - 1f);
+            }
+        }
+
+        if (best <= 0f)
+        {
+            return;
+        }
+
+        for (var i = 1; i < intervals.Length; i++)
+        {
+            intervals[i] = Math.Max(0.5f, intervals[i] * best);
+        }
     }
 
     /// <summary>Iscrta skupljeni isprekidani put (olovka se privremeno namješta za tu konturu i vraća); vraća broj linijskih primitiva.</summary>

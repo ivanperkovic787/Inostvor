@@ -1111,7 +1111,11 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.NewDrawingInNewTab() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.ActivateTab(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CloseTabAsync(Inostvor.ViewModels.Cad.CadDrawingTab! tab) -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.Cad.CadDimPropertyRow
-Inostvor.ViewModels.Cad.CadDimPropertyRow.CadDimPropertyRow(string! key, string! label, string! value, string! hint) -> void
+Inostvor.ViewModels.Cad.CadDimPropertyRow.CadDimPropertyRow(string! key, string! label, string! value, string! hint, string! group = "", System.Collections.Generic.IReadOnlyList<string!>? options = null, bool readOnly = false, bool mixed = false) -> void
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Group.get -> string!
+Inostvor.ViewModels.Cad.CadDimPropertyRow.IsMixed.get -> bool
+Inostvor.ViewModels.Cad.CadDimPropertyRow.Options.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadDimPropertyRow.ReadOnly.get -> bool
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Hint.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Key.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Label.get -> string!

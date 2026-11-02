@@ -77,8 +77,9 @@ public sealed partial class CadViewerViewModel
 
             return [.. CadDimProperties.All.Select(def =>
             {
-                var values = dims.Select(d => def.Get(d.Style)).Distinct(StringComparer.Ordinal).Take(2).ToList();
-                return new CadDimPropertyRow(def.Key, def.Label, values.Count == 1 ? values[0] : string.Empty, def.Hint);
+                var values = dims.Select(def.Get).Distinct(StringComparer.Ordinal).Take(2).ToList();
+                var mixed = values.Count > 1;
+                return new CadDimPropertyRow(def.Key, def.Label, mixed ? string.Empty : values[0], def.Hint, def.Group, def.Options, def.ReadOnly, mixed);
             })];
         }
     }
@@ -102,16 +103,16 @@ public sealed partial class CadViewerViewModel
         string? error = null;
         foreach (var dim in SelectedEntities().OfType<CadDimension>())
         {
-            var (style, problem) = def.Set(dim.Style, text);
-            error = style is null ? problem : style.Validate();
+            var (updated, problem) = def.Set(dim, text);
+            error = updated is null ? problem : updated.Style.Validate();
             if (error is not null)
             {
                 break;
             }
 
-            if (style != dim.Style)
+            if (updated != dim)
             {
-                changed.Add(dim with { Style = style! });
+                changed.Add(updated!);
             }
         }
 
