@@ -84,7 +84,11 @@ public sealed partial class MainWindow : Window
         CadMenuNew.Click += OnCadNewClick;
 
         // Slojevi: upravitelj, trenutni sloj iz objekta, prethodni sloj i prekidači trenutnog sloja (jedan put prema modelu).
-        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer, this);
+        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer, this, () =>
+        {
+            Activate();
+            ReturnFocusToCadCommandLine();
+        });
         CadLayerMakeCurrentButton.Click += (_, _) => ReportLayerProblem(CadViewer.MakeObjectLayerCurrent());
         CadLayerPrevButton.Click += (_, _) => CadViewer.LayerPrevious();
         CadLayerOnToggle.Click += (_, _) => EditActiveLayer(l => l with { Visible = CadLayerOnToggle.IsChecked == true });

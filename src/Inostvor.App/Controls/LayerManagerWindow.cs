@@ -85,7 +85,7 @@ internal sealed class LayerManagerWindow : Window
     /// Otvara (ili dovodi u prvi plan) jedini prozor upravitelja slojeva. Prozor je u vlasništvu glavnog prozora: ostaje iznad
     /// crteža, nema vlastitu stavku na traci zadataka i skriva se/zatvara zajedno s aplikacijom. Širok je taman da se vide svi stupci.
     /// </summary>
-    public static void ShowFor(CadViewerViewModel vm, Window owner)
+    public static void ShowFor(CadViewerViewModel vm, Window owner, Action? onClosed = null)
     {
         ArgumentNullException.ThrowIfNull(vm);
         ArgumentNullException.ThrowIfNull(owner);
@@ -93,6 +93,11 @@ internal sealed class LayerManagerWindow : Window
         {
             var window = new LayerManagerWindow(vm);
             _instance = window;
+            if (onClosed is not null)
+            {
+                window.Closed += (_, _) => onClosed();
+            }
+
             var ownerHandle = WinRT.Interop.WindowNative.GetWindowHandle(owner);
             var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
             _ = SetWindowLongPtr(handle, GwlpHwndParent, ownerHandle);

@@ -956,8 +956,6 @@ public sealed class SceneRenderer : IDisposable
     };
 
     private readonly SKPath _dashRunPath = new();
-    private Contour? _dashRunContour;
-    private int _dashRunLastIndex;
     private bool _dashRunHasPoint;
     private int _dashRunCount;
     private float[]? _dashRunIntervals;
@@ -965,9 +963,6 @@ public sealed class SceneRenderer : IDisposable
     private SKColor _dashRunColor;
     private SKPaint? _dashRunPaint;
     private float _dashRunWidth;
-    private Contour? _dashPhaseContour;
-    private int _dashPhaseNextIndex;
-    private double _dashPhaseLength;
 
     /// <summary>Uzorak tipa linije konture (njezin, inače sloja) i LTSCALE; <c>false</c> = puna linija (Continuous ili nepoznat tip).</summary>
     private static bool TryLinetypePattern(RenderScene scene, SceneSegment item, out float[] pattern, out double ltScale)
@@ -992,13 +987,9 @@ public sealed class SceneRenderer : IDisposable
     private int AddToDashRun(SKCanvas canvas, Camera2D camera, SceneSegment item, SKPaint paint, float[] pattern, double ltScale)
     {
         var drawn = 0;
-        var continues = _dashRunHasPoint
-            && ReferenceEquals(_dashRunContour, item.Contour)
-            && item.SegmentIndex == _dashRunLastIndex + 1;
-        if (!continues)
+        // Svaki segment (i svaki luk) započinje uzorak iznova (AutoCAD PLINEGEN=0).
         {
             drawn += FlushDashRun(canvas);
-            _dashRunContour = item.Contour;
             _dashRunColor = paint.Color;
             _dashRunWidth = paint.StrokeWidth;
             _dashRunPaint = paint; // olovka konture (obična ili istaknuta): istaknuta kontura zadržava tip linije
@@ -1012,20 +1003,6 @@ public sealed class SceneRenderer : IDisposable
 
             if (period >= 4f && float.IsFinite(period))
             {
-                if (!ReferenceEquals(_dashPhaseContour, item.Contour) || item.SegmentIndex < _dashPhaseNextIndex)
-                {
-                    _dashPhaseContour = item.Contour;
-                    _dashPhaseNextIndex = 0;
-                    _dashPhaseLength = 0;
-                }
-
-                var polyline = item.Contour.Polyline;
-                while (_dashPhaseNextIndex < item.SegmentIndex && _dashPhaseNextIndex < polyline.Count)
-                {
-                    _dashPhaseLength += polyline[_dashPhaseNextIndex].Length;
-                    _dashPhaseNextIndex++;
-                }
-
                 var intervals = new float[pattern.Length];
                 for (var i = 0; i < pattern.Length; i++)
                 {
@@ -1033,7 +1010,7 @@ public sealed class SceneRenderer : IDisposable
                 }
 
                 _dashRunIntervals = intervals;
-                _dashRunPhase = (float)(_dashPhaseLength * camera.Scale % period);
+                _dashRunPhase = 0; // kao AutoCAD (PLINEGEN=0): uzorak počinje crtom na svakom vrhu, pa kut nikad nije prazan
             }
             else
             {
@@ -1050,10 +1027,7 @@ public sealed class SceneRenderer : IDisposable
             {
                 var a = camera.WorldToScreen(line.StartPoint);
                 var b = camera.WorldToScreen(line.EndPoint);
-                if (!continues)
-                {
-                    _dashRunPath.MoveTo((float)a.X, (float)a.Y);
-                }
+                _dashRunPath.MoveTo((float)a.X, (float)a.Y);
 
                 _dashRunPath.LineTo((float)b.X, (float)b.Y);
                 _dashRunCount++;
@@ -1065,10 +1039,7 @@ public sealed class SceneRenderer : IDisposable
                 var segmentId = (item.Contour.Id << 16) | (item.SegmentIndex & 0xFFFF);
                 var points = _display.GetArcPoints(segmentId, arc, camera.Scale);
                 var first = camera.WorldToScreen(points[0]);
-                if (!continues)
-                {
-                    _dashRunPath.MoveTo((float)first.X, (float)first.Y);
-                }
+                _dashRunPath.MoveTo((float)first.X, (float)first.Y);
 
                 for (var i = 1; i < points.Count; i++)
                 {
@@ -1085,7 +1056,6 @@ public sealed class SceneRenderer : IDisposable
         }
 
         _dashRunHasPoint = true;
-        _dashRunLastIndex = item.SegmentIndex;
         return drawn;
     }
 
@@ -1117,10 +1087,8 @@ public sealed class SceneRenderer : IDisposable
     private void ResetDashRun()
     {
         _dashRunPath.Reset();
-        _dashRunContour = null;
         _dashRunHasPoint = false;
         _dashRunCount = 0;
-        _dashRunLastIndex = int.MinValue / 2;
         _dashRunIntervals = null;
         _dashRunPaint = null;
     }
