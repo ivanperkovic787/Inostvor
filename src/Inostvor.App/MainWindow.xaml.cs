@@ -307,6 +307,9 @@ public sealed partial class MainWindow : Window
         // Grafičko izostavljanje kontura: desni KLIK na Single Part crtežu. Izbornik se gradi u kodu (bez XAML-a).
         SinglePartCanvas.ContextMenuRequested += OnSinglePartContextMenuRequested;
 
+        // CAD: tek otvoreni crtež prikazuje se u pogledu iz datoteke (kao pri spremanju), a ne uklopljen na cijeli crtež.
+        CadCanvas.FitView = CadViewer.TryTakeSavedView;
+
         // ADR-035 2·C-3: pri ulasku u Single Part mode canvas tek postaje vidljiv (0×0 → stvarna veličina).
         // RequestFit uklopi scenu na PRVOM crtanju sa stvarnom veličinom (deterministički, u OnPaintSurface).
         ViewModel.PropertyChanged += (_, e) =>

@@ -93,6 +93,16 @@ public static class CadDxfReader
         step[0] = "units";
         var units = CadDrawingUnitsInfo.FromInsUnitsCode(insUnits);
         doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null, insUnits);
+        step[0] = "view";
+        if (source.VPorts["*Active"] is { } vport)
+        {
+            var saved = new CadSavedView(vport.ViewCenter.X, vport.ViewCenter.Y, vport.ViewHeight);
+            if (saved.IsValid)
+            {
+                doc.SavedView = saved;
+            }
+        }
+
         step[0] = "layers";
 
         foreach (var l in source.Layers)

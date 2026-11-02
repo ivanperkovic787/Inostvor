@@ -1000,21 +1000,17 @@ internal sealed class CadDimAngularTool : CadDimTool
             }
 
             var through = new CadPoint(_vertex.X + (dx / len * radius), _vertex.Y + (dy / len * radius));
-            return NoExtensions(Create(env, CadDimKind.Angular, _vertex, _a, _b, through) with
+            return Create(env, CadDimKind.Angular, _vertex, _a, _b, through) with
             {
                 TextOverride = TextOverride,
                 Link1 = new CadDimLink(_arc.Id, 0),
                 Link2 = new CadDimLink(_arc.Id, 1),
                 Link3 = new CadDimLink(_arc.Id, 2),
-            });
+            };
         }
 
-        return NoExtensions(Create(env, CadDimKind.Angular, _vertex, _a, _b, location) with { TextOverride = TextOverride });
+        return Create(env, CadDimKind.Angular, _vertex, _a, _b, location) with { TextOverride = TextOverride };
     }
-
-    // Kutne kote se prema zadanome crtaju bez pomoćnih kotnih linija (korisnik ih može uključiti u Svojstvima: DIMSE1/DIMSE2).
-    private static CadDimension? NoExtensions(CadDimension? d) =>
-        d is null ? null : d with { Style = d.Style with { SuppressExtension1 = true, SuppressExtension2 = true } };
 
     private CadDimension? BuildFromLines(CadToolEnv env, CadPoint location)
     {
@@ -1038,12 +1034,12 @@ internal sealed class CadDimAngularTool : CadDimTool
         var sb = beta >= 0 ? 1.0 : -1.0;
         var p2 = CadDimAssociation.RayPoint(l1, v, sa * ua.X, sa * ua.Y);
         var p3 = CadDimAssociation.RayPoint(l2, v, sb * ub.X, sb * ub.Y);
-        return NoExtensions(Create(env, CadDimKind.Angular, v, p2, p3, location) with
+        return Create(env, CadDimKind.Angular, v, p2, p3, location) with
         {
             TextOverride = TextOverride,
             Link2 = _key1.Index < 0 ? new CadDimLink(l1.Id, CadDimLink.WholeEntity) : null,
             Link3 = _key2.Index < 0 ? new CadDimLink(l2.Id, CadDimLink.WholeEntity) : null,
-        });
+        };
     }
 
     /// <summary>Ravni segment polilinije najbliži točki klika (lukovi s bulge ≠ 0 se preskaču); <c>null</c> kad polilinija nema ravnih segmenata.</summary>

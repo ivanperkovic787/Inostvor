@@ -1075,6 +1075,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         UpdateSelectionText();
         RaiseSelectionState();
         PushScene(keepView: false);
+        _savedViewPending = result.Document!.SavedView is not null;
         UpdateHudScale(); // oznaka jedinica ovisi o novom dokumentu, ne samo o kameri
     }
 
@@ -1192,12 +1193,59 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
     }
 
+    /// <summary>Pogled pri spremanju ulazi u datoteku (DXF VPORT), pa se crtež otvara u zadnjem pogledu, a ne uklopljen na cijeli crtež.</summary>
+    private void StampCurrentView(CadDocument document)
+    {
+        var camera = Viewport.Camera;
+        if (camera.ViewportHeight > 10.0 && camera.Scale > 0)
+        {
+            var view = new CadSavedView(camera.Center.X, camera.Center.Y, camera.ViewportHeight / camera.Scale);
+            if (view.IsValid)
+            {
+                document.SavedView = view;
+            }
+        }
+    }
+
+    private bool _savedViewPending;
+
+    /// <summary>
+    /// Pogled iz datoteke za prvi prikaz tek otvorenog crteža (jednokratno): <c>true</c> samo ako datoteka nosi pogled koji dodiruje crtež
+    /// (inače se crtež uklapa kao dosad, npr. za DXF s nesmislenim zadanim VPORT-om).
+    /// </summary>
+    public bool TryTakeSavedView(out double centerX, out double centerY, out double height)
+    {
+        centerX = centerY = height = 0;
+        var pending = _savedViewPending;
+        _savedViewPending = false;
+        if (!pending || _document?.SavedView is not { IsValid: true } view)
+        {
+            return false;
+        }
+
+        var bounds = Viewport.Scene.Bounds;
+        var aspect = Viewport.Camera.ViewportWidth / Math.Max(Viewport.Camera.ViewportHeight, 1.0);
+        var halfH = view.Height / 2.0;
+        var halfW = halfH * aspect;
+        var visible = new Aabb(view.CenterX - halfW, view.CenterY - halfH, view.CenterX + halfW, view.CenterY + halfH);
+        if (bounds.MaxX < visible.MinX || bounds.MinX > visible.MaxX || bounds.MaxY < visible.MinY || bounds.MinY > visible.MaxY)
+        {
+            return false;
+        }
+
+        centerX = view.CenterX;
+        centerY = view.CenterY;
+        height = view.Height;
+        return true;
+    }
+
     private bool StillCurrent(CadDocument document, int version) => ReferenceEquals(_document, document) && version == _openVersion;
 
     private async Task<bool> SaveCoreAsync(CadDocument document, int version, string path, CadSaveMode mode)
     {
         var saver = _saver!;
         var messages = _messages!;
+        StampCurrentView(document);
 
         var targetsSource = CadExportPolicy.TargetsSource(document, path);
         var overwritesSource = mode != CadSaveMode.Save && targetsSource;

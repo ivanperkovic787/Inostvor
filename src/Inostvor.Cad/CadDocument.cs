@@ -1035,6 +1035,12 @@ public sealed class CadDocument
     /// </summary>
     public CadDrawingUnits? SourceUnits { get; private set; }
 
+    /// <summary>
+    /// Pogled iz datoteke (čitač) odnosno pogled koji se zapisuje pri spremanju; <c>null</c> = nema. Ne ulazi u reviziju ni povijest,
+    /// pa mijenjanje pogleda ne čini crtež „izmijenjenim".
+    /// </summary>
+    public CadSavedView? SavedView { get; set; }
+
     /// <summary>Ime jedinica kad je <see cref="SourceUnits"/> jednako <see cref="CadDrawingUnits.Other"/> (inače <c>null</c>).</summary>
     public string? SourceUnitsName { get; private set; }
 

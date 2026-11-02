@@ -93,6 +93,13 @@ public static class CadDxfWriter
         // izostaviti varijablu (provjereno: UnitsProbe); pri ponovnom čitanju to je Unitless. Kod za Other je izvorni, ne rekonstruiran.
         dxf.DrawingVariables.InsUnits = (netDxf.Units.DrawingUnits)(document.SourceUnitsCode ?? 0);
 
+        // Pogled pri spremanju (VPORT *Active): središte i visina; AutoCAD i naš čitač otvaraju crtež u istom pogledu.
+        if (document.SavedView is { IsValid: true } view && dxf.VPorts["*Active"] is { } vport)
+        {
+            vport.ViewCenter = new netDxf.Vector2(view.CenterX, view.CenterY);
+            vport.ViewHeight = view.Height;
+        }
+
         foreach (var l in document.Layers)
         {
             var isDefault = string.Equals(l.Name, CadDocument.DefaultLayerName, StringComparison.Ordinal);

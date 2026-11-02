@@ -160,6 +160,14 @@ public sealed partial class CanvasView : UserControl
     /// vidljiv iz skrivenog stanja (scena je postavljena dok je canvas bio 0×0, pa fit treba pri prvoj
     /// stvarnoj veličini). Job to ne treba (canvas je uvijek vidljiv).
     /// </summary>
+    /// <summary>
+    /// Neobavezni davatelj pogleda za uklapanje: vraća <c>true</c> i središte/visinu (jedinice crteža) kad umjesto Zoom Extents treba
+    /// prikazati zadani pogled (CAD: pogled iz datoteke). <c>false</c> = običan Zoom Extents.
+    /// </summary>
+    public delegate bool FitViewProvider(out double centerX, out double centerY, out double height);
+
+    public FitViewProvider? FitView { get; set; }
+
     public void RequestFit()
     {
         _fitPending = true;
@@ -239,7 +247,15 @@ public sealed partial class CanvasView : UserControl
         if (_fitPending)
         {
             _fitPending = false;
-            viewport.Camera.ZoomExtents(viewport.Scene.Bounds);
+            var useView = FitView is { } provider && provider(out var cx, out var cy, out var viewHeight);
+            if (useView)
+            {
+                viewport.Camera.CenterOn(new Point2(cx, cy), viewport.Camera.ViewportHeight / viewHeight);
+            }
+            else
+            {
+                viewport.Camera.ZoomExtents(viewport.Scene.Bounds);
+            }
 
             // BUG (viđeno u N2b-1 smokeu, pogađa i Single Part): kamera je NAMJEŠTENA, ali nitko o tome nije
             // obaviješten — `RedrawRequested` se namjerno ne okida usred paint-a (re-entry), a HUD mjerilo se

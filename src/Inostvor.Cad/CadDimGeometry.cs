@@ -778,13 +778,11 @@ public static class CadDimGeometry
         }
 
         var dir = Mul(Sub(through, vertex), 1.0 / d);
+        // Kao u AutoCAD-u: pomoćna linija se crta tek kad kotni luk izlazi izvan definicijske točke (od nje, s odmakom DIMEXO, do luka
+        // + DIMEXE). Dok luk leži unutar dužine, dužina je sama pomoćna linija pa se ništa ne crta.
         if (radius >= d)
         {
             c.Line(Add(vertex, Mul(dir, d + c.ExtensionOffset)), Add(vertex, Mul(dir, radius + c.ExtensionExtend)));
-        }
-        else
-        {
-            c.Line(Add(vertex, Mul(dir, d - c.ExtensionOffset)), Add(vertex, Mul(dir, Math.Max(radius - c.ExtensionExtend, 0.0))));
         }
     }
 
