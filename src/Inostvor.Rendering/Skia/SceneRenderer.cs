@@ -889,7 +889,8 @@ public sealed class SceneRenderer : IDisposable
                 ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _selectionRunStroke)
                 : PaintFor(scene, item, showSelection, highlightedContourId);
 
-            if (!selectedOnly && item.Contour.Kind == ContourKind.Unclassified && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke))
+            if (item.Contour.Kind == ContourKind.Unclassified
+                && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke) || (selectedOnly && ReferenceEquals(paint, _selectionRunStroke)))
                 && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale)
                 && TryLinetypePattern(scene, item, out var linetypePattern, out var linetypeScale))
             {
