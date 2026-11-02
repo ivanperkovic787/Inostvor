@@ -885,14 +885,29 @@ public sealed class SceneRenderer : IDisposable
                 continue; // crta ga overlay odabira
             }
 
+            // CAD: odabrani objekt zadržava vlastitu boju i tip linije (kontinuirani se crta isprekidano), pa se promjena svojstava odmah vidi.
+            var keepStyle = selectedOnly && scene.KeepSelectedStyle && item.Contour.Kind == ContourKind.Unclassified && !scene.IsExcluded(item.Contour);
             var paint = selectedOnly
-                ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : _selectionRunStroke)
+                ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : (keepStyle ? PaintFor(scene, item, false, -1) : _selectionRunStroke))
                 : PaintFor(scene, item, showSelection, highlightedContourId);
 
+            var hasPattern = false;
+            var linetypePattern = SelectionDashPattern;
+            var linetypeScale = 1.0;
             if (item.Contour.Kind == ContourKind.Unclassified
                 && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke) || (selectedOnly && ReferenceEquals(paint, _selectionRunStroke)))
-                && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale)
-                && TryLinetypePattern(scene, item, out var linetypePattern, out var linetypeScale))
+                && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+            {
+                hasPattern = TryLinetypePattern(scene, item, out linetypePattern, out linetypeScale);
+                if (!hasPattern && keepStyle)
+                {
+                    linetypePattern = SelectionDashPattern; // kontinuirana linija: odabir se vidi kao fiksni crtkani uzorak (u pikselima)
+                    linetypeScale = 1.0 / Math.Max(camera.Scale, 1e-9);
+                    hasPattern = true;
+                }
+            }
+
+            if (hasPattern)
             {
                 primitives += FlushRun(canvas);
                 primitives += AddToDashRun(canvas, camera, item, paint, linetypePattern, linetypeScale);
@@ -954,6 +969,9 @@ public sealed class SceneRenderer : IDisposable
         ["DashDot"] = [12f, 6f, 0.5f, 6f],
         ["Dot"] = [0.5f, 6f],
     };
+
+    // Uzorak odabira kontinuirane linije u pikselima (kao crtkano isticanje u AutoCAD-u).
+    private static readonly float[] SelectionDashPattern = [6f, 4f];
 
     private readonly SKPath _dashRunPath = new();
     private bool _dashRunHasPoint;

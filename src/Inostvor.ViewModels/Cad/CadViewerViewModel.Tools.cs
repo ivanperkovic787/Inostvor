@@ -671,7 +671,7 @@ public sealed partial class CadViewerViewModel
         List<ScenePreviewPath> paths = [];
         foreach (var entity in tool.Emphasized)
         {
-            if (_document.FindEntity(entity.Id) is null)
+            if (entity.Id != 0 && _document.FindEntity(entity.Id) is null)
             {
                 continue; // rub je u međuvremenu skraćen/zamijenjen
             }

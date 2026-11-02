@@ -31,7 +31,9 @@ internal static class CadGeneralProperties
     private const string ByLayer = "ByLayer";
     private const string Default = "Default";
 
-    internal static IReadOnlyList<string> ColorOptions { get; } = [ByLayer, "1", "2", "3", "4", "5", "6", "7"];
+    /// <summary>Ponuđene boje: ByLayer i sve boje koje se koriste u slojevima crteža (ACI indeksi, bez ponavljanja).</summary>
+    internal static IReadOnlyList<string> ColorOptionsFor(IEnumerable<CadLayer> layers)
+        => [ByLayer, .. layers.Select(l => l.ColorIndex).Where(i => i is >= 1 and <= 255).Distinct().Select(i => i.ToString(CultureInfo.InvariantCulture))];
 
     internal static IReadOnlyList<string> LinetypeOptions { get; } = [ByLayer, .. CadEntityStyle.Linetypes];
 
@@ -96,16 +98,16 @@ internal static class CadGeneralProperties
                 }
 
                 var number = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? t[..^2].Trim() : t;
-                if (double.TryParse(number.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var mm) && double.IsFinite(mm))
+                if (double.TryParse(number.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var mm) && double.IsFinite(mm)
+                    && mm is >= 0 and <= 2.11)
                 {
-                    var hundredths = (int)Math.Round(mm * 100.0);
-                    if (CadEntityStyle.Lineweights.Contains(hundredths))
-                    {
-                        return (entity with { Lineweight = hundredths }, null);
-                    }
+                    // DXF poznaje samo standardne debljine: upisana vrijednost se zaokružuje na najbližu standardnu.
+                    var requested = (int)Math.Round(mm * 100.0);
+                    var nearest = CadEntityStyle.Lineweights.OrderBy(w => Math.Abs(w - requested)).First();
+                    return (entity with { Lineweight = nearest }, null);
                 }
 
-                return (null, "Debljina mora biti ByLayer, Default ili standardna vrijednost (npr. 0.25 mm).");
+                return (null, "Debljina mora biti ByLayer, Default ili broj od 0 do 2.11 mm (zaokružuje se na standardnu vrijednost).");
 
             default:
                 return (null, "Nepoznato svojstvo: " + key + ".");

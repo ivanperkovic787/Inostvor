@@ -83,6 +83,7 @@ public sealed class RenderScene
         ContourLinetypeScales = source.ContourLinetypeScales;
         GridStep = source.GridStep;
         ShowLineweights = source.ShowLineweights;
+        KeepSelectedStyle = source.KeepSelectedStyle;
         CutBounds = source.CutBounds;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
@@ -192,6 +193,9 @@ public sealed class RenderScene
 
     /// <summary>CAD LWT: prikaži debljine linija slojeva.</summary>
     public bool ShowLineweights { get; init; }
+
+    /// <summary>CAD: odabrani objekti zadržavaju svoju boju i tip linije (kontinuirani se crtaju isprekidano) umjesto žutog isticanja.</summary>
+    public bool KeepSelectedStyle { get; init; }
 
     /// <summary>Nova scena s istom geometrijom i zadanim prikazom mreže (0 = bez mreže) i debljina linija.</summary>
     public RenderScene WithDisplay(double gridStep, bool showLineweights) => new(this) { GridStep = gridStep, ShowLineweights = showLineweights };

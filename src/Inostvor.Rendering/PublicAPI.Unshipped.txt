@@ -146,6 +146,8 @@ Inostvor.Rendering.Scene.RenderScene.LayerLineweights.get -> System.Collections.
 Inostvor.Rendering.Scene.RenderScene.LayerLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.GridStep.get -> double
 Inostvor.Rendering.Scene.RenderScene.GridStep.init -> void
+Inostvor.Rendering.Scene.RenderScene.KeepSelectedStyle.get -> bool
+Inostvor.Rendering.Scene.RenderScene.KeepSelectedStyle.init -> void
 Inostvor.Rendering.Scene.RenderScene.ShowLineweights.get -> bool
 Inostvor.Rendering.Scene.RenderScene.ShowLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.WithDisplay(double gridStep, bool showLineweights) -> Inostvor.Rendering.Scene.RenderScene!

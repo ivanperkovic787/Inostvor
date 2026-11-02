@@ -151,4 +151,28 @@ public sealed class CadDimVariableTests
         Dim(vm).TextOverride.ShouldBeNull();
         vm.SelectionDimProperties.Single(r => r.Key == "DIMTEXTOVR").IsMixed.ShouldBeFalse();
     }
+
+    [Fact]
+    public void OpceSvojstvo_Boja_PonudaSadrziBojeSlojevaCrteza()
+    {
+        var vm = Open();
+        vm.SelectAll();
+
+        var options = vm.SelectionGeneralProperties.Single(r => r.Key == "COLOR").Options;
+
+        options[0].ShouldBe("ByLayer");
+        options.ShouldContain("7"); // sloj 0 ima bijelu boju (ACI 7)
+    }
+
+    [Fact]
+    public void OpceSvojstvo_Debljina_VlastitaVrijednostSeZaokruzujeNaStandardnu()
+    {
+        var vm = Open();
+        vm.SelectAll();
+
+        vm.SetSelectionGeneralProperty("LINEWEIGHT", "0.33").ShouldBeNull();
+
+        Dim(vm).Lineweight.ShouldBe(35);
+        vm.SetSelectionGeneralProperty("LINEWEIGHT", "5").ShouldNotBeNull();
+    }
 }

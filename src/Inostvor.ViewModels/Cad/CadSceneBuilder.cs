@@ -147,6 +147,7 @@ internal static class CadSceneBuilder
             LayerLinetypes = layerLinetypes,
             ContourLinetypes = contourLinetypes,
             ContourLinetypeScales = contourLinetypeScales,
+            KeepSelectedStyle = true,
         };
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
     }
