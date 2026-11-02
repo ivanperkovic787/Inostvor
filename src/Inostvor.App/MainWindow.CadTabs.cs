@@ -165,26 +165,30 @@ public sealed partial class MainWindow
         // poziva; zato se fokus kratko ponavlja dok se ne zadrži u naredbenom retku (zadnji zahtjev poništava prethodne).
         var token = ++_cadFocusToken;
         var attempts = 0;
+        _cadFocusTimer?.Stop();
         var timer = DispatcherQueue.CreateTimer();
+        _cadFocusTimer = timer; // jaka referenca: bez nje GC može pokupiti mjerač usred Tick-a (AccessViolation u WinRT.Runtime)
         timer.Interval = TimeSpan.FromMilliseconds(60);
         timer.IsRepeating = true;
-        timer.Tick += (t, _) =>
+        timer.Tick += (_, _) =>
         {
             attempts++;
             if (token != _cadFocusToken || attempts > 8)
             {
-                t.Stop();
+                timer.Stop();
                 return;
             }
 
             FocusCadCommandLine();
             if (attempts >= 3 && CadCommandInput.FocusState != FocusState.Unfocused)
             {
-                t.Stop();
+                timer.Stop();
             }
         };
         timer.Start();
     }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _cadFocusTimer;
 
     private int _cadFocusToken;
 
