@@ -1079,7 +1079,7 @@ public static class CadDimGeometry
             }
         }
 
-        private static IReadOnlyList<CadPoint> CirclePoints(CadPoint center, double radius)
+        private static CadPoint[] CirclePoints(CadPoint center, double radius)
         {
             const int n = 24;
             var points = new CadPoint[n + 1];
