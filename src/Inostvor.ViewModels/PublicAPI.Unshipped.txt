@@ -1121,6 +1121,8 @@ Inostvor.ViewModels.Cad.CadDimPropertyRow.Key.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Label.get -> string!
 Inostvor.ViewModels.Cad.CadDimPropertyRow.Value.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionTitle.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.FitByUser() -> void
+Inostvor.ViewModels.ViewportViewModel.ViewChangedByUser -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.TryTakeSavedView(out double centerX, out double centerY, out double height) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectionDimProperties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadDimPropertyRow!>!
 Inostvor.ViewModels.Cad.CadGeneralPropertyRow

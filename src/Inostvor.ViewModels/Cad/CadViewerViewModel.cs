@@ -57,6 +57,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             UpdateHudScale();
             RefreshProperties();
         };
+        Viewport.ViewChangedByUser += (_, _) => MarkViewChanged();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -205,7 +206,21 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// Spremi je moguć za izmijenjen dokument. Crtež otvoren izravno u CAD-u: prvo Spremi traži potvrdu prepisivanja izvorne DXF
     /// datoteke (DWG izvor otvara „Spremi kao”); nakon toga je datoteka vezana pa Spremi piše bez pitanja.
     /// </summary>
-    public bool CanSave => SavingPossible && IsDirty;
+    public bool CanSave => SavingPossible && (IsDirty || _viewDirty);
+
+    // Promjena pogleda (zoom/pan) omogućuje Spremi, jer se pogled zapisuje u datoteku; ne ulazi u Undo ni u „izmijenjeno" dokumenta.
+    private bool _viewDirty;
+
+    private void MarkViewChanged()
+    {
+        if (_document is null || _viewDirty)
+        {
+            return;
+        }
+
+        _viewDirty = true;
+        Raise(nameof(CanSave));
+    }
 
     /// <summary>
     /// Brisanje odabranih entiteta je moguće: otvoren dokument sa scenom, barem jedan odabrani entitet, nije u tijeku
@@ -1076,6 +1091,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         RaiseSelectionState();
         PushScene(keepView: false);
         _savedViewPending = result.Document!.SavedView is not null;
+        _viewDirty = false;
         UpdateHudScale(); // oznaka jedinica ovisi o novom dokumentu, ne samo o kameri
     }
 
@@ -1312,6 +1328,8 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         if (StillCurrent(document, version))
         {
             SaveStatus = "Spremljeno: " + path;
+            _viewDirty = false;
+            Raise(nameof(CanSave));
 
             // Naslov prati stvarno vezanu datoteku (ne izvor) i mijenja se TEK nakon uspješnog spremanja: svi neuspjesi i odbijanja
             // su se vratili iznad, pa naslov ostaje na prethodnoj datoteci. Zastarjeli dokument naslov ne dira.
@@ -1455,6 +1473,13 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     /// <summary>Uklopi pogled na cijeli crtez.</summary>
     public void Fit() => Viewport.ZoomExtents();
+
+    /// <summary>Uklapanje na zahtjev korisnika (ikona Zoom Extents): kao <see cref="Fit"/>, ali promjena pogleda omogućuje Spremi.</summary>
+    public void FitByUser()
+    {
+        Fit();
+        MarkViewChanged();
+    }
 
     /// <summary>Id-evi odabranih entiteta (za testove i prikaz).</summary>
     public IReadOnlyCollection<int> SelectedIds => _selection.Ids;

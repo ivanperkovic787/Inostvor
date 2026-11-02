@@ -1596,7 +1596,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Zoom Extents ne smije oteti fokus naredbenom retku (tipkanje nastavlja bez ponovnog klika).</summary>
     private void FitAndRestoreFocus()
     {
-        CadViewer.Fit();
+        CadViewer.FitByUser();
         if (ViewModel.IsCadMode && CadViewer.CanInquire)
         {
             CadCommandInput.Focus(FocusState.Programmatic);

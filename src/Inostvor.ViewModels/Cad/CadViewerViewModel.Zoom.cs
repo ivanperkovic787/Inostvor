@@ -21,6 +21,7 @@ public sealed partial class CadViewerViewModel
         }
 
         _viewHistory.Add((camera.Center, camera.Scale));
+        MarkViewChanged();
     }
 
     private void ZoomAllView()
@@ -48,6 +49,7 @@ public sealed partial class CadViewerViewModel
         _viewHistory.RemoveAt(_viewHistory.Count - 1);
         Viewport.Camera.CenterOn(center, scale);
         PushScene(keepView: true);
+        MarkViewChanged();
         return true;
     }
 

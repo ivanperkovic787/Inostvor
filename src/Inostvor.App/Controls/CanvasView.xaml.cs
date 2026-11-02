@@ -267,7 +267,15 @@ public sealed partial class CanvasView : UserControl
             //
             // Javljamo TEK NAKON paint-a, preko dispatchera: nema re-entry, a `ZoomExtents()` je sada
             // idempotentan (veličina je već stvarna) i usput okida signal koji HUD-u treba.
-            DispatcherQueue.TryEnqueue(viewport.ZoomExtents);
+            // Zadani pogled (CAD: pogled iz datoteke) NE smije se opet uklopiti na cijeli crtež — samo ponovno javi isto stanje kamere.
+            if (useView)
+            {
+                DispatcherQueue.TryEnqueue(() => viewport.SetViewportSize(viewport.Camera.ViewportWidth, viewport.Camera.ViewportHeight));
+            }
+            else
+            {
+                DispatcherQueue.TryEnqueue(viewport.ZoomExtents);
+            }
         }
 
         _renderer.Draw(

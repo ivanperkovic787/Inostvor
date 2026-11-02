@@ -85,7 +85,7 @@ internal sealed class DimStyleEditor
     private readonly ListView _list = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 4, 0, 4), MinHeight = 200, MaxHeight = 260 };
     private readonly TextBox _name = new() { MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), PlaceholderText = "Naziv stila", MaxLength = 64 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF4, 0x47, 0x47)) };
-    private readonly Canvas _preview = new() { Width = 316, Height = 210 };
+    private readonly Canvas _preview = new() { Width = 380, Height = 250 };
     private readonly List<NumField> _numbers = [];
     private readonly List<BoolField> _flags = [];
     private readonly ComboBox _arrow = new() { ItemsSource = ArrowNames, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4), Width = 190 };
@@ -367,17 +367,16 @@ internal sealed class DimStyleEditor
     private void Draw(CadDimStyle style)
     {
         _preview.Children.Clear();
-        // Jednostavan crtež s kotom svake vrste (kao u AutoCAD-ovom pregledu stila): referentna geometrija + kote.
+        // Pregled: jedna ploča s utorom, rupom i zaobljenim kutom, oko koje su kote (vlastiti crtež, ne AutoCAD-ov uzorak).
         static CadPoint OnCircle(double cx, double cy, double r, double a) => new(cx + (r * Math.Cos(a)), cy + (r * Math.Sin(a)));
         var dims = new[]
         {
-            new CadDimension(0, "0", CadDimKind.Linear, style, new CadPoint(0, 0), new CadPoint(40, 0), new CadPoint(0, 8), default),
-            new CadDimension(0, "0", CadDimKind.Aligned, style, new CadPoint(55, 0), new CadPoint(85, 15), new CadPoint(51.4, 7.2), default),
-            new CadDimension(0, "0", CadDimKind.Radius, style, new CadPoint(110, 10), OnCircle(110, 10, 9, 0.7), default, default),
-            new CadDimension(0, "0", CadDimKind.Diameter, style, new CadPoint(140, 10), OnCircle(140, 10, 9, 0.7), default, default),
-            new CadDimension(0, "0", CadDimKind.Angular, style, new CadPoint(0, -30), new CadPoint(25, -30), new CadPoint(18, -12), new CadPoint(14, -25)),
-            new CadDimension(0, "0", CadDimKind.Ordinate, style, new CadPoint(60, -30), new CadPoint(60, -42), new CadPoint(0, 0), default) { OrdinateX = true },
-            new CadDimension(0, "0", CadDimKind.Arc, style, new CadPoint(120, -30), OnCircle(120, -30, 12, 0.2), OnCircle(120, -30, 12, 1.6), OnCircle(120, -30, 16, 0.9)),
+            new CadDimension(0, "0", CadDimKind.Linear, style, new CadPoint(0, 40), new CadPoint(45, 40), new CadPoint(0, 50), default),
+            new CadDimension(0, "0", CadDimKind.Linear, style, new CadPoint(60, 0), new CadPoint(60, 25), new CadPoint(72, 0), default) { Rotation = 90 },
+            new CadDimension(0, "0", CadDimKind.Aligned, style, new CadPoint(60, 25), new CadPoint(45, 40), new CadPoint(65.7, 30.7), default),
+            new CadDimension(0, "0", CadDimKind.Diameter, style, new CadPoint(22, 20), OnCircle(22, 20, 8, 0.9), default, default),
+            new CadDimension(0, "0", CadDimKind.Radius, style, new CadPoint(8, 8), OnCircle(8, 8, 8, 3.9), default, default),
+            new CadDimension(0, "0", CadDimKind.Angular, style, new CadPoint(45, 40), new CadPoint(30, 40), new CadPoint(54, 31), OnCircle(45, 40, 12, 4.32)),
         };
         var graphics = dims.Select(CadDimGeometry.Build).ToList();
         var bounds = graphics[0].Bounds;
@@ -386,16 +385,14 @@ internal sealed class DimStyleEditor
             bounds = bounds.Union(other.Bounds);
         }
 
-        // Referentna geometrija (blijeda): pravokutnik, dužina, dvije kružnice, kraci kuta i luk.
+        // Obris ploče (puna linija) i rupa.
         List<CadPoint[]> reference =
         [
-            [new CadPoint(0, -12), new CadPoint(40, -12), new CadPoint(40, 0), new CadPoint(0, 0), new CadPoint(0, -12)],
-            [new CadPoint(55, 0), new CadPoint(85, 15)],
-            [new CadPoint(0, -30), new CadPoint(25, -30)],
-            [new CadPoint(0, -30), new CadPoint(18, -12)],
-            [.. Enumerable.Range(0, 33).Select(i => OnCircle(110, 10, 9, Math.PI * 2 * i / 32))],
-            [.. Enumerable.Range(0, 33).Select(i => OnCircle(140, 10, 9, Math.PI * 2 * i / 32))],
-            [.. Enumerable.Range(0, 17).Select(i => OnCircle(120, -30, 12, 0.2 + (1.4 * i / 16)))],
+            [
+                new CadPoint(8, 0), new CadPoint(60, 0), new CadPoint(60, 25), new CadPoint(45, 40), new CadPoint(0, 40), new CadPoint(0, 8),
+                .. Enumerable.Range(1, 12).Select(i => OnCircle(8, 8, 8, Math.PI + (Math.PI / 2 * i / 12))),
+            ],
+            [.. Enumerable.Range(0, 33).Select(i => OnCircle(22, 20, 8, Math.PI * 2 * i / 32))],
         ];
         var w = Math.Max(bounds.MaxX - bounds.MinX, 1e-6);
         var h = Math.Max(bounds.MaxY - bounds.MinY, 1e-6);
@@ -404,7 +401,7 @@ internal sealed class DimStyleEditor
         var brush = OptionsDialog.ThemeBrush("TextFillColorPrimaryBrush");
         foreach (var points in reference)
         {
-            var line = new Polyline { Stroke = brush, StrokeThickness = 1, Opacity = 0.4 };
+            var line = new Polyline { Stroke = brush, StrokeThickness = 1.3, Opacity = 0.9 };
             foreach (var p in points)
             {
                 line.Points.Add(Map(p));

@@ -29,6 +29,9 @@ public sealed partial class ViewportViewModel : ObservableObject
 
     public event EventHandler? RedrawRequested;
 
+    /// <summary>Korisnik je promijenio pogled (zoom kotačićem ili pomak), za razliku od uklapanja pri otvaranju.</summary>
+    public event EventHandler? ViewChangedByUser;
+
     public void SetScene(RenderScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -66,12 +69,14 @@ public sealed partial class ViewportViewModel : ObservableObject
     {
         Camera.ZoomAt(screenPoint, factor);
         RequestRedraw();
+        ViewChangedByUser?.Invoke(this, EventArgs.Empty);
     }
 
     public void Pan(double deltaXPixels, double deltaYPixels)
     {
         Camera.PanScreen(deltaXPixels, deltaYPixels);
         RequestRedraw();
+        ViewChangedByUser?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
