@@ -177,6 +177,8 @@ public sealed partial class MainWindow : Window
         CadDimStyleButton.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
         CadMenuDimStyle.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
         CadViewer.DimStyleManagerRequested += (_, _) => OpenDimStyleManager();
+        CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
+        CadViewer.PlotRequested += (_, _) => OpenPlotDialog();
 
         CadViewer.PropertyChanged += (_, e) =>
         {
@@ -946,6 +948,23 @@ public sealed partial class MainWindow : Window
         try
         {
             await Controls.DimStyleDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenPlotDialog()
+    {
+        try
+        {
+            if (CadViewer.BuildPlotSource() is { } source)
+            {
+                await Controls.PlotDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, source, CadViewer.PlotSettings, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            }
+
             ReturnFocusToCadCommand();
         }
         catch (Exception ex)

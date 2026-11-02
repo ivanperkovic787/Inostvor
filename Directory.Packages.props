@@ -44,5 +44,7 @@
          razrijesiti, XAML kompajler pada). Vrijedi za 2.88.x I 3.119.x.
          Rjesenje: vlastiti SkiaCanvas (WriteableBitmap) — vidi src/Inostvor.App/Controls. -->
     <PackageVersion Include="SkiaSharp" Version="3.119.0" />
+    <!-- Ispis na pisac (PLOT): System.Drawing.PrintDocument; samo App projekt (Windows). -->
+    <PackageVersion Include="System.Drawing.Common" Version="9.0.0" />
   </ItemGroup>
 </Project>

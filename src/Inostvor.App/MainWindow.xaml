@@ -321,6 +321,8 @@
             <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
             <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="CadMenuPlot" Text="Ispis… (PLOT)" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="CadMenuBack" Text="Natrag na JOB" />
           </MenuBarItem>
           <MenuBarItem Title="Uredi">

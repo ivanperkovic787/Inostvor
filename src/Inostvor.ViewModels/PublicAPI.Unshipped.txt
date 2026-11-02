@@ -1141,3 +1141,6 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.IsPropertiesVisible.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsPropertiesVisible.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ShowProperties() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.HideProperties() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PlotRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.PlotSettings.get -> Inostvor.Rendering.Plot.PlotSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.BuildPlotSource() -> Inostvor.Rendering.Plot.PlotSource?

@@ -275,6 +275,9 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 RequestDimStyleManager();
                 return true;
+            case "PLOT":
+                _lastToolName = command;
+                return RequestPlot();
             case "PROPERTIES":
                 _lastToolName = command;
                 ShowProperties();
