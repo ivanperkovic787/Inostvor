@@ -441,12 +441,48 @@ internal sealed class PointStylePage : IOptionsPage
 /// <summary>Kartica „Jedinice (Units)": jedinice crteža iz datoteke (samo informacija, CAD ne skalira geometriju).</summary>
 internal sealed class UnitsPage : IOptionsPage
 {
+    private static readonly (CadDrawingUnits Units, string Name)[] Choices =
+    [
+        (CadDrawingUnits.Unitless, "Bez jedinica (jed.)"),
+        (CadDrawingUnits.Millimeters, "Milimetri (mm)"),
+        (CadDrawingUnits.Centimeters, "Centimetri (cm)"),
+        (CadDrawingUnits.Meters, "Metri (m)"),
+        (CadDrawingUnits.Inches, "Inči (in)"),
+        (CadDrawingUnits.Feet, "Stope (ft)"),
+    ];
+
+    private readonly CadViewerViewModel _cad;
+    private readonly ComboBox? _combo;
+
     public UnitsPage(CadViewerViewModel cad)
     {
+        _cad = cad;
         Title = "Jedinice (Units)";
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(new TextBlock { Text = string.IsNullOrEmpty(cad.UnitsText) ? "Nema otvorenog crteža." : cad.UnitsText, FontSize = 14 });
-        body.Children.Add(OptionsUi.Note("Jedinice se preuzimaju iz zaglavlja crteža ($INSUNITS). CAD ne skalira geometriju ni pri čitanju ni pri spremanju; mjere su u jedinicama crteža. Promjena jedinica još nije podržana."));
+        if (cad.DrawingUnits is { } current)
+        {
+            _combo = new ComboBox { MinWidth = 260 };
+            foreach (var c in Choices)
+            {
+                _combo.Items.Add(c.Name);
+            }
+
+            _combo.SelectedIndex = Array.FindIndex(Choices, c => c.Units == current);
+            if (_combo.SelectedIndex < 0)
+            {
+                _combo.Items.Add(cad.UnitsText);
+                _combo.SelectedIndex = _combo.Items.Count - 1;
+            }
+
+            body.Children.Add(new TextBlock { Text = "Jedinice crteža", FontSize = 14 });
+            body.Children.Add(_combo);
+        }
+        else
+        {
+            body.Children.Add(new TextBlock { Text = "Nema otvorenog crteža.", FontSize = 14 });
+        }
+
+        body.Children.Add(OptionsUi.Note("Mijenja se samo deklaracija jedinica crteža ($INSUNITS) koja se zapisuje pri spremanju. CAD ne skalira geometriju; brojevi ostaju isti."));
         Content = OptionsUi.Section(Title, body);
     }
 
@@ -458,6 +494,10 @@ internal sealed class UnitsPage : IOptionsPage
 
     public void Apply()
     {
+        if (_combo is { SelectedIndex: >= 0 } && _combo.SelectedIndex < Choices.Length)
+        {
+            _cad.SetDrawingUnits(Choices[_combo.SelectedIndex].Units);
+        }
     }
 }
 

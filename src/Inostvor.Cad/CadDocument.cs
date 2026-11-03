@@ -1095,6 +1095,28 @@ public sealed class CadDocument
         SourceUnitsCode = resolved;
     }
 
+    /// <summary>
+    /// Korisnička promjena jedinica crteža (Opcije → Jedinice). Samo mijenja deklaraciju (<c>$INSUNITS</c> pri spremanju); ne skalira
+    /// geometriju, ne ulazi u reviziju ni povijest. Označava promjenu pogleda da se crtež ponudi za spremanje.
+    /// </summary>
+    public void ChangeSourceUnits(CadDrawingUnits units)
+    {
+        if (!Enum.IsDefined(units) || units is CadDrawingUnits.Other or CadDrawingUnits.Undeclared)
+        {
+            throw new ArgumentOutOfRangeException(nameof(units));
+        }
+
+        if (SourceUnits == units)
+        {
+            return;
+        }
+
+        SourceUnits = units;
+        SourceUnitsName = null;
+        SourceUnitsCode = CadDrawingUnitsInfo.KnownInsUnitsCode(units);
+        ViewChanged = true;
+    }
+
     private void AddLoss(CadAttributeLossScope scope, string attribute)
     {
         var i = _attributeLoss.FindIndex(x => x.Scope == scope && string.Equals(x.Attribute, attribute, StringComparison.Ordinal));

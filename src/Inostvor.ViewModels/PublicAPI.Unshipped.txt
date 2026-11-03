@@ -1001,6 +1001,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ListSelected() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleDistance() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineText.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.UnitsText.get -> string!
+Inostvor.ViewModels.Cad.CadViewerViewModel.DrawingUnits.get -> Inostvor.Cad.CadDrawingUnits?
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetDrawingUnits(Inostvor.Cad.CadDrawingUnits units) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsAreaActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsListActive.get -> bool
 Inostvor.ViewModels.Cad.CadPropertyRow

@@ -111,6 +111,19 @@ public sealed class CadPlotCommandTests
     }
 
     [Fact]
+    public void Jedinice_PromjenaDeklaracije_OsvjezavaTekstIBezSkaliranja()
+    {
+        var vm = Open();
+
+        vm.SetDrawingUnits(CadDrawingUnits.Meters).ShouldBeTrue();
+
+        vm.DrawingUnits.ShouldBe(CadDrawingUnits.Meters);
+        vm.UnitsText.ShouldContain("m");
+        vm.SetDrawingUnits(CadDrawingUnits.Meters).ShouldBeFalse();
+        vm.BuildPlotSource()!.Extents!.Value.Width.ShouldBe(100, 1e-9);
+    }
+
+    [Fact]
     public void Plot_BezCrteza_NemaIzvoraINijeNaredba()
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(new CadDocument("a.dxf"), null)));

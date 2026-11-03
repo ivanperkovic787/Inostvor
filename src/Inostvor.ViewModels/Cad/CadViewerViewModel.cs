@@ -1025,6 +1025,26 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         };
     }
 
+    /// <summary>Trenutne jedinice crteža; <c>null</c> bez crteža.</summary>
+    public CadDrawingUnits? DrawingUnits => _document?.SourceUnits;
+
+    /// <summary>Korisnik mijenja jedinice crteža (samo deklaracija, bez skaliranja geometrije).</summary>
+    public bool SetDrawingUnits(CadDrawingUnits units)
+    {
+        if (_document is null || _built is null || _document.SourceUnits == units)
+        {
+            return false;
+        }
+
+        _document.ChangeSourceUnits(units);
+        WarningsText = BuildWarnings(_document, _built);
+        HudFootprint = FormatFootprint(_document);
+        UpdateHudScale();
+        Raise(nameof(UnitsText));
+        Log("Jedinice crteža: " + CadDrawingUnitsInfo.Label(units));
+        return true;
+    }
+
     private PreparedOpen Prepare(string path)
     {
         try

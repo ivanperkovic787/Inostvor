@@ -66,6 +66,21 @@ public sealed class CadPointMarkTests
     }
 
     [Fact]
+    public void Jedinice_ChangeSourceUnits_PostavljaKodBezRevizije()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.SetSourceUnits(CadDrawingUnits.Millimeters);
+        var rev = doc.Revision;
+
+        doc.ChangeSourceUnits(CadDrawingUnits.Inches);
+
+        doc.SourceUnits.ShouldBe(CadDrawingUnits.Inches);
+        doc.SourceUnitsCode.ShouldBe(1);
+        doc.Revision.ShouldBe(rev);
+        Should.Throw<ArgumentOutOfRangeException>(() => doc.ChangeSourceUnits(CadDrawingUnits.Other));
+    }
+
+    [Fact]
     public void Odabir_HvataBiloKojiDioOznake()
     {
         var old = CadPointStyle.Current;
