@@ -59,6 +59,8 @@ internal sealed class PlotDialog
     private readonly Button _fullPreview = PlotUi.Raised(new Button { Content = "Puni pregled…", HorizontalAlignment = HorizontalAlignment.Right });
     private PlotDialogResult _result = PlotDialogResult.Closed;
     private ContentDialog? _dialog;
+    private readonly Button _okButton = PlotUi.Raised(new Button { Content = "OK – ispiši", MinWidth = 120, Style = (Style)Application.Current.Resources["AccentButtonStyle"] });
+    private readonly Button _cancelButton = PlotUi.Raised(new Button { Content = "Cancel – zatvori", MinWidth = 120 });
     private int _refreshToken;
 
     private PlotDialog(PlotSource source, PlotSettings settings, nint hwnd)
@@ -198,18 +200,14 @@ internal sealed class PlotDialog
         _dialog = new ContentDialog
         {
             Title = "Ispis (PLOT)",
-            Content = root,
-            PrimaryButtonText = "Ispiši",
-            CloseButtonText = "Zatvori",
-            DefaultButton = ContentDialogButton.Primary,
+            Content = BuildWithFooter(root),
             XamlRoot = xamlRoot,
         };
         _dialog.Resources["ContentDialogMinWidth"] = 1000.0;
         _dialog.Resources["ContentDialogMaxWidth"] = 1000.0;
-        _dialog.PrimaryButtonClick += async (_, args) =>
+        _okButton.Click += async (_, _) =>
         {
-            args.Cancel = true; // dijalog se zatvara tek nakon uspješnog ispisa
-            var deferral = args.GetDeferral();
+            _okButton.IsEnabled = false; // dijalog se zatvara tek nakon uspješnog ispisa
             try
             {
                 if (await ExecuteAsync())
@@ -225,13 +223,25 @@ internal sealed class PlotDialog
             }
             finally
             {
-                deferral.Complete();
+                _okButton.IsEnabled = true;
             }
         };
+        _cancelButton.Click += (_, _) => _dialog?.Hide();
 
         await Refresh();
         _ = await _dialog.ShowAsync();
         return _result;
+    }
+
+    private StackPanel BuildWithFooter(UIElement body)
+    {
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        footer.Children.Add(_okButton);
+        footer.Children.Add(_cancelButton);
+        var host = new StackPanel();
+        host.Children.Add(body);
+        host.Children.Add(footer);
+        return host;
     }
 
     private void BuildControls()
@@ -439,7 +449,7 @@ internal sealed class PlotDialog
         _scaleUnit.Text = _settings.Inches ? "inch" : "mm";
         if (_dialog is not null)
         {
-            _dialog.PrimaryButtonText = printer ? "Ispiši" : "Spremi PDF";
+            _okButton.Content = printer ? "OK – ispiši" : "OK – spremi PDF";
         }
     }
 
@@ -630,7 +640,7 @@ internal sealed class PlotDialog
         content.Children.Add(status);
 
         ContentDialog? dialog = null;
-        var backToSettings = false;
+        var backToSettings = true; // X / Esc zatvara samo pregled i vraća na postavke
 
         Button ToolButton(string glyph, string tip, string label)
         {
@@ -673,7 +683,8 @@ internal sealed class PlotDialog
         zoomIn.Click += (_, _) => zoomBy(1.5);
         var zoomOut = ToolButton("\uE71F", "Smanji", string.Empty);
         zoomOut.Click += (_, _) => zoomBy(1 / 1.5);
-        var fit = ToolButton("\uE73F", "Cijela stranica", string.Empty);
+        var fit = ToolButton("\uE73F", "Cijela stranica (Zoom Extents)", string.Empty);
+        fit.Content = BuildFitIcon();
         fit.Click += (_, _) => resetZoom();
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -683,12 +694,12 @@ internal sealed class PlotDialog
         tools.Children.Add(fit);
         tools.Children.Add(new TextBlock { Text = "kotačić: zum · povlačenje: pomak · dvoklik: cijela stranica", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
 
-        var back = ToolButton("\uE711", "Zatvori pregled i ispis", string.Empty);
+        var back = ToolButton("\uE711", "Zatvori pregled (natrag na postavke ispisa)", string.Empty);
         back.Click += (_, _) => dialog?.Hide();
         var corner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         corner.Children.Add(back);
 
-        var titleRow = new Grid();
+        var titleRow = new Grid { Width = width + 12 };
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleRow.Children.Add(new TextBlock { Text = "Pregled ispisa — " + _source.Title, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -709,6 +720,30 @@ internal sealed class PlotDialog
         dialog.Resources["ContentDialogMaxHeight"] = height + 260;
         _ = await dialog.ShowAsync();
         return backToSettings;
+    }
+
+    /// <summary>Ikona Zoom Extents kao u CAD alatnoj traci: povećalo s križem sa strelicama.</summary>
+    private static Viewbox BuildFitIcon()
+    {
+        var fg = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var accent = PlotUi.Accent;
+        var canvas = new Canvas { Width = 20, Height = 20 };
+        var lens = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 16, Height = 16, Stroke = fg, StrokeThickness = 1.7 };
+        Canvas.SetLeft(lens, 0.5);
+        Canvas.SetTop(lens, 0.5);
+        canvas.Children.Add(lens);
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M14,14 L18.5,18.5"), Stroke = fg, StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M8.5,3.6 V13.4 M3.6,8.5 H13.4 M8.5,3.6 L7,5.1 M8.5,3.6 L10,5.1 M8.5,13.4 L7,11.9 M8.5,13.4 L10,11.9 M3.6,8.5 L5.1,7 M3.6,8.5 L5.1,10 M13.4,8.5 L11.9,7 M13.4,8.5 L11.9,10"),
+            Stroke = accent,
+            StrokeThickness = 0.78,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            RenderTransform = new RotateTransform { Angle = 45, CenterX = 8.5, CenterY = 8.5 },
+        });
+        return new Viewbox { Width = 18, Height = 18, Child = canvas };
     }
 
     private async Task<bool> ExecuteAsync()

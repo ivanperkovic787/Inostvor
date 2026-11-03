@@ -448,12 +448,7 @@
           </Button>
           <Button x:Name="CadPlotButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
                   ToolTipService.ToolTip="PLOT (PRINT) — ispis na pisač ili u PDF, s pregledom">
-            <Viewbox Width="26" Height="26">
-              <Canvas Width="20" Height="20">
-                <Path Data="M3,12 H17.5 V17.5 H3 Z M6.5,4 H14.5 V12 M6.5,4 V12 M1,9.5 L5.5,11" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                <Path Data="M14.1,8.5 A2.4,2.4 0 1 0 18.9,8.5 A2.4,2.4 0 1 0 14.1,8.5 M16.5,8.5 V5.5 M6.5,7.5 H14.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-              </Canvas>
-            </Viewbox>
+            <FontIcon Glyph="&#xE749;" FontSize="20" />
           </Button>
           <Button x:Name="CadMatchPropButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                   ToolTipService.ToolTip="MATCHPROP (MA) — prenesi svojstva (sloj, stil kote) s izvornog objekta na odabrane objekte">
