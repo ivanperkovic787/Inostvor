@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         ["FILE_OPEN"] = new(20, ["M3,12 V3 H17 V17 H8"], [], "M3,17 L10.5,9.5 M10.5,14 V9.5 H6"),
         ["FILE_SAVE"] = new(20, ["M3,3 H14 L17,6 V17 H3 Z M6,3 V7 H12 V3"], [], "M6,11 H14 V17 H6 Z"),
         ["FILE_SAVEAS"] = new(20, ["M2,2 H10 L13,5 V8 M2,2 V15 H8 M5,2 V6 H9"], [], "M9,18 L10,14 L16,8 L18.5,10.5 L12.5,16.5 Z M14.5,9.5 L17,12"),
-        ["FILE_PLOT"] = new(20, ["M5,7 V3 H15 V7 M5,14 H3 V7 H17 V14 H15 M5,11 H15 V17 H5 Z"], [], "M7.5,13.5 H12.5"),
+        ["FILE_PLOT"] = new(20, ["M5,7 V3 H15 V7 M5,14 H3 V7 H17 V14 H15 M5,11 H15 V17 H5 Z"], [], "M7.5,13 H12.5 V16"),
         ["FILE_BACK"] = new(20, ["M17,10 H4"], [], "M8.5,5 L4,10 L8.5,15"),
         ["ERASE"] = new(20, ["M4,6 H16 M8,6 V3.5 H12 V6 M5.5,6 L6.5,17 H13.5 L14.5,6"], [], "M8.5,9 V14 M11.5,9 V14"),
     };

@@ -110,11 +110,21 @@ public sealed class CadSnapTests
     {
         var d = Doc(Line(0, 0, 10, 0));
 
-        var r = Snap(d, 13, 0.1, CadSnapKinds.Perpendicular, new CadPoint(15, 7));
+        // Pokazivač mora biti uz sam nožište (unutar tolerancije), ne samo negdje na produžetku.
+        var r = Snap(d, 14.8, 0.1, CadSnapKinds.Perpendicular, new CadPoint(15, 7));
 
         r.Kind.ShouldBe(CadSnapKinds.Perpendicular);
         r.Point.X.ShouldBe(15, Eps);
         r.Point.Y.ShouldBe(0, Eps);
+    }
+
+    [Fact]
+    public void Perpendicular_NozisteDalekoOdPokazivacaNaProduzetku_NeNudiSe()
+    {
+        var d = Doc(Line(0, 0, 10, 0));
+
+        // Pokazivač je na produžetku pravca, ali nožište okomice je 2 jedinice dalje (tolerancija 0,5): ne nudi se.
+        CadSnap.Find(d, new CadPoint(13, 0.1), Tol, CadSnapKinds.Perpendicular, new CadPoint(15, 7)).ShouldBeNull();
     }
 
     [Fact]

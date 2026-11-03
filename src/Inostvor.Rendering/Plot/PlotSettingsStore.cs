@@ -29,7 +29,7 @@ public static class PlotSettingsStore
             settings.Landscape = d.Landscape;
             settings.UpsideDown = d.UpsideDown;
             settings.Inches = d.Inches;
-            settings.Area = Enum.IsDefined(d.Area) && d.Area != PlotArea.Window ? d.Area : PlotArea.Extents;
+            settings.Area = Enum.IsDefined(d.Area) && d.Area != PlotArea.Window ? d.Area : PlotArea.Display;
             settings.FitToPaper = d.FitToPaper;
             settings.ScalePaper = d.ScalePaper > 0 ? d.ScalePaper : settings.ScalePaper;
             settings.ScaleDrawing = d.ScaleDrawing > 0 ? d.ScaleDrawing : settings.ScaleDrawing;
@@ -105,7 +105,7 @@ public static class PlotSettingsStore
 
         public bool Inches { get; set; }
 
-        public PlotArea Area { get; set; } = PlotArea.Extents;
+        public PlotArea Area { get; set; } = PlotArea.Display;
 
         public bool FitToPaper { get; set; } = true;
 

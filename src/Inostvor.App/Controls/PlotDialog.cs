@@ -297,19 +297,14 @@ internal sealed class PlotDialog
 
     private static Button BuildWindowButton()
     {
-        var frame = new Border
+        var button = PlotUi.Raised(new Button
         {
-            Width = 20,
-            Height = 12,
-            BorderThickness = new Thickness(1.5),
-            BorderBrush = PlotUi.Primary ?? new SolidColorBrush(Microsoft.UI.Colors.Gray),
-            CornerRadius = new CornerRadius(1),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        var content = new StackPanel { Spacing = 1 };
-        content.Children.Add(frame);
-        content.Children.Add(new TextBlock { Text = "WINDOW", FontSize = 8, HorizontalAlignment = HorizontalAlignment.Center });
-        var button = PlotUi.Raised(new Button { Content = content, Padding = new Thickness(5, 3, 5, 3), Visibility = Visibility.Collapsed });
+            Content = new TextBlock { Text = "WINDOW", FontSize = 10 },
+            Padding = new Thickness(10, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = Visibility.Collapsed,
+        });
+        button.Padding = new Thickness(10, 0, 10, 0);
         ToolTipService.SetToolTip(button, "Označi područje ispisa na crtežu");
         return button;
     }
@@ -662,6 +657,7 @@ internal sealed class PlotDialog
         }
 
         var plot = ToolButton("\uE749", "Ispiši odmah (bez povratka na postavke)", "Ispiši");
+        ((StackPanel)plot.Content).Children[0] = BuildPrinterIcon();
         plot.Click += async (_, _) =>
         {
             plot.IsEnabled = false;
@@ -725,6 +721,16 @@ internal sealed class PlotDialog
         dialog.Resources["ContentDialogMaxHeight"] = height + 260;
         _ = await dialog.ShowAsync();
         return backToSettings;
+    }
+
+    /// <summary>Ikona pisača: obris + mali narančasti naopaki L na papiru.</summary>
+    private static Viewbox BuildPrinterIcon()
+    {
+        var fg = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var canvas = new Canvas { Width = 20, Height = 20 };
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), "M5,7 V3 H15 V7 M5,14 H3 V7 H17 V14 H15 M5,11 H15 V17 H5 Z"), Stroke = fg, StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round });
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), "M7.5,13 H12.5 V16"), Stroke = PlotUi.Accent, StrokeThickness = 1.3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round });
+        return new Viewbox { Width = 18, Height = 18, Child = canvas };
     }
 
     /// <summary>Ikona Zoom Extents kao u CAD alatnoj traci: povećalo s križem sa strelicama.</summary>

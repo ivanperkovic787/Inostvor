@@ -97,7 +97,7 @@ public sealed class PlotSettingsStoreTests
 
             PlotSettingsStore.Load(loaded, new PlotStyleLibrary(Path.GetTempPath()), file);
 
-            loaded.Area.ShouldBe(PlotArea.Extents);
+            loaded.Area.ShouldBe(PlotArea.Display);
         }
         finally
         {

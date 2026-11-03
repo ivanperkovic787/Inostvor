@@ -193,9 +193,9 @@ public static class CadSnap
 
                 var t = (((pb.X - pick.P.X1) * dx) + ((pb.Y - pick.P.Y1) * dy)) / len2;
                 var foot = new CadPoint(pick.P.X1 + (t * dx), pick.P.Y1 + (t * dy));
-                if (Dist(foot, cursor) > reach)
+                if (Dist(foot, cursor) > tolerance)
                 {
-                    continue; // podnožje okomice daleko od pokazivača: ne nudi se (inače PER "skače" na kilometar daleko)
+                    continue; // podnožje okomice daleko od pokazivača: ne nudi se (doseg je tolerancija pokazivača, ne ApparentReach: inače PER "skače" daleko od miša)
                 }
 
                 best.Offer(3, pick.D, foot, CadSnapKinds.Perpendicular, pick.E.Id);
