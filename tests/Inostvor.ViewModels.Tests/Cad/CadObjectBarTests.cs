@@ -81,6 +81,37 @@ public sealed class CadObjectBarTests
     }
 
     [Fact]
+    public void LayerPrevious_JednaSesijaIzbornikaJeJedanKorak()
+    {
+        var vm = Open();
+        vm.NewLayer("A").ShouldBeNull();
+        vm.NewLayer("B").ShouldBeNull();
+
+        vm.BeginLayerSession();
+        vm.SetLayer(vm.LayerModels.Single(l => l.Name == "A") with { Visible = false }).ShouldBeNull();
+        vm.SetLayer(vm.LayerModels.Single(l => l.Name == "B") with { Locked = true }).ShouldBeNull();
+        vm.EndLayerSession();
+
+        vm.CanLayerPrevious.ShouldBeTrue();
+        vm.LayerPrevious().ShouldBeTrue();
+        vm.LayerModels.Single(l => l.Name == "A").Visible.ShouldBeTrue();
+        vm.LayerModels.Single(l => l.Name == "B").Locked.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Traka_NulaDebljina_PostajeZadanaINacrtaSeBezPada()
+    {
+        var vm = Open();
+
+        vm.SetObjectBarProperty("LINEWEIGHT", "0.00 mm").ShouldBeNull();
+        Value(vm, "LINEWEIGHT").ShouldBe("0.00 mm");
+        vm.SetObjectBarProperty("LINEWEIGHT", "0.35 mm").ShouldBeNull();
+        vm.SetObjectBarProperty("LINEWEIGHT", "ByLayer").ShouldBeNull();
+
+        Value(vm, "LINEWEIGHT").ShouldBe("ByLayer");
+    }
+
+    [Fact]
     public void Traka_NepoznatTipLinije_Odbija()
     {
         var vm = Open();

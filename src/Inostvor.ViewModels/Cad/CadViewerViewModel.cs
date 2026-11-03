@@ -143,6 +143,8 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 ClearLog();
                 _activeLayerName = null;
                 _previousLayerName = null;
+                _layerHistory.Clear();
+                _layerSession = null;
                 RebuildLayers();
                 RefreshProperties();
                 RaiseDimStyleState();

@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private const string KeyLineweight = "LINEWEIGHT";
 
     private bool _buildingObjectBar;
+    private bool _barRebuildPending;
 
     private void InitializeCadObjectBar()
     {
@@ -27,8 +28,15 @@ public sealed partial class MainWindow
         {
             if (e.PropertyName == nameof(CadViewer.ObjectBarProperties))
             {
-                // Odgođeno: promjena se često događa unutar SelectionChanged samog izbornika, a popis se ne smije mijenjati usred toga.
-                DispatcherQueue.TryEnqueue(RebuildCadObjectBar);
+                // Odgođeno: promjena se često događa unutar SelectionChanged samog izbornika, a popis se ne smije mijenjati dok je otvoren.
+                if (CadBarColorCombo.IsDropDownOpen || CadBarLinetypeCombo.IsDropDownOpen || CadBarLineweightCombo.IsDropDownOpen)
+                {
+                    _barRebuildPending = true;
+                }
+                else
+                {
+                    DispatcherQueue.TryEnqueue(RebuildCadObjectBar);
+                }
             }
         };
         RebuildCadObjectBar();
@@ -43,22 +51,40 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var text = tag;
-            if (string.Equals(tag, OtherTag, StringComparison.Ordinal))
+            try
             {
-                text = key == KeyColor ? await PickAciColorAsync() : await PickLinetypeAsync();
-                if (text is null)
+                var text = tag;
+                if (string.Equals(tag, OtherTag, StringComparison.Ordinal))
                 {
-                    RebuildCadObjectBar(); // odustajanje: natrag na stvarnu vrijednost
-                    ReturnFocusToCadCommandLine();
-                    return;
+                    text = key == KeyColor ? await PickAciColorAsync() : await PickLinetypeAsync();
+                    if (text is null)
+                    {
+                        combo.Tag = null; // prisili ponovnu gradnju
+                        RebuildCadObjectBar(); // odustajanje: natrag na stvarnu vrijednost
+                        ReturnFocusToCadCommandLine();
+                        return;
+                    }
                 }
+
+                ReportLayerProblem(CadViewer.SetObjectBarProperty(key, text) ?? string.Empty);
+                ReturnFocusToCadCommandLine();
+            }
+            catch (Exception ex)
+            {
+                // async void: neuhvaćena iznimka bi srušila aplikaciju bez upozorenja.
+                CadBarMessage.Text = "Traka svojstava: " + ex.Message;
+            }
+        };
+        combo.DropDownClosed += (_, _) =>
+        {
+            if (_barRebuildPending)
+            {
+                _barRebuildPending = false;
+                DispatcherQueue.TryEnqueue(RebuildCadObjectBar);
             }
 
-            ReportLayerProblem(CadViewer.SetObjectBarProperty(key, text) ?? string.Empty);
             ReturnFocusToCadCommandLine();
         };
-        combo.DropDownClosed += (_, _) => ReturnFocusToCadCommandLine();
     }
 
     private void RebuildCadObjectBar()
@@ -79,6 +105,13 @@ public sealed partial class MainWindow
 
     private static void FillBarCombo(ComboBox combo, CadGeneralPropertyRow? row)
     {
+        var signature = row is null ? string.Empty : row.Key + "\u0001" + row.Value + "\u0001" + string.Join('\u0002', row.Options);
+        if (combo.Tag is string previous && previous == signature)
+        {
+            return; // ništa se nije promijenilo: popis se ne dira (izbjegava nepotrebno gradnju i treperenje)
+        }
+
+        combo.Tag = signature;
         combo.Items.Clear();
         if (row is null)
         {

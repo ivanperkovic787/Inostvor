@@ -12,8 +12,34 @@ public sealed partial class CadViewerViewModel
 {
     private string? _previousLayerName;
 
-    /// <summary>Postoji sloj na koji se može vratiti (Layer Previous).</summary>
-    public bool CanLayerPrevious => _previousLayerName is not null && _document?.FindLayer(_previousLayerName) is not null;
+    // Layer Previous (kao AutoCAD LAYERP): povijest stanja slojeva. Jedna „sesija" (otvoren izbornik slojeva od otvaranja do zatvaranja)
+    // je JEDAN korak, bez obzira na broj klikova unutar nje; izmjene izvan sesije (npr. Layer Manager) su korak po izmjeni.
+    private readonly List<IReadOnlyList<CadLayer>> _layerHistory = [];
+    private IReadOnlyList<CadLayer>? _layerSession;
+
+    /// <summary>Postoji stanje slojeva ili prethodni trenutni sloj na koji se može vratiti (Layer Previous).</summary>
+    public bool CanLayerPrevious => _layerHistory.Count > 0 || (_previousLayerName is not null && _document?.FindLayer(_previousLayerName) is not null);
+
+    /// <summary>Izbornik slojeva je otvoren: sve izmjene do <see cref="EndLayerSession"/> čine jedan korak za Layer Previous.</summary>
+    public void BeginLayerSession() => _layerSession = _document is null ? null : [.. _document.Layers];
+
+    /// <summary>Izbornik slojeva je zatvoren: ako se išta promijenilo, početno stanje postaje jedan korak za Layer Previous.</summary>
+    public void EndLayerSession()
+    {
+        var start = _layerSession;
+        _layerSession = null;
+        if (start is null || _document is null)
+        {
+            return;
+        }
+
+        var current = _document.Layers;
+        if (start.Count != current.Count || start.Any(l => current.FirstOrDefault(c => c.Name == l.Name) != l))
+        {
+            _layerHistory.Add(start);
+            Raise(nameof(CanLayerPrevious));
+        }
+    }
 
     /// <summary>Slojevi dokumenta za Layer Manager (snimka; prazno bez dokumenta).</summary>
     public IReadOnlyList<CadLayer> LayerModels => _document is null ? [] : [.. _document.Layers];
@@ -229,6 +255,11 @@ public sealed partial class CadViewerViewModel
             return "Trenutni sloj se ne može zamrznuti.";
         }
 
+        if (_layerSession is null && document.FindLayer(updated.Name) != updated)
+        {
+            _layerHistory.Add([.. document.Layers]);
+        }
+
         document.UpdateLayer(updated, "Sloj: " + updated.Name);
         AfterLayerChange();
         return null;
@@ -268,6 +299,24 @@ public sealed partial class CadViewerViewModel
     /// <summary>„Layer Previous”: vraća prethodni trenutni sloj. <c>false</c> kad ga nema.</summary>
     public bool LayerPrevious()
     {
+        if (_layerHistory.Count > 0 && _document is { } doc)
+        {
+            var snapshot = _layerHistory[^1];
+            _layerHistory.RemoveAt(_layerHistory.Count - 1);
+            foreach (var saved in snapshot)
+            {
+                if (doc.FindLayer(saved.Name) is { } now && now != saved)
+                {
+                    var target = saved.Frozen && string.Equals(saved.Name, _activeLayerName, StringComparison.Ordinal) ? saved with { Frozen = false } : saved;
+                    doc.UpdateLayer(target, "Layer Previous: " + saved.Name);
+                }
+            }
+
+            Log("Layer Previous: vraćeno prethodno stanje slojeva");
+            AfterLayerChange();
+            return true;
+        }
+
         if (!CanLayerPrevious || _previousLayerName is not { } previous)
         {
             return false;

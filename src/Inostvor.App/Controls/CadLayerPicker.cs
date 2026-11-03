@@ -27,7 +27,7 @@ internal sealed class CadLayerPicker
         _vm = vm;
         _focusBack = focusBack;
         _report = report;
-        Root.Width = 290;
+        Root.Width = 190;
         Root.MinHeight = 30;
         Root.Padding = new Thickness(2, 0, 2, 0);
         Root.BorderThickness = new Thickness(1);
@@ -35,7 +35,12 @@ internal sealed class CadLayerPicker
         Root.BorderBrush = OptionsDialog.ThemeBrush("ControlStrokeColorDefaultBrush");
         Root.Background = OptionsDialog.ThemeBrush("ControlFillColorDefaultBrush");
         _flyout.Content = new ScrollViewer { MaxHeight = 340, MinWidth = 300, Content = _rows };
-        _flyout.Closed += (_, _) => _focusBack();
+        _flyout.Opened += (_, _) => _vm.BeginLayerSession();
+        _flyout.Closed += (_, _) =>
+        {
+            _vm.EndLayerSession();
+            _focusBack();
+        };
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(CadViewerViewModel.ActiveLayer) or nameof(CadViewerViewModel.ActiveLayerName)
@@ -80,11 +85,11 @@ internal sealed class CadLayerPicker
         }
 
         var bulb = IconButton(
-            "", layer.Visible, Rgb(0xFF, 0xC8, 0x3D), layer.Visible ? "Uključen — klik isključuje (Off)" : "Isključen — klik uključuje (On)",
+            "", layer.Visible, null, layer.Visible ? "Uključen — klik isključuje (Off)" : "Isključen — klik uključuje (On)",
             () => Change(layer with { Visible = !layer.Visible }));
         var freeze = layer.Frozen
-            ? IconButton("", true, Rgb(0x7F, 0xC8, 0xFF), "Zamrznut (Freeze) — klik odmrzava (Thaw)", () => Change(layer with { Frozen = false }))
-            : IconButton("", true, Rgb(0xFF, 0xA0, 0x30), "Odmrznut (Thaw) — klik zamrzava (Freeze)", () => Change(layer with { Frozen = true }));
+            ? IconButton("", true, null, "Zamrznut (Freeze) — klik odmrzava (Thaw)", () => Change(layer with { Frozen = false }))
+            : IconButton("", true, null, "Odmrznut (Thaw) — klik zamrzava (Freeze)", () => Change(layer with { Frozen = true }));
         var rgb = CadAci.ToRgb(layer.ColorIndex);
         var padlock = IconButton(
             layer.Locked ? "" : "", layer.Locked, null, layer.Locked ? "Zaključan — klik otključava (Unlock)" : "Otključan — klik zaključava (Lock)",

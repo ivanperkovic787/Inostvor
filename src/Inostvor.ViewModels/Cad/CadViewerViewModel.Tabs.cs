@@ -297,6 +297,8 @@ public sealed partial class CadViewerViewModel
             _activeLayerName = found.Name;
         }
 
+        _layerHistory.Clear();
+        _layerSession = null;
         _previousLayerName = tab.PreviousLayerName is { } previous && document.FindLayer(previous) is not null ? previous : null;
         Raise(nameof(ActiveLayerName));
         Raise(nameof(CanLayerPrevious));
