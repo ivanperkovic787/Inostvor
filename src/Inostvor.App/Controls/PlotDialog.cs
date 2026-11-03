@@ -700,7 +700,7 @@ internal sealed class PlotDialog
         var corner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         corner.Children.Add(back);
 
-        var titleRow = new Grid { Width = width + 12 };
+        var titleRow = new Grid { Width = width };
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleRow.Children.Add(new TextBlock { Text = "Pregled ispisa — " + _source.Title, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
