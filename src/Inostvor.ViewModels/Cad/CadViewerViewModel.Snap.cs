@@ -309,6 +309,8 @@ public sealed partial class CadViewerViewModel
 
     public bool IsQuaSnapOn => IsSnapKindOn(CadSnapKinds.Quadrant);
 
+    public bool IsNodSnapOn => IsSnapKindOn(CadSnapKinds.Node);
+
     public bool IsIntSnapOn => IsSnapKindOn(CadSnapKinds.Intersection);
 
     public bool IsPerSnapOn => IsSnapKindOn(CadSnapKinds.Perpendicular);
@@ -354,6 +356,7 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(IsMidSnapOn));
         Raise(nameof(IsCenSnapOn));
         Raise(nameof(IsQuaSnapOn));
+        Raise(nameof(IsNodSnapOn));
         Raise(nameof(IsIntSnapOn));
         Raise(nameof(IsPerSnapOn));
         Raise(nameof(IsTanSnapOn));
@@ -520,6 +523,7 @@ public sealed partial class CadViewerViewModel
         CadSnapKinds.Parallel => "PAR",
         CadSnapKinds.ApparentIntersection => "APP",
         CadSnapKinds.GeometricCenter => "GEO",
+        CadSnapKinds.Node => "NOD",
         _ => string.Empty,
     };
 

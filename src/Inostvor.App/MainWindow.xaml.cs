@@ -196,6 +196,7 @@ public sealed partial class MainWindow : Window
             (CadSnapMIDButton, Inostvor.Cad.CadSnapKinds.Midpoint),
             (CadSnapCENButton, Inostvor.Cad.CadSnapKinds.Center),
             (CadSnapQUAButton, Inostvor.Cad.CadSnapKinds.Quadrant),
+            (CadSnapNODButton, Inostvor.Cad.CadSnapKinds.Node),
             (CadSnapINTButton, Inostvor.Cad.CadSnapKinds.Intersection),
             (CadSnapAPPButton, Inostvor.Cad.CadSnapKinds.ApparentIntersection),
             (CadSnapEXTButton, Inostvor.Cad.CadSnapKinds.Extension),
@@ -734,7 +735,7 @@ public sealed partial class MainWindow : Window
             ("Sredina (MID)", Inostvor.Cad.CadSnapKinds.Midpoint),
             ("Središte (CEN)", Inostvor.Cad.CadSnapKinds.Center),
             ("Geometrijsko središte (GEO)", Inostvor.Cad.CadSnapKinds.GeometricCenter),
-            ("Čvor (NOD)", null),
+            ("Čvor (NOD)", Inostvor.Cad.CadSnapKinds.Node),
             ("Kvadrant (QUA)", Inostvor.Cad.CadSnapKinds.Quadrant),
             ("Sjecište (INT)", Inostvor.Cad.CadSnapKinds.Intersection),
             ("Produžetak (EXT)", Inostvor.Cad.CadSnapKinds.Extension),
@@ -1049,7 +1050,7 @@ public sealed partial class MainWindow : Window
         ButtonBase[] gated =
         [
             CadSnapENDButton, CadSnapMIDButton, CadSnapCENButton, CadSnapQUAButton, CadSnapINTButton, CadSnapAPPButton,
-            CadSnapEXTButton, CadSnapPERButton, CadSnapTANButton, CadSnapPARButton, CadSnapNEAButton,
+            CadSnapEXTButton, CadSnapPERButton, CadSnapTANButton, CadSnapPARButton, CadSnapNEAButton, CadSnapNODButton,
             CadGridStatusButton, CadOrthoStatusButton, CadOsnapStatusButton, CadOtrackStatusButton, CadLwtStatusButton,
         ];
         foreach (var b in gated)
@@ -1220,7 +1221,7 @@ public sealed partial class MainWindow : Window
                 ("Sredina (MID)", Inostvor.Cad.CadSnapKinds.Midpoint, null),
                 ("Središte (CEN)", Inostvor.Cad.CadSnapKinds.Center, null),
                 ("Geometrijsko središte (GEO)", Inostvor.Cad.CadSnapKinds.GeometricCenter, null),
-                ("Čvor (NOD)", null, "Nije podržano: crtež nema POINT objekte."),
+                ("Čvor (NOD)", Inostvor.Cad.CadSnapKinds.Node, null),
                 ("Kvadrant (QUA)", Inostvor.Cad.CadSnapKinds.Quadrant, null),
                 ("Sjecište (INT)", Inostvor.Cad.CadSnapKinds.Intersection, null),
                 ("Produžetak (EXT)", Inostvor.Cad.CadSnapKinds.Extension, null),

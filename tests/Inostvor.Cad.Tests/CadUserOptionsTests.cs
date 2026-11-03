@@ -16,7 +16,7 @@ public sealed class CadUserOptionsTests
     [Fact]
     public void AllKinds_SuSamoPojedinacneZastavice_BezNoneIAll()
     {
-        CadUserOptions.AllKinds.Count.ShouldBe(12);
+        CadUserOptions.AllKinds.Count.ShouldBe(13);
         CadUserOptions.AllKinds.ShouldNotContain(CadSnapKinds.None);
         CadUserOptions.AllKinds.ShouldNotContain(CadSnapKinds.All);
         CadUserOptions.AllKinds.Aggregate(CadSnapKinds.None, (a, k) => a | k).ShouldBe(CadSnapKinds.All);

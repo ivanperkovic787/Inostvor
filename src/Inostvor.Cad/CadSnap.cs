@@ -42,8 +42,11 @@ public enum CadSnapKinds
     /// <summary>Geometrijsko središte (težište) zatvorenih likova: zatvorena polilinija (i s lukovima), kružnica, puna elipsa.</summary>
     GeometricCenter = 2048,
 
+    /// <summary>Čvor: položaj objekta POINT (naredba POINT).</summary>
+    Node = 4096,
+
     All = Endpoint | Midpoint | Center | Quadrant | Intersection | Perpendicular | Tangent | Nearest
-        | Extension | Parallel | ApparentIntersection | GeometricCenter,
+        | Extension | Parallel | ApparentIntersection | GeometricCenter | Node,
 }
 
 /// <summary>
@@ -220,6 +223,11 @@ public static class CadSnap
 
     private static void OfferPoints(Best best, CadSnapKinds kinds, CadEntity e, List<Prim> prims, CadPoint cursor, double tol)
     {
+        if ((kinds & CadSnapKinds.Node) != 0 && e is CadPointMark mark)
+        {
+            OfferNear(best, 0, mark.Position, CadSnapKinds.Node, e.Id, cursor, tol);
+        }
+
         if ((kinds & CadSnapKinds.Endpoint) != 0)
         {
             foreach (var p in EndpointsOf(e))

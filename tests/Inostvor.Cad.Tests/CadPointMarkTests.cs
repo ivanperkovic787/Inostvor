@@ -49,4 +49,19 @@ public sealed class CadPointMarkTests
         CadUserOptions.Defaults.ToJson().ShouldNotContain("pointStyle");
         CadUserOptions.Defaults.PointStyle.ShouldBe(CadPointStyle.Default);
     }
+
+    [Fact]
+    public void Node_HvataPolozajTocke_SamoKadJeUkljucen()
+    {
+        var doc = new CadDocument();
+        doc.AddLayer(CadPointMark.PointLayer);
+        doc.Add(new CadPointMark(0, CadPointMark.PointLayerName, new CadPoint(5, 5)));
+
+        var hit = CadSnap.Find(doc, new CadPoint(5.1, 5.1), 0.5, CadSnapKinds.Node).ShouldNotBeNull();
+        hit.Kind.ShouldBe(CadSnapKinds.Node);
+        hit.Point.X.ShouldBe(5, 1e-9);
+        hit.Point.Y.ShouldBe(5, 1e-9);
+
+        CadSnap.Find(doc, new CadPoint(5.1, 5.1), 0.5, CadSnapKinds.Endpoint).ShouldBeNull();
+    }
 }

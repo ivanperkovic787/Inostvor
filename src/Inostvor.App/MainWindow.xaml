@@ -606,10 +606,11 @@
               <TextBlock Text="NEA" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <ToggleButton Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                        ToolTipService.ToolTip="Node — čvor (točka): model još nema POINT entitet — još nije podržano">
+          <ToggleButton IsTabStop="False" x:Name="CadSnapNODButton" Tag="NOD" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsChecked="{x:Bind CadViewer.IsNodSnapOn, Mode=OneWay}"
+                        ToolTipService.ToolTip="Node — čvor: položaj točke (objekt POINT)">
             <StackPanel>
-              <Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Data="M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5 Z" Stroke="{ThemeResource TextFillColorDisabledBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,1 L12,23 M1,12 L23,12" Stroke="{ThemeResource TextFillColorDisabledBrush}" StrokeThickness="1.1" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55" /></Canvas></Viewbox>
+              <Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Data="M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,1 L12,23 M1,12 L23,12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55" /></Canvas></Viewbox>
               <TextBlock Text="NOD" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>

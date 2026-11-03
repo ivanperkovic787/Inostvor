@@ -682,7 +682,7 @@ internal sealed class SnapsPage : IOptionsPage
             ("Sredina (MID)", CadSnapKinds.Midpoint),
             ("Središte (CEN)", CadSnapKinds.Center),
             ("Geometrijsko središte (GEO)", CadSnapKinds.GeometricCenter),
-            ("Čvor (NOD) — nije podržano", null),
+            ("Čvor (NOD)", CadSnapKinds.Node),
             ("Kvadrant (QUA)", CadSnapKinds.Quadrant),
             ("Sjecište (INT)", CadSnapKinds.Intersection),
             ("Produžetak (EXT)", CadSnapKinds.Extension),
