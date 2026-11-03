@@ -24,7 +24,6 @@ internal enum PlotDialogResult
 
 internal sealed class PlotDialog
 {
-    private static readonly string[] AreaNames = ["Display — trenutni prikaz", "Extents — cijeli crtež", "Limits — zadnji spremljeni pogled", "Window — prozor (koordinate)"];
 
     private readonly PlotSource _source;
     private readonly PlotSettings _settings;
@@ -38,12 +37,9 @@ internal sealed class PlotDialog
     private readonly ComboBox _orientation = new();
     private readonly CheckBox _upsideDown = new() { Content = "Okrenuto naopako (upside down)" };
     private readonly ComboBox _units = new();
-    private readonly ComboBox _area = new();
-    private readonly TextBox _wx1 = Box();
-    private readonly TextBox _wy1 = Box();
-    private readonly TextBox _wx2 = Box();
-    private readonly TextBox _wy2 = Box();
-    private readonly Button _wCurrent = new() { Content = "Trenutni prikaz", Padding = new Thickness(8, 2, 8, 2) };
+    private readonly StackPanel _areaList = new() { Spacing = 2 };
+    private readonly Dictionary<PlotArea, (Button Button, TextBlock Check)> _areaItems = [];
+    private PlotArea _areaChoice = PlotArea.Extents;
     private readonly CheckBox _fit = new() { Content = "Uklopi u papir (Fit to paper)" };
     private readonly TextBox _scalePaper = Box();
     private readonly TextBox _scaleDrawing = Box();
@@ -59,7 +55,6 @@ internal sealed class PlotDialog
     private readonly TextBox _defaultWeight = Box();
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Image _preview = new() { Stretch = Stretch.Uniform };
-    private readonly Button _wPick = new() { Content = "Odaberi na crtežu <", Padding = new Thickness(8, 2, 8, 2) };
     private readonly Button _fullPreview = new() { Content = "Puni pregled…", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
     private PlotDialogResult _result = PlotDialogResult.Closed;
     private ContentDialog? _dialog;
@@ -150,10 +145,7 @@ internal sealed class PlotDialog
         left.Children.Add(_upsideDown);
         left.Children.Add(Row("Jedinice", _units));
         left.Children.Add(Heading("Područje ispisa"));
-        left.Children.Add(Row("Što ispisati", _area));
-        left.Children.Add(Row("Window X1, Y1", _wx1, _wy1));
-        left.Children.Add(Row("Window X2, Y2", _wx2, _wy2));
-        left.Children.Add(Row(string.Empty, _wCurrent, _wPick));
+        left.Children.Add(_areaList);
         left.Children.Add(Heading("Mjerilo i položaj"));
         left.Children.Add(_fit);
         left.Children.Add(Row("Mjerilo", _scalePaper, _scaleUnit, new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center }, _scaleDrawing, new TextBlock { Text = "jedinica crteža", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, FontSize = 11 }));
@@ -233,16 +225,9 @@ internal sealed class PlotDialog
         _orientation.ItemsSource = new[] { "Landscape — položeno", "Portrait — uspravno" };
         _units.ItemsSource = new[] { "mm", "inch" };
         _styleTable.ItemsSource = _library.All().Select(t => t.Name).ToList();
-        foreach (var name in AreaNames)
-        {
-            _area.Items.Add(new ComboBoxItem { Content = name });
-        }
+        BuildAreaList();
 
-        ((ComboBoxItem)_area.Items[0]).IsEnabled = _source.Display is not null;
-        ((ComboBoxItem)_area.Items[1]).IsEnabled = _source.Extents is not null;
-        ((ComboBoxItem)_area.Items[2]).IsEnabled = _source.Limits is not null;
-
-        foreach (var combo in new[] { _destination, _printer, _paper, _orientation, _units, _area, _styleTable })
+        foreach (var combo in new[] { _destination, _printer, _paper, _orientation, _units, _styleTable })
         {
             combo.MinWidth = 220;
             combo.FontSize = 12;
@@ -259,7 +244,7 @@ internal sealed class PlotDialog
             check.Unchecked += async (_, _) => await OnChanged();
         }
 
-        foreach (var box in new[] { _copies, _wx1, _wy1, _wx2, _wy2, _scalePaper, _scaleDrawing, _offX, _offY, _defaultWeight })
+        foreach (var box in new[] { _copies, _scalePaper, _scaleDrawing, _offX, _offY, _defaultWeight })
         {
             box.LostFocus += async (_, _) => await OnChanged();
             box.KeyDown += async (_, e) =>
@@ -271,13 +256,6 @@ internal sealed class PlotDialog
             };
         }
 
-        _wPick.Click += (_, _) =>
-        {
-            ReadToSettings();
-            _settings.Area = PlotArea.Window;
-            _result = PlotDialogResult.PickWindow;
-            _dialog?.Hide();
-        };
         _styleEdit.Click += (_, _) =>
         {
             ReadToSettings();
@@ -290,17 +268,70 @@ internal sealed class PlotDialog
             _result = PlotDialogResult.FullPreview;
             _dialog?.Hide();
         };
-        _wCurrent.Click += async (_, _) =>
+    }
+
+    private void BuildAreaList()
+    {
+        (PlotArea Area, string Text)[] items =
+        [
+            (PlotArea.Display, "Display — trenutni prikaz"),
+            (PlotArea.Extents, "Extents — cijeli crtež"),
+            (PlotArea.Limits, "Limits — zadnji spremljeni pogled"),
+            (PlotArea.Window, "Window — označi područje na crtežu…"),
+        ];
+        foreach (var (area, text) in items)
         {
-            if ((_source.Display ?? _source.Extents) is { } a)
+            var check = new TextBlock { Text = string.Empty, Width = 18, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(check);
+            row.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+            var window = area == PlotArea.Window;
+            var button = new Button
             {
-                _wx1.Text = Num(a.MinX);
-                _wy1.Text = Num(a.MinY);
-                _wx2.Text = Num(a.MaxX);
-                _wy2.Text = Num(a.MaxY);
-                await OnChanged();
+                Content = row,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                MinHeight = 0,
+                Padding = new Thickness(6, 4, 6, 4),
+                BorderThickness = window ? new Thickness(1) : new Thickness(0),
+            };
+            if (!window)
+            {
+                button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
-        };
+
+            var chosen = area;
+            button.Click += async (_, _) =>
+            {
+                if (chosen == PlotArea.Window)
+                {
+                    ReadToSettings();
+                    _result = PlotDialogResult.PickWindow; // Window je gumb: dijalog se skriva, korisnik označava prozor na crtežu
+                    _dialog?.Hide();
+                    return;
+                }
+
+                _areaChoice = chosen;
+                await OnChanged();
+            };
+            _areaItems[area] = (button, check);
+            _areaList.Children.Add(button);
+        }
+    }
+
+    private void UpdateAreaItems()
+    {
+        foreach (var (area, item) in _areaItems)
+        {
+            item.Check.Text = area == _areaChoice ? "\u2713" : string.Empty;
+            item.Button.IsEnabled = area switch
+            {
+                PlotArea.Display => _source.Display is not null,
+                PlotArea.Extents => _source.Extents is not null,
+                PlotArea.Limits => _source.Limits is not null,
+                _ => true,
+            };
+        }
     }
 
     private void LoadFromSettings()
@@ -329,13 +360,7 @@ internal sealed class PlotDialog
             area = _source.Extents is not null ? PlotArea.Extents : PlotArea.Window;
         }
 
-        _area.SelectedIndex = (int)area;
-        var untouched = s.WindowMinX == 0 && s.WindowMinY == 0 && s.WindowMaxX == 100 && s.WindowMaxY == 100;
-        var seed = untouched ? _source.Display ?? _source.Extents : null;
-        _wx1.Text = Num(seed?.MinX ?? s.WindowMinX);
-        _wy1.Text = Num(seed?.MinY ?? s.WindowMinY);
-        _wx2.Text = Num(seed?.MaxX ?? s.WindowMaxX);
-        _wy2.Text = Num(seed?.MaxY ?? s.WindowMaxY);
+        _areaChoice = area;
         _fit.IsChecked = s.FitToPaper;
         _scalePaper.Text = Num(s.ScalePaper);
         _scaleDrawing.Text = Num(s.ScaleDrawing);
@@ -358,11 +383,7 @@ internal sealed class PlotDialog
         s.Landscape = _orientation.SelectedIndex != 1;
         s.UpsideDown = _upsideDown.IsChecked == true;
         s.Inches = _units.SelectedIndex == 1;
-        s.Area = _area.SelectedIndex >= 0 ? (PlotArea)_area.SelectedIndex : s.Area;
-        s.WindowMinX = ParseNum(_wx1, s.WindowMinX);
-        s.WindowMinY = ParseNum(_wy1, s.WindowMinY);
-        s.WindowMaxX = ParseNum(_wx2, s.WindowMaxX);
-        s.WindowMaxY = ParseNum(_wy2, s.WindowMaxY);
+        s.Area = _areaChoice;
         s.FitToPaper = _fit.IsChecked == true;
         s.ScalePaper = ParseNum(_scalePaper, s.ScalePaper);
         s.ScaleDrawing = ParseNum(_scaleDrawing, s.ScaleDrawing);
@@ -390,14 +411,7 @@ internal sealed class PlotDialog
         var printer = _settings.Destination == PlotDestination.Printer;
         _printer.IsEnabled = printer;
         _copies.IsEnabled = printer;
-        var window = _settings.Area == PlotArea.Window;
-        foreach (var box in new[] { _wx1, _wy1, _wx2, _wy2 })
-        {
-            box.IsEnabled = window;
-        }
-
-        _wCurrent.IsEnabled = window;
-        _wPick.IsEnabled = true;
+        UpdateAreaItems();
         _scalePaper.IsEnabled = !_settings.FitToPaper;
         _scaleDrawing.IsEnabled = !_settings.FitToPaper;
         _offX.IsEnabled = !_settings.CenterPlot;
