@@ -3,6 +3,7 @@ using Inostvor.Kernel.Primitives;
 using Inostvor.Rendering.Plot;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage.Pickers;
@@ -48,12 +49,11 @@ internal sealed class PlotDialog
     private readonly CheckBox _center = new() { Content = "Centriraj ispis (Center the plot)" };
     private readonly TextBox _offX = Box();
     private readonly TextBox _offY = Box();
-    private readonly CheckBox _usePlotStyles = new() { Content = "Ispis sa stilovima ispisa (plot styles)" };
+    private readonly RadioButton _usePlotStyles = new() { Content = "Plot styles (tablica stilova ispisa)", GroupName = "plotmode" };
     private readonly PlotStyleLibrary _library = new(PlotStyleLibrary.DefaultDirectory);
     private readonly ComboBox _styleTable = new();
     private readonly Button _styleEdit = PlotUi.Raised(new Button { Content = new FontIcon { Glyph = "\uE90F", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 5) });
-    private readonly CheckBox _lineweights = new() { Content = "Ispis debljina linija (lineweights)" };
-    private readonly TextBox _defaultWeight = Box();
+    private readonly RadioButton _lineweights = new() { Content = "Prema crtežu (boje i debljine iz Properties)", GroupName = "plotmode" };
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Image _preview = new() { Stretch = Stretch.Uniform };
     private readonly Button _fullPreview = PlotUi.Raised(new Button { Content = "Puni pregled…", HorizontalAlignment = HorizontalAlignment.Right });
@@ -165,7 +165,6 @@ internal sealed class PlotDialog
         styleBox.Children.Add(_usePlotStyles);
         styleBox.Children.Add(Row(0, string.Empty, _styleTable, _styleEdit));
         styleBox.Children.Add(_lineweights);
-        styleBox.Children.Add(Row(120, "Zadana debljina mm", _defaultWeight));
 
         var optionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20 };
         optionRow.Children.Add(scaleBox);
@@ -261,7 +260,7 @@ internal sealed class PlotDialog
             combo.SelectionChanged += async (_, _) => await OnChanged();
         }
 
-        foreach (var check in new[] { _upsideDown, _fit, _center, _usePlotStyles, _lineweights })
+        foreach (var check in new ToggleButton[] { _upsideDown, _fit, _center, _usePlotStyles, _lineweights })
         {
             check.FontSize = 12;
             check.MinHeight = 0;
@@ -269,7 +268,7 @@ internal sealed class PlotDialog
             check.Unchecked += async (_, _) => await OnChanged();
         }
 
-        foreach (var box in new[] { _copies, _scalePaper, _scaleDrawing, _offX, _offY, _defaultWeight })
+        foreach (var box in new[] { _copies, _scalePaper, _scaleDrawing, _offX, _offY })
         {
             box.LostFocus += async (_, _) => await OnChanged();
             box.KeyDown += async (_, e) =>
@@ -395,8 +394,7 @@ internal sealed class PlotDialog
         _offY.Text = Num(s.OffsetY);
         _usePlotStyles.IsChecked = s.UsePlotStyles;
         _styleTable.SelectedItem = s.StyleTable.Name;
-        _lineweights.IsChecked = s.UseLineweights && _source.SupportsLineweights;
-        _defaultWeight.Text = Num(s.DefaultLineweightMm);
+        _lineweights.IsChecked = !s.UsePlotStyles;
     }
 
     private void ReadToSettings()
@@ -418,8 +416,7 @@ internal sealed class PlotDialog
         s.OffsetY = ParseNum(_offY, s.OffsetY);
         s.UsePlotStyles = _usePlotStyles.IsChecked == true;
         s.StyleTable = _styleTable.SelectedItem is string tableName ? _library.Find(tableName) ?? s.StyleTable : s.StyleTable;
-        s.UseLineweights = _lineweights.IsChecked == true && _source.SupportsLineweights;
-        s.DefaultLineweightMm = Math.Clamp(ParseNum(_defaultWeight, s.DefaultLineweightMm), 0.0, 5.0);
+        s.UseLineweights = _source.SupportsLineweights; // debljine uvijek iz crteža/stila; jedinstvene debljine nema
     }
 
     private async Task OnChanged()
@@ -444,8 +441,6 @@ internal sealed class PlotDialog
         _offY.IsEnabled = !_settings.CenterPlot;
         _styleTable.IsEnabled = _settings.UsePlotStyles;
         _styleEdit.IsEnabled = _settings.UsePlotStyles;
-        _lineweights.IsEnabled = _source.SupportsLineweights;
-        _defaultWeight.IsEnabled = true;
         _scaleUnit.Text = _settings.Inches ? "inch" : "mm";
         if (_dialog is not null)
         {
