@@ -732,10 +732,10 @@ internal sealed class PlotDialog
         Canvas.SetLeft(lens, 0.5);
         Canvas.SetTop(lens, 0.5);
         canvas.Children.Add(lens);
-        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M14,14 L18.5,18.5"), Stroke = fg, StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), "M14,14 L18.5,18.5"), Stroke = fg, StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
         canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
         {
-            Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M8.5,3.6 V13.4 M3.6,8.5 H13.4 M8.5,3.6 L7,5.1 M8.5,3.6 L10,5.1 M8.5,13.4 L7,11.9 M8.5,13.4 L10,11.9 M3.6,8.5 L5.1,7 M3.6,8.5 L5.1,10 M13.4,8.5 L11.9,7 M13.4,8.5 L11.9,10"),
+            Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), "M8.5,3.6 V13.4 M3.6,8.5 H13.4 M8.5,3.6 L7,5.1 M8.5,3.6 L10,5.1 M8.5,13.4 L7,11.9 M8.5,13.4 L10,11.9 M3.6,8.5 L5.1,7 M3.6,8.5 L5.1,10 M13.4,8.5 L11.9,7 M13.4,8.5 L11.9,10"),
             Stroke = accent,
             StrokeThickness = 0.78,
             StrokeStartLineCap = PenLineCap.Round,
