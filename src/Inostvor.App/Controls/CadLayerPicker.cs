@@ -153,7 +153,13 @@ internal sealed class CadLayerPicker
 
     private static Button IconButton(string glyph, bool active, Brush? tint, string tip, Action click)
     {
-        var icon = new FontIcon { Glyph = glyph, FontSize = 13, Opacity = active ? 1.0 : 0.4 };
+        var icon = new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = active ? 15 : 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.ExtraBold,
+            Opacity = active ? 1.0 : 0.35,
+        };
         if (tint is not null && active)
         {
             icon.Foreground = tint;

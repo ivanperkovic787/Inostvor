@@ -647,7 +647,7 @@
             <Border x:Name="CadLayerPickerHost" VerticalAlignment="Center" />
             <Button x:Name="CadLayerPrevButton" Padding="6,3" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanLayerPrevious, Mode=OneWay}"
                     ToolTipService.ToolTip="Layer Previous — vraća prethodni trenutni sloj">
-              <Viewbox Width="18" Height="18" Opacity="{x:Bind EnabledOpacity(CadViewer.CanLayerPrevious), Mode=OneWay}"><Canvas Width="20" Height="20"><Path Data="M4,9 L11,5.5 L18,9 L11,12.5 Z M4,12 L11,15.5 L18,12 M4,15 L11,18.5 L18,15" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M17,3.5 C11,0.5 4.5,3 2.8,8.2 M4.7,5.9 L2.8,8.2 L1.95,5.3" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+              <Viewbox Width="18" Height="18" Opacity="{x:Bind EnabledOpacity(CadViewer.CanLayerPrevious), Mode=OneWay}"><Canvas Width="20" Height="20"><Path Data="M5,11 L11.5,8 L18,11 L11.5,14 Z M5,13.5 L11.5,16.5 L18,13.5 M5,16 L11.5,19 L18,16" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M17,4 C11,1 4,3 2,8.5 M3.9,6.3 L2,8.5 L1.2,5.7" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
             </Button>
             <ComboBox x:Name="CadBarColorCombo" Width="95" MinHeight="0" Padding="8,3" FontSize="12"
                       IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"

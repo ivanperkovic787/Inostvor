@@ -67,6 +67,8 @@ public sealed partial class MainWindow
                 }
 
                 ReportLayerProblem(CadViewer.SetObjectBarProperty(key, text) ?? string.Empty);
+                combo.Tag = null; // uvijek ponovna gradnja: "Ostali..." ne smije ostati odabran
+                RebuildCadObjectBar();
                 ReturnFocusToCadCommandLine();
             }
             catch (Exception ex)
@@ -131,7 +133,7 @@ public sealed partial class MainWindow
 
         if (row.Key is KeyColor or KeyLinetype)
         {
-            combo.Items.Add(new ComboBoxItem { Tag = OtherTag, Content = new TextBlock { Text = "Other ..." } });
+            combo.Items.Add(new ComboBoxItem { Tag = OtherTag, Content = new TextBlock { Text = "Ostali..." } });
         }
 
         combo.PlaceholderText = row.Value.Length == 0 ? "različito" : string.Empty;
@@ -146,7 +148,7 @@ public sealed partial class MainWindow
         var list = new ListView { Height = 360, Width = 430, SelectionMode = ListViewSelectionMode.Single };
         foreach (var def in CadLinetypeLibrary.All)
         {
-            var preview = BuildGeneralOptionContent(KeyLinetype, def.Name);
+            var preview = BuildGeneralOptionContent(KeyLinetype, def.Name, 150);
             var text = new StackPanel
             {
                 Orientation = Orientation.Horizontal,

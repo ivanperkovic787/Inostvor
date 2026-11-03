@@ -243,7 +243,7 @@ public sealed partial class MainWindow
 
         if (row.Key is "COLOR" or "LINEWEIGHT")
         {
-            combo.Items.Add(new ComboBoxItem { Tag = OtherTag, Content = new TextBlock { Text = "Other ..." } });
+            combo.Items.Add(new ComboBoxItem { Tag = OtherTag, Content = new TextBlock { Text = "Ostali..." } });
         }
 
         if (row.Value.Length > 0)
@@ -278,7 +278,7 @@ public sealed partial class MainWindow
         return combo;
     }
 
-    private static UIElement BuildGeneralOptionContent(string key, string value)
+    private static UIElement BuildGeneralOptionContent(string key, string value, double lineWidth = 64)
     {
         if (key == "COLOR" && int.TryParse(value, out var aci))
         {
@@ -308,10 +308,10 @@ public sealed partial class MainWindow
             var line = new Microsoft.UI.Xaml.Shapes.Line
             {
                 X1 = 0,
-                X2 = 64,
+                X2 = lineWidth,
                 Y1 = 7,
                 Y2 = 7,
-                Width = 64,
+                Width = lineWidth,
                 Height = 14,
                 StrokeThickness = 1.5,
                 Stroke = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
