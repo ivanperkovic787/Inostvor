@@ -151,6 +151,7 @@ internal sealed class PlotDialog
         left.Children.Add(_upsideDown);
         left.Children.Add(Heading("Područje ispisa"));
         left.Children.Add(Row("Što ispisati", _areaCombo, _windowButton));
+        ToolTipService.SetToolTip(_areaCombo, "Display = trenutni prikaz · Extents = cijeli crtež · Limits = zadnji spremljeni pogled · Window = označeno područje");
 
         var scaleBox = new StackPanel { Spacing = 4, Width = 270 };
         scaleBox.Children.Add(Heading("Mjerilo i položaj"));
@@ -315,13 +316,17 @@ internal sealed class PlotDialog
 
     private void BuildAreaList()
     {
-        string[] names = ["Display — trenutni prikaz", "Extents — cijeli crtež", "Limits — zadnji spremljeni pogled", "Window — označeno područje"];
-        foreach (var name in names)
+        string[] names = ["Display", "Extents", "Limits", "Window"];
+        string[] tips = ["Trenutni prikaz na zaslonu", "Cijeli crtež", "Zadnji spremljeni pogled", "Označeno područje na crtežu"];
+        for (var i = 0; i < names.Length; i++)
         {
-            _areaCombo.Items.Add(new ComboBoxItem { Content = name });
+            var item = new ComboBoxItem { Content = names[i] };
+            ToolTipService.SetToolTip(item, tips[i]);
+            _areaCombo.Items.Add(item);
         }
 
-        _ = PlotUi.Combo(_areaCombo, 190);
+        _ = PlotUi.Combo(_areaCombo, 120);
+        _areaCombo.Width = 120;
         _areaCombo.SelectionChanged += async (_, _) =>
         {
             if (_syncing || _areaCombo.SelectedIndex < 0)
