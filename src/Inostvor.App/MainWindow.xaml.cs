@@ -87,17 +87,7 @@ public sealed partial class MainWindow : Window
         CadLayersButton.Click += (_, _) => OpenLayerManager();
         CadLayerMakeCurrentButton.Click += (_, _) => ReportLayerProblem(CadViewer.MakeObjectLayerCurrent());
         CadLayerPrevButton.Click += (_, _) => CadViewer.LayerPrevious();
-        CadLayerOnToggle.Click += (_, _) => EditActiveLayer(l => l with { Visible = CadLayerOnToggle.IsChecked == true });
-        CadLayerFreezeToggle.Click += (_, _) => EditActiveLayer(l => l with { Frozen = CadLayerFreezeToggle.IsChecked == true });
-        CadLayerLockToggle.Click += (_, _) => EditActiveLayer(l => l with { Locked = CadLayerLockToggle.IsChecked == true });
-        CadViewer.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(CadViewer.ActiveLayer) or nameof(CadViewer.ActiveLayerName) or nameof(CadViewer.HasLayers) or nameof(CadViewer.HasDocument))
-            {
-                RefreshLayerBar();
-            }
-        };
-        RefreshLayerBar();
+        InitializeCadObjectBar();
 
         // Bez otvorenog crteža sve je zasivljeno osim izbornika Datoteka, Novi i Otvori; platno kaže što treba napraviti.
         CadViewer.PropertyChanged += (_, e) =>
@@ -275,12 +265,8 @@ public sealed partial class MainWindow : Window
         SinglePartToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.SinglePart);
 
         // Nakon promjene sloja fokus se vraća u naredbeni redak (inače tipkanje ostaje u izborniku slojeva).
-        CadLayerCombo.DropDownClosed += (_, _) => ReturnFocusToCadCommand();
         CadLayerMakeCurrentButton.Click += (_, _) => ReturnFocusToCadCommand();
         CadLayerPrevButton.Click += (_, _) => ReturnFocusToCadCommand();
-        CadLayerOnToggle.Click += (_, _) => ReturnFocusToCadCommand();
-        CadLayerFreezeToggle.Click += (_, _) => ReturnFocusToCadCommand();
-        CadLayerLockToggle.Click += (_, _) => ReturnFocusToCadCommand();
 
         // Tipkanje na crtežu ide u naredbeni redak (kao u AutoCAD-u): prvi znak prebacuje fokus i ostaje upisan.
         CadCanvas.CharacterReceived += (_, e) =>
@@ -1125,43 +1111,7 @@ public sealed partial class MainWindow : Window
 
     private void ReportLayerProblem(string? problem)
     {
-        if (problem is not null)
-        {
-            CadLayerLtText.Text = problem;
-        }
-    }
-
-    private void EditActiveLayer(Func<Inostvor.Cad.CadLayer, Inostvor.Cad.CadLayer> change)
-    {
-        if (CadViewer.ActiveLayer is { } layer)
-        {
-            ReportLayerProblem(CadViewer.SetLayer(change(layer)));
-        }
-
-        RefreshLayerBar();
-    }
-
-    /// <summary>Traka sloja prikazuje STVARNO stanje trenutnog sloja (On/Freeze/Lock, boja, tip i debljina linije).</summary>
-    private void RefreshLayerBar()
-    {
-        var layer = CadViewer.ActiveLayer;
-        CadLayerOnToggle.IsChecked = layer?.Visible ?? false;
-        CadLayerFreezeToggle.IsChecked = layer?.Frozen ?? false;
-        CadLayerLockToggle.IsChecked = layer?.Locked ?? false;
-        if (layer is null)
-        {
-            CadLayerColorText.Text = string.Empty;
-            CadLayerLtText.Text = string.Empty;
-            CadLayerLwText.Text = string.Empty;
-            CadLayerColorSwatch.Background = null;
-            return;
-        }
-
-        var rgb = Inostvor.Cad.CadAci.ToRgb(layer.ColorIndex);
-        CadLayerColorSwatch.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        CadLayerColorText.Text = "ByLayer (" + layer.ColorIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
-        CadLayerLtText.Text = "ByLayer (" + layer.Linetype + ")";
-        CadLayerLwText.Text = "ByLayer (" + Controls.LayerManagerWindow.LineweightText(layer.LineweightHundredths) + ")";
+        CadBarMessage.Text = problem ?? string.Empty;
     }
 
     /// <summary>DIST: uključuje naredbu i prebacuje fokus u polje za unos točke (može se i kliknuti na crtežu).</summary>

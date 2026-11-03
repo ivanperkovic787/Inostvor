@@ -434,6 +434,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         Raise(nameof(HasLayers));
         Raise(nameof(ActiveLayerName));
+        Raise(nameof(ObjectBarProperties));
     }
 
     private static string LayerDisplay(CadLayer l)
@@ -1967,6 +1968,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         Raise(nameof(SelectionDimStyleName));
         Raise(nameof(SelectionDimProperties));
         Raise(nameof(SelectionGeneralProperties));
+        Raise(nameof(ObjectBarProperties));
         RaiseHistoryState();
     }
 

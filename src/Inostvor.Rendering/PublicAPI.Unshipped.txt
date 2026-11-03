@@ -151,3 +151,5 @@ Inostvor.Rendering.Scene.RenderScene.KeepSelectedStyle.init -> void
 Inostvor.Rendering.Scene.RenderScene.ShowLineweights.get -> bool
 Inostvor.Rendering.Scene.RenderScene.ShowLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.WithDisplay(double gridStep, bool showLineweights) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.Rendering.Scene.LinetypePatternLibrary
+static Inostvor.Rendering.Scene.LinetypePatternLibrary.Patterns.get -> System.Collections.Generic.IReadOnlyDictionary<string!, float[]!>!

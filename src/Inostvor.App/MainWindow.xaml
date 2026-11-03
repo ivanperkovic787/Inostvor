@@ -621,21 +621,12 @@
               <TextBlock Text="INS" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <AppBarSeparator />
-          <ToggleButton IsTabStop="False" x:Name="CadPropertiesButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
-                        IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
-                        IsChecked="{x:Bind CadViewer.IsPropertiesVisible, Mode=OneWay}"
-                        ToolTipService.ToolTip="PROPERTIES (PR) — prozor Svojstva (prikaži / sakrij)">
-            <StackPanel>
-              <Viewbox Width="16" Height="16"><Canvas Width="20" Height="20"><Path Data="M3,3 H17 V17 H3 Z M3,7 H17 M9,10.5 H15 M9,14 H15" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="8.7" Fill="{StaticResource CadAccentBrush}" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="12.2" Fill="{StaticResource CadAccentBrush}" /></Canvas></Viewbox>
-              <TextBlock Text="PROP" FontSize="8" HorizontalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
         </StackPanel>
       </Border>
 
-      <!-- 2: traka svojstava — aktivni sloj (samo oznaka u prikazu) + jedinice crteža. Boja i vrsta linije se ne prikazuju:
-           entitet u modelu ih nema (samo sloj). -->
+      <!-- 2: traka Object Properties (kao AutoCAD): sloj trenutni iz objekta, upravitelj slojeva, izbornik slojeva (žarulja, sunce/pahuljica,
+           lokot, boja, naziv), prethodni sloj, boja, tip i debljina linije; na kraju prekidač prozora Svojstva. Izbornici boje/tipa/debljine
+           pune se u kodu (MainWindow.CadObjectBar.cs). -->
       <Border Grid.Row="2" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
         <Grid>
@@ -644,50 +635,42 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-            <Button x:Name="CadLayersButton" Padding="6,3" MinHeight="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                    ToolTipService.ToolTip="Upravitelj slojeva (Layers)">
-              <FontIcon Glyph="&#xE81E;" FontSize="14" />
-            </Button>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button x:Name="CadLayerMakeCurrentButton" Padding="6,3" MinHeight="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                    ToolTipService.ToolTip="Sloj odabranog objekta postaje trenutni (Make Object's Layer Current)">
+                    ToolTipService.ToolTip="Make Object's Layer Current — sloj odabranog objekta postaje trenutni">
               <FontIcon Glyph="&#xE8D4;" FontSize="14" />
             </Button>
+            <Button x:Name="CadLayersButton" Padding="6,3" MinHeight="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
+                    ToolTipService.ToolTip="Layers — Layer Properties Manager">
+              <FontIcon Glyph="&#xE81E;" FontSize="14" />
+            </Button>
+            <Border x:Name="CadLayerPickerHost" VerticalAlignment="Center" />
             <Button x:Name="CadLayerPrevButton" Padding="6,3" MinHeight="0" IsEnabled="{x:Bind CadViewer.CanLayerPrevious, Mode=OneWay}"
-                    ToolTipService.ToolTip="Prethodni trenutni sloj (Layer Previous)">
+                    ToolTipService.ToolTip="Layer Previous — vraća prethodni trenutni sloj">
               <FontIcon Glyph="&#xE7A7;" FontSize="14" />
             </Button>
-            <ToggleButton IsTabStop="False" x:Name="CadLayerOnToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                          ToolTipService.ToolTip="Trenutni sloj uključen (On)">
-              <FontIcon Glyph="&#xE7B3;" FontSize="13" />
+            <ComboBox x:Name="CadBarColorCombo" Width="150" MinHeight="0" Padding="8,3" FontSize="12"
+                      IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                      ToolTipService.ToolTip="Boja: bez odabira zadana boja novih objekata; s odabirom boja odabranih objekata" />
+            <ComboBox x:Name="CadBarLinetypeCombo" Width="200" MinHeight="0" Padding="8,3" FontSize="12"
+                      IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                      ToolTipService.ToolTip="Tip linije: bez odabira zadani tip novih objekata; s odabirom tip odabranih objekata" />
+            <ComboBox x:Name="CadBarLineweightCombo" Width="140" MinHeight="0" Padding="8,3" FontSize="12"
+                      IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                      ToolTipService.ToolTip="Debljina linije: bez odabira zadana debljina novih objekata; s odabirom debljina odabranih objekata" />
+            <AppBarSeparator />
+            <ToggleButton IsTabStop="False" x:Name="CadPropertiesButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                          IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}"
+                          IsChecked="{x:Bind CadViewer.IsPropertiesVisible, Mode=OneWay}"
+                          ToolTipService.ToolTip="PROPERTIES (PR) — prozor Svojstva (prikaži / sakrij)">
+              <StackPanel>
+                <Viewbox Width="16" Height="16"><Canvas Width="20" Height="20"><Path Data="M3,3 H17 V17 H3 Z M3,7 H17 M9,10.5 H15 M9,14 H15" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="8.7" Fill="{StaticResource CadAccentBrush}" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="4.2" Canvas.Top="12.2" Fill="{StaticResource CadAccentBrush}" /></Canvas></Viewbox>
+                <TextBlock Text="PROP" FontSize="8" HorizontalAlignment="Center" />
+              </StackPanel>
             </ToggleButton>
-            <ToggleButton IsTabStop="False" x:Name="CadLayerFreezeToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                          ToolTipService.ToolTip="Zamrzni sloj (Freeze) — trenutni sloj se ne može zamrznuti">
-              <FontIcon Glyph="&#xE9CA;" FontSize="13" />
-            </ToggleButton>
-            <ToggleButton IsTabStop="False" x:Name="CadLayerLockToggle" Padding="6,3" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                          ToolTipService.ToolTip="Zaključaj sloj (Lock)">
-              <FontIcon Glyph="&#xE72E;" FontSize="13" />
-            </ToggleButton>
-            <Border x:Name="CadLayerColorSwatch" Width="16" Height="16" VerticalAlignment="Center" BorderThickness="1"
-                    BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="Boja trenutnog sloja" />
-            <TextBlock Text="Layer:" VerticalAlignment="Center" FontSize="12"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <ComboBox x:Name="CadLayerCombo" Width="220" MinHeight="0" Padding="8,3" FontSize="12"
-                      ItemsSource="{x:Bind CadViewer.Layers, Mode=OneWay}"
-                      DisplayMemberPath="Display" SelectedValuePath="Name"
-                      SelectedValue="{x:Bind CadViewer.ActiveLayerName, Mode=TwoWay}"
-                      IsEnabled="{x:Bind CadViewer.HasLayers, Mode=OneWay}"
-                      ToolTipService.ToolTip="Aktivni sloj: na njemu nastaju novi objekti (LINE, PLINE, CIRCLE, ARC, RECT, ELLIPSE, MIRROR, COPY, OFFSET). Uređivanje svojstava sloja još nije podržano." />
           </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="14,0,0,0" VerticalAlignment="Center">
-            <TextBlock x:Name="CadLayerColorText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       ToolTipService.ToolTip="Boja novih objekata: ByLayer (boja trenutnog sloja)" />
-            <TextBlock x:Name="CadLayerLtText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       ToolTipService.ToolTip="Tip linije novih objekata: ByLayer" />
-            <TextBlock x:Name="CadLayerLwText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       ToolTipService.ToolTip="Debljina linije novih objekata: ByLayer" />
-          </StackPanel>
+          <TextBlock x:Name="CadBarMessage" Grid.Column="1" FontSize="12" Margin="14,0,0,0" VerticalAlignment="Center"
+                     Foreground="{ThemeResource SystemFillColorCautionBrush}" TextTrimming="CharacterEllipsis" />
           <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.UnitsText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>

@@ -81,14 +81,37 @@ public static class CadDxfWriter
     }
 
     /// <summary>Tip linije sloja: poznati nazivi se mapiraju na ugrađene definicije, nepoznati se zapisuju kao Continuous.</summary>
-    private static Linetype LinetypeFor(string name) => (name ?? string.Empty).ToUpperInvariant() switch
+    private static Linetype LinetypeFor(string name)
     {
-        "DASHED" => Linetype.Dashed,
-        "CENTER" => Linetype.Center,
-        "DASHDOT" => Linetype.DashDot,
-        "DOT" => Linetype.Dot,
-        _ => Linetype.Continuous,
-    };
+        var def = CadLinetypeLibrary.Find(name);
+        if (def is null || def.Pattern.Count == 0)
+        {
+            return Linetype.Continuous;
+        }
+
+        Linetype? builtIn = def.Name switch
+        {
+            "Dashed" => Linetype.Dashed,
+            "Center" => Linetype.Center,
+            "DashDot" => Linetype.DashDot,
+            "Dot" => Linetype.Dot,
+            _ => null,
+        };
+        if (builtIn is not null)
+        {
+            return builtIn;
+        }
+
+        // Ostali tipovi iz biblioteke: crta = +duljina, razmak = −duljina, točka = 0 (netDxf pri dodavanju u dokument zadržava istoimeni zapis).
+        var segments = new List<LinetypeSegment>(def.Pattern.Count);
+        for (var i = 0; i < def.Pattern.Count; i++)
+        {
+            var length = def.Pattern[i];
+            segments.Add(new LinetypeSimpleSegment(i % 2 == 0 ? (length <= 0.5 ? 0.0 : length) : -length));
+        }
+
+        return new Linetype(def.Name.ToUpperInvariant(), segments, def.Description);
+    }
 
     private static DxfDocument Build(CadDocument document, CadDxfVersion version)
     {

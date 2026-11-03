@@ -52,6 +52,7 @@ public sealed partial class CadViewerViewModel
     private void RaiseToolState()
     {
         Raise(nameof(ActiveToolName));
+        Raise(nameof(ObjectBarProperties)); // odabir se mijenja pod naredbom: traka pokazuje zadana svojstva
         Raise(nameof(IsToolActive));
         Raise(nameof(IsPointInputActive));
         Raise(nameof(LastToolName));
@@ -448,7 +449,7 @@ public sealed partial class CadViewerViewModel
 
         if (outcome.Edit is { } edit)
         {
-            committed = CommitToolEdit(edit, selectAdded: outcome.End && !edit.ContinueGroup && Array.IndexOf(DrawToolNames, tool.Name) < 0, tool);
+            committed = CommitToolEdit(WithObjectDefaults(tool, edit), selectAdded: outcome.End && !edit.ContinueGroup && Array.IndexOf(DrawToolNames, tool.Name) < 0, tool);
         }
 
         if (outcome.Message is { Length: > 0 } message)

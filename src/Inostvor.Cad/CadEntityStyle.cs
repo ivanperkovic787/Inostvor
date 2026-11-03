@@ -3,8 +3,8 @@ namespace Inostvor.Cad;
 /// <summary>Učinkovita (razriješena) svojstva entiteta: ByLayer se razrješava prema sloju entiteta.</summary>
 public static class CadEntityStyle
 {
-    /// <summary>Podržani tipovi linije (jedini koje model zna zapisati u DXF).</summary>
-    public static IReadOnlyList<string> Linetypes { get; } = ["Continuous", "Dashed", "Center", "DashDot", "Dot"];
+    /// <summary>Podržani tipovi linije (biblioteka <see cref="CadLinetypeLibrary"/>; jedini koje model zna zapisati u DXF).</summary>
+    public static IReadOnlyList<string> Linetypes { get; } = [.. CadLinetypeLibrary.All.Select(d => d.Name)];
 
     /// <summary>Podržane debljine linije (stotinke mm); zadnja je „Default”.</summary>
     public static IReadOnlyList<int> Lineweights { get; } = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];

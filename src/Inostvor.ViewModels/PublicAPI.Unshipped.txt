@@ -1150,3 +1150,5 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.StartPlotWindowPick() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.PointStyle.get -> Inostvor.Cad.CadPointStyle!
 Inostvor.ViewModels.Cad.CadViewerViewModel.UsePointStyle(Inostvor.Cad.CadPointStyle! style) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsNodSnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.ObjectBarProperties.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadGeneralPropertyRow!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SetObjectBarProperty(string! key, string! text) -> string?

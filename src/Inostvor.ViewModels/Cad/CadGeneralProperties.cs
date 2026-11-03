@@ -79,7 +79,7 @@ internal static class CadGeneralProperties
 
                 return CadEntityStyle.CanonicalLinetype(t) is { } name
                     ? (entity with { Linetype = name }, null)
-                    : (null, "Tip linije mora biti ByLayer, Continuous, Dashed, Center, DashDot ili Dot.");
+                    : (null, "Tip linije mora biti ByLayer ili jedan iz biblioteke (npr. Continuous, Dashed, Hidden, Center, DashDot, Phantom).");
 
             case LtScaleKey:
                 return double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) && double.IsFinite(scale) && scale > 0

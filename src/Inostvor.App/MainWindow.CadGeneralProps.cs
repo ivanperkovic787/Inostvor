@@ -214,14 +214,6 @@ public sealed partial class MainWindow
 
     private const string OtherTag = "\u0001other";
 
-    private static readonly Dictionary<string, double[]> LinetypePreviews = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Dashed"] = [6, 3],
-        ["Center"] = [12, 2, 2, 2],
-        ["DashDot"] = [6, 2, 0.6, 2],
-        ["Dot"] = [0.6, 2.4],
-    };
-
     private static readonly string[] AciNames = ["", "crvena", "žuta", "zelena", "cijan", "plava", "ljubičasta", "bijela"];
 
     /// <summary>
@@ -324,12 +316,13 @@ public sealed partial class MainWindow
                 StrokeThickness = 1.5,
                 Stroke = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
             };
-            if (LinetypePreviews.TryGetValue(value, out var dashes))
+            if (Inostvor.Rendering.Scene.LinetypePatternLibrary.Patterns.TryGetValue(value, out var dashes))
             {
+                // Uzorak biblioteke (jedinice crteža) sažet za pregled; WinUI izražava crtice u višekratnicima debljine crte.
                 var pattern = new Microsoft.UI.Xaml.Media.DoubleCollection();
                 foreach (var d in dashes)
                 {
-                    pattern.Add(d);
+                    pattern.Add(Math.Max(d * 0.3, 0.6));
                 }
 
                 line.StrokeDashArray = pattern;

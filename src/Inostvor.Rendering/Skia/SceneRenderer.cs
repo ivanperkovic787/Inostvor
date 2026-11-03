@@ -963,13 +963,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     // Uzorci tipova linija u jedinicama crteža (kao acad.lin pri LTSCALE 1): crta, razmak, ... (točka ≈ 0,5).
-    private static readonly Dictionary<string, float[]> LinetypePatterns = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Dashed"] = [12f, 6f],
-        ["Center"] = [32f, 6f, 6f, 6f],
-        ["DashDot"] = [12f, 6f, 0.5f, 6f],
-        ["Dot"] = [0.5f, 6f],
-    };
+    private static IReadOnlyDictionary<string, float[]> LinetypePatterns => Scene.LinetypePatternLibrary.Patterns;
 
     // Uzorak odabira kontinuirane linije u pikselima (kao crtkano isticanje u AutoCAD-u).
     private static readonly float[] SelectionDashPattern = [6f, 4f];

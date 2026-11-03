@@ -30,7 +30,7 @@ internal sealed class LayerManagerWindow : Window
     private static extern uint GetDpiForWindow(nint hWnd);
 #pragma warning restore SYSLIB1054
 
-    private static readonly string[] Linetypes = ["Continuous", "Dashed", "Center", "DashDot", "Dot"];
+    private static readonly string[] Linetypes = [.. Inostvor.Cad.CadEntityStyle.Linetypes];
 
     private static readonly int[] Lineweights = [-3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
 

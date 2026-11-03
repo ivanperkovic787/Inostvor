@@ -18,13 +18,7 @@ public static class PlotRenderer
     private const double HairlineMm = 0.05;
 
     // Uzorci u jedinicama crteža (kao u prikazu): crta, razmak, ...
-    private static readonly Dictionary<string, float[]> Patterns = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Dashed"] = [12f, 6f],
-        ["Center"] = [32f, 6f, 6f, 6f],
-        ["DashDot"] = [12f, 6f, 0.5f, 6f],
-        ["Dot"] = [0.5f, 6f],
-    };
+    private static IReadOnlyDictionary<string, float[]> Patterns => Scene.LinetypePatternLibrary.Patterns;
 
     /// <summary>Crta stranicu na platno u mm (širina i visina papira iz <paramref name="layout"/>).</summary>
     public static void DrawPage(SKCanvas canvas, RenderScene scene, PlotLayout layout, PlotSettings settings, IReadOnlyCollection<string> nonPlotLayers)

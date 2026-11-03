@@ -290,6 +290,20 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
         Directory.GetFileSystemEntries(_dir).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void TipLinije_IzBiblioteke_PrezivljavaZapisICitanje()
+    {
+        var doc = new CadDocument(P("lt_izvor.dxf"));
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)) { Linetype = "Hidden" });
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 5), new CadPoint(10, 5)) { Linetype = "Phantom" });
+
+        var written = CadDxfWriter.Write(doc, P("lt.dxf"));
+        written.Success.ShouldBeTrue(written.Error);
+
+        var back = CadDxfReader.Read(P("lt.dxf")).Document!;
+        back.Entities.Select(e => e.Linetype).ShouldBe(["Hidden", "Phantom"]);
+    }
+
     // ---- atributi: boja / tip linije / debljina (samo dokumentiranje) ---------------------------------------------
 
     [Fact]
