@@ -1041,6 +1041,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         HudFootprint = FormatFootprint(_document);
         UpdateHudScale();
         Raise(nameof(UnitsText));
+        Raise(nameof(CanSave));
         Log("Jedinice crteža: " + CadDrawingUnitsInfo.Label(units));
         return true;
     }

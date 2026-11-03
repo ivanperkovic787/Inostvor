@@ -1003,9 +1003,11 @@ public sealed partial class MainWindow : Window
         try
         {
             await Controls.OptionsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer, mode, OpenLayerManager);
-            if (mode == Controls.OptionsMode.Cad && CadViewer.CanInquire)
+            if (mode == Controls.OptionsMode.Cad)
             {
-                CadCommandInput.Focus(FocusState.Programmatic);
+                // Zatvaranje ContentDialoga vraća fokus tek nakon ovog retka, a promjene iz Opcija pokreću osvježavanja koja ga mogu
+                // preuzeti: ponavljani zahtjev (kao kod kartica i otvaranja datoteke) ga drži u naredbenom retku.
+                FocusCadCommandLineDeferred();
             }
         }
         catch (Exception ex)

@@ -115,8 +115,12 @@ public sealed class CadPlotCommandTests
     {
         var vm = Open();
 
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
         vm.SetDrawingUnits(CadDrawingUnits.Meters).ShouldBeTrue();
 
+        changed.ShouldContain("CanSave");
         vm.DrawingUnits.ShouldBe(CadDrawingUnits.Meters);
         vm.UnitsText.ShouldContain("m");
         vm.SetDrawingUnits(CadDrawingUnits.Meters).ShouldBeFalse();
