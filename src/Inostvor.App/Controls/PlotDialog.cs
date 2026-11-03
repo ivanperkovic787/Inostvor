@@ -170,7 +170,7 @@ internal sealed class PlotDialog
         optionRow.Children.Add(scaleBox);
         optionRow.Children.Add(styleBox);
 
-        var previewFooter = new Grid { ColumnSpacing = 8 };
+        var previewFooter = new Grid { ColumnSpacing = 8, Width = 560 };
         previewFooter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         previewFooter.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         previewFooter.Children.Add(_info);
