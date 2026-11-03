@@ -620,6 +620,15 @@ public sealed partial class CadViewerViewModel
             return true;
         }
 
+        if (TryDirectDistance(tool, input, out var directed))
+        {
+            ConsumeOneShotSnap();
+            ClearAcquired();
+            _lastPoint = directed;
+            ApplyOutcome(tool, tool.Point(env, directed));
+            return true;
+        }
+
         if (tool.Wants == CadToolWants.Point && CadInquiry.TryParsePoint(input, tool.BasePoint, out var point))
         {
             ConsumeOneShotSnap();
@@ -662,6 +671,35 @@ public sealed partial class CadViewerViewModel
         return false;
     }
 
+    /// <summary>
+    /// Izravan unos udaljenosti (kao AutoCAD): kad je zadana bazna točka, upisani broj je udaljenost od nje u smjeru pokazivača
+    /// (uz ORTHO samo vodoravno ili okomito). Vrijedi za izmjene (MOVE, COPY...) te LINE i PLINE; negativan broj obrće smjer.
+    /// </summary>
+    private bool TryDirectDistance(CadTool tool, string input, out Point2 point)
+    {
+        point = default;
+        if (tool.Wants != CadToolWants.Point || tool.AcceptsNumber || tool.BasePoint is not { } origin
+            || tool is not (CadSelectTool or CadLineTool or CadPolylineTool)
+            || !CadInquiry.TryParseNumber(input, out var distance) || Math.Abs(distance) < 1e-12
+            || _lastHover is not { } cursor)
+        {
+            return false;
+        }
+
+        var aim = OrthoConstrain(cursor);
+        var dx = aim.X - origin.X;
+        var dy = aim.Y - origin.Y;
+        var length = Math.Sqrt((dx * dx) + (dy * dy));
+        if (!double.IsFinite(length) || length < 1e-9)
+        {
+            InquiryText = tool.Name + ": pomaknite pokazivač u željenom smjeru, pa upišite udaljenost.";
+            return false;
+        }
+
+        point = new Point2(origin.X + (dx / length * distance), origin.Y + (dy / length * distance));
+        return true;
+    }
+
     // ---------------------------------------------------------------- pregled
 
     /// <summary>Ponovno izračuna snap i pregled za zadnji položaj pokazivača (npr. nakon F3/F11 usred naredbe).</summary>
@@ -699,6 +737,13 @@ public sealed partial class CadViewerViewModel
 
         if (effective is { } p && double.IsFinite(p.X) && double.IsFinite(p.Y))
         {
+            // Pomoćna linija (gumica) od bazne točke do pokazivača za izmjene: vidi se smjer pomaka.
+            if (tool is CadSelectTool && tool.Wants == CadToolWants.Point && tool.BasePoint is { } origin
+                && (Math.Abs(p.X - origin.X) > 1e-9 || Math.Abs(p.Y - origin.Y) > 1e-9))
+            {
+                paths.Add(new ScenePreviewPath([origin, p]) with { Rgb = 0x9AA0A6u });
+            }
+
             foreach (var entity in tool.Preview(ToolEnv(), p))
             {
                 SamplePreview(entity, paths);

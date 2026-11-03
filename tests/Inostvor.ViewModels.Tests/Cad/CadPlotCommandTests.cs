@@ -128,6 +128,24 @@ public sealed class CadPlotCommandTests
     }
 
     [Fact]
+    public void Move_IzravnaUdaljenost_OrthoPomicePoSmjeruPokazivaca()
+    {
+        var vm = Open();
+        vm.IsOrthoOn = true;
+        vm.EnterCoordinates("MOVE").ShouldBeTrue();
+        vm.EnterCoordinates("ALL");
+        vm.EnterCoordinates(string.Empty);
+        vm.EnterCoordinates("0,0");
+
+        vm.PointerHovered(new Inostvor.Kernel.Primitives.Point2(10, 3)); // ortho: smjer +X
+        vm.EnterCoordinates("100").ShouldBeTrue();
+
+        var extents = vm.BuildPlotSource()!.Extents!.Value;
+        extents.MinX.ShouldBe(100, 1e-9);
+        extents.MinY.ShouldBe(0, 1e-9);
+    }
+
+    [Fact]
     public void Plot_BezCrteza_NemaIzvoraINijeNaredba()
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(new CadDocument("a.dxf"), null)));
