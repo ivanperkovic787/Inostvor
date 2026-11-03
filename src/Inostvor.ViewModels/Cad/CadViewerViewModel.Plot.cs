@@ -49,6 +49,7 @@ public sealed partial class CadViewerViewModel
     private void PlotWindowPicked(Point2 a, Point2 b)
     {
         PlotSettings.Area = PlotArea.Window;
+        PlotSettings.HasWindow = true;
         PlotSettings.WindowMinX = Math.Min(a.X, b.X);
         PlotSettings.WindowMinY = Math.Min(a.Y, b.Y);
         PlotSettings.WindowMaxX = Math.Max(a.X, b.X);

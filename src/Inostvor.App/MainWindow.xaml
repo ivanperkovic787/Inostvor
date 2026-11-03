@@ -450,11 +450,8 @@
                   ToolTipService.ToolTip="PLOT (PRINT) — ispis na pisač ili u PDF, s pregledom">
             <Viewbox Width="26" Height="26">
               <Canvas Width="20" Height="20">
-                <Path Data="M2.5,11 H17.5 V16.5 H2.5 Z M6,11 V7.5 A4,4 0 0 1 14,7.5 V11 M5,16.5 V19 H15 V16.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
-                <Path Data="M10,7.5 L15.5,3.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                <Ellipse Canvas.Left="14" Canvas.Top="2" Width="3" Height="3" Fill="{StaticResource CadAccentBrush}" />
-                <Ellipse Canvas.Left="9" Canvas.Top="6.5" Width="2" Height="2" Fill="{StaticResource CadAccentBrush}" />
-                <Path Data="M7.5,13.5 H12.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Path Data="M3,12 H17.5 V17.5 H3 Z M6.5,4 H14.5 V12 M6.5,4 V12 M1,9.5 L5.5,11" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Path Data="M14.1,8.5 A2.4,2.4 0 1 0 18.9,8.5 A2.4,2.4 0 1 0 14.1,8.5 M16.5,8.5 V5.5 M6.5,7.5 H14.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
               </Canvas>
             </Viewbox>
           </Button>

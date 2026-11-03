@@ -68,6 +68,7 @@ public sealed class CadPlotCommandTests
         vm.EnterCoordinates("0,10");
 
         vm.PlotSettings.Area.ShouldBe(Inostvor.Rendering.Plot.PlotArea.Window);
+        vm.PlotSettings.HasWindow.ShouldBeTrue();
         vm.PlotSettings.WindowMinX.ShouldBe(0, 1e-9);
         vm.PlotSettings.WindowMinY.ShouldBe(10, 1e-9);
         vm.PlotSettings.WindowMaxX.ShouldBe(100, 1e-9);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Inostvor.Cad;
 using Inostvor.Rendering.Plot;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,39 +8,25 @@ using Microsoft.UI.Xaml.Media;
 namespace Inostvor.App.Controls;
 
 /// <summary>
-/// Uređivač tablice stilova ispisa: redak po boji objekta (RGB) s bojom ispisa, debljinom, tipom linije, screeningom i sivim; prvi redak
-/// („sve ostale boje") je zadani stil. Ugrađena tablica se ne mijenja: sprema se kao korisnička kopija pod novim imenom.
+/// Uređivač tablice stilova ispisa po uzoru na CTB uređivače u CAD alatima: lijevo popis svih boja (ACI) s višestrukim odabirom
+/// (Ctrl/Shift, „Odaberi sve"), desno svojstva ispisa koja se odjednom primjenjuju na sve odabrane boje (boja na pisaču, sivo, screening,
+/// tip linije, debljina). Prvi redak su „sve ostale boje". Ugrađena tablica se ne mijenja: sprema se kao korisnička kopija.
 /// </summary>
 internal static class PlotStyleEditor
 {
     private static readonly string[] Linetypes = ["(kao objekt)", "Continuous", "Dashed", "Center", "DashDot", "Dot"];
 
-    private sealed class Row(bool isDefault = false)
+    private static readonly double[] Lineweights = [0.05, 0.09, 0.13, 0.15, 0.18, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.53, 0.60, 0.70, 0.80, 0.90, 1.00, 1.06, 1.20, 1.40, 1.58, 2.00, 2.11];
+
+    private sealed class Item(uint? key, Border outSwatch, TextBlock info, ListViewItem view)
     {
-        public AciColorButton ObjectColor { get; } = new(allowNone: false, "—", 0xFF0000);
+        public uint? Key { get; } = key;
 
-        public AciColorButton OutColor { get; } = new(allowNone: true, "kao objekt", null);
+        public Border OutSwatch { get; } = outSwatch;
 
-        public TextBox Weight { get; } = Field(70, "kao objekt");
+        public TextBlock Info { get; } = info;
 
-        public TextBox Screening { get; } = Field(60, "100");
-
-        public CheckBox Gray { get; } = new() { MinWidth = 0, Width = 32, VerticalAlignment = VerticalAlignment.Center };
-
-        public ComboBox Linetype { get; } = new() { Width = 120, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), ItemsSource = Linetypes, SelectedIndex = 0 };
-
-        public Button Remove { get; } = new() { Content = "×", Padding = new Thickness(8, 0, 8, 0), MinHeight = 0, Visibility = isDefault ? Visibility.Collapsed : Visibility.Visible };
-
-        public FrameworkElement[] Cells =>
-        [
-            isDefault ? new TextBlock { Text = "* ostale boje", Width = 104, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 } : ObjectColor,
-            OutColor,
-            Weight,
-            Screening,
-            Gray,
-            Linetype,
-            Remove,
-        ];
+        public ListViewItem View { get; } = view;
     }
 
     public static async Task<PlotStyleTable?> ShowAsync(XamlRoot xamlRoot, PlotStyleTable source, PlotStyleLibrary library)
@@ -48,60 +35,221 @@ internal static class PlotStyleEditor
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(library);
 
-        var name = new TextBox { Text = source.IsBuiltIn ? source.Name + " (moja)" : source.Name, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), Width = 360 };
-        var description = new TextBox { Text = source.Description, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), Width = 360 };
+        var working = new Dictionary<uint, PlotStyleEntry>(source.ByColor);
+        var defaultEntry = source.Default;
+        var syncing = true;
+        var items = new List<Item>();
+
+        PlotStyleEntry EntryOf(uint? key) => key is null ? defaultEntry : working.GetValueOrDefault(key.Value, defaultEntry);
+
+        void Store(uint? key, PlotStyleEntry entry)
+        {
+            if (key is null)
+            {
+                defaultEntry = entry;
+            }
+            else
+            {
+                working[key.Value] = entry;
+            }
+        }
+
+        var name = new TextBox { Text = source.IsBuiltIn ? source.Name + " (moja)" : source.Name, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), Width = 380 };
+        var description = new TextBox { Text = source.Description, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), Width = 380 };
         var error = new TextBlock { Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 120, 90)), FontSize = 12, TextWrapping = TextWrapping.Wrap };
 
-        var defaultRow = new Row(isDefault: true);
-        Fill(defaultRow, source.Default);
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Extended, Height = 380, Width = 340 };
 
-        var rows = new List<Row>();
-        var list = new StackPanel { Spacing = 4 };
-        list.Children.Add(HeaderRow());
-        list.Children.Add(Wrap(defaultRow));
-
-        void AddRow(Row row)
+        void Refresh(Item item)
         {
-            rows.Add(row);
-            list.Children.Add(Wrap(row));
-            row.Remove.Click += (_, _) =>
+            var entry = EntryOf(item.Key);
+            var shown = entry.Color ?? item.Key ?? 0x808080u;
+            item.OutSwatch.Background = new SolidColorBrush(entry.Color is null && item.Key is null ? Windows.UI.Color.FromArgb(0, 0, 0, 0) : ColorOf(shown));
+            var parts = new List<string>();
+            parts.Add(entry.LineweightMm is { } w ? w.ToString("0.00", CultureInfo.InvariantCulture) + " mm" : "debljina objekta");
+            if (entry.Screening < 100)
             {
-                _ = rows.Remove(row);
-                list.Children.Remove((UIElement)row.Remove.Tag!);
-            };
-        }
-
-        StackPanel Wrap(Row row)
-        {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            foreach (var cell in row.Cells)
-            {
-                panel.Children.Add(cell);
+                parts.Add(entry.Screening.ToString(CultureInfo.InvariantCulture) + " %");
             }
 
-            row.Remove.Tag = panel;
-            return panel;
+            if (entry.Grayscale)
+            {
+                parts.Add("sivo");
+            }
+
+            if (entry.Linetype is { } lt)
+            {
+                parts.Add(lt);
+            }
+
+            item.Info.Text = string.Join(" · ", parts);
         }
 
-        foreach (var (rgb, entry) in source.ByColor.OrderBy(p => p.Key))
+        void AddItem(uint? key, string label)
         {
-            var row = new Row();
-            row.ObjectColor.Rgb = rgb;
-            Fill(row, entry);
-            AddRow(row);
+            var swatch = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Gray) };
+            if (key is { } rgb)
+            {
+                swatch.Background = new SolidColorBrush(ColorOf(rgb));
+            }
+
+            var outSwatch = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Gray) };
+            var info = new TextBlock { FontSize = 11, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(swatch);
+            var text = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            Grid.SetColumn(outSwatch, 2);
+            row.Children.Add(outSwatch);
+            Grid.SetColumn(info, 3);
+            row.Children.Add(info);
+            var view = new ListViewItem { Content = row, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3) };
+            var item = new Item(key, outSwatch, info, view);
+            view.Tag = item;
+            items.Add(item);
+            list.Items.Add(view);
+            Refresh(item);
         }
 
-        var add = new Button { Content = "Dodaj boju", Padding = new Thickness(10, 4, 10, 4) };
-        add.Click += (_, _) => AddRow(new Row());
+        AddItem(null, "* ostale");
+        var seen = new HashSet<uint>();
+        for (var aci = 1; aci <= 255; aci++)
+        {
+            var rgb = CadAci.ToRgb(aci);
+            if (seen.Add(rgb))
+            {
+                AddItem(rgb, "ACI " + aci.ToString(CultureInfo.InvariantCulture));
+            }
+        }
 
-        var content = new StackPanel { Spacing = 8, Width = 760 };
-        content.Children.Add(new TextBlock { Text = "Naziv", FontSize = 11, Opacity = 0.75 });
-        content.Children.Add(name);
-        content.Children.Add(new TextBlock { Text = "Opis", FontSize = 11, Opacity = 0.75 });
-        content.Children.Add(description);
-        content.Children.Add(new TextBlock { Text = "Stilovi po boji objekta (boja ispisa/debljina/tip prazni = zadrži svojstvo objekta; screening 100 = puna boja). Boje su ACI brojevi kao u Layerima.", FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new ScrollViewer { MaxHeight = 320, Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        content.Children.Add(add);
+        // Svojstva odabranih boja.
+        var outColor = new AciColorButton(allowNone: true, "kao objekt", null);
+        var gray = new CheckBox { Content = "Sivi tonovi (grayscale)", FontSize = 12, MinHeight = 0 };
+        var screening = new Slider { Minimum = 0, Maximum = 100, StepFrequency = 5, Width = 190 };
+        var screeningText = new TextBlock { FontSize = 12, Width = 44, VerticalAlignment = VerticalAlignment.Center };
+        var linetype = new ComboBox { ItemsSource = Linetypes, SelectedIndex = 0, Width = 230, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3) };
+        var weight = new ComboBox { Width = 230, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3) };
+        weight.Items.Add("(kao objekt)");
+        foreach (var w in Lineweights)
+        {
+            weight.Items.Add(w.ToString("0.00", CultureInfo.InvariantCulture) + " mm");
+        }
+
+        weight.SelectedIndex = 0;
+        var selectionTitle = new TextBlock { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+
+        List<Item> Selected() => [.. list.SelectedItems.OfType<ListViewItem>().Select(v => (Item)v.Tag)];
+
+        void Apply(Func<PlotStyleEntry, PlotStyleEntry> change)
+        {
+            if (syncing)
+            {
+                return;
+            }
+
+            foreach (var item in Selected())
+            {
+                Store(item.Key, change(EntryOf(item.Key)));
+                Refresh(item);
+            }
+        }
+
+        void UpdatePanel()
+        {
+            var selected = Selected();
+            syncing = true;
+            selectionTitle.Text = selected.Count == 0 ? "Odaberite boje na popisu" : "Svojstva za odabrano: " + selected.Count.ToString(CultureInfo.InvariantCulture);
+            var panelEnabled = selected.Count > 0;
+            foreach (var control in new Control[] { outColor, gray, screening, linetype, weight })
+            {
+                control.IsEnabled = panelEnabled;
+            }
+
+            if (panelEnabled)
+            {
+                var entry = EntryOf(selected[0].Key);
+                outColor.Rgb = entry.Color;
+                gray.IsChecked = entry.Grayscale;
+                screening.Value = entry.Screening;
+                screeningText.Text = entry.Screening.ToString(CultureInfo.InvariantCulture) + " %";
+                linetype.SelectedIndex = entry.Linetype is null ? 0 : Math.Max(0, Array.FindIndex(Linetypes, l => string.Equals(l, entry.Linetype, StringComparison.OrdinalIgnoreCase)));
+                weight.SelectedIndex = entry.LineweightMm is { } lw ? Math.Max(0, Array.FindIndex(Lineweights, x => Math.Abs(x - lw) < 0.004) + 1) : 0;
+            }
+
+            syncing = false;
+        }
+
+        list.SelectionChanged += (_, _) => UpdatePanel();
+        outColor.Changed += (_, _) => Apply(e => e with { Color = outColor.Rgb });
+        gray.Checked += (_, _) => Apply(e => e with { Grayscale = true });
+        gray.Unchecked += (_, _) => Apply(e => e with { Grayscale = false });
+        screening.ValueChanged += (_, _) =>
+        {
+            screeningText.Text = ((int)screening.Value).ToString(CultureInfo.InvariantCulture) + " %";
+            Apply(e => e with { Screening = (int)screening.Value });
+        };
+        linetype.SelectionChanged += (_, _) => Apply(e => e with { Linetype = linetype.SelectedIndex > 0 ? Linetypes[linetype.SelectedIndex] : null });
+        weight.SelectionChanged += (_, _) => Apply(e => e with { LineweightMm = weight.SelectedIndex > 0 ? Lineweights[weight.SelectedIndex - 1] : null });
+
+        var selectAll = PlotUi.Raised(new Button { Content = "Odaberi sve" });
+        selectAll.Click += (_, _) => list.SelectAll();
+        var selectNone = PlotUi.Raised(new Button { Content = "Poništi odabir" });
+        selectNone.Click += (_, _) => list.SelectedItems.Clear();
+        var allBlack = PlotUi.Raised(new Button { Content = "Odabrane → crno" });
+        allBlack.Click += (_, _) => Apply(e => e with { Color = 0x000000 });
+        var resetSel = PlotUi.Raised(new Button { Content = "Odabrane → kao objekt" });
+        resetSel.Click += (_, _) => Apply(_ => new PlotStyleEntry());
+
+        var leftButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        leftButtons.Children.Add(selectAll);
+        leftButtons.Children.Add(selectNone);
+        var left = new StackPanel { Spacing = 6 };
+        left.Children.Add(Heading("Boje (stilovi ispisa)"));
+        left.Children.Add(leftButtons);
+        left.Children.Add(new Border { BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(70, 128, 128, 128)), CornerRadius = new CornerRadius(4), Child = list });
+
+        var right = new StackPanel { Spacing = 8, Width = 300 };
+        right.Children.Add(Heading("Svojstva"));
+        right.Children.Add(selectionTitle);
+        right.Children.Add(Label("Boja na pisaču"));
+        right.Children.Add(outColor);
+        right.Children.Add(gray);
+        right.Children.Add(Label("Screening (jakost boje)"));
+        var screeningRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        screeningRow.Children.Add(screening);
+        screeningRow.Children.Add(screeningText);
+        right.Children.Add(screeningRow);
+        right.Children.Add(Label("Tip linije"));
+        right.Children.Add(linetype);
+        right.Children.Add(Label("Debljina linije"));
+        right.Children.Add(weight);
+        var quick = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
+        quick.Children.Add(allBlack);
+        quick.Children.Add(resetSel);
+        right.Children.Add(quick);
+
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        var nameBox = new StackPanel { Spacing = 2 };
+        nameBox.Children.Add(Label("Naziv"));
+        nameBox.Children.Add(name);
+        var descBox = new StackPanel { Spacing = 2 };
+        descBox.Children.Add(Label("Opis"));
+        descBox.Children.Add(description);
+        head.Children.Add(nameBox);
+        head.Children.Add(descBox);
+
+        var body = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20 };
+        body.Children.Add(left);
+        body.Children.Add(right);
+
+        var content = new StackPanel { Spacing = 10, Width = 720 };
+        content.Children.Add(head);
+        content.Children.Add(body);
         content.Children.Add(error);
 
         var dialog = new ContentDialog
@@ -114,13 +262,13 @@ internal static class PlotStyleEditor
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
         };
-        dialog.Resources["ContentDialogMinWidth"] = 820.0;
-        dialog.Resources["ContentDialogMaxWidth"] = 820.0;
+        dialog.Resources["ContentDialogMinWidth"] = 800.0;
+        dialog.Resources["ContentDialogMaxWidth"] = 800.0;
 
         PlotStyleTable? saved = null;
         dialog.PrimaryButtonClick += (_, args) =>
         {
-            var problem = TryBuild(name.Text, description.Text, defaultRow, rows, out var table);
+            var problem = TryBuild(name.Text, description.Text, defaultEntry, working, out var table);
             if (problem is not null || table is null)
             {
                 error.Text = problem;
@@ -142,6 +290,10 @@ internal static class PlotStyleEditor
             }
         };
 
+        syncing = false;
+        list.SelectedIndex = 0;
+        UpdatePanel();
+
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Secondary && !source.IsBuiltIn)
         {
@@ -152,58 +304,13 @@ internal static class PlotStyleEditor
         return result == ContentDialogResult.Primary ? saved : null;
     }
 
-    private static TextBox Field(double width, string placeholder)
-        => new() { Width = width, PlaceholderText = placeholder, FontSize = 12, MinHeight = 0, Padding = new Thickness(6, 3, 6, 3) };
+    private static TextBlock Heading(string text) => new() { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
-    private static StackPanel HeaderRow()
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var (text, width) in new[] { ("Boja objekta (ACI)", 110.0), ("Boja ispisa", 110.0), ("Debljina mm", 70.0), ("Screening %", 60.0), ("Sivo", 32.0), ("Tip linije", 120.0) })
-        {
-            panel.Children.Add(new TextBlock { Text = text, Width = width, FontSize = 11, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis });
-        }
+    private static TextBlock Label(string text) => new() { Text = text, FontSize = 11, Opacity = 0.75 };
 
-        return panel;
-    }
+    private static Windows.UI.Color ColorOf(uint rgb) => Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    private static void Fill(Row row, PlotStyleEntry entry)
-    {
-        row.OutColor.Rgb = entry.Color;
-        row.Weight.Text = entry.LineweightMm is { } w ? w.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
-        row.Screening.Text = entry.Screening.ToString(CultureInfo.InvariantCulture);
-        row.Gray.IsChecked = entry.Grayscale;
-        var index = entry.Linetype is null ? 0 : Array.FindIndex(Linetypes, l => string.Equals(l, entry.Linetype, StringComparison.OrdinalIgnoreCase));
-        row.Linetype.SelectedIndex = Math.Max(index, 0);
-    }
-
-    private static string? ParseEntry(Row row, string label, out PlotStyleEntry entry)
-    {
-        entry = new PlotStyleEntry();
-        var color = row.OutColor.Rgb;
-        double? weight = null;
-        if (!string.IsNullOrWhiteSpace(row.Weight.Text))
-        {
-            if (!double.TryParse(row.Weight.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var w) || !(w > 0) || w > 5)
-            {
-                return label + ": debljina mora biti između 0 i 5 mm.";
-            }
-
-            weight = w;
-        }
-
-        var screening = 100;
-        if (!string.IsNullOrWhiteSpace(row.Screening.Text)
-            && (!int.TryParse(row.Screening.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out screening) || screening is < 0 or > 100))
-        {
-            return label + ": screening mora biti cijeli broj 0–100.";
-        }
-
-        var linetype = row.Linetype.SelectedIndex > 0 ? Linetypes[row.Linetype.SelectedIndex] : null;
-        entry = new PlotStyleEntry(color, weight, screening, row.Gray.IsChecked == true, linetype);
-        return null;
-    }
-
-    private static string? TryBuild(string name, string description, Row defaultRow, List<Row> rows, out PlotStyleTable? table)
+    private static string? TryBuild(string name, string description, PlotStyleEntry defaultEntry, Dictionary<uint, PlotStyleEntry> working, out PlotStyleTable? table)
     {
         table = null;
         if (string.IsNullOrWhiteSpace(name))
@@ -216,28 +323,7 @@ internal static class PlotStyleEditor
             return "Naziv pripada ugrađenoj tablici; odaberite drugi.";
         }
 
-        if (ParseEntry(defaultRow, "Ostale boje", out var defaultEntry) is { } defaultProblem)
-        {
-            return defaultProblem;
-        }
-
-        var byColor = new Dictionary<uint, PlotStyleEntry>();
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var label = "Redak " + (i + 1).ToString(CultureInfo.InvariantCulture);
-            if (rows[i].ObjectColor.Rgb is not { } rgb)
-            {
-                return label + ": odaberite boju objekta.";
-            }
-
-            if (ParseEntry(rows[i], label, out var entry) is { } problem)
-            {
-                return problem;
-            }
-
-            byColor[rgb] = entry;
-        }
-
+        var byColor = working.Where(p => p.Value != defaultEntry).ToDictionary(p => p.Key, p => p.Value);
         table = new PlotStyleTable(name, description, defaultEntry, byColor);
         return null;
     }

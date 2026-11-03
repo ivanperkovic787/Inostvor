@@ -37,8 +37,9 @@ internal sealed class PlotDialog
     private readonly ComboBox _orientation = new();
     private readonly CheckBox _upsideDown = new() { Content = "Okrenuto naopako (upside down)" };
     private readonly ComboBox _units = new();
-    private readonly StackPanel _areaList = new() { Spacing = 2 };
-    private readonly Dictionary<PlotArea, (Button Button, TextBlock Check)> _areaItems = [];
+    private readonly StackPanel _areaList = new() { Spacing = 0 };
+    private readonly Dictionary<PlotArea, RadioButton> _areaRadios = [];
+    private bool _syncing;
     private PlotArea _areaChoice = PlotArea.Extents;
     private readonly CheckBox _fit = new() { Content = "Uklopi u papir (Fit to paper)" };
     private readonly TextBox _scalePaper = Box();
@@ -50,12 +51,12 @@ internal sealed class PlotDialog
     private readonly CheckBox _usePlotStyles = new() { Content = "Ispis sa stilovima ispisa (plot styles)" };
     private readonly PlotStyleLibrary _library = new(PlotStyleLibrary.DefaultDirectory);
     private readonly ComboBox _styleTable = new();
-    private readonly Button _styleEdit = new() { Content = "Uredi / nova tablica…", Padding = new Thickness(8, 2, 8, 2) };
+    private readonly Button _styleEdit = PlotUi.Raised(new Button { Content = new FontIcon { Glyph = "\uE90F", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 5) });
     private readonly CheckBox _lineweights = new() { Content = "Ispis debljina linija (lineweights)" };
     private readonly TextBox _defaultWeight = Box();
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Image _preview = new() { Stretch = Stretch.Uniform };
-    private readonly Button _fullPreview = new() { Content = "Puni pregled…", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Button _fullPreview = PlotUi.Raised(new Button { Content = "Puni pregled…", HorizontalAlignment = HorizontalAlignment.Right });
     private PlotDialogResult _result = PlotDialogResult.Closed;
     private ContentDialog? _dialog;
     private int _refreshToken;
@@ -104,13 +105,15 @@ internal sealed class PlotDialog
 
     private static TextBox Box() => new() { MinHeight = 0, Padding = new Thickness(6, 3, 6, 3), FontSize = 12, MinWidth = 70 };
 
-    private static TextBlock Heading(string text) => new() { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) };
+    private static TextBlock Heading(string text) => PlotUi.Section(text);
 
-    private static Grid Row(string label, params FrameworkElement[] controls)
+    private static Grid Row(string label, params FrameworkElement[] controls) => Row(104, label, controls);
+
+    private static Grid Row(double labelWidth, string label, params FrameworkElement[] controls)
     {
         var grid = new Grid { ColumnSpacing = 6 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-        grid.Children.Add(new TextBlock { Text = label, FontSize = 11, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
+        grid.Children.Add(new TextBlock { Text = label, FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
         var inner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var control in controls)
         {
@@ -134,7 +137,7 @@ internal sealed class PlotDialog
         LoadFromSettings();
         _loading = false;
 
-        var left = new StackPanel { Spacing = 4, Width = 400 };
+        var left = new StackPanel { Spacing = 4, Width = 330 };
         left.Children.Add(Heading("Odredište"));
         left.Children.Add(Row("Izlaz", _destination));
         left.Children.Add(Row("Pisač", _printer));
@@ -142,39 +145,53 @@ internal sealed class PlotDialog
         left.Children.Add(Heading("Papir"));
         left.Children.Add(Row("Veličina", _paper));
         left.Children.Add(Row("Orijentacija", _orientation));
-        left.Children.Add(_upsideDown);
         left.Children.Add(Row("Jedinice", _units));
+        left.Children.Add(_upsideDown);
         left.Children.Add(Heading("Područje ispisa"));
         left.Children.Add(_areaList);
-        left.Children.Add(Heading("Mjerilo i položaj"));
-        left.Children.Add(_fit);
-        left.Children.Add(Row("Mjerilo", _scalePaper, _scaleUnit, new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center }, _scaleDrawing, new TextBlock { Text = "jedinica crteža", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, FontSize = 11 }));
-        left.Children.Add(_center);
-        left.Children.Add(Row("Pomak X, Y", _offX, _offY));
-        left.Children.Add(Heading("Stil ispisa"));
-        left.Children.Add(_usePlotStyles);
-        left.Children.Add(Row("Tablica stilova", _styleTable));
-        left.Children.Add(Row(string.Empty, _styleEdit));
-        left.Children.Add(_lineweights);
-        left.Children.Add(Row("Zadana debljina mm", _defaultWeight));
+
+        var scaleBox = new StackPanel { Spacing = 4, Width = 270 };
+        scaleBox.Children.Add(Heading("Mjerilo i položaj"));
+        scaleBox.Children.Add(_fit);
+        scaleBox.Children.Add(Row(60, "Mjerilo", _scalePaper, _scaleUnit, new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center }, _scaleDrawing));
+        scaleBox.Children.Add(_center);
+        scaleBox.Children.Add(Row(60, "Pomak X, Y", _offX, _offY));
+
+        var styleBox = new StackPanel { Spacing = 4, Width = 270 };
+        styleBox.Children.Add(Heading("Stil ispisa"));
+        styleBox.Children.Add(_usePlotStyles);
+        styleBox.Children.Add(Row(0, string.Empty, _styleTable, _styleEdit));
+        styleBox.Children.Add(_lineweights);
+        styleBox.Children.Add(Row(120, "Zadana debljina mm", _defaultWeight));
+
+        var optionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20 };
+        optionRow.Children.Add(scaleBox);
+        optionRow.Children.Add(styleBox);
+
+        var previewFooter = new Grid { ColumnSpacing = 8 };
+        previewFooter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        previewFooter.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        previewFooter.Children.Add(_info);
+        Grid.SetColumn(_fullPreview, 1);
+        previewFooter.Children.Add(_fullPreview);
 
         var right = new StackPanel { Spacing = 6 };
         right.Children.Add(new Border
         {
             Width = 560,
-            Height = 420,
+            Height = 330,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 90, 90, 90)),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8),
             Child = _preview,
         });
-        right.Children.Add(_info);
-        right.Children.Add(_fullPreview);
+        right.Children.Add(previewFooter);
+        right.Children.Add(optionRow);
 
-        var root = new Grid { ColumnSpacing = 16 };
+        var root = new Grid { ColumnSpacing = 24 };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var scroll = new ScrollViewer { MaxHeight = 560, Content = left, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        root.Children.Add(scroll);
+        root.Children.Add(left);
         Grid.SetColumn(right, 1);
         root.Children.Add(right);
 
@@ -187,8 +204,8 @@ internal sealed class PlotDialog
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
         };
-        _dialog.Resources["ContentDialogMinWidth"] = 1040.0;
-        _dialog.Resources["ContentDialogMaxWidth"] = 1040.0;
+        _dialog.Resources["ContentDialogMinWidth"] = 1000.0;
+        _dialog.Resources["ContentDialogMaxWidth"] = 1000.0;
         _dialog.PrimaryButtonClick += async (_, args) =>
         {
             args.Cancel = true; // dijalog se zatvara tek nakon uspješnog ispisa
@@ -229,10 +246,7 @@ internal sealed class PlotDialog
 
         foreach (var combo in new[] { _destination, _printer, _paper, _orientation, _units, _styleTable })
         {
-            combo.MinWidth = 220;
-            combo.FontSize = 12;
-            combo.MinHeight = 0;
-            combo.Padding = new Thickness(6, 3, 6, 3);
+            _ = PlotUi.Combo(combo, combo == _styleTable ? 196 : 200);
             combo.SelectionChanged += async (_, _) => await OnChanged();
         }
 
@@ -277,61 +291,52 @@ internal sealed class PlotDialog
             (PlotArea.Display, "Display — trenutni prikaz"),
             (PlotArea.Extents, "Extents — cijeli crtež"),
             (PlotArea.Limits, "Limits — zadnji spremljeni pogled"),
-            (PlotArea.Window, "Window — označi područje na crtežu…"),
+            (PlotArea.Window, "Window — označeno područje"),
         ];
         foreach (var (area, text) in items)
         {
-            var check = new TextBlock { Text = string.Empty, Width = 18, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(check);
-            row.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-            var window = area == PlotArea.Window;
-            var button = new Button
-            {
-                Content = row,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                MinHeight = 0,
-                Padding = new Thickness(6, 4, 6, 4),
-                BorderThickness = window ? new Thickness(1) : new Thickness(0),
-            };
-            if (!window)
-            {
-                button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            }
-
+            var radio = new RadioButton { Content = text, GroupName = "plotarea", FontSize = 12, MinHeight = 0, MinWidth = 0, Padding = new Thickness(6, 0, 0, 0) };
             var chosen = area;
-            button.Click += async (_, _) =>
+            radio.Checked += async (_, _) =>
             {
-                if (chosen == PlotArea.Window)
+                if (_syncing)
                 {
-                    ReadToSettings();
-                    _result = PlotDialogResult.PickWindow; // Window je gumb: dijalog se skriva, korisnik označava prozor na crtežu
-                    _dialog?.Hide();
                     return;
                 }
 
                 _areaChoice = chosen;
                 await OnChanged();
             };
-            _areaItems[area] = (button, check);
-            _areaList.Children.Add(button);
+            _areaRadios[area] = radio;
+            _areaList.Children.Add(radio);
         }
+
+        var pick = PlotUi.Raised(new Button { Content = "Označi na crtežu…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) });
+        pick.Click += (_, _) =>
+        {
+            ReadToSettings();
+            _result = PlotDialogResult.PickWindow; // dijalog se skriva, korisnik označava prozor na crtežu
+            _dialog?.Hide();
+        };
+        _areaList.Children.Add(pick);
     }
 
     private void UpdateAreaItems()
     {
-        foreach (var (area, item) in _areaItems)
+        _syncing = true;
+        foreach (var (area, radio) in _areaRadios)
         {
-            item.Check.Text = area == _areaChoice ? "\u2713" : string.Empty;
-            item.Button.IsEnabled = area switch
+            radio.IsChecked = area == _areaChoice;
+            radio.IsEnabled = area switch
             {
                 PlotArea.Display => _source.Display is not null,
                 PlotArea.Extents => _source.Extents is not null,
                 PlotArea.Limits => _source.Limits is not null,
-                _ => true,
+                _ => _settings.HasWindow,
             };
         }
+
+        _syncing = false;
     }
 
     private void LoadFromSettings()
@@ -353,7 +358,7 @@ internal sealed class PlotDialog
             PlotArea.Display => _source.Display is not null,
             PlotArea.Extents => _source.Extents is not null,
             PlotArea.Limits => _source.Limits is not null,
-            _ => true,
+            _ => s.HasWindow,
         };
         if (!available)
         {
@@ -475,6 +480,80 @@ internal sealed class PlotDialog
             + (layout.Overflows ? " UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : string.Empty);
     }
 
+    /// <summary>Okvir s pregledom koji se zumira kotačićem miša (oko pokazivača) i pomiče povlačenjem; dvoklik vraća cijelu stranicu.</summary>
+    private static Border BuildZoomHost(BitmapImage source, double width, double height)
+    {
+        var picture = new Image { Source = source, Stretch = Stretch.Uniform, Width = width, Height = height };
+        var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+        var move = new TranslateTransform();
+        picture.RenderTransform = new TransformGroup { Children = { scale, move } };
+        var host = new Border
+        {
+            Width = width,
+            Height = height,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 90, 90, 90)),
+            CornerRadius = new CornerRadius(4),
+            Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) },
+            Child = picture,
+        };
+
+        var zoom = 1.0;
+        var panning = false;
+        var last = new Windows.Foundation.Point();
+
+        void Apply(double offsetX, double offsetY)
+        {
+            offsetX = zoom <= 1.0 ? 0 : Math.Clamp(offsetX, width * (1 - zoom), 0);
+            offsetY = zoom <= 1.0 ? 0 : Math.Clamp(offsetY, height * (1 - zoom), 0);
+            scale.ScaleX = zoom;
+            scale.ScaleY = zoom;
+            move.X = offsetX;
+            move.Y = offsetY;
+        }
+
+        host.PointerWheelChanged += (_, e) =>
+        {
+            var point = e.GetCurrentPoint(host);
+            var next = Math.Clamp(zoom * (point.Properties.MouseWheelDelta > 0 ? 1.25 : 0.8), 1.0, 20.0);
+            var p = point.Position;
+            var ratio = next / zoom;
+            var offsetX = p.X - ((p.X - move.X) * ratio);
+            var offsetY = p.Y - ((p.Y - move.Y) * ratio);
+            zoom = next;
+            Apply(offsetX, offsetY);
+            e.Handled = true;
+        };
+        host.PointerPressed += (_, e) =>
+        {
+            panning = true;
+            last = e.GetCurrentPoint(host).Position;
+            _ = host.CapturePointer(e.Pointer);
+        };
+        host.PointerMoved += (_, e) =>
+        {
+            if (!panning)
+            {
+                return;
+            }
+
+            var now = e.GetCurrentPoint(host).Position;
+            Apply(move.X + (now.X - last.X), move.Y + (now.Y - last.Y));
+            last = now;
+        };
+        host.PointerReleased += (_, e) =>
+        {
+            panning = false;
+            host.ReleasePointerCapture(e.Pointer);
+        };
+        host.PointerCanceled += (_, _) => panning = false;
+        host.DoubleTapped += (_, _) =>
+        {
+            zoom = 1.0;
+            Apply(0, 0);
+        };
+        return host;
+    }
+
     /// <summary>Veliki pregled stranice uz sažetak što se i kako ispisuje. <c>true</c> = povratak na postavke.</summary>
     private async Task<bool> ShowFullPreviewAsync(XamlRoot xamlRoot)
     {
@@ -490,7 +569,7 @@ internal sealed class PlotDialog
             return true;
         }
 
-        var png = PlotRenderer.RenderPng(_source.Scene, layout, _settings, _source.NonPlotLayers, 150);
+        var png = PlotRenderer.RenderPng(_source.Scene, layout, _settings, _source.NonPlotLayers, 220);
         using var stream = new InMemoryRandomAccessStream();
         using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
         {
@@ -529,14 +608,8 @@ internal sealed class PlotDialog
         var width = Math.Max(600, size.Width - 160);
         var height = Math.Max(400, size.Height - 330);
         var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(new Border
-        {
-            Width = width,
-            Height = height,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 90, 90, 90)),
-            Padding = new Thickness(10),
-            Child = new Image { Source = image, Stretch = Stretch.Uniform },
-        });
+        content.Children.Add(BuildZoomHost(image, width, height));
+        content.Children.Add(new TextBlock { Text = "Kotačić miša: zum · povlačenje: pomak · dvoklik: cijela stranica", FontSize = 11, Opacity = 0.65 });
         content.Children.Add(new TextBlock { Text = summary, FontSize = 12, TextWrapping = TextWrapping.Wrap });
 
         var dialog = new ContentDialog

@@ -88,6 +88,9 @@ public sealed class PlotSettings
 
     public double WindowMaxY { get; set; } = 100;
 
+    /// <summary>Je li prozor (Window) ikad označen na crtežu; do tada je područje Window nedostupno.</summary>
+    public bool HasWindow { get; set; }
+
     public bool FitToPaper { get; set; } = true;
 
     /// <summary>Mjerilo: <see cref="ScalePaper"/> jedinica papira = <see cref="ScaleDrawing"/> jedinica crteža.</summary>

@@ -957,16 +957,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private bool _plotSettingsLoaded;
+
     private async void OpenPlotDialog()
     {
         try
         {
+            if (!_plotSettingsLoaded)
+            {
+                _plotSettingsLoaded = true;
+                Inostvor.Rendering.Plot.PlotSettingsStore.Load(CadViewer.PlotSettings, new Inostvor.Rendering.Plot.PlotStyleLibrary(Inostvor.Rendering.Plot.PlotStyleLibrary.DefaultDirectory));
+            }
+
             if (CadViewer.BuildPlotSource() is { } source
                 && await Controls.PlotDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, source, CadViewer.PlotSettings, WinRT.Interop.WindowNative.GetWindowHandle(this)))
             {
                 _ = CadViewer.StartPlotWindowPick(); // korisnik označava prozor klikom na crtežu; po drugom kutu se dijalog sam otvara
             }
 
+            Inostvor.Rendering.Plot.PlotSettingsStore.Save(CadViewer.PlotSettings);
             ReturnFocusToCadCommand();
         }
         catch (Exception ex)
