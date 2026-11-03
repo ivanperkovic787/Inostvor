@@ -16,7 +16,7 @@ public sealed class CadPointMarkTests
 
         moved.Position.X.ShouldBe(12, 1e-9);
         moved.Position.Y.ShouldBe(2, 1e-9);
-        point.Bounds.MinX.ShouldBe(2, 1e-9);
+        point.Bounds.MinX.ShouldBeLessThanOrEqualTo(2);
     }
 
     [Fact]
@@ -63,5 +63,26 @@ public sealed class CadPointMarkTests
         hit.Point.Y.ShouldBe(5, 1e-9);
 
         CadSnap.Find(doc, new CadPoint(5.1, 5.1), 0.5, CadSnapKinds.Endpoint).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Odabir_HvataBiloKojiDioOznake()
+    {
+        var old = CadPointStyle.Current;
+        try
+        {
+            CadPointStyle.Current = new CadPointStyle(CadPointShape.Cross, Circle: true, Square: false, Size: 10);
+            var point = new CadPointMark(1, CadPointMark.PointLayerName, new CadPoint(0, 0));
+
+            point.DistanceTo(new CadPoint(5, 0)).ShouldBe(0, 1e-9); // kružnica
+            point.DistanceTo(new CadPoint(3, 3)).ShouldBe(0, 1e-9); // krak križa
+            point.DistanceTo(new CadPoint(0, 0)).ShouldBe(0, 1e-9); // središte
+            point.DistanceTo(new CadPoint(20, 0)).ShouldBeGreaterThan(10);
+            point.Bounds.MaxX.ShouldBe(5, 1e-9);
+        }
+        finally
+        {
+            CadPointStyle.Current = old;
+        }
     }
 }

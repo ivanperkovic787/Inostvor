@@ -24,7 +24,11 @@ internal static class CadSceneBuilder
     public const int MaxEllipseSegments = 4096;
 
     /// <summary>Stil prikaza točaka (korisnička postavka, vrijedi za sve crteže); mijenja se iz Opcija.</summary>
-    internal static CadPointStyle PointStyle { get; set; } = CadPointStyle.Default;
+    internal static CadPointStyle PointStyle
+    {
+        get => CadPointStyle.Current;
+        set => CadPointStyle.Current = value;
+    }
 
     private const int MinEllipseSegments = 16;
     private const double MinSegmentLength = 1e-4;

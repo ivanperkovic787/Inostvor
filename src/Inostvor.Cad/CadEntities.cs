@@ -89,12 +89,81 @@ public sealed record CadPointMark(int Id, string Layer, CadPoint Position) : Cad
 
     public override string TypeName => "POINT";
 
-    public override CadBounds Bounds => new(Position.X, Position.Y, Position.X, Position.Y);
+    /// <summary>Polovica veličine oznake točke prema trenutnom stilu (uz stil Dot samo mali polumjer).</summary>
+    private static double Half(CadPointStyle style) => Math.Max(style.Size, 1e-3) / 2.0;
 
+    /// <summary>Obuhvat oznake točke prema trenutnom stilu (za okvir odabira i zumiranje); bez oznake je to sama točka.</summary>
+    public override CadBounds Bounds
+    {
+        get
+        {
+            var style = CadPointStyle.Current;
+            var h = Half(style);
+            var extent = style.Circle || style.Square ? h : style.Shape switch
+            {
+                CadPointShape.Plus or CadPointShape.Cross => h,
+                CadPointShape.Tick => h,
+                CadPointShape.Dot => Math.Max(h * 0.15, 1e-3),
+                _ => 0.0,
+            };
+            return new CadBounds(Position.X - extent, Position.Y - extent, Position.X + extent, Position.Y + extent);
+        }
+    }
+
+    /// <summary>Udaljenost do najbližeg dijela oznake (križ, kružnica, kvadrat...) ili do same točke: klik na bilo koji dio oznake hvata točku.</summary>
     public override double DistanceTo(CadPoint point)
     {
-        var dx = point.X - Position.X;
-        var dy = point.Y - Position.Y;
+        var style = CadPointStyle.Current;
+        var h = Half(style);
+        var c = Position;
+        var best = Dist(point, c);
+
+        void Seg(CadPoint a, CadPoint b) => best = Math.Min(best, CadArcMath.DistanceToSegment(a, b, point));
+
+        switch (style.Shape)
+        {
+            case CadPointShape.Plus:
+                Seg(new CadPoint(c.X - h, c.Y), new CadPoint(c.X + h, c.Y));
+                Seg(new CadPoint(c.X, c.Y - h), new CadPoint(c.X, c.Y + h));
+                break;
+            case CadPointShape.Cross:
+                Seg(new CadPoint(c.X - h, c.Y - h), new CadPoint(c.X + h, c.Y + h));
+                Seg(new CadPoint(c.X - h, c.Y + h), new CadPoint(c.X + h, c.Y - h));
+                break;
+            case CadPointShape.Tick:
+                Seg(c, new CadPoint(c.X, c.Y + h));
+                break;
+            case CadPointShape.Dot:
+                best = Math.Max(0.0, best - Math.Max(h * 0.15, 1e-3));
+                break;
+            default:
+                break;
+        }
+
+        if (style.Circle)
+        {
+            best = Math.Min(best, Math.Abs(Dist(point, c) - h));
+        }
+
+        if (style.Square)
+        {
+            var p1 = new CadPoint(c.X - h, c.Y - h);
+            var p2 = new CadPoint(c.X + h, c.Y - h);
+            var p3 = new CadPoint(c.X + h, c.Y + h);
+            var p4 = new CadPoint(c.X - h, c.Y + h);
+            Seg(p1, p2);
+            Seg(p2, p3);
+            Seg(p3, p4);
+            Seg(p4, p1);
+        }
+
+        return best;
+    }
+
+    private static double Dist(CadPoint a, CadPoint b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
         return Math.Sqrt((dx * dx) + (dy * dy));
     }
 }

@@ -610,7 +610,7 @@
                         IsChecked="{x:Bind CadViewer.IsNodSnapOn, Mode=OneWay}"
                         ToolTipService.ToolTip="Node — čvor: položaj točke (objekt POINT)">
             <StackPanel>
-              <Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Data="M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,1 L12,23 M1,12 L23,12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55" /></Canvas></Viewbox>
+              <Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Data="M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,1 L12,23 M1,12 L23,12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.75"><Path.RenderTransform><RotateTransform Angle="45" CenterX="12" CenterY="12" /></Path.RenderTransform></Path><Ellipse Width="5.0" Height="5.0" Canvas.Left="9.5" Canvas.Top="9.5" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               <TextBlock Text="NOD" FontSize="8" HorizontalAlignment="Center" />
             </StackPanel>
           </ToggleButton>

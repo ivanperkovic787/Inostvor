@@ -25,6 +25,9 @@ public sealed record CadPointStyle(CadPointShape Shape, bool Circle, bool Square
     /// <summary>Zadani stil: plus veličine 3 jedinice.</summary>
     public static CadPointStyle Default { get; } = new(CadPointShape.Plus, false, false, 3.0);
 
+    /// <summary>Stil koji se trenutno koristi za prikaz i odabir točaka (korisnička postavka, jedan za cijelu aplikaciju).</summary>
+    public static CadPointStyle Current { get; set; } = Default;
+
     /// <summary>Ispravan stil: poznat oblik i konačna veličina veća od nule.</summary>
     public bool IsValid => Enum.IsDefined(Shape) && double.IsFinite(Size) && Size > 0;
 }

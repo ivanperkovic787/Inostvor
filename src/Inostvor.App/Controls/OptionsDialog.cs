@@ -396,7 +396,7 @@ internal sealed class PointStylePage : IOptionsPage
         _size.Text = style.Size.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
         var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(OptionsUi.Note("Stil vrijedi za sve točke naredbe POINT (zadano na sloju POINTS, narančasta, ACI 30). Primjenjuje se odmah po „U redu“."));
+        body.Children.Add(OptionsUi.Note("Stil vrijedi za sve točke naredbe POINT (zadano na sloju POINTS). Primjenjuje se odmah po „U redu“."));
         body.Children.Add(new TextBlock { Text = "Oblik oznake" });
         body.Children.Add(_shape);
         body.Children.Add(_circle);
