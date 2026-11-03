@@ -34,6 +34,7 @@ internal static class CadEntityDescription
         },
         CadLine => "Linija (Line)",
         CadCircle => "Kružnica (Circle)",
+        CadPointMark => "Točka (Point)",
         CadArc => "Luk (Arc)",
         CadPolyline => "Polilinija (Polyline)",
         CadEllipse => "Elipsa (Ellipse)",
@@ -49,6 +50,9 @@ internal static class CadEntityDescription
             CadLine l => string.Create(
                 CultureInfo.InvariantCulture,
                 $"od ({Num(l.Start.X)}, {Num(l.Start.Y)}) do ({Num(l.End.X)}, {Num(l.End.Y)}) · duljina {Num(Length(l))} {unit}"),
+            CadPointMark pm => string.Create(
+                CultureInfo.InvariantCulture,
+                $"položaj ({Num(pm.Position.X)}, {Num(pm.Position.Y)})"),
             CadCircle c => string.Create(
                 CultureInfo.InvariantCulture,
                 $"središte ({Num(c.Center.X)}, {Num(c.Center.Y)}) · polumjer {Num(c.Radius)} {unit}"),

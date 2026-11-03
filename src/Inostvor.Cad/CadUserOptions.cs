@@ -15,6 +15,9 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
+    /// <summary>Zadani stil prikaza točaka (naredba POINT).</summary>
+    public CadPointStyle PointStyle { get; init; } = CadPointStyle.Default;
+
     /// <summary>Tvorničke postavke.</summary>
     public static CadUserOptions Defaults { get; } = new(FactorySnapKinds);
 
@@ -26,7 +29,19 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
     public string ToJson()
     {
         var names = AllKinds.Where(k => (DefaultSnapKinds & k) == k).Select(k => k.ToString()).ToArray();
-        return JsonSerializer.Serialize(new Dictionary<string, string[]> { ["defaultSnapKinds"] = names }, WriteOptions);
+        var root = new Dictionary<string, object> { ["defaultSnapKinds"] = names };
+        if (PointStyle != CadPointStyle.Default)
+        {
+            root["pointStyle"] = new Dictionary<string, object>
+            {
+                ["shape"] = PointStyle.Shape.ToString(),
+                ["circle"] = PointStyle.Circle,
+                ["square"] = PointStyle.Square,
+                ["size"] = PointStyle.Size,
+            };
+        }
+
+        return JsonSerializer.Serialize(root, WriteOptions);
     }
 
     /// <summary>Sprema postavke u <paramref name="path"/> (privremena datoteka pa premještanje).</summary>
@@ -77,7 +92,27 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
                 }
             }
 
-            return new CadUserOptions(kinds);
+            var style = CadPointStyle.Default;
+            if (doc.RootElement.TryGetProperty("pointStyle", out var ps) && ps.ValueKind == JsonValueKind.Object)
+            {
+                var shape = ps.TryGetProperty("shape", out var sh) && sh.ValueKind == JsonValueKind.String && Enum.TryParse<CadPointShape>(sh.GetString(), true, out var parsed)
+                    ? parsed
+                    : style.Shape;
+                var circle = ps.TryGetProperty("circle", out var ci) && ci.ValueKind is JsonValueKind.True or JsonValueKind.False ? ci.GetBoolean() : style.Circle;
+                var square = ps.TryGetProperty("square", out var sq) && sq.ValueKind is JsonValueKind.True or JsonValueKind.False ? sq.GetBoolean() : style.Square;
+                var size = ps.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number && sz.TryGetDouble(out var d) ? d : style.Size;
+                var candidate = new CadPointStyle(shape, circle, square, size);
+                if (candidate.IsValid)
+                {
+                    style = candidate;
+                }
+                else
+                {
+                    problems?.Add("neispravan \"pointStyle\"; vrijedi zadani stil točaka");
+                }
+            }
+
+            return new CadUserOptions(kinds) { PointStyle = style };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

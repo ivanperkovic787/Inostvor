@@ -26,7 +26,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "POINT",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -81,6 +81,13 @@ public sealed partial class CadViewerViewModel
 
         var isDraw = Array.IndexOf(DrawToolNames, key) >= 0;
         var isDim = IsDimCreationTool(key);
+        if (key == "POINT" && _document.FindLayer(CadPointMark.PointLayerName) is null)
+        {
+            // Sloj točaka nastaje pri prvoj naredbi POINT (narančast, zadana debljina, Continuous).
+            _document.AddLayer(CadPointMark.PointLayer, "Sloj " + CadPointMark.PointLayerName);
+            AfterLayerChange();
+        }
+
         if (isDim)
         {
             // Sloj kota nastaje pri prvoj naredbi kotiranja (cijan, zadana debljina, Continuous).
@@ -152,6 +159,7 @@ public sealed partial class CadViewerViewModel
             "ARC" => new CadArcTool(),
             "RECT" => new CadRectTool(),
             "ELLIPSE" => new CadEllipseTool(),
+            "POINT" => new CadPointTool(),
             "MOVE" => new CadMoveTool(preselected),
             "COPY" => new CadCopyTool(preselected),
             "ROTATE" => new CadRotateTool(preselected),
@@ -332,7 +340,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name == "DIMCENTER" ? CadDimension.AxisLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name == "DIMCENTER" ? CadDimension.AxisLayerName : name == "POINT" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {

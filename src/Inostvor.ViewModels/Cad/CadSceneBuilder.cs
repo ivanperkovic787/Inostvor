@@ -23,8 +23,98 @@ internal static class CadSceneBuilder
     /// <summary>Gornja granica broja segmenata po elipsi; ako tolerancija ne stane, elipsa se broji u EllipsesOverCap.</summary>
     public const int MaxEllipseSegments = 4096;
 
+    /// <summary>Stil prikaza točaka (korisnička postavka, vrijedi za sve crteže); mijenja se iz Opcija.</summary>
+    internal static CadPointStyle PointStyle { get; set; } = CadPointStyle.Default;
+
     private const int MinEllipseSegments = 16;
     private const double MinSegmentLength = 1e-4;
+
+    /// <summary>Točka postaje jedna ili više kontura (oznaka po stilu točaka); sve nose Id točke.</summary>
+    private static bool AddPointMark(List<Contour> contours, CadPointMark mark)
+    {
+        var style = PointStyle;
+        var c = mark.Position;
+        var h = Math.Max(style.Size, 1e-3) / 2.0;
+        var parts = new List<List<ISegment>>();
+        try
+        {
+            switch (style.Shape)
+            {
+                case CadPointShape.Dot:
+                {
+                    var s = new List<ISegment>();
+                    AddArc(s, P(c), Math.Max(h * 0.15, 1e-3), 0.0, Math.Tau);
+                    parts.Add(s);
+                    break;
+                }
+
+                case CadPointShape.Plus:
+                {
+                    var a = new List<ISegment>();
+                    AddLine(a, P(new CadPoint(c.X - h, c.Y)), P(new CadPoint(c.X + h, c.Y)));
+                    var b = new List<ISegment>();
+                    AddLine(b, P(new CadPoint(c.X, c.Y - h)), P(new CadPoint(c.X, c.Y + h)));
+                    parts.Add(a);
+                    parts.Add(b);
+                    break;
+                }
+
+                case CadPointShape.Cross:
+                {
+                    var a = new List<ISegment>();
+                    AddLine(a, P(new CadPoint(c.X - h, c.Y - h)), P(new CadPoint(c.X + h, c.Y + h)));
+                    var b = new List<ISegment>();
+                    AddLine(b, P(new CadPoint(c.X - h, c.Y + h)), P(new CadPoint(c.X + h, c.Y - h)));
+                    parts.Add(a);
+                    parts.Add(b);
+                    break;
+                }
+
+                case CadPointShape.Tick:
+                {
+                    var a = new List<ISegment>();
+                    AddLine(a, P(c), P(new CadPoint(c.X, c.Y + h)));
+                    parts.Add(a);
+                    break;
+                }
+
+                default:
+                    break;
+            }
+
+            if (style.Circle)
+            {
+                var s = new List<ISegment>();
+                AddArc(s, P(c), h, 0.0, Math.Tau);
+                parts.Add(s);
+            }
+
+            if (style.Square)
+            {
+                var s = new List<ISegment>();
+                var p1 = P(new CadPoint(c.X - h, c.Y - h));
+                var p2 = P(new CadPoint(c.X + h, c.Y - h));
+                var p3 = P(new CadPoint(c.X + h, c.Y + h));
+                var p4 = P(new CadPoint(c.X - h, c.Y + h));
+                AddLine(s, p1, p2);
+                AddLine(s, p2, p3);
+                AddLine(s, p3, p4);
+                AddLine(s, p4, p1);
+                parts.Add(s);
+            }
+
+            foreach (var segments in parts)
+            {
+                contours.Add(new Contour(mark.Id, new Polyline2(segments), mark.Layer, ContourKind.Unclassified, closedByTolerance: false));
+            }
+
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 
     public static CadSceneResult Build(CadDocument document)
     {
@@ -54,6 +144,16 @@ internal static class CadSceneBuilder
             if (entity is CadBlock block)
             {
                 if (!AddStrokes(contours, block.Strokes, block.Id, block.Layer))
+                {
+                    skipped++;
+                }
+
+                continue;
+            }
+
+            if (entity is CadPointMark mark)
+            {
+                if (!AddPointMark(contours, mark))
                 {
                     skipped++;
                 }

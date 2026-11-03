@@ -14,6 +14,7 @@ public static class CadTransforms
         {
             CadLine l => l with { Start = Shift(l.Start, dx, dy), End = Shift(l.End, dx, dy) },
             CadCircle c => c with { Center = Shift(c.Center, dx, dy) },
+            CadPointMark pm => pm with { Position = Shift(pm.Position, dx, dy) },
             CadArc a => a with { Center = Shift(a.Center, dx, dy) },
             CadEllipse el => el with { Center = Shift(el.Center, dx, dy) },
             CadPolyline p => WithVertices(p, p.Vertices.Select(v => v with { X = v.X + dx, Y = v.Y + dy })),
@@ -47,6 +48,7 @@ public static class CadTransforms
         {
             CadLine l => l with { Start = S(l.Start), End = S(l.End) },
             CadCircle c => c with { Center = S(c.Center), Radius = c.Radius * factor },
+            CadPointMark pm => pm with { Position = S(pm.Position) },
             CadArc a => a with { Center = S(a.Center), Radius = a.Radius * factor },
             CadEllipse el => el with
             {
@@ -81,6 +83,7 @@ public static class CadTransforms
         {
             CadLine l => l with { Start = RotatePoint(l.Start, pivot, radians), End = RotatePoint(l.End, pivot, radians) },
             CadCircle c => c with { Center = RotatePoint(c.Center, pivot, radians) },
+            CadPointMark pm => pm with { Position = RotatePoint(pm.Position, pivot, radians) },
             CadArc a => a with
             {
                 Center = RotatePoint(a.Center, pivot, radians),
@@ -133,6 +136,7 @@ public static class CadTransforms
         {
             CadLine l => l with { Start = MirrorPoint(l.Start, a, phi), End = MirrorPoint(l.End, a, phi) },
             CadCircle c => c with { Center = MirrorPoint(c.Center, a, phi) },
+            CadPointMark pm => pm with { Position = MirrorPoint(pm.Position, a, phi) },
             CadArc arc => arc with
             {
                 Center = MirrorPoint(arc.Center, a, phi),

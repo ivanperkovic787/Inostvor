@@ -347,6 +347,7 @@
             <MenuFlyoutItem x:Name="CadMenuArc" Tag="ARC" Text="ARC — luk" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuRect" Tag="RECT" Text="RECT — pravokutnik" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuEllipse" Tag="ELLIPSE" Text="ELLIPSE — elipsa" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuPoint" Tag="POINT" Text="POINT — točka" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Kote">
             <MenuFlyoutItem x:Name="CadMenuDimLinear" Tag="DIMLINEAR" Text="DIMLINEAR — linearna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -773,6 +774,11 @@
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="ELLIPSE — elipsa: osi, opcije C (središte) i A (luk).">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="16" Height="10" Canvas.Left="2" Canvas.Top="5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Ellipse Width="2.8" Height="2.8" Canvas.Left="0.6" Canvas.Top="8.6" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.4" /><Ellipse Width="2.8" Height="2.8" Canvas.Left="16.6" Canvas.Top="8.6" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.4" /><Ellipse Width="2.8" Height="2.8" Canvas.Left="8.6" Canvas.Top="3.6" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.4" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolPoint" Tag="POINT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="POINT — točka (stil točke u Alati → Opcije; sloj POINTS).">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="6" Height="6" Canvas.Left="7" Canvas.Top="7" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
             </StackPanel>
             </Border>

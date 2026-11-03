@@ -16,6 +16,8 @@ public static class CadKeyPoints
         {
             case CadLine line:
                 return [line.Start, line.End, Mid(line.Start, line.End)];
+            case CadPointMark mark:
+                return [mark.Position];
             case CadCircle circle:
                 return
                 [

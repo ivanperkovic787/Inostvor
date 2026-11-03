@@ -75,6 +75,30 @@ public sealed record CadArc(int Id, string Layer, CadPoint Center, double Radius
         => CadArcMath.DistanceToArc(Center.X, Center.Y, Radius, StartRadians, SweepRadians, point);
 }
 
+/// <summary>Točka (POINT). Prikaz određuje <see cref="CadPointStyle"/> iz korisničkih postavki; zadano na sloju <see cref="PointLayerName"/>.</summary>
+public sealed record CadPointMark(int Id, string Layer, CadPoint Position) : CadEntity(Id, Layer)
+{
+    /// <summary>Naziv sloja na koji idu nove točke (stvara se pri prvoj naredbi POINT).</summary>
+    public const string PointLayerName = "POINTS";
+
+    /// <summary>Boja sloja točaka: narančasta (AutoCAD indeks 30).</summary>
+    public const int PointLayerColor = 30;
+
+    /// <summary>Sloj točaka: narančast, zadana debljina linije, vrsta linije Continuous.</summary>
+    public static CadLayer PointLayer => new(PointLayerName, PointLayerColor);
+
+    public override string TypeName => "POINT";
+
+    public override CadBounds Bounds => new(Position.X, Position.Y, Position.X, Position.Y);
+
+    public override double DistanceTo(CadPoint point)
+    {
+        var dx = point.X - Position.X;
+        var dy = point.Y - Position.Y;
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+}
+
 /// <summary>Kružnica.</summary>
 public sealed record CadCircle(int Id, string Layer, CadPoint Center, double Radius) : CadEntity(Id, Layer)
 {

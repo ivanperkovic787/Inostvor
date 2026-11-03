@@ -2371,3 +2371,25 @@ internal sealed class CadTrimTool : CadTool
         return new CadToolOutcome(new CadToolEdit(remove, add, [], description), "  " + description);
     }
 }
+
+/// <summary>POINT: svaki klik stvara točku na sloju točaka; Enter/Esc završava. Sve točke jedne naredbe su jedan korak Undo-a.</summary>
+internal sealed class CadPointTool : CadTool
+{
+    private int _count;
+
+    public override string Name => "POINT";
+
+    public override CadToolWants Wants => CadToolWants.Point;
+
+    public override string Prompt => "POINT Odredite točku:";
+
+    public override CadToolOutcome Point(CadToolEnv env, Point2 point)
+    {
+        var mark = new CadPointMark(0, env.Layer, Cp(point));
+        var outcome = new CadToolOutcome(new CadToolEdit([], [mark], [], "Crtanje: POINT", ContinueGroup: _count > 0));
+        _count++;
+        return outcome;
+    }
+
+    public override CadToolOutcome Finish(CadToolEnv env) => new(null, null, End: true);
+}

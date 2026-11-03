@@ -38,6 +38,7 @@ public static class CadGrips
     {
         CadLine line => BuildLine(line),
         CadCircle circle => BuildCircle(circle),
+        CadPointMark mark => [new Grip(mark.Position, p => mark with { Position = p })],
         CadArc arc => BuildArc(arc),
         CadPolyline poly => BuildPolyline(poly),
         CadEllipse ellipse => [new Grip(ellipse.Center, p => Shift(ellipse, ellipse.Center, p))],

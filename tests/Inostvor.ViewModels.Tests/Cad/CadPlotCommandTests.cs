@@ -96,6 +96,21 @@ public sealed class CadPlotCommandTests
     }
 
     [Fact]
+    public void Point_Naredba_StvaraSlojPointsITocku()
+    {
+        var vm = Open();
+        var before = vm.BuildPlotSource()!.Scene.Contours.Count;
+
+        vm.EnterCoordinates("POINT").ShouldBeTrue();
+        vm.EnterCoordinates("5,5");
+
+        var scene = vm.BuildPlotSource()!.Scene;
+        scene.LayerColors.ContainsKey("POINTS").ShouldBeTrue();
+        scene.Contours.Count.ShouldBeGreaterThan(before);
+        scene.Contours.Any(c => c.Layer == "POINTS").ShouldBeTrue();
+    }
+
+    [Fact]
     public void Plot_BezCrteza_NemaIzvoraINijeNaredba()
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(new CadDocument("a.dxf"), null)));

@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT" };
 
     private const double Tol = 1e-9;
 
@@ -344,6 +344,15 @@ public static class CadDxfReader
                 }
 
                 model = new CadArc(0, layer, new CadPoint(arc.Center.X, arc.Center.Y), arc.Radius, arc.StartAngle, arc.EndAngle);
+                return true;
+
+            case netDxf.Entities.Point point:
+                if (!IsPlanar(e, point.Position.Z, point.Position.Z, out reason))
+                {
+                    return false;
+                }
+
+                model = new CadPointMark(0, layer, new CadPoint(point.Position.X, point.Position.Y));
                 return true;
 
             case Circle circle:

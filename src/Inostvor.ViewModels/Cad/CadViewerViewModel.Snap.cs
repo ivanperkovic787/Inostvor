@@ -379,6 +379,28 @@ public sealed partial class CadViewerViewModel
     /// <summary>Postavlja zadane vrste snapa; vrijede od sljedećeg otvorenog crteža (tekuće trajne vrste se ne diraju). Nepodržani bitovi se odbacuju.</summary>
     public void UseDefaultSnapKinds(CadSnapKinds kinds) => _defaultSnapKinds = kinds & CadSnapKinds.All;
 
+    /// <summary>Stil prikaza točaka (naredba POINT); korisnička postavka, vrijedi za sve crteže.</summary>
+    public CadPointStyle PointStyle => _pointStyle;
+
+    private CadPointStyle _pointStyle = CadSceneBuilder.PointStyle;
+
+    /// <summary>Postavlja stil prikaza točaka; neispravan stil se ignorira. Otvoreni crtež se odmah ponovno iscrtava.</summary>
+    public void UsePointStyle(CadPointStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        if (!style.IsValid || style == _pointStyle)
+        {
+            return;
+        }
+
+        _pointStyle = style;
+        CadSceneBuilder.PointStyle = style;
+        if (_document is not null)
+        {
+            SynchronizeAfterModelChange(_document);
+        }
+    }
+
     /// <summary>Dijalog postavki object snapa: OSNAP, OTRACK i vrste odjednom. Nepodržani bitovi se odbacuju.</summary>
     public void ApplySnapSettings(bool osnap, bool otrack, CadSnapKinds kinds)
     {

@@ -154,6 +154,7 @@ public static class CadDxfWriter
                 CadLine l => new Line(new Vector2(l.Start.X, l.Start.Y), new Vector2(l.End.X, l.End.Y)),
                 CadArc a => new Arc(new Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle),
                 CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),
+                CadPointMark pm => new netDxf.Entities.Point(new Vector2(pm.Position.X, pm.Position.Y)),
                 CadEllipse el => BuildEllipse(el),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge)).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),

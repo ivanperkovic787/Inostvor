@@ -37,12 +37,36 @@ internal static class OptionsDialog
 {
     private const double Width = 900;
 
-    public static async Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad, OptionsMode mode)
+    public static async Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad, OptionsMode mode, Action? openLayers = null)
     {
         ArgumentNullException.ThrowIfNull(xamlRoot);
         ArgumentNullException.ThrowIfNull(cad);
 
-        var pages = BuildPages(cad, mode);
+        var launch = new LaunchState();
+        var pages = BuildPages(cad, mode, launch, openLayers);
+        var selected = 0;
+        while (true)
+        {
+            launch.Pending = null;
+            var (dialog, host) = BuildDialog(xamlRoot, pages, selected, launch);
+            _ = await dialog.ShowAsync();
+            host.Child = null; // sadržaj kartica se ponovno koristi u sljedećem dijalogu (nema dva roditelja)
+            if (launch.Pending is not { } pending)
+            {
+                break;
+            }
+
+            selected = Array.IndexOf(pages, pending);
+            await pending.Launch();
+            if (!pending.Reopen)
+            {
+                break;
+            }
+        }
+    }
+
+    private static (ContentDialog Dialog, Border Host) BuildDialog(XamlRoot xamlRoot, IOptionsPage[] pages, int selected, LaunchState launch)
+    {
         var host = new Border { MinHeight = 440 };
         var status = new TextBlock
         {
@@ -51,7 +75,7 @@ internal static class OptionsDialog
             Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF4, 0x47, 0x47)),
         };
 
-        var nav = new ListView { SelectionMode = ListViewSelectionMode.Single, Width = 190, Padding = new Thickness(0, 4, 0, 4) };
+        var nav = new ListView { SelectionMode = ListViewSelectionMode.Single, Width = 230, Padding = new Thickness(0, 4, 0, 4) };
         foreach (var page in pages)
         {
             nav.Items.Add(new TextBlock { Text = page.Title, Margin = new Thickness(6, 8, 6, 8), FontSize = 13 });
@@ -64,7 +88,7 @@ internal static class OptionsDialog
                 host.Child = pages[nav.SelectedIndex].Content;
             }
         };
-        nav.SelectedIndex = 0;
+        nav.SelectedIndex = Math.Clamp(selected, 0, pages.Length - 1);
 
         var navFrame = new Border
         {
@@ -96,6 +120,7 @@ internal static class OptionsDialog
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
         };
+        launch.Dialog = dialog;
         dialog.Resources["ContentDialogMinWidth"] = Width;
         dialog.Resources["ContentDialogMaxWidth"] = Width;
         dialog.PrimaryButtonClick += (_, args) =>
@@ -123,8 +148,7 @@ internal static class OptionsDialog
                 args.Cancel = true;
             }
         };
-
-        _ = await dialog.ShowAsync();
+        return (dialog, host);
     }
 
     /// <summary>Kist iz teme aplikacije (isti ključevi kao u XAML-u); ako ključa nema, prozirna — dijalog se ne smije srušiti zbog boje.</summary>
@@ -133,10 +157,32 @@ internal static class OptionsDialog
             ? brush
             : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
-    private static IOptionsPage[] BuildPages(CadViewerViewModel cad, OptionsMode mode) => [new UserSettingsPage(cad, mode), new UiColorsPage()];
+    /// <summary>Zajedničko stanje dijaloga i kartica koje otvaraju drugi prozor (ContentDialog može biti otvoren samo jedan).</summary>
+    internal sealed class LaunchState
+    {
+        public ContentDialog? Dialog { get; set; }
+
+        public LaunchPage? Pending { get; set; }
+    }
+
+    private static IOptionsPage[] BuildPages(CadViewerViewModel cad, OptionsMode mode, LaunchState launch, Action? openLayers) =>
+    [
+        new AliasesPage(cad, mode),
+        new SnapsPage(cad, mode),
+        new LaunchPage(launch, "Slojevi (Layers)", "Upravitelj slojeva: novi, izmjena i brisanje slojeva, boja, tip i debljina linije, ispis.", "Otvori upravitelj slojeva", OptionsUi.LayersIcon(), () =>
+        {
+            openLayers?.Invoke();
+            return Task.CompletedTask;
+        }, reopen: false),
+        new LaunchPage(launch, "Stilovi kota (Dimension Style)", "Stilovi kotiranja: novi, izmjena, brisanje, trenutni stil i promjena stila postojećih kota.", "Otvori stilove kota", OptionsUi.DimStyleIcon(), () => DimStyleDialog.ShowAsync(launch.Dialog!.XamlRoot, cad), reopen: true),
+        new LaunchPage(launch, "Stil teksta (Text Style)", "Font teksta kota (ugrađeni vektorski ili TrueType, nagib, širina). Crtež za sada nema zasebnih tekstualnih objekata, pa se font postavlja u stilu kota, u odjeljku Tekst.", "Otvori stilove kota (odjeljak Tekst)", new FontIcon { Glyph = "\uE8D2", FontSize = 22 }, () => DimStyleDialog.ShowAsync(launch.Dialog!.XamlRoot, cad), reopen: true),
+        new PointStylePage(cad),
+        new UnitsPage(cad),
+        new UiColorsPage(),
+    ];
 }
 
-/// <summary>Kartica „Prikaz → Boje sučelja": akcentna boja ikona (zadano narančasta).</summary>
+/// <summary>Kartica „Prikaz (boje sučelja)": akcentna boja ikona (zadano narančasta).</summary>
 internal sealed class UiColorsPage : IOptionsPage
 {
     private readonly ComboBox _preset = new() { MinWidth = 220 };
@@ -145,7 +191,7 @@ internal sealed class UiColorsPage : IOptionsPage
 
     public UiColorsPage()
     {
-        Title = "Prikaz: boje sučelja";
+        Title = "Prikaz (boje sučelja)";
         foreach (var (name, _) in Services.CadUiColors.Presets)
         {
             _preset.Items.Add(name);
@@ -212,36 +258,230 @@ internal sealed class UiColorsPage : IOptionsPage
     }
 }
 
-/// <summary>Kartica „Korisničke postavke": aliasi naredbi, mjesto datoteka postavki i zadane vrste snapa.</summary>
-internal sealed class UserSettingsPage : IOptionsPage
+/// <summary>Zajednički pomoćni elementi kartica opcija.</summary>
+internal static class OptionsUi
 {
     private static readonly Windows.UI.Color Accent = Windows.UI.Color.FromArgb(255, 0xFF, 0x9F, 0x1C);
 
+    public static Border Section(string title, UIElement body)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        header.Children.Add(new Border { Width = 3, Height = 16, Background = new SolidColorBrush(Accent), CornerRadius = new CornerRadius(1) });
+        header.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
+        panel.Children.Add(header);
+        panel.Children.Add(body);
+        return new Border
+        {
+            Child = panel,
+            Padding = new Thickness(12),
+            CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1),
+            BorderBrush = OptionsDialog.ThemeBrush("DividerStrokeColorDefaultBrush"),
+        };
+    }
+
+    public static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
+
+    public static UIElement ModeNote(OptionsMode mode)
+        => mode == OptionsMode.Cad ? new Border() : Note("Ove postavke vrijede za CAD modul i primjenjuju se kad ga sljedeći put otvoriš.");
+
+    /// <summary>Ista ikona kao gumb stilova kota u alatnoj traci.</summary>
+    public static UIElement DimStyleIcon()
+    {
+        var fg = OptionsDialog.ThemeBrush("TextFillColorPrimaryBrush");
+        var accent = Application.Current.Resources.TryGetValue("CadAccentBrush", out var a) && a is Brush b ? b : new SolidColorBrush(Accent);
+        var outline = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x20, 0x20, 0x20));
+        var canvas = new Canvas { Width = 20, Height = 20 };
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), "M2,5 H18 M2,10 H18 M2,15 H18"),
+            Stroke = fg,
+            StrokeThickness = 1.4,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Opacity = 0.55,
+        });
+        foreach (var (x, y) in new[] { (3.9, 2.9), (10.9, 7.9), (5.9, 12.9) })
+        {
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 4.2, Height = 4.2, Fill = accent, Stroke = outline, StrokeThickness = 0.7 };
+            Canvas.SetLeft(dot, x);
+            Canvas.SetTop(dot, y);
+            canvas.Children.Add(dot);
+        }
+
+        return new Viewbox { Width = 26, Height = 26, Child = canvas };
+    }
+
+    /// <summary>Ista ikona kao gumb upravitelja slojeva.</summary>
+    public static UIElement LayersIcon() => new FontIcon { Glyph = "\uE81E", FontSize = 22 };
+}
+
+/// <summary>Kartica koja otvara zaseban prozor (stilovi kota, slojevi): desno samo opis i ikona gumba kao u alatnoj traci.</summary>
+internal sealed class LaunchPage : IOptionsPage
+{
+    public LaunchPage(OptionsDialog.LaunchState state, string title, string description, string tooltip, UIElement icon, Func<Task> launch, bool reopen)
+    {
+        Title = title;
+        Launch = launch;
+        Reopen = reopen;
+        var button = new Button { Content = icon, Padding = new Thickness(10, 6, 10, 6), HorizontalAlignment = HorizontalAlignment.Left };
+        ToolTipService.SetToolTip(button, tooltip);
+        button.Click += (_, _) =>
+        {
+            state.Pending = this;
+            state.Dialog?.Hide();
+        };
+        var root = new StackPanel { Spacing = 14 };
+        root.Children.Add(OptionsUi.Section(title, BuildBody(description, button)));
+        Content = root;
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    /// <summary>Radnja koja se izvodi nakon što se dijalog Opcije sakrije.</summary>
+    public Func<Task> Launch { get; }
+
+    /// <summary>Nakon radnje ponovno prikaži Opcije (modalni dijalozi); inače se Opcije zatvaraju.</summary>
+    public bool Reopen { get; }
+
+    public string? Validate() => null;
+
+    public void Apply()
+    {
+    }
+
+    private static StackPanel BuildBody(string description, Button button)
+    {
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(OptionsUi.Note(description));
+        body.Children.Add(button);
+        return body;
+    }
+}
+
+/// <summary>Kartica „Stil točke (Point Style)": oblik i veličina oznake objekata POINT (kao PDMODE/PDSIZE).</summary>
+internal sealed class PointStylePage : IOptionsPage
+{
+    private readonly CadViewerViewModel _cad;
+    private readonly ComboBox _shape = new() { MinWidth = 220 };
+    private readonly CheckBox _circle = new() { Content = "Dodaj kružnicu oko točke" };
+    private readonly CheckBox _square = new() { Content = "Dodaj kvadrat oko točke" };
+    private readonly TextBox _size = new() { Width = 120 };
+
+    private static readonly (string Name, CadPointShape Shape)[] Shapes =
+    [
+        ("Plus (+)", CadPointShape.Plus),
+        ("Križ (X)", CadPointShape.Cross),
+        ("Točka (·)", CadPointShape.Dot),
+        ("Okomita crtica (|)", CadPointShape.Tick),
+        ("Bez oznake", CadPointShape.None),
+    ];
+
+    public PointStylePage(CadViewerViewModel cad)
+    {
+        _cad = cad;
+        Title = "Stil točke (Point Style)";
+        foreach (var (name, _) in Shapes)
+        {
+            _shape.Items.Add(name);
+        }
+
+        var style = cad.PointStyle;
+        _shape.SelectedIndex = Math.Max(0, Array.FindIndex(Shapes, s => s.Shape == style.Shape));
+        _circle.IsChecked = style.Circle;
+        _square.IsChecked = style.Square;
+        _size.Text = style.Size.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(OptionsUi.Note("Stil vrijedi za sve točke naredbe POINT (zadano na sloju POINTS, narančasta, ACI 30). Primjenjuje se odmah po „U redu“."));
+        body.Children.Add(new TextBlock { Text = "Oblik oznake" });
+        body.Children.Add(_shape);
+        body.Children.Add(_circle);
+        body.Children.Add(_square);
+        body.Children.Add(new TextBlock { Text = "Veličina (jedinice crteža)" });
+        body.Children.Add(_size);
+        Content = OptionsUi.Section(Title, body);
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => TryBuild(out _) ? null : "Veličina točke mora biti broj veći od nule.";
+
+    public void Apply()
+    {
+        if (!TryBuild(out var style))
+        {
+            return;
+        }
+
+        _cad.UsePointStyle(style);
+        new CadUserOptions(_cad.DefaultSnapKinds) { PointStyle = style }.Save(CadUserSettings.OptionsPath);
+    }
+
+    private bool TryBuild(out CadPointStyle style)
+    {
+        style = CadPointStyle.Default;
+        if (!double.TryParse(_size.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var size)
+            || !double.IsFinite(size) || size <= 0)
+        {
+            return false;
+        }
+
+        var shape = Shapes[Math.Max(0, _shape.SelectedIndex)].Shape;
+        style = new CadPointStyle(shape, _circle.IsChecked == true, _square.IsChecked == true, size);
+        return true;
+    }
+}
+
+/// <summary>Kartica „Jedinice (Units)": jedinice crteža iz datoteke (samo informacija, CAD ne skalira geometriju).</summary>
+internal sealed class UnitsPage : IOptionsPage
+{
+    public UnitsPage(CadViewerViewModel cad)
+    {
+        Title = "Jedinice (Units)";
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(new TextBlock { Text = string.IsNullOrEmpty(cad.UnitsText) ? "Nema otvorenog crteža." : cad.UnitsText, FontSize = 14 });
+        body.Children.Add(OptionsUi.Note("Jedinice se preuzimaju iz zaglavlja crteža ($INSUNITS). CAD ne skalira geometriju ni pri čitanju ni pri spremanju; mjere su u jedinicama crteža. Promjena jedinica još nije podržana."));
+        Content = OptionsUi.Section(Title, body);
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => null;
+
+    public void Apply()
+    {
+    }
+}
+
+/// <summary>Kartica „Skraćenice (Aliases)": aliasi naredbi i mjesto datoteke postavki.</summary>
+internal sealed class AliasesPage : IOptionsPage
+{
     private readonly CadViewerViewModel _cad;
     private readonly StackPanel _aliasRows = new() { Spacing = 4 };
     private readonly List<(TextBox Alias, ComboBox Command, UIElement Row)> _rows = [];
     private readonly TextBlock _aliasError = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF4, 0x47, 0x47)) };
-    private readonly List<(CheckBox Box, CadSnapKinds Kind)> _snapBoxes = [];
 
-    public UserSettingsPage(CadViewerViewModel cad, OptionsMode mode)
+    public AliasesPage(CadViewerViewModel cad, OptionsMode mode)
     {
         _cad = cad;
-        Title = "Korisničke postavke";
+        Title = "Skraćenice (Aliases)";
 
         var root = new StackPanel { Spacing = 14 };
         if (mode != OptionsMode.Cad)
         {
-            root.Children.Add(new TextBlock
-            {
-                Text = "Ove postavke vrijede za CAD modul i primjenjuju se kad ga sljedeći put otvoriš.",
-                TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.75,
-            });
+            root.Children.Add(OptionsUi.ModeNote(mode));
         }
 
-        root.Children.Add(Section("Aliasi naredbi", BuildAliases()));
-        root.Children.Add(Section("Datoteke postavki", BuildFiles()));
-        root.Children.Add(Section("Zadane vrste object snapa (za svaki novi crtež)", BuildSnaps()));
+        root.Children.Add(OptionsUi.Section("Skraćenice naredbi", BuildAliases()));
+        root.Children.Add(OptionsUi.Section("Datoteka postavki", BuildFiles()));
         Content = new ScrollViewer { Content = root, MaxHeight = 520, Padding = new Thickness(0, 0, 12, 0) };
     }
 
@@ -279,46 +519,16 @@ internal sealed class UserSettingsPage : IOptionsPage
             .ToList();
         var table = CadAliasTable.FromEntries(entries);
         table.Save(CadUserSettings.AliasPath);
-
-        var kinds = CadSnapKinds.None;
-        foreach (var (box, kind) in _snapBoxes)
-        {
-            if (box.IsChecked == true)
-            {
-                kinds |= kind;
-            }
-        }
-
-        new CadUserOptions(kinds).Save(CadUserSettings.OptionsPath);
         _cad.UseAliases(table);
-        _cad.UseDefaultSnapKinds(kinds);
     }
 
     private static bool IsBlank(TextBox alias, ComboBox command) => string.IsNullOrWhiteSpace(alias.Text) && command.SelectedItem is null;
-
-    private static Border Section(string title, UIElement body)
-    {
-        var panel = new StackPanel { Spacing = 8 };
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        header.Children.Add(new Border { Width = 3, Height = 16, Background = new SolidColorBrush(Accent), CornerRadius = new CornerRadius(1) });
-        header.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
-        panel.Children.Add(header);
-        panel.Children.Add(body);
-        return new Border
-        {
-            Child = panel,
-            Padding = new Thickness(12),
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(1),
-            BorderBrush = OptionsDialog.ThemeBrush("DividerStrokeColorDefaultBrush"),
-        };
-    }
 
     private StackPanel BuildAliases()
     {
         var panel = new StackPanel { Spacing = 8 };
         var head = NewRowGrid();
-        head.Children.Add(Cell(new TextBlock { Text = "Alias", Opacity = 0.7 }, 0));
+        head.Children.Add(Cell(new TextBlock { Text = "Skraćenica", Opacity = 0.7 }, 0));
         head.Children.Add(Cell(new TextBlock { Text = "Naredba", Opacity = 0.7 }, 1));
         panel.Children.Add(head);
 
@@ -329,7 +539,7 @@ internal sealed class UserSettingsPage : IOptionsPage
 
         panel.Children.Add(_aliasRows);
 
-        var add = new Button { Content = "Dodaj alias" };
+        var add = new Button { Content = "Dodaj skraćenicu" };
         add.Click += (_, _) =>
         {
             AddRow(string.Empty, null);
@@ -375,7 +585,7 @@ internal sealed class UserSettingsPage : IOptionsPage
         var aliasBox = new TextBox { Text = alias, MinHeight = 0, Padding = new Thickness(6, 4, 6, 4), MaxLength = 24 };
         var commandBox = new ComboBox { ItemsSource = CadAliasTable.Commands, SelectedItem = command, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Stretch };
         var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 13 }, Padding = new Thickness(8, 4, 8, 4), MinHeight = 0 };
-        ToolTipService.SetToolTip(remove, "Obriši alias");
+        ToolTipService.SetToolTip(remove, "Obriši skraćenicu");
 
         var grid = NewRowGrid();
         grid.Children.Add(Cell(aliasBox, 0));
@@ -400,14 +610,8 @@ internal sealed class UserSettingsPage : IOptionsPage
     private static StackPanel BuildFiles()
     {
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(new TextBlock { Text = "Aliasi: " + CadUserSettings.AliasPath, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        panel.Children.Add(new TextBlock { Text = "Vrste snapa: " + CadUserSettings.OptionsPath, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        panel.Children.Add(new TextBlock
-        {
-            Text = "Datoteke su obični JSON i mogu se uređivati i izvan aplikacije; ako ne postoje, aplikacija ih stvara sa zadanim vrijednostima.",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.7,
-        });
+        panel.Children.Add(new TextBlock { Text = CadUserSettings.AliasPath, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        panel.Children.Add(OptionsUi.Note("Datoteka je obični JSON i može se uređivati i izvan aplikacije; ako ne postoji, aplikacija je stvara sa zadanim vrijednostima."));
         var open = new Button { Content = "Otvori mapu" };
         open.Click += async (_, _) =>
         {
@@ -423,6 +627,51 @@ internal sealed class UserSettingsPage : IOptionsPage
         };
         panel.Children.Add(open);
         return panel;
+    }
+}
+
+/// <summary>Kartica „Hvatanje točaka (Object Snap)": vrste snapa koje su zadano uključene u svakom novom crtežu.</summary>
+internal sealed class SnapsPage : IOptionsPage
+{
+    private readonly CadViewerViewModel _cad;
+    private readonly List<(CheckBox Box, CadSnapKinds Kind)> _snapBoxes = [];
+
+    public SnapsPage(CadViewerViewModel cad, OptionsMode mode)
+    {
+        _cad = cad;
+        Title = "Hvatanje točaka (Object Snap)";
+        var root = new StackPanel { Spacing = 14 };
+        if (mode != OptionsMode.Cad)
+        {
+            root.Children.Add(OptionsUi.ModeNote(mode));
+        }
+
+        root.Children.Add(OptionsUi.Section("Zadano uključene vrste (za svaki novi crtež)", BuildSnaps()));
+        var file = new StackPanel { Spacing = 6 };
+        file.Children.Add(new TextBlock { Text = CadUserSettings.OptionsPath, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        root.Children.Add(OptionsUi.Section("Datoteka postavki", file));
+        Content = new ScrollViewer { Content = root, MaxHeight = 520, Padding = new Thickness(0, 0, 12, 0) };
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => null;
+
+    public void Apply()
+    {
+        var kinds = CadSnapKinds.None;
+        foreach (var (box, kind) in _snapBoxes)
+        {
+            if (box.IsChecked == true)
+            {
+                kinds |= kind;
+            }
+        }
+
+        new CadUserOptions(kinds) { PointStyle = _cad.PointStyle }.Save(CadUserSettings.OptionsPath);
+        _cad.UseDefaultSnapKinds(kinds);
     }
 
     private Grid BuildSnaps()

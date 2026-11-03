@@ -84,11 +84,7 @@ public sealed partial class MainWindow : Window
         CadMenuNew.Click += OnCadNewClick;
 
         // Slojevi: upravitelj, trenutni sloj iz objekta, prethodni sloj i prekidači trenutnog sloja (jedan put prema modelu).
-        CadLayersButton.Click += (_, _) => Controls.LayerManagerWindow.ShowFor(CadViewer, this, () =>
-        {
-            Activate();
-            ReturnFocusToCadCommandLine();
-        });
+        CadLayersButton.Click += (_, _) => OpenLayerManager();
         CadLayerMakeCurrentButton.Click += (_, _) => ReportLayerProblem(CadViewer.MakeObjectLayerCurrent());
         CadLayerPrevButton.Click += (_, _) => CadViewer.LayerPrevious();
         CadLayerOnToggle.Click += (_, _) => EditActiveLayer(l => l with { Visible = CadLayerOnToggle.IsChecked == true });
@@ -144,7 +140,7 @@ public sealed partial class MainWindow : Window
         // Naredbe crtanja i izmjene: gumbi palete i stavke izbornika pokreću ISTU naredbu (StartTool); stanje gumba prati VM.
         ToggleButton[] toolButtons =
         [
-            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse,
+            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse, CadToolPoint,
             CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
@@ -160,7 +156,7 @@ public sealed partial class MainWindow : Window
 
         MenuFlyoutItem[] toolMenuItems =
         [
-            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse,
+            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse, CadMenuPoint,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
             CadMenuDimArc, CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
@@ -268,6 +264,7 @@ public sealed partial class MainWindow : Window
         var optionsProblems = new List<string>();
         var options = Inostvor.Cad.CadUserOptions.LoadOrCreate(Inostvor.App.Services.CadUserSettings.OptionsPath, optionsProblems);
         CadViewer.UseDefaultSnapKinds(options.DefaultSnapKinds);
+        CadViewer.UsePointStyle(options.PointStyle);
         CadViewer.UseAliases(aliasTable, settingsProblems.Concat(optionsProblems.Select(problem => "cad-options.json: " + problem)));
 
         // Alati → Opcije (CAD izbornik) i desni klik na alatnu traku svakog moda otvaraju isti dijalog.
@@ -994,11 +991,17 @@ public sealed partial class MainWindow : Window
 
     private void OnSelectionLayerComboDropDownClosed(object sender, object e) => ReturnFocusToCadCommand();
 
+    private void OpenLayerManager() => Controls.LayerManagerWindow.ShowFor(CadViewer, this, () =>
+    {
+        Activate();
+        ReturnFocusToCadCommandLine();
+    });
+
     private async void OpenOptions(Controls.OptionsMode mode)
     {
         try
         {
-            await Controls.OptionsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer, mode);
+            await Controls.OptionsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer, mode, OpenLayerManager);
             if (mode == Controls.OptionsMode.Cad && CadViewer.CanInquire)
             {
                 CadCommandInput.Focus(FocusState.Programmatic);
