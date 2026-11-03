@@ -79,6 +79,23 @@ public sealed class CadPlotCommandTests
     }
 
     [Fact]
+    public void Plot_PoslijeOdabiraProzora_EnterPonavljaPlotDijalog()
+    {
+        var vm = Open();
+        var requested = 0;
+        vm.PlotRequested += (_, _) => requested++;
+        vm.StartPlotWindowPick().ShouldBeTrue();
+        vm.EnterCoordinates("0,0");
+        vm.EnterCoordinates("10,10");
+        requested.ShouldBe(1);
+
+        vm.RepeatLastTool().ShouldBeTrue();
+
+        requested.ShouldBe(2);
+        vm.ActiveToolName.ShouldBeNull();
+    }
+
+    [Fact]
     public void Plot_BezCrteza_NemaIzvoraINijeNaredba()
     {
         var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(new CadDocument("a.dxf"), null)));

@@ -37,8 +37,8 @@ internal sealed class PlotDialog
     private readonly ComboBox _orientation = new();
     private readonly CheckBox _upsideDown = new() { Content = "Okrenuto naopako (upside down)" };
     private readonly ComboBox _units = new();
-    private readonly StackPanel _areaList = new() { Spacing = 0 };
-    private readonly Dictionary<PlotArea, RadioButton> _areaRadios = [];
+    private readonly ComboBox _areaCombo = new();
+    private readonly Button _windowButton = BuildWindowButton();
     private bool _syncing;
     private PlotArea _areaChoice = PlotArea.Extents;
     private readonly CheckBox _fit = new() { Content = "Uklopi u papir (Fit to paper)" };
@@ -148,7 +148,7 @@ internal sealed class PlotDialog
         left.Children.Add(Row("Jedinice", _units));
         left.Children.Add(_upsideDown);
         left.Children.Add(Heading("Područje ispisa"));
-        left.Children.Add(_areaList);
+        left.Children.Add(Row("Što ispisati", _areaCombo, _windowButton));
 
         var scaleBox = new StackPanel { Spacing = 4, Width = 270 };
         scaleBox.Children.Add(Heading("Mjerilo i položaj"));
@@ -284,58 +284,69 @@ internal sealed class PlotDialog
         };
     }
 
+    private static Button BuildWindowButton()
+    {
+        var frame = new Border
+        {
+            Width = 20,
+            Height = 12,
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = PlotUi.Primary ?? new SolidColorBrush(Microsoft.UI.Colors.Gray),
+            CornerRadius = new CornerRadius(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var content = new StackPanel { Spacing = 1 };
+        content.Children.Add(frame);
+        content.Children.Add(new TextBlock { Text = "WINDOW", FontSize = 8, HorizontalAlignment = HorizontalAlignment.Center });
+        var button = PlotUi.Raised(new Button { Content = content, Padding = new Thickness(5, 3, 5, 3), Visibility = Visibility.Collapsed });
+        ToolTipService.SetToolTip(button, "Označi područje ispisa na crtežu");
+        return button;
+    }
+
     private void BuildAreaList()
     {
-        (PlotArea Area, string Text)[] items =
-        [
-            (PlotArea.Display, "Display — trenutni prikaz"),
-            (PlotArea.Extents, "Extents — cijeli crtež"),
-            (PlotArea.Limits, "Limits — zadnji spremljeni pogled"),
-            (PlotArea.Window, "Window — označeno područje"),
-        ];
-        foreach (var (area, text) in items)
+        string[] names = ["Display — trenutni prikaz", "Extents — cijeli crtež", "Limits — zadnji spremljeni pogled", "Window — označeno područje"];
+        foreach (var name in names)
         {
-            var radio = new RadioButton { Content = text, GroupName = "plotarea", FontSize = 12, MinHeight = 0, MinWidth = 0, Padding = new Thickness(6, 0, 0, 0) };
-            var chosen = area;
-            radio.Checked += async (_, _) =>
-            {
-                if (_syncing)
-                {
-                    return;
-                }
-
-                _areaChoice = chosen;
-                await OnChanged();
-            };
-            _areaRadios[area] = radio;
-            _areaList.Children.Add(radio);
+            _areaCombo.Items.Add(new ComboBoxItem { Content = name });
         }
 
-        var pick = PlotUi.Raised(new Button { Content = "Označi na crtežu…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) });
-        pick.Click += (_, _) =>
+        _ = PlotUi.Combo(_areaCombo, 190);
+        _areaCombo.SelectionChanged += async (_, _) =>
         {
-            ReadToSettings();
-            _result = PlotDialogResult.PickWindow; // dijalog se skriva, korisnik označava prozor na crtežu
-            _dialog?.Hide();
+            if (_syncing || _areaCombo.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            var chosen = (PlotArea)_areaCombo.SelectedIndex;
+            if (chosen == PlotArea.Window && !_settings.HasWindow)
+            {
+                BeginWindowPick(); // prozor još nije označen: odmah se traži označavanje na crtežu
+                return;
+            }
+
+            _areaChoice = chosen;
+            await OnChanged();
         };
-        _areaList.Children.Add(pick);
+        _windowButton.Click += (_, _) => BeginWindowPick();
+    }
+
+    private void BeginWindowPick()
+    {
+        ReadToSettings();
+        _result = PlotDialogResult.PickWindow; // dijalog se skriva, korisnik označava prozor na crtežu
+        _dialog?.Hide();
     }
 
     private void UpdateAreaItems()
     {
         _syncing = true;
-        foreach (var (area, radio) in _areaRadios)
-        {
-            radio.IsChecked = area == _areaChoice;
-            radio.IsEnabled = area switch
-            {
-                PlotArea.Display => _source.Display is not null,
-                PlotArea.Extents => _source.Extents is not null,
-                PlotArea.Limits => _source.Limits is not null,
-                _ => _settings.HasWindow,
-            };
-        }
-
+        ((ComboBoxItem)_areaCombo.Items[0]).IsEnabled = _source.Display is not null;
+        ((ComboBoxItem)_areaCombo.Items[1]).IsEnabled = _source.Extents is not null;
+        ((ComboBoxItem)_areaCombo.Items[2]).IsEnabled = _source.Limits is not null;
+        _areaCombo.SelectedIndex = (int)_areaChoice;
+        _windowButton.Visibility = _areaChoice == PlotArea.Window ? Visibility.Visible : Visibility.Collapsed;
         _syncing = false;
     }
 
@@ -480,8 +491,8 @@ internal sealed class PlotDialog
             + (layout.Overflows ? " UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : string.Empty);
     }
 
-    /// <summary>Okvir s pregledom koji se zumira kotačićem miša (oko pokazivača) i pomiče povlačenjem; dvoklik vraća cijelu stranicu.</summary>
-    private static Border BuildZoomHost(BitmapImage source, double width, double height)
+    /// <summary>Okvir s pregledom: zum kotačićem miša (oko pokazivača) i tipkama, pomak povlačenjem; dvoklik/„cijela stranica" vraća pogled.</summary>
+    private static (Border Host, Action<double> ZoomBy, Action Reset) BuildZoomHost(BitmapImage source, double width, double height)
     {
         var picture = new Image { Source = source, Stretch = Stretch.Uniform, Width = width, Height = height };
         var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
@@ -511,16 +522,26 @@ internal sealed class PlotDialog
             move.Y = offsetY;
         }
 
+        void ZoomAt(double factor, double px, double py)
+        {
+            var next = Math.Clamp(zoom * factor, 1.0, 20.0);
+            var ratio = next / zoom;
+            var offsetX = px - ((px - move.X) * ratio);
+            var offsetY = py - ((py - move.Y) * ratio);
+            zoom = next;
+            Apply(offsetX, offsetY);
+        }
+
+        void Reset()
+        {
+            zoom = 1.0;
+            Apply(0, 0);
+        }
+
         host.PointerWheelChanged += (_, e) =>
         {
             var point = e.GetCurrentPoint(host);
-            var next = Math.Clamp(zoom * (point.Properties.MouseWheelDelta > 0 ? 1.25 : 0.8), 1.0, 20.0);
-            var p = point.Position;
-            var ratio = next / zoom;
-            var offsetX = p.X - ((p.X - move.X) * ratio);
-            var offsetY = p.Y - ((p.Y - move.Y) * ratio);
-            zoom = next;
-            Apply(offsetX, offsetY);
+            ZoomAt(point.Properties.MouseWheelDelta > 0 ? 1.25 : 0.8, point.Position.X, point.Position.Y);
             e.Handled = true;
         };
         host.PointerPressed += (_, e) =>
@@ -546,12 +567,8 @@ internal sealed class PlotDialog
             host.ReleasePointerCapture(e.Pointer);
         };
         host.PointerCanceled += (_, _) => panning = false;
-        host.DoubleTapped += (_, _) =>
-        {
-            zoom = 1.0;
-            Apply(0, 0);
-        };
-        return host;
+        host.DoubleTapped += (_, _) => Reset();
+        return (host, factor => ZoomAt(factor, width / 2, height / 2), Reset);
     }
 
     /// <summary>Veliki pregled stranice uz sažetak što se i kako ispisuje. <c>true</c> = povratak na postavke.</summary>
@@ -597,34 +614,101 @@ internal sealed class PlotDialog
         var output = _settings.Destination == PlotDestination.Pdf ? "PDF datoteka" : "Pisač: " + _settings.PrinterName + string.Create(inv, $", kopija {_settings.Copies}");
         var summary = string.Join(
             Environment.NewLine,
-            "Izlaz: " + output,
-            string.Create(inv, $"Papir: {_settings.PaperName}, {(_settings.Landscape ? "položeno" : "uspravno")}, {layout.PaperWidthMm:0.#} × {layout.PaperHeightMm:0.#} mm{(_settings.UpsideDown ? ", okrenuto naopako" : string.Empty)}"),
+            "Izlaz: " + output + " · " + string.Create(inv, $"Papir: {_settings.PaperName}, {(_settings.Landscape ? "položeno" : "uspravno")}, {layout.PaperWidthMm:0.#} × {layout.PaperHeightMm:0.#} mm{(_settings.UpsideDown ? ", okrenuto naopako" : string.Empty)}"),
             "Područje: " + areaName,
             string.Create(inv, $"Mjerilo: {scale}; ispis {layout.PlottedWidthMm:0.#} × {layout.PlottedHeightMm:0.#} mm; pomak {layout.OffsetXMm:0.#}, {layout.OffsetYMm:0.#} mm"),
-            "Boje: " + style + "; debljine linija: " + weights,
-            layout.Overflows ? "UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : "Ispis stane na papir.");
+            "Boje: " + style + " · debljine linija: " + weights + (layout.Overflows ? " · UPOZORENJE: ispis ne stane na papir (bit će odrezan)." : string.Empty));
 
         var size = xamlRoot.Size;
         var width = Math.Max(600, size.Width - 160);
-        var height = Math.Max(400, size.Height - 330);
-        var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(BuildZoomHost(image, width, height));
-        content.Children.Add(new TextBlock { Text = "Kotačić miša: zum · povlačenje: pomak · dvoklik: cijela stranica", FontSize = 11, Opacity = 0.65 });
-        content.Children.Add(new TextBlock { Text = summary, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        var height = Math.Max(360, size.Height - 360);
+        var (host, zoomBy, resetZoom) = BuildZoomHost(image, width, height);
+        var status = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 90, 60)) };
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(host);
+        content.Children.Add(new TextBlock { Text = summary, FontSize = 11, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(status);
 
-        var dialog = new ContentDialog
+        ContentDialog? dialog = null;
+        var backToSettings = false;
+
+        Button ToolButton(string glyph, string tip, string label)
         {
-            Title = "Pregled ispisa — " + _source.Title,
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+            panel.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13 });
+            if (label.Length > 0)
+            {
+                panel.Children.Add(new TextBlock { Text = label, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+            }
+
+            var button = PlotUi.Raised(new Button { Content = panel, Padding = new Thickness(8, 3, 8, 4) });
+            ToolTipService.SetToolTip(button, tip);
+            return button;
+        }
+
+        var plot = ToolButton("\uE749", "Ispiši odmah (bez povratka na postavke)", "Ispiši");
+        plot.Click += async (_, _) =>
+        {
+            plot.IsEnabled = false;
+            try
+            {
+                if (await ExecuteAsync())
+                {
+                    backToSettings = false;
+                    dialog?.Hide();
+                }
+            }
+#pragma warning disable CA1031 // greška ispisa se prikazuje u pregledu
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                status.Text = "Ispis nije uspio: " + ex.Message;
+            }
+            finally
+            {
+                plot.IsEnabled = true;
+            }
+        };
+        var zoomIn = ToolButton("\uE8A3", "Povećaj", string.Empty);
+        zoomIn.Click += (_, _) => zoomBy(1.5);
+        var zoomOut = ToolButton("\uE71F", "Smanji", string.Empty);
+        zoomOut.Click += (_, _) => zoomBy(1 / 1.5);
+        var fit = ToolButton("\uE73F", "Cijela stranica", string.Empty);
+        fit.Click += (_, _) => resetZoom();
+
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        tools.Children.Add(plot);
+        tools.Children.Add(zoomIn);
+        tools.Children.Add(zoomOut);
+        tools.Children.Add(fit);
+        tools.Children.Add(new TextBlock { Text = "kotačić: zum · povlačenje: pomak · dvoklik: cijela stranica", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+
+        var back = ToolButton("\uE711", "Zatvori pregled i ispis", string.Empty);
+        back.Click += (_, _) => dialog?.Hide();
+        var corner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        corner.Children.Add(back);
+
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.Children.Add(new TextBlock { Text = "Pregled ispisa — " + _source.Title, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(corner, 1);
+        titleRow.Children.Add(corner);
+        var title = new StackPanel { Spacing = 8 };
+        title.Children.Add(titleRow);
+        title.Children.Add(tools);
+
+        dialog = new ContentDialog
+        {
+            Title = title,
             Content = content,
-            PrimaryButtonText = "Natrag na postavke",
-            CloseButtonText = "Zatvori",
-            DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
         };
         dialog.Resources["ContentDialogMinWidth"] = width + 60;
         dialog.Resources["ContentDialogMaxWidth"] = width + 60;
         dialog.Resources["ContentDialogMaxHeight"] = height + 260;
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        _ = await dialog.ShowAsync();
+        return backToSettings;
     }
 
     private async Task<bool> ExecuteAsync()

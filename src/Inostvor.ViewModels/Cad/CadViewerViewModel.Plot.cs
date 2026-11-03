@@ -44,7 +44,16 @@ public sealed partial class CadViewerViewModel
     }
 
     /// <summary>PLOT → Window: korisnik označava područje klikom na crtežu; po drugom kutu se dijalog ispisa ponovno otvara.</summary>
-    public bool StartPlotWindowPick() => StartTool("PLOTWINDOW");
+    public bool StartPlotWindowPick()
+    {
+        var started = StartTool("PLOTWINDOW");
+        if (started)
+        {
+            _lastToolName = "PLOT"; // Enter ponavlja PLOT (dijalog), ne odabir prozora
+        }
+
+        return started;
+    }
 
     private void PlotWindowPicked(Point2 a, Point2 b)
     {

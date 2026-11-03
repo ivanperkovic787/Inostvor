@@ -25,7 +25,7 @@ public sealed partial class CadViewerViewModel
 
             return
             [
-                new(CadGeneralProperties.ColorKey, "Boja", Common(CadGeneralProperties.ColorText), CadGeneralProperties.ColorOptionsFor(_document?.Layers ?? []), true),
+                new(CadGeneralProperties.ColorKey, "Boja", Common(CadGeneralProperties.ColorText), CadGeneralProperties.ColorOptionsFor(_document?.Layers ?? [], _document?.Entities), true),
                 new(CadGeneralProperties.LinetypeKey, "Tip linije", Common(CadGeneralProperties.LinetypeText), CadGeneralProperties.LinetypeOptions, false),
                 new(CadGeneralProperties.LtScaleKey, "Mjerilo tipa linije", Common(CadGeneralProperties.LtScaleText), [], true),
                 new(CadGeneralProperties.LineweightKey, "Debljina linije", Common(CadGeneralProperties.LineweightText), CadGeneralProperties.LineweightOptions, false),

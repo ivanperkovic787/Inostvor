@@ -155,6 +155,11 @@ internal static class PlotStyleEditor
             foreach (var item in Selected())
             {
                 Store(item.Key, change(EntryOf(item.Key)));
+            }
+
+            // Promjena zadanog retka mijenja prikaz svih boja koje ga nasljeđuju, pa se osvježavaju svi retci.
+            foreach (var item in items)
+            {
                 Refresh(item);
             }
         }

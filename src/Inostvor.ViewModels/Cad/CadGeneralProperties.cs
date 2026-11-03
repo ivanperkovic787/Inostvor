@@ -32,8 +32,8 @@ internal static class CadGeneralProperties
     private const string Default = "Default";
 
     /// <summary>Ponuđene boje: ByLayer i sve boje koje se koriste u slojevima crteža (ACI indeksi, bez ponavljanja).</summary>
-    internal static IReadOnlyList<string> ColorOptionsFor(IEnumerable<CadLayer> layers)
-        => [ByLayer, .. layers.Select(l => l.ColorIndex).Where(i => i is >= 1 and <= 255).Distinct().Select(i => i.ToString(CultureInfo.InvariantCulture))];
+    internal static IReadOnlyList<string> ColorOptionsFor(IEnumerable<CadLayer> layers, IEnumerable<CadEntity>? entities = null)
+        => [ByLayer, .. layers.Select(l => l.ColorIndex).Concat((entities ?? []).Select(e => e.Color)).Where(i => i is >= 1 and <= 255).Distinct().Select(i => i.ToString(CultureInfo.InvariantCulture))];
 
     internal static IReadOnlyList<string> LinetypeOptions { get; } = [ByLayer, .. CadEntityStyle.Linetypes];
 
