@@ -760,6 +760,38 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void Copy_OpcijaA_NizSRazmakom()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("COPY");
+        Type(vm, "0,0");
+        Type(vm, "A");
+        Type(vm, "3");
+
+        Type(vm, "0,10");
+
+        Entities(vm).Count.ShouldBe(3);
+        Entities(vm).OfType<CadLine>().Select(l => l.Start.Y).OrderBy(y => y).ToArray().ShouldBe([0.0, 10.0, 20.0]);
+    }
+
+    [Fact]
+    public void Copy_OpcijaA_Fit_RasporedujeDoZadnjeTocke()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("COPY");
+        Type(vm, "0,0");
+        Type(vm, "A");
+        Type(vm, "3");
+        Type(vm, "F");
+
+        Type(vm, "0,40");
+
+        Entities(vm).OfType<CadLine>().Select(l => l.Start.Y).OrderBy(y => y).ToArray().ShouldBe([0.0, 20.0, 40.0]);
+    }
+
+    [Fact]
     public void Rect_OpcijaD_ZadajeDimenzije_KursorBiraKvadrant()
     {
         var vm = Open();

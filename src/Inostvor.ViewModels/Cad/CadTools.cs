@@ -1614,8 +1614,13 @@ internal sealed class CadCopyTool(IReadOnlyList<CadEntity> preselected) : CadSel
 {
     private bool _multiple;
     private int _made;
+    private bool _askCount;
+    private int _arrayCount;
+    private bool _fit;
 
     public override string Name => "COPY";
+
+    public override bool AcceptsNumber => _askCount;
 
     public override Point2? BasePoint => CurrentPhase == Phase.Second ? First : null;
 
@@ -1623,9 +1628,15 @@ internal sealed class CadCopyTool(IReadOnlyList<CadEntity> preselected) : CadSel
     {
         Phase.Select => SelectPrompt,
         Phase.First => _multiple ? "COPY Odredite baznu točku ili pomak:" : "COPY Odredite baznu točku ili pomak ili [M]:",
-        _ => _multiple
-            ? "COPY Odredite drugu točku pomaka ili <završi>:"
-            : "COPY Odredite drugu točku pomaka ili <koristi prvu točku kao pomak>:",
+        _ => _askCount
+            ? "COPY Unesite broj stavki u nizu (uključujući original):"
+            : _arrayCount > 0
+                ? (_fit
+                    ? "COPY Odredite drugu točku (zadnja stavka niza) ili [S(pacing)]:"
+                    : "COPY Odredite drugu točku (razmak među stavkama) ili [F(it)]:")
+                : _multiple
+                    ? "COPY Odredite drugu točku pomaka ili [A] <završi>:"
+                    : "COPY Odredite drugu točku pomaka ili [A] <koristi prvu točku kao pomak>:",
     };
 
     public override CadToolOutcome Text(CadToolEnv env, string keyword)
@@ -1636,7 +1647,45 @@ internal sealed class CadCopyTool(IReadOnlyList<CadEntity> preselected) : CadSel
             return CadToolOutcome.Nothing;
         }
 
+        if (CurrentPhase == Phase.Second && _made == 0)
+        {
+            if (keyword == "A" && _arrayCount == 0 && !_askCount)
+            {
+                _askCount = true;
+                return CadToolOutcome.Nothing;
+            }
+
+            if (keyword == "F" && _arrayCount > 0)
+            {
+                _fit = true;
+                return CadToolOutcome.Nothing;
+            }
+
+            if (keyword == "S" && _arrayCount > 0)
+            {
+                _fit = false;
+                return CadToolOutcome.Nothing;
+            }
+        }
+
         return base.Text(env, keyword);
+    }
+
+    public override CadToolOutcome Number(CadToolEnv env, double value)
+    {
+        if (!_askCount)
+        {
+            return base.Number(env, value);
+        }
+
+        if (!double.IsFinite(value) || value < 2 || value > 10000 || Math.Abs(value - Math.Round(value)) > 1e-9)
+        {
+            return CadToolOutcome.Say("Broj stavki mora biti cijeli broj od 2 do 10000.");
+        }
+
+        _arrayCount = (int)Math.Round(value);
+        _askCount = false;
+        return CadToolOutcome.Say(Inv($"  Niz: {_arrayCount} stavki"));
     }
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
@@ -1648,14 +1697,88 @@ internal sealed class CadCopyTool(IReadOnlyList<CadEntity> preselected) : CadSel
             return CadToolOutcome.Nothing;
         }
 
+        if (_askCount)
+        {
+            return CadToolOutcome.Say("Najprije unesite broj stavki niza.");
+        }
+
+        if (_arrayCount > 0)
+        {
+            var (sx, sy) = Step(point);
+            return ApplyArray(sx, sy);
+        }
+
         return Apply(point.X - First.X, point.Y - First.Y);
     }
 
     public override CadToolOutcome Finish(CadToolEnv env)
-        => CurrentPhase == Phase.Second && !_multiple && _made == 0 ? Apply(First.X, First.Y) : base.Finish(env);
+    {
+        if (_askCount || _arrayCount > 0)
+        {
+            return CurrentPhase == Phase.Second && _arrayCount > 0 && !_askCount
+                ? CadToolOutcome.Say("Zadajte drugu točku niza.")
+                : new CadToolOutcome(null, null, End: true);
+        }
+
+        return CurrentPhase == Phase.Second && !_multiple && _made == 0 ? Apply(First.X, First.Y) : base.Finish(env);
+    }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
-        => CurrentPhase == Phase.Second ? PreviewOf(e => CadTransforms.Move(e, cursor.X - First.X, cursor.Y - First.Y)) : [];
+    {
+        if (CurrentPhase != Phase.Second || _askCount)
+        {
+            return [];
+        }
+
+        if (_arrayCount == 0)
+        {
+            return PreviewOf(e => CadTransforms.Move(e, cursor.X - First.X, cursor.Y - First.Y));
+        }
+
+        var (sx, sy) = Step(cursor);
+        var shown = new List<CadEntity>();
+        for (var k = 1; k < Math.Min(_arrayCount, 20); k++)
+        {
+            var dx = sx * k;
+            var dy = sy * k;
+            shown.AddRange(PreviewOf(e => CadTransforms.Move(e, dx, dy)));
+        }
+
+        return shown;
+    }
+
+    private (double X, double Y) Step(Point2 point)
+    {
+        var divisor = _fit ? _arrayCount - 1 : 1;
+        return ((point.X - First.X) / divisor, (point.Y - First.Y) / divisor);
+    }
+
+    private CadToolOutcome ApplyArray(double stepX, double stepY)
+    {
+        if (Math.Abs(stepX) < 1e-12 && Math.Abs(stepY) < 1e-12)
+        {
+            return CadToolOutcome.Say("Razmak je nula; kopije bi pale na original.");
+        }
+
+        var all = new List<CadEntity>();
+        string? note = null;
+        for (var k = 1; k < _arrayCount; k++)
+        {
+            var dx = stepX * k;
+            var dy = stepY * k;
+            var (copies, skipped) = Transform(e => CadTransforms.Move(e, dx, dy));
+            all.AddRange(copies);
+            note ??= skipped;
+        }
+
+        if (all.Count == 0)
+        {
+            return new CadToolOutcome(null, "COPY: nijedan odabrani entitet nije podržan.", End: true);
+        }
+
+        var description = Inv($"COPY niz ({_arrayCount} stavki)");
+        return new CadToolOutcome(new CadToolEdit([], all, [], description), CadMoveTool.CombineNotes("  " + description, note), End: true);
+    }
 
     private CadToolOutcome Apply(double dx, double dy)
     {
