@@ -161,7 +161,8 @@ internal static class CadSplineOps
 
         if (hit is not { } th)
         {
-            return null;
+            // Polinomno produljenje ne dostiže rub (kubik brzo odmiče): produljenje ravno po završnoj tangenti, kao u AutoCAD-u.
+            return ExtendLinear(s.Layer, work, b, boundaries);
         }
 
         // Lijevi dio polinoma [0, th] kao Bezierov segment (de Casteljau u homogenim koordinatama).
@@ -201,5 +202,86 @@ internal static class CadSplineOps
         }
 
         return CadNurbs.ToSpline(s.Layer, new CadNurbs.Work(p, knots, control));
+    }
+
+    /// <summary>
+    /// Ravno produljenje završetka po tangenti do najbližeg ruba: dodaje se Bezierov segment s kolinearnim kontrolnim točkama
+    /// (čvor mnogostrukosti p na spoju, geometrijski G1). Samo za nerac. spline; inače <c>null</c>.
+    /// </summary>
+    private static CadSpline? ExtendLinear(string layer, CadNurbs.Work work, CadNurbs.Hp[] last, IReadOnlyList<CadSnap.Prim> boundaries)
+    {
+        var p = work.Degree;
+        if (work.Points.Any(h => Math.Abs(h.W - 1) > 1e-12) || p < 1)
+        {
+            return null;
+        }
+
+        var tip = new CadPoint(last[p].X / last[p].W, last[p].Y / last[p].W);
+        CadPoint? behind = null;
+        for (var i = p - 1; i >= 0 && behind is null; i--)
+        {
+            var c = new CadPoint(last[i].X / last[i].W, last[i].Y / last[i].W);
+            if (Math.Sqrt(Math.Pow(tip.X - c.X, 2) + Math.Pow(tip.Y - c.Y, 2)) > 1e-9)
+            {
+                behind = c;
+            }
+        }
+
+        if (behind is not { } back)
+        {
+            return null;
+        }
+
+        var length = Math.Sqrt(Math.Pow(tip.X - back.X, 2) + Math.Pow(tip.Y - back.Y, 2));
+        const double reach = 1e7;
+        var far = new CadPoint(tip.X + ((tip.X - back.X) / length * reach), tip.Y + ((tip.Y - back.Y) / length * reach));
+        var ray = CadSnap.Prim.Seg(tip, far);
+        CadPoint? target = null;
+        var best = double.PositiveInfinity;
+        var found = new List<CadPoint>();
+        foreach (var boundary in boundaries)
+        {
+            found.Clear();
+            CadSnap.Intersect(ray, boundary, found);
+            foreach (var q in found)
+            {
+                var d = Math.Sqrt(Math.Pow(q.X - tip.X, 2) + Math.Pow(q.Y - tip.Y, 2));
+                if (d > 1e-7 && d < best)
+                {
+                    best = d;
+                    target = q;
+                }
+            }
+        }
+
+        if (target is not { } goal)
+        {
+            return null;
+        }
+
+        var u1 = work.Knots[^1];
+        var span = u1 - work.Knots[0];
+        var knots = new double[work.Knots.Length + p];
+        Array.Copy(work.Knots, knots, work.Knots.Length - (p + 1));
+        var offset = work.Knots.Length - (p + 1);
+        for (var i = 0; i < p; i++)
+        {
+            knots[offset + i] = u1;
+        }
+
+        for (var i = 0; i <= p; i++)
+        {
+            knots[offset + p + i] = u1 + (span > 0 ? span : 1.0);
+        }
+
+        var control = new CadNurbs.Hp[work.Points.Length + p];
+        Array.Copy(work.Points, control, work.Points.Length);
+        for (var k = 1; k <= p; k++)
+        {
+            var f = (double)k / p;
+            control[work.Points.Length + k - 1] = new CadNurbs.Hp(tip.X + ((goal.X - tip.X) * f), tip.Y + ((goal.Y - tip.Y) * f), 1.0);
+        }
+
+        return CadNurbs.ToSpline(layer, new CadNurbs.Work(p, knots, control));
     }
 }

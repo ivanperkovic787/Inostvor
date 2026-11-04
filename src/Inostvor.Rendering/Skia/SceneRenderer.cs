@@ -957,7 +957,7 @@ public sealed class SceneRenderer : IDisposable
             var linetypeScale = 1.0;
             if (item.Contour.Kind == ContourKind.Unclassified
                 && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke) || (selectedOnly && ReferenceEquals(paint, _selectionRunStroke)))
-                && !DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+                && (!DisplayTessellation.IsSubPixel(item.Segment, camera.Scale) || (keepStyle && item.Segment is LineSeg)))
             {
                 hasPattern = !keepStyle && TryLinetypePattern(scene, item, out linetypePattern, out linetypeScale);
                 if (!hasPattern && keepStyle)
@@ -1037,6 +1037,9 @@ public sealed class SceneRenderer : IDisposable
     private SKColor _dashRunColor;
     private SKPaint? _dashRunPaint;
     private float _dashRunWidth;
+    private Contour? _dashRunContour;
+    private int _dashRunLastIndex;
+    private bool _dashRunLastShort;
 
     /// <summary>Uzorak tipa linije konture (njezin, inače sloja) i LTSCALE; <c>false</c> = puna linija (Continuous ili nepoznat tip).</summary>
     private static bool TryLinetypePattern(RenderScene scene, SceneSegment item, out float[] pattern, out double ltScale)
@@ -1061,6 +1064,27 @@ public sealed class SceneRenderer : IDisposable
     private int AddToDashRun(SKCanvas canvas, Camera2D camera, SceneSegment item, SKPaint paint, float[] pattern, double ltScale)
     {
         var drawn = 0;
+
+        // Tesselirane krivulje (spline, elipsa) su niz kratkih tetiva: uzorak mora teći kroz njih, inače svaka tetiva počne iznova i crta izgleda puna.
+        if (item.Segment is LineSeg chainLine
+            && _dashRunHasPoint
+            && _dashRunIntervals is { Length: > 0 } chainIntervals
+            && _dashRunLastShort
+            && ReferenceEquals(_dashRunContour, item.Contour)
+            && item.SegmentIndex == _dashRunLastIndex + 1)
+        {
+            var chainFrom = camera.WorldToScreen(chainLine.StartPoint);
+            var chainTo = camera.WorldToScreen(chainLine.EndPoint);
+            var chainLength = Math.Sqrt(Math.Pow(chainTo.X - chainFrom.X, 2) + Math.Pow(chainTo.Y - chainFrom.Y, 2));
+            if (chainLength < chainIntervals[0])
+            {
+                _dashRunPath.LineTo((float)chainTo.X, (float)chainTo.Y);
+                _dashRunCount++;
+                _dashRunLastIndex = item.SegmentIndex;
+                return 0;
+            }
+        }
+
         // Svaki segment (i svaki luk) započinje uzorak iznova (AutoCAD PLINEGEN=0).
         {
             drawn += FlushDashRun(canvas);
@@ -1131,6 +1155,13 @@ public sealed class SceneRenderer : IDisposable
 
         FitDashPatternToSegment();
         _dashRunHasPoint = true;
+        _dashRunContour = item.Contour;
+        _dashRunLastIndex = item.SegmentIndex;
+        using (var measure = new SKPathMeasure(_dashRunPath, false))
+        {
+            _dashRunLastShort = item.Segment is LineSeg && _dashRunIntervals is { Length: > 0 } fitted && measure.Length < fitted[0];
+        }
+
         return drawn;
     }
 
@@ -1220,6 +1251,9 @@ public sealed class SceneRenderer : IDisposable
         _dashRunCount = 0;
         _dashRunIntervals = null;
         _dashRunPaint = null;
+        _dashRunContour = null;
+        _dashRunLastIndex = -1;
+        _dashRunLastShort = false;
     }
 
     private void ResetRun()

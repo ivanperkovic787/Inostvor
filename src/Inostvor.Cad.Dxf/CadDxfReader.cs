@@ -104,13 +104,18 @@ public static class CadDxfReader
                 continue;
             }
 
+            if (string.IsNullOrEmpty(l.Name))
+            {
+                continue;
+            }
+
             foreach (var lost in LayerAttributesLost(l))
             {
                 doc.RegisterLayerAttributeLoss(lost);
             }
 
             var layer = new CadLayer(
-                l.Name, l.Color.Index, l.IsVisible, l.IsLocked, l.IsFrozen,
+                l.Name, l.Color?.Index ?? 7, l.IsVisible, l.IsLocked, l.IsFrozen,
                 string.IsNullOrWhiteSpace(l.Linetype?.Name) ? CadLayer.ContinuousLinetype : l.Linetype.Name,
                 (int)l.Lineweight,
                 l.Plot);
@@ -307,7 +312,7 @@ public static class CadDxfReader
     private static List<string> LayerAttributesLost(netDxf.Tables.Layer l)
     {
         var lost = new List<string>();
-        if (l.Color.UseTrueColor)
+        if (l.Color?.UseTrueColor == true)
         {
             lost.Add("24-bitna boja sloja");
         }

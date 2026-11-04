@@ -802,6 +802,20 @@ public sealed partial class CadViewerViewModel
             case CadPolyline polyline:
                 paths.Add(new ScenePreviewPath(PolylinePoints(polyline)));
                 break;
+            case CadSpline spline when spline.Approximation.Count >= 2:
+            {
+                var curve = new List<Point2>(spline.Approximation.Count + 1);
+                curve.AddRange(spline.Approximation.Select(q => new Point2(q.X, q.Y)));
+                if (spline.Closed && (Math.Abs(spline.Approximation[0].X - spline.Approximation[^1].X) > 1e-9
+                    || Math.Abs(spline.Approximation[0].Y - spline.Approximation[^1].Y) > 1e-9))
+                {
+                    curve.Add(curve[0]);
+                }
+
+                paths.Add(new ScenePreviewPath(curve));
+                break;
+            }
+
             case CadBlock block:
                 foreach (var stroke in block.Strokes)
                 {
@@ -833,7 +847,7 @@ public sealed partial class CadViewerViewModel
             }
 
             default:
-                break; // SPLINE se ne prikazuje u pregledu (naredbe ga ne mijenjaju)
+                break;
         }
     }
 
