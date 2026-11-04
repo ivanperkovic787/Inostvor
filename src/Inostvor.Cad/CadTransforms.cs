@@ -60,7 +60,7 @@ public static class CadTransforms
             CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
             {
                 var q = S(new CadPoint(v.X, v.Y));
-                return v with { X = q.X, Y = q.Y };
+                return v with { X = q.X, Y = q.Y, StartWidth = v.StartWidth * factor, EndWidth = v.EndWidth * factor };
             })),
             CadDimension dim => dim with
             {
@@ -151,7 +151,7 @@ public static class CadTransforms
             CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
             {
                 var q = MirrorPoint(new CadPoint(v.X, v.Y), a, phi);
-                return new CadVertex(q.X, q.Y, -v.Bulge);
+                return v with { X = q.X, Y = q.Y, Bulge = -v.Bulge };
             })),
             CadDimension { Kind: CadDimKind.Ordinate } => null,
             CadDimension dim => dim with

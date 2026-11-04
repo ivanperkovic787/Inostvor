@@ -125,6 +125,7 @@ internal static class CadSceneBuilder
         ArgumentNullException.ThrowIfNull(document);
 
         var contours = new List<Contour>(document.Entities.Count);
+        var widthFills = new Dictionary<int, SceneWidthFill>();
         var skipped = 0;
         var overCap = 0;
 
@@ -204,6 +205,13 @@ internal static class CadSceneBuilder
                 }
 
                 contours.Add(new Contour(entity.Id, new Polyline2(segments), entity.Layer, ContourKind.Unclassified, closedByTolerance: false));
+                if (entity is CadPolyline widePolyline && CadPolylineWidth.HasWidth(widePolyline))
+                {
+                    var shapes = CadPolylineWidth.Polygons(widePolyline);
+                    widthFills[entity.Id] = new SceneWidthFill(
+                        entity.Layer,
+                        [.. shapes.Select(shape => (IReadOnlyList<Point2>)[.. shape.Select(corner => P(corner))])]);
+                }
             }
             catch (ArgumentException)
             {
@@ -251,6 +259,7 @@ internal static class CadSceneBuilder
             LayerLinetypes = layerLinetypes,
             ContourLinetypes = contourLinetypes,
             ContourLinetypeScales = contourLinetypeScales,
+            ContourFillPolygons = widthFills,
             KeepSelectedStyle = true,
         };
         return new CadSceneResult(scene, contours.Count, skipped, overCap);

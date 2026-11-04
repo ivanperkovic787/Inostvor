@@ -221,6 +221,18 @@ internal static class CadPropertyRows
             Text("Zaobljenih segmenata", p.Vertices.Count(v => v.Bulge != 0.0).ToString(CultureInfo.InvariantCulture)),
             Len("Duljina", PolylineLength(p), unit),
         };
+        if (CadPolylineWidth.HasWidth(p) && CadPolylineWidth.TryRange(p, out var widthMin, out var widthMax))
+        {
+            // Širina je geometrija crteža (PLINE W/H), a ne debljina linije za ispis.
+            rows.Add(Len("Širina segmenata (najmanja)", widthMin, unit));
+            rows.Add(Len("Širina segmenata (najveća)", widthMax, unit));
+            rows.Add(Text("Konstantna širina", YesNo(widthMax - widthMin < 1e-9 && p.Vertices.Take(p.Closed ? p.Vertices.Count : p.Vertices.Count - 1).All(v => Math.Abs(v.StartWidth - v.EndWidth) < 1e-9))));
+        }
+        else
+        {
+            rows.Add(Text("Širina segmenata", "0 (obična linija)"));
+        }
+
         if (CadInquiry.TryArea(p, out var area, out _))
         {
             rows.Add(Area("Površina", area, unit));

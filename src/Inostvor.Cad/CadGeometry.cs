@@ -3,8 +3,12 @@ namespace Inostvor.Cad;
 /// <summary>Točka u ravnini crteža (mm, ako dokument ne kaže drukčije).</summary>
 public readonly record struct CadPoint(double X, double Y);
 
-/// <summary>Vrh polilinije; <see cref="Bulge"/> je tan(kut/4) segmenta koji POČINJE u ovom vrhu (DXF konvencija).</summary>
-public readonly record struct CadVertex(double X, double Y, double Bulge);
+/// <summary>
+/// Vrh polilinije; <see cref="Bulge"/> je tan(kut/4) segmenta koji POČINJE u ovom vrhu (DXF konvencija). <see cref="StartWidth"/> i
+/// <see cref="EndWidth"/> su pune širine tog istog segmenta na njegovu početku (ovaj vrh) i kraju (sljedeći vrh), u jedinicama crteža
+/// (kao DXF LWPOLYLINE kodovi 40/41). Širina je GEOMETRIJA crteža i nije debljina linije za ispis (lineweight).
+/// </summary>
+public readonly record struct CadVertex(double X, double Y, double Bulge, double StartWidth = 0, double EndWidth = 0);
 
 /// <summary>Pravokutni okvir oko geometrije.</summary>
 public readonly record struct CadBounds(double MinX, double MinY, double MaxX, double MaxY)

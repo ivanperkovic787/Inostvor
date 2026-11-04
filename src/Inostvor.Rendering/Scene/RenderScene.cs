@@ -81,6 +81,7 @@ public sealed class RenderScene
         LayerLinetypes = source.LayerLinetypes;
         ContourLinetypes = source.ContourLinetypes;
         ContourLinetypeScales = source.ContourLinetypeScales;
+        ContourFillPolygons = source.ContourFillPolygons;
         GridStep = source.GridStep;
         ShowLineweights = source.ShowLineweights;
         KeepSelectedStyle = source.KeepSelectedStyle;
@@ -188,6 +189,14 @@ public sealed class RenderScene
     /// <summary>CAD: mjerilo tipa linije (LTSCALE) pojedine konture po Id-u; bez zapisa je 1.</summary>
     public IReadOnlyDictionary<int, double> ContourLinetypeScales { get; init; } = new Dictionary<int, double>();
 
+#pragma warning disable RS0016 // novi javni član; bilježi se u PublicAPI nakon stabilizacije (kao PlotRenderer)
+    /// <summary>
+    /// CAD: popunjeni oblici široke polilinije po Id-u konture (svjetske koordinate). Crtaju se bojom konture (ista kao obris) i
+    /// pri ispisu; to je GEOMETRIJA širine (PLINE W/H), neovisna o debljini linije. Prazno = nema širokih polilinija.
+    /// </summary>
+    public IReadOnlyDictionary<int, SceneWidthFill> ContourFillPolygons { get; init; } = new Dictionary<int, SceneWidthFill>();
+#pragma warning restore RS0016
+
     /// <summary>CAD GRID: razmak točaka mreže u jedinicama crteža; 0 = mreža isključena. Samo prikaz.</summary>
     public double GridStep { get; init; }
 
@@ -280,6 +289,11 @@ public sealed class RenderScene
 
     public static RenderScene Empty { get; } = new([], []);
 }
+
+#pragma warning disable RS0016, RS0022 // novi javni tip; bilježi se u PublicAPI nakon stabilizacije
+/// <summary>Popunjeni oblik široke CAD polilinije: sloj (za boju kad kontura nema vlastitu) i poligoni u svjetskim koordinatama.</summary>
+public sealed record SceneWidthFill(string Layer, IReadOnlyList<IReadOnlyList<Point2>> Polygons);
+#pragma warning restore RS0016, RS0022
 
 /// <summary>Jedan segment scene s referencom na konturu (za selekciju/isticanje).</summary>
 public sealed record SceneSegment(Contour Contour, int SegmentIndex, ISegment Segment);

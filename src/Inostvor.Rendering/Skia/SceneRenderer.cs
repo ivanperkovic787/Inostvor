@@ -397,6 +397,12 @@ public sealed class SceneRenderer : IDisposable
             DrawFill(canvas, camera, scene);
         }
 
+        // CAD: široke polilinije (PLINE W/H) su stvarna popunjena geometrija, ispod obrisa i oznaka.
+        if (_layers.HasFlag(ViewportLayers.Geometry) && scene.ContourFillPolygons.Count > 0)
+        {
+            DrawWidthFills(canvas, camera, scene);
+        }
+
         // Culling: samo segmenti u vidljivom svijetu (+mala margina za debljinu linije).
         _visibleBuffer.Clear();
         scene.QueryVisible(camera.VisibleWorldBounds().Inflate(2.0 / camera.Scale), _visibleBuffer);
@@ -562,6 +568,61 @@ public sealed class SceneRenderer : IDisposable
         {
             Array.Clear(_sortItems, 0, _sortedCount); // ne drzi reference na segmente scene izmedju framea
             _sortedCount = -1;
+        }
+    }
+
+    /// <summary>Popunjava poligone širine polilinija bojom objekta (boja objekta, pa sloja), kao i obris iste konture.</summary>
+    private static void DrawWidthFills(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    {
+        var visible = camera.VisibleWorldBounds();
+        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
+        using var path = new SKPath();
+        foreach (var (id, fill) in scene.ContourFillPolygons)
+        {
+            var hasColor = scene.ContourColors.TryGetValue(id, out var rgb) || scene.LayerColors.TryGetValue(fill.Layer, out rgb);
+            paint.Color = hasColor ? new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb) : new SKColor(0xFF, 0xFF, 0xFF);
+            path.Reset();
+            var any = false;
+            foreach (var polygon in fill.Polygons)
+            {
+                if (polygon.Count < 3)
+                {
+                    continue;
+                }
+
+                var minX = double.PositiveInfinity;
+                var minY = double.PositiveInfinity;
+                var maxX = double.NegativeInfinity;
+                var maxY = double.NegativeInfinity;
+                foreach (var q in polygon)
+                {
+                    minX = Math.Min(minX, q.X);
+                    minY = Math.Min(minY, q.Y);
+                    maxX = Math.Max(maxX, q.X);
+                    maxY = Math.Max(maxY, q.Y);
+                }
+
+                if (maxX < visible.MinX || minX > visible.MaxX || maxY < visible.MinY || minY > visible.MaxY)
+                {
+                    continue;
+                }
+
+                var first = camera.WorldToScreen(polygon[0]);
+                path.MoveTo((float)first.X, (float)first.Y);
+                for (var i = 1; i < polygon.Count; i++)
+                {
+                    var p = camera.WorldToScreen(polygon[i]);
+                    path.LineTo((float)p.X, (float)p.Y);
+                }
+
+                path.Close();
+                any = true;
+            }
+
+            if (any)
+            {
+                canvas.DrawPath(path, paint);
+            }
         }
     }
 

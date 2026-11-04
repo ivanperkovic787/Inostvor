@@ -187,7 +187,7 @@ public static class CadDxfWriter
                 CadPointMark pm => new netDxf.Entities.Point(new Vector2(pm.Position.X, pm.Position.Y)),
                 CadEllipse el => BuildEllipse(el),
                 CadSpline sp => BuildSpline(sp),
-                CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge)).ToList(), p.Closed),
+                CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge) { StartWidth = v.StartWidth, EndWidth = v.EndWidth }).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
             entity.Layer = layer;

@@ -311,9 +311,25 @@ internal sealed class CadPolylineTool : CadTool
     private readonly List<Point2> _points = [];
     private readonly List<double> _bulges = [];
     private readonly List<double> _tangents = [];
+    private readonly List<double> _segStartWidths = [];
+    private readonly List<double> _segEndWidths = [];
     private bool _arcMode;
     private bool _askLength;
     private int? _id;
+
+    // Širina (W) / polovica širine (H) vrijedi za sve sljedeće segmente dok se ne promijeni, kao u AutoCAD-u.
+    private enum WidthStage
+    {
+        None,
+        Start,
+        End,
+    }
+
+    private WidthStage _widthStage;
+    private bool _halfMode;
+    private double _startWidth;
+    private double _endWidth;
+    private double _pendingStart;
 
     public override string Name => "PLINE";
 
@@ -323,20 +339,49 @@ internal sealed class CadPolylineTool : CadTool
 
     private double Tangent => _tangents.Count > 0 ? _tangents[^1] : 0;
 
-    public override bool AcceptsNumber => _askLength;
+    public override bool AcceptsNumber => _askLength || _widthStage != WidthStage.None;
 
-    public override string Prompt => _askLength
-        ? "PLINE Odredite duljinu segmenta (u smjeru prethodnog):"
-        : _points.Count == 0
-        ? "PLINE Odredite početnu točku:"
-        : _arcMode
-            ? "PLINE Odredite krajnju točku luka ili [L/U] (L = ravni segment):"
-            : _points.Count >= 3
-                ? "PLINE Odredite sljedeću točku ili [A/C/L/U] (A = luk, L = duljina):"
-                : "PLINE Odredite sljedeću točku ili [A/L/U] (A = luk, L = duljina):";
+    public override string Prompt => _widthStage switch
+    {
+        WidthStage.Start => Inv($"PLINE Odredite početnu {(_halfMode ? "polovicu širine" : "širinu")} <{ShownWidth(_startWidth):0.####}>:"),
+        WidthStage.End => Inv($"PLINE Odredite završnu {(_halfMode ? "polovicu širine" : "širinu")} <{ShownWidth(_pendingStart):0.####}>:"),
+        _ => _askLength
+            ? "PLINE Odredite duljinu segmenta (u smjeru prethodnog):"
+            : _points.Count == 0
+            ? "PLINE Odredite početnu točku:"
+            : _arcMode
+                ? "PLINE Odredite krajnju točku luka ili [L/W/H/U] (L = ravni segment):"
+                : _points.Count >= 3
+                    ? "PLINE Odredite sljedeću točku ili [A/C/H/L/U/W] (A = luk, L = duljina, W = širina, H = pola širine):"
+                    : "PLINE Odredite sljedeću točku ili [A/H/L/U/W] (A = luk, L = duljina, W = širina, H = pola širine):",
+    };
+
+    // Prikaz zadane vrijednosti u istim jedinicama koje se upisuju (H = polovica).
+    private double ShownWidth(double fullWidth) => _halfMode ? fullWidth / 2 : fullWidth;
 
     public override CadToolOutcome Number(CadToolEnv env, double value)
     {
+        if (_widthStage != WidthStage.None)
+        {
+            if (!double.IsFinite(value) || value < 0)
+            {
+                return CadToolOutcome.Say("Širina ne smije biti negativna.");
+            }
+
+            var full = _halfMode ? value * 2 : value;
+            if (_widthStage == WidthStage.Start)
+            {
+                _pendingStart = full;
+                _widthStage = WidthStage.End;
+                return CadToolOutcome.Nothing;
+            }
+
+            _startWidth = _pendingStart;
+            _endWidth = full;
+            _widthStage = WidthStage.None;
+            return CadToolOutcome.Nothing;
+        }
+
         if (!_askLength)
         {
             return base.Number(env, value);
@@ -354,6 +399,11 @@ internal sealed class CadPolylineTool : CadTool
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
+        if (_widthStage != WidthStage.None)
+        {
+            return CadToolOutcome.Say("Upišite širinu brojem (Enter prihvaća zadanu vrijednost).");
+        }
+
         if (_points.Count > 0 && Distance(_points[^1], point) < 1e-9)
         {
             return CadToolOutcome.Say("Točka se poklapa s prethodnom.");
@@ -394,6 +444,8 @@ internal sealed class CadPolylineTool : CadTool
             _tangents.Add(chord);
         }
 
+        _segStartWidths.Add(_startWidth);
+        _segEndWidths.Add(_endWidth);
         _points.Add(point);
 
         // Svaki segment je odmah stvaran dio crteža (jedna polilinija koja raste); cijela naredba je JEDAN korak Undo.
@@ -412,8 +464,23 @@ internal sealed class CadPolylineTool : CadTool
 
     public override CadToolOutcome Text(CadToolEnv env, string keyword)
     {
+        if (_widthStage != WidthStage.None)
+        {
+            return CadToolOutcome.Say("Upišite širinu brojem (Enter prihvaća zadanu vrijednost).");
+        }
+
         switch (keyword)
         {
+            case "W" or "H":
+                if (_points.Count == 0)
+                {
+                    return CadToolOutcome.Say("Najprije zadajte početnu točku.");
+                }
+
+                _askLength = false;
+                _halfMode = keyword == "H";
+                _widthStage = WidthStage.Start;
+                return CadToolOutcome.Nothing;
             case "A":
                 if (_points.Count == 0)
                 {
@@ -448,6 +515,8 @@ internal sealed class CadPolylineTool : CadTool
                 {
                     _bulges.RemoveAt(_bulges.Count - 1);
                     _tangents.RemoveAt(_tangents.Count - 1);
+                    _segStartWidths.RemoveAt(_segStartWidths.Count - 1);
+                    _segEndWidths.RemoveAt(_segEndWidths.Count - 1);
                 }
 
                 if (_points.Count == 1 && _id is { } only)
@@ -470,6 +539,23 @@ internal sealed class CadPolylineTool : CadTool
 
     public override CadToolOutcome Finish(CadToolEnv env)
     {
+        if (_widthStage == WidthStage.Start)
+        {
+            // Enter prihvaća zadanu početnu širinu i prelazi na završnu.
+            _pendingStart = _startWidth;
+            _widthStage = WidthStage.End;
+            return CadToolOutcome.Nothing;
+        }
+
+        if (_widthStage == WidthStage.End)
+        {
+            // Enter prihvaća zadanu završnu širinu = početnu.
+            _startWidth = _pendingStart;
+            _endWidth = _pendingStart;
+            _widthStage = WidthStage.None;
+            return CadToolOutcome.Nothing;
+        }
+
         if (_askLength)
         {
             _askLength = false;
@@ -525,7 +611,10 @@ internal sealed class CadPolylineTool : CadTool
         var vertices = new CadVertex[_points.Count];
         for (var i = 0; i < _points.Count; i++)
         {
-            vertices[i] = new CadVertex(_points[i].X, _points[i].Y, i < _bulges.Count ? _bulges[i] : 0);
+            var hasSegment = i < _bulges.Count;
+            var widthA = hasSegment ? _segStartWidths[i] : closed ? _startWidth : 0;
+            var widthB = hasSegment ? _segEndWidths[i] : closed ? _endWidth : 0;
+            vertices[i] = new CadVertex(_points[i].X, _points[i].Y, hasSegment ? _bulges[i] : 0, widthA, widthB);
         }
 
         var polyline = new CadPolyline(_id ?? 0, layer, vertices, closed);

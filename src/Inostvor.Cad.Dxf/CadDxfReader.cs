@@ -382,7 +382,7 @@ public static class CadDxfReader
                 }
 
                 model = new CadPolyline(0, layer,
-                    [.. poly.Vertexes.Select(v => new CadVertex(v.Position.X, v.Position.Y, v.Bulge))], poly.IsClosed);
+                    [.. poly.Vertexes.Select(v => new CadVertex(v.Position.X, v.Position.Y, v.Bulge, Math.Max(v.StartWidth, 0), Math.Max(v.EndWidth, 0)))], poly.IsClosed);
                 return true;
 
             default:

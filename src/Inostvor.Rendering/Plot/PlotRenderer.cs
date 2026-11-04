@@ -60,6 +60,30 @@ public static class PlotRenderer
                 paint.PathEffect = effect;
             }
 
+            if (scene.ContourFillPolygons.TryGetValue(contour.Id, out var widthFill))
+            {
+                // Širina polilinije (PLINE W/H) je geometrija: puni oblik u istoj boji ispisa, neovisno o debljini linije.
+                using var fillPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = paint.Color };
+                using var fillPath = new SKPath();
+                foreach (var polygon in widthFill.Polygons)
+                {
+                    if (polygon.Count < 3)
+                    {
+                        continue;
+                    }
+
+                    fillPath.MoveTo(Map(layout, polygon[0].X, polygon[0].Y));
+                    for (var k = 1; k < polygon.Count; k++)
+                    {
+                        fillPath.LineTo(Map(layout, polygon[k].X, polygon[k].Y));
+                    }
+
+                    fillPath.Close();
+                }
+
+                canvas.DrawPath(fillPath, fillPaint);
+            }
+
             canvas.DrawPath(path, paint);
             effect?.Dispose();
         }

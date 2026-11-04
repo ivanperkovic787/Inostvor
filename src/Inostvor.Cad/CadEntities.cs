@@ -224,7 +224,8 @@ public sealed record CadPolyline(int Id, string Layer, IReadOnlyList<CadVertex> 
                 }
             }
 
-            return box;
+            var half = CadPolylineWidth.MaxWidth(this) / 2;
+            return half > 0 ? new CadBounds(box.MinX - half, box.MinY - half, box.MaxX + half, box.MaxY + half) : box;
         }
     }
 

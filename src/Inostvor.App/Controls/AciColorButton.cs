@@ -13,8 +13,6 @@ namespace Inostvor.App.Controls;
 /// </summary>
 internal sealed class AciColorButton : Button
 {
-    private static readonly int[] SwatchIndexes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 230, 250, 251, 252, 253, 254, 255];
-
     private readonly bool _allowNone;
     private readonly string _noneText;
     private readonly Border _swatch = new() { Width = 14, Height = 14, BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Gray) };
@@ -89,17 +87,37 @@ internal sealed class AciColorButton : Button
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private void BuildFlyout()
+    private static StackPanel Section(string title, UIElement content)
     {
-        var palette = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 9, ItemWidth = 26, ItemHeight = 26 };
-        foreach (var index in SwatchIndexes)
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 11, Opacity = 0.7 });
+        panel.Children.Add(content);
+        return panel;
+    }
+
+    private VariableSizedWrapGrid SwatchGrid(IEnumerable<int> indexes, int columns)
+    {
+        var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = columns, ItemWidth = 18, ItemHeight = 18 };
+        foreach (var index in indexes)
         {
-            var pick = new Button { Width = 22, Height = 22, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, Background = new SolidColorBrush(ColorOf(CadAci.ToRgb(index))) };
-            ToolTipService.SetToolTip(pick, index.ToString(CultureInfo.InvariantCulture));
+            var rgb = CadAci.ToRgb(index);
+            var pick = new Button { Width = 16, Height = 16, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, Background = new SolidColorBrush(ColorOf(rgb)) };
+            ToolTipService.SetToolTip(pick, FormattableString.Invariant($"ACI {index}  (R{(rgb >> 16) & 0xFF} G{(rgb >> 8) & 0xFF} B{rgb & 0xFF})"));
             var chosen = index;
             pick.Click += (_, _) => Choose(CadAci.ToRgb(chosen));
-            palette.Children.Add(pick);
+            grid.Children.Add(pick);
         }
+
+        return grid;
+    }
+
+    private void BuildFlyout()
+    {
+        // Cijela ACI paleta kao u AutoCAD-u: osnovnih 9, mreža 10–249 (24 tona u stupcima × 10 varijanti u redcima), pa sive 250–255.
+        var holder = new StackPanel();
+        holder.Children.Add(Section("Standardne boje (1–9)", SwatchGrid(Enumerable.Range(1, 9), 9)));
+        holder.Children.Add(Section("Boje 10–249", SwatchGrid(Enumerable.Range(0, 10).SelectMany(step => Enumerable.Range(0, 24).Select(hue => 10 + (hue * 10) + step)), 24)));
+        holder.Children.Add(Section("Sive (250–255)", SwatchGrid(Enumerable.Range(250, 6), 6)));
 
         var entry = new TextBox { PlaceholderText = "ACI 1–255", Width = 110 };
         var apply = new Button { Content = "OK" };
@@ -113,8 +131,6 @@ internal sealed class AciColorButton : Button
         var entryRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         entryRow.Children.Add(entry);
         entryRow.Children.Add(apply);
-        var holder = new StackPanel();
-        holder.Children.Add(palette);
         holder.Children.Add(entryRow);
         if (_allowNone)
         {
