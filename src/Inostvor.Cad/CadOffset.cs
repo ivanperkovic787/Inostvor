@@ -70,6 +70,13 @@ public static partial class CadOffset
     private static CadSpline? OffsetSpline(CadSpline sp, CadPoint side, double distance, out string reason)
     {
         reason = string.Empty;
+        if (!CadNurbs.TryValidate(sp, out var invalid))
+        {
+            reason = invalid + " Objekt je ostao nepromijenjen.";
+            return null;
+        }
+
+        var ring = CadNurbs.IsGeometricallyClosed(sp);
         var source = sp.Approximation;
         if (source.Count < 2)
         {
@@ -93,7 +100,7 @@ public static partial class CadOffset
         var count = Math.Clamp(source.Count, 8, 120);
         var samples = new List<CadPoint>(count + 1);
         var cursor = 1;
-        for (var k = 0; k <= count; k++)
+        for (var k = 0; k <= (ring ? count - 1 : count); k++)
         {
             var target = total * k / count;
             while (cursor < source.Count - 1 && cumulative[cursor] < target)
@@ -110,8 +117,8 @@ public static partial class CadOffset
 
         CadPoint Tangent(int i)
         {
-            var a = samples[Math.Max(i - 1, 0)];
-            var b = samples[Math.Min(i + 1, samples.Count - 1)];
+            var a = samples[ring ? (i - 1 + samples.Count) % samples.Count : Math.Max(i - 1, 0)];
+            var b = samples[ring ? (i + 1) % samples.Count : Math.Min(i + 1, samples.Count - 1)];
             var len = Dist(a, b);
             return len < Eps ? new CadPoint(1, 0) : new CadPoint((b.X - a.X) / len, (b.Y - a.Y) / len);
         }
@@ -135,7 +142,7 @@ public static partial class CadOffset
             shifted.Add(new CadPoint(samples[i].X + (sign * distance * -tg.Y), samples[i].Y + (sign * distance * tg.X)));
         }
 
-        if (!CadSplineFit.TryFit(sp.Layer, shifted, false, Tangent(0), Tangent(samples.Count - 1), out var result, out var error) || result is null)
+        if (!CadSplineFit.TryFit(sp.Layer, shifted, ring, Tangent(0), ring ? null : Tangent(samples.Count - 1), out var result, out var error) || result is null)
         {
             reason = error ?? "Paralelna krivulja nije moguća.";
             return null;

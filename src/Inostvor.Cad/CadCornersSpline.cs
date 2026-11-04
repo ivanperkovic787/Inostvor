@@ -52,7 +52,7 @@ public static partial class CadCorners
                     });
             }
 
-            case CadSpline spline when CadSplineFit.IsWritable(spline):
+            case CadSpline spline when CadNurbs.TryValidate(spline, out _):
             {
                 var samples = CadSplineOps.SampleWithParams(spline);
                 return new Offsettable(
@@ -303,9 +303,14 @@ public static partial class CadCorners
 
     private static CadSpline? SplineTrimAt(CadSpline sp, CadPoint pick, CadPoint t)
     {
-        if (!CadSplineFit.IsWritable(sp))
+        if (!CadNurbs.TryValidate(sp, out _))
         {
             return null;
+        }
+
+        if (CadNurbs.IsGeometricallyClosed(sp))
+        {
+            return sp; // zatvorena krivulja ostaje cijela (kao kružnica)
         }
 
         var samples = CadSplineOps.SampleWithParams(sp);

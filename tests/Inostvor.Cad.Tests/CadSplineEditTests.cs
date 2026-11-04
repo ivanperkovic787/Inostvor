@@ -107,12 +107,15 @@ public sealed class CadSplineEditTests
     }
 
     [Fact]
-    public void Fillet_Spline_PolumjerNula_Odbija()
+    public void Fillet_Spline_PolumjerNula_SkracujeDoSjecistaBezLuka()
     {
         var spline = Arch();
         var line = new CadLine(7, "0", new CadPoint(-30, 0), new CadPoint(30, 0));
 
-        CadCorners.FilletLines(line, new CadPoint(20, 0), spline, spline.Approximation[3], 0, trim: true).Success.ShouldBeFalse();
+        var result = CadCorners.FilletLines(line, new CadPoint(20, 0), spline, spline.Approximation[3], 0, trim: true);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        result.Add.ShouldBeEmpty();
     }
 
     [Fact]

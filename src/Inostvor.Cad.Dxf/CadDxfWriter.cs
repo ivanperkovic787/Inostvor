@@ -67,6 +67,13 @@ public static class CadDxfWriter
                     return "netDxf nije zapisao datoteku.";
                 }
 
+                // Oznaka zatvorenosti splinea (kod 70, bit 1) čuva se iz modela, ne iz poklapanja krajnjih točaka.
+                var splineError = DxfSplineFlagPatcher.Patch(temp, [.. doc.Entities.OfType<CadSpline>().Select(s => new DxfSplineFlagPatcher.SplineSpec(s.Closed, s.Knots, s.ControlPoints.Count))]);
+                if (splineError is not null)
+                {
+                    return splineError;
+                }
+
                 // Pogled pri spremanju (VPORT *Active): AutoCAD i naš čitač otvaraju crtež u istom pogledu.
                 if (doc.SavedView is { IsValid: true } view)
                 {

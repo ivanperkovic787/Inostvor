@@ -42,7 +42,17 @@ public static partial class CadCorners
 
         if (first is CadSpline or CadEllipse || second is CadSpline or CadEllipse)
         {
-            return FilletSpline(first, pickFirst, second, pickSecond, radius, trim);
+            foreach (var candidate in new[] { first, second })
+            {
+                if (candidate is CadSpline sp && !CadNurbs.TryValidate(sp, out var why))
+                {
+                    return CadCornerResult.Fail("FILLET: " + why + " Objekt je ostao nepromijenjen.");
+                }
+            }
+
+            return radius <= Eps
+                ? FilletZero(first, pickFirst, second, pickSecond, trim)
+                : FilletSpline(first, pickFirst, second, pickSecond, radius, trim);
         }
 
         if (first is not CadLine || second is not CadLine)
