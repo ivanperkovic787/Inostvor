@@ -207,9 +207,11 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
                     return CadToolOutcome.Say(Name + ": za cijelu poliliniju upišite P (Polyline), pa je odaberite.");
                 }
 
-                if (entity is not CadLine)
+                if (!Supported(entity))
                 {
-                    return CadToolOutcome.Say(Name + ": podržane su dužine i polilinije (opcija P). Lukovi i kružnice nisu podržani.");
+                    return CadToolOutcome.Say(chamfer
+                        ? Name + ": ukošenje je moguće samo za dužine i polilinije (opcija P), kao u AutoCAD-u."
+                        : Name + ": podržane su dužine, lukovi, kružnice i polilinije (opcija P).");
                 }
 
                 _first = entity;
@@ -225,14 +227,16 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         }
     }
 
+    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle);
+
     private CadToolOutcome PickSecond(CadToolEnv env, CadEntity entity, Point2 click)
     {
         var first = _first!;
         _first = null;
         _stage = Stage.First;
-        if (entity is not CadLine)
+        if (!Supported(entity))
         {
-            return CadToolOutcome.Say(Name + ": druga mora biti dužina.");
+            return CadToolOutcome.Say(chamfer ? Name + ": druga mora biti dužina." : Name + ": drugi objekt mora biti dužina, luk ili kružnica.");
         }
 
         var sharp = ShiftDown;

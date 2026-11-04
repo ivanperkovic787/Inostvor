@@ -129,10 +129,28 @@ public sealed class CadCornerToolsViewModelTests
     }
 
     [Fact]
-    public void Fillet_Kruznica_NijePodrzanaINaredbaOstajeAktivna()
+    public void Fillet_KruznicaIDuzina_DodajeTangentniLuk()
     {
         var vm = Open(new CadCircle(0, "0", new CadPoint(50, 50), 20), Line(0, 0, 100, 0));
-        vm.StartTool("FILLET");
+        vm.StartTool("FILLET").ShouldBeTrue();
+        Type(vm, "R");
+        Type(vm, "20");
+
+        Click(vm, 36.77, 35); // kružnica
+        Click(vm, 10, 0); // dužina
+
+        Entities(vm).Count.ShouldBe(3);
+        var arc = Entities(vm).OfType<CadArc>().ShouldHaveSingleItem();
+        arc.Radius.ShouldBe(20, Tol);
+        arc.Center.Y.ShouldBe(20, Tol);
+        Entities(vm).OfType<CadCircle>().ShouldHaveSingleItem().Radius.ShouldBe(20, Tol);
+    }
+
+    [Fact]
+    public void Chamfer_Kruznica_NijePodrzanaINaredbaOstajeAktivna()
+    {
+        var vm = Open(new CadCircle(0, "0", new CadPoint(50, 50), 20), Line(0, 0, 100, 0));
+        vm.StartTool("CHAMFER");
 
         Click(vm, 70, 50); // rub kružnice
 

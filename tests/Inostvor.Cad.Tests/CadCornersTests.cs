@@ -205,11 +205,108 @@ public sealed class CadCornersTests
     }
 
     [Fact]
-    public void FilletPolyline_SLukovima_Odbija()
+    public void FilletPolyline_SLukovima_ZaobljujeVrhoveIzmeduDuzinaILukova()
     {
-        var withBulge = new CadPolyline(1, "0", [new CadVertex(0, 0, 0.5), new CadVertex(10, 0, 0), new CadVertex(10, 10, 0)], true);
+        var shape = new CadPolyline(1, "0", [new CadVertex(0, 0, 0), new CadVertex(100, 0, 0.5), new CadVertex(100, 100, 0)], true);
 
-        CadCorners.FilletPolyline(withBulge, 1, out _).Success.ShouldBeFalse();
+        var result = CadCorners.FilletPolyline(shape, 5, out var count);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        count.ShouldBe(3);
+        var polyline = result.Replace.ShouldHaveSingleItem().ShouldBeOfType<CadPolyline>();
+        polyline.Vertices.Count.ShouldBe(6);
+        polyline.Vertices.Count(v => Math.Abs(v.Bulge) > 1e-9).ShouldBe(4);
+        polyline.Vertices.Where(v => Math.Abs(v.Bulge) > 1e-9).All(v => v.Bulge > 0).ShouldBeTrue(); // obris je CCW, svi lukovi pozitivni
+        polyline.Vertices.Where(v => Math.Abs(v.Bulge) > 1e-9).Min(v => v.Bulge).ShouldBeLessThan(0.5); // skraćeni luk ima manji bulge od izvornog
+        polyline.Closed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ChamferPolyline_SLukovima_PreskaceVrhoveUzLuk()
+    {
+        var shape = new CadPolyline(1, "0", [new CadVertex(0, 0, 0), new CadVertex(100, 0, 0.5), new CadVertex(100, 100, 0), new CadVertex(0, 100, 0)], true);
+
+        var result = CadCorners.ChamferPolyline(shape, 5, 5, out var count);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        count.ShouldBe(2); // samo vrhovi (100,100)->(0,100) i (0,100)->(0,0) nemaju luk
+    }
+
+    [Fact]
+    public void Chamfer_Luk_Odbija()
+    {
+        var arc = new CadArc(1, "0", new CadPoint(50, 50), 20, 180, 360);
+
+        var result = CadCorners.ChamferLines(arc, new CadPoint(36, 35), Line(2, 0, 0, 100, 0), new CadPoint(10, 0), CadChamferMethod.Distance, 5, 5, trim: true);
+
+        result.Success.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Fillet_DuzinaIKruznica_DajeTangentniLukIKruznicaOstajeCijela()
+    {
+        var line = Line(1, 0, 0, 100, 0);
+        var circle = new CadCircle(2, "0", new CadPoint(50, 50), 20);
+
+        var result = CadCorners.FilletLines(line, new CadPoint(10, 0), circle, new CadPoint(36, 35), 20, trim: true);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        var arc = result.Add.ShouldHaveSingleItem().ShouldBeOfType<CadArc>();
+        arc.Radius.ShouldBe(20, Tol);
+        arc.Center.X.ShouldBe(50 - Math.Sqrt(700), 1e-6);
+        arc.Center.Y.ShouldBe(20, Tol);
+        var trimmed = result.Replace.ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        trimmed.Id.ShouldBe(1);
+        trimmed.Start.X.ShouldBe(0, Tol);
+        trimmed.End.X.ShouldBe(50 - Math.Sqrt(700), 1e-6);
+    }
+
+    [Fact]
+    public void Fillet_DuzinaILuk_SkracujeLukNaStraniKlika()
+    {
+        var line = Line(1, 0, 0, 100, 0);
+        var arc = new CadArc(2, "0", new CadPoint(50, 50), 20, 180, 360);
+
+        var result = CadCorners.FilletLines(line, new CadPoint(10, 0), arc, new CadPoint(36, 35), 20, trim: true);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        result.Add.ShouldHaveSingleItem().ShouldBeOfType<CadArc>().Center.Y.ShouldBe(20, Tol);
+        var trimmed = result.Replace.OfType<CadArc>().Single();
+        trimmed.Id.ShouldBe(2);
+        trimmed.StartAngle.ShouldBe(180, Tol);
+        var expectedEnd = (Math.Atan2(-15, -Math.Sqrt(700) / 2) * 180.0 / Math.PI) + 360.0;
+        trimmed.EndAngle.ShouldBe(expectedEnd, 1e-6);
+    }
+
+    [Fact]
+    public void Fillet_PolumjerNula_DuzinaIKruznica_ProduzujeDuzinuDoKruznice()
+    {
+        var line = Line(1, 0, 0, 10, 0);
+        var circle = new CadCircle(2, "0", new CadPoint(50, 0), 20);
+
+        var result = CadCorners.FilletLines(line, new CadPoint(5, 0), circle, new CadPoint(32, 1), 0, trim: true);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        result.Add.ShouldBeEmpty();
+        var extended = result.Replace.ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        extended.End.X.ShouldBe(30, Tol);
+        extended.Start.X.ShouldBe(0, Tol);
+    }
+
+    [Fact]
+    public void Fillet_DvijeKruznice_DajeVanjskiTangentniLuk()
+    {
+        var a = new CadCircle(1, "0", new CadPoint(0, 0), 10);
+        var b = new CadCircle(2, "0", new CadPoint(40, 0), 10);
+
+        var result = CadCorners.FilletLines(a, new CadPoint(5, 8), b, new CadPoint(35, 8), 15, trim: true);
+
+        result.Success.ShouldBeTrue(result.Failure);
+        result.Replace.ShouldBeEmpty();
+        var arc = result.Add.ShouldHaveSingleItem().ShouldBeOfType<CadArc>();
+        arc.Center.X.ShouldBe(20, Tol);
+        arc.Center.Y.ShouldBe(15, Tol);
+        arc.Radius.ShouldBe(15, Tol);
     }
 
     [Fact]

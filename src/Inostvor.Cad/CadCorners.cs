@@ -20,9 +20,9 @@ public enum CadChamferMethod
 /// FILLET i CHAMFER kao u AutoCAD-u. Dvije dužine: pravci kroz njih se sijeku u kutu, a klikovi određuju koji se dio svake dužine
 /// zadržava (onaj na strani klika). Uz Trim se dužine skrate ili produže do dodirnih točaka, bez Trim-a ostaju netaknute. Polumjer
 /// odnosno udaljenosti 0 daju oštar kut (dužine se produže/skrate do sjecišta). Polilinija (opcija Polyline) obrađuje sve vrhove.
-/// Podržane su dužine i polilinije bez lukova; ostali tipovi vraćaju razlog.
+/// FILLET podržava dužine, lukove, kružnice i polilinije (i s lukovima); CHAMFER, kao u AutoCAD-u, samo dužine i polilinije (vrhovi uz lučne segmente se preskaču).
 /// </summary>
-public static class CadCorners
+public static partial class CadCorners
 {
     private const double Eps = 1e-9;
 
@@ -38,6 +38,11 @@ public static class CadCorners
         if (!double.IsFinite(radius) || radius < 0)
         {
             return CadCornerResult.Fail("Polumjer ne smije biti negativan.");
+        }
+
+        if (first is not CadLine || second is not CadLine)
+        {
+            return FilletCurves(first, pickFirst, second, pickSecond, radius, trim);
         }
 
         if (!TryCorner(first, pickFirst, second, pickSecond, out var a, out var b, out var corner, out var error))
@@ -159,7 +164,7 @@ public static class CadCorners
         corner = null!;
         if (first is not CadLine la || second is not CadLine lb)
         {
-            error = "Podržane su dužine (za polilinije koristite opciju Polyline).";
+            error = "Ukošenje je moguće samo među dužinama (kao u AutoCAD-u); za lukove i kružnice koristite FILLET, za polilinije opciju Polyline.";
             return false;
         }
 
@@ -232,6 +237,11 @@ public static class CadCorners
             return CadCornerResult.Fail("Polumjer mora biti veći od nule za zaobljenje polilinije.");
         }
 
+        if (polyline.Vertices.Any(vertex => Math.Abs(vertex.Bulge) > 1e-12))
+        {
+            return FilletPolylineWithArcs(polyline, radius, out count);
+        }
+
         return PolylineCorners(polyline, theta => radius / Math.Tan(theta / 2), (_, first) => first, out count, rounded: true);
     }
 
@@ -251,11 +261,6 @@ public static class CadCorners
     private static CadCornerResult PolylineCorners(CadPolyline p, Func<double, double> firstDistance, Func<double, double, double> secondDistance, out int count, bool rounded)
     {
         count = 0;
-        if (p.Vertices.Any(vertex => Math.Abs(vertex.Bulge) > 1e-12))
-        {
-            return CadCornerResult.Fail("Polilinije s lukovima nisu podržane.");
-        }
-
         var v = p.Vertices;
         var n = v.Count;
         if (n < 3)
@@ -274,6 +279,11 @@ public static class CadCorners
             if (!p.Closed && (i == 0 || i == n - 1))
             {
                 continue;
+            }
+
+            if (Math.Abs(v[i].Bulge) > 1e-12 || Math.Abs(v[(i - 1 + n) % n].Bulge) > 1e-12)
+            {
+                continue; // uz lučni segment ukošenje se ne radi (kao u AutoCAD-u); obrađuju se samo vrhovi među dužinama
             }
 
             var prev = v[(i - 1 + n) % n];
