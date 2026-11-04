@@ -2,7 +2,7 @@ namespace Inostvor.Cad;
 
 /// <summary>
 /// OFFSET: paralelna kopija entiteta na zadanoj udaljenosti, na strani točke <c>side</c>. Podržano: dužina, kružnica, luk i polilinija
-/// BEZ lukova (spojevi su oštri — susjedni pomaknuti pravci se sijeku). Elipsa (i eliptični luk) se pomiče kao u AutoCAD-u: nova elipsa istog središta i smjera osi s poluosima ±odmak. SPLINE i polilinija s lukovima nisu podržani; razlog
+/// BEZ lukova (spojevi su oštri — susjedni pomaknuti pravci se sijeku). Elipsa (i eliptični luk) se pomiče kao u AutoCAD-u: nova elipsa istog središta i smjera osi s poluosima ±odmak. SPLINE se pomiče kao novi spline kroz točke pomaknute po normali. Polilinija s lukovima nije podržana; razlog
 /// se vraća kao tekst, a rezultat je <c>null</c>. Rezultat zadržava Id i sloj izvora (naredba ga dodaje kao novi entitet).
 /// </summary>
 public static class CadOffset
@@ -54,14 +54,94 @@ public static class CadOffset
             case CadEllipse el:
                 return OffsetEllipse(el, side, distance, out reason);
 
-            case CadSpline:
-                reason = "OFFSET ne podržava SPLINE.";
-                return null;
+            case CadSpline sp:
+                return OffsetSpline(sp, side, distance, out reason);
 
             default:
                 reason = "OFFSET ne podržava entitet " + entity.TypeName + ".";
                 return null;
         }
+    }
+
+    /// <summary>
+    /// SPLINE: paralelna krivulja je opet spline kroz točke pomaknute po normali (kao u AutoCAD-u, približno): krivulja se uzorkuje po duljini,
+    /// svaka točka pomakne za odmak na strani <paramref name="side"/>, a kroz njih se provlači novi kubični spline s istim tangentama na krajevima.
+    /// </summary>
+    private static CadSpline? OffsetSpline(CadSpline sp, CadPoint side, double distance, out string reason)
+    {
+        reason = string.Empty;
+        var source = sp.Approximation;
+        if (source.Count < 2)
+        {
+            reason = "Spline nema dovoljno točaka.";
+            return null;
+        }
+
+        var cumulative = new double[source.Count];
+        for (var i = 1; i < source.Count; i++)
+        {
+            cumulative[i] = cumulative[i - 1] + Dist(source[i - 1], source[i]);
+        }
+
+        var total = cumulative[^1];
+        if (total < Eps)
+        {
+            reason = "Spline nulte duljine ne može se pomaknuti.";
+            return null;
+        }
+
+        var count = Math.Clamp(source.Count, 8, 120);
+        var samples = new List<CadPoint>(count + 1);
+        var cursor = 1;
+        for (var k = 0; k <= count; k++)
+        {
+            var target = total * k / count;
+            while (cursor < source.Count - 1 && cumulative[cursor] < target)
+            {
+                cursor++;
+            }
+
+            var span = cumulative[cursor] - cumulative[cursor - 1];
+            var t = span < Eps ? 0 : Math.Clamp((target - cumulative[cursor - 1]) / span, 0, 1);
+            samples.Add(new CadPoint(
+                source[cursor - 1].X + (t * (source[cursor].X - source[cursor - 1].X)),
+                source[cursor - 1].Y + (t * (source[cursor].Y - source[cursor - 1].Y))));
+        }
+
+        CadPoint Tangent(int i)
+        {
+            var a = samples[Math.Max(i - 1, 0)];
+            var b = samples[Math.Min(i + 1, samples.Count - 1)];
+            var len = Dist(a, b);
+            return len < Eps ? new CadPoint(1, 0) : new CadPoint((b.X - a.X) / len, (b.Y - a.Y) / len);
+        }
+
+        // Strana: predznak prema najbližoj točki uzorka.
+        var nearest = 0;
+        for (var i = 1; i < samples.Count; i++)
+        {
+            if (Dist(samples[i], side) < Dist(samples[nearest], side))
+            {
+                nearest = i;
+            }
+        }
+
+        var tn = Tangent(nearest);
+        var sign = (((side.X - samples[nearest].X) * -tn.Y) + ((side.Y - samples[nearest].Y) * tn.X)) >= 0 ? 1.0 : -1.0;
+        var shifted = new List<CadPoint>(samples.Count);
+        for (var i = 0; i < samples.Count; i++)
+        {
+            var tg = Tangent(i);
+            shifted.Add(new CadPoint(samples[i].X + (sign * distance * -tg.Y), samples[i].Y + (sign * distance * tg.X)));
+        }
+
+        if (!CadSplineFit.TryFit(sp.Layer, shifted, false, Tangent(0), Tangent(samples.Count - 1), out var result, out var error) || result is null)
+        {
+            reason = error ?? "Paralelna krivulja nije moguća.";
+            return null;
+        }
+
+        return CadEntityStyle.CopyFrom(result with { Id = sp.Id }, sp);
     }
 
     private static CadEllipse? OffsetEllipse(CadEllipse el, CadPoint side, double distance, out string reason)

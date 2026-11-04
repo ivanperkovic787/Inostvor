@@ -46,6 +46,32 @@ public static class CadStretch
                 return In(ellipse.Center) ? ellipse with { Center = Shift(ellipse.Center) } : entity;
             case CadArc arc:
                 return StretchArc(arc, In, Shift);
+            case CadSpline spline when CadSplineFit.IsWritable(spline):
+            {
+                // Kontrolne točke u prozoru se pomiču (kao fit točke u AutoCAD-u); krivulja slijedi.
+                var control = new List<CadPoint>(spline.ControlPoints.Count);
+                var anyMoved = false;
+                foreach (var point in spline.ControlPoints)
+                {
+                    if (In(point))
+                    {
+                        control.Add(Shift(point));
+                        anyMoved = true;
+                    }
+                    else
+                    {
+                        control.Add(point);
+                    }
+                }
+
+                if (!anyMoved)
+                {
+                    return entity;
+                }
+
+                var rebuilt = CadSplineFit.FromParts(spline.Layer, spline.Knots, control) with { Id = spline.Id, Closed = spline.Closed };
+                return CadEntityStyle.CopyFrom(rebuilt, spline);
+            }
             case CadPolyline polyline:
             {
                 var moved = false;

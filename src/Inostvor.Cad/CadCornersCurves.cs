@@ -290,6 +290,8 @@ public static partial class CadCorners
                 return arc with { StartAngle = Wrap360(arc.StartAngle + from), EndAngle = Wrap360(arc.StartAngle + to) };
             }
 
+            case CadSpline spline:
+                return SplineTrimAt(spline, pick, t);
             default:
                 return entity;
         }

@@ -242,6 +242,21 @@ public static class CadSplineFit
         return true;
     }
 
+    /// <summary>Spline iz kubičnih čvorova i kontrolnih točaka (rezultat rezanja/produženja); aproksimacija se računa iznova.</summary>
+    internal static CadSpline FromParts(string layer, IReadOnlyList<double> knots, IReadOnlyList<CadPoint> control)
+    {
+        var k = knots.ToArray();
+        var c = control.ToArray();
+        var length = 0.0;
+        for (var i = 1; i < c.Length; i++)
+        {
+            length += Distance(c[i - 1], c[i]);
+        }
+
+        var tolerance = Math.Max(1e-9, length * 1e-5);
+        return new CadSpline(0, layer, 3, k, c, null, false, Sample(k, c, tolerance), tolerance);
+    }
+
     private static CadPoint EndDerivative(List<CadPoint> q, double[] u, bool atStart, CadPoint? given, double total)
     {
         var n = q.Count - 1;

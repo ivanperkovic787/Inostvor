@@ -1962,7 +1962,6 @@ internal sealed class CadOffsetTool : CadTool
 
     private static string? Unsupported(CadEntity entity) => entity switch
     {
-        CadSpline => "SPLINE nije podržan.",
         CadPolyline p when p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) => "polilinije s lukovima (bulge) nisu podržane.",
         _ => null,
     };

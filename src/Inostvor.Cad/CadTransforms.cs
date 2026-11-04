@@ -2,7 +2,7 @@ namespace Inostvor.Cad;
 
 /// <summary>
 /// Geometrijske izmjene entiteta za naredbe MOVE, COPY, ROTATE i MIRROR. Čiste funkcije: vraćaju NOVI entitet (isti Id i sloj) ili
-/// <c>null</c> kad tip nije podržan (SPLINE — izvorni NURBS podaci se ne transformiraju). Kutovi lukova su u stupnjevima, kao u modelu.
+/// <c>null</c> kad tip nije podržan. Kutovi lukova su u stupnjevima, kao u modelu.
 /// </summary>
 public static class CadTransforms
 {
@@ -17,6 +17,7 @@ public static class CadTransforms
             CadPointMark pm => pm with { Position = Shift(pm.Position, dx, dy) },
             CadArc a => a with { Center = Shift(a.Center, dx, dy) },
             CadEllipse el => el with { Center = Shift(el.Center, dx, dy) },
+            CadSpline sp => MapSpline(sp, p => Shift(p, dx, dy), 1),
             CadPolyline p => WithVertices(p, p.Vertices.Select(v => v with { X = v.X + dx, Y = v.Y + dy })),
             CadDimension dim => dim with
             {
@@ -55,6 +56,7 @@ public static class CadTransforms
                 Center = S(el.Center),
                 MajorAxisEnd = new CadPoint(el.MajorAxisEnd.X * factor, el.MajorAxisEnd.Y * factor),
             },
+            CadSpline sp => MapSpline(sp, S, factor),
             CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
             {
                 var q = S(new CadPoint(v.X, v.Y));
@@ -95,6 +97,7 @@ public static class CadTransforms
                 Center = RotatePoint(el.Center, pivot, radians),
                 MajorAxisEnd = RotateVector(el.MajorAxisEnd, radians),
             },
+            CadSpline sp => MapSpline(sp, p => RotatePoint(p, pivot, radians), 1),
             CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
             {
                 var q = RotatePoint(new CadPoint(v.X, v.Y), pivot, radians);
@@ -144,6 +147,7 @@ public static class CadTransforms
                 EndAngle = NormalizeDegrees((2 * phiDegrees) - arc.StartAngle),
             },
             CadEllipse el => MirrorEllipse(el, a, phi),
+            CadSpline sp => MapSpline(sp, p => MirrorPoint(p, a, phi), 1),
             CadPolyline p => WithVertices(p, p.Vertices.Select(v =>
             {
                 var q = MirrorPoint(new CadPoint(v.X, v.Y), a, phi);
@@ -182,6 +186,22 @@ public static class CadTransforms
         var end = start + el.SweepRadians;
         return mirrored with { StartParameter = -end, EndParameter = -start };
     }
+
+    /// <summary>Slični preslikaj (pomak, mjerilo, rotacija, zrcaljenje): kontrolne točke i aproksimacija se preslikaju, čvorovi i težine ostaju.</summary>
+    private static CadSpline MapSpline(CadSpline source, Func<CadPoint, CadPoint> map, double scale)
+        => CadEntityStyle.CopyFrom(
+            new CadSpline(
+                source.Id,
+                source.Layer,
+                source.Degree,
+                source.Knots,
+                [.. source.ControlPoints.Select(map)],
+                source.Weights,
+                source.Closed,
+                [.. source.Approximation.Select(map)],
+                source.Tolerance * scale,
+                source.Periodic),
+            source);
 
     private static CadPolyline WithVertices(CadPolyline source, IEnumerable<CadVertex> vertices)
         => CadEntityStyle.CopyFrom(new CadPolyline(source.Id, source.Layer, vertices.ToArray(), source.Closed), source);

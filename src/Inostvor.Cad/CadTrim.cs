@@ -25,7 +25,7 @@ public sealed record CadTrimTarget(CadEntity Entity, CadPoint Click);
 /// polilinija BEZ lukova (otvorena i zatvorena) te elipsa i eliptični luk. SPLINE i polilinija s lukovima nisu podržani kao mete (razlog se vraća);
 /// kao rubovi sudjeluju svi entiteti (elipsa i spline kao aproksimacija). Nema produživanja do rubova koji se ne sijeku.
 /// </summary>
-public static class CadTrim
+public static partial class CadTrim
 {
     /// <summary>
     /// TRIM → Fence: svi odabirljivi entiteti koje presijeca otvorena ograda (lomljena linija zadana točkama); klik je prvo sjecište
@@ -141,7 +141,7 @@ public static class CadTrim
                 TrimPolylineBulge(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadPolyline p => TrimPolyline(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadEllipse el => TrimEllipse(el, boundaries, click),
-            CadSpline => CadTrimResult.Fail("TRIM ne podržava SPLINE kao metu."),
+            CadSpline sp => TrimSpline(sp, boundaries, click, edgeIds is null || edgeIds.Contains(sp.Id)),
             _ => CadTrimResult.Fail("TRIM ne podržava entitet " + target.TypeName + "."),
         };
     }
@@ -603,8 +603,10 @@ public static class CadTrim
 
             case CadArc arc:
                 return ExtendArc(arc, click, boundaries);
+            case CadSpline spline:
+                return ExtendSpline(spline, click, boundaries);
             default:
-                return CadTrimResult.Fail("Produženje je podržano za dužine, lukove i otvorene polilinije bez lukova.");
+                return CadTrimResult.Fail("Produženje je podržano za dužine, lukove, splineove i otvorene polilinije bez lukova.");
         }
     }
 

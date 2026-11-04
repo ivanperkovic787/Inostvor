@@ -401,12 +401,15 @@ public sealed class CadCornersTests
     }
 
     [Fact]
-    public void Stretch_NepodrzaniTip_UProzoruNullIzvanNetaknut()
+    public void Stretch_Spline_PomiceKontrolneTockeUProzoruIzvanNetaknut()
     {
         CadPoint[] points = [new CadPoint(0, 0), new CadPoint(1, 1), new CadPoint(2, 0), new CadPoint(3, 1)];
         var spline = new CadSpline(1, "0", 3, [0, 0, 0, 0, 1, 1, 1, 1], points, null, false, points, 0.01);
 
-        CadStretch.Stretch(spline, [new CadBounds(-1, -1, 10, 10)], 1, 0).ShouldBeNull();
+        var moved = CadStretch.Stretch(spline, [new CadBounds(-1, -1, 10, 10)], 1, 0).ShouldBeOfType<CadSpline>();
+        moved.Id.ShouldBe(1);
+        moved.ControlPoints[0].X.ShouldBe(1, Tol);
+        moved.ControlPoints[3].X.ShouldBe(4, Tol);
         CadStretch.Stretch(spline, [new CadBounds(100, 100, 110, 110)], 1, 0).ShouldBeSameAs(spline);
     }
 

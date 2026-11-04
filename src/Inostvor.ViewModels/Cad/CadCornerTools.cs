@@ -211,7 +211,7 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
                 {
                     return CadToolOutcome.Say(chamfer
                         ? Name + ": ukošenje je moguće samo za dužine i polilinije (opcija P), kao u AutoCAD-u."
-                        : Name + ": podržane su dužine, lukovi, kružnice i polilinije (opcija P).");
+                        : Name + ": podržane su dužine, lukovi, kružnice, splineovi i polilinije (opcija P).");
                 }
 
                 _first = entity;
@@ -227,7 +227,7 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         }
     }
 
-    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle);
+    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle or CadSpline);
 
     private CadToolOutcome PickSecond(CadToolEnv env, CadEntity entity, Point2 click)
     {
