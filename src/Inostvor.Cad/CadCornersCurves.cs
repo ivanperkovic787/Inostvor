@@ -292,9 +292,73 @@ public static partial class CadCorners
 
             case CadSpline spline:
                 return SplineTrimAt(spline, pick, t);
+            case CadEllipse ellipse:
+                return EllipseTrimAt(ellipse, pick, t);
             default:
                 return entity;
         }
+    }
+
+    /// <summary>Eliptični luk: ostaje dio sa strane klika (ili se produži bliži kraj do dodirne točke); puna elipsa ostaje netaknuta.</summary>
+    private static CadEllipse? EllipseTrimAt(CadEllipse el, CadPoint pick, CadPoint t)
+    {
+        if (el.IsFull)
+        {
+            return el;
+        }
+
+        var a = el.MajorRadius;
+        var b = el.MinorRadius;
+        if (!(a > Eps) || !(b > Eps))
+        {
+            return null;
+        }
+
+        const double Tau = 2 * Math.PI;
+        var e1x = el.MajorAxisEnd.X / a;
+        var e1y = el.MajorAxisEnd.Y / a;
+        var start = el.StartParameter;
+        var sweep = el.SweepRadians;
+
+        double Relative(CadPoint q)
+        {
+            var dx = q.X - el.Center.X;
+            var dy = q.Y - el.Center.Y;
+            var u = ((dx * e1x) + (dy * e1y)) / a;
+            var w = ((-dx * e1y) + (dy * e1x)) / b;
+            var d = (Math.Atan2(w, u) - start) % Tau;
+            return d < 0 ? d + Tau : d;
+        }
+
+        var tau = Relative(t);
+        var pk = Relative(pick);
+        double from;
+        double to;
+        if (tau <= sweep + 1e-7)
+        {
+            if (pk < tau)
+            {
+                from = 0;
+                to = tau;
+            }
+            else
+            {
+                from = tau;
+                to = sweep;
+            }
+        }
+        else if (tau - sweep <= Tau - tau)
+        {
+            from = 0;
+            to = tau;
+        }
+        else
+        {
+            from = tau - Tau;
+            to = sweep;
+        }
+
+        return to - from < 1e-7 ? null : el with { StartParameter = start + from, EndParameter = start + to };
     }
 
     private static double Wrap360(double degrees)

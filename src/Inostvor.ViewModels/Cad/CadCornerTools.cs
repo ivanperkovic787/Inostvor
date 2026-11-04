@@ -227,7 +227,7 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         }
     }
 
-    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle or CadSpline);
+    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle or CadSpline or CadEllipse);
 
     private CadToolOutcome PickSecond(CadToolEnv env, CadEntity entity, Point2 click)
     {

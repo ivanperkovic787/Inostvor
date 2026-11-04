@@ -40,7 +40,7 @@ public static partial class CadCorners
             return CadCornerResult.Fail("Polumjer ne smije biti negativan.");
         }
 
-        if (first is CadSpline || second is CadSpline)
+        if (first is CadSpline or CadEllipse || second is CadSpline or CadEllipse)
         {
             return FilletSpline(first, pickFirst, second, pickSecond, radius, trim);
         }

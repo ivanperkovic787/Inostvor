@@ -601,12 +601,16 @@ public static partial class CadTrim
                 return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
             }
 
+            case CadPolyline p when !p.Closed && p.Vertices.Count >= 2:
+                return ExtendPolylineArcs(p, click, boundaries);
             case CadArc arc:
                 return ExtendArc(arc, click, boundaries);
             case CadSpline spline:
                 return ExtendSpline(spline, click, boundaries);
+            case CadEllipse ellipse:
+                return ExtendEllipse(ellipse, click, boundaries);
             default:
-                return CadTrimResult.Fail("Produženje je podržano za dužine, lukove, splineove i otvorene polilinije bez lukova.");
+                return CadTrimResult.Fail("Produženje je podržano za dužine, lukove, eliptične lukove, splineove i otvorene polilinije.");
         }
     }
 

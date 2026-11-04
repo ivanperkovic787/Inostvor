@@ -61,9 +61,57 @@ public static partial class CadCorners
                     c => CadSplineOps.PointAt(spline, CadSplineOps.ParamOf(samples, c)));
             }
 
+            case CadEllipse ellipse when ellipse.MajorRadius > Eps && ellipse.MinorRadius > Eps:
+            {
+                var full = ellipse with { StartParameter = 0, EndParameter = 2 * Math.PI };
+                const int count = 720;
+                var samples = new List<(CadPoint P, double U)>(count + 1);
+                for (var i = 0; i <= count; i++)
+                {
+                    var t = 2 * Math.PI * i / count;
+                    samples.Add((full.PointAt(t), t));
+                }
+
+                return new Offsettable(
+                    r => [SplineSide(samples, r, extent), SplineSide(samples, -r, extent)],
+                    c => full.DistanceTo(c),
+                    c => EllipseNearest(full, samples, c));
+            }
+
             default:
                 return null;
         }
+    }
+
+    private static CadPoint EllipseNearest(CadEllipse full, List<(CadPoint P, double U)> samples, CadPoint c)
+    {
+        var bestIndex = 0;
+        for (var i = 1; i < samples.Count; i++)
+        {
+            if (Distance(samples[i].P, c) < Distance(samples[bestIndex].P, c))
+            {
+                bestIndex = i;
+            }
+        }
+
+        var step = 2 * Math.PI / (samples.Count - 1);
+        var lo = samples[bestIndex].U - step;
+        var hi = samples[bestIndex].U + step;
+        for (var iteration = 0; iteration < 60; iteration++)
+        {
+            var m1 = lo + ((hi - lo) / 3);
+            var m2 = hi - ((hi - lo) / 3);
+            if (Distance(full.PointAt(m1), c) < Distance(full.PointAt(m2), c))
+            {
+                hi = m2;
+            }
+            else
+            {
+                lo = m1;
+            }
+        }
+
+        return full.PointAt((lo + hi) / 2);
     }
 
     private static List<CadPoint> Straight(CadPoint origin, CadPoint dir, double from, double to, double ox, double oy)
@@ -146,7 +194,7 @@ public static partial class CadCorners
         var ob = ToOffsettable(second, extent);
         if (oa is null || ob is null)
         {
-            return CadCornerResult.Fail("Zaobljenje podržava dužine, lukove, kružnice i splineove nacrtane naredbom SPLINE.");
+            return CadCornerResult.Fail("Zaobljenje podržava dužine, lukove, kružnice, elipse i splineove nacrtane naredbom SPLINE.");
         }
 
         var candidates = new List<CadPoint>();

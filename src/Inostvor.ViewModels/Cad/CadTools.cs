@@ -2138,7 +2138,7 @@ internal sealed class CadMirrorTool(IReadOnlyList<CadEntity> preselected) : CadS
 
 /// <summary>
 /// OFFSET: odmak (broj ili dvije točke), pa klik na objekt, pa točka na strani odmaka. Ponavlja se za sljedeći objekt dok se
-/// ne pritisne Enter/Esc. Nepodržani entiteti (elipsa, SPLINE, polilinija s lukovima) se odbijaju s razlogom.
+/// ne pritisne Enter/Esc. Nepodržani entiteti se odbijaju s razlogom.
 /// </summary>
 internal sealed class CadOffsetTool : CadTool
 {
@@ -2231,12 +2231,6 @@ internal sealed class CadOffsetTool : CadTool
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
-        var unsupported = Unsupported(entity);
-        if (unsupported is not null)
-        {
-            return CadToolOutcome.Say("OFFSET: " + unsupported);
-        }
-
         _target = entity;
         _erased = false;
         _step = Step.Side;
@@ -2328,12 +2322,6 @@ internal sealed class CadOffsetTool : CadTool
         _step = Step.Pick;
         return CadToolOutcome.Say(Inv($"  Odmak: {value:0.###}"));
     }
-
-    private static string? Unsupported(CadEntity entity) => entity switch
-    {
-        CadPolyline p when p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) => "polilinije s lukovima (bulge) nisu podržane.",
-        _ => null,
-    };
 }
 
 /// <summary>

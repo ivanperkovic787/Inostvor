@@ -2,10 +2,10 @@ namespace Inostvor.Cad;
 
 /// <summary>
 /// OFFSET: paralelna kopija entiteta na zadanoj udaljenosti, na strani točke <c>side</c>. Podržano: dužina, kružnica, luk i polilinija
-/// BEZ lukova (spojevi su oštri — susjedni pomaknuti pravci se sijeku). Elipsa (i eliptični luk) se pomiče kao u AutoCAD-u: nova elipsa istog središta i smjera osi s poluosima ±odmak. SPLINE se pomiče kao novi spline kroz točke pomaknute po normali. Polilinija s lukovima nije podržana; razlog
+/// (i s lukovima, vidi CadOffsetArcs: susjedni pomaknuti segmenti se sijeku, inače ravna spojnica). Elipsa (i eliptični luk) se pomiče kao u AutoCAD-u: nova elipsa istog središta i smjera osi s poluosima ±odmak. SPLINE se pomiče kao novi spline kroz točke pomaknute po normali. Polilinija s lukovima nije podržana; razlog
 /// se vraća kao tekst, a rezultat je <c>null</c>. Rezultat zadržava Id i sloj izvora (naredba ga dodaje kao novi entitet).
 /// </summary>
-public static class CadOffset
+public static partial class CadOffset
 {
     private const double Eps = 1e-9;
 
@@ -208,8 +208,7 @@ public static class CadOffset
 
         if (p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12))
         {
-            reason = "OFFSET ne podržava polilinije s lukovima (bulge).";
-            return null;
+            return OffsetPolylineArcs(p, side, distance, out reason);
         }
 
         var m = p.Closed ? n : n - 1;
