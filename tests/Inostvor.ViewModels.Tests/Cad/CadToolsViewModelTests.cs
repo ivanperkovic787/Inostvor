@@ -760,6 +760,77 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void Rect_OpcijaD_ZadajeDimenzije_KursorBiraKvadrant()
+    {
+        var vm = Open();
+        vm.StartTool("RECT");
+        Type(vm, "D");
+        Type(vm, "10");
+        Type(vm, "20");
+        Type(vm, "0,0");
+
+        Click(vm, 5, 5);
+
+        var rect = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        rect.Vertices[2].X.ShouldBe(10, Tol);
+        rect.Vertices[2].Y.ShouldBe(20, Tol);
+    }
+
+    [Fact]
+    public void Rect_OpcijaA_PovrsinaIDuljina_DajeDrugiBrid()
+    {
+        var vm = Open();
+        vm.StartTool("RECT");
+        Type(vm, "A");
+        Type(vm, "200");
+        Type(vm, "L");
+        Type(vm, "10");
+        Type(vm, "50,50");
+
+        Click(vm, 60, 60);
+
+        var rect = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        rect.Vertices[2].X.ShouldBe(60, Tol);
+        rect.Vertices[2].Y.ShouldBe(70, Tol);
+    }
+
+    [Fact]
+    public void Rect_OpcijaR_ZakreceOkoPrvogKuta()
+    {
+        var vm = Open();
+        vm.StartTool("RECT");
+        Type(vm, "R");
+        Type(vm, "90");
+        Type(vm, "0,0");
+
+        Click(vm, 10, 5);
+
+        var rect = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        rect.Vertices[1].X.ShouldBe(0, Tol);
+        rect.Vertices[1].Y.ShouldBe(5, Tol);
+        rect.Vertices[2].X.ShouldBe(10, Tol);
+        rect.Vertices[2].Y.ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Pline_OpcijaL_DodajeSegmentZadaneDuljineUSmjeruPrethodnog()
+    {
+        var vm = Open();
+        vm.StartTool("PLINE");
+        Type(vm, "0,50");
+        Type(vm, "10,50");
+        Type(vm, "L");
+        Type(vm, "5");
+
+        vm.FinishTool();
+
+        var pline = Entities(vm)[1].ShouldBeOfType<CadPolyline>();
+        pline.Vertices.Count.ShouldBe(3);
+        pline.Vertices[2].X.ShouldBe(15, Tol);
+        pline.Vertices[2].Y.ShouldBe(50, Tol);
+    }
+
+    [Fact]
     public void Mirror_StvaraZrcaljenuKopijuIzvornikOstaje()
     {
         var vm = Open();

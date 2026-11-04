@@ -312,6 +312,7 @@ internal sealed class CadPolylineTool : CadTool
     private readonly List<double> _bulges = [];
     private readonly List<double> _tangents = [];
     private bool _arcMode;
+    private bool _askLength;
     private int? _id;
 
     public override string Name => "PLINE";
@@ -322,13 +323,34 @@ internal sealed class CadPolylineTool : CadTool
 
     private double Tangent => _tangents.Count > 0 ? _tangents[^1] : 0;
 
-    public override string Prompt => _points.Count == 0
+    public override bool AcceptsNumber => _askLength;
+
+    public override string Prompt => _askLength
+        ? "PLINE Odredite duljinu segmenta (u smjeru prethodnog):"
+        : _points.Count == 0
         ? "PLINE Odredite početnu točku:"
         : _arcMode
             ? "PLINE Odredite krajnju točku luka ili [L/U] (L = ravni segment):"
             : _points.Count >= 3
-                ? "PLINE Odredite sljedeću točku ili [A/C/U] (A = luk):"
-                : "PLINE Odredite sljedeću točku ili [A/U] (A = luk):";
+                ? "PLINE Odredite sljedeću točku ili [A/C/L/U] (A = luk, L = duljina):"
+                : "PLINE Odredite sljedeću točku ili [A/L/U] (A = luk, L = duljina):";
+
+    public override CadToolOutcome Number(CadToolEnv env, double value)
+    {
+        if (!_askLength)
+        {
+            return base.Number(env, value);
+        }
+
+        if (!double.IsFinite(value) || !(value > 1e-9))
+        {
+            return CadToolOutcome.Say("Duljina mora biti veća od nule.");
+        }
+
+        _askLength = false;
+        var last = _points[^1];
+        return Point(env, new Point2(last.X + (value * Math.Cos(Tangent)), last.Y + (value * Math.Sin(Tangent))));
+    }
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
@@ -401,9 +423,21 @@ internal sealed class CadPolylineTool : CadTool
                 _arcMode = true;
                 return CadToolOutcome.Nothing;
             case "L":
+                if (!_arcMode)
+                {
+                    if (_points.Count < 2)
+                    {
+                        return CadToolOutcome.Say("Najprije nacrtajte barem jedan segment; duljina ide u njegovu smjeru.");
+                    }
+
+                    _askLength = true;
+                    return CadToolOutcome.Nothing;
+                }
+
                 _arcMode = false;
                 return CadToolOutcome.Nothing;
             case "U":
+                _askLength = false;
                 if (_points.Count == 0)
                 {
                     return CadToolOutcome.Say("Nema točke za poništavanje.");
@@ -436,6 +470,12 @@ internal sealed class CadPolylineTool : CadTool
 
     public override CadToolOutcome Finish(CadToolEnv env)
     {
+        if (_askLength)
+        {
+            _askLength = false;
+            return CadToolOutcome.Nothing;
+        }
+
         if (_points.Count == 0 && env.LastPoint is { } last)
         {
             _points.Add(last);
@@ -716,6 +756,12 @@ internal sealed class CadRectTool : CadTool
         ChamferFirst,
         ChamferSecond,
         FilletRadius,
+        DimLength,
+        DimWidth,
+        Area,
+        AreaBasis,
+        AreaValue,
+        Rotation,
     }
 
     private Point2? _first;
@@ -724,12 +770,18 @@ internal sealed class CadRectTool : CadTool
     private double _chamfer2;
     private double _fillet;
     private double _pendingChamfer1;
+    private double _angleRadians;
+    private double _pendingLength;
+    private double _area;
+    private bool _baseIsLength;
+    private double? _fixedLength;
+    private double? _fixedWidth;
 
     public override string Name => "RECT";
 
     public override CadToolWants Wants => CadToolWants.Point;
 
-    public override bool AcceptsNumber => _stage != Stage.Corner;
+    public override bool AcceptsNumber => _stage != Stage.Corner && _stage != Stage.AreaBasis;
 
     public override Point2? BasePoint => _stage == Stage.Corner ? _first : null;
 
@@ -738,13 +790,28 @@ internal sealed class CadRectTool : CadTool
         Stage.ChamferFirst => Inv($"RECT Prva udaljenost ukošenja <{_chamfer1:0.###}>:"),
         Stage.ChamferSecond => Inv($"RECT Druga udaljenost ukošenja <{_chamfer2:0.###}>:"),
         Stage.FilletRadius => Inv($"RECT Polumjer zaobljenja <{_fillet:0.###}>:"),
+        Stage.DimLength => "RECT Odredite duljinu pravokutnika (uz X):",
+        Stage.DimWidth => "RECT Odredite širinu pravokutnika (uz Y):",
+        Stage.Area => "RECT Unesite površinu pravokutnika:",
+        Stage.AreaBasis => "RECT Izračunaj ostale dimenzije na temelju [L/W] (L = duljina, W = širina):",
+        Stage.AreaValue => _baseIsLength ? "RECT Unesite duljinu pravokutnika:" : "RECT Unesite širinu pravokutnika:",
+        Stage.Rotation => Inv($"RECT Odredite kut rotacije u stupnjevima <{_angleRadians * 180.0 / Math.PI:0.###}>:"),
         _ => _first is null
-            ? "RECT Odredite prvi kut ili [C/F] (C = ukošenje, F = zaobljenje):"
-            : "RECT Odredite suprotni kut (ili @širina,visina):",
+            ? "RECT Odredite prvi kut ili [C/F/D/A/R] (C = ukošenje, F = zaobljenje, D = dimenzije, A = površina, R = rotacija):"
+            : _fixedLength is not null
+                ? "RECT Odredite smjer drugog kuta (dimenzije su zadane):"
+                : "RECT Odredite suprotni kut (ili @širina,visina):",
     };
 
     public override CadToolOutcome Text(CadToolEnv env, string keyword)
     {
+        if (_stage == Stage.AreaBasis && keyword is "L" or "W")
+        {
+            _baseIsLength = keyword == "L";
+            _stage = Stage.AreaValue;
+            return CadToolOutcome.Nothing;
+        }
+
         if (_stage != Stage.Corner || _first is not null)
         {
             return base.Text(env, keyword);
@@ -758,6 +825,15 @@ internal sealed class CadRectTool : CadTool
             case "F":
                 _stage = Stage.FilletRadius;
                 return CadToolOutcome.Nothing;
+            case "D":
+                _stage = Stage.DimLength;
+                return CadToolOutcome.Nothing;
+            case "A":
+                _stage = Stage.Area;
+                return CadToolOutcome.Nothing;
+            case "R":
+                _stage = Stage.Rotation;
+                return CadToolOutcome.Nothing;
             default:
                 return base.Text(env, keyword);
         }
@@ -765,6 +841,48 @@ internal sealed class CadRectTool : CadTool
 
     public override CadToolOutcome Number(CadToolEnv env, double value)
     {
+        if (_stage == Stage.Rotation)
+        {
+            if (!double.IsFinite(value))
+            {
+                return CadToolOutcome.Say("Kut mora biti broj.");
+            }
+
+            _angleRadians = value * Math.PI / 180.0;
+            _stage = Stage.Corner;
+            return CadToolOutcome.Say(Inv($"  Rotacija: {value:0.###}°"));
+        }
+
+        if (_stage is Stage.DimLength or Stage.DimWidth or Stage.Area or Stage.AreaValue)
+        {
+            if (!double.IsFinite(value) || !(value > 1e-9))
+            {
+                return CadToolOutcome.Say("Vrijednost mora biti veća od nule.");
+            }
+
+            switch (_stage)
+            {
+                case Stage.DimLength:
+                    _pendingLength = value;
+                    _stage = Stage.DimWidth;
+                    return CadToolOutcome.Nothing;
+                case Stage.DimWidth:
+                    _fixedLength = _pendingLength;
+                    _fixedWidth = value;
+                    _stage = Stage.Corner;
+                    return CadToolOutcome.Say(Inv($"  Dimenzije: {_pendingLength:0.###} × {value:0.###}"));
+                case Stage.Area:
+                    _area = value;
+                    _stage = Stage.AreaBasis;
+                    return CadToolOutcome.Nothing;
+                default:
+                    _fixedLength = _baseIsLength ? value : _area / value;
+                    _fixedWidth = _baseIsLength ? _area / value : value;
+                    _stage = Stage.Corner;
+                    return CadToolOutcome.Say(Inv($"  Dimenzije: {_fixedLength:0.###} × {_fixedWidth:0.###}"));
+            }
+        }
+
         if (!double.IsFinite(value) || value < 0)
         {
             return CadToolOutcome.Say("Udaljenost ne smije biti negativna.");
@@ -806,7 +924,7 @@ internal sealed class CadRectTool : CadTool
             return CadToolOutcome.Nothing;
         }
 
-        var rect = CadShapes.RectangleCorners(env.Layer, Cp(first), Cp(point), _chamfer1, _chamfer2, _fillet);
+        var rect = BuildRect(env.Layer, first, point);
         if (rect is null)
         {
             return CadToolOutcome.Say("Pravokutnik nulte veličine ili su ukošenja/zaobljenja prevelika; zadajte drugi kut.");
@@ -834,15 +952,54 @@ internal sealed class CadRectTool : CadTool
                 _chamfer2 = 0;
                 _stage = Stage.Corner;
                 return CadToolOutcome.Nothing;
+            case Stage.DimLength:
+            case Stage.DimWidth:
+            case Stage.Area:
+            case Stage.AreaBasis:
+            case Stage.AreaValue:
+            case Stage.Rotation:
+                _stage = Stage.Corner;
+                return CadToolOutcome.Nothing;
             default:
                 return new CadToolOutcome(null, null, End: true);
         }
     }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
-        => _stage == Stage.Corner && _first is { } f && CadShapes.RectangleCorners(env.Layer, Cp(f), Cp(cursor), _chamfer1, _chamfer2, _fillet) is { } rect
+        => _stage == Stage.Corner && _first is { } f && BuildRect(env.Layer, f, cursor) is { } rect
             ? [rect]
             : [];
+
+    /// <summary>Pravokutnik u okviru zakrenutom za zadani kut oko prvog kuta; uz zadane dimenzije kursor samo bira kvadrant.</summary>
+    private CadPolyline? BuildRect(string layer, Point2 first, Point2 cursor)
+    {
+        var dx = cursor.X - first.X;
+        var dy = cursor.Y - first.Y;
+        var cos = Math.Cos(_angleRadians);
+        var sin = Math.Sin(_angleRadians);
+        var lx = (dx * cos) + (dy * sin);
+        var ly = (-dx * sin) + (dy * cos);
+        if (_fixedLength is { } length && _fixedWidth is { } width)
+        {
+            lx = (lx < 0 ? -1 : 1) * length;
+            ly = (ly < 0 ? -1 : 1) * width;
+        }
+
+        var local = CadShapes.RectangleCorners(layer, new CadPoint(0, 0), new CadPoint(lx, ly), _chamfer1, _chamfer2, _fillet);
+        if (local is null)
+        {
+            return null;
+        }
+
+        var vertices = new CadVertex[local.Vertices.Count];
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var v = local.Vertices[i];
+            vertices[i] = new CadVertex(first.X + (v.X * cos) - (v.Y * sin), first.Y + (v.X * sin) + (v.Y * cos), v.Bulge);
+        }
+
+        return new CadPolyline(local.Id, local.Layer, vertices, local.Closed);
+    }
 }
 
 /// <summary>
