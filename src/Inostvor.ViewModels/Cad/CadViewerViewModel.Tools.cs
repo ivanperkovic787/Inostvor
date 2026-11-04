@@ -23,10 +23,11 @@ public sealed partial class CadViewerViewModel
     private List<ScenePreviewPath> _previewPaths = [];
     private Point2? _lastPoint;
     private CadDocument? _toolDocument;
+    private readonly CadCornerSettings _cornerSettings = new();
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "ELLIPSE", "POINT",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "POINT",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -108,9 +109,10 @@ public sealed partial class CadViewerViewModel
         }
 
         ResetInquiry();
-        if (key == "TRIM" && _selection.Count > 0)
+        if (key is "TRIM" or "EXTEND" or "FILLET" or "CHAMFER" or "STRETCH" && _selection.Count > 0)
         {
-            // Kao u AutoCAD-u: TRIM ne koristi prethodni odabir kao rubove; Enter u fazi rubova = svi objekti.
+            // Kao u AutoCAD-u: TRIM/EXTEND ne koriste prethodni odabir kao rubove (Enter u fazi rubova = svi objekti), a FILLET, CHAMFER
+            // i STRETCH uvijek biraju sami.
             _selection.Clear();
             OnSelectionChanged();
         }
@@ -159,6 +161,7 @@ public sealed partial class CadViewerViewModel
             "CIRCLE" => new CadCircleTool(),
             "ARC" => new CadArcTool(),
             "RECT" => new CadRectTool(),
+            "POLYGON" => new CadPolygonTool(_cornerSettings),
             "ELLIPSE" => new CadEllipseTool(),
             "POINT" => new CadPointTool(),
             "MOVE" => new CadMoveTool(preselected),
@@ -169,6 +172,10 @@ public sealed partial class CadViewerViewModel
             "ERASE" => new CadEraseTool(),
             "OFFSET" => new CadOffsetTool(),
             "TRIM" => new CadTrimTool(),
+            "EXTEND" => new CadTrimTool(extendMode: true),
+            "FILLET" => new CadCornerTool(chamfer: false, _cornerSettings),
+            "CHAMFER" => new CadCornerTool(chamfer: true, _cornerSettings),
+            "STRETCH" => new CadStretchTool(),
             "DIMLINEAR" => new CadDimLinearTool(aligned: false),
             "DIMALIGNED" => new CadDimLinearTool(aligned: true),
             "DIMCONTINUE" => new CadDimChainTool(baseline: false, _document),

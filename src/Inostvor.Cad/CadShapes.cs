@@ -236,6 +236,59 @@ public static class CadShapes
         return new CadEllipse(0, layer, center, major, a / b, 0, 2 * Math.PI);
     }
 
+    /// <summary>Najmanji i najveći broj stranica pravilnog mnogokuta (kao POLYGON u AutoCAD-u).</summary>
+    public const int MinPolygonSides = 3;
+
+    public const int MaxPolygonSides = 1024;
+
+    /// <summary>
+    /// Pravilni mnogokut kao zatvorena polilinija. Upisan (<paramref name="circumscribed"/> = false): <paramref name="radius"/> je udaljenost
+    /// do vrhova, a prvi vrh je u smjeru <paramref name="angleRadians"/>. Opisan: <paramref name="radius"/> je udaljenost do sredine stranica
+    /// (polumjer upisane kružnice), a sredina jedne stranice je u smjeru <paramref name="angleRadians"/>. <c>null</c> za neispravan unos.
+    /// </summary>
+    public static CadPolyline? Polygon(string layer, int sides, CadPoint center, double radius, double angleRadians, bool circumscribed)
+    {
+        if (sides is < MinPolygonSides or > MaxPolygonSides || !(radius > Eps) || !double.IsFinite(radius) || !double.IsFinite(angleRadians))
+        {
+            return null;
+        }
+
+        var step = 2 * Math.PI / sides;
+        var corner = circumscribed ? radius / Math.Cos(Math.PI / sides) : radius;
+        var first = circumscribed ? angleRadians - (Math.PI / sides) : angleRadians;
+        var vertices = new CadVertex[sides];
+        for (var i = 0; i < sides; i++)
+        {
+            var a = first + (i * step);
+            vertices[i] = new CadVertex(center.X + (corner * Math.Cos(a)), center.Y + (corner * Math.Sin(a)), 0);
+        }
+
+        return new CadPolyline(0, layer, vertices, true);
+    }
+
+    /// <summary>
+    /// Pravilni mnogokut zadan jednom stranicom (opcija Edge): stranica ide od <paramref name="a"/> do <paramref name="b"/>, a mnogokut je
+    /// s LIJEVE strane (suprotno od kazaljke, kao u AutoCAD-u). <c>null</c> za neispravan unos.
+    /// </summary>
+    public static CadPolyline? PolygonFromEdge(string layer, int sides, CadPoint a, CadPoint b)
+    {
+        var side = Dist(a, b);
+        if (sides is < MinPolygonSides or > MaxPolygonSides || side < Eps)
+        {
+            return null;
+        }
+
+        var apothem = side / (2 * Math.Tan(Math.PI / sides));
+        var mx = (a.X + b.X) / 2;
+        var my = (a.Y + b.Y) / 2;
+        var nx = -(b.Y - a.Y) / side; // lijeva normala
+        var ny = (b.X - a.X) / side;
+        var center = new CadPoint(mx + (nx * apothem), my + (ny * apothem));
+        var circumRadius = side / (2 * Math.Sin(Math.PI / sides));
+        var startAngle = Math.Atan2(a.Y - center.Y, a.X - center.X);
+        return Polygon(layer, sides, center, circumRadius, startAngle, circumscribed: false);
+    }
+
     private static double AngleDegrees(CadPoint center, CadPoint p)
     {
         var a = Math.Atan2(p.Y - center.Y, p.X - center.X) * 180.0 / Math.PI;

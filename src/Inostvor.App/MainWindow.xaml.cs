@@ -130,8 +130,9 @@ public sealed partial class MainWindow : Window
         // Naredbe crtanja i izmjene: gumbi palete i stavke izbornika pokreću ISTU naredbu (StartTool); stanje gumba prati VM.
         ToggleButton[] toolButtons =
         [
-            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolEllipse, CadToolPoint,
-            CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExplode,
+            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolPoint,
+            CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
+            CadToolFillet, CadToolChamfer, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];
@@ -146,8 +147,9 @@ public sealed partial class MainWindow : Window
 
         MenuFlyoutItem[] toolMenuItems =
         [
-            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuEllipse, CadMenuPoint,
-            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuMatchProp,
+            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuPoint,
+            CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuStretch, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuExtend,
+            CadMenuFillet, CadMenuChamfer, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
             CadMenuDimArc, CadMenuDimCenter, CadMenuDimAngular, CadMenuDimOrdinate, CadMenuDimBreak,
         ];

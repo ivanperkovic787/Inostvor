@@ -561,11 +561,11 @@ public static class CadTrim
     /// Shift+klik u TRIM-u: produži dužinu ili otvorenu poliliniju (bez lukova) s kraja bližeg kliku do najbližeg ruba u smjeru
     /// produženja. Rubovi su kao kod skraćivanja (odabrani ili svi ostali nacrtani entiteti).
     /// </summary>
-    public static CadTrimResult Extend(CadDocument document, CadEntity target, CadPoint click, IReadOnlyCollection<int>? edgeIds = null)
+    public static CadTrimResult Extend(CadDocument document, CadEntity target, CadPoint click, IReadOnlyCollection<int>? edgeIds = null, bool extendEdges = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(target);
-        var boundaries = BoundariesFor(document, target.Id, edgeIds, false);
+        var boundaries = BoundariesFor(document, target.Id, edgeIds, extendEdges);
         switch (target)
         {
             case CadLine l:
@@ -601,9 +601,66 @@ public static class CadTrim
                 return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
             }
 
+            case CadArc arc:
+                return ExtendArc(arc, click, boundaries);
             default:
-                return CadTrimResult.Fail("Produženje (Shift) podržano je za dužine i otvorene polilinije bez lukova.");
+                return CadTrimResult.Fail("Produženje je podržano za dužine, lukove i otvorene polilinije bez lukova.");
         }
+    }
+
+    /// <summary>Luk se produžuje s kraja bližeg kliku, po svojoj kružnici, do najbližeg ruba (ne dalje od početka luka).</summary>
+    private static CadTrimResult ExtendArc(CadArc arc, CadPoint click, List<CadSnap.Prim> boundaries)
+    {
+        var startRad = arc.StartAngle * Math.PI / 180.0;
+        var endRad = arc.EndAngle * Math.PI / 180.0;
+        var s = new CadPoint(arc.Center.X + (arc.Radius * Math.Cos(startRad)), arc.Center.Y + (arc.Radius * Math.Sin(startRad)));
+        var e = new CadPoint(arc.Center.X + (arc.Radius * Math.Cos(endRad)), arc.Center.Y + (arc.Radius * Math.Sin(endRad)));
+        var atEnd = Hypot(click, e) < Hypot(click, s);
+        var gap = 360.0 - (arc.SweepRadians * 180.0 / Math.PI);
+        if (gap < 1e-6)
+        {
+            return CadTrimResult.Fail("Luk je već pun krug.");
+        }
+
+        var circle = CadSnap.Prim.Arc(arc.Center, arc.Radius, 0, TwoPi);
+        var best = double.PositiveInfinity;
+        var points = new List<CadPoint>();
+        foreach (var boundary in boundaries)
+        {
+            points.Clear();
+            CadSnap.Intersect(circle, boundary, points);
+            foreach (var q in points)
+            {
+                var phi = Math.Atan2(q.Y - arc.Center.Y, q.X - arc.Center.X) * 180.0 / Math.PI;
+                var delta = atEnd ? phi - arc.EndAngle : arc.StartAngle - phi;
+                delta %= 360.0;
+                if (delta < 0)
+                {
+                    delta += 360.0;
+                }
+
+                if (delta > 1e-7 && delta < gap - 1e-7 && delta < best)
+                {
+                    best = delta;
+                }
+            }
+        }
+
+        if (double.IsPositiveInfinity(best))
+        {
+            return CadTrimResult.Fail("Nema ruba u smjeru produženja.");
+        }
+
+        var extended = atEnd
+            ? new CadArc(0, arc.Layer, arc.Center, arc.Radius, arc.StartAngle, Wrap360(arc.EndAngle + best))
+            : new CadArc(0, arc.Layer, arc.Center, arc.Radius, Wrap360(arc.StartAngle - best), arc.EndAngle);
+        return new CadTrimResult(true, null, [extended]);
+    }
+
+    private static double Wrap360(double degrees)
+    {
+        var d = degrees % 360.0;
+        return d < 0 ? d + 360.0 : d;
     }
 
     private static double Hypot(CadPoint a, CadPoint b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));

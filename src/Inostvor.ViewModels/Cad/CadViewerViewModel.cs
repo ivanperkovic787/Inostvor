@@ -1702,6 +1702,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         _band = null;
         var b = band.Bounds;
         var window = new CadBounds(b.MinX, b.MinY, b.MaxX, b.MaxY);
+        _tool?.NoteSelectionWindow(window, band.IsCrossing); // STRETCH pomiče samo točke unutar okvira
         var picked = CadHitTester.PickWindow(_document, window, band.IsCrossing);
         var hits = (band.IsCrossing ? RefineCrossing(picked, window, b) : picked)
             .Select(e => e.Id)
