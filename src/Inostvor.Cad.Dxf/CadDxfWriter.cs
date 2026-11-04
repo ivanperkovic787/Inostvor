@@ -117,7 +117,7 @@ public static class CadDxfWriter
     {
         // Izrez 6a: SPLINE se u CAD-u samo cita/prikazuje. Zapis nije dokazan (spike R-4: netDxf mijenja geometriju), a
         // pretvorba u polilinije bi tiho zamijenila krivulju — zato IZRIJEKOM odbijamo, nikad ne izostavljamo ni ne pretvaramo.
-        var splines = document.Entities.OfType<CadSpline>().Count();
+        var splines = document.Entities.OfType<CadSpline>().Count(s => !CadSplineFit.IsWritable(s));
         if (splines > 0)
         {
             throw new NotSupportedException(
@@ -179,6 +179,7 @@ public static class CadDxfWriter
                 CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),
                 CadPointMark pm => new netDxf.Entities.Point(new Vector2(pm.Position.X, pm.Position.Y)),
                 CadEllipse el => BuildEllipse(el),
+                CadSpline sp => BuildSpline(sp),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge)).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
@@ -227,6 +228,14 @@ public static class CadDxfWriter
         CadDimDxf.AddExtras(result, dim.Style);
 
         return result;
+    }
+
+    /// <summary>Čisti kubični spline (vidi <see cref="CadSplineFit.IsWritable"/>): kontrolne točke i čvorovi se zapisuju točno kako su u modelu.</summary>
+    private static Spline BuildSpline(CadSpline s)
+    {
+        var control = s.ControlPoints.Select(p => new Vector3(p.X, p.Y, 0)).ToList();
+        var weights = s.ControlPoints.Select(_ => 1.0).ToList();
+        return new Spline(control, weights, s.Knots.ToList(), (short)s.Degree, false);
     }
 
     /// <summary>Parametri t → polarni kutovi u stupnjevima (netDxf): θ = atan2(b·sin t, a·cos t).</summary>

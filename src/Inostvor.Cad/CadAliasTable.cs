@@ -13,7 +13,7 @@ public sealed class CadAliasTable
     /// <summary>Naredbe naredbenog retka (kanonski nazivi; RECT je AutoCAD-ov RECTANG).</summary>
     public static IReadOnlyList<string> Commands { get; } =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "POINT", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
         "FILLET", "CHAMFER", "ERASE", "EXPLODE", "ZOOM",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
@@ -31,6 +31,7 @@ public sealed class CadAliasTable
         ["REC"] = "RECT",
         ["RECTANG"] = "RECT",
         ["EL"] = "ELLIPSE",
+        ["SPL"] = "SPLINE",
         ["PO"] = "POINT",
         ["M"] = "MOVE",
         ["CO"] = "COPY",

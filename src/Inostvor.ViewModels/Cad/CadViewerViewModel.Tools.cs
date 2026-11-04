@@ -27,7 +27,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "POINT",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -163,6 +163,7 @@ public sealed partial class CadViewerViewModel
             "RECT" => new CadRectTool(),
             "POLYGON" => new CadPolygonTool(_cornerSettings),
             "ELLIPSE" => new CadEllipseTool(),
+            "SPLINE" => new CadSplineTool(),
             "POINT" => new CadPointTool(),
             "MOVE" => new CadMoveTool(preselected),
             "COPY" => new CadCopyTool(preselected),

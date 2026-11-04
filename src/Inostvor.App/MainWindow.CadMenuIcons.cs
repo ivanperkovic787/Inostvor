@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         ["ARC"] = new(20, ["M3.5,15.5 A8,8 0 0 1 16.5,15.5"], [(3.5, 15.5)]),
         ["RECT"] = new(20, ["M3,5 H17 V15 H3 Z"], [(3, 15)]),
         ["ELLIPSE"] = new(20, ["M2,10 A8,5 0 1 0 18,10 A8,5 0 1 0 2,10"], [(2, 10), (18, 10), (10, 5)]),
+        ["SPLINE"] = new(20, ["M2.5,14 C6,2 9,2 10,10 C11,18 14,18 17.5,6"], [(2.5, 14), (10, 10), (17.5, 6)]),
         ["POINT"] = new(20, [], [(10, 10)]),
         ["MOVE"] = new(20, ["M10,2 V18 M2,10 H18 M10,2 L7.5,4.5 M10,2 L12.5,4.5 M10,18 L7.5,15.5 M10,18 L12.5,15.5 M2,10 L4.5,7.5 M2,10 L4.5,12.5 M18,10 L15.5,7.5 M18,10 L15.5,12.5"], [(10, 10)]),
         ["COPY"] = new(20, ["M3,7 H12 V16 H3 Z M7,4 H17 V13 H12"], [(3, 16)]),
@@ -90,7 +91,7 @@ public sealed partial class MainWindow
     {
         (MenuFlyoutItem Item, string Key)[] map =
         [
-            (CadMenuLine, "LINE"), (CadMenuPline, "PLINE"), (CadMenuCircle, "CIRCLE"), (CadMenuArc, "ARC"), (CadMenuRect, "RECT"), (CadMenuEllipse, "ELLIPSE"), (CadMenuPoint, "POINT"),
+            (CadMenuLine, "LINE"), (CadMenuPline, "PLINE"), (CadMenuCircle, "CIRCLE"), (CadMenuArc, "ARC"), (CadMenuRect, "RECT"), (CadMenuEllipse, "ELLIPSE"), (CadMenuSpline, "SPLINE"), (CadMenuPoint, "POINT"),
             (CadMenuMove, "MOVE"), (CadMenuCopy, "COPY"), (CadMenuRotate, "ROTATE"), (CadMenuScale, "SCALE"), (CadMenuZoom, "ZOOM"),
             (CadMenuMirror, "MIRROR"), (CadMenuOffset, "OFFSET"), (CadMenuTrim, "TRIM"), (CadMenuMatchProp, "MATCHPROP"), (CadMenuProperties, "PROPERTIES"),
             (CadMenuExtend, "EXTEND"), (CadMenuPolygon, "POLYGON"), (CadMenuFillet, "FILLET"), (CadMenuChamfer, "CHAMFER"), (CadMenuStretch, "STRETCH"),

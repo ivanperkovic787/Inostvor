@@ -60,8 +60,8 @@ public static class CadExportPolicy
                     "Zapis je odbijen radi zaštite izvornog crteža; odaberi drugu datoteku.", []);
         }
 
-        // Izrez 6a: SPLINE se samo prikazuje. Izvoz se odbija IZRIJEKOM (ne izostavlja se i ne pretvara u polilinije).
-        var splines = document.Entities.OfType<CadSpline>().Count();
+        // Izrez 6a: SPLINE koji nije čisti kubični (naredba SPLINE) se samo prikazuje. Izvoz se odbija IZRIJEKOM (ne izostavlja se i ne pretvara u polilinije).
+        var splines = document.Entities.OfType<CadSpline>().Count(s => !CadSplineFit.IsWritable(s));
         if (splines > 0)
         {
             return new CadExportAssessment(false, false,

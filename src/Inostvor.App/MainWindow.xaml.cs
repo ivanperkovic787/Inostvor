@@ -130,7 +130,7 @@ public sealed partial class MainWindow : Window
         // Naredbe crtanja i izmjene: gumbi palete i stavke izbornika pokreću ISTU naredbu (StartTool); stanje gumba prati VM.
         ToggleButton[] toolButtons =
         [
-            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolPoint,
+            CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolSpline, CadToolPoint,
             CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
             CadToolFillet, CadToolChamfer, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
@@ -147,7 +147,7 @@ public sealed partial class MainWindow : Window
 
         MenuFlyoutItem[] toolMenuItems =
         [
-            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuPoint,
+            CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuSpline, CadMenuPoint,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuStretch, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuExtend,
             CadMenuFillet, CadMenuChamfer, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,

@@ -124,7 +124,7 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
         var doc = read.Document!;
         var dest = P("izvoz.dxf");
 
-        var splines = doc.Entities.OfType<CadSpline>().Count();
+        var splines = doc.Entities.OfType<CadSpline>().Count(s => !CadSplineFit.IsWritable(s));
         if (splines > 0)
         {
             var refused = CadDxfWriter.Write(doc, dest, acknowledgeUnsupported: true);
@@ -132,6 +132,16 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
             refused.Error.ShouldNotBeNull().ShouldContain("SPLINE");
             File.Exists(dest).ShouldBeFalse();
             _out.WriteLine($"{file}: SPLINE x {splines} -> izvoz izricito odbijen, datoteka nije nastala");
+        }
+        else if (doc.Entities.OfType<CadSpline>().Any())
+        {
+            // Svi splineovi su čisti kubični: zapisuju se; kod ponovnog čitanja broj entiteta i splineova mora ostati isti.
+            var w = CadDxfWriter.Write(doc, dest, acknowledgeUnsupported: true);
+            w.Success.ShouldBeTrue(w.Error);
+            var back = CadDxfReader.Read(dest);
+            back.Success.ShouldBeTrue(back.Error);
+            back.Document!.Entities.OfType<CadSpline>().Count().ShouldBe(doc.Entities.OfType<CadSpline>().Count());
+            back.Document.Entities.Count.ShouldBe(doc.Entities.Count);
         }
         else
         {
