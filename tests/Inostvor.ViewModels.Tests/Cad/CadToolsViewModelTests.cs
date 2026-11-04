@@ -693,6 +693,73 @@ public sealed class CadToolsViewModelTests
     }
 
     [Fact]
+    public void Rotate_OpcijaC_ZadrzavaIzvornikIDodajeRotiranuKopiju()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("ROTATE");
+        Type(vm, "0,0");
+        Type(vm, "C");
+
+        Type(vm, "90");
+
+        Entities(vm).Count.ShouldBe(2);
+        Entities(vm)[0].ShouldBeOfType<CadLine>().End.X.ShouldBe(100, Tol);
+        var copy = Entities(vm)[1].ShouldBeOfType<CadLine>();
+        copy.End.X.ShouldBe(0, Tol);
+        copy.End.Y.ShouldBe(100, Tol);
+    }
+
+    [Fact]
+    public void Scale_OpcijaC_ZadrzavaIzvornikIDodajeUvecanuKopiju()
+    {
+        var vm = Open();
+        vm.SelectAll();
+        vm.StartTool("SCALE");
+        Type(vm, "0,0");
+        Type(vm, "C");
+
+        Type(vm, "2");
+
+        Entities(vm).Count.ShouldBe(2);
+        Entities(vm)[0].ShouldBeOfType<CadLine>().End.X.ShouldBe(100, Tol);
+        Entities(vm)[1].ShouldBeOfType<CadLine>().End.X.ShouldBe(200, Tol);
+    }
+
+    [Fact]
+    public void Offset_OpcijaE_BriseIzvorNakonOdmaka()
+    {
+        var vm = Open();
+        vm.StartTool("OFFSET");
+        Type(vm, "E");
+        Type(vm, "Y");
+        Type(vm, "5");
+        Click(vm, 50, 0);
+        Click(vm, 30, 20);
+
+        vm.FinishTool();
+
+        var only = Entities(vm).ShouldHaveSingleItem().ShouldBeOfType<CadLine>();
+        only.Start.Y.ShouldBe(5, Tol);
+    }
+
+    [Fact]
+    public void Offset_OpcijaM_PraviViseOdmakaOdIstogObjekta()
+    {
+        var vm = Open();
+        vm.StartTool("OFFSET");
+        Type(vm, "5");
+        Click(vm, 50, 0);
+        Type(vm, "M");
+        Click(vm, 30, 20);
+        Click(vm, 30, -20);
+
+        vm.FinishTool();
+
+        Entities(vm).Count.ShouldBe(3);
+    }
+
+    [Fact]
     public void Mirror_StvaraZrcaljenuKopijuIzvornikOstaje()
     {
         var vm = Open();

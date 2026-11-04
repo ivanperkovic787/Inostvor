@@ -1534,6 +1534,7 @@ internal sealed class CadRotateTool(IReadOnlyList<CadEntity> preselected) : CadS
 
     private Ref _ref = Ref.None;
     private double _referenceRadians;
+    private bool _copy;
 
     public override string Name => "ROTATE";
 
@@ -1549,7 +1550,7 @@ internal sealed class CadRotateTool(IReadOnlyList<CadEntity> preselected) : CadS
         {
             Ref.Reference => "ROTATE Odredite referentni kut <0>:",
             Ref.NewAngle => "ROTATE Odredite novi kut:",
-            _ => "ROTATE Odredite kut rotacije ili [R]:",
+            _ => "ROTATE Odredite kut rotacije ili [C/R]:",
         },
     };
 
@@ -1559,6 +1560,12 @@ internal sealed class CadRotateTool(IReadOnlyList<CadEntity> preselected) : CadS
         {
             _ref = Ref.Reference;
             return CadToolOutcome.Nothing;
+        }
+
+        if (keyword == "C" && CurrentPhase == Phase.Second && _ref == Ref.None && !_copy)
+        {
+            _copy = true;
+            return CadToolOutcome.Say("  Rotacija kopije; izvornik ostaje.");
         }
 
         return base.Text(env, keyword);
@@ -1630,8 +1637,9 @@ internal sealed class CadRotateTool(IReadOnlyList<CadEntity> preselected) : CadS
             return new CadToolOutcome(null, "ROTATE: nijedan odabrani entitet nije podržan.", End: true);
         }
 
-        var description = Inv($"ROTATE ({rotated.Count}, {radians * 180.0 / Math.PI:0.###}°)");
-        return new CadToolOutcome(new CadToolEdit([], [], rotated, description), CadMoveTool.CombineNotes("  " + description, note), End: true);
+        var description = Inv($"ROTATE ({rotated.Count}, {radians * 180.0 / Math.PI:0.###}°{(_copy ? ", kopija" : string.Empty)})");
+        var edit = _copy ? new CadToolEdit([], rotated, [], description) : new CadToolEdit([], [], rotated, description);
+        return new CadToolOutcome(edit, CadMoveTool.CombineNotes("  " + description, note), End: true);
     }
 }
 
@@ -1650,6 +1658,7 @@ internal sealed class CadScaleTool(IReadOnlyList<CadEntity> preselected) : CadSe
 
     private Ref _ref = Ref.None;
     private double _referenceLength = 1.0;
+    private bool _copy;
 
     public override string Name => "SCALE";
 
@@ -1665,7 +1674,7 @@ internal sealed class CadScaleTool(IReadOnlyList<CadEntity> preselected) : CadSe
         {
             Ref.Reference => "SCALE Odredite referentnu duljinu <1>:",
             Ref.NewLength => "SCALE Odredite novu duljinu:",
-            _ => "SCALE Odredite faktor mjerila ili [R]:",
+            _ => "SCALE Odredite faktor mjerila ili [C/R]:",
         },
     };
 
@@ -1675,6 +1684,12 @@ internal sealed class CadScaleTool(IReadOnlyList<CadEntity> preselected) : CadSe
         {
             _ref = Ref.Reference;
             return CadToolOutcome.Nothing;
+        }
+
+        if (keyword == "C" && CurrentPhase == Phase.Second && _ref == Ref.None && !_copy)
+        {
+            _copy = true;
+            return CadToolOutcome.Say("  Mjerilo kopije; izvornik ostaje.");
         }
 
         return base.Text(env, keyword);
@@ -1753,8 +1768,9 @@ internal sealed class CadScaleTool(IReadOnlyList<CadEntity> preselected) : CadSe
             return new CadToolOutcome(null, "SCALE: nijedan odabrani entitet nije podržan.", End: true);
         }
 
-        var description = Inv($"SCALE ({scaled.Count}, {factor:0.####})");
-        return new CadToolOutcome(new CadToolEdit([], [], scaled, description), CadMoveTool.CombineNotes("  " + description, note), End: true);
+        var description = Inv($"SCALE ({scaled.Count}, {factor:0.####}{(_copy ? ", kopija" : string.Empty)})");
+        var edit = _copy ? new CadToolEdit([], scaled, [], description) : new CadToolEdit([], [], scaled, description);
+        return new CadToolOutcome(edit, CadMoveTool.CombineNotes("  " + description, note), End: true);
     }
 }
 
@@ -1858,23 +1874,34 @@ internal sealed class CadOffsetTool : CadTool
     private double _distance;
     private Point2? _distanceBase;
     private CadEntity? _target;
+    private bool _erase;
+    private bool _currentLayer;
+    private bool _multiple;
+    private bool _askErase;
+    private bool _askLayer;
 
     public override string Name => "OFFSET";
 
     public override CadToolWants Wants => _step == Step.Pick ? CadToolWants.Entity : CadToolWants.Point;
 
-    public override bool AcceptsNumber => _step == Step.Distance;
+    public override bool AcceptsNumber => _step == Step.Distance && !_askErase && !_askLayer;
 
     public override Point2? BasePoint => _step == Step.Distance ? _distanceBase : null;
 
-    public override string Prompt => _step switch
-    {
-        Step.Distance => _distanceBase is null
-            ? "OFFSET Odredite odmak ili [T] <T>:"
-            : "OFFSET Odredite drugu točku (udaljenost = odmak):",
-        Step.Pick => "OFFSET Odaberite objekt za odmak ili <izlaz>:",
-        _ => _through ? "OFFSET Odredite točku kroz koju prolazi:" : "OFFSET Odredite točku na strani odmaka:",
-    };
+    public override string Prompt => _askErase
+        ? Inv($"OFFSET Obrisati izvorni objekt nakon odmaka? [Y/N] <{(_erase ? 'Y' : 'N')}>:")
+        : _askLayer
+            ? Inv($"OFFSET Unesite sloj za nove objekte [C(urrent)/S(ource)] <{(_currentLayer ? 'C' : 'S')}>:")
+            : _step switch
+            {
+                Step.Distance => _distanceBase is null
+                    ? "OFFSET Odredite odmak ili [T/E/L] <T>:"
+                    : "OFFSET Odredite drugu točku (udaljenost = odmak):",
+                Step.Pick => "OFFSET Odaberite objekt za odmak ili <izlaz>:",
+                _ => _through
+                    ? "OFFSET Odredite točku kroz koju prolazi ili [M]:"
+                    : "OFFSET Odredite točku na strani odmaka ili [M(ultiple)]:",
+            };
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
@@ -1894,19 +1921,33 @@ internal sealed class CadOffsetTool : CadTool
         var target = _target!;
         var distance = _through ? target.DistanceTo(Cp(point)) : _distance;
         var result = CadOffset.TryOffset(target, Cp(point), distance, out var reason);
-        _target = null;
-        _step = Step.Pick;
+        if (!_multiple || result is null)
+        {
+            _target = null;
+            _step = Step.Pick;
+        }
+
         if (result is null)
         {
             return CadToolOutcome.Say("OFFSET: " + reason);
         }
 
+        if (_currentLayer)
+        {
+            result = result with { Layer = env.Layer };
+        }
+
+        // Uz Multiple izvor se briše (opcija E) tek s prvim odmakom; sljedeći odmaci idu od istog (već obrisanog) izvornika.
+        var remove = _erase && !_erased ? new[] { target.Id } : [];
+        _erased |= _erase;
         var description = Inv($"OFFSET: {target.TypeName} #{target.Id} ({distance:0.###})");
-        return new CadToolOutcome(new CadToolEdit([], [result], [], description), "  " + description);
+        return new CadToolOutcome(new CadToolEdit(remove, [result], [], description), "  " + description);
     }
 
+    private bool _erased;
+
     public override CadToolOutcome Number(CadToolEnv env, double value)
-        => _step == Step.Distance ? SetDistance(value) : base.Number(env, value);
+        => AcceptsNumber ? SetDistance(value) : base.Number(env, value);
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
@@ -1917,22 +1958,70 @@ internal sealed class CadOffsetTool : CadTool
         }
 
         _target = entity;
+        _erased = false;
         _step = Step.Side;
         return CadToolOutcome.Nothing;
     }
 
     public override CadToolOutcome Text(CadToolEnv env, string keyword)
     {
-        if (keyword == "T" && _step == Step.Distance)
+        if (_askErase && keyword is "Y" or "N")
         {
-            return BeginThrough();
+            _erase = keyword == "Y";
+            _askErase = false;
+            return CadToolOutcome.Say(Inv($"  Brisanje izvora: {(_erase ? "da" : "ne")}"));
+        }
+
+        if (_askLayer && keyword is "C" or "S")
+        {
+            _currentLayer = keyword == "C";
+            _askLayer = false;
+            return CadToolOutcome.Say("  Sloj novih objekata: " + (_currentLayer ? "trenutni" : "izvorni"));
+        }
+
+        if (_step == Step.Distance && !_askErase && !_askLayer && _distanceBase is null)
+        {
+            switch (keyword)
+            {
+                case "T":
+                    return BeginThrough();
+                case "E":
+                    _askErase = true;
+                    return CadToolOutcome.Nothing;
+                case "L":
+                    _askLayer = true;
+                    return CadToolOutcome.Nothing;
+            }
+        }
+
+        if (keyword == "M" && _step == Step.Side && !_multiple)
+        {
+            _multiple = true;
+            return CadToolOutcome.Say("  Više odmaka: točke na strani, Enter za kraj.");
         }
 
         return base.Text(env, keyword);
     }
 
     public override CadToolOutcome Finish(CadToolEnv env)
-        => _step == Step.Distance && _distanceBase is null ? BeginThrough() : new CadToolOutcome(null, null, End: true);
+    {
+        if (_askErase || _askLayer)
+        {
+            _askErase = false;
+            _askLayer = false;
+            return CadToolOutcome.Nothing;
+        }
+
+        if (_step == Step.Side && _multiple)
+        {
+            _multiple = false;
+            _target = null;
+            _step = Step.Pick;
+            return CadToolOutcome.Nothing;
+        }
+
+        return _step == Step.Distance && _distanceBase is null ? BeginThrough() : new CadToolOutcome(null, null, End: true);
+    }
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
         => _step == Step.Side && _target is { } target
