@@ -27,6 +27,12 @@ internal static class CadInquiry
         point = default;
         var s = (text ?? string.Empty).Trim();
         var relative = s.StartsWith('@');
+        if (s == "@" && previous is { } last)
+        {
+            point = last; // sam "@" = prethodna točka (kao u AutoCAD-u; BREAK: prekid u jednoj točki)
+            return true;
+        }
+
         if (relative)
         {
             if (previous is null)

@@ -707,9 +707,9 @@
         </Grid.ColumnDefinitions>
         <Border Grid.Column="0" Padding="6,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
-          <StackPanel Spacing="6" Width="42">
+          <StackPanel Spacing="6" MinWidth="42">
             <!-- uska traka: gore ikone grupa (DRAW, MODIFY, DIMENSIONING, MECHANICAL SYMBOLS), ispod naredbe odabrane grupe jedna ispod druge -->
-            <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="1">
+            <Border HorizontalAlignment="Left" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="1">
               <StackPanel Spacing="2" x:Name="CadGroupStrip">
               <ToggleButton IsTabStop="False" x:Name="CadGroupDraw" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsChecked="True"
                             ToolTipService.ToolTip="Crtanje (DRAW)">
@@ -731,7 +731,7 @@
             </Border>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="CadGroupColumns">
-            <Border x:Name="CadDrawFrame" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="1">
+            <Border x:Name="CadDrawFrame" HorizontalAlignment="Left" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="1">
             <StackPanel x:Name="CadPanelDraw" Spacing="2">
               <ToggleButton IsTabStop="False" x:Name="CadToolLine" Tag="LINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
@@ -782,7 +782,8 @@
               </ToggleButton>
             </StackPanel>
             </Border>
-            <Border x:Name="CadModifyFrame" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+            <Border x:Name="CadModifyFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
             <StackPanel x:Name="CadPanelModify" Spacing="2">
               <ToggleButton IsTabStop="False" x:Name="CadToolMove" Tag="MOVE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
@@ -863,8 +864,21 @@
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M4,6 H16 M8,6 V3.5 H12 V6 M5.5,6 L6.5,17 H13.5 L14.5,6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8.5,9 V14 M11.5,9 V14" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
               </Button>
             </StackPanel>
+            <StackPanel x:Name="CadPanelModify2" Spacing="2" VerticalAlignment="Top">
+              <ToggleButton IsTabStop="False" x:Name="CadToolBreak" Tag="BREAK" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="BREAK (BR) — prekini: klik na objekt je prva točka, pa druga točka (dio između se briše); @ = prekid u jednoj točki, F = nova prva točka. Dužina, luk, kružnica, polilinija. Upišite ? za opis.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2,10 H7.5 M12.5,10 H18" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M7,5.5 L5.5,14.5 M13,5.5 L11.5,14.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolLengthen" Tag="LENGTHEN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="LENGTHEN (LEN) — produži/skrati kraj: DE (promjena), P (postotak), T (ukupno), DY (dinamički). Dužina, luk, krajnji segment polilinije, spline (samo skraćivanje). Upišite ? za opis.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2.5,10 H12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,10 H17.5 M14.8,7.3 L17.5,10 L14.8,12.7" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+              </ToggleButton>
+            </StackPanel>
+            </StackPanel>
             </Border>
-            <Border x:Name="CadDimFrame" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+            <Border x:Name="CadDimFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
             <StackPanel x:Name="CadPanelDim" Spacing="2">
               <ToggleButton IsTabStop="False" x:Name="CadToolDimLinear" Tag="DIMLINEAR" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"

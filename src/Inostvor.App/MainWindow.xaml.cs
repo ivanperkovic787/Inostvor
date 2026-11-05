@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolSpline, CadToolPoint,
             CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
-            CadToolFillet, CadToolChamfer, CadToolPedit, CadToolJoin, CadToolExplode,
+            CadToolFillet, CadToolChamfer, CadToolPedit, CadToolJoin, CadToolExplode, CadToolBreak, CadToolLengthen,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];

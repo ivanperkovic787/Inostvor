@@ -259,6 +259,48 @@ internal static class CadSplineOps
             return null;
         }
 
+        return AppendLine(layer, work, tip, goal);
+    }
+
+    /// <summary>
+    /// Produžuje kraj splinea ravno po završnoj tangenti za zadanu duljinu (LENGTHEN). <c>null</c> = nije moguće (racionalni spline, degenerirana tangenta).
+    /// </summary>
+    public static CadSpline? ExtendByLength(CadSpline s, bool atEnd, double length)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var source = atEnd ? s : Reverse(s);
+        var work = CadNurbs.Canon(source);
+        var p = work.Degree;
+        if (length <= Eps || p < 1 || work.Points.Any(h => Math.Abs(h.W - 1) > 1e-12))
+        {
+            return null;
+        }
+
+        var tip = new CadPoint(work.Points[^1].X, work.Points[^1].Y);
+        CadPoint? behind = null;
+        for (var i = work.Points.Length - 2; i >= 0 && behind is null; i--)
+        {
+            var c = new CadPoint(work.Points[i].X, work.Points[i].Y);
+            if (Math.Sqrt(Math.Pow(tip.X - c.X, 2) + Math.Pow(tip.Y - c.Y, 2)) > 1e-9)
+            {
+                behind = c;
+            }
+        }
+
+        if (behind is not { } back)
+        {
+            return null;
+        }
+
+        var d = Math.Sqrt(Math.Pow(tip.X - back.X, 2) + Math.Pow(tip.Y - back.Y, 2));
+        var goal = new CadPoint(tip.X + ((tip.X - back.X) / d * length), tip.Y + ((tip.Y - back.Y) / d * length));
+        var extended = AppendLine(s.Layer, work, tip, goal);
+        return atEnd ? extended : Reverse(extended);
+    }
+
+    private static CadSpline AppendLine(string layer, CadNurbs.Work work, CadPoint tip, CadPoint goal)
+    {
+        var p = work.Degree;
         var u1 = work.Knots[^1];
         var span = u1 - work.Knots[0];
         var knots = new double[work.Knots.Length + p];

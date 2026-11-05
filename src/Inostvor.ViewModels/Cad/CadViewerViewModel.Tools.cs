@@ -182,6 +182,8 @@ public sealed partial class CadViewerViewModel
             "EXPLODE" => new CadExplodeTool(),
             "PEDIT" => new CadPeditTool(preselected.Length == 1 ? preselected[0] : null),
             "JOIN" => new CadJoinTool(),
+            "BREAK" => new CadBreakTool(),
+            "LENGTHEN" => new CadLengthenTool(),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
             "PLOTWINDOW" => new CadPlotWindowTool(PlotWindowPicked),

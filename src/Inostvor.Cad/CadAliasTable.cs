@@ -14,7 +14,7 @@ public sealed class CadAliasTable
     public static IReadOnlyList<string> Commands { get; } =
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
-        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "ZOOM", "PAN", "OSNAP", "LAYER", "OPTIONS",
+        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ZOOM", "PAN", "OSNAP", "LAYER", "OPTIONS",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
@@ -55,6 +55,8 @@ public sealed class CadAliasTable
         ["LA"] = "LAYER",
         ["OP"] = "OPTIONS",
         ["J"] = "JOIN",
+        ["BR"] = "BREAK",
+        ["LEN"] = "LENGTHEN",
         ["DI"] = "DIST",
         ["AA"] = "AREA",
         ["LI"] = "LIST",
