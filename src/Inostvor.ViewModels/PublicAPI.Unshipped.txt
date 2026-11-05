@@ -1082,6 +1082,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.UseAliases(Inostvor.Cad.CadAliasTable
 Inostvor.ViewModels.Cad.CadViewerViewModel.DefaultSnapKinds.get -> Inostvor.Cad.CadSnapKinds
 Inostvor.ViewModels.Cad.CadViewerViewModel.UseDefaultSnapKinds(Inostvor.Cad.CadSnapKinds kinds) -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.DimStyleManagerRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.UiCommandRequested -> System.EventHandler<string!>?
 Inostvor.ViewModels.Cad.CadViewerViewModel.DimStyleModels.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Cad.CadDimStyle!>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveDimStyle.get -> Inostvor.Cad.CadDimStyle!
 Inostvor.ViewModels.Cad.CadViewerViewModel.ActiveDimStyleName.get -> string!

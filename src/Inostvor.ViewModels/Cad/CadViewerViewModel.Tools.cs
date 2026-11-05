@@ -16,6 +16,9 @@ public sealed partial class CadViewerViewModel
     private const int CircleSamples = 96;
     private const int EllipseSamples = 128;
 
+    /// <summary>Naredba koju izvodi sučelje (dijalog): OSNAP (postavke magneta), LAYER (upravitelj slojeva), OPTIONS (opcije).</summary>
+    public event EventHandler<string>? UiCommandRequested;
+
     private CadTool? _tool;
     private string? _lastToolName;
     private int[] _previousSelection = [];
@@ -151,10 +154,36 @@ public sealed partial class CadViewerViewModel
             return outcome.Edit is not null;
         }
 
+        if (key == "JOIN" && preselected.Length >= 2)
+        {
+            // Kao EXPLODE (PICKFIRST): već odabrani objekti se spajaju odmah. Bez izmjene ostaje samo poruka s razlogom.
+            _lastToolName = key;
+            var outcome = CadJoinTool.Run(preselected);
+            Log("Naredba: JOIN");
+            if (outcome.Edit is { } joinEdit)
+            {
+                CommitToolEdit(joinEdit, selectAdded: false);
+                _selection.Clear();
+                OnSelectionChanged();
+            }
+
+            foreach (var line in (outcome.Message ?? string.Empty).Split('\n'))
+            {
+                Log(line);
+            }
+
+            InquiryText = (outcome.Message ?? string.Empty).Split('\n')[^1].Trim();
+            RaiseToolState();
+            return outcome.Edit is not null;
+        }
+
         CadTool? tool = key switch
         {
             "EXPLODE" => new CadExplodeTool(),
+            "PEDIT" => new CadPeditTool(preselected.Length == 1 ? preselected[0] : null),
+            "JOIN" => new CadJoinTool(),
             "ZOOM" => NewZoomTool(),
+            "PAN" => new CadPanTool(PanWorld),
             "PLOTWINDOW" => new CadPlotWindowTool(PlotWindowPicked),
             "LINE" => new CadLineTool(),
             "PLINE" => new CadPolylineTool(),
@@ -299,6 +328,11 @@ public sealed partial class CadViewerViewModel
             case "PROPERTIES":
                 _lastToolName = command;
                 ShowProperties();
+                return true;
+            case "OSNAP" or "LAYER" or "OPTIONS":
+                _lastToolName = command;
+                ResetInquiry();
+                UiCommandRequested?.Invoke(this, command);
                 return true;
             case "DIMUPDATE":
                 _lastToolName = command;

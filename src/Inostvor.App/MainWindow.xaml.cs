@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolSpline, CadToolPoint,
             CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
-            CadToolFillet, CadToolChamfer, CadToolExplode,
+            CadToolFillet, CadToolChamfer, CadToolPedit, CadToolJoin, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
         ];
@@ -165,6 +165,21 @@ public sealed partial class MainWindow : Window
         CadDimStyleButton.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
         CadMenuDimStyle.Click += (_, _) => CadViewer.RunCommandByName("DIMSTYLE");
         CadViewer.DimStyleManagerRequested += (_, _) => OpenDimStyleManager();
+        CadViewer.UiCommandRequested += (_, command) =>
+        {
+            switch (command)
+            {
+                case "OSNAP":
+                    OnCadSnapSettings();
+                    break;
+                case "LAYER":
+                    OpenLayerManager();
+                    break;
+                case "OPTIONS":
+                    OpenOptions(Controls.OptionsMode.Cad);
+                    break;
+            }
+        };
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadPlotButton.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadViewer.PlotRequested += (_, _) => OpenPlotDialog();

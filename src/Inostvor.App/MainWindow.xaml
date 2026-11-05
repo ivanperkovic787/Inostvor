@@ -841,6 +841,16 @@
                       ToolTipService.ToolTip="CHAMFER (CHA) — ukošenje: dvije dužine; opcije D (udaljenosti), A (duljina i kut), P (cijela polilinija), T (Trim), M (više), U. Shift = oštar kut.">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M4,17 V10 M11,3 H17" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M4,10 L11,3" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
               </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolPedit" Tag="PEDIT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="PEDIT (PE) — uredi polilineju: C/O zatvori-otvori, J spoji, W širina, E vrhovi (pomakni, umetni, obriši), R obrni smjer, U. Upišite ? za opis.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2.5,16 L7,6 L12,13 L15,8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="4.9" Canvas.Top="3.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /><Path Data="M12.5,12.5 L17.5,4.5 L19,5.5 L14,13.5 Z M12.5,12.5 L12.3,14.7 L14,13.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" /></Canvas></Viewbox>
+              </ToggleButton>
+              <ToggleButton IsTabStop="False" x:Name="CadToolJoin" Tag="JOIN" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="JOIN (J) — spoji: dužine, lukovi i polilinije koji se dodiruju postaju jedna polilinija; opcije F (tolerancija), W (različite širine). Upišite ? za opis.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2,14 L9,14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M11,14 A7,7 0 0 0 18,7" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M9,14 H11" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="3.6" Height="3.6" Canvas.Left="8.2" Canvas.Top="12.2" Fill="{StaticResource CadAccentBrush}" /></Canvas></Viewbox>
+              </ToggleButton>
               <ToggleButton IsTabStop="False" x:Name="CadToolExplode" Tag="EXPLODE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="EXPLODE (X) — razbij: kota postaje dužine, lukovi te blokovi teksta i strelica na trenutnom sloju; tekst-blok se razbija još jednom u dužine.">

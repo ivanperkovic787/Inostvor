@@ -209,7 +209,7 @@ public sealed partial class CadViewerViewModel
 
     private Point2 OrthoConstrain(Point2 world)
     {
-        if (!_orthoOn || !PointPromptActive || _tool is CadZoomTool || SnapBase is not { } origin || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
+        if (!_orthoOn || !PointPromptActive || _tool is CadZoomTool or CadPanTool || SnapBase is not { } origin || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
         {
             return world;
         }

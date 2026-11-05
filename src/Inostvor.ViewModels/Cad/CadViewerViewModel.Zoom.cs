@@ -12,6 +12,14 @@ public sealed partial class CadViewerViewModel
     private CadZoomTool NewZoomTool()
         => new(ZoomAllView, ZoomWindowView, ZoomPreviousView, ZoomFactorView, ZoomCenterView);
 
+    private void PanWorld(double dx, double dy)
+    {
+        PushView();
+        var camera = Viewport.Camera;
+        camera.CenterOn(new Point2(camera.Center.X - dx, camera.Center.Y - dy), camera.Scale);
+        PushScene(keepView: true);
+    }
+
     private void PushView()
     {
         var camera = Viewport.Camera;
