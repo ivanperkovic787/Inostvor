@@ -41,6 +41,7 @@ public sealed partial class R3d19bLicenseFilesTests
         ["licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT"] = "40686C6447A7D5B5D3693068E4571B5F483D7ED335AEEE773EF662440DE4C5D5",
         ["licenses/efcore/LICENSE.txt"] = "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B",
         ["licenses/netDxf/LICENSE"] = "317F37AF0616171536E8CA9C5E51EDDE6E8CBAB1F6986402008F98EA97656F8E",
+        ["licenses/winforms/THIRD-PARTY-NOTICES.TXT"] = "5A412B38EFAE0B162DC0893B319023F4CD14A8985A0F9F9AE01AC052B37A36EB",
     };
 
     private static readonly string[] RequiredFields = ["Version", "License", "Files", "Source"];
@@ -64,7 +65,7 @@ public sealed partial class R3d19bLicenseFilesTests
     public void Kazalo_SvakiZapisImaObveznaPolja()
     {
         var index = ReadIndex();
-        index.Count.ShouldBe(20);
+        index.Count.ShouldBe(22);
         foreach (var (name, fields) in index)
         {
             foreach (var key in RequiredFields)
@@ -81,7 +82,7 @@ public sealed partial class R3d19bLicenseFilesTests
     public void Kazalo_PaketiJedinstveniUFormatuIdVerzija()
     {
         var packages = ReadIndex().Values.Where(f => f.ContainsKey("Packages")).SelectMany(f => SplitList(f["Packages"], ',')).ToList();
-        packages.Count.ShouldBe(49);
+        packages.Count.ShouldBe(51);
         packages.Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(packages.Count);
         packages.ShouldAllBe(p => PackageIdPattern().IsMatch(p));
         packages.ShouldNotContain(p => p.StartsWith("Microsoft.Data.Sqlite/", StringComparison.OrdinalIgnoreCase), "metapaket bez datoteka u izlazu");

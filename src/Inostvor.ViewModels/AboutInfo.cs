@@ -39,6 +39,8 @@ public static class AboutInfo
         new(".NET runtime", "MIT"),
         new("Microsoft.Extensions i System.Diagnostics.EventLog", "MIT"),
         new("Microsoft.Data.Sqlite", "MIT"),
+        new("Microsoft.Win32.SystemEvents", "MIT"),
+        new("System.Drawing.Common", "MIT"),
         new("netDxf", "MIT"),
         new("ACadSharp", "MIT"),
         new("CSUtilities (ugrađen u ACadSharp)", "MIT"),

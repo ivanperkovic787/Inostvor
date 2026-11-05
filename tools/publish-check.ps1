@@ -6,7 +6,8 @@
   1. Gradi Inostvor.App (x64) i u izlazu builda (putanja iz MSBuilda: TargetDir) provjerava sve ispod.
   2. Radi referentni publish u artifacts\publish-check\publish (win-x64, x64, self-contained) i provjerava isto.
   3. U obje mape:
-     a) obvezne datoteke (exe, DLL-ovi aplikacije i uvoza, THIRD-PARTY-NOTICES.txt);
+     a) obvezne datoteke (exe, SVI projektni assemblyji, kljucni vanjski assemblyji i nativne biblioteke,
+        THIRD-PARTY-NOTICES.txt); prazna datoteka (0 B) vrijedi kao da nedostaje;
      b) E3 blokovi licenci (ACadSharp, CSUtilities): SHA-256 nakon normalizacije (CRLF -> LF, rubne praznine);
      c) R3-D19 b kazalo (BEGIN/END INDEX): svaka navedena datoteka licence postoji u izlazu i BAJTNO je jednaka
         izvoru u src\Inostvor.App (SHA-256 sirovih bajtova, bez normalizacije); u izlaznoj mapi licenses nema
@@ -18,7 +19,9 @@
      e) pripadnost: SVAKA datoteka u izlazu mora pripadati aplikaciji (Inostvor.*, *.xbf, resources.pri,
         obavijesti) ili distribuiranom paketu - po deps.json, a za datoteke koje deps.json ne navodi (npr.
         samostalno ugradjeni Windows App SDK) po imenu datoteke u mapi tog paketa u lokalnom NuGet cacheu,
-        ukljucujuci datoteke unutar .msix/.appx u toj mapi.
+        ukljucujuci datoteke unutar .msix/.appx u toj mapi;
+     f) svaki projektni assembly iz deps.json mora biti u izlazu i u popisu obveznih datoteka skripte;
+     g) (samo publish) paket koji deps.json navodi s datotekama, a nijedna nije u izlazu, je neuspjeh.
   4. Provjerava da skripta nije promijenila izvore (git status prije = poslije za src, tests, docs, sln, pakete).
   Build i publish rade restore u zakljucanom nacinu (RestoreLockedMode=true): lock datoteke se nikad ne prepisuju.
 
@@ -52,13 +55,45 @@ $expectedSha = [ordered]@{
     'CSUtilities' = 'E6A25B6D80220BC31C4391DB542DF02942F0D6971FCDFB90D287C7669290D8E2'
 }
 
+# Obvezne datoteke: SVI projektni assemblyji koji ulaze u aplikaciju (Inostvor.App i njezin tranzitivni skup
+# ProjectReference; R3PublishCheckCoverageTests provjerava da popis pokriva csproj), kljucni vanjski assemblyji i
+# nativne biblioteke te obavijesti. Prazna (0 B) datoteka vrijedi kao da ne postoji.
 $requiredFiles = @(
+    # aplikacija
     'Inostvor.App.exe',
     'Inostvor.App.dll',
-    'ACadSharp.dll',
+    # projektni assemblyji (izravni i tranzitivni ProjectReference)
+    'Inostvor.Kernel.dll',
+    'Inostvor.Core.dll',
+    'Inostvor.Sdk.dll',
+    'Inostvor.Cad.dll',
+    'Inostvor.Cad.Dxf.dll',
+    'Inostvor.Cam.dll',
+    'Inostvor.Data.dll',
+    'Inostvor.Geometry.dll',
+    'Inostvor.Import.Common.dll',
     'Inostvor.Import.AcadSharp.dll',
     'Inostvor.Import.NetDxf.dll',
+    'Inostvor.Post.dll',
+    'Inostvor.Rendering.dll',
+    'Inostvor.ViewModels.dll',
+    # vanjski assemblyji i nativne biblioteke koji nose licence iz kazala
+    'ACadSharp.dll',
     'netDxf.dll',
+    'Clipper2Lib.dll',
+    'Dapper.dll',
+    'Microsoft.Data.Sqlite.dll',
+    'e_sqlite3.dll',
+    'SkiaSharp.dll',
+    'libSkiaSharp.dll',
+    'CommunityToolkit.Mvvm.dll',
+    'Serilog.dll',
+    'Serilog.Extensions.Hosting.dll',
+    'Serilog.Sinks.File.dll',
+    'System.Drawing.Common.dll',
+    'Microsoft.Win32.SystemEvents.dll',
+    'System.Private.Windows.Core.dll',
+    # obavijesti
     'THIRD-PARTY-NOTICES.txt'
 )
 
@@ -142,8 +177,10 @@ function Test-OutputFolder([string]$label, [string]$dir, [bool]$isDistribution) 
     $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
     Write-Host ("--- {0}: {1}" -f $label, $dir)
     foreach ($file in $requiredFiles) {
-        if (Test-Path -LiteralPath (Join-Path $dir $file)) { Write-Ok ("{0}: {1}" -f $label, $file) }
-        else { Add-Fail ("{0}: nedostaje {1}" -f $label, $file) }
+        $requiredPath = Join-Path $dir $file
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) { Add-Fail ("{0}: nedostaje {1}" -f $label, $file) }
+        elseif ((Get-Item -LiteralPath $requiredPath).Length -le 0) { Add-Fail ("{0}: {1} je prazna datoteka (0 B)" -f $label, $file) }
+        else { Write-Ok ("{0}: {1}" -f $label, $file) }
     }
 
     $notices = Join-Path $dir 'THIRD-PARTY-NOTICES.txt'
@@ -200,6 +237,7 @@ function Test-OutputFolder([string]$label, [string]$dir, [bool]$isDistribution) 
     foreach ($r in $allFiles) { [void]$present.Add($r) }
 
     $assetOwner = @{}      # relativna putanja u izlazu (lower) -> paket
+    $declaredByPackage = @{}   # paket -> relativne putanje koje deps.json navodi (bez _._ rezerviranih mjesta)
     $libs = @()
     foreach ($lib in $deps.libraries.PSObject.Properties) {
         if ($lib.Value.type -eq 'project') { continue }
@@ -215,6 +253,10 @@ function Test-OutputFolder([string]$label, [string]$dir, [bool]$isDistribution) 
                     $leaf = Split-Path $asset.Name -Leaf
                     $rel = if ($kind -eq 'resources' -and $asset.Value.locale) { Join-Path $asset.Value.locale $leaf } else { $leaf }
                     $assetOwner[$rel.ToLowerInvariant()] = $lib.Name
+                    if ($leaf -ne '_._') {
+                        if (-not $declaredByPackage.ContainsKey($lib.Name)) { $declaredByPackage[$lib.Name] = New-Object System.Collections.Generic.List[string] }
+                        $declaredByPackage[$lib.Name].Add($rel)
+                    }
                 }
             }
         }
@@ -222,6 +264,31 @@ function Test-OutputFolder([string]$label, [string]$dir, [bool]$isDistribution) 
 
     $distributed = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($k in $assetOwner.Keys) { if ($present.Contains($k)) { [void]$distributed.Add($assetOwner[$k]) } }
+
+    # f) Projektni assemblyji iz deps.json (ProjectReference, izravni i tranzitivni): svaki mora biti u izlazu i u popisu
+    #    obveznih datoteka ove skripte (novi projekt bez zapisa u popisu = neuspjeh, ne tihi prolaz).
+    $projectCount = 0
+    foreach ($lib in $deps.libraries.PSObject.Properties) {
+        if ($lib.Value.type -ne 'project') { continue }
+        $projectName = $lib.Name.Split('/')[0]
+        if ($projectName -ieq 'Inostvor.App') { continue }
+        $projectCount++
+        $projectDll = $projectName + '.dll'
+        if (-not $present.Contains($projectDll)) { Add-Fail ("{0}: projektni assembly {1} iz deps.json nije u izlazu" -f $label, $projectDll) }
+        if ($requiredFiles -notcontains $projectDll) { Add-Fail ("{0}: projektni assembly {1} je u deps.json, ali nije u popisu obveznih datoteka skripte" -f $label, $projectDll) }
+    }
+    if ($projectCount -eq 0) { Add-Fail ("{0}: deps.json ne navodi nijedan projektni assembly (neocekivano)" -f $label) }
+    else { Write-Ok ("{0}: projektnih assemblyja u deps.json: {1}; svi u izlazu i u popisu obveznih datoteka" -f $label, $projectCount) }
+
+    # g) Paket koji deps.json navodi s datotekama, a nijedna nije u izlazu: u distribuciji je to neuspjeh (inace bi paket
+    #    tiho ispao iz "distribuiranih" i nikad ne bi trazio zapis u kazalu).
+    if ($isDistribution) {
+        foreach ($p in $declaredByPackage.Keys) {
+            $anyPresent = $false
+            foreach ($rel in $declaredByPackage[$p]) { if ($present.Contains($rel)) { $anyPresent = $true; break } }
+            if (-not $anyPresent) { Add-Fail ("{0}: paket {1} u deps.json navodi datoteke (npr. {2}), a nijedna nije u izlazu" -f $label, $p, $declaredByPackage[$p][0]) }
+        }
+    }
 
     # e) Pripadnost svake datoteke u izlazu. Kandidati: paketi iz deps.json i iz kazala (runtime pack se u izlazu
     #    obicnog builda nalazi, a deps.json builda ga ne mora navesti). Paket kojem je pripisana datoteka iz izlaza

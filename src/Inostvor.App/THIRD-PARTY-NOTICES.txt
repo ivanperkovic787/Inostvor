@@ -33,6 +33,20 @@ License: MIT
 Files: licenses/efcore/LICENSE.txt
 Source: https://github.com/dotnet/efcore @ 645f3131a5b0a4bf677201cf22773990a5316c89 (LICENSE.txt); metapaket Microsoft.Data.Sqlite 9.0.0 nema datoteka u izlazu
 
+[Microsoft.Win32.SystemEvents]
+Version: 9.0.0
+Packages: Microsoft.Win32.SystemEvents/9.0.0
+License: MIT
+Files: licenses/dotnet-runtime/LICENSE.TXT; licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT
+Source: NuGet paket Microsoft.Win32.SystemEvents 9.0.0 (nuspec: license expression MIT; https://github.com/dotnet/runtime @ 9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3, isti commit kao Microsoft.Extensions 9.0.0); povlači ga System.Drawing.Common; obavijesti su iste datoteke kao za ostale pakete iz dotnet/runtime
+
+[System.Drawing.Common]
+Version: 9.0.0
+Packages: System.Drawing.Common/9.0.0
+License: MIT
+Files: licenses/dotnet-runtime/LICENSE.TXT; licenses/winforms/THIRD-PARTY-NOTICES.TXT
+Source: NuGet paket System.Drawing.Common 9.0.0 (nuspec: license expression MIT; https://github.com/dotnet/winforms @ 62ebdb4b0d5cc7e163b8dc9331dc196e576bf162); isti paket sadrži i System.Private.Windows.Core.dll (lib/net9.0), koji je pokriven istom licencom i istim obavijestima; tekst MIT licence jednak je LICENSE.TXT iz winforms repozitorija na tom commitu (razlika samo u završecima redaka), zato se koristi licenses/dotnet-runtime/LICENSE.TXT; licenses/winforms/THIRD-PARTY-NOTICES.TXT je THIRD-PARTY-NOTICES.TXT iz winforms @ 62ebdb4b (git blob d8d1743824a0ab5bdc7d45623ebee5e71cf59da1, 1966 B)
+
 [netDxf]
 Version: 3.0.1
 Packages: netDxf/3.0.1
