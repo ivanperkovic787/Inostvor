@@ -2,6 +2,7 @@ using Inostvor.Cad;
 using Inostvor.ViewModels.Cad;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 
 namespace Inostvor.App.Controls;
@@ -9,10 +10,22 @@ namespace Inostvor.App.Controls;
 /// <summary>
 /// Izbornik slojeva trake Object Properties (kao AutoCAD): u zatvorenom stanju trenutni sloj sa žaruljicom (uključen/isključen), suncem
 /// ili pahuljicom (odmrznut/zamrznut), lokotom, bojom i nazivom; otvoren popis ima iste ikone za svaki sloj. Klik na ikonu mijenja stanje
-/// sloja, klik na naziv postavlja sloj trenutnim. Vlastiti popis (Flyout) umjesto ComboBox-a jer ikone moraju biti zasebni gumbi.
+/// sloja, klik na naziv postavlja sloj trenutnim. Ikone su vektorske stalne veličine koje samo mijenjaju boju: žaruljica žuta/svijetloplava,
+/// sunce žuto, pahuljica plava, lokot crven kad je zaključan. Trenutni sloj se ne može zamrznuti (ikona je onemogućena).
 /// </summary>
 internal sealed class CadLayerPicker
 {
+    private const string BulbPath = "M10,2.5 A5,5 0 0 1 13.5,11 C12.7,11.8 12.5,12.5 12.5,13.5 H7.5 C7.5,12.5 7.3,11.8 6.5,11 A5,5 0 0 1 10,2.5 Z M8,16 H12 M8.8,18.2 H11.2";
+    private const string SunPath = "M10,6.5 A3.5,3.5 0 1 0 10,13.5 A3.5,3.5 0 1 0 10,6.5 M10,1.5 V4 M10,16 V18.5 M1.5,10 H4 M16,10 H18.5 M4,4 L5.8,5.8 M14.2,14.2 L16,16 M16,4 L14.2,5.8 M5.8,14.2 L4,16";
+    private const string SnowflakePath = "M10,1.5 V18.5 M2.6,5.8 L17.4,14.2 M2.6,14.2 L17.4,5.8 M7.8,3.4 L10,5.4 L12.2,3.4 M7.8,16.6 L10,14.6 L12.2,16.6";
+    private const string LockedPath = "M5,9 H15 V17.5 H5 Z M7,9 V6.5 A3,3 0 0 1 13,6.5 V9";
+    private const string UnlockedPath = "M5,9 H15 V17.5 H5 Z M7,9 V6.5 A3,3 0 0 1 13,6.5";
+
+    private static readonly Windows.UI.Color Yellow = Windows.UI.Color.FromArgb(255, 255, 196, 0);
+    private static readonly Windows.UI.Color LightBlue = Windows.UI.Color.FromArgb(255, 127, 178, 229);
+    private static readonly Windows.UI.Color Blue = Windows.UI.Color.FromArgb(255, 58, 150, 255);
+    private static readonly Windows.UI.Color Red = Windows.UI.Color.FromArgb(255, 229, 57, 53);
+
     private readonly CadViewerViewModel _vm;
     private readonly Action _focusBack;
     private readonly Action<string?> _report;
@@ -85,15 +98,20 @@ internal sealed class CadLayerPicker
         }
 
         var bulb = IconButton(
-            "", layer.Visible, null, layer.Visible ? "Uključen — klik isključuje (Off)" : "Isključen — klik uključuje (On)",
-            () => Change(layer with { Visible = !layer.Visible }));
+            BulbPath, layer.Visible ? Yellow : LightBlue, layer.Visible,
+            layer.Visible ? "Uključen — klik isključuje (Off)" : "Isključen — klik uključuje (On)",
+            () => Change(layer with { Visible = !layer.Visible }), enabled: true);
         var freeze = layer.Frozen
-            ? IconButton("", true, null, "Zamrznut (Freeze) — klik odmrzava (Thaw)", () => Change(layer with { Frozen = false }))
-            : IconButton("", true, null, "Odmrznut (Thaw) — klik zamrzava (Freeze)", () => Change(layer with { Frozen = true }));
+            ? IconButton(SnowflakePath, Blue, true, "Zamrznut (Freeze) — klik odmrzava (Thaw)", () => Change(layer with { Frozen = false }), enabled: true)
+            : IconButton(
+                SunPath, Yellow, true,
+                isCurrent ? "Odmrznut (Thaw). Trenutni sloj se ne može zamrznuti." : "Odmrznut (Thaw) — klik zamrzava (Freeze)",
+                () => Change(layer with { Frozen = true }), enabled: !isCurrent);
         var rgb = CadAci.ToRgb(layer.ColorIndex);
         var padlock = IconButton(
-            layer.Locked ? "" : "", layer.Locked, null, layer.Locked ? "Zaključan — klik otključava (Unlock)" : "Otključan — klik zaključava (Lock)",
-            () => Change(layer with { Locked = !layer.Locked }));
+            layer.Locked ? LockedPath : UnlockedPath, layer.Locked ? Red : null, layer.Locked,
+            layer.Locked ? "Zaključan — klik otključava (Unlock)" : "Otključan — klik zaključava (Lock)",
+            () => Change(layer with { Locked = !layer.Locked }), enabled: true);
         var swatch = new Border
         {
             Width = 14,
@@ -151,20 +169,25 @@ internal sealed class CadLayerPicker
 
     private static SolidColorBrush Rgb(byte r, byte g, byte b) => new(Windows.UI.Color.FromArgb(255, r, g, b));
 
-    private static Button IconButton(string glyph, bool active, Brush? tint, string tip, Action click)
+    /// <summary>Vektorska ikona stalne veličine (bez rasta pri uključenju): mijenja se samo boja crte.</summary>
+    private static Viewbox VectorIcon(string pathData, Windows.UI.Color? color, bool active)
     {
-        var icon = new FontIcon
+        var path = new Microsoft.UI.Xaml.Shapes.Path
         {
-            Glyph = glyph,
-            FontSize = active ? 15 : 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.ExtraBold,
-            Opacity = active ? 1.0 : 0.35,
+            Data = (Microsoft.UI.Xaml.Media.Geometry)XamlBindingHelper.ConvertValue(typeof(Microsoft.UI.Xaml.Media.Geometry), pathData),
+            Stroke = color is { } c ? new SolidColorBrush(c) : OptionsDialog.ThemeBrush("TextFillColorPrimaryBrush"),
+            StrokeThickness = 1.7,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
         };
-        if (tint is not null && active)
-        {
-            icon.Foreground = tint;
-        }
+        var canvas = new Canvas { Width = 20, Height = 20 };
+        canvas.Children.Add(path);
+        return new Viewbox { Width = 16, Height = 16, Child = canvas, Opacity = active ? 1.0 : 0.55 };
+    }
 
+    private static Button IconButton(string pathData, Windows.UI.Color? color, bool active, string tip, Action click, bool enabled)
+    {
         var button = new Button
         {
             Padding = new Thickness(5, 3, 5, 3),
@@ -174,7 +197,8 @@ internal sealed class CadLayerPicker
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             IsTabStop = false,
             VerticalAlignment = VerticalAlignment.Center,
-            Content = icon,
+            Content = VectorIcon(pathData, color, active),
+            IsEnabled = enabled,
         };
         ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) => click();

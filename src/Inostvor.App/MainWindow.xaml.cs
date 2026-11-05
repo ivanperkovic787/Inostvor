@@ -131,7 +131,7 @@ public sealed partial class MainWindow : Window
         ToggleButton[] toolButtons =
         [
             CadToolLine, CadToolPline, CadToolCircle, CadToolArc, CadToolRect, CadToolPolygon, CadToolEllipse, CadToolSpline, CadToolPoint,
-            CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolZoom, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
+            CadToolMove, CadToolCopy, CadToolRotate, CadToolScale, CadToolStretch, CadToolMirror, CadToolOffset, CadToolTrim, CadToolExtend,
             CadToolFillet, CadToolChamfer, CadToolExplode,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,

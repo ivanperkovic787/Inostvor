@@ -670,8 +670,12 @@ public sealed partial class CadViewerViewModel
 
         if (input == "?" && tool.HelpText is { } help)
         {
-            Log(help);
-            InquiryText = tool.Name + ": " + help;
+            foreach (var line in help.Split('\n'))
+            {
+                Log(line);
+            }
+
+            InquiryText = tool.Name + ": " + help.Replace('\n', ' ');
             return true;
         }
 

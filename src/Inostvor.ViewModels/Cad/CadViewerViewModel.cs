@@ -1511,6 +1511,10 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     // ---- ICanvasPointerHandler: klik = odabir, Ctrl+klik = prebaci ----
 
+    private const long DoubleClickMilliseconds = 450;
+    private int? _lastClickId;
+    private long _lastClickTick;
+
     public bool PointerPressed(Point2 world) => PointerPressed(world, ctrl: false);
 
     public bool PointerPressed(Point2 world, bool ctrl) => PointerPressed(world, ctrl, shift: false);
@@ -1575,6 +1579,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
             return true;
         }
+
+        // Brzi dvoklik na isti objekt (bez aktivne naredbe) otvara Svojstva ako već nisu prikazana.
+        var clickTick = Environment.TickCount64;
+        if (_tool is null && !ctrl && !shift && _lastClickId == hit.Id && clickTick - _lastClickTick < DoubleClickMilliseconds && !_propertiesVisible)
+        {
+            ShowProperties();
+        }
+
+        _lastClickId = hit.Id;
+        _lastClickTick = clickTick;
 
         _lastShiftHitId = shift ? hit.Id : null;
         if (shift)

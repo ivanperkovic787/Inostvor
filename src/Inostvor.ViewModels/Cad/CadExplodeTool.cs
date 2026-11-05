@@ -17,8 +17,10 @@ internal sealed class CadExplodeTool() : CadSelectTool([])
     public override string? HelpText => HelpMessage;
 
     internal const string HelpMessage =
-        "EXPLODE razbija složene objekte na osnovne. Razbija: polilinije i pravokutnike (u dužine i lukove), kote (u dužine, lukove, tekst i strelice) i tekst kota (u dužine). "
-        + "Ne razbija: dužine, lukove, kružnice, elipse i splineove (već su osnovni). Rezultat ide na trenutni sloj.";
+        "EXPLODE razbija složene objekte na osnovne. Rezultat ide na trenutni sloj.\n"
+        + "  Razbija: polilinije i pravokutnike (u dužine i lukove).\n"
+        + "  Razbija: kote (u dužine, lukove, tekst i strelice) i tekst kota (u dužine).\n"
+        + "  Ne razbija: dužine, lukove, kružnice, elipse i splineove (već su osnovni).";
 
     public override CadToolOutcome Finish(CadToolEnv env)
     {

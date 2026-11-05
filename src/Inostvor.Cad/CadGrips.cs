@@ -4,7 +4,7 @@ namespace Inostvor.Cad;
 /// Gripovi (kao u AutoCAD-u): točke odabranog entiteta koje se povlačenjem rastežu. Redoslijed gripova za isti tip entiteta je stalan,
 /// pa indeks opisuje značajku. LINE: početak, kraj, sredina (pomak) · CIRCLE: središte (pomak), 4 kvadranta (polumjer) ·
 /// ARC: središte (pomak), početak, kraj (kut), sredina (polumjer) · LWPOLYLINE: vrhovi, pa sredine segmenata (pomak segmenta) ·
-/// ELLIPSE: središte (pomak) · DIMENSION: tekst (položaj teksta), točka kotne linije, ishodišta P1/P2 (kod linearne i poravnate),
+/// ELLIPSE: središte (pomak) · SPLINE: kontrolne točke (pomak točke) · DIMENSION: tekst (položaj teksta), točka kotne linije, ishodišta P1/P2 (kod linearne i poravnate),
 /// kod polumjera i početak kotne linije.
 /// </summary>
 public static class CadGrips
@@ -42,9 +42,46 @@ public static class CadGrips
         CadArc arc => BuildArc(arc),
         CadPolyline poly => BuildPolyline(poly),
         CadEllipse ellipse => [new Grip(ellipse.Center, p => Shift(ellipse, ellipse.Center, p))],
+        CadSpline { Periodic: false } spline => BuildSpline(spline),
         CadDimension dim => BuildDimension(dim),
         _ => [],
     };
+
+    /// <summary>
+    /// SPLINE: grip na svakoj kontrolnoj točki (vrhu kontrolnog poligona); povlačenje je pomiče, a krivulja se preračunava. Kod zatvorenog
+    /// splinea čiji se prva i zadnja kontrolna točka poklapaju, pomiču se obje zajedno da zatvorenost ostane.
+    /// </summary>
+    private static List<Grip> BuildSpline(CadSpline spline)
+    {
+        const int maxGrips = 500;
+        var grips = new List<Grip>();
+        var points = spline.ControlPoints;
+        var count = points.Count;
+        if (count < 2 || count > maxGrips)
+        {
+            return grips;
+        }
+
+        var ring = spline.Closed && Distance(points[0], points[count - 1]) < 1e-9;
+        for (var i = 0; i < count; i++)
+        {
+            var index = i;
+            grips.Add(new Grip(points[i], p =>
+            {
+                var moved = points.ToArray();
+                moved[index] = p;
+                if (ring && (index == 0 || index == count - 1))
+                {
+                    moved[0] = p;
+                    moved[count - 1] = p;
+                }
+
+                return CadNurbs.WithControl(spline, moved);
+            }));
+        }
+
+        return grips;
+    }
 
     private static CadEntity? Shift(CadEntity entity, CadPoint from, CadPoint to)
         => CadTransforms.Move(entity, to.X - from.X, to.Y - from.Y);

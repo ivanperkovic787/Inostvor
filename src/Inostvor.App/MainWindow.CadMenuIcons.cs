@@ -31,16 +31,16 @@ public sealed partial class MainWindow
         ["MOVE"] = new(20, ["M10,2 V18 M2,10 H18 M10,2 L7.5,4.5 M10,2 L12.5,4.5 M10,18 L7.5,15.5 M10,18 L12.5,15.5 M2,10 L4.5,7.5 M2,10 L4.5,12.5 M18,10 L15.5,7.5 M18,10 L15.5,12.5"], [(10, 10)]),
         ["COPY"] = new(20, ["M3,7 H12 V16 H3 Z M7,4 H17 V13 H12"], [(3, 16)]),
         ["ROTATE"] = new(20, ["M16,10 A6,6 0 1 1 10,4 M8,2 L10.5,4 L8,6"], [(10, 10)]),
-        ["SCALE"] = new(20, ["M3,17 H9 V11 H3 Z", "M3,17 L17,3 M12,3 H17 V8"], [(3, 17)]),
+        ["SCALE"] = new(20, ["~M2,18 H7 V13 H2 Z", "M8,2 H18 V12 H8 Z"], [], "M7,13 L13,7 M9.8,7 H13 V10.2"),
         ["ZOOM"] = new(20, ["M2.5,7.75 A5.25,5.25 0 1 0 13,7.75 A5.25,5.25 0 1 0 2.5,7.75 M11.5,11.5 L17,17 M5.5,7.8 H10 M7.8,5.5 V10"], []),
         ["MIRROR"] = new(20, ["M10,2 V18", "M8,5 L3,15 H8 Z", "M12,5 L17,15 H12 Z"], [(10, 10)]),
         ["OFFSET"] = new(20, ["M3,14 Q10,2 17,14", "M6,16.5 Q10,9 14,16.5"], [(10, 7.5)]),
         ["TRIM"] = new(20, ["M8,2.5 V17.5 M2,10 H8"], [], "M8,10 H18"),
         ["EXTEND"] = new(20, ["M16,2.5 V17.5 M2,10 H9"], [], "M9,10 H16"),
         ["POLYGON"] = new(20, ["M17.5,10 L13.75,16.5 L6.25,16.5 L2.5,10 L6.25,3.5 L13.75,3.5 Z"], [(10, 10)]),
-        ["FILLET"] = new(20, ["M4,3 V11 M10,17 H17"], [], "M4,11 A6,6 0 0 0 10,17"),
-        ["CHAMFER"] = new(20, ["M4,3 V10 M11,17 H17"], [], "M4,10 L11,17"),
-        ["STRETCH"] = new(20, ["M3,5 H10 V15 H3 Z"], [], "M10,10 H18 M14.8,6.8 L18,10 L14.8,13.2"),
+        ["FILLET"] = new(20, ["M4,17 V9 M10,3 H17"], [], "M4,9 A6,6 0 0 1 10,3"),
+        ["CHAMFER"] = new(20, ["M4,17 V10 M11,3 H17"], [], "M4,10 L11,3"),
+        ["STRETCH"] = new(20, ["~M2,3.5 H12 V16.5 H2 Z", "M4,7 H9 V13 H4 Z"], [], "M9,10 H18 M14.8,6.8 L18,10 L14.8,13.2"),
         ["MATCHPROP"] = new(20, ["M8.8,8 V3 A1.2,1.2 0 0 1 11.2,3 V8 M7.5,8 H12.5 V10.5 H7.5 Z M7.5,10.5 H12.5 L13.5,17 Q10,18.5 6.5,17 Z"], [], "M10,12.8 V15.8", 45),
         ["PROPERTIES"] = new(20, ["M3,3 H17 V17 H3 Z M3,7 H17 M9,10.5 H15 M9,14 H15"], [(6, 10.5), (6, 14)]),
         ["DIMLINEAR"] = new(20, ["M3,3.5 V13.5 M17,3.5 V13.5 M3,10 H17 M3,10 L6,8.6 M3,10 L6,11.4 M17,10 L14,8.6 M17,10 L14,11.4"], [(3, 16), (17, 16)]),
@@ -148,7 +148,10 @@ public sealed partial class MainWindow
         sb.Append(CultureInfo.InvariantCulture, $"<g fill=\"none\" stroke=\"{primary}\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
         foreach (var d in svg.Paths)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"<path d=\"{d}\"/>");
+            // Prefiks „~" = crtkani oblik (npr. okvir odabira).
+            sb.Append(d.StartsWith('~')
+                ? string.Create(CultureInfo.InvariantCulture, $"<path d=\"{d[1..]}\" stroke-dasharray=\"1.6 1.6\" stroke-linecap=\"butt\"/>")
+                : string.Create(CultureInfo.InvariantCulture, $"<path d=\"{d}\"/>"));
         }
 
         sb.Append("</g>");
