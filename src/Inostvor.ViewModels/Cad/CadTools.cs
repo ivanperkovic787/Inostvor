@@ -121,6 +121,9 @@ internal abstract class CadTool
 
     public virtual CadToolOutcome Text(CadToolEnv env, string keyword) => CadToolOutcome.Say("Nepoznata opcija: " + keyword + ".");
 
+    /// <summary>Opis naredbe što se ispisuje na unos „?"; <c>null</c> = naredba nema opisa.</summary>
+    public virtual string? HelpText => null;
+
     /// <summary>Enter (ili desni klik): potvrdi ili završi.</summary>
     public abstract CadToolOutcome Finish(CadToolEnv env);
 

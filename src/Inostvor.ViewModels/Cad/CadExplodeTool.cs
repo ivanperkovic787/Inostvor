@@ -14,6 +14,12 @@ internal sealed class CadExplodeTool() : CadSelectTool([])
 
     public override bool ClearsSelectionOnEnd => true;
 
+    public override string? HelpText => HelpMessage;
+
+    internal const string HelpMessage =
+        "EXPLODE razbija složene objekte na osnovne. Razbija: polilinije i pravokutnike (u dužine i lukove), kote (u dužine, lukove, tekst i strelice) i tekst kota (u dužine). "
+        + "Ne razbija: dužine, lukove, kružnice, elipse i splineove (već su osnovni). Rezultat ide na trenutni sloj.";
+
     public override CadToolOutcome Finish(CadToolEnv env)
     {
         ArgumentNullException.ThrowIfNull(env);
@@ -42,7 +48,7 @@ internal sealed class CadExplodeTool() : CadSelectTool([])
 
         if (remove.Count == 0)
         {
-            return CadToolOutcome.Say("EXPLODE: odabrani objekti se ne mogu razbiti (polilinije, pravokutnici, kote i tekst kota).");
+            return CadToolOutcome.Say("EXPLODE: ovaj objekt se ne može razbiti. Upišite ? za opis naredbe.");
         }
 
         var description = Inv($"EXPLODE ({remove.Count})");

@@ -668,6 +668,13 @@ public sealed partial class CadViewerViewModel
             return true;
         }
 
+        if (input == "?" && tool.HelpText is { } help)
+        {
+            Log(help);
+            InquiryText = tool.Name + ": " + help;
+            return true;
+        }
+
         if (input.All(char.IsLetterOrDigit) && input.Any(char.IsLetter))
         {
             ApplyOutcome(tool, tool.Text(env, input.ToUpperInvariant()));
