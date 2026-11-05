@@ -47,6 +47,7 @@ internal sealed class CadLayerPicker
         Root.CornerRadius = new CornerRadius(4);
         Root.BorderBrush = OptionsDialog.ThemeBrush("ControlStrokeColorDefaultBrush");
         Root.Background = OptionsDialog.ThemeBrush("ControlFillColorDefaultBrush");
+        Root.Tapped += (_, _) => _flyout.ShowAt(Root); // klik bilo gdje u izborniku (osim na prekidačima) i strelica otvaraju popis
         _flyout.Content = new ScrollViewer { MaxHeight = 340, MinWidth = 300, Content = _rows };
         _flyout.Opened += (_, _) => _vm.BeginLayerSession();
         _flyout.Closed += (_, _) =>
@@ -135,10 +136,8 @@ internal sealed class CadLayerPicker
                 _report(_vm.MakeLayerCurrent(layer.Name));
                 _flyout.Hide();
             }
-            else
-            {
-                _flyout.ShowAt(Root);
-            }
+
+            // Zatvoreni izbornik: klik na naziv se propušta do Root-a, koji otvara popis (kao cijeli ComboBox).
         };
 
         Place(grid, bulb, 0);
@@ -154,8 +153,7 @@ internal sealed class CadLayerPicker
                 Padding = new Thickness(6, 0, 6, 0),
                 Child = new FontIcon { Glyph = "", FontSize = 10, VerticalAlignment = VerticalAlignment.Center },
             };
-            chevron.Tapped += (_, _) => _flyout.ShowAt(Root);
-            Place(grid, chevron, 5);
+            Place(grid, chevron, 5); // klik prolazi do Root-a koji otvara popis
         }
 
         return grid;
@@ -202,6 +200,7 @@ internal sealed class CadLayerPicker
         };
         ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) => click();
+        button.Tapped += (_, e) => e.Handled = true; // prekidač ne otvara popis: klik na ikonu samo mijenja stanje sloja
         return button;
     }
 
