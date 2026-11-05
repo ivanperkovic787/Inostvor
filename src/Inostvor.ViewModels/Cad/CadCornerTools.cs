@@ -202,16 +202,11 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         switch (_stage)
         {
             case Stage.First:
-                if (entity is CadPolyline)
-                {
-                    return CadToolOutcome.Say(Name + ": za cijelu poliliniju upišite P (Polyline), pa je odaberite.");
-                }
-
                 if (!Supported(entity))
                 {
                     return CadToolOutcome.Say(chamfer
-                        ? Name + ": ukošenje je moguće samo za dužine i polilinije (opcija P), kao u AutoCAD-u."
-                        : Name + ": podržane su dužine, lukovi, kružnice, splineovi i polilinije (opcija P).");
+                        ? Name + ": ukošenje je moguće samo za dužine i polilinije, kao u AutoCAD-u."
+                        : Name + ": podržane su dužine, lukovi, kružnice, splineovi i polilinije.");
                 }
 
                 _first = entity;
@@ -227,7 +222,8 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         }
     }
 
-    private bool Supported(CadEntity entity) => entity is CadLine || (!chamfer && entity is CadArc or CadCircle or CadSpline or CadEllipse);
+    // Polilinija: pojedini (krajnji) segment u paru s drugim objektom; cijela polilinija ide opcijom P (Polyline).
+    private bool Supported(CadEntity entity) => entity is CadLine or CadPolyline || (!chamfer && entity is CadArc or CadCircle or CadSpline or CadEllipse);
 
     private CadToolOutcome PickSecond(CadToolEnv env, CadEntity entity, Point2 click)
     {
@@ -236,10 +232,21 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
         _stage = Stage.First;
         if (!Supported(entity))
         {
-            return CadToolOutcome.Say(chamfer ? Name + ": druga mora biti dužina." : Name + ": drugi objekt mora biti dužina, luk ili kružnica.");
+            return CadToolOutcome.Say(chamfer ? Name + ": druga mora biti dužina ili polilinija." : Name + ": drugi objekt mora biti dužina, luk, kružnica ili polilinija.");
         }
 
         var sharp = ShiftDown;
+        var chamferMethod = sharp ? CadChamferMethod.Distance : settings.ChamferMethod;
+        var chamferFirst = sharp ? 0 : settings.ChamferDistance1;
+        var chamferSecond = sharp ? 0 : (settings.ChamferMethod == CadChamferMethod.Angle ? settings.ChamferAngle : settings.ChamferDistance2);
+        if (first is CadPolyline || entity is CadPolyline)
+        {
+            var segmentResult = chamfer
+                ? CadCorners.ChamferPolylineSegment(first, Cp(_firstClick), entity, Cp(click), chamferMethod, chamferFirst, chamferSecond, settings.Trim)
+                : CadCorners.FilletPolylineSegment(first, Cp(_firstClick), entity, Cp(click), sharp ? 0 : settings.FilletRadius, settings.Trim);
+            return Apply(segmentResult, Inv($"{(chamfer ? "CHAMFER" : "FILLET")}: #{first.Id} i #{entity.Id}"));
+        }
+
         var result = chamfer
             ? CadCorners.ChamferLines(
                 first,

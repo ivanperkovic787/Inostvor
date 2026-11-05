@@ -28,8 +28,118 @@ internal static class CadGeneralProperties
     internal const string LtScaleKey = "LTSCALE";
     internal const string LineweightKey = "LINEWEIGHT";
 
+    // Širine polilinije (PLINE W/H): geometrija crteža, ne stil ispisa. Ključevi vrijede samo kad su odabrane isključivo polilinije.
+    internal const string WidthKey = "PLW";
+    internal const string WidthStartKey = "PLW_START";
+    internal const string WidthEndKey = "PLW_END";
+    internal const string SegmentKey = "PLW_SEG";
+    internal const string SegmentStartKey = "PLW_SEGSTART";
+    internal const string SegmentEndKey = "PLW_SEGEND";
+
+    private const int MaxSegmentOptions = 200;
     private const string ByLayer = "ByLayer";
     private const string Default = "Default";
+
+    private static string Num(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static bool IsWidthKey(string key) => key is WidthKey or WidthStartKey or WidthEndKey or SegmentStartKey or SegmentEndKey;
+
+    /// <summary>
+    /// Retci širine za odabir koji se sastoji samo od polilinija. „Širina” postavlja SVE segmente na istu konstantnu širinu (prazno =
+    /// širina je promjenjiva); „Početna” i „Završna” mijenjaju samo prvi, odnosno zadnji kraj polilinije; uz točno jednu polilineju
+    /// dodaje se izbor segmenta s njegovom početnom i završnom širinom (promjenjiva širina po segmentu).
+    /// </summary>
+    internal static IReadOnlyList<CadGeneralPropertyRow> WidthRows(IReadOnlyList<CadEntity> entities, int segment)
+    {
+        var polylines = entities.OfType<CadPolyline>().ToArray();
+        if (polylines.Length == 0 || polylines.Length != entities.Count || polylines.Any(p => CadPolylineEdit.SegmentCount(p) == 0))
+        {
+            return [];
+        }
+
+        string Common(Func<CadPolyline, string> get)
+        {
+            var values = polylines.Select(get).Distinct(StringComparer.Ordinal).Take(2).ToList();
+            return values.Count == 1 ? values[0] : string.Empty;
+        }
+
+        var rows = new List<CadGeneralPropertyRow>
+        {
+            new(WidthKey, "Širina", Common(ConstantWidthText), [], true),
+            new(WidthStartKey, "Početna širina", Common(p => Num(p.Vertices[0].StartWidth)), [], true),
+            new(WidthEndKey, "Završna širina", Common(p => Num(p.Vertices[CadPolylineEdit.SegmentCount(p) - 1].EndWidth)), [], true),
+        };
+        if (polylines.Length == 1)
+        {
+            var p = polylines[0];
+            var count = CadPolylineEdit.SegmentCount(p);
+            var index = Math.Clamp(segment, 1, count);
+            var options = count <= MaxSegmentOptions
+                ? Enumerable.Range(1, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray()
+                : [];
+            rows.Add(new(SegmentKey, "Segment (1–" + count.ToString(CultureInfo.InvariantCulture) + ")", index.ToString(CultureInfo.InvariantCulture), options, true));
+            rows.Add(new(SegmentStartKey, "Početna segmenta", Num(p.Vertices[index - 1].StartWidth), [], true));
+            rows.Add(new(SegmentEndKey, "Završna segmenta", Num(p.Vertices[index - 1].EndWidth), [], true));
+        }
+
+        return rows;
+    }
+
+    private static string ConstantWidthText(CadPolyline p)
+    {
+        var count = CadPolylineEdit.SegmentCount(p);
+        var first = p.Vertices[0].StartWidth;
+        for (var i = 0; i < count; i++)
+        {
+            if (Math.Abs(p.Vertices[i].StartWidth - first) > 1e-9 || Math.Abs(p.Vertices[i].EndWidth - first) > 1e-9)
+            {
+                return string.Empty;
+            }
+        }
+
+        return Num(first);
+    }
+
+    private static (CadEntity? Entity, string? Error) ApplyWidth(string key, CadEntity entity, string text, int segment)
+    {
+        if (entity is not CadPolyline polyline)
+        {
+            return (entity, null);
+        }
+
+        if (!double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var width) || !double.IsFinite(width) || width < 0)
+        {
+            return (null, "Širina mora biti broj veći ili jednak 0.");
+        }
+
+        var count = CadPolylineEdit.SegmentCount(polyline);
+        if (count == 0)
+        {
+            return (entity, null);
+        }
+
+        var seg = key switch
+        {
+            WidthStartKey => 0,
+            WidthEndKey => count - 1,
+            _ => Math.Clamp(segment, 1, count) - 1,
+        };
+        var v = polyline.Vertices[seg];
+        string? reason;
+        var updated = key switch
+        {
+            WidthKey => CadPolylineEdit.TrySetWidth(polyline, width, width, out reason),
+            WidthStartKey or SegmentStartKey => CadPolylineEdit.TrySetSegmentWidth(polyline, seg, width, v.EndWidth, out reason),
+            _ => CadPolylineEdit.TrySetSegmentWidth(polyline, seg, v.StartWidth, width, out reason),
+        };
+        if (updated is null)
+        {
+            return (null, reason);
+        }
+
+        // Bez stvarne promjene vraća se isti entitet (zapis polilinije nema vrijednosnu jednakost), pa nema praznog koraka Undo.
+        return (updated.Vertices.SequenceEqual(polyline.Vertices) ? entity : updated, null);
+    }
 
     /// <summary>Ponuđene boje: ByLayer i sve boje koje se koriste u slojevima crteža (ACI indeksi, bez ponavljanja).</summary>
     internal static IReadOnlyList<string> ColorOptionsFor(IEnumerable<CadLayer> layers, IEnumerable<CadEntity>? entities = null)
@@ -56,9 +166,14 @@ internal static class CadGeneralProperties
     internal static string LineweightText(int hundredths) => (hundredths / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
     /// <summary>Vrijednost svojstva primijenjena na entitet; <c>Entity</c> je <c>null</c> uz razlog neispravnog unosa.</summary>
-    internal static (CadEntity? Entity, string? Error) Apply(string key, CadEntity entity, string text)
+    internal static (CadEntity? Entity, string? Error) Apply(string key, CadEntity entity, string text, int segment = 1)
     {
         var t = text.Trim();
+        if (IsWidthKey(key))
+        {
+            return ApplyWidth(key, entity, t, segment);
+        }
+
         switch (key)
         {
             case ColorKey:
