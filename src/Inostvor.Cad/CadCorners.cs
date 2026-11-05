@@ -350,12 +350,27 @@ public static partial class CadCorners
             }
         }
 
+        // Širine: svaki segment zadržava svoj raspon širina, skraćen na dio koji preostaje nakon zaobljenja/ukosa (linearno po duljini).
+        // Novi luk/ukos prelazi s završne širine prethodnog segmenta na početnu širinu sljedećeg (bez skoka). Širina 0 ostaje 0.
+        var segCount = p.Closed ? n : n - 1;
+        var segStartWidth = new double[n];
+        var segEndWidth = new double[n];
+        for (var s = 0; s < segCount; s++)
+        {
+            var j = (s + 1) % n;
+            var length = Distance(new CadPoint(v[s].X, v[s].Y), new CadPoint(v[j].X, v[j].Y));
+            var u0 = active[s] && length > Eps ? dist2[s] / length : 0;
+            var u1 = active[j] && length > Eps ? 1 - (dist1[j] / length) : 1;
+            segStartWidth[s] = CadPolylineEdit.LerpWidth(v[s].StartWidth, v[s].EndWidth, u0);
+            segEndWidth[s] = CadPolylineEdit.LerpWidth(v[s].StartWidth, v[s].EndWidth, u1);
+        }
+
         var result = new List<CadVertex>();
         for (var i = 0; i < n; i++)
         {
             if (!active[i])
             {
-                result.Add(v[i]);
+                result.Add(i < segCount ? v[i] with { StartWidth = segStartWidth[i], EndWidth = segEndWidth[i] } : v[i]);
                 continue;
             }
 
@@ -370,8 +385,8 @@ public static partial class CadCorners
                 bulge = Math.Tan(sweep / 4) * (turn > 0 ? 1 : -1);
             }
 
-            result.Add(new CadVertex(t1.X, t1.Y, bulge));
-            result.Add(new CadVertex(t2.X, t2.Y, 0));
+            result.Add(new CadVertex(t1.X, t1.Y, bulge, segEndWidth[(i - 1 + n) % n], segStartWidth[i]));
+            result.Add(new CadVertex(t2.X, t2.Y, 0, segStartWidth[i], segEndWidth[i]));
             count++;
         }
 

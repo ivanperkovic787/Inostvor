@@ -374,6 +374,61 @@ public static class CadPolylineEdit
         return result;
     }
 
+    /// <summary>Širina u točki segmenta na udjelu <paramref name="u"/> (duljine, a kod luka kuta); izvan [0,1] vraća krajnju vrijednost.</summary>
+    internal static double LerpWidth(double start, double end, double u)
+    {
+        var a = Math.Max(start, 0);
+        var b = Math.Max(end, 0);
+        return u <= 0 ? a : u >= 1 ? b : a + ((b - a) * u);
+    }
+
+    /// <summary>
+    /// Širine novog kraja segmenta koji se PRODUŽUJE faktorom <paramref name="factor"/> (nova/stara duljina, a kod luka kuta; ≥ 1):
+    /// nagib suženja se nastavlja linearno, a širina se nikad ne spušta ispod 0. Za produženje na kraju mijenja se završna, na početku početna širina.
+    /// </summary>
+    internal static (double Start, double End) ExtendedWidths(CadVertex segment, double factor, bool atEnd)
+    {
+        var sw = Math.Max(segment.StartWidth, 0);
+        var ew = Math.Max(segment.EndWidth, 0);
+        return atEnd
+            ? (sw, Math.Max(0, sw + ((ew - sw) * factor)))
+            : (Math.Max(0, sw - ((ew - sw) * (factor - 1))), ew);
+    }
+
+    /// <summary>
+    /// Dodjeljuje širine dijelu polilinije <paramref name="piece"/> nastalom izrezom izvornika od parametra <paramref name="t0"/> do
+    /// <paramref name="t1"/> (cijeli broj k = vrh k, razlomak = udio segmenta; zatvorena polilinija smije prijeći vrh 0): rubni segmenti
+    /// dobivaju širinu interpoliranu na mjestu reza, unutarnji svoju. Izvornik bez širine vraća dio nepromijenjen. <c>null</c> kad
+    /// broj vrhova dijela ne odgovara rasponu (širina se ne smije tiho izgubiti).
+    /// </summary>
+    internal static CadPolyline? WithRangeWidths(CadPolyline piece, CadPolyline source, double t0, double t1)
+    {
+        if (!CadPolylineWidth.HasWidth(source))
+        {
+            return piece;
+        }
+
+        var m = SegmentCount(source);
+        var i0 = (int)Math.Floor(t0 + 1e-12);
+        var i1 = Math.Max(i0, (int)Math.Ceiling(t1 - 1e-12) - 1);
+        var count = i1 - i0 + 1;
+        if (m == 0 || piece.Vertices.Count != count + 1)
+        {
+            return null;
+        }
+
+        var list = piece.Vertices.ToList();
+        for (var k = 0; k < count; k++)
+        {
+            var v = source.Vertices[(i0 + k) % m];
+            var u0 = k == 0 ? t0 - i0 : 0;
+            var u1 = k == count - 1 ? t1 - i1 : 1;
+            list[k] = list[k] with { StartWidth = LerpWidth(v.StartWidth, v.EndWidth, u0), EndWidth = LerpWidth(v.StartWidth, v.EndWidth, u1) };
+        }
+
+        return CadEntityStyle.CopyFrom(new CadPolyline(piece.Id, piece.Layer, list, false), piece);
+    }
+
     private static CadPolyline Rebuild(CadPolyline source, IReadOnlyList<CadVertex> vertices, bool closed)
         => CadEntityStyle.CopyFrom(new CadPolyline(source.Id, source.Layer, vertices, closed), source);
 

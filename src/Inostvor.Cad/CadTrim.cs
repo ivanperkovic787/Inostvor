@@ -137,7 +137,7 @@ public static partial class CadTrim
             CadLine l => TrimLine(l, boundaries, click),
             CadArc a => TrimArc(a, boundaries, click),
             CadCircle c => TrimCircle(c, boundaries, click),
-            CadPolyline p when p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) =>
+            CadPolyline p when CadPolylineWidth.HasWidth(p) || p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) =>
                 TrimPolylineBulge(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadPolyline p => TrimPolyline(p, boundaries, click, edgeIds is null || edgeIds.Contains(p.Id)),
             CadEllipse el => TrimEllipse(el, boundaries, click),
@@ -597,7 +597,8 @@ public static partial class CadTrim
 
                 var vertices = v.ToArray();
                 var index = atEnd ? n - 1 : 0;
-                vertices[index] = new CadVertex(moved.X, moved.Y, 0);
+                vertices[index] = vertices[index] with { X = moved.X, Y = moved.Y };
+                ApplyExtendWidths(vertices, atEnd ? n - 2 : 0, Hypot(anchor, moved) / Hypot(anchor, tip), atEnd);
                 return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
             }
 
@@ -1281,12 +1282,12 @@ public static partial class CadTrim
             var pieces = new List<CadEntity>();
             if (lo is { } l && l > Eps)
             {
-                pieces.Add(BulgePiece(p.Layer, segs, m, 0, l));
+                pieces.Add(BulgePiece(p, segs, m, 0, l));
             }
 
             if (hi is { } h && m - h > Eps)
             {
-                pieces.Add(BulgePiece(p.Layer, segs, m, h, m));
+                pieces.Add(BulgePiece(p, segs, m, h, m));
             }
 
             return new CadTrimResult(true, null, pieces);
@@ -1321,11 +1322,17 @@ public static partial class CadTrim
             hiC = cuts[0];
         }
 
-        return new CadTrimResult(true, null, [BulgePiece(p.Layer, segs, m, hiC, hiC < loC ? loC : loC + m)]);
+        return new CadTrimResult(true, null, [BulgePiece(p, segs, m, hiC, hiC < loC ? loC : loC + m)]);
     }
 
-    /// <summary>Dio polilinije od parametra t0 do t1 (indeks segmenta po modulu m, pa put može prijeći vrh 0 zatvorene polilinije).</summary>
-    private static CadPolyline BulgePiece(string layer, List<BulgeSeg> segs, int m, double t0, double t1)
+    /// <summary>Dio polilinije od parametra t0 do t1 (indeks segmenta po modulu m, pa put može prijeći vrh 0 zatvorene polilinije); širine se interpoliraju na mjestu reza.</summary>
+    private static CadPolyline BulgePiece(CadPolyline source, List<BulgeSeg> segs, int m, double t0, double t1)
+    {
+        var piece = BulgePieceGeometry(source.Layer, segs, m, t0, t1);
+        return CadPolylineEdit.WithRangeWidths(piece, source, t0, t1) ?? piece;
+    }
+
+    private static CadPolyline BulgePieceGeometry(string layer, List<BulgeSeg> segs, int m, double t0, double t1)
     {
         var i0 = (int)Math.Floor(t0 + 1e-12);
         var u0 = t0 - i0;

@@ -481,10 +481,15 @@ public static partial class CadCorners
                 bulge = sign * Math.Tan(Math.Abs(seg.Sweep) * (endParam[s] - startParam[s]) / 4);
             }
 
-            result.Add(new CadVertex(start.X, start.Y, bulge));
+            // Širine: segment zadržava svoj raspon skraćen na preostali dio; luk zaobljenja prelazi s njegove završne na početnu širinu sljedećeg segmenta.
+            var w0 = CadPolylineEdit.LerpWidth(v[s].StartWidth, v[s].EndWidth, startParam[s]);
+            var w1 = CadPolylineEdit.LerpWidth(v[s].StartWidth, v[s].EndWidth, endParam[s]);
+            result.Add(new CadVertex(start.X, start.Y, bulge, w0, w1));
             if (active[j])
             {
-                result.Add(new CadVertex(ta[j].X, ta[j].Y, filletBulge[j]));
+                var next = (s + 1) % segCount;
+                var nextStart = CadPolylineEdit.LerpWidth(v[next].StartWidth, v[next].EndWidth, startParam[next]);
+                result.Add(new CadVertex(ta[j].X, ta[j].Y, filletBulge[j], w1, nextStart));
             }
         }
 

@@ -280,7 +280,8 @@ public static partial class CadOffset
                 point = IntersectLines(shifted[previous], dir[previous], shifted[k % m], dir[k % m]);
             }
 
-            result[k] = new CadVertex(point.X, point.Y, 0);
+            // Širine segmenta prenose se nepromijenjene (os se pomiče, debljina ostaje).
+            result[k] = new CadVertex(point.X, point.Y, 0, p.Vertices[k].StartWidth, p.Vertices[k].EndWidth);
         }
 
         // Svaki pomaknuti segment mora zadržati smjer; inače se odmak „preklopio" (prevelik za oblik).

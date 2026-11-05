@@ -26,7 +26,8 @@ public static partial class CadTrim
             }
 
             var target = atEnd ? n - 1 : 0;
-            vertices[target] = new CadVertex(moved.X, moved.Y, vertices[target].Bulge);
+            vertices[target] = vertices[target] with { X = moved.X, Y = moved.Y };
+            ApplyExtendWidths(vertices, index, Hypot(anchor, moved) / Hypot(anchor, tip), atEnd);
             return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
         }
 
@@ -76,16 +77,33 @@ public static partial class CadTrim
         if (atEnd)
         {
             var angle = ccw ? a2 + best : a2 - best;
-            vertices[n - 1] = new CadVertex(center.X + (radius * Math.Cos(angle)), center.Y + (radius * Math.Sin(angle)), vertices[n - 1].Bulge);
-            vertices[n - 2] = new CadVertex(a.X, a.Y, newBulge);
+            vertices[n - 1] = vertices[n - 1] with { X = center.X + (radius * Math.Cos(angle)), Y = center.Y + (radius * Math.Sin(angle)) };
+            vertices[n - 2] = vertices[n - 2] with { Bulge = newBulge };
         }
         else
         {
             var angle = ccw ? a1 - best : a1 + best;
-            vertices[0] = new CadVertex(center.X + (radius * Math.Cos(angle)), center.Y + (radius * Math.Sin(angle)), newBulge);
+            vertices[0] = vertices[0] with { X = center.X + (radius * Math.Cos(angle)), Y = center.Y + (radius * Math.Sin(angle)), Bulge = newBulge };
         }
 
+        ApplyExtendWidths(vertices, index, (Math.Abs(theta) + best) / Math.Abs(theta), atEnd);
         return new CadTrimResult(true, null, [new CadPolyline(0, p.Layer, vertices, false)]);
+    }
+
+    /// <summary>
+    /// Pravilo širine kod produženja: završni segment zadržava nagib suženja (širina se linearno nastavlja po duljini, kod luka po kutu),
+    /// ali nikad ispod 0. Pravilo vrijedi za oba kraja; polilinija bez širine ostaje nepromijenjena.
+    /// </summary>
+    private static void ApplyExtendWidths(CadVertex[] vertices, int segment, double factor, bool atEnd)
+    {
+        var s = vertices[segment];
+        if (s.StartWidth <= 0 && s.EndWidth <= 0)
+        {
+            return;
+        }
+
+        var (sw, ew) = CadPolylineEdit.ExtendedWidths(s, Math.Max(factor, 1), atEnd);
+        vertices[segment] = s with { StartWidth = sw, EndWidth = ew };
     }
 
     /// <summary>Eliptični luk se produžuje s kraja bližeg kliku po svojoj elipsi do najbližeg ruba (ne preko početka luka).</summary>

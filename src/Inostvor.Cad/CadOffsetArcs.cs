@@ -153,7 +153,7 @@ public static partial class CadOffset
                 }
             }
 
-            vertices.Add(new CadVertex(s.X, s.Y, bulge));
+            vertices.Add(new CadVertex(s.X, s.Y, bulge, p.Vertices[i].StartWidth, p.Vertices[i].EndWidth));
             var nextIndex = p.Closed ? (i + 1) % m : i + 1;
             var last = !p.Closed && i == m - 1;
             if (last)
@@ -162,7 +162,8 @@ public static partial class CadOffset
             }
             else if (Dist(e, starts[nextIndex]) > 1e-7)
             {
-                vertices.Add(new CadVertex(e.X, e.Y, 0)); // ravna spojnica na vanjskom kutu
+                // Ravna spojnica na vanjskom kutu: širina prelazi s kraja prethodnog na početak sljedećeg segmenta (bez skoka).
+                vertices.Add(new CadVertex(e.X, e.Y, 0, p.Vertices[i].EndWidth, p.Vertices[nextIndex].StartWidth));
             }
         }
 
