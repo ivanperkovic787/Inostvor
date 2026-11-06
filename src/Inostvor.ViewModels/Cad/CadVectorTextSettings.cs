@@ -22,6 +22,7 @@ public sealed class CadVectorTextSettings : ObservableObject
     private int _mode;
     private int _alignment;
     private int _placement;
+    private int _margin;
     private IReadOnlyList<string> _families = [];
     private string _hint = string.Empty;
 
@@ -148,6 +149,19 @@ public sealed class CadVectorTextSettings : ObservableObject
     {
         get => _placement;
         set => SetProperty(ref _placement, Math.Clamp(value, 0, 2));
+    }
+
+    /// <summary>Margina teksta u okviru (0 bez, 1 normalna 80%, 2 široka 60%).</summary>
+    public int MarginIndex
+    {
+        get => _margin;
+        set => SetProperty(ref _margin, Math.Clamp(value, 0, 2));
+    }
+
+    internal CadBoxMargin Margin
+    {
+        get => (CadBoxMargin)_margin;
+        set => MarginIndex = (int)value;
     }
 
     public bool IsStraight => _mode == 0;

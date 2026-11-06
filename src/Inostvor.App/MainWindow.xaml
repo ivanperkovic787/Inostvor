@@ -1098,13 +1098,20 @@
                 <TextBlock Text="Način" FontSize="12" Opacity="0.75" />
                 <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.ModeIndex, Mode=TwoWay}">
-                  <ComboBoxItem Content="Ravna linija" />
-                  <ComboBoxItem Content="Unutar okvira (Bounding Box)" />
-                  <ComboBoxItem Content="Na krivulji" />
+                  <ComboBoxItem Content="Tekst" />
+                  <ComboBoxItem Content="Tekst u okviru" />
                 </ComboBox>
-                <CheckBox Content="Rastegni neovisno (Stretch)" FontSize="12"
-                          IsChecked="{x:Bind CadViewer.VectorText.Stretch, Mode=TwoWay}"
-                          Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsBox), Mode=OneWay}" />
+                <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsBox), Mode=OneWay}">
+                  <TextBlock Text="Margina" FontSize="12" Opacity="0.75" />
+                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                            SelectedIndex="{x:Bind CadViewer.VectorText.MarginIndex, Mode=TwoWay}">
+                    <ComboBoxItem Content="Nema (tekst do ruba)" />
+                    <ComboBoxItem Content="Normalna (80%)" />
+                    <ComboBoxItem Content="Široka (60%)" />
+                  </ComboBox>
+                  <CheckBox Content="Rastegni neovisno (Stretch)" FontSize="12"
+                            IsChecked="{x:Bind CadViewer.VectorText.Stretch, Mode=TwoWay}" />
+                </StackPanel>
                 <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsCurve), Mode=OneWay}">
                   <TextBlock Text="Položaj" FontSize="12" Opacity="0.75" />
                   <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"

@@ -35,6 +35,7 @@ public sealed partial class CadViewerViewModel
         s.ModeIndex = (int)spec.Mode;
         s.Alignment = spec.Alignment;
         s.Stretch = spec.Stretch;
+        s.Margin = spec.Margin;
         s.Placement = spec.Placement;
         s.Offset = spec.Offset;
         s.OtherSide = spec.OtherSide;
@@ -94,6 +95,7 @@ public sealed partial class CadViewerViewModel
             Mode = (CadVectorTextMode)s.ModeIndex,
             Alignment = s.Alignment,
             Stretch = s.Stretch,
+            Margin = s.Margin,
             Placement = s.Placement,
             Offset = s.Offset,
             OtherSide = s.OtherSide,

@@ -8,6 +8,14 @@ public enum CadVectorTextMode
     Curve = 2,
 }
 
+/// <summary>Margina teksta u okviru: None = tekst do ruba, Normal = 80% okvira, Wide = 60% okvira.</summary>
+public enum CadBoxMargin
+{
+    None = 0,
+    Normal = 1,
+    Wide = 2,
+}
+
 /// <summary>
 /// Sve što je potrebno da se Vector Text ponovno izgradi (uređivanje teksta, fonta, visine...). Zadaje se u LOKALNOM okviru objekta:
 /// ravna linija počinje u (0, 0) bez zakreta, okvir ima donji lijevi kut u (0, 0) i širinu/visinu, a krivulja je <see cref="Curve"/> kakva je bila
@@ -27,7 +35,8 @@ public sealed record CadVectorTextSpec(
     CadTextPlacement Placement = CadTextPlacement.Above,
     double Offset = 0,
     bool OtherSide = false,
-    bool AlignToCurve = true);
+    bool AlignToCurve = true,
+    CadBoxMargin Margin = CadBoxMargin.None);
 
 /// <summary>
 /// Vector Text kao JEDAN objekt: zatvorene konture slova za rez (bez ispune) uz parametre iz kojih su nastale. Odabire se, miče, kopira,
@@ -125,7 +134,7 @@ public sealed record CadVectorTextObject(
         switch (spec.Mode)
         {
             case CadVectorTextMode.Box:
-                return CadVectorText.InBox(source, spec.Text, style, new CadPoint(0, 0), spec.BoxWidth, spec.BoxHeight, spec.Alignment, spec.Stretch);
+                return CadVectorText.InBox(source, spec.Text, style, new CadPoint(0, 0), spec.BoxWidth, spec.BoxHeight, spec.Alignment, spec.Stretch, spec.Margin);
             case CadVectorTextMode.Curve:
                 if (spec.Curve is null || !CadCurvePath.TryCreate(spec.Curve, out var path) || path is null)
                 {

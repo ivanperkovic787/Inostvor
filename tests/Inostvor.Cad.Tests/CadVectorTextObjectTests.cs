@@ -144,6 +144,21 @@ public sealed class CadVectorTextObjectTests
         t.Bounds.MaxY.ShouldBe(30, Tol);
     }
 
+    [Theory]
+    [InlineData(CadBoxMargin.None, 0.0, 100.0)]
+    [InlineData(CadBoxMargin.Normal, 10.0, 90.0)]
+    [InlineData(CadBoxMargin.Wide, 20.0, 80.0)]
+    public void Margina_smjesta_tekst_u_sredinu_okvira(CadBoxMargin margin, double expectedMinX, double expectedMaxX)
+    {
+        var spec = Spec("A") with { Mode = CadVectorTextMode.Box, BoxWidth = 100, BoxHeight = 100, Stretch = true, Margin = margin };
+        var t = CadVectorTextObject.Create(new SquareSource(), spec, "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out _).ShouldNotBeNull();
+
+        t.Bounds.MinX.ShouldBe(expectedMinX, Tol);
+        t.Bounds.MaxX.ShouldBe(expectedMaxX, Tol);
+        t.Bounds.MinY.ShouldBe(expectedMinX, Tol);
+        t.Bounds.MaxY.ShouldBe(expectedMaxX, Tol);
+    }
+
     [Fact]
     public void Tekst_na_krivulji_odbija_vise_redaka()
     {

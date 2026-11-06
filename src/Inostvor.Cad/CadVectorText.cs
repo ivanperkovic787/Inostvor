@@ -91,12 +91,24 @@ public static class CadVectorText
     /// (okvir se ispuni), inače uniformno (stane u okvir, poravnano po <paramref name="alignment"/>). Visina okvira odgovara visini velikog slova.
     /// </summary>
     public static CadVectorTextResult InBox(
-        ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint corner, double width, double height, CadTextAlignment alignment, bool stretch)
+        ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint corner, double width, double height, CadTextAlignment alignment, bool stretch,
+        CadBoxMargin margin = CadBoxMargin.None)
     {
         if (!(width > 0) || !(height > 0) || !double.IsFinite(width) || !double.IsFinite(height))
         {
             return CadVectorTextResult.Fail("Okvir mora imati pozitivnu širinu i visinu.");
         }
+
+        // Margina (kao u Vectricu): tekst se smješta u središnji dio okvira — Normal 80%, Wide 60% širine i visine.
+        var fill = margin switch
+        {
+            CadBoxMargin.Normal => 0.8,
+            CadBoxMargin.Wide => 0.6,
+            _ => 1.0,
+        };
+        corner = new CadPoint(corner.X + (width * (1.0 - fill) / 2.0), corner.Y + (height * (1.0 - fill) / 2.0));
+        width *= fill;
+        height *= fill;
 
         var unit = style with { Height = 1.0 };
         var natural = Straight(source, text, unit, default, CadTextAlignment.Left, 0);
