@@ -115,6 +115,7 @@ public sealed partial class MainWindow : Window
             CadPropertiesButton.IsChecked = CadViewer.IsPropertiesVisible;
         };
         CadPropertiesCloseButton.Click += (_, _) => CadViewer.HideProperties();
+        CadVectorTextCloseButton.Click += (_, _) => CadViewer.CancelGesture();
         InitializeCadMenuIcons();
 
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.

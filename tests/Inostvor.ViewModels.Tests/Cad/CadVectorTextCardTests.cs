@@ -1,0 +1,112 @@
+using Inostvor.Cad;
+using Inostvor.Kernel.Primitives;
+using Inostvor.ViewModels.Cad;
+using Shouldly;
+using Xunit;
+
+namespace Inostvor.ViewModels.Tests;
+
+/// <summary>Kartica „Vector Text”: dijeljene postavke, aktivnost kartice, fontovi i promjena iz kartice tijekom naredbe.</summary>
+public sealed class CadVectorTextCardTests
+{
+    private sealed class FuncLoader(Func<string, CadLoadResult> load) : ICadDocumentLoader
+    {
+        public CadLoadResult Load(string path) => load(path);
+    }
+
+    private sealed class FakeSource : ICadGlyphSource
+    {
+        public IReadOnlyList<string> Families { get; } = ["Fake", "Other"];
+
+        public CadGlyphOutline? GetOutline(string family, char ch)
+        {
+            if (ch != 'A')
+            {
+                return null;
+            }
+
+            IReadOnlyList<CadPoint> square = [new(0, 0), new(0.6, 0), new(0.6, 1), new(0, 1), new(0, 0)];
+            return new CadGlyphOutline([square], 0.8);
+        }
+    }
+
+    private static CadViewerViewModel Open()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null))) { GlyphSource = new FakeSource() };
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        return vm;
+    }
+
+    [Fact]
+    public void Kartica_je_aktivna_samo_dok_traje_VTEXT()
+    {
+        var vm = Open();
+        vm.IsVectorTextActive.ShouldBeFalse();
+
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.IsVectorTextActive.ShouldBeTrue();
+
+        vm.CancelGesture();
+        vm.IsVectorTextActive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pokretanje_naredbe_puni_fontove_iz_izvora()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+
+        vm.VectorText.Families.ShouldBe(["Fake", "Other"]);
+    }
+
+    [Fact]
+    public void Postavke_se_pamte_izmedu_poziva_i_ogranicuju_na_dopusteni_raspon()
+    {
+        var vm = Open();
+        var s = vm.VectorText;
+
+        s.SpacingPercent = 1000;
+        s.SpacingPercent.ShouldBe(400);
+        s.SpacingPercent = 10;
+        s.SpacingPercent.ShouldBe(50);
+        s.Height = -5;
+        s.Height.ShouldBe(10);
+        s.ModeIndex = 2;
+        s.IsCurve.ShouldBeTrue();
+        s.IsBox.ShouldBeFalse();
+
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.CancelGesture();
+
+        s.ModeIndex.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Visina_iz_kartice_odredjuje_velicinu_stvorenih_kontura()
+    {
+        var vm = Open();
+        vm.VectorText.Height = 20;
+        vm.StartTool("VTEXT").ShouldBeTrue();
+
+        vm.EnterCoordinates("A").ShouldBeTrue();
+        vm.PointerPressed(new Point2(0, 0), false, false).ShouldBeTrue();
+        vm.EnterCoordinates("0").ShouldBeTrue();
+
+        var p = vm.Document!.Entities.OfType<CadPolyline>().Single();
+        (p.Vertices.Max(v => v.Y) - p.Vertices.Min(v => v.Y)).ShouldBe(20, 1e-6);
+    }
+
+    [Fact]
+    public void KeepVertical_je_suprotnost_AlignToCurve()
+    {
+        var s = new CadVectorTextSettings();
+        s.AlignToCurve.ShouldBeTrue();
+
+        s.KeepVertical = true;
+        s.AlignToCurve.ShouldBeFalse();
+    }
+}

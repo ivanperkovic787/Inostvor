@@ -7,9 +7,11 @@ namespace Inostvor.ViewModels.Cad;
 /// <summary>
 /// VTEXT (Vector Text, po uzoru na Vectric „Text to Vectors”; nije AutoCAD-ova naredba): upiše se tekst pa se on odmah stvara kao ZATVORENE KONTURE
 /// (obične zatvorene polilinije bez ispune, spremne za rezanje). Rasporedi: ravna linija (točka, pa kut), Box (dva kuta okvira) i Curve (odabir krivulje).
-/// Opcije: Height, Font, Align, Spacing, Text. Sve konture jedne naredbe su jedan korak Undo. Bold/Italic nisu podržani (izvor obrisa ih ne nudi).
+/// Sve opcije žive u <see cref="CadVectorTextSettings"/> koje dijeli kartica „Vector Text”: promjena u kartici ili opcija u naredbenom retku
+/// (Height, Font, Align, Spacing, Text, Straight, Box, Curve) mijenja iste postavke, a pregled se odmah osvježava.
+/// Sve konture jedne naredbe su jedan korak Undo. Bold/Italic nisu podržani (izvor obrisa ih ne nudi).
 /// </summary>
-internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
+internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVectorTextSettings settings) : CadTool
 {
     private const int MaxPreview = MaxPreviewEntities;
 
@@ -30,19 +32,9 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
     }
 
     private Stage _stage = Stage.Text;
-    private string _text = string.Empty;
-    private double _height = 10;
-    private double _spacing = 1;
-    private string? _family;
-    private CadTextAlignment _alignment = CadTextAlignment.Left;
     private Point2 _anchor;
     private Point2 _corner;
-    private bool _stretch;
     private CadCurvePath? _path;
-    private CadTextPlacement _placement = CadTextPlacement.Above;
-    private double _offset;
-    private bool _otherSide;
-    private bool _alignToCurve = true;
 
     public override string Name => "VTEXT";
 
@@ -61,19 +53,28 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
 
     public override string Prompt => _stage switch
     {
-        Stage.Text => "VTEXT Unesite tekst:",
-        Stage.Main => Inv($"VTEXT Odredite početnu točku teksta ili [Height/Font/Align/Spacing/Text/Box/Curve] <visina {Fmt(_height)}>:"),
-        Stage.Height => Inv($"VTEXT Odredite visinu velikih slova <{Fmt(_height)}>:"),
+        Stage.Text => string.IsNullOrEmpty(settings.Text) ? "VTEXT Unesite tekst:" : Inv($"VTEXT Unesite tekst <{settings.Text}>:"),
+        Stage.Main => Inv($"VTEXT Odredite početnu točku teksta ili [Height/Font/Align/Spacing/Text/Box/Curve] <visina {Fmt(settings.Height)}>:"),
+        Stage.Height => Inv($"VTEXT Odredite visinu velikih slova <{Fmt(settings.Height)}>:"),
         Stage.Font => Inv($"VTEXT Unesite naziv fonta <{Family()}>:"),
-        Stage.Align => Inv($"VTEXT Unesite poravnanje [Left/Middle/Right] <{_alignment}>:"),
-        Stage.Spacing => Inv($"VTEXT Odredite razmak znakova (1 = prirodni, 0.5–4) <{Fmt(_spacing)}>:"),
+        Stage.Align => Inv($"VTEXT Unesite poravnanje [Left/Middle/Right] <{settings.Alignment}>:"),
+        Stage.Spacing => Inv($"VTEXT Odredite razmak znakova u postocima (50–400) <{Fmt(settings.SpacingPercent)}>:"),
         Stage.Rotation => "VTEXT Odredite kut rotacije ili drugu točku <0>:",
-        Stage.BoxCorner1 => Inv($"VTEXT Odredite prvi kut okvira ili [Stretch/Fit] <{(_stretch ? "Stretch" : "Fit")}>:"),
+        Stage.BoxCorner1 => Inv($"VTEXT Odredite prvi kut okvira ili [Stretch/Fit/Straight/Curve] <{(settings.Stretch ? "Stretch" : "Fit")}>:"),
         Stage.BoxCorner2 => "VTEXT Odredite suprotni kut okvira:",
-        Stage.CurvePick => "VTEXT Odaberite krivulju:",
-        Stage.CurveOptions => Inv($"VTEXT Opcije [ABove/ON/BElow/Other/Keep/ALign/Left/Middle/Right/Offset] <{_placement}, odmak {Fmt(_offset)}>, Enter za stvaranje:"),
-        _ => Inv($"VTEXT Odredite odmak od krivulje <{Fmt(_offset)}>:"),
+        Stage.CurvePick => "VTEXT Odaberite krivulju ili [Straight/Box]:",
+        Stage.CurveOptions => Inv($"VTEXT Opcije [ABove/ON/BElow/Other/Keep/ALign/Left/Middle/Right/Offset] <{settings.Placement}, odmak {Fmt(settings.Offset)}>, Enter za stvaranje:"),
+        _ => Inv($"VTEXT Odredite odmak od krivulje <{Fmt(settings.Offset)}>:"),
     };
+
+    /// <summary>Kartica ili naredbeni redak promijenili su postavke: korak naredbe se uskladi s odabranim modom.</summary>
+    public void SettingsChanged()
+    {
+        if (_stage is Stage.Main or Stage.Rotation or Stage.BoxCorner1 or Stage.BoxCorner2 or Stage.CurvePick or Stage.CurveOptions)
+        {
+            ApplyMode();
+        }
+    }
 
     public override CadToolOutcome Text(CadToolEnv env, string keyword)
     {
@@ -84,11 +85,11 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
             case Stage.Text:
                 if (k.Length == 0)
                 {
-                    return new CadToolOutcome(null, null, End: true);
+                    return Finish(env);
                 }
 
-                _text = keyword;
-                _stage = Stage.Main;
+                settings.Text = keyword;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.Font:
                 var installed = source()?.Families.FirstOrDefault(f => f.Equals(k, StringComparison.OrdinalIgnoreCase));
@@ -97,47 +98,49 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
                     return CadToolOutcome.Say("  VTEXT: font '" + k + "' nije instaliran.");
                 }
 
-                _family = installed;
-                _stage = Stage.Main;
+                settings.Family = installed;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.Main:
                 return MainKeyword(env, k);
             case Stage.Align:
                 if (Is(k, "LEFT", 1))
                 {
-                    _alignment = CadTextAlignment.Left;
+                    settings.Alignment = CadTextAlignment.Left;
                 }
                 else if (Is(k, "MIDDLE", 1))
                 {
-                    _alignment = CadTextAlignment.Middle;
+                    settings.Alignment = CadTextAlignment.Middle;
                 }
                 else if (Is(k, "RIGHT", 1))
                 {
-                    _alignment = CadTextAlignment.Right;
+                    settings.Alignment = CadTextAlignment.Right;
                 }
                 else
                 {
                     return base.Text(env, keyword);
                 }
 
-                _stage = Stage.Main;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.BoxCorner1:
-                if (Is(k, "STRETCH", 1))
+                if (Is(k, "STRETCH", 2))
                 {
-                    _stretch = true;
+                    settings.Stretch = true;
                     return CadToolOutcome.Nothing;
                 }
 
                 if (Is(k, "FIT", 1))
                 {
-                    _stretch = false;
+                    settings.Stretch = false;
                     return CadToolOutcome.Nothing;
                 }
 
-                return base.Text(env, keyword);
+                return ModeKeyword(env, k, keyword);
             case Stage.CurveOptions:
                 return CurveKeyword(env, k, keyword);
+            case Stage.CurvePick:
+                return ModeKeyword(env, k, keyword);
             default:
                 return base.Text(env, keyword);
         }
@@ -153,17 +156,17 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
                     return CadToolOutcome.Say("  VTEXT: visina mora biti veća od nule.");
                 }
 
-                _height = value;
-                _stage = Stage.Main;
+                settings.Height = value;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.Spacing:
-                if (value is < 0.5 or > 4 || !double.IsFinite(value))
+                if (value is < 50 or > 400 || !double.IsFinite(value))
                 {
-                    return CadToolOutcome.Say("  VTEXT: razmak mora biti od 0.5 do 4.");
+                    return CadToolOutcome.Say("  VTEXT: razmak mora biti od 50 do 400 posto.");
                 }
 
-                _spacing = value;
-                _stage = Stage.Main;
+                settings.SpacingPercent = value;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.Rotation:
                 return Commit(env, Straight(value));
@@ -173,7 +176,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
                     return CadToolOutcome.Say("  VTEXT: odmak ne smije biti negativan.");
                 }
 
-                _offset = value;
+                settings.Offset = value;
                 _stage = Stage.CurveOptions;
                 return CadToolOutcome.Nothing;
             default:
@@ -224,8 +227,16 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
     {
         switch (_stage)
         {
+            case Stage.Text:
+                if (string.IsNullOrEmpty(settings.Text))
+                {
+                    return new CadToolOutcome(null, null, End: true);
+                }
+
+                ApplyMode();
+                return CadToolOutcome.Nothing;
             case Stage.Height or Stage.Font or Stage.Align or Stage.Spacing:
-                _stage = Stage.Main;
+                ApplyMode();
                 return CadToolOutcome.Nothing;
             case Stage.Rotation:
                 return Commit(env, Straight(0));
@@ -241,14 +252,32 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
 
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
     {
+        if (string.IsNullOrEmpty(settings.Text) || Glyphs() is null)
+        {
+            return [];
+        }
+
+        var saved = _anchor;
         CadVectorTextResult? result = _stage switch
         {
-            Stage.Rotation when Glyphs() is not null => Straight(Math.Atan2(cursor.Y - _anchor.Y, cursor.X - _anchor.X) * 180.0 / Math.PI),
-            Stage.BoxCorner2 when Glyphs() is not null => Box(cursor),
-            Stage.CurveOptions when Glyphs() is not null => Curve(),
+            Stage.Main => StraightAt(cursor, 0),
+            Stage.Rotation => Straight(Math.Atan2(cursor.Y - _anchor.Y, cursor.X - _anchor.X) * 180.0 / Math.PI),
+            Stage.BoxCorner2 => Box(cursor),
+            Stage.CurveOptions => Curve(),
             _ => null,
         };
+        _anchor = saved;
         return result is { Success: true } ? [.. ToEntities(env.Layer, result.Contours).Take(MaxPreview)] : [];
+    }
+
+    private void ApplyMode()
+    {
+        _stage = settings.ModeIndex switch
+        {
+            1 => Stage.BoxCorner1,
+            2 => _path is null ? Stage.CurvePick : Stage.CurveOptions,
+            _ => Stage.Main,
+        };
     }
 
     private CadToolOutcome MainKeyword(CadToolEnv env, string k)
@@ -273,19 +302,34 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
         {
             _stage = Stage.Text;
         }
+        else
+        {
+            return ModeKeyword(env, k, k);
+        }
+
+        return CadToolOutcome.Nothing;
+    }
+
+    private CadToolOutcome ModeKeyword(CadToolEnv env, string k, string original)
+    {
+        if (Is(k, "STRAIGHT", 2))
+        {
+            settings.ModeIndex = 0;
+        }
         else if (Is(k, "BOX", 1))
         {
-            _stage = Stage.BoxCorner1;
+            settings.ModeIndex = 1;
         }
         else if (Is(k, "CURVE", 1))
         {
-            _stage = Stage.CurvePick;
+            settings.ModeIndex = 2;
         }
         else
         {
-            return base.Text(env, k);
+            return base.Text(env, original);
         }
 
+        ApplyMode();
         return CadToolOutcome.Nothing;
     }
 
@@ -293,39 +337,39 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
     {
         if (Is(k, "ABOVE", 2))
         {
-            _placement = CadTextPlacement.Above;
+            settings.Placement = CadTextPlacement.Above;
         }
         else if (Is(k, "ON", 2))
         {
-            _placement = CadTextPlacement.On;
+            settings.Placement = CadTextPlacement.On;
         }
         else if (Is(k, "BELOW", 2))
         {
-            _placement = CadTextPlacement.Below;
+            settings.Placement = CadTextPlacement.Below;
         }
         else if (Is(k, "OTHER", 1))
         {
-            _otherSide = !_otherSide;
+            settings.OtherSide = !settings.OtherSide;
         }
         else if (Is(k, "KEEP", 1))
         {
-            _alignToCurve = false;
+            settings.AlignToCurve = false;
         }
         else if (Is(k, "ALIGN", 2))
         {
-            _alignToCurve = true;
+            settings.AlignToCurve = true;
         }
         else if (Is(k, "LEFT", 1))
         {
-            _alignment = CadTextAlignment.Left;
+            settings.Alignment = CadTextAlignment.Left;
         }
         else if (Is(k, "MIDDLE", 1))
         {
-            _alignment = CadTextAlignment.Middle;
+            settings.Alignment = CadTextAlignment.Middle;
         }
         else if (Is(k, "RIGHT", 1))
         {
-            _alignment = CadTextAlignment.Right;
+            settings.Alignment = CadTextAlignment.Right;
         }
         else if (Is(k, "OFFSET", 1))
         {
@@ -339,9 +383,11 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
         return CadToolOutcome.Nothing;
     }
 
-    private CadVectorTextResult Straight(double angleDegrees)
+    private CadVectorTextResult Straight(double angleDegrees) => StraightAt(_anchor, angleDegrees);
+
+    private CadVectorTextResult StraightAt(Point2 anchor, double angleDegrees)
         => Glyphs() is { } g
-            ? CadVectorText.Straight(g, _text, Style(), Cp(_anchor), _alignment, angleDegrees)
+            ? CadVectorText.Straight(g, settings.Text, Style(), Cp(anchor), settings.Alignment, angleDegrees)
             : CadVectorTextResult.Fail("Izvor fontova nije dostupan.");
 
     private CadVectorTextResult Box(Point2 opposite)
@@ -352,12 +398,13 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
         }
 
         var corner = new CadPoint(Math.Min(_corner.X, opposite.X), Math.Min(_corner.Y, opposite.Y));
-        return CadVectorText.InBox(g, _text, Style(), corner, Math.Abs(opposite.X - _corner.X), Math.Abs(opposite.Y - _corner.Y), _alignment, _stretch);
+        return CadVectorText.InBox(
+            g, settings.Text, Style(), corner, Math.Abs(opposite.X - _corner.X), Math.Abs(opposite.Y - _corner.Y), settings.Alignment, settings.Stretch);
     }
 
     private CadVectorTextResult Curve()
         => Glyphs() is { } g && _path is not null
-            ? CadVectorText.OnCurve(g, _text, Style(), _path, _placement, _alignment, _offset, _otherSide, _alignToCurve)
+            ? CadVectorText.OnCurve(g, settings.Text, Style(), _path, settings.Placement, settings.Alignment, settings.Offset, settings.OtherSide, settings.AlignToCurve)
             : CadVectorTextResult.Fail("Izvor fontova nije dostupan.");
 
     private static CadToolOutcome Commit(CadToolEnv env, CadVectorTextResult result)
@@ -409,13 +456,13 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source) : CadTool
 
     private ICadGlyphSource? Glyphs() => source();
 
-    private CadVectorTextStyle Style() => new(Family(), _height, _spacing);
+    private CadVectorTextStyle Style() => new(Family(), settings.Height, settings.Spacing);
 
     private string Family()
     {
-        if (_family is not null)
+        if (!string.IsNullOrEmpty(settings.Family))
         {
-            return _family;
+            return settings.Family;
         }
 
         var families = source()?.Families;

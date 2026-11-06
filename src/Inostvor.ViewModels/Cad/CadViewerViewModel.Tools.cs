@@ -29,6 +29,57 @@ public sealed partial class CadViewerViewModel
 
     /// <summary>Izvor obrisa fontova za VTEXT (testovi ga zamjenjuju); zadano <see cref="CadGlyphs.Source"/>.</summary>
     internal ICadGlyphSource? GlyphSource { get; set; }
+
+    private readonly CadVectorTextSettings _vectorText = new();
+    private bool _vectorTextHooked;
+
+    /// <summary>Postavke kartice „Vector Text” (dijele ih kartica i naredba VTEXT; pamte se između poziva).</summary>
+    public CadVectorTextSettings VectorText
+    {
+        get
+        {
+            HookVectorText();
+            return _vectorText;
+        }
+    }
+
+    /// <summary>Naredba VTEXT je aktivna: kartica „Vector Text” je prikazana.</summary>
+    public bool IsVectorTextActive => _tool is CadVectorTextTool;
+
+    private CadVectorTextTool NewVectorTextTool()
+    {
+        HookVectorText();
+        var families = (GlyphSource ?? CadGlyphs.Source)?.Families ?? [];
+        _vectorText.Families = families;
+        if (string.IsNullOrEmpty(_vectorText.Family) && families.Count > 0)
+        {
+            _vectorText.Family = families.FirstOrDefault(f => f.Equals("Arial", StringComparison.OrdinalIgnoreCase)) ?? families[0];
+        }
+
+        return new CadVectorTextTool(() => GlyphSource ?? CadGlyphs.Source, _vectorText);
+    }
+
+    private void HookVectorText()
+    {
+        if (_vectorTextHooked)
+        {
+            return;
+        }
+
+        _vectorTextHooked = true;
+        _vectorText.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CadVectorTextSettings.Hint) or nameof(CadVectorTextSettings.Families) || _tool is not CadVectorTextTool tool)
+            {
+                return;
+            }
+
+            tool.SettingsChanged();
+            _vectorText.Hint = tool.Prompt;
+            InquiryText = tool.Prompt;
+            RefreshHover(); // pregled teksta prati promjene iz kartice
+        };
+    }
     private readonly CadCornerSettings _cornerSettings = new();
 
     private static readonly string[] DrawToolNames =
@@ -61,6 +112,7 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(ActiveToolName));
         Raise(nameof(ObjectBarProperties)); // odabir se mijenja pod naredbom: traka pokazuje zadana svojstva
         Raise(nameof(IsToolActive));
+        Raise(nameof(IsVectorTextActive));
         Raise(nameof(IsPointInputActive));
         Raise(nameof(LastToolName));
         Raise(nameof(CanDelete));
@@ -192,7 +244,7 @@ public sealed partial class CadViewerViewModel
             "DIVIDE" => new CadDivideMeasureTool(measure: false),
             "MEASURE" => new CadDivideMeasureTool(measure: true),
             "DONUT" => new CadDonutTool(),
-            "VTEXT" => new CadVectorTextTool(() => GlyphSource ?? CadGlyphs.Source),
+            "VTEXT" => NewVectorTextTool(),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
@@ -425,6 +477,10 @@ public sealed partial class CadViewerViewModel
     {
         Log(tool.Prompt);
         InquiryText = tool.Prompt;
+        if (tool is CadVectorTextTool)
+        {
+            _vectorText.Hint = tool.Prompt;
+        }
     }
 
     /// <summary>Prekida aktivnu naredbu: ništa se ne upisuje u dokument, pregled i snap stanje nestaju.</summary>
