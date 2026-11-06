@@ -156,6 +156,18 @@ internal static class CadSceneBuilder
                 continue;
             }
 
+            if (entity is CadVectorTextObject vectorText)
+            {
+                // Konture slova su zatvorene: prva se točka dodaje na kraj da se obris zatvori.
+                var closed = vectorText.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c, c[0]]);
+                if (!AddStrokes(contours, closed, vectorText.Id, vectorText.Layer))
+                {
+                    skipped++;
+                }
+
+                continue;
+            }
+
             if (entity is CadPointMark mark)
             {
                 if (!AddPointMark(contours, mark))

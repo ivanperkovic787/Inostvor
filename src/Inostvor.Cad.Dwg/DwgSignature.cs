@@ -51,6 +51,14 @@ internal static class DwgSignature
                     }
 
                     break;
+                case CadVectorTextObject vt:
+                    var vs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
+                    foreach (var cont in vt.Contours.Where(k => k.Count >= 3))
+                    {
+                        list.Add($"{vs} LWPOLY closed=True " + string.Join(";", cont.Select(q => $"{F(q.X)},{F(q.Y)},b0,w0/0")));
+                    }
+
+                    break;
                 default:
                     list.Add("NEPRESLIKANO " + e.TypeName);
                     break;

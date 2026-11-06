@@ -92,12 +92,13 @@ public sealed class CadVectorTextCardTests
         vm.VectorText.Height = 20;
         vm.StartTool("VTEXT").ShouldBeTrue();
 
-        vm.EnterCoordinates("A").ShouldBeTrue();
+        vm.VectorText.Text = "A";
+        vm.ConfirmVectorText().ShouldBeTrue();
         vm.PointerPressed(new Point2(0, 0), false, false).ShouldBeTrue();
         vm.EnterCoordinates("0").ShouldBeTrue();
 
-        var p = vm.Document!.Entities.OfType<CadPolyline>().Single();
-        (p.Vertices.Max(v => v.Y) - p.Vertices.Min(v => v.Y)).ShouldBe(20, 1e-6);
+        var b = vm.Document!.Entities.OfType<CadVectorTextObject>().Single().Bounds;
+        (b.MaxY - b.MinY).ShouldBe(20, 1e-6);
     }
 
     [Fact]

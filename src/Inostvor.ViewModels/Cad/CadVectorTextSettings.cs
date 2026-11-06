@@ -29,8 +29,17 @@ public sealed class CadVectorTextSettings : ObservableObject
     public string Text
     {
         get => _text;
-        set => SetProperty(ref _text, value ?? string.Empty);
+        set
+        {
+            if (SetProperty(ref _text, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(HasText));
+            }
+        }
     }
+
+    /// <summary>Tekst nije prazan (gumb „U redu” u kartici je omogućen).</summary>
+    public bool HasText => !string.IsNullOrWhiteSpace(_text);
 
     /// <summary>Obitelj fonta; prazno = zadani font (Arial ako postoji).</summary>
     public string Family

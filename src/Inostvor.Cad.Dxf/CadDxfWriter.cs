@@ -178,6 +178,20 @@ public static class CadDxfWriter
                 continue;
             }
 
+            if (e is CadVectorTextObject vectorText)
+            {
+                // Vector Text: svaka kontura je zatvorena polilinija. Parametri (tekst, font, ...) se ZASAD ne zapisuju, pa se tekst nakon
+                // ponovnog otvaranja prikazuje kao obične zatvorene polilinije (konture su točne, uređivanje teksta nije moguće).
+                foreach (var contour in vectorText.Contours.Where(k => k.Count >= 3))
+                {
+                    var poly = new Polyline2D(contour.Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), true) { Layer = layer };
+                    ApplyStyle(poly, e);
+                    dxf.Entities.Add(poly);
+                }
+
+                continue;
+            }
+
             EntityObject entity = e switch
             {
                 CadDimension dim => BuildDimension(dim, document, netStyles),

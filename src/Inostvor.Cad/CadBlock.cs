@@ -154,6 +154,12 @@ public static class CadExplode
             case CadBlock { CanExplode: true } block:
                 return block.ToLines(layer);
 
+            case CadVectorTextObject vectorText:
+            {
+                var contours = vectorText.ToPolylines(layer);
+                return contours.Count > 0 ? contours : null;
+            }
+
             case CadPolyline poly:
                 return ExplodePolyline(poly);
 

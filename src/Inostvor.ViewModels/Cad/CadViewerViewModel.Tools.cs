@@ -46,9 +46,30 @@ public sealed partial class CadViewerViewModel
     /// <summary>Naredba VTEXT je aktivna: kartica „Vector Text” je prikazana.</summary>
     public bool IsVectorTextActive => _tool is CadVectorTextTool;
 
+    /// <summary>Klik na „U redu” u kartici „Vector Text”: tekst je zadan pa naredba traži položaj na crtežu. <c>false</c> ako naredba nije aktivna ili je tekst prazan.</summary>
+    public bool ConfirmVectorText()
+    {
+        if (_tool is not CadVectorTextTool tool)
+        {
+            return false;
+        }
+
+        if (!tool.Confirm())
+        {
+            Log("VTEXT: upišite tekst u kartici.");
+            return false;
+        }
+
+        _vectorText.Hint = tool.Prompt;
+        InquiryText = tool.Prompt;
+        RefreshHover();
+        return true;
+    }
+
     private CadVectorTextTool NewVectorTextTool()
     {
         HookVectorText();
+        _vectorText.Text = string.Empty; // kartica ne pamti zadnji tekst; font, visina i ostale opcije se pamte
         var families = (GlyphSource ?? CadGlyphs.Source)?.Families ?? [];
         _vectorText.Families = families;
         if (string.IsNullOrEmpty(_vectorText.Family) && families.Count > 0)
@@ -935,6 +956,16 @@ public sealed partial class CadViewerViewModel
                     if (stroke.Count >= 2)
                     {
                         paths.Add(new ScenePreviewPath([.. stroke.Select(p => new Point2(p.X, p.Y))]));
+                    }
+                }
+
+                break;
+            case CadVectorTextObject vectorText:
+                foreach (var contour in vectorText.Contours)
+                {
+                    if (contour.Count >= 3)
+                    {
+                        paths.Add(new ScenePreviewPath([.. contour.Select(p => new Point2(p.X, p.Y)), new Point2(contour[0].X, contour[0].Y)]));
                     }
                 }
 

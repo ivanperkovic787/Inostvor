@@ -1056,9 +1056,10 @@
           </Grid>
         </Border>
 
-        <!-- Vector Text (u stilu Vectrica): prekriva Svojstva dok je naredba VTEXT aktivna; postavke dijeli s naredbenim retkom. -->
-        <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
+        <!-- Vector Text (u stilu Vectrica): plutajuća kartica uz lijevu paletu (preko lijevog ruba crteža) dok je naredba VTEXT aktivna; Svojstva ostaju desno.
+             Neprozirna pozadina. Kasnije će se kartice moći povlačiti i slagati po želji (kao paleta u AutoCAD-u). -->
+        <Border Grid.Column="1" Width="250" HorizontalAlignment="Left" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0"
                 Visibility="{x:Bind BoolToVisibility(CadViewer.IsVectorTextActive), Mode=OneWay}">
           <Grid RowDefinitions="Auto,*">
             <Grid Margin="10,4,4,2">
@@ -1072,7 +1073,10 @@
               <StackPanel Spacing="6" Padding="10,2,10,10">
                 <TextBlock Text="{x:Bind CadViewer.VectorText.Hint, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="#FFE0A030" />
                 <TextBlock Text="Tekst" FontSize="12" Opacity="0.75" />
-                <TextBox Text="{x:Bind CadViewer.VectorText.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontSize="12" MinHeight="0" Padding="8,4" />
+                <TextBox x:Name="CadVectorTextBox" Text="{x:Bind CadViewer.VectorText.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontSize="12" MinHeight="0" Padding="8,4" />
+                <Button x:Name="CadVectorTextOkButton" Content="U redu" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
+                        IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
+                        ToolTipService.ToolTip="Tekst je spreman: zatim odaberite položaj na crtežu" />
                 <TextBlock Text="Font" FontSize="12" Opacity="0.75" />
                 <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           ItemsSource="{x:Bind CadViewer.VectorText.Families, Mode=OneWay}"

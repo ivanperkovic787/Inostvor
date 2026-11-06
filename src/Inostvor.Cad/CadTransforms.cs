@@ -28,6 +28,7 @@ public static class CadTransforms
                 TextPosition = dim.TextPosition is { } t ? Shift(t, dx, dy) : null,
             },
             CadBlock block => block.Map(p => Shift(p, dx, dy)),
+            CadVectorTextObject vt => vt.Map(p => Shift(p, dx, dy)),
             _ => null,
         };
     }
@@ -72,6 +73,7 @@ public static class CadTransforms
                 TextPosition = dim.TextPosition is { } t ? S(t) : null,
             },
             CadBlock block => block.Map(S),
+            CadVectorTextObject vt => vt.Map(S),
             _ => null,
         };
     }
@@ -114,6 +116,7 @@ public static class CadTransforms
                 TextPosition = dim.TextPosition is { } t ? RotatePoint(t, pivot, radians) : null,
             },
             CadBlock block => block.Map(p => RotatePoint(p, pivot, radians)),
+            CadVectorTextObject vt => vt.Map(p => RotatePoint(p, pivot, radians)),
             _ => null,
         };
     }
@@ -164,6 +167,7 @@ public static class CadTransforms
                 TextPosition = dim.TextPosition is { } t ? MirrorPoint(t, a, phi) : null,
             },
             CadBlock block => block.Map(p => MirrorPoint(p, a, phi)),
+            CadVectorTextObject vt => vt.Map(p => MirrorPoint(p, a, phi)),
             _ => null,
         };
     }

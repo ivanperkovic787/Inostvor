@@ -1016,6 +1016,16 @@ public static class CadSnap
                 }
 
                 break;
+            case CadVectorTextObject vtext:
+                foreach (var vtContour in vtext.Contours)
+                {
+                    for (var k = 0; k < vtContour.Count; k++)
+                    {
+                        result.Add(Prim.Seg(vtContour[k], vtContour[(k + 1) % vtContour.Count]));
+                    }
+                }
+
+                break;
             case CadDimension dim:
                 // Kota se hvata kao i druga geometrija: pomoćne i kotna linija, strelice i kotni luk (tekst se ne hvata).
                 var picture = CadDimGeometry.Build(dim);

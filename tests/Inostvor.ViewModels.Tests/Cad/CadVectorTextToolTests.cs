@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Inostvor.ViewModels.Tests;
 
-/// <summary>VTEXT (Vector Text) kroz naredbeni redak i klikove: ravna linija, Height, Box, Curve, odbijanja i jedan korak Undo.</summary>
+/// <summary>VTEXT (Vector Text) kroz karticu i klikove: ravna linija, Height, Box, Curve, odbijanja, jedan objekt i jedan korak Undo.</summary>
 public sealed class CadVectorTextToolTests
 {
     private const double Tol = 1e-6;
@@ -52,29 +52,62 @@ public sealed class CadVectorTextToolTests
 
     private static void Click(CadViewerViewModel vm, double x, double y) => vm.PointerPressed(new Point2(x, y), false, false).ShouldBeTrue();
 
-    private static List<CadPolyline> Contours(CadViewerViewModel vm) => [.. vm.Document!.Entities.OfType<CadPolyline>()];
+    /// <summary>Tekst se upisuje u karticu i potvrđuje s „U redu”, ne u naredbeni redak.</summary>
+    private static void Compose(CadViewerViewModel vm, string text)
+    {
+        vm.VectorText.Text = text;
+        vm.ConfirmVectorText().ShouldBeTrue();
+    }
 
-    private static (double MinX, double MaxX, double MinY, double MaxY) Box(CadPolyline p)
-        => (p.Vertices.Min(v => v.X), p.Vertices.Max(v => v.X), p.Vertices.Min(v => v.Y), p.Vertices.Max(v => v.Y));
+    private static List<CadVectorTextObject> Texts(CadViewerViewModel vm) => [.. vm.Document!.Entities.OfType<CadVectorTextObject>()];
 
     [Fact]
-    public void Ravna_linija_stvara_zatvorenu_poliliniju_i_kut_se_zadaje_brojem()
+    public void Ravna_linija_stvara_jedan_objekt_sa_zatvorenom_konturom_i_kut_se_zadaje_brojem()
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
 
-        Type(vm, "A");
+        Compose(vm, "A");
         Click(vm, 5, 5);
         Type(vm, "0");
 
         vm.IsToolActive.ShouldBeFalse();
-        var contour = Contours(vm).ShouldHaveSingleItem();
-        contour.Closed.ShouldBeTrue();
-        contour.Vertices.Count.ShouldBe(4); // ponovljena zadnja točka je uklonjena
-        var b = Box(contour);
-        b.MinX.ShouldBe(5, Tol);
-        b.MaxX.ShouldBe(11, Tol);
-        b.MaxY.ShouldBe(15, Tol); // zadana visina 10
+        var text = Texts(vm).ShouldHaveSingleItem();
+        text.Spec.Text.ShouldBe("A");
+        text.Contours.ShouldHaveSingleItem().Count.ShouldBe(4); // ponovljena zadnja točka je uklonjena
+        text.Bounds.MinX.ShouldBe(5, Tol);
+        text.Bounds.MaxX.ShouldBe(11, Tol);
+        text.Bounds.MaxY.ShouldBe(15, Tol); // zadana visina 10
+        vm.Document!.Entities.OfType<CadPolyline>().ShouldBeEmpty(); // tekst je jedan objekt, ne hrpa polilinija
+    }
+
+    [Fact]
+    public void Tekst_upisan_u_naredbeni_redak_se_ne_prihvaca()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+
+        _ = vm.EnterCoordinates("NekiTekst");
+
+        vm.IsToolActive.ShouldBeTrue();
+        vm.VectorText.Text.ShouldBe(string.Empty);
+        Texts(vm).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Prazan_tekst_se_ne_potvrduje_i_kartica_ne_pamti_zadnji_tekst()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.ConfirmVectorText().ShouldBeFalse();
+
+        Compose(vm, "A");
+        Click(vm, 0, 0);
+        vm.FinishTool();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+
+        vm.VectorText.Text.ShouldBe(string.Empty);
+        vm.VectorText.HasText.ShouldBeFalse();
     }
 
     [Fact]
@@ -82,12 +115,12 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "A");
+        Compose(vm, "A");
         Click(vm, 0, 0);
 
         vm.FinishTool();
 
-        Box(Contours(vm).ShouldHaveSingleItem()).MaxX.ShouldBe(6, Tol);
+        Texts(vm).ShouldHaveSingleItem().Bounds.MaxX.ShouldBe(6, Tol);
     }
 
     [Fact]
@@ -95,13 +128,13 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "A");
+        Compose(vm, "A");
         Type(vm, "H");
         Type(vm, "20");
         Click(vm, 0, 0);
         vm.FinishTool();
 
-        Box(Contours(vm).ShouldHaveSingleItem()).MaxY.ShouldBe(20, Tol);
+        Texts(vm).ShouldHaveSingleItem().Bounds.MaxY.ShouldBe(20, Tol);
     }
 
     [Fact]
@@ -109,12 +142,12 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "A");
+        Compose(vm, "A");
         Type(vm, "B");
         Click(vm, 0, 0);
         Click(vm, 100, 10);
 
-        var b = Box(Contours(vm).ShouldHaveSingleItem());
+        var b = Texts(vm).ShouldHaveSingleItem().Bounds;
         (b.MaxX - b.MinX).ShouldBe(6, Tol);
         b.MaxY.ShouldBe(10, Tol);
     }
@@ -124,13 +157,12 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0)));
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "A");
+        Compose(vm, "A");
         Type(vm, "C");
         Click(vm, 50, 0);
         vm.FinishTool();
 
-        var contour = Contours(vm).ShouldHaveSingleItem();
-        var b = Box(contour);
+        var b = Texts(vm).ShouldHaveSingleItem().Bounds;
         b.MinY.ShouldBe(0, Tol);
         b.MaxY.ShouldBe(10, Tol);
         vm.Document!.Entities.OfType<CadLine>().Count().ShouldBe(1); // krivulja ostaje netaknuta
@@ -141,14 +173,14 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0)));
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "AA");
+        Compose(vm, "AA");
         Type(vm, "C");
         Click(vm, 5, 0);
 
         vm.FinishTool();
 
         vm.IsToolActive.ShouldBeTrue();
-        Contours(vm).ShouldBeEmpty();
+        Texts(vm).ShouldBeEmpty();
     }
 
     [Fact]
@@ -156,28 +188,47 @@ public sealed class CadVectorTextToolTests
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "A");
+        Compose(vm, "A");
         Type(vm, "F");
 
         Type(vm, "NemaTakvogFonta");
 
         vm.IsToolActive.ShouldBeTrue();
-        Contours(vm).ShouldBeEmpty();
+        Texts(vm).ShouldBeEmpty();
     }
 
     [Fact]
-    public void Vise_kontura_jedne_naredbe_je_jedan_korak_undo()
+    public void Vise_slova_su_jedan_objekt_i_jedan_korak_undo()
     {
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
-        Type(vm, "AA");
+        Compose(vm, "AA");
         Click(vm, 0, 0);
         vm.FinishTool();
-        Contours(vm).Count.ShouldBe(2);
+        Texts(vm).ShouldHaveSingleItem().Contours.Count.ShouldBe(2);
 
         vm.Document!.Undo();
 
-        Contours(vm).ShouldBeEmpty();
+        Texts(vm).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Prvi_EXPLODE_daje_zatvorene_konture_a_drugi_dužine()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        Compose(vm, "AA");
+        Click(vm, 0, 0);
+        vm.FinishTool();
+        var text = Texts(vm).ShouldHaveSingleItem();
+
+        var first = CadExplode.Of(text, "0").ShouldNotBeNull();
+
+        first.Count.ShouldBe(2);
+        first.ShouldAllBe(e => e is CadPolyline && ((CadPolyline)e).Closed);
+        var second = CadExplode.Of(first[0], "0").ShouldNotBeNull();
+        second.ShouldAllBe(e => e is CadLine);
+        second.Count.ShouldBe(4);
     }
 
     [Fact]

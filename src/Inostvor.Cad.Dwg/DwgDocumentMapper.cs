@@ -159,6 +159,20 @@ internal static class DwgDocumentMapper
                     }
 
                     continue;
+                case CadVectorTextObject vt:
+                    // Kao DXF izvoz: zatvorene polilinije kontura; parametri teksta se zasad ne zapisuju.
+                    foreach (var contour in vt.Contours.Where(k => k.Count >= 3))
+                    {
+                        var cl = new LwPolyline { IsClosed = true, Layer = LayerOf(vt.Layer) };
+                        foreach (var q in contour)
+                        {
+                            cl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
+                        }
+
+                        doc.Entities.Add(cl);
+                    }
+
+                    continue;
                 default:
                     unmapped.Add(e.TypeName + " #" + e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + " nije podržan u DWG izvozu");
                     continue;
