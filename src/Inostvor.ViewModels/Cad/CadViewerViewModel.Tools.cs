@@ -26,11 +26,14 @@ public sealed partial class CadViewerViewModel
     private List<ScenePreviewPath> _previewPaths = [];
     private Point2? _lastPoint;
     private CadDocument? _toolDocument;
+
+    /// <summary>Izvor obrisa fontova za VTEXT (testovi ga zamjenjuju); zadano <see cref="CadGlyphs.Source"/>.</summary>
+    internal ICadGlyphSource? GlyphSource { get; set; }
     private readonly CadCornerSettings _cornerSettings = new();
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -189,6 +192,7 @@ public sealed partial class CadViewerViewModel
             "DIVIDE" => new CadDivideMeasureTool(measure: false),
             "MEASURE" => new CadDivideMeasureTool(measure: true),
             "DONUT" => new CadDonutTool(),
+            "VTEXT" => new CadVectorTextTool(() => GlyphSource ?? CadGlyphs.Source),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
