@@ -1180,7 +1180,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         try
         {
             var suggested = Path.GetFileNameWithoutExtension(document.FilePath ?? document.SourcePath);
-            var path = await _fileSave!.PickSavePathAsync(string.IsNullOrWhiteSpace(suggested) ? "crtez" : suggested, ".dxf").ConfigureAwait(true);
+            var path = await _fileSave!.PickSavePathAsync(string.IsNullOrWhiteSpace(suggested) ? "crtez" : suggested, SaveExtensions()).ConfigureAwait(true);
             if (path is null || !StillCurrent(document, version))
             {
                 return false;
@@ -1193,6 +1193,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             IsSaving = false;
         }
     }
+
+    /// <summary>Ekstenzije koje saver zna zapisati, odvojene s ';' (npr. ".dxf;.dwg"); saver bez <see cref="ICadSaveFormats"/> zapisuje samo DXF.</summary>
+    private string SaveExtensions() => _saver is ICadSaveFormats formats ? string.Join(';', formats.SaveExtensions) : ".dxf";
 
     /// <summary>Spremi: piše u vezanu datoteku; bez veze radi kao <see cref="SaveAsAsync"/>. Vezana datoteka izmijenjena izvana traži potvrdu.</summary>
     public async Task<bool> SaveAsync()

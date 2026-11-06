@@ -68,6 +68,7 @@ $requiredFiles = @(
     'Inostvor.Sdk.dll',
     'Inostvor.Cad.dll',
     'Inostvor.Cad.Dxf.dll',
+    'Inostvor.Cad.Dwg.dll',
     'Inostvor.Cam.dll',
     'Inostvor.Data.dll',
     'Inostvor.Geometry.dll',

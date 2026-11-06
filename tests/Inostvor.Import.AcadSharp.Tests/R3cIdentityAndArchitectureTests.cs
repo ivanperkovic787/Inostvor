@@ -167,15 +167,23 @@ public sealed class R3cIdentityAndArchitectureTests
                     || text.Contains("PackageReference Include=\"ACadSharp\"", StringComparison.Ordinal);
             })
             .Select(p => Path.GetFileName(p))
+            .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
-        referencing.ShouldBe(AppOnly);
+        // DWG Save As v1: izvoz (Inostvor.Cad.Dwg) koristi ACadSharp DwgWriter kao PAKET; adapter uvoza (Import.AcadSharp) referencira samo App.
+        referencing.ShouldBe(AppAndDwgWriter);
+
+        // Izvozni projekt ne smije referencirati adapter uvoza, a uvozni adapter i CAD model ne smiju referencirati izvozni projekt.
+        File.ReadAllText(Path.Combine(src, "Inostvor.Cad.Dwg", "Inostvor.Cad.Dwg.csproj")).ShouldNotContain("Inostvor.Import.AcadSharp");
+        File.ReadAllText(Path.Combine(src, "Inostvor.Cad", "Inostvor.Cad.csproj")).ShouldNotContain("ProjectReference Include=\"..\\Inostvor.Cad.Dwg");
+        File.ReadAllText(Path.Combine(src, "Inostvor.Cad.Dxf", "Inostvor.Cad.Dxf.csproj")).ShouldNotContain("Inostvor.Cad.Dwg");
+        File.ReadAllText(Path.Combine(src, "Inostvor.App", "Inostvor.App.csproj")).ShouldContain("Inostvor.Cad.Dwg.csproj");
 
         var app = File.ReadAllText(Path.Combine(src, "Inostvor.App", "Inostvor.App.csproj"));
         app.ShouldNotContain("PackageReference Include=\"ACadSharp\"");
         File.ReadAllText(Path.Combine(src, "Inostvor.App", "App.xaml.cs")).ShouldContain("AddInostvorDwgImport()");
     }
 
-    private static readonly string[] AppOnly = ["Inostvor.App.csproj"];
+    private static readonly string[] AppAndDwgWriter = ["Inostvor.App.csproj", "Inostvor.Cad.Dwg.csproj"];
 
     // ------------------------------------------------------------------ pomoćno
 

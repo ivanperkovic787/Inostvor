@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Inostvor.Cad.Dxf" />
+    <InternalsVisibleTo Include="Inostvor.Cad.Dwg" />
     <InternalsVisibleTo Include="Inostvor.Cad.Tests" />
   </ItemGroup>
 </Project>

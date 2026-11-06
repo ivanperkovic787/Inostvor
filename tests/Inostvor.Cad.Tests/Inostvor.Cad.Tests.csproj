@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Inostvor.Cad\Inostvor.Cad.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Cad.Dxf\Inostvor.Cad.Dxf.csproj" />
+    <ProjectReference Include="..\..\src\Inostvor.Cad.Dwg\Inostvor.Cad.Dwg.csproj" />
     <ProjectReference Include="..\..\src\Inostvor.Import.AcadSharp\Inostvor.Import.AcadSharp.csproj" />
   </ItemGroup>
 </Project>

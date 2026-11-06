@@ -75,6 +75,7 @@ public sealed partial class R3PublishCheckCoverageTests
         var projects = ProjectClosure(root);
         projects.ShouldContain("Inostvor.Cad");
         projects.ShouldContain("Inostvor.Cad.Dxf");
+        projects.ShouldContain("Inostvor.Cad.Dwg");
         foreach (var project in projects)
         {
             var expected = project == "Inostvor.App" ? "Inostvor.App.exe" : project + ".dll";

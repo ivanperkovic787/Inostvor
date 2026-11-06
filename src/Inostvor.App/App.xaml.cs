@@ -192,7 +192,11 @@ public partial class App : Application
         // C1 izrez 2: CAD pregled (samo citanje). Loader je DXF adapter; ViewModels ga poznaju samo kao sucelje.
         builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentLoader>(_ =>
             new Inostvor.Cad.Dxf.DxfCadDocumentLoader(Inostvor.Import.AcadSharp.DwgDxfConverter.ConvertToDxf));
-        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentSaver, Inostvor.Cad.Dxf.DxfCadDocumentSaver>();
+        // DWG Save As v1: izbor saverom po ekstenziji odredišta (.dwg → AC1018 saver, inače DXF). Pravila DWG-a ne vrijede za DXF.
+        builder.Services.AddSingleton<Inostvor.Cad.ICadDocumentSaver>(
+            new Inostvor.Cad.ExtensionRoutingCadDocumentSaver(
+                new Inostvor.Cad.Dxf.DxfCadDocumentSaver(),
+                new Dictionary<string, Inostvor.Cad.ICadDocumentSaver> { [".dwg"] = new Inostvor.Cad.Dwg.DwgCadDocumentSaver() }));
         builder.Services.AddSingleton<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 
         // N2b-1: host canvasa lima. Prati `NestingViewModel.OpenSheet` (iz MainViewModel-a, jedan izvor).

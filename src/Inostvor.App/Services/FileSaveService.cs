@@ -42,9 +42,13 @@ public sealed class FileSaveService : IFileSaveService
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
             SuggestedFileName = suggestedFileName,
         };
-        picker.FileTypeChoices.Add(
-            extension == ".ino" ? "Inostvor projekt" : extension == ".dxf" ? "DXF crtež" : "G-kod",
-            new List<string> { extension });
+        // Više formata odvojeno s ';' (npr. ".dxf;.dwg"): svaki je zasebna vrsta datoteke u pickeru, prva je zadana.
+        foreach (var ext in extension.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            picker.FileTypeChoices.Add(
+                ext == ".ino" ? "Inostvor projekt" : ext == ".dxf" ? "DXF crtež" : ext == ".dwg" ? "DWG crtež (AutoCAD 2004)" : "G-kod",
+                new List<string> { ext });
+        }
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _windowHandleProvider());
 
         return await picker.PickSaveFileAsync();

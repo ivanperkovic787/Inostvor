@@ -44,14 +44,36 @@ public static class CadDxfReader
             return new CadReadResult(null, "Binarni DXF nije podržan u CAD-u (nepodržani entiteti ne bi se mogli evidentirati).");
         }
 
+        // OBRANA 1: netDxf parser na odrezanoj datoteci (bez EOF markera) ulazi u BESKONACNO cekanje
+        // (isti uzrok kao u NetDxfImporter). Bez ove provjere otvaranje oštecene datoteke zamrzava aplikaciju.
+        if (!HasEofMarker(bytes))
+        {
+            return new CadReadResult(null, "DXF datoteka je nepotpuna (nedostaje završni EOF marker) — vjerojatno oštećena ili prekinut prijenos.");
+        }
+
         DxfDocument source;
         try
         {
-            using var stream = new MemoryStream(bytes, writable: false);
-            source = DxfDocument.Load(stream);
+            // OBRANA 2: tvrdi vremenski limit; netDxf nema prekid, pa se kod prekoračenja dretva napušta.
+            var task = Task.Run(() =>
+            {
+                using var stream = new MemoryStream(bytes, writable: false);
+                return DxfDocument.Load(stream);
+            });
+            if (!task.Wait(LoadTimeout))
+            {
+                return new CadReadResult(null, "Učitavanje DXF-a je prekinuto zbog vremenskog limita (datoteka je vjerojatno oštećena).");
+            }
+
+            source = task.Result;
         }
         catch (Exception ex)
         {
+            if (ex is AggregateException { InnerException: { } agg })
+            {
+                ex = agg;
+            }
+
             var inner = ex.InnerException is null ? string.Empty : " / " + ex.InnerException.Message;
             return new CadReadResult(null, "DXF se ne može učitati (stariji DXF R12 nije podržan u CAD-u; zasebna faza F6): " + ex.Message + inner);
         }
@@ -66,6 +88,21 @@ public static class CadDxfReader
         {
             return new CadReadResult(null, "Pretvorba DXF-a u CAD model nije uspjela: " + ex.Message + " [korak: " + ex.Data["step"] + "] @ " + FirstFrames(ex));
         }
+    }
+
+    private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Provjerava da zadnjih ~512 bajtova sadrži liniju "EOF" (jeftino, hvata odrezane datoteke).</summary>
+    internal static bool HasEofMarker(byte[] bytes)
+    {
+        var count = Math.Min(512, bytes.Length);
+        if (count == 0)
+        {
+            return false;
+        }
+
+        var tail = System.Text.Encoding.ASCII.GetString(bytes, bytes.Length - count, count);
+        return tail.Split('\n').Any(l => l.Trim().Equals("EOF", StringComparison.Ordinal));
     }
 
     private static string FirstFrames(Exception ex)
