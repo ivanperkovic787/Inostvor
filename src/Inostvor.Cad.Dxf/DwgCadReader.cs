@@ -32,7 +32,7 @@ internal static class DwgCadReader
             var result = CadDxfReader.Read(temp, path);
             if (result.Document is not null)
             {
-                result.Document.AddWarning("Učitano iz DWG-a (preko privremenog DXF-a). DWG se ne mijenja; izvoz je samo u DXF.");
+                result.Document.AddWarning("Učitano iz DWG-a (preko privremenog DXF-a). Izvorni DWG se ne mijenja; spremanje je moguće kao DXF ili DWG (AutoCAD 2004).");
                 result.Document.MarkSaved(result.Document.Revision);
             }
 
