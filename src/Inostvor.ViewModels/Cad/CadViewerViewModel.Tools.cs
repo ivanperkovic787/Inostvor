@@ -30,7 +30,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -86,7 +86,7 @@ public sealed partial class CadViewerViewModel
 
         var isDraw = Array.IndexOf(DrawToolNames, key) >= 0;
         var isDim = IsDimCreationTool(key);
-        if (key == "POINT" && _document.FindLayer(CadPointMark.PointLayerName) is null)
+        if (key is "POINT" or "DIVIDE" or "MEASURE" && _document.FindLayer(CadPointMark.PointLayerName) is null)
         {
             // Sloj točaka nastaje pri prvoj naredbi POINT (narančast, zadana debljina, Continuous).
             _document.AddLayer(CadPointMark.PointLayer, "Sloj " + CadPointMark.PointLayerName);
@@ -184,6 +184,12 @@ public sealed partial class CadViewerViewModel
             "JOIN" => new CadJoinTool(),
             "BREAK" => new CadBreakTool(),
             "LENGTHEN" => new CadLengthenTool(),
+            "ARRAY" => new CadArrayTool(preselected),
+            "ALIGN" => new CadAlignTool(preselected),
+            "DIVIDE" => new CadDivideMeasureTool(measure: false),
+            "MEASURE" => new CadDivideMeasureTool(measure: true),
+            "DONUT" => new CadDonutTool(),
+            "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
             "PLOTWINDOW" => new CadPlotWindowTool(PlotWindowPicked),
@@ -385,7 +391,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name == "DIMCENTER" ? CadDimension.AxisLayerName : name == "POINT" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {
@@ -580,7 +586,7 @@ public sealed partial class CadViewerViewModel
         if (tool.Wants == CadToolWants.Point)
         {
             var pick = ResolveSnap(world);
-            var point = pick?.Point ?? OrthoConstrain(world);
+            var point = pick?.Point ?? ConstrainPoint(world);
             ConsumeOneShotSnap();
             ClearAcquired();
             LogPoint(point);
@@ -742,7 +748,7 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
-        var aim = OrthoConstrain(cursor);
+        var aim = ConstrainPoint(cursor);
         var dx = aim.X - origin.X;
         var dy = aim.Y - origin.Y;
         var length = Math.Sqrt((dx * dx) + (dy * dy));

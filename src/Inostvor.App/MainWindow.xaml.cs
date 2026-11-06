@@ -243,6 +243,18 @@ public sealed partial class MainWindow : Window
         {
             CadViewer.ToggleOrtho();
             CadOrthoStatusButton.IsChecked = CadViewer.IsOrthoOn;
+            CadPolarStatusButton.IsChecked = CadViewer.IsPolarOn;
+        };
+        CadSnapStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleSnap();
+            CadSnapStatusButton.IsChecked = CadViewer.IsSnapOn;
+        };
+        CadPolarStatusButton.Click += (_, _) =>
+        {
+            CadViewer.TogglePolar();
+            CadPolarStatusButton.IsChecked = CadViewer.IsPolarOn;
+            CadOrthoStatusButton.IsChecked = CadViewer.IsOrthoOn;
         };
         CadLwtStatusButton.Click += (_, _) =>
         {
@@ -1365,11 +1377,19 @@ public sealed partial class MainWindow : Window
         }
 
         // F3/F11 rade i dok se tipka u polju za točku (kao u AutoCAD-u: osnap se mijenja usred unosa).
-        if (ViewModel.IsCadMode && e.Key is Windows.System.VirtualKey.F3 or Windows.System.VirtualKey.F7 or Windows.System.VirtualKey.F8 or Windows.System.VirtualKey.F11 && IsTextInputFocused())
+        if (ViewModel.IsCadMode && e.Key is Windows.System.VirtualKey.F3 or Windows.System.VirtualKey.F7 or Windows.System.VirtualKey.F8 or Windows.System.VirtualKey.F9 or Windows.System.VirtualKey.F10 or Windows.System.VirtualKey.F11 && IsTextInputFocused())
         {
             if (e.Key == Windows.System.VirtualKey.F3)
             {
                 CadViewer.ToggleOsnap();
+            }
+            else if (e.Key == Windows.System.VirtualKey.F9)
+            {
+                CadViewer.ToggleSnap();
+            }
+            else if (e.Key == Windows.System.VirtualKey.F10)
+            {
+                CadViewer.TogglePolar();
             }
             else if (e.Key == Windows.System.VirtualKey.F8)
             {
@@ -1416,6 +1436,20 @@ public sealed partial class MainWindow : Window
             if (e.Key == Windows.System.VirtualKey.F8)
             {
                 CadViewer.ToggleOrtho();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.F9)
+            {
+                CadViewer.ToggleSnap();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Windows.System.VirtualKey.F10)
+            {
+                CadViewer.TogglePolar();
                 e.Handled = true;
                 return;
             }

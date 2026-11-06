@@ -86,7 +86,9 @@ public sealed partial class CadViewerViewModel
 
     private int _settingsSuppress;
 
-    private CadViewSettings CurrentViewSettings => new(_osnapOn, _otrackOn, _orthoOn, _gridOn, _lwtOn, _snapKinds);
+    private CadViewSettings CurrentViewSettings
+        => new(_osnapOn, _otrackOn, _orthoOn, _gridOn, _lwtOn, _snapKinds, _snapGridOn, _polarOn, _snapX, _snapY, _snapAngle, _gridStep, _polarIncrement,
+            _polarSnapType, _snapBasePoint.X, _snapBasePoint.Y, _polarAdditional.ToArray());
 
     /// <summary>
     /// Promjena postavke crtanja postaje korak Undo/Redo-a (ne mijenja „izmijenjeno“). Usred naredbe se ne bilježi da ne prekine
@@ -130,6 +132,7 @@ public sealed partial class CadViewerViewModel
             IsGridOn = settings.Grid;
             IsLwtOn = settings.Lwt;
             SetSnapKinds(settings.SnapKinds);
+            ApplyDrawingAids(settings);
         }
         finally
         {
@@ -195,6 +198,12 @@ public sealed partial class CadViewerViewModel
             var before = CurrentViewSettings;
             if (Set(ref _orthoOn, value))
             {
+                if (value && _polarOn)
+                {
+                    _polarOn = false; // ORTHO i POLAR se međusobno isključuju; promjena ulazi u isti korak povijesti
+                    Raise(nameof(IsPolarOn));
+                }
+
                 RefreshHover();
                 RecordViewSettings(value ? "Ortho uključen" : "Ortho isključen", before);
             }
@@ -205,18 +214,6 @@ public sealed partial class CadViewerViewModel
     {
         IsOrthoOn = !_orthoOn;
         Log(_orthoOn ? "<Ortho uključen>" : "<Ortho isključen>");
-    }
-
-    private Point2 OrthoConstrain(Point2 world)
-    {
-        if (!_orthoOn || !PointPromptActive || _tool is CadZoomTool or CadPanTool || SnapBase is not { } origin || !double.IsFinite(world.X) || !double.IsFinite(world.Y))
-        {
-            return world;
-        }
-
-        return Math.Abs(world.X - origin.X) >= Math.Abs(world.Y - origin.Y)
-            ? new Point2(world.X, origin.Y)
-            : new Point2(origin.X, world.Y);
     }
 
     /// <summary>OTRACK (F11): praćenje osnapa — zahvaćene točke i tragovi. Radi samo kad je OSNAP uključen.</summary>
@@ -703,9 +700,9 @@ public sealed partial class CadViewerViewModel
         var pick = world is { } w ? ResolveSnap(w) : null;
         UpdateAcquisition(pick, world);
         UpdateSnapOverlay(pick);
-        return pick?.Point ?? (world is { } raw ? OrthoConstrain(raw) : world);
+        return pick?.Point ?? (world is { } raw ? ConstrainPoint(raw) : world);
     }
 
-    /// <summary>Točka za alat (DIST): snapana kad je OSNAP uključen i pogodak postoji, inače izvorna.</summary>
-    private Point2 SnapForTool(Point2 world) => ResolveSnap(world)?.Point ?? OrthoConstrain(world);
+    /// <summary>Točka za alat (DIST): snapana kad je OSNAP uključen i pogodak postoji, inače SNAP rešetka / ORTHO / POLAR, inače izvorna.</summary>
+    private Point2 SnapForTool(Point2 world) => ResolveSnap(world)?.Point ?? ConstrainPoint(world);
 }

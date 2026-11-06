@@ -2264,7 +2264,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         if (_gridOn || _lwtOn)
         {
-            scene = scene.WithDisplay(_gridOn ? GridSpacing : 0, _lwtOn);
+            scene = scene.WithDisplay(_gridOn ? _gridStep : 0, _lwtOn);
         }
 
         if (keepView)
