@@ -16,6 +16,23 @@ public enum CadBoxMargin
     Wide = 2,
 }
 
+/// <summary>Okomito popunjavanje okvira kad širina ograničava tekst: bez, povećaj razmak redaka ili rastegni znakove po visini.</summary>
+public enum CadBoxVerticalStretch
+{
+    None = 0,
+    LineSpace = 1,
+    Characters = 2,
+}
+
+/// <summary>Vodoravno popunjavanje okvira kad visina ograničava tekst: bez, razmaci između riječi, razmak između slova (kerning) ili širina znakova.</summary>
+public enum CadBoxHorizontalStretch
+{
+    None = 0,
+    WordSpace = 1,
+    Kerning = 2,
+    CharSize = 3,
+}
+
 /// <summary>
 /// Sve što je potrebno da se Vector Text ponovno izgradi (uređivanje teksta, fonta, visine...). Zadaje se u LOKALNOM okviru objekta:
 /// ravna linija počinje u (0, 0) bez zakreta, okvir ima donji lijevi kut u (0, 0) i širinu/visinu, a krivulja je <see cref="Curve"/> kakva je bila
@@ -36,7 +53,9 @@ public sealed record CadVectorTextSpec(
     double Offset = 0,
     bool OtherSide = false,
     bool AlignToCurve = true,
-    CadBoxMargin Margin = CadBoxMargin.None);
+    CadBoxMargin Margin = CadBoxMargin.None,
+    CadBoxVerticalStretch VerticalStretch = CadBoxVerticalStretch.None,
+    CadBoxHorizontalStretch HorizontalStretch = CadBoxHorizontalStretch.None);
 
 /// <summary>
 /// Vector Text kao JEDAN objekt: zatvorene konture slova za rez (bez ispune) uz parametre iz kojih su nastale. Odabire se, miče, kopira,
@@ -134,7 +153,7 @@ public sealed record CadVectorTextObject(
         switch (spec.Mode)
         {
             case CadVectorTextMode.Box:
-                return CadVectorText.InBox(source, spec.Text, style, new CadPoint(0, 0), spec.BoxWidth, spec.BoxHeight, spec.Alignment, spec.Stretch, spec.Margin);
+                return CadVectorText.InBox(source, spec.Text, style, new CadPoint(0, 0), spec.BoxWidth, spec.BoxHeight, spec.Alignment, spec.Stretch, spec.Margin, spec.VerticalStretch, spec.HorizontalStretch);
             case CadVectorTextMode.Curve:
                 if (spec.Curve is null || !CadCurvePath.TryCreate(spec.Curve, out var path) || path is null)
                 {

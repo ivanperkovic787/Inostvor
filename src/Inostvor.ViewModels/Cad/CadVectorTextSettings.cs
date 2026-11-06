@@ -23,6 +23,8 @@ public sealed class CadVectorTextSettings : ObservableObject
     private int _alignment;
     private int _placement;
     private int _margin;
+    private int _verticalStretch;
+    private int _horizontalStretch;
     private IReadOnlyList<string> _families = [];
     private string _hint = string.Empty;
 
@@ -156,6 +158,32 @@ public sealed class CadVectorTextSettings : ObservableObject
     {
         get => _margin;
         set => SetProperty(ref _margin, Math.Clamp(value, 0, 2));
+    }
+
+    /// <summary>Okomito popunjavanje okvira (0 bez, 1 razmak redaka, 2 znakovi).</summary>
+    public int VerticalStretchIndex
+    {
+        get => _verticalStretch;
+        set => SetProperty(ref _verticalStretch, Math.Clamp(value, 0, 2));
+    }
+
+    /// <summary>Vodoravno popunjavanje okvira (0 bez, 1 razmaci riječi, 2 kerning, 3 širina znakova).</summary>
+    public int HorizontalStretchIndex
+    {
+        get => _horizontalStretch;
+        set => SetProperty(ref _horizontalStretch, Math.Clamp(value, 0, 3));
+    }
+
+    internal CadBoxVerticalStretch VerticalStretch
+    {
+        get => (CadBoxVerticalStretch)_verticalStretch;
+        set => VerticalStretchIndex = (int)value;
+    }
+
+    internal CadBoxHorizontalStretch HorizontalStretch
+    {
+        get => (CadBoxHorizontalStretch)_horizontalStretch;
+        set => HorizontalStretchIndex = (int)value;
     }
 
     internal CadBoxMargin Margin

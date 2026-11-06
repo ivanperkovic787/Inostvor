@@ -44,12 +44,16 @@ public static class CadVectorText
     /// svaki redak se poravnava zasebno prema njemu (lijevo, sredina, desno); rotacija u stupnjevima oko ishodišta.
     /// </summary>
     public static CadVectorTextResult Straight(
-        ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint anchor, CadTextAlignment alignment, double rotationDegrees)
+        ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint anchor, CadTextAlignment alignment, double rotationDegrees,
+        double lineSpacing = LineSpacingFactor, double wordGap = 0, double letterGap = 0)
     {
         if (!CheckLines(source, text, style, out var lines, out var failure))
         {
             return CadVectorTextResult.Fail(failure!);
         }
+
+        // lineSpacing, wordGap i letterGap su u visinama velikog slova: razmak redaka, dodatni razmak uz svaki prazan znak i dodatni razmak iza svakog znaka.
+        double Step(CadGlyphOutline glyph) => Advance(glyph, style) + ((glyph.Contours.Count == 0 ? wordGap : 0.0) + letterGap) * style.Height;
 
         var a = rotationDegrees * Math.PI / 180.0;
         var cos = Math.Cos(a);
@@ -58,14 +62,14 @@ public static class CadVectorText
         for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
             var glyphs = lines[lineIndex];
-            var total = TotalAdvance(glyphs, style);
+            var total = glyphs.Sum(Step);
             var shift = alignment switch
             {
                 CadTextAlignment.Left => 0.0,
                 CadTextAlignment.Middle => -total / 2.0,
                 _ => -total,
             };
-            var lineY = -lineIndex * style.Height * LineSpacingFactor;
+            var lineY = -lineIndex * style.Height * lineSpacing;
             var cursor = 0.0;
             foreach (var glyph in glyphs)
             {
@@ -79,7 +83,7 @@ public static class CadVectorText
                     })]);
                 }
 
-                cursor += Advance(glyph, style);
+                cursor += Step(glyph);
             }
         }
 
@@ -92,8 +96,20 @@ public static class CadVectorText
     /// </summary>
     public static CadVectorTextResult InBox(
         ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint corner, double width, double height, CadTextAlignment alignment, bool stretch,
-        CadBoxMargin margin = CadBoxMargin.None)
+        CadBoxMargin margin = CadBoxMargin.None, CadBoxVerticalStretch vertical = CadBoxVerticalStretch.None,
+        CadBoxHorizontalStretch horizontal = CadBoxHorizontalStretch.None)
     {
+        // Stariji „Stretch” (rastegni neovisno) odgovara znakovima po visini i veličini znakova po širini.
+        if (stretch && vertical == CadBoxVerticalStretch.None)
+        {
+            vertical = CadBoxVerticalStretch.Characters;
+        }
+
+        if (stretch && horizontal == CadBoxHorizontalStretch.None)
+        {
+            horizontal = CadBoxHorizontalStretch.CharSize;
+        }
+
         if (!(width > 0) || !(height > 0) || !double.IsFinite(width) || !double.IsFinite(height))
         {
             return CadVectorTextResult.Fail("Okvir mora imati pozitivnu širinu i visinu.");
@@ -135,11 +151,66 @@ public static class CadVectorText
         var blockDrop = (lineCount - 1) * LineSpacingFactor;
         var sx = width / naturalWidth;
         var sy = height / (1.0 + blockDrop);
-        if (!stretch)
+        var fit = Math.Min(sx, sy);
+        double scaleX = fit, scaleY = fit, lineSpacing = LineSpacingFactor, wordGap = 0.0, letterGap = 0.0;
+        if (sx > sy)
         {
-            sx = sy = Math.Min(sx, sy);
+            // Visina ograničava: vodoravno ostaje prostora (Vectric Horizontal Stretch).
+            if (horizontal == CadBoxHorizontalStretch.CharSize)
+            {
+                scaleX = sx;
+            }
+            else if (horizontal is CadBoxHorizontalStretch.WordSpace or CadBoxHorizontalStretch.Kerning)
+            {
+                var spare = (width / fit) - naturalWidth;
+                var gaps = WidestLineGaps(source, text, unit, horizontal == CadBoxHorizontalStretch.WordSpace);
+                if (gaps > 0 && spare > 0)
+                {
+                    if (horizontal == CadBoxHorizontalStretch.WordSpace)
+                    {
+                        wordGap = spare / gaps;
+                    }
+                    else
+                    {
+                        letterGap = spare / gaps;
+                    }
+                }
+            }
+        }
+        else if (sy > sx)
+        {
+            // Širina ograničava: okomito ostaje prostora (Vectric Vertical Stretch).
+            if (vertical == CadBoxVerticalStretch.Characters)
+            {
+                scaleY = sy;
+            }
+            else if (vertical == CadBoxVerticalStretch.LineSpace && lineCount > 1)
+            {
+                lineSpacing = Math.Max(LineSpacingFactor, ((height / fit) - 1.0) / (lineCount - 1));
+            }
         }
 
+        if (wordGap > 0 || letterGap > 0 || lineSpacing != LineSpacingFactor)
+        {
+            var spread = Straight(source, text, unit, default, CadTextAlignment.Left, 0, lineSpacing, wordGap, letterGap);
+            if (!spread.Success || spread.Contours.Count == 0)
+            {
+                return spread.Success ? CadVectorTextResult.Fail("Tekst nema vidljivih znakova.") : spread;
+            }
+
+            natural = spread;
+            minX = natural.Contours.Min(c => c.Min(p => p.X));
+            maxX = natural.Contours.Max(c => c.Max(p => p.X));
+            naturalWidth = maxX - minX;
+            blockDrop = (lineCount - 1) * lineSpacing;
+            if (naturalWidth * scaleX > width)
+            {
+                scaleX = width / naturalWidth; // zaštita: razmak zbog različitih širina redaka ne smije prijeći okvir
+            }
+        }
+
+        sx = scaleX;
+        sy = scaleY;
         var used = naturalWidth * sx;
         var offsetX = alignment switch
         {
@@ -282,6 +353,19 @@ public static class CadVectorText
         }
 
         return true;
+    }
+
+    /// <summary>Broj razmaka (ili razmaka između znakova) u najširem retku; 0 kad font nema znakove ili nema razmaka za rastezanje.</summary>
+    private static int WidestLineGaps(ICadGlyphSource source, string text, CadVectorTextStyle unit, bool words)
+    {
+        if (!CheckLines(source, text, unit, out var lines, out _))
+        {
+            return 0;
+        }
+
+        var widest = lines.OrderByDescending(l => TotalAdvance(l, unit)).First();
+        var ink = widest.SkipWhile(g => g.Contours.Count == 0).Reverse().SkipWhile(g => g.Contours.Count == 0).ToList(); // razmaci na rubovima ne šire tekst
+        return words ? ink.Count(g => g.Contours.Count == 0) : Math.Max(0, ink.Count - 1);
     }
 
     private static double Advance(CadGlyphOutline glyph, CadVectorTextStyle style) => glyph.Advance * style.Height * style.WidthFactor * style.SpacingFactor;

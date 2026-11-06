@@ -36,6 +36,8 @@ public sealed partial class CadViewerViewModel
         s.Alignment = spec.Alignment;
         s.Stretch = spec.Stretch;
         s.Margin = spec.Margin;
+        s.VerticalStretch = spec.VerticalStretch;
+        s.HorizontalStretch = spec.HorizontalStretch;
         s.Placement = spec.Placement;
         s.Offset = spec.Offset;
         s.OtherSide = spec.OtherSide;
@@ -96,6 +98,8 @@ public sealed partial class CadViewerViewModel
             Alignment = s.Alignment,
             Stretch = s.Stretch,
             Margin = s.Margin,
+            VerticalStretch = s.VerticalStretch,
+            HorizontalStretch = s.HorizontalStretch,
             Placement = s.Placement,
             Offset = s.Offset,
             OtherSide = s.OtherSide,

@@ -159,6 +159,77 @@ public sealed class CadVectorTextObjectTests
         t.Bounds.MaxY.ShouldBe(expectedMaxX, Tol);
     }
 
+    private static CadVectorTextObject InBox(string text, double width, double height, CadBoxVerticalStretch v = CadBoxVerticalStretch.None, CadBoxHorizontalStretch h = CadBoxHorizontalStretch.None)
+        => CadVectorTextObject.Create(
+            new SquareSource(),
+            Spec(text) with { Mode = CadVectorTextMode.Box, BoxWidth = width, BoxHeight = height, VerticalStretch = v, HorizontalStretch = h },
+            "0",
+            new CadPoint(0, 0),
+            new CadPoint(1, 0),
+            new CadPoint(0, 1),
+            out _).ShouldNotBeNull();
+
+    [Fact]
+    public void Bez_rastezanja_tekst_ostaje_prirodne_sirine()
+    {
+        var t = InBox("AAA", 1000, 10);
+
+        t.Bounds.MaxX.ShouldBe(22, Tol);
+        t.Bounds.MaxY.ShouldBe(10, Tol);
+    }
+
+    [Fact]
+    public void Kerning_razmice_slova_do_ruba_okvira_bez_promjene_visine()
+    {
+        var t = InBox("AAA", 1000, 10, h: CadBoxHorizontalStretch.Kerning);
+
+        t.Bounds.MinX.ShouldBe(0, Tol);
+        t.Bounds.MaxX.ShouldBe(1000, 1e-3);
+        t.Bounds.MaxY.ShouldBe(10, Tol);
+    }
+
+    [Fact]
+    public void Razmaci_rijeci_ispunjavaju_sirinu_a_slova_ostaju_ista()
+    {
+        var t = InBox("A A", 1000, 10, h: CadBoxHorizontalStretch.WordSpace);
+
+        t.Bounds.MaxX.ShouldBe(1000, 1e-3);
+        t.Contours.Count.ShouldBe(2);
+        (t.Contours[0].Max(p => p.X) - t.Contours[0].Min(p => p.X)).ShouldBe(6, Tol); // slovo je i dalje široko 6
+    }
+
+    [Fact]
+    public void Velicina_znakova_rasteze_slova_po_sirini()
+    {
+        var t = InBox("AAA", 1000, 10, h: CadBoxHorizontalStretch.CharSize);
+
+        t.Bounds.MaxX.ShouldBe(1000, 1e-3);
+        t.Bounds.MaxY.ShouldBe(10, Tol);
+        (t.Contours[0].Max(p => p.X) - t.Contours[0].Min(p => p.X)).ShouldBeGreaterThan(6);
+    }
+
+    [Fact]
+    public void Okomito_rastezanje_znakova_ispunjava_visinu()
+    {
+        var plain = InBox("AAA", 22, 100);
+        var stretched = InBox("AAA", 22, 100, v: CadBoxVerticalStretch.Characters);
+
+        plain.Bounds.MaxY.ShouldBe(10, Tol);
+        stretched.Bounds.MaxY.ShouldBe(100, 1e-3);
+        stretched.Bounds.MaxX.ShouldBe(22, 1e-3);
+    }
+
+    [Fact]
+    public void Razmak_redaka_ispunjava_visinu_a_slova_ostaju_ista()
+    {
+        var t = InBox("A\nA", 6, 100, v: CadBoxVerticalStretch.LineSpace);
+
+        t.Bounds.MinY.ShouldBe(0, 1e-3);
+        t.Bounds.MaxY.ShouldBe(100, 1e-3);
+        (t.Contours[0].Min(p => p.Y) - t.Contours[1].Min(p => p.Y)).ShouldBe(90, 1e-3);
+        (t.Contours[0].Max(p => p.Y) - t.Contours[0].Min(p => p.Y)).ShouldBe(10, 1e-3);
+    }
+
     [Fact]
     public void Tekst_na_krivulji_odbija_vise_redaka()
     {

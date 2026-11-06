@@ -1109,8 +1109,23 @@
                     <ComboBoxItem Content="Normalna (80%)" />
                     <ComboBoxItem Content="Široka (60%)" />
                   </ComboBox>
-                  <CheckBox Content="Rastegni neovisno (Stretch)" FontSize="12"
-                            IsChecked="{x:Bind CadViewer.VectorText.Stretch, Mode=TwoWay}" />
+                  <TextBlock Text="Okomito rastezanje" FontSize="12" Opacity="0.75" />
+                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                            SelectedIndex="{x:Bind CadViewer.VectorText.VerticalStretchIndex, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Kad širina ograničava tekst, a iznad i ispod ostaje prostora">
+                    <ComboBoxItem Content="Nema" />
+                    <ComboBoxItem Content="Razmak redaka" />
+                    <ComboBoxItem Content="Znakovi" />
+                  </ComboBox>
+                  <TextBlock Text="Vodoravno rastezanje" FontSize="12" Opacity="0.75" />
+                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                            SelectedIndex="{x:Bind CadViewer.VectorText.HorizontalStretchIndex, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Kad visina ograničava tekst, a sa strana ostaje prostora">
+                    <ComboBoxItem Content="Nema" />
+                    <ComboBoxItem Content="Razmaci između riječi" />
+                    <ComboBoxItem Content="Kerning (razmak slova)" />
+                    <ComboBoxItem Content="Veličina znakova" />
+                  </ComboBox>
                 </StackPanel>
                 <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsCurve), Mode=OneWay}">
                   <TextBlock Text="Položaj" FontSize="12" Opacity="0.75" />

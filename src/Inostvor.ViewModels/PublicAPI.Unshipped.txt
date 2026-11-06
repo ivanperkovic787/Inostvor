@@ -1089,6 +1089,10 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ConfirmVectorText() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.BeginVectorTextEdit(int entityId) -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.MarginIndex.get -> int
 Inostvor.ViewModels.Cad.CadVectorTextSettings.MarginIndex.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.VerticalStretchIndex.get -> int
+Inostvor.ViewModels.Cad.CadVectorTextSettings.VerticalStretchIndex.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.HorizontalStretchIndex.get -> int
+Inostvor.ViewModels.Cad.CadVectorTextSettings.HorizontalStretchIndex.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsVectorTextEditing.get -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Text.get -> string!
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Text.set -> void

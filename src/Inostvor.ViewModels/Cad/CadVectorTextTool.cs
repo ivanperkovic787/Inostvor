@@ -412,7 +412,9 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
             settings.Offset,
             settings.OtherSide,
             settings.AlignToCurve,
-            settings.Margin);
+            settings.Margin,
+            settings.VerticalStretch,
+            settings.HorizontalStretch);
 
     private Built Straight(string layer, Point2 anchor, double angleDegrees)
     {
