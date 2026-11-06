@@ -160,8 +160,10 @@ internal static class DwgDocumentMapper
 
                     continue;
                 case CadVectorTextObject vt:
-                    // Kao DXF izvoz: zatvorene polilinije kontura; parametri teksta se zasad ne zapisuju.
-                    foreach (var contour in vt.Contours.Where(k => k.Count >= 3))
+                    // Kao DXF izvoz: zatvorene polilinije kontura + prošireni podaci (XDATA) s parametrima teksta kad se mogu zapisati bez gubitka.
+                    var records = VectorTextRecords(vt);
+                    var ci = 0;
+                    foreach (var contour in vt.Contours.Where(c => c.Count >= 3))
                     {
                         var cl = new LwPolyline { IsClosed = true, Layer = LayerOf(vt.Layer) };
                         foreach (var q in contour)
@@ -169,6 +171,19 @@ internal static class DwgDocumentMapper
                             cl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
                         }
 
+                        if (records is not null)
+                        {
+                            if (!doc.AppIds.Contains(VectorTextApp))
+                            {
+                                doc.AppIds.Add(new AppId(VectorTextApp));
+                            }
+
+                            cl.ExtendedData.Add(
+                                doc.AppIds[VectorTextApp],
+                                new Acs.XData.ExtendedData(records[ci].Select(r => (Acs.XData.ExtendedDataRecord)new Acs.XData.ExtendedDataString(r))));
+                        }
+
+                        ci++;
                         doc.Entities.Add(cl);
                     }
 
@@ -184,6 +199,22 @@ internal static class DwgDocumentMapper
         }
 
         return new DwgMapResult(doc, unmapped);
+    }
+
+    /// <summary>Naziv aplikacije proširenih podataka (isti kao u DXF-u).</summary>
+    internal const string VectorTextApp = "INOSTVOR_VTEXT";
+
+    /// <summary>Zapisi po konturi (za svaku konturu s najmanje 3 točke); <c>null</c> kad se parametri ne mogu zapisati bez gubitka (krivulja).</summary>
+    internal static List<List<string>>? VectorTextRecords(CadVectorTextObject vt)
+    {
+        if (!vt.HasStorableCurve)
+        {
+            return null;
+        }
+
+        var count = vt.Contours.Count(c => c.Count >= 3);
+        var id = vt.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return [.. Enumerable.Range(0, count).Select(i => CadVectorTextCodec.Records(vt, id, i, count))];
     }
 
     internal static bool IsByLayer(string? name) => string.IsNullOrEmpty(name) || string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase);

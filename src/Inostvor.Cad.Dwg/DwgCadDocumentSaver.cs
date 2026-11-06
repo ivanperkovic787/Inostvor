@@ -93,7 +93,7 @@ public sealed class DwgCadDocumentSaver : ICadDocumentSaver, ICadSaveFormats
         byte[] bytes;
         using (var ms = new MemoryStream())
         {
-            DwgWriter.Write(ms, map.Document, null, (_, e) =>
+            DwgWriter.Write(ms, map.Document, new DwgWriterConfiguration { WriteXData = true, CloseStream = false }, (_, e) =>
             {
                 // Writer tiho preskače entitete koje ne zna zapisati i javlja to kao NotImplemented/NotSupported; svaka takva obavijest je greška.
                 var kind = e.NotificationType.ToString();

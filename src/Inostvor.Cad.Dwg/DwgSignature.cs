@@ -53,9 +53,13 @@ internal static class DwgSignature
                     break;
                 case CadVectorTextObject vt:
                     var vs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
+                    var vtRecords = DwgDocumentMapper.VectorTextRecords(vt);
+                    var ci = 0;
                     foreach (var cont in vt.Contours.Where(k => k.Count >= 3))
                     {
-                        list.Add($"{vs} LWPOLY closed=True " + string.Join(";", cont.Select(q => $"{F(q.X)},{F(q.Y)},b0,w0/0")));
+                        var xd = vtRecords is null ? string.Empty : " XD=" + Digest(vtRecords[ci]);
+                        list.Add($"{vs} LWPOLY closed=True " + string.Join(";", cont.Select(q => $"{F(q.X)},{F(q.Y)},b0,w0/0")) + xd);
+                        ci++;
                     }
 
                     break;
@@ -87,7 +91,7 @@ internal static class DwgSignature
                 Circle x => $"{style} CIRCLE ({F(x.Center.X)},{F(x.Center.Y)}) r={F(x.Radius)}",
                 Point x => $"{style} POINT ({F(x.Location.X)},{F(x.Location.Y)})",
                 Ellipse x => $"{style} ELLIPSE ({F(x.Center.X)},{F(x.Center.Y)}) maj=({F(x.MajorAxisEndPoint.X)},{F(x.MajorAxisEndPoint.Y)}) r={F(x.RadiusRatio)} t={F(x.StartParameter)}..{F(x.EndParameter)}",
-                LwPolyline x => $"{style} LWPOLY closed={x.IsClosed} " + string.Join(";", x.Vertices.Select(v => $"{F(v.Location.X)},{F(v.Location.Y)},b{F(v.Bulge)},w{F(v.StartWidth)}/{F(v.EndWidth)}")),
+                LwPolyline x => $"{style} LWPOLY closed={x.IsClosed} " + string.Join(";", x.Vertices.Select(v => $"{F(v.Location.X)},{F(v.Location.Y)},b{F(v.Bulge)},w{F(v.StartWidth)}/{F(v.EndWidth)}")) + XData(x),
                 Spline x when x.ControlPoints.Count > 0 => $"{style} SPLINE deg={I(x.Degree)} n={I(x.ControlPoints.Count)} cp0=({F(x.ControlPoints[0].X)},{F(x.ControlPoints[0].Y)}) cpN=({F(x.ControlPoints[^1].X)},{F(x.ControlPoints[^1].Y)}) knots={I(x.Knots.Count)} closed={x.Flags.HasFlag(SplineFlags.Closed)}",
                 _ => "NEPOZNATO " + e.GetType().Name,
             });
@@ -188,6 +192,15 @@ internal static class DwgSignature
 
     private static string Style(string layer, int color, string linetype, int lineweight, double scale)
         => string.Create(CultureInfo.InvariantCulture, $"[{layer}|c{(color is >= 1 and <= 255 ? color : 256)}|{linetype}|w{lineweight}|s{F(scale)}]");
+
+    /// <summary>Sažetak zapisa Vector Texta pročitanih iz DWG-a (prazno kad entitet nema te podatke).</summary>
+    private static string XData(Entity e)
+        => e.ExtendedData.TryGet(DwgDocumentMapper.VectorTextApp, out var data)
+            ? " XD=" + Digest(data.Records.Select(r => r.RawValue).OfType<string>())
+            : string.Empty;
+
+    private static string Digest(IEnumerable<string> records)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", records))));
 
     private static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
 
