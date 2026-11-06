@@ -82,6 +82,13 @@ public static class CadExportPolicy
             warnings.Add($"DIMBREAK × {broken}: prekidi kota ne postoje u DXF-u; kote će u izvezenoj datoteci biti bez prekida.");
         }
 
+        // Vector Text na krivulji koja nije dužina, kružnica, luk ili polilinija: konture se spremaju, ali se tekst nakon otvaranja ne može uređivati.
+        var textOnCurve = document.Entities.OfType<CadVectorTextObject>().Count(t => !t.HasStorableCurve);
+        if (textOnCurve > 0)
+        {
+            warnings.Add($"VTEXT na krivulji × {textOnCurve}: spremaju se samo konture slova; parametri teksta (uređivanje) ne postoje u izvezenoj datoteci.");
+        }
+
         // Atributi koje model ne cuva (boja/tip linije/debljina ...): izvoz ih ne prenosi, pa traži izričitu potvrdu.
         warnings.AddRange(CadAttributeLossText.Describe(document));
 

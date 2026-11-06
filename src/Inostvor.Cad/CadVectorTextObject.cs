@@ -74,6 +74,12 @@ public sealed record CadVectorTextObject(
 {
     public override string TypeName => "VTEXT";
 
+    /// <summary>
+    /// Parametri se mogu zapisati u datoteku bez gubitka: tekst nije na krivulji, ili je krivulja dužina, kružnica, luk ili polilinija.
+    /// Inače se tekst sprema samo kao konture (izvoz to prijavljuje unaprijed).
+    /// </summary>
+    public bool HasStorableCurve => Spec.Curve is null or CadLine or CadCircle or CadArc or CadPolyline;
+
     /// <summary>Lokalna točka u svjetske koordinate.</summary>
     public CadPoint ToWorld(CadPoint local)
         => new(Origin.X + (local.X * AxisX.X) + (local.Y * AxisY.X), Origin.Y + (local.X * AxisX.Y) + (local.Y * AxisY.Y));

@@ -180,12 +180,20 @@ public static class CadDxfWriter
 
             if (e is CadVectorTextObject vectorText)
             {
-                // Vector Text: svaka kontura je zatvorena polilinija. Parametri (tekst, font, ...) se ZASAD ne zapisuju, pa se tekst nakon
-                // ponovnog otvaranja prikazuje kao obične zatvorene polilinije (konture su točne, uređivanje teksta nije moguće).
-                foreach (var contour in vectorText.Contours.Where(k => k.Count >= 3))
+                // Vector Text: svaka kontura je zatvorena polilinija; prošireni podaci (INOSTVOR_VTEXT) nose parametre pa se potpun skup pri
+                // ponovnom otvaranju vraća u jedan uređiv tekst. Tekst čija se krivulja ne može zapisati sprema se samo kao konture
+                // (to je prijavljeno prije izvoza, CadExportPolicy).
+                var contours = vectorText.Contours.Where(k => k.Count >= 3).ToList();
+                var store = CadVectorTextDxf.CanStore(vectorText);
+                for (var i = 0; i < contours.Count; i++)
                 {
-                    var poly = new Polyline2D(contour.Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), true) { Layer = layer };
+                    var poly = new Polyline2D(contours[i].Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), true) { Layer = layer };
                     ApplyStyle(poly, e);
+                    if (store)
+                    {
+                        poly.XData.Add(CadVectorTextDxf.Encode(vectorText, vectorText.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), i, contours.Count));
+                    }
+
                     dxf.Entities.Add(poly);
                 }
 

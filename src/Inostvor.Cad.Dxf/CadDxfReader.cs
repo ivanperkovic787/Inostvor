@@ -202,11 +202,41 @@ public static class CadDxfReader
         var splines = SplineContext.Create(raw);
         var rotatedDims = source.Entities.Dimensions.Any() ? CadDimDxf.ScanRotated(File.ReadAllBytes(path)) : new Dictionary<string, double>();
         var netSplineHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Vector Text: potpuni skupovi kontura s oznakama INOSTVOR_VTEXT vraćaju se kao jedan uređiv objekt; ostale se čitaju kao obične polilinije.
+        var vectorTexts = new Dictionary<EntityObject, CadVectorTextDxf.Group>(ReferenceEqualityComparer.Instance);
+        var textGroups = CadVectorTextDxf.Scan(source.Entities.Polylines2D, out var textProblems);
+        foreach (var group in textGroups)
+        {
+            // Sve konture skupa pripadaju grupi; prva je nosi (ostale se samo broje).
+            foreach (var member in group.Members)
+            {
+                vectorTexts[member] = group;
+            }
+        }
+
+        foreach (var (_, reason) in textProblems)
+        {
+            doc.AddWarning(reason + " — učitano kao obične zatvorene polilinije (tekst se ne može uređivati).");
+        }
+
         foreach (var e in source.Entities.All)
         {
             if (e is null)
             {
                 continue; // netDxf zna vratiti null za zapis koji ne razumije (npr. REGION); sirovo skeniranje ga evidentira
+            }
+
+            if (vectorTexts.TryGetValue(e, out var textGroup))
+            {
+                seenModelled++;
+                if (ReferenceEquals(e, textGroup.First))
+                {
+                    doc.Add(ApplyEntityStyle(textGroup.Text, e));
+                    doc.RegisterEntityAttributeLoss(EntityAttributesLost(e));
+                }
+
+                continue;
             }
 
             if (e is Spline netSpline && netSpline.Handle is not null)
