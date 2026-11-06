@@ -22,6 +22,8 @@ public sealed class CadVectorTextSettings : ObservableObject
     private int _mode;
     private int _alignment;
     private int _placement;
+    private readonly HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
+    private bool _favoritesOnly;
     private int _margin;
     private int _verticalStretch;
     private int _horizontalStretch;
@@ -48,7 +50,74 @@ public sealed class CadVectorTextSettings : ObservableObject
     public string Family
     {
         get => _family;
-        set => SetProperty(ref _family, value ?? string.Empty);
+        set
+        {
+            // Popis se može filtrirati (samo favoriti): padajući izbornik tada šalje null, a odabrani font ostaje.
+            if (value is not null && SetProperty(ref _family, value))
+            {
+                OnPropertyChanged(nameof(IsFavorite));
+            }
+        }
+    }
+
+    /// <summary>Omiljeni fontovi (Favoriti/Stencil), ne razlikuje velika i mala slova.</summary>
+    public IReadOnlyCollection<string> Favorites => _favorites;
+
+    /// <summary>Promijenjen je popis favorita (aplikacija ga sprema).</summary>
+    public event EventHandler? FavoritesChanged;
+
+    /// <summary>Zamjenjuje popis favorita (pri pokretanju); ne podiže <see cref="FavoritesChanged"/>.</summary>
+    public void SetFavorites(IEnumerable<string> families)
+    {
+        ArgumentNullException.ThrowIfNull(families);
+        _favorites.Clear();
+        foreach (var family in families.Where(f => !string.IsNullOrWhiteSpace(f)))
+        {
+            _favorites.Add(family.Trim());
+        }
+
+        NotifyFavorites();
+    }
+
+    /// <summary>Trenutni font je među favoritima; postavljanje ga dodaje odnosno uklanja.</summary>
+    public bool IsFavorite
+    {
+        get => !string.IsNullOrEmpty(_family) && _favorites.Contains(_family);
+        set
+        {
+            if (string.IsNullOrEmpty(_family) || value == IsFavorite)
+            {
+                return;
+            }
+
+            _ = value ? _favorites.Add(_family) : _favorites.Remove(_family);
+            NotifyFavorites();
+            FavoritesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Popis fonta prikazuje samo favorite.</summary>
+    public bool FavoritesOnly
+    {
+        get => _favoritesOnly;
+        set
+        {
+            if (SetProperty(ref _favoritesOnly, value))
+            {
+                OnPropertyChanged(nameof(VisibleFamilies));
+            }
+        }
+    }
+
+    /// <summary>Fontovi u padajućem popisu: svi ili samo favoriti (uz trenutni font da odabir ostane vidljiv).</summary>
+    public IReadOnlyList<string> VisibleFamilies
+        => _favoritesOnly ? [.. _families.Where(f => _favorites.Contains(f) || string.Equals(f, _family, StringComparison.Ordinal))] : _families;
+
+    private void NotifyFavorites()
+    {
+        OnPropertyChanged(nameof(Favorites));
+        OnPropertyChanged(nameof(IsFavorite));
+        OnPropertyChanged(nameof(VisibleFamilies));
     }
 
     /// <summary>Visina velikih slova u jedinicama crteža (> 0).</summary>
@@ -202,7 +271,13 @@ public sealed class CadVectorTextSettings : ObservableObject
     public IReadOnlyList<string> Families
     {
         get => _families;
-        internal set => SetProperty(ref _families, value);
+        internal set
+        {
+            if (SetProperty(ref _families, value))
+            {
+                OnPropertyChanged(nameof(VisibleFamilies));
+            }
+        }
     }
 
     /// <summary>Tekst trenutnog upita naredbe (što kartica očekuje od korisnika).</summary>

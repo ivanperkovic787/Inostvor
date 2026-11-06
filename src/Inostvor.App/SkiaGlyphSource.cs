@@ -8,8 +8,39 @@ internal sealed class SkiaGlyphSource : ICadGlyphSource
 {
     private const float ProbeSize = 100f;
     private readonly Dictionary<(string, char), CadGlyphOutline?> _cache = [];
+    private readonly Dictionary<string, SKTypeface> _userFaces = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyList<string> Families { get; } = [.. SKFontManager.Default.FontFamilies.Order(StringComparer.OrdinalIgnoreCase)];
+    /// <summary>Mapa s korisnikovim fontovima (Favoriti/Stencil): <c>%AppData%\Inostvor\Fonts</c>; Inostvor je samo čita.</summary>
+    public static string UserFontFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Inostvor", "Fonts");
+
+    public SkiaGlyphSource()
+    {
+        try
+        {
+            if (Directory.Exists(UserFontFolder))
+            {
+                foreach (var file in Directory.EnumerateFiles(UserFontFolder).Where(f => f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var face = SKTypeface.FromFile(file);
+                    if (face is not null && !string.IsNullOrWhiteSpace(face.FamilyName))
+                    {
+                        _userFaces[face.FamilyName] = face;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Nečitljiva mapa: koriste se samo sistemski fontovi.
+        }
+
+        Families = [.. SKFontManager.Default.FontFamilies.Concat(_userFaces.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public IReadOnlyList<string> Families { get; }
+
+    /// <summary>Obitelji učitane iz korisničke mape: ulaze među favorite.</summary>
+    public IReadOnlyCollection<string> FolderFamilies => _userFaces.Keys;
 
     public CadGlyphOutline? GetOutline(string family, char ch)
     {
@@ -23,13 +54,25 @@ internal sealed class SkiaGlyphSource : ICadGlyphSource
         return outline;
     }
 
-    private static CadGlyphOutline? Build(string family, char ch)
+    private CadGlyphOutline? Build(string family, char ch)
     {
-        using var typeface = SKTypeface.FromFamilyName(family);
-        if (typeface is null)
+        var isUser = _userFaces.TryGetValue(family, out var userFace);
+        var typeface = isUser ? userFace : SKTypeface.FromFamilyName(family);
+        try
         {
-            return null;
+            return typeface is null ? null : BuildFrom(typeface, ch);
         }
+        finally
+        {
+            if (!isUser)
+            {
+                typeface?.Dispose();
+            }
+        }
+    }
+
+    private static CadGlyphOutline? BuildFrom(SKTypeface typeface, char ch)
+    {
 
         using var font = new SKFont(typeface, ProbeSize);
         var capHeight = CapHeight(font);

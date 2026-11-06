@@ -1082,7 +1082,7 @@
                         ToolTipService.ToolTip="Tekst je spreman: zatim odaberite položaj na crtežu" />
                 <TextBlock Text="Font" FontSize="12" Opacity="0.75" />
                 <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
-                          ItemsSource="{x:Bind CadViewer.VectorText.Families, Mode=OneWay}"
+                          ItemsSource="{x:Bind CadViewer.VectorText.VisibleFamilies, Mode=OneWay}"
                           SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
@@ -1090,6 +1090,13 @@
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <ToggleButton MinHeight="0" MinWidth="0" Padding="8,2" FontSize="12" Content="★ Favorit"
+                                IsChecked="{x:Bind CadViewer.VectorText.IsFavorite, Mode=TwoWay}"
+                                ToolTipService.ToolTip="Dodaj font u favorite (Favoriti/Stencil); fontovi iz mape %AppData%\Inostvor\Fonts su uvijek među favoritima" />
+                  <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
+                            IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
+                </StackPanel>
                 <TextBlock Text="Visina" FontSize="12" Opacity="0.75" />
                 <NumberBox Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
                 <TextBlock Text="Razmak znakova (%)" FontSize="12" Opacity="0.75" />

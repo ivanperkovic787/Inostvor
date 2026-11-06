@@ -120,6 +120,7 @@ public sealed partial class MainWindow : Window
         CadVectorTextResizeThumb.DragDelta += (_, e) =>
             CadVectorTextCard.Width = Math.Clamp(CadVectorTextCard.Width + e.HorizontalChange, 260, 800);
         InitializeCadMenuIcons();
+        InitializeVectorTextFavorites();
 
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
         CadViewer.PropertyChanged += (_, e) =>
@@ -1135,6 +1136,42 @@ public sealed partial class MainWindow : Window
                 SetPaletteEnabled(content, enabled);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Favoriti/Stencil fontovi: popis se čita iz <c>%AppData%\Inostvor\favorites.txt</c> (jedan font po retku) i dopunjuje fontovima iz mape
+    /// <c>%AppData%\Inostvor\Fonts</c>; svaka promjena zvjezdice sprema se natrag.
+    /// </summary>
+    private void InitializeVectorTextFavorites()
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Inostvor", "favorites.txt");
+        IEnumerable<string> saved = [];
+        try
+        {
+            if (File.Exists(file))
+            {
+                saved = File.ReadAllLines(file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Nečitljiva datoteka: počinje se bez spremljenih favorita.
+        }
+
+        var folder = (Inostvor.Cad.CadGlyphs.Source as SkiaGlyphSource)?.FolderFamilies ?? [];
+        CadViewer.VectorText.SetFavorites(saved.Concat(folder));
+        CadViewer.VectorText.FavoritesChanged += (_, _) =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllLines(file, CadViewer.VectorText.Favorites.Order(StringComparer.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Spremanje nije uspjelo: favoriti vrijede do kraja rada.
+            }
+        };
     }
 
     /// <summary>

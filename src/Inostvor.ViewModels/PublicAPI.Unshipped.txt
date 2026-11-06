@@ -1087,6 +1087,14 @@ Inostvor.ViewModels.Cad.CadVectorTextSettings.CadVectorTextSettings() -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.HasText.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.ConfirmVectorText() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.BeginVectorTextEdit(int entityId) -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.Favorites.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesChanged -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadVectorTextSettings.SetFavorites(System.Collections.Generic.IEnumerable<string!>! families) -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.IsFavorite.get -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.IsFavorite.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesOnly.get -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesOnly.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.VisibleFamilies.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Inostvor.ViewModels.Cad.CadVectorTextSettings.MarginIndex.get -> int
 Inostvor.ViewModels.Cad.CadVectorTextSettings.MarginIndex.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.VerticalStretchIndex.get -> int
