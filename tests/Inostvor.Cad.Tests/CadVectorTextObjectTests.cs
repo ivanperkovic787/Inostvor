@@ -115,6 +115,48 @@ public sealed class CadVectorTextObjectTests
     }
 
     [Fact]
+    public void Dva_retka_su_jedan_ispod_drugog_s_razmakom_redaka()
+    {
+        var t = Make("A\nA");
+
+        t.Contours.Count.ShouldBe(2);
+        var firstMinY = t.Contours[0].Min(p => p.Y);
+        var secondMinY = t.Contours[1].Min(p => p.Y);
+        (firstMinY - secondMinY).ShouldBe(CadVectorText.LineSpacingFactor * 10, Tol);
+    }
+
+    [Fact]
+    public void Razmak_u_tekstu_pomice_sljedece_slovo_iako_font_nema_obris_razmaka()
+    {
+        var t = Make("A A");
+
+        t.Contours.Count.ShouldBe(2);
+        t.Bounds.MaxX.ShouldBe(5 + 8 + 3 + 6, Tol); // slovo (8) + razmak (3) + slovo (širina 6) od početka 5
+    }
+
+    [Fact]
+    public void Visereci_tekst_u_okviru_popunjava_okvir_po_visini()
+    {
+        var spec = Spec("A\nA") with { Mode = CadVectorTextMode.Box, BoxWidth = 100, BoxHeight = 30 };
+        var t = CadVectorTextObject.Create(new SquareSource(), spec, "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out _).ShouldNotBeNull();
+
+        t.Bounds.MinY.ShouldBe(0, Tol);
+        t.Bounds.MaxY.ShouldBe(30, Tol);
+    }
+
+    [Fact]
+    public void Tekst_na_krivulji_odbija_vise_redaka()
+    {
+        var curve = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0));
+        var spec = Spec("A\nA") with { Mode = CadVectorTextMode.Curve, Curve = curve };
+
+        var t = CadVectorTextObject.Create(new SquareSource(), spec, "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out var failure);
+
+        t.ShouldBeNull();
+        failure.ShouldNotBeNull().ShouldContain("jedan redak");
+    }
+
+    [Fact]
     public void Razbijanje_daje_zatvorene_polilinije_a_ne_dužine()
     {
         var t = Make();

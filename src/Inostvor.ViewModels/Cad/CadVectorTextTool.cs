@@ -441,7 +441,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
             return CadToolOutcome.Say("  VTEXT: " + built.Failure);
         }
 
-        var description = Inv($"VTEXT „{obj.Spec.Text}” ({obj.Contours.Count} kontura)");
+        var description = Inv($"VTEXT „{obj.Spec.Text.ReplaceLineEndings(" / ")}” ({obj.Contours.Count} kontura)");
         return new CadToolOutcome(new CadToolEdit([], [obj], [], "Crtanje: " + description), "  " + description, End: true);
     }
 

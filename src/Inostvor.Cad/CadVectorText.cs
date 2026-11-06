@@ -36,40 +36,51 @@ public sealed record CadVectorTextResult(bool Success, string? Failure, IReadOnl
 /// </summary>
 public static class CadVectorText
 {
-    /// <summary>Ravna linija: <paramref name="anchor"/> je ishodište poravnanja na baznoj liniji; rotacija u stupnjevima oko njega.</summary>
+    /// <summary>Razmak redaka u visinama velikog slova (od bazne linije do bazne linije); prvi redak je na baznoj liniji, sljedeći su ispod njega.</summary>
+    public const double LineSpacingFactor = 1.5;
+
+    /// <summary>
+    /// Ravna linija ili blok redaka (razdvojeni znakom novog retka): <paramref name="anchor"/> je ishodište poravnanja na baznoj liniji PRVOG retka;
+    /// svaki redak se poravnava zasebno prema njemu (lijevo, sredina, desno); rotacija u stupnjevima oko ishodišta.
+    /// </summary>
     public static CadVectorTextResult Straight(
         ICadGlyphSource source, string text, CadVectorTextStyle style, CadPoint anchor, CadTextAlignment alignment, double rotationDegrees)
     {
-        if (!Check(source, text, style, out var glyphs, out var failure))
+        if (!CheckLines(source, text, style, out var lines, out var failure))
         {
             return CadVectorTextResult.Fail(failure!);
         }
 
-        var total = TotalAdvance(glyphs, style);
-        var shift = alignment switch
-        {
-            CadTextAlignment.Left => 0.0,
-            CadTextAlignment.Middle => -total / 2.0,
-            _ => -total,
-        };
         var a = rotationDegrees * Math.PI / 180.0;
         var cos = Math.Cos(a);
         var sin = Math.Sin(a);
         var contours = new List<IReadOnlyList<CadPoint>>();
-        var cursor = 0.0;
-        foreach (var glyph in glyphs)
+        for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
-            foreach (var contour in glyph.Contours)
+            var glyphs = lines[lineIndex];
+            var total = TotalAdvance(glyphs, style);
+            var shift = alignment switch
             {
-                contours.Add([.. contour.Select(p =>
+                CadTextAlignment.Left => 0.0,
+                CadTextAlignment.Middle => -total / 2.0,
+                _ => -total,
+            };
+            var lineY = -lineIndex * style.Height * LineSpacingFactor;
+            var cursor = 0.0;
+            foreach (var glyph in glyphs)
+            {
+                foreach (var contour in glyph.Contours)
                 {
-                    var lx = shift + cursor + (p.X * style.Height * style.WidthFactor);
-                    var ly = p.Y * style.Height;
-                    return new CadPoint(anchor.X + (lx * cos) - (ly * sin), anchor.Y + (lx * sin) + (ly * cos));
-                })]);
-            }
+                    contours.Add([.. contour.Select(p =>
+                    {
+                        var lx = shift + cursor + (p.X * style.Height * style.WidthFactor);
+                        var ly = lineY + (p.Y * style.Height);
+                        return new CadPoint(anchor.X + (lx * cos) - (ly * sin), anchor.Y + (lx * sin) + (ly * cos));
+                    })]);
+                }
 
-            cursor += Advance(glyph, style);
+                cursor += Advance(glyph, style);
+            }
         }
 
         return new CadVectorTextResult(true, null, contours);
@@ -107,8 +118,11 @@ public static class CadVectorText
             return CadVectorTextResult.Fail("Tekst nema vidljivih znakova.");
         }
 
+        // Blok od n redaka proteže se od baze zadnjeg retka (y = -(n-1)·razmak) do vrha prvog (y = 1); jedan redak je 0..1 kao i prije.
+        var lineCount = Math.Max(1, text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n').Length);
+        var blockDrop = (lineCount - 1) * LineSpacingFactor;
         var sx = width / naturalWidth;
-        var sy = height;
+        var sy = height / (1.0 + blockDrop);
         if (!stretch)
         {
             sx = sy = Math.Min(sx, sy);
@@ -122,7 +136,7 @@ public static class CadVectorText
             _ => width - used,
         };
         var contours = natural.Contours
-            .Select(c => (IReadOnlyList<CadPoint>)[.. c.Select(p => new CadPoint(corner.X + offsetX + ((p.X - minX) * sx), corner.Y + (p.Y * sy)))])
+            .Select(c => (IReadOnlyList<CadPoint>)[.. c.Select(p => new CadPoint(corner.X + offsetX + ((p.X - minX) * sx), corner.Y + ((p.Y + blockDrop) * sy)))])
             .ToList();
         return new CadVectorTextResult(true, null, contours);
     }
@@ -192,12 +206,31 @@ public static class CadVectorText
         return new CadVectorTextResult(true, null, contours);
     }
 
+    /// <summary>Jedan redak (za tekst na krivulji): više redaka se odbija.</summary>
     private static bool Check(ICadGlyphSource source, string text, CadVectorTextStyle style, out List<CadGlyphOutline> glyphs, out string? failure)
+    {
+        glyphs = [];
+        if (!CheckLines(source, text, style, out var lines, out failure))
+        {
+            return false;
+        }
+
+        if (lines.Count > 1)
+        {
+            failure = "Tekst na krivulji podržava samo jedan redak.";
+            return false;
+        }
+
+        glyphs = lines[0];
+        return true;
+    }
+
+    private static bool CheckLines(ICadGlyphSource source, string text, CadVectorTextStyle style, out List<List<CadGlyphOutline>> lines, out string? failure)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(style);
-        glyphs = [];
+        lines = [];
         failure = null;
         if (!style.IsValid)
         {
@@ -211,16 +244,29 @@ public static class CadVectorText
             return false;
         }
 
-        foreach (var ch in text)
+        foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
         {
-            var glyph = source.GetOutline(style.Family, ch);
-            if (glyph is null)
+            var glyphs = new List<CadGlyphOutline>(line.Length);
+            foreach (var ch in line)
             {
-                failure = "Font '" + style.Family + "' nema znak '" + ch + "'.";
-                return false;
+                var glyph = source.GetOutline(style.Family, ch);
+
+                // Razmak i tabulator nemaju konture; ako ih izvor ne zna, zamjenjuju se praznim znakom razumne širine (u visinama velikog slova).
+                if (glyph is null && char.IsWhiteSpace(ch))
+                {
+                    glyph = new CadGlyphOutline([], ch == '\t' ? 1.2 : 0.3);
+                }
+
+                if (glyph is null)
+                {
+                    failure = "Font '" + style.Family + "' nema znak '" + ch + "'.";
+                    return false;
+                }
+
+                glyphs.Add(glyph);
             }
 
-            glyphs.Add(glyph);
+            lines.Add(glyphs);
         }
 
         return true;

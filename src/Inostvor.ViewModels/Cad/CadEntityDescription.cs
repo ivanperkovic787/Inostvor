@@ -65,7 +65,7 @@ internal static class CadEntityDescription
                 $"{d.Kind} · izmjera {Num(d.Measurement)}{(d.Kind == CadDimKind.Angular ? "°" : " " + unit)} · stil {d.StyleName}"),
             CadVectorTextObject vt => string.Create(
                 CultureInfo.InvariantCulture,
-                $"„{vt.Spec.Text}” · font {vt.Spec.Family} · visina {Num(vt.Spec.Height)} {unit} · {vt.Contours.Count} kontura"),
+                $"„{vt.Spec.Text.ReplaceLineEndings(" / ")}” · font {vt.Spec.Family} · visina {Num(vt.Spec.Height)} {unit} · {vt.Contours.Count} kontura"),
             CadBlock b => string.Create(
                 CultureInfo.InvariantCulture,
                 $"{(b.Kind == CadBlockKind.Text ? "tekst kote" : "strelica kote")} · {b.Strokes.Count} poteza"),

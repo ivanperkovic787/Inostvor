@@ -117,6 +117,8 @@ public sealed partial class MainWindow : Window
         CadPropertiesCloseButton.Click += (_, _) => CadViewer.HideProperties();
         CadVectorTextCloseButton.Click += (_, _) => CadViewer.CancelGesture();
         CadVectorTextOkButton.Click += (_, _) => CadViewer.ConfirmVectorText();
+        CadVectorTextResizeThumb.DragDelta += (_, e) =>
+            CadVectorTextCard.Width = Math.Clamp(CadVectorTextCard.Width + e.HorizontalChange, 260, 800);
         InitializeCadMenuIcons();
 
         // Naredbeni redak: starije linije prigušene, zadnja (aktualni upit) svijetla, a naziv naredbe naglašen.
