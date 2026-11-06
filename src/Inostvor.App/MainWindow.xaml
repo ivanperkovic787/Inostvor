@@ -1083,7 +1083,13 @@
                 <TextBlock Text="Font" FontSize="12" Opacity="0.75" />
                 <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           ItemsSource="{x:Bind CadViewer.VectorText.Families, Mode=OneWay}"
-                          SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}" />
+                          SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{x:Bind}" FontSize="16" Loaded="OnVectorTextFontItemLoaded" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Text="Visina" FontSize="12" Opacity="0.75" />
                 <NumberBox Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
                 <TextBlock Text="Razmak znakova (%)" FontSize="12" Opacity="0.75" />

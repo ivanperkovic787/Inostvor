@@ -1137,6 +1137,33 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Popis fontova u kartici Vector Text: svaki naziv se ispisuje svojim stilom (pregled). Predložak se ponovno koristi pri pomicanju popisa,
+    /// pa se font mijenja i kad se promijeni tekst stavke.
+    /// </summary>
+    private void OnVectorTextFontItemLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBlock block)
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            try
+            {
+                block.FontFamily = new FontFamily(block.Text);
+            }
+            catch (ArgumentException)
+            {
+                // Font se ne može prikazati: ostaje zadani.
+            }
+        }
+
+        Apply();
+        block.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Apply());
+    }
+
     private void RenderCadCommandLog()
     {
         var lines = CadViewer.CommandLineText.Split('\n');
