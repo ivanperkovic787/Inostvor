@@ -44,11 +44,16 @@ public sealed partial class CadViewerViewModel
     }
 
     /// <summary>Naredba VTEXT je aktivna: kartica „Vector Text” je prikazana.</summary>
-    public bool IsVectorTextActive => _tool is CadVectorTextTool;
+    public bool IsVectorTextActive => _tool is CadVectorTextTool || _vectorTextEdit is not null;
 
     /// <summary>Klik na „U redu” u kartici „Vector Text”: tekst je zadan pa naredba traži položaj na crtežu. <c>false</c> ako naredba nije aktivna ili je tekst prazan.</summary>
     public bool ConfirmVectorText()
     {
+        if (_vectorTextEdit is not null)
+        {
+            return ConfirmVectorTextEdit();
+        }
+
         if (_tool is not CadVectorTextTool tool)
         {
             return false;
@@ -152,6 +157,8 @@ public sealed partial class CadViewerViewModel
         {
             return false;
         }
+
+        EndVectorTextEdit(); // nova naredba zatvara karticu za uređivanje postavljenog teksta
 
         var key = name.Trim().ToUpperInvariant();
         if (_tool is not null && string.Equals(_tool.Name, key, StringComparison.Ordinal))

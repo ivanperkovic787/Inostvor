@@ -1583,11 +1583,23 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return true;
         }
 
-        // Brzi dvoklik na isti objekt (bez aktivne naredbe) otvara Svojstva ako već nisu prikazana.
+        // Brzi dvoklik na isti objekt (bez aktivne naredbe): Vector Text otvara karticu za uređivanje, ostalo otvara Svojstva ako nisu prikazana.
         var clickTick = Environment.TickCount64;
-        if (_tool is null && !ctrl && !shift && _lastClickId == hit.Id && clickTick - _lastClickTick < DoubleClickMilliseconds && !_propertiesVisible)
+        if (_tool is null && !ctrl && !shift && _lastClickId == hit.Id && clickTick - _lastClickTick < DoubleClickMilliseconds)
         {
-            ShowProperties();
+            if (hit is CadVectorTextObject)
+            {
+                _selection.Set([hit.Id]);
+                OnSelectionChanged();
+                _lastClickId = null;
+                BeginVectorTextEdit(hit.Id);
+                return true;
+            }
+
+            if (!_propertiesVisible)
+            {
+                ShowProperties();
+            }
         }
 
         _lastClickId = hit.Id;
@@ -1765,6 +1777,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     public bool CancelGesture()
     {
         Log("*ESC*"); // svaki pritisak Esc ostaje u povijesti naredbenog retka (F2), koliko god puta zaredom
+
+        if (_vectorTextEdit is not null)
+        {
+            EndVectorTextEdit(); // Esc ili zatvaranje kartice: odustajanje od uređivanja teksta
+            return true;
+        }
 
         if (_oneShotSnap is not null)
         {
@@ -2251,9 +2269,10 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         var scene = _built.Scene.WithMeasureLine(_measureLine).WithSnapOverlay(_snapOverlay).WithSelection(
             [.. _selection.Ids],
             _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
-        if (_previewPaths.Count > 0)
+        var frames = VectorTextFrames();
+        if (_previewPaths.Count > 0 || frames.Count > 0)
         {
-            scene = scene.WithPreview(_previewPaths);
+            scene = scene.WithPreview([.. _previewPaths, .. frames]);
         }
 
         var gripScene = GripScene();

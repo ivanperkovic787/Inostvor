@@ -44,8 +44,106 @@ public static class CadGrips
         CadEllipse ellipse => [new Grip(ellipse.Center, p => Shift(ellipse, ellipse.Center, p))],
         CadSpline { Periodic: false } spline => BuildSpline(spline),
         CadDimension dim => BuildDimension(dim),
+        CadVectorTextObject text => BuildVectorText(text),
         _ => [],
     };
+
+    /// <summary>
+    /// VTEXT: 9 gripova na okviru teksta (u njegovu lokalnom okviru, pa okvir slijedi zakret). Indeksi: 0–3 kutovi (donji lijevi, donji desni,
+    /// gornji desni, gornji lijevi) — proporcionalno mjerilo oko nasuprotnog kuta; 4–7 sredine stranica (dolje, desno, gore, lijevo) — rastezanje
+    /// po jednoj osi oko nasuprotne stranice; 8 sredina — pomak cijelog teksta. Tekst ostaje ponovno izgradiv jer se mijenja samo okvir.
+    /// </summary>
+    private static List<Grip> BuildVectorText(CadVectorTextObject text)
+    {
+        var det = (text.AxisX.X * text.AxisY.Y) - (text.AxisX.Y * text.AxisY.X);
+        if (!double.IsFinite(det) || Math.Abs(det) < 1e-12)
+        {
+            return [];
+        }
+
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        foreach (var contour in text.Contours)
+        {
+            foreach (var p in contour)
+            {
+                var dx = p.X - text.Origin.X;
+                var dy = p.Y - text.Origin.Y;
+                var lx = ((dx * text.AxisY.Y) - (dy * text.AxisY.X)) / det;
+                var ly = ((dy * text.AxisX.X) - (dx * text.AxisX.Y)) / det;
+                minX = Math.Min(minX, lx);
+                minY = Math.Min(minY, ly);
+                maxX = Math.Max(maxX, lx);
+                maxY = Math.Max(maxY, ly);
+            }
+        }
+
+        if (!double.IsFinite(minX) || !double.IsFinite(maxX))
+        {
+            return [];
+        }
+
+        var mx = (minX + maxX) / 2;
+        var my = (minY + maxY) / 2;
+        CadPoint[] corners = [text.ToWorld(new(minX, minY)), text.ToWorld(new(maxX, minY)), text.ToWorld(new(maxX, maxY)), text.ToWorld(new(minX, maxY))];
+        CadPoint[] sides = [text.ToWorld(new(mx, minY)), text.ToWorld(new(maxX, my)), text.ToWorld(new(mx, maxY)), text.ToWorld(new(minX, my))];
+        var grips = new List<Grip>();
+        for (var i = 0; i < 4; i++)
+        {
+            var grip = corners[i];
+            var opposite = corners[(i + 2) % 4];
+            grips.Add(new Grip(grip, p => ScaleVectorText(text, opposite, grip, p, alongAxis: false)));
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var grip = sides[i];
+            var opposite = sides[(i + 2) % 4];
+            grips.Add(new Grip(grip, p => ScaleVectorText(text, opposite, grip, p, alongAxis: true)));
+        }
+
+        var center = text.ToWorld(new CadPoint(mx, my));
+        grips.Add(new Grip(center, p => Shift(text, center, p)));
+        return grips;
+    }
+
+    private static CadVectorTextObject? ScaleVectorText(CadVectorTextObject text, CadPoint opposite, CadPoint grip, CadPoint target, bool alongAxis)
+    {
+        var gx = grip.X - opposite.X;
+        var gy = grip.Y - opposite.Y;
+        var length2 = (gx * gx) + (gy * gy);
+        if (length2 < 1e-18)
+        {
+            return null;
+        }
+
+        var factor = (((target.X - opposite.X) * gx) + ((target.Y - opposite.Y) * gy)) / length2;
+        if (!double.IsFinite(factor) || factor < 1e-6)
+        {
+            return null;
+        }
+
+        if (!alongAxis)
+        {
+            return text.Map(p => new CadPoint(opposite.X + ((p.X - opposite.X) * factor), opposite.Y + ((p.Y - opposite.Y) * factor)));
+        }
+
+        var length = Math.Sqrt(length2);
+        var ux = gx / length;
+        var uy = gy / length;
+        return text.Map(p =>
+        {
+            var along = ((p.X - opposite.X) * ux) + ((p.Y - opposite.Y) * uy);
+            var extra = (factor - 1.0) * along;
+            return new CadPoint(p.X + (extra * ux), p.Y + (extra * uy));
+        });
+    }
+
+    /// <summary>Kutovi crtkanog okvira (Bounding Box) Vector Texta u svijetu, redom; prazno za ostale entitete.</summary>
+    public static IReadOnlyList<CadPoint> BoundingFrame(CadEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return entity is CadVectorTextObject text ? [.. BuildVectorText(text).Take(4).Select(g => g.Position)] : [];
+    }
 
     /// <summary>
     /// SPLINE: grip na svakoj kontrolnoj točki (vrhu kontrolnog poligona); povlačenje je pomiče, a krivulja se preračunava. Kod zatvorenog
