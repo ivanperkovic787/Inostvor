@@ -11,8 +11,10 @@ namespace Inostvor.ViewModels.Cad;
 internal static class CadEntityDescription
 {
     /// <summary>Koordinate pokazivača, npr. <c>X 12.5  Y 7.25 cm</c>.</summary>
-    internal static string Cursor(double x, double y, string unit)
-        => string.Create(CultureInfo.InvariantCulture, $"X {Num(x)}  Y {Num(y)} {unit}");
+    internal static string Cursor(double x, double y, string unit, CadUnitSettings? units = null)
+        => units is null
+            ? string.Create(CultureInfo.InvariantCulture, $"X {Num(x)}  Y {Num(y)} {unit}")
+            : string.Create(CultureInfo.InvariantCulture, $"X {units.FormatLength(x)}  Y {units.FormatLength(y)} {unit}");
 
     /// <summary>
     /// Svojstva jednog entiteta. LINE, CIRCLE i ARC imaju svojstva; ostali tipovi (polilinija, elipsa, spline) zasad daju prazan tekst

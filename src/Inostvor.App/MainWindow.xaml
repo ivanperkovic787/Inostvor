@@ -723,9 +723,9 @@
                             ToolTipService.ToolTip="Kotiranje (DIMENSIONING)">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 V13 M17,3 V13 M3,8.5 H17 M3,8.5 L6,7.1 M3,8.5 L6,9.9 M17,8.5 L14,7.1 M17,8.5 L14,9.9" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M6.5,16.5 H13.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.5" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="6.4" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
-              <ToggleButton IsTabStop="False" x:Name="CadGroupSymbols" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="False"
-                            ToolTipService.ToolTip="Strojarski simboli (MECHANICAL SYMBOLS) — još nije napravljeno">
-                <Path Width="20" Height="20" Stretch="Uniform" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,2 L17,6 V14 L10,18 L3,14 V6 Z M10,7 A3,3 0 1 0 10,13 A3,3 0 1 0 10,7 Z" />
+              <ToggleButton IsTabStop="False" x:Name="CadGroupSpecial" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                            ToolTipService.ToolTip="Posebno (SPECIAL) — Vector Text i druge posebne naredbe">
+                <TextBlock Text="S" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </ToggleButton>
               </StackPanel>
             </Border>
@@ -876,6 +876,15 @@
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2.5,10 H12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12,10 H17.5 M14.8,7.3 L17.5,10 L14.8,12.7" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
               </ToggleButton>
             </StackPanel>
+            </StackPanel>
+            </Border>
+            <Border x:Name="CadSpecialFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">
+            <StackPanel x:Name="CadPanelSpecial" Spacing="2">
+              <ToggleButton IsTabStop="False" x:Name="CadToolVText" Tag="VTEXT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="VTEXT (VT) — Vector Text: tekst odmah kao čiste zatvorene konture za rez (ravna linija, okvir ili na krivulji). Opcije u kartici Vector Text.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 H17 V7.5 H12 V17 H8 V7.5 H3 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="5.9" Canvas.Top="14.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+              </ToggleButton>
             </StackPanel>
             </Border>
             <Border x:Name="CadDimFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">

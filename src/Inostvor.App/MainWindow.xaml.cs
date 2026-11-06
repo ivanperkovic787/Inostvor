@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
         {
             root.Loaded += (_, _) =>
             {
-                foreach (var host in new FrameworkElement[] { CadToolbar, CadPanelDraw, CadPanelModify, CadPanelDim, CadGroupStrip })
+                foreach (var host in new FrameworkElement[] { CadToolbar, CadPanelDraw, CadPanelModify, CadPanelDim, CadPanelSpecial, CadGroupStrip })
                 {
                     DisableFocusOnButtons(host);
                 }
@@ -136,6 +136,7 @@ public sealed partial class MainWindow : Window
             CadToolFillet, CadToolChamfer, CadToolPedit, CadToolJoin, CadToolExplode, CadToolBreak, CadToolLengthen,
             CadToolDimLinear, CadToolDimAligned, CadToolDimContinue, CadToolDimBaseline, CadToolDimRadius, CadToolDimDiameter,
             CadToolDimArc, CadToolDimCenter, CadToolDimAngular, CadToolDimOrdinate, CadToolDimBreak,
+            CadToolVText,
         ];
         foreach (var toolButton in toolButtons)
         {
@@ -179,6 +180,9 @@ public sealed partial class MainWindow : Window
                 case "OPTIONS":
                     OpenOptions(Controls.OptionsMode.Cad);
                     break;
+                case "UNITS":
+                    OpenUnitsDialog();
+                    break;
             }
         };
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
@@ -193,6 +197,10 @@ public sealed partial class MainWindow : Window
                 if (CadViewer.ActiveToolName?.StartsWith("DIM", StringComparison.Ordinal) == true)
                 {
                     ShowCadToolGroup(CadToolGroup.Dim); // naredba kotiranja pokrenuta tipkanjem: paleta pokazuje skupinu kota
+                }
+                else if (CadViewer.ActiveToolName == "VTEXT")
+                {
+                    ShowCadToolGroup(CadToolGroup.Special);
                 }
             }
         };
@@ -235,6 +243,7 @@ public sealed partial class MainWindow : Window
         CadGroupDraw.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Draw);
         CadGroupModify.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Modify);
         CadGroupDim.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Dim);
+        CadGroupSpecial.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Special);
         CadGridStatusButton.Click += (_, _) =>
         {
             CadViewer.ToggleGrid();
@@ -944,6 +953,7 @@ public sealed partial class MainWindow : Window
         Draw,
         Modify,
         Dim,
+        Special,
     }
 
     /// <summary>Paleta: ikone grupa gore, ispod su naredbe odabrane grupe (Crtanje, Izmjena ili Kotiranje).</summary>
@@ -955,6 +965,22 @@ public sealed partial class MainWindow : Window
         CadDrawFrame.Visibility = group == CadToolGroup.Draw ? Visibility.Visible : Visibility.Collapsed;
         CadModifyFrame.Visibility = group == CadToolGroup.Modify ? Visibility.Visible : Visibility.Collapsed;
         CadDimFrame.Visibility = group == CadToolGroup.Dim ? Visibility.Visible : Visibility.Collapsed;
+        CadGroupSpecial.IsChecked = group == CadToolGroup.Special;
+        CadSpecialFrame.Visibility = group == CadToolGroup.Special ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>UNITS: jedinice crteža te vrsta i točnost prikaza mjera.</summary>
+    private async void OpenUnitsDialog()
+    {
+        try
+        {
+            await Controls.UnitsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
     }
 
     /// <summary>DIMSTYLE: upravitelj stilova kotiranja; nakon zatvaranja fokus se vraća u naredbeni redak.</summary>
@@ -1086,7 +1112,7 @@ public sealed partial class MainWindow : Window
         switch (root)
         {
             case ButtonBase b:
-                if (!ReferenceEquals(b, CadGroupSymbols) && !ReferenceEquals(b, CadDeleteButton))
+                if (!ReferenceEquals(b, CadDeleteButton))
                 {
                     b.IsEnabled = enabled;
                 }

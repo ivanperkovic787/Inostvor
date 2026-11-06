@@ -370,14 +370,14 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         UpdateToolPreview(world);
 
         CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
-            ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d))
+            ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d), _unitSettings)
             : string.Empty;
 
         // DIST: nakon prve točke živi prikaz udaljenosti do pokazivača (samo tekst; ništa se ne sprema).
         if (_distanceActive && _distanceFirst is { } first && world is { } p && _document is { } doc
             && double.IsFinite(p.X) && double.IsFinite(p.Y))
         {
-            InquiryText = CadInquiry.DistanceText(first.X, first.Y, p.X, p.Y, UnitLabel(doc)) + " — kliknite drugu točku";
+            InquiryText = CadInquiry.DistanceText(first.X, first.Y, p.X, p.Y, UnitLabel(doc), _unitSettings) + " — kliknite drugu točku";
             SetMeasureLine(new SceneMeasureLine(first, p));
         }
     }
@@ -707,7 +707,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         _distanceFirst = null; // alat ostaje aktivan za sljedeće mjerenje
         SetMeasureLine(new SceneMeasureLine(first, world)); // konačna dužina ostaje vidljiva
-        InquiryText = CadInquiry.DistanceText(first.X, first.Y, world.X, world.Y, UnitLabel(_document));
+        InquiryText = CadInquiry.DistanceText(first.X, first.Y, world.X, world.Y, UnitLabel(_document), _unitSettings);
         Log("  " + InquiryText);
         Log("Prva točka (Esc za izlaz):");
         return true;

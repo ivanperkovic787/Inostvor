@@ -393,7 +393,7 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS":
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS":
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);

@@ -75,10 +75,19 @@ internal static class CadInquiry
     private static bool TryNum(string s, out double value)
         => double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
-    internal static string DistanceText(double x1, double y1, double x2, double y2, string unit)
-        => string.Create(
+    internal static string DistanceText(double x1, double y1, double x2, double y2, string unit, CadUnitSettings? units = null)
+    {
+        if (units is null)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"DIST: {CadEntityDescription.Num(Distance(x1, y1, x2, y2))} {unit} (ΔX {CadEntityDescription.Num(x2 - x1)}, ΔY {CadEntityDescription.Num(y2 - y1)})");
+        }
+
+        return string.Create(
             CultureInfo.InvariantCulture,
-            $"DIST: {CadEntityDescription.Num(Distance(x1, y1, x2, y2))} {unit} (ΔX {CadEntityDescription.Num(x2 - x1)}, ΔY {CadEntityDescription.Num(y2 - y1)})");
+            $"DIST: {units.FormatLength(Distance(x1, y1, x2, y2))} {unit} (ΔX {units.FormatLength(x2 - x1)}, ΔY {units.FormatLength(y2 - y1)})");
+    }
 
     /// <summary>
     /// Površina zatvorenog obrisa: kružnica, puna elipsa i zatvorena polilinija s najmanje 3 vrha (uključujući zaobljenja/bulge).
