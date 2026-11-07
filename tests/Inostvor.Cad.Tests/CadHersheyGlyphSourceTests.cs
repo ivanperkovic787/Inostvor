@@ -58,7 +58,7 @@ public sealed class CadHersheyGlyphSourceTests
     [Fact]
     public void Vector_Text_s_Hershey_fontom_ima_otvorene_konture()
     {
-        var spec = new CadVectorTextSpec("Čaša đ 12", "Hershey Roman", 10, 1.0, CadVectorTextMode.Straight, CadTextAlignment.Left);
+        var spec = new CadVectorTextSpec("Čaša đ 12", "Hershey Italic", 10, 1.0, CadVectorTextMode.Straight, CadTextAlignment.Left);
 
         var text = CadVectorTextObject.Create(Source, spec, "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out var failure).ShouldNotBeNull(failure);
 

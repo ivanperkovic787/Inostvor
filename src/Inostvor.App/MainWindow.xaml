@@ -1109,11 +1109,9 @@
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
                 </StackPanel>
-                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="12"
-                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije">
-                  <TextBlock Text="Jedna linija" FontSize="12" Padding="8,0,0,0" VerticalAlignment="Center" />
-                  <CheckBox MinWidth="0" IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}" />
-                </StackPanel>
+                <CheckBox Grid.Row="2" Grid.Column="1" Content="Jedna linija" FontSize="12" MinWidth="0" Margin="86,0,0,0"
+                          IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
+                          ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                   <TextBlock Grid.Row="3" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <NumberBox Grid.Row="3" Grid.Column="1" x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
                   <TextBlock Grid.Row="4" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
@@ -1242,11 +1240,9 @@
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
                 </StackPanel>
-                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="12"
-                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije">
-                  <TextBlock Text="Jedna linija" FontSize="12" Padding="8,0,0,0" VerticalAlignment="Center" />
-                  <CheckBox MinWidth="0" IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}" />
-                </StackPanel>
+                <CheckBox Grid.Row="2" Grid.Column="1" Content="Jedna linija" FontSize="12" MinWidth="0" Margin="86,0,0,0"
+                          IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
+                          ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                   <TextBlock Grid.Row="3" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <NumberBox Grid.Row="3" Grid.Column="1" x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
                   <TextBlock Grid.Row="4" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />

@@ -314,11 +314,27 @@ public sealed partial class CanvasView : UserControl
 
     private void HideSystemCursor()
     {
-        if (!_cursorHidden && IsCadHost)
+        if (!IsCadHost)
         {
-            _cursorHidden = true;
-            _cursorDisplayCount = ShowCursor(false);
+            return;
         }
+
+        // ShowCursor je brojač po niti i netko drugi (fokus, kartica, dijalog) ga može pomaknuti: pri svakom pomaku miša brojač se
+        // normalizira na točno „sakriven” (-1), pa se strelica ne pojavi uz križ.
+        _cursorHidden = true;
+        var count = ShowCursor(true);
+        while (count < 0)
+        {
+            count = ShowCursor(true);
+        }
+
+        count = ShowCursor(false);
+        while (count >= 0)
+        {
+            count = ShowCursor(false);
+        }
+
+        _cursorDisplayCount = count;
     }
 
     /// <summary>
@@ -340,7 +356,13 @@ public sealed partial class CanvasView : UserControl
         if (_cursorHidden)
         {
             _cursorHidden = false;
-            _cursorDisplayCount = ShowCursor(true);
+            var count = ShowCursor(true);
+            while (count < 0)
+            {
+                count = ShowCursor(true);
+            }
+
+            _cursorDisplayCount = count;
         }
     }
 

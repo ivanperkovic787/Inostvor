@@ -4,7 +4,7 @@ namespace Inostvor.Cad;
 
 /// <summary>
 /// Ugrađeni jednolinijski (Hershey) fontovi za Vector Text: svako slovo je jedna crta (otvoreni potezi), za rezanje tankih slova po sredini linije.
-/// Uz sistemske fontove iz <c>inner</c> nudi šest stilova (Simplex, Complex, Roman, Times, Script, Gothic). Hrvatski dijakritici (č ć š ž đ i velika slova)
+/// Uz sistemske fontove iz <c>inner</c> nudi šest stilova (Simplex, Complex, Italic, Times, Script, Gothic). Hrvatski dijakritici (č ć š ž đ i velika slova)
 /// slažu se iz osnovnog slova i vlastitog znaka, jer Hershey skup nema takva slova. Podaci: <see cref="CadHersheyData"/>.
 /// </summary>
 public sealed class CadHersheyGlyphSource(ICadGlyphSource? inner) : ICadGlyphSource
