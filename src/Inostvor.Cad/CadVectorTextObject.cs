@@ -212,6 +212,26 @@ public sealed record CadVectorTextObject(
     }
 
     /// <summary>
+    /// Kao <see cref="Regenerate"/>, ali pri promjeni načina (npr. ravan tekst postaje tekst na krivulji i obrnuto) okvir se prilagođava:
+    /// tekst na krivulji se računa izravno u svjetskim koordinatama (okvir je jedinični u ishodištu), pa stari pomak ravnog teksta ne smije ostati.
+    /// Pri povratku s krivulje na ravan tekst ili okvir polazi se od donjeg lijevog kuta dosadašnjih kontura.
+    /// </summary>
+    public CadVectorTextObject? RegenerateWithMode(ICadGlyphSource source, CadVectorTextSpec spec, out string? failure)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var wasCurve = Spec.Mode == CadVectorTextMode.Curve;
+        var isCurve = spec.Mode == CadVectorTextMode.Curve;
+        if (wasCurve == isCurve)
+        {
+            return Regenerate(source, spec, out failure);
+        }
+
+        var origin = isCurve ? new CadPoint(0, 0) : new CadPoint(Bounds.MinX, Bounds.MinY);
+        var created = Create(source, spec, Layer, origin, new CadPoint(1, 0), new CadPoint(0, 1), out failure);
+        return created is null ? null : created with { Id = Id, Color = Color, Linetype = Linetype, LinetypeScale = LinetypeScale, Lineweight = Lineweight };
+    }
+
+    /// <summary>
     /// Razbijanje (EXPLODE): svaka kontura postaje zatvorena polilinija na zadanom sloju, bez ponovljene zadnje točke. Id je 0 (dodjeljuje ga dokument).
     /// </summary>
     public IReadOnlyList<CadEntity> ToPolylines(string layer)

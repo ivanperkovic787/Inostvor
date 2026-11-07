@@ -80,9 +80,13 @@ public sealed class CadVectorTextCardTests
         s.IsBox.ShouldBeFalse();
 
         vm.StartTool("VTEXT").ShouldBeTrue();
-        vm.CancelGesture();
 
-        s.ModeIndex.ShouldBe(2);
+        // Naredba uvijek počinje osnovnom karticom (tekst na krivulji je zaseban prozor unutar nje); ostale postavke se pamte.
+        s.ModeIndex.ShouldBe(0);
+        vm.IsVectorTextMainCardVisible.ShouldBeTrue();
+        vm.IsVectorTextCurveCardVisible.ShouldBeFalse();
+        vm.CancelGesture();
+        s.Height.ShouldBe(10);
     }
 
     [Fact]

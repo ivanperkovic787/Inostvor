@@ -1070,21 +1070,29 @@
               </Button>
             </Grid>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-              <StackPanel Spacing="6" Padding="10,2,10,10">
+              <StackPanel Spacing="4" Padding="10,2,10,8">
                 <TextBlock Text="{x:Bind CadViewer.VectorText.Hint, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="#FFE0A030" />
                 <TextBlock Text="{x:Bind CadViewer.VectorText.Problem, Mode=OneWay}" Visibility="{x:Bind CadViewer.VectorText.HasProblem, Mode=OneWay}"
                            FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFF6B5B" />
-                <TextBlock Text="Tekst" FontSize="12" Opacity="0.75" />
                 <TextBox x:Name="CadVectorTextBox" Text="{x:Bind CadViewer.VectorText.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True" TextWrapping="Wrap" Height="170" FontSize="14" MinHeight="0" Padding="8,6"
+                         AcceptsReturn="True" TextWrapping="Wrap" Height="64" FontSize="14" MinHeight="0" Padding="8,6"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          PlaceholderText="Upišite tekst (više redaka: Enter)" />
                 <Button x:Name="CadVectorTextOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
                         Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
                         IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
                         ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst" />
-                <TextBlock Text="Font" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                <Grid ColumnDefinitions="92,*" RowSpacing="4" ColumnSpacing="6">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           ItemsSource="{x:Bind CadViewer.VectorText.VisibleFamilies, Mode=OneWay}"
                           SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
@@ -1093,19 +1101,19 @@
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
                   <ToggleButton MinHeight="0" MinWidth="0" Padding="8,2" FontSize="12" Content="★ Favorit"
                                 IsChecked="{x:Bind CadViewer.VectorText.IsFavorite, Mode=TwoWay}"
                                 ToolTipService.ToolTip="Dodaj font u favorite (Favoriti/Stencil); fontovi iz mape %AppData%\Inostvor\Fonts su uvijek među favoritima" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
                 </StackPanel>
-                <TextBlock Text="Visina" FontSize="12" Opacity="0.75" />
-                <NumberBox x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
-                <TextBlock Text="Razmak znakova (%)" FontSize="12" Opacity="0.75" />
-                <Slider Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
-                <TextBlock Text="Poravnanje" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="3" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <Slider MinHeight="0" Grid.Row="3" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
+                  <TextBlock Grid.Row="4" Text="Poravnanje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.AlignmentIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1126,31 +1134,37 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                <TextBlock Text="Način" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="5" Text="Način" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.ModeIndex, Mode=TwoWay}">
                   <ComboBoxItem Content="Tekst" />
                   <ComboBoxItem Content="Tekst u okviru" />
                   <ComboBoxItem Content="Tekst na krivulji" />
                 </ComboBox>
-                <StackPanel Spacing="6" Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsBox), Mode=OneWay}">
-                  <TextBlock Text="Margina" FontSize="12" Opacity="0.75" />
-                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                </Grid>
+                <Grid ColumnDefinitions="92,*" RowSpacing="4" ColumnSpacing="6" Visibility="{x:Bind BoolToVisibility(CadViewer.VectorText.IsBox), Mode=OneWay}">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Text="Margina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                             SelectedIndex="{x:Bind CadViewer.VectorText.MarginIndex, Mode=TwoWay}">
                     <ComboBoxItem Content="Nema (tekst do ruba)" />
                     <ComboBoxItem Content="Normalna (80%)" />
                     <ComboBoxItem Content="Široka (60%)" />
                   </ComboBox>
-                  <TextBlock Text="Okomito rastezanje" FontSize="12" Opacity="0.75" />
-                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="1" Text="Okomito" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                             SelectedIndex="{x:Bind CadViewer.VectorText.VerticalStretchIndex, Mode=TwoWay}"
                             ToolTipService.ToolTip="Kad širina ograničava tekst, a iznad i ispod ostaje prostora">
                     <ComboBoxItem Content="Nema" />
                     <ComboBoxItem Content="Razmak redaka" />
                     <ComboBoxItem Content="Znakovi" />
                   </ComboBox>
-                  <TextBlock Text="Vodoravno rastezanje" FontSize="12" Opacity="0.75" />
-                  <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="2" Text="Vodoravno" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                             SelectedIndex="{x:Bind CadViewer.VectorText.HorizontalStretchIndex, Mode=TwoWay}"
                             ToolTipService.ToolTip="Kad visina ograničava tekst, a sa strana ostaje prostora">
                     <ComboBoxItem Content="Nema" />
@@ -1158,7 +1172,7 @@
                     <ComboBoxItem Content="Kerning (razmak slova)" />
                     <ComboBoxItem Content="Veličina znakova" />
                   </ComboBox>
-                </StackPanel>
+                </Grid>
                 <Button x:Name="CadVectorTextToCurveButton" Content="Tekst na krivulji…" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
                         ToolTipService.ToolTip="Otvara zaseban prozor za tekst na krivulji (dužina, luk, kružnica, polilinija, elipsa, spline)" />
               </StackPanel>
@@ -1182,22 +1196,31 @@
               </Button>
             </Grid>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-              <StackPanel Spacing="6" Padding="10,2,10,10">
+              <StackPanel Spacing="4" Padding="10,2,10,8">
                 <TextBlock Text="{x:Bind CadViewer.VectorText.Hint, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="#FFE0A030" />
                 <TextBlock Text="{x:Bind CadViewer.VectorText.Problem, Mode=OneWay}" Visibility="{x:Bind CadViewer.VectorText.HasProblem, Mode=OneWay}"
                            FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFF6B5B" />
                 <Button x:Name="CadVectorTextCurveBackButton" Content="← Natrag na Vector Text" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,4" />
-                <TextBlock Text="Tekst" FontSize="12" Opacity="0.75" />
                 <TextBox Text="{x:Bind CadViewer.VectorText.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True" TextWrapping="Wrap" Height="110" FontSize="14" MinHeight="0" Padding="8,6"
+                         AcceptsReturn="True" TextWrapping="Wrap" Height="64" FontSize="14" MinHeight="0" Padding="8,6"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          PlaceholderText="Upišite tekst" />
                 <Button x:Name="CadVectorTextCurveOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
                         Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
                         IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
                         ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst" />
-                <TextBlock Text="Font" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                <Grid ColumnDefinitions="92,*" RowSpacing="4" ColumnSpacing="6">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           ItemsSource="{x:Bind CadViewer.VectorText.VisibleFamilies, Mode=OneWay}"
                           SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
@@ -1206,18 +1229,18 @@
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
                   <ToggleButton MinHeight="0" MinWidth="0" Padding="8,2" FontSize="12" Content="★ Favorit"
                                 IsChecked="{x:Bind CadViewer.VectorText.IsFavorite, Mode=TwoWay}" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
                 </StackPanel>
-                <TextBlock Text="Visina" FontSize="12" Opacity="0.75" />
-                <NumberBox x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
-                <TextBlock Text="Razmak znakova (%)" FontSize="12" Opacity="0.75" />
-                <Slider Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
-                <TextBlock Text="Poravnanje duž krivulje" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="3" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <Slider MinHeight="0" Grid.Row="3" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
+                  <TextBlock Grid.Row="4" Text="Duž krivulje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.AlignmentIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1247,8 +1270,8 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                <TextBlock Text="Položaj" FontSize="12" Opacity="0.75" />
-                <ComboBox HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="5" Text="Položaj" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.PlacementIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1278,8 +1301,9 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                <TextBlock Text="Odmak od krivulje" FontSize="12" Opacity="0.75" />
-                <NumberBox x:Name="CadVectorTextOffsetBox" Value="{x:Bind CadViewer.VectorText.Offset, Mode=TwoWay}" Minimum="0" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="6" Text="Odmak" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="6" Grid.Column="1" x:Name="CadVectorTextOffsetBox" Value="{x:Bind CadViewer.VectorText.Offset, Mode=TwoWay}" Minimum="0" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                </Grid>
                 <CheckBox Content="Druga strana krivulje" FontSize="12"
                           IsChecked="{x:Bind CadViewer.VectorText.OtherSide, Mode=TwoWay}" />
                 <CheckBox Content="Znakovi prate krivulju" FontSize="12"
@@ -1955,3 +1979,4 @@
     </Grid>
   </Grid>
 </Window>
+

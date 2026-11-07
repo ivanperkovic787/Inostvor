@@ -45,6 +45,24 @@ public sealed class CadVectorTextObjectTests
     }
 
     [Fact]
+    public void Ravan_tekst_pretvoren_u_tekst_na_krivulji_ne_zadrzava_stari_pomak_a_povratak_ide_na_donji_lijevi_kut()
+    {
+        var straight = Make("AA"); // okvir u (5, 5)
+        var line = new CadLine(0, "0", new CadPoint(0, 100), new CadPoint(200, 100));
+        var spec = straight.Spec with { Mode = CadVectorTextMode.Curve, Curve = line, Placement = CadTextPlacement.Above, Alignment = CadTextAlignment.Left };
+
+        var curved = straight.RegenerateWithMode(new SquareSource(), spec, out var failure).ShouldNotBeNull(failure);
+
+        curved.Origin.X.ShouldBe(0, Tol);
+        curved.Origin.Y.ShouldBe(0, Tol);
+        curved.Bounds.MinY.ShouldBeGreaterThanOrEqualTo(99); // tekst leži uz krivulju (y = 100), ne uz stari položaj (y = 5)
+
+        var back = curved.RegenerateWithMode(new SquareSource(), curved.Spec with { Mode = CadVectorTextMode.Straight, Curve = null }, out failure).ShouldNotBeNull(failure);
+        back.Origin.Y.ShouldBe(curved.Bounds.MinY, Tol);
+        back.Bounds.MinY.ShouldBe(curved.Bounds.MinY, Tol);
+    }
+
+    [Fact]
     public void Znak_kojeg_font_nema_daje_neuspjeh_s_razlogom()
     {
         var t = CadVectorTextObject.Create(new SquareSource(), Spec("AB"), "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out var failure);

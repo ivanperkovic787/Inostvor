@@ -181,7 +181,7 @@ public sealed partial class CadViewerViewModel
             return null;
         }
 
-        return current.Regenerate(source, spec, out failure);
+        return current.RegenerateWithMode(source, spec, out failure);
     }
 
     private bool ConfirmVectorTextEdit()

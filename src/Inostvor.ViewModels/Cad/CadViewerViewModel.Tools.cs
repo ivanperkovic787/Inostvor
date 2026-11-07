@@ -119,6 +119,11 @@ public sealed partial class CadViewerViewModel
     {
         HookVectorText();
         _vectorText.CurveSelected = false;
+        if (_vectorText.ModeIndex == (int)CadVectorTextMode.Curve)
+        {
+            _vectorText.ModeIndex = (int)CadVectorTextMode.Straight; // naredba uvijek počinje osnovnom karticom; tekst na krivulji je opcija unutar nje
+        }
+
         _vectorText.Text = string.Empty; // kartica ne pamti zadnji tekst; font, visina i ostale opcije se pamte
         var families = VectorTextGlyphs().Families;
         _vectorText.Families = families;
