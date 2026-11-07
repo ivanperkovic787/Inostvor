@@ -103,6 +103,25 @@ public static class CadStrokeFont
         return result;
     }
 
+    /// <summary>
+    /// Potezi jednog znaka u jedinicama visine velikog slova (za Vector Text „Single Line”): otvorene polilinije, bez zatvorenih obrisa.
+    /// Mala slova su kao velika, dijakritici se odbacuju; <c>null</c> za znak kojeg font nema (nema nadomjeska pravokutnikom).
+    /// </summary>
+    public static CadGlyphOutline? Outline(char ch)
+    {
+        var normalized = Normalize(ch.ToString());
+        if (normalized.Length != 1 || !Glyphs.TryGetValue(normalized[0], out var glyph))
+        {
+            return null;
+        }
+
+        IReadOnlyList<IReadOnlyList<CadPoint>> contours =
+        [
+            .. glyph.Strokes.Where(s => s.Count >= 2).Select(s => (IReadOnlyList<CadPoint>)[.. s.Select(p => new CadPoint(p.X / CapHeight, p.Y / CapHeight))]),
+        ];
+        return new CadGlyphOutline(contours, glyph.Advance / CapHeight);
+    }
+
     private static Glyph GlyphOf(char ch) => Glyphs.TryGetValue(ch, out var glyph) ? glyph : Fallback;
 
     private static string Normalize(string text)

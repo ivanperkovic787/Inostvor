@@ -55,10 +55,10 @@ internal static class DwgSignature
                     var vs = style;
                     var vtRecords = DwgDocumentMapper.VectorTextRecords(vt);
                     var ci = 0;
-                    foreach (var cont in vt.Contours.Where(k => k.Count >= 3))
+                    foreach (var cont in vt.Contours.Where(k => k.Count >= vt.MinContourPoints))
                     {
                         var xd = vtRecords is null ? string.Empty : " XD=" + Digest(vtRecords[ci]);
-                        list.Add($"{vs} LWPOLY closed=True " + string.Join(";", cont.Select(q => $"{F(q.X)},{F(q.Y)},b0,w0/0")) + xd);
+                        list.Add($"{vs} LWPOLY closed={(vt.ContoursClosed ? "True" : "False")} " + string.Join(";", cont.Select(q => $"{F(q.X)},{F(q.Y)},b0,w0/0")) + xd);
                         ci++;
                     }
 

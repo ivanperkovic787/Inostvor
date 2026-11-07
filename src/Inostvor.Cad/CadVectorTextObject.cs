@@ -80,6 +80,15 @@ public sealed record CadVectorTextObject(
     /// </summary>
     public bool HasStorableCurve => Spec.Curve is null or CadLine or CadCircle or CadArc or CadPolyline;
 
+    /// <summary>Font „Single Line”: konture su otvoreni potezi (jedna crta po slovu), ne zatvoreni obrisi.</summary>
+    public bool IsSingleLine => CadSingleLineFont.IsSingleLine(Spec.Family);
+
+    /// <summary>Najmanji broj točaka konture koja se zapisuje i crta: obris 3, potez 2.</summary>
+    public int MinContourPoints => IsSingleLine ? 2 : 3;
+
+    /// <summary>Konture se zatvaraju (obrisi slova); potezi Single Line fonta ostaju otvoreni.</summary>
+    public bool ContoursClosed => !IsSingleLine;
+
     /// <summary>Lokalna točka u svjetske koordinate.</summary>
     public CadPoint ToWorld(CadPoint local)
         => new(Origin.X + (local.X * AxisX.X) + (local.Y * AxisY.X), Origin.Y + (local.X * AxisX.Y) + (local.Y * AxisY.Y));
@@ -122,7 +131,7 @@ public sealed record CadVectorTextObject(
                 best = Math.Min(best, CadArcMath.DistanceToSegment(contour[i - 1], contour[i], point));
             }
 
-            if (contour.Count > 2)
+            if (contour.Count > 2 && ContoursClosed)
             {
                 best = Math.Min(best, CadArcMath.DistanceToSegment(contour[^1], contour[0], point));
             }
@@ -184,7 +193,7 @@ public sealed record CadVectorTextObject(
         }
 
         var shell = new CadVectorTextObject(0, layer, spec, origin, axisX, axisY, []);
-        var contours = Close(local.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c.Select(shell.ToWorld)]));
+        var contours = Close(local.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c.Select(shell.ToWorld)]), shell.IsSingleLine);
         if (contours.Count == 0)
         {
             failure = "Tekst nema vidljivih kontura.";
@@ -210,16 +219,16 @@ public sealed record CadVectorTextObject(
         var result = new List<CadEntity>(Contours.Count);
         foreach (var contour in Contours)
         {
-            if (contour.Count >= 3)
+            if (contour.Count >= MinContourPoints)
             {
-                result.Add(new CadPolyline(0, layer, [.. contour.Select(p => new CadVertex(p.X, p.Y, 0.0))], true));
+                result.Add(new CadPolyline(0, layer, [.. contour.Select(p => new CadVertex(p.X, p.Y, 0.0))], ContoursClosed));
             }
         }
 
         return result;
     }
 
-    private static List<IReadOnlyList<CadPoint>> Close(IEnumerable<IReadOnlyList<CadPoint>> contours)
+    private static List<IReadOnlyList<CadPoint>> Close(IEnumerable<IReadOnlyList<CadPoint>> contours, bool singleLine)
     {
         // Kao u CadBlock.ToLines: bez uzastopnih duplikata i bez ponovljene prve točke na kraju; manje od 3 točke nije kontura.
         var result = new List<IReadOnlyList<CadPoint>>();
@@ -234,12 +243,13 @@ public sealed record CadVectorTextObject(
                 }
             }
 
-            if (points.Count > 1 && Math.Abs(points[0].X - points[^1].X) <= 1e-9 && Math.Abs(points[0].Y - points[^1].Y) <= 1e-9)
+            // Potez Single Line fonta ostaje otvoren (zadnja točka može ležati na prvoj, npr. slovo O).
+            if (!singleLine && points.Count > 1 && Math.Abs(points[0].X - points[^1].X) <= 1e-9 && Math.Abs(points[0].Y - points[^1].Y) <= 1e-9)
             {
                 points.RemoveAt(points.Count - 1);
             }
 
-            if (points.Count >= 3)
+            if (points.Count >= (singleLine ? 2 : 3))
             {
                 result.Add(points);
             }

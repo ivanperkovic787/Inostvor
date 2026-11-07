@@ -30,6 +30,9 @@ public sealed partial class CadViewerViewModel
     /// <summary>Izvor obrisa fontova za VTEXT (testovi ga zamjenjuju); zadano <see cref="CadGlyphs.Source"/>.</summary>
     internal ICadGlyphSource? GlyphSource { get; set; }
 
+    /// <summary>Izvor za Vector Text: sistemski/korisnički fontovi plus ugrađeni „Single Line”.</summary>
+    internal ICadGlyphSource VectorTextGlyphs() => new CadSingleLineGlyphSource(GlyphSource ?? CadGlyphs.Source);
+
     private readonly CadVectorTextSettings _vectorText = new();
     private bool _vectorTextHooked;
 
@@ -109,14 +112,14 @@ public sealed partial class CadViewerViewModel
         HookVectorText();
         _vectorText.CurveSelected = false;
         _vectorText.Text = string.Empty; // kartica ne pamti zadnji tekst; font, visina i ostale opcije se pamte
-        var families = (GlyphSource ?? CadGlyphs.Source)?.Families ?? [];
+        var families = VectorTextGlyphs().Families;
         _vectorText.Families = families;
         if (string.IsNullOrEmpty(_vectorText.Family) && families.Count > 0)
         {
             _vectorText.Family = families.FirstOrDefault(f => f.Equals("Arial", StringComparison.OrdinalIgnoreCase)) ?? families[0];
         }
 
-        return new CadVectorTextTool(() => GlyphSource ?? CadGlyphs.Source, _vectorText);
+        return new CadVectorTextTool(VectorTextGlyphs, _vectorText);
     }
 
     private void HookVectorText()
@@ -1012,9 +1015,10 @@ public sealed partial class CadViewerViewModel
             case CadVectorTextObject vectorText:
                 foreach (var contour in vectorText.Contours)
                 {
-                    if (contour.Count >= 3)
+                    if (contour.Count >= vectorText.MinContourPoints)
                     {
-                        paths.Add(new ScenePreviewPath([.. contour.Select(p => new Point2(p.X, p.Y)), new Point2(contour[0].X, contour[0].Y)]));
+                        var pts = contour.Select(p => new Point2(p.X, p.Y));
+                        paths.Add(new ScenePreviewPath(vectorText.ContoursClosed ? [.. pts, new Point2(contour[0].X, contour[0].Y)] : [.. pts]));
                     }
                 }
 

@@ -182,9 +182,9 @@ internal static class DwgDocumentMapper
                     // Kao DXF izvoz: zatvorene polilinije kontura + prošireni podaci (XDATA) s parametrima teksta kad se mogu zapisati bez gubitka.
                     var records = VectorTextRecords(vt);
                     var ci = 0;
-                    foreach (var contour in vt.Contours.Where(c => c.Count >= 3))
+                    foreach (var contour in vt.Contours.Where(c => c.Count >= vt.MinContourPoints))
                     {
-                        var cl = new LwPolyline { IsClosed = true, Layer = LayerOf(vt.Layer) };
+                        var cl = new LwPolyline { IsClosed = vt.ContoursClosed, Layer = LayerOf(vt.Layer) };
                         foreach (var q in contour)
                         {
                             cl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
@@ -232,7 +232,7 @@ internal static class DwgDocumentMapper
             return null;
         }
 
-        var count = vt.Contours.Count(c => c.Count >= 3);
+        var count = vt.Contours.Count(c => c.Count >= vt.MinContourPoints);
         var id = vt.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return [.. Enumerable.Range(0, count).Select(i => CadVectorTextCodec.Records(vt, id, i, count))];
     }

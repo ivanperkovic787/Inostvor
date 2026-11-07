@@ -27,7 +27,7 @@ public sealed partial class CadViewerViewModel
         HookVectorText();
         var spec = text.Spec;
         var s = _vectorText;
-        s.Families = (GlyphSource ?? CadGlyphs.Source)?.Families ?? s.Families;
+        s.Families = VectorTextGlyphs().Families;
         s.Text = spec.Text;
         s.Family = spec.Family;
         s.Height = spec.Height;
@@ -85,12 +85,7 @@ public sealed partial class CadViewerViewModel
             return false; // objekt je u međuvremenu obrisan
         }
 
-        var source = GlyphSource ?? CadGlyphs.Source;
-        if (source is null)
-        {
-            Log("VTEXT: nema dostupnih fontova.");
-            return false;
-        }
+        var source = VectorTextGlyphs();
 
         var spec = current.Spec with
         {

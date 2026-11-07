@@ -1019,7 +1019,8 @@ public static class CadSnap
             case CadVectorTextObject vtext:
                 foreach (var vtContour in vtext.Contours)
                 {
-                    for (var k = 0; k < vtContour.Count; k++)
+                    var vtSegments = vtext.ContoursClosed ? vtContour.Count : vtContour.Count - 1;
+                    for (var k = 0; k < vtSegments; k++)
                     {
                         result.Add(Prim.Seg(vtContour[k], vtContour[(k + 1) % vtContour.Count]));
                     }

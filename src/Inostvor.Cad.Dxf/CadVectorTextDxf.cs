@@ -80,18 +80,20 @@ internal static class CadVectorTextDxf
                 continue;
             }
 
-            if (members.Any(m => !m.Poly.IsClosed))
-            {
-                problems.Add((polys, $"Vector Text {id}: kontura više nije zatvorena"));
-                continue;
-            }
-
             var ordered = members.OrderBy(m => m.Index).ToList();
             var first = ordered[0];
             var spec = CadVectorTextCodec.ParseSpec(first.Fields, out var origin, out var axisX, out var axisY);
             if (spec is null)
             {
                 problems.Add((polys, $"Vector Text {id}: parametri nisu valjani"));
+                continue;
+            }
+
+            // Obrisi slova moraju biti zatvoreni; potezi Single Line fonta moraju ostati otvoreni.
+            var wantClosed = !CadSingleLineFont.IsSingleLine(spec.Family);
+            if (members.Any(m => m.Poly.IsClosed != wantClosed))
+            {
+                problems.Add((polys, $"Vector Text {id}: kontura više nije " + (wantClosed ? "zatvorena" : "otvoren potez")));
                 continue;
             }
 

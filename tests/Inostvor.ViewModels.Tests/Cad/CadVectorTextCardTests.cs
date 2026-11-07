@@ -60,7 +60,7 @@ public sealed class CadVectorTextCardTests
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
 
-        vm.VectorText.Families.ShouldBe(["Fake", "Other"]);
+        vm.VectorText.Families.ShouldBe(["Fake", "Other", "Single Line"]);
     }
 
     [Fact]
