@@ -1063,6 +1063,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SetLayer(Inostvor.Cad.CadLayer! updat
 Inostvor.ViewModels.Cad.CadViewerViewModel.MakeLayerCurrent(string! name) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.MakeObjectLayerCurrent() -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.LayerPrevious() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.TemporaryOrtho.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.TemporaryOrtho.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsOrthoOn.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.IsOrthoOn.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleOrtho() -> void

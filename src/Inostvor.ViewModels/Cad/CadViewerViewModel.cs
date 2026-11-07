@@ -1556,7 +1556,15 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         if (_tool is { } tool && tool.Wants != CadToolWants.Selection)
         {
-            return ToolPointerPressed(tool, world, shift); // točka ili cilj naredbe: odabir se ne mijenja
+            TemporaryOrtho = ctrl; // Ctrl pri kliku: privremeni ORTHO za točku naredbe
+            try
+            {
+                return ToolPointerPressed(tool, world, shift);
+            }
+            finally
+            {
+                TemporaryOrtho = false;
+            } // točka ili cilj naredbe: odabir se ne mijenja
         }
 
         if (!ctrl && !shift && TryBeginGrip(world))

@@ -42,6 +42,13 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
 
     public override bool AcceptsFreeText => _stage == Stage.Font;
 
+    /// <summary>Odabrana krivulja je crtkana i istaknuta: vidi se da je klik nešto dohvatio.</summary>
+    public override IReadOnlyList<CadEntity> Emphasized => _curve is { } c ? [c] : [];
+
+    public override uint? EmphasisRgb => 0xFFFFD400u;
+
+    public override string? EmphasisLinetype => "Dashed";
+
     public override CadToolWants Wants => _stage == Stage.CurvePick ? CadToolWants.Entity : CadToolWants.Point;
 
     public override Point2? BasePoint => _stage switch

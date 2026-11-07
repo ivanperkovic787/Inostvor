@@ -118,6 +118,13 @@ public sealed partial class CadViewerViewModel
             SamplePreview(rebuilt, paths);
         }
 
+        if (_vectorText.IsCurve && (_vectorTextEditCurve ?? _vectorTextEdit.Spec.Curve) is { } curve)
+        {
+            List<ScenePreviewPath> own = [];
+            SamplePreview(curve, own);
+            paths.AddRange(own.Select(p => p with { Rgb = 0xFFFFD400u, Linetype = "Dashed" })); // odabrana krivulja: crtkana, žuta
+        }
+
         if (paths.Count == 0 && _previewPaths.Count == 0)
         {
             return;

@@ -101,6 +101,16 @@ public sealed partial class MainWindow : Window
                 }
             }
         };
+        // Kartica Vector Texta se zatvara (potvrda, Esc, X): fokus iz skrivenog polja vraća se u naredbeni redak.
+        CadViewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CadViewer.IsVectorTextActive) or nameof(CadViewer.IsVectorTextEditing)
+                && !CadViewer.IsVectorTextActive && !CadViewer.IsVectorTextEditing
+                && ViewModel.IsCadMode && CadViewer.HasDocument)
+            {
+                FocusCadCommandLineDeferred();
+            }
+        };
         ApplyCadNoDocumentState();
         InitializeCadTabStrip();
         InitializeCadDimProps();

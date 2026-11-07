@@ -62,6 +62,21 @@ public sealed class CadVectorTextToolTests
     private static List<CadVectorTextObject> Texts(CadViewerViewModel vm) => [.. vm.Document!.Entities.OfType<CadVectorTextObject>()];
 
     [Fact]
+    public void Ctrl_pri_kliku_kuta_daje_vodoravan_ili_okomit_smjer()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        Compose(vm, "A");
+        Click(vm, 0, 0);
+
+        vm.PointerPressed(new Point2(100, 30), true, false).ShouldBeTrue(); // Ctrl: privremeni ORTHO
+
+        var t = Texts(vm).ShouldHaveSingleItem();
+        t.AxisX.Y.ShouldBe(0, Tol);
+        vm.TemporaryOrtho.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Ravna_linija_stvara_jedan_objekt_sa_zatvorenom_konturom_i_kut_se_zadaje_brojem()
     {
         var vm = Open();

@@ -958,7 +958,7 @@ public sealed partial class CadViewerViewModel
             SamplePreview(entity, own);
             var rgb = tool.EmphasisRgb ?? (_document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu);
             // Istaknuti objekt zadržava svoj tip linije (npr. izvor MATCHPROP-a na sloju AXIS ostaje isprekidan).
-            var linetype = CadEntityStyle.CanonicalLinetype(entity.Linetype) ?? CadEntityStyle.CanonicalLinetype(_document.FindLayer(entity.Layer)?.Linetype);
+            var linetype = tool.EmphasisLinetype ?? CadEntityStyle.CanonicalLinetype(entity.Linetype) ?? CadEntityStyle.CanonicalLinetype(_document.FindLayer(entity.Layer)?.Linetype);
             var ltScale = entity.LinetypeScale > 0 ? entity.LinetypeScale : 1.0;
             paths.AddRange(own.Select(p => p with { Rgb = rgb, Linetype = linetype, LinetypeScale = ltScale }));
         }

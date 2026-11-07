@@ -468,6 +468,11 @@ public sealed partial class CanvasView : UserControl
         // ICanvasHoverHandler pa se za njih ništa ne mijenja. Poziva se i tijekom geste, prije svih ostalih grana.
         if (Context is ICanvasHoverHandler hover && Context is { } hoverHost)
         {
+            if (Context is Inostvor.ViewModels.Cad.CadViewerViewModel cadHost)
+            {
+                cadHost.TemporaryOrtho = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control); // privremeni ORTHO dok se drži Ctrl
+            }
+
             hover.PointerHovered(ToWorld(hoverHost, e.GetCurrentPoint(Canvas).Position));
         }
 

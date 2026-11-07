@@ -283,6 +283,9 @@ public sealed partial class CadViewerViewModel
         PushScene(keepView: true);
     }
 
+    /// <summary>Privremeni ORTHO dok se drži Ctrl (kao u AutoCAD-u): isključeni ORTHO se ne mijenja; postavlja ga pregled pri pomaku i kliku miša.</summary>
+    public bool TemporaryOrtho { get; set; }
+
     /// <summary>Jedina točka ograničenja pokazivača nakon object snapa: SNAP rešetka, pa ORTHO ili POLAR od bazne točke naredbe.</summary>
     private Point2 ConstrainPoint(Point2 world)
     {
@@ -294,7 +297,7 @@ public sealed partial class CadViewerViewModel
         var p = new CadPoint(world.X, world.Y);
         var origin = SnapBase is { } o ? new CadPoint(o.X, o.Y) : (CadPoint?)null;
 
-        if (_orthoOn && origin is { } oo)
+        if ((_orthoOn || TemporaryOrtho) && origin is { } oo)
         {
             if (_snapGridOn && !_polarSnapType)
             {

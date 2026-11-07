@@ -114,6 +114,9 @@ internal abstract class CadTool
     /// <summary>Boja isticanja (<see cref="Emphasized"/>); <c>null</c> = boja sloja entiteta.</summary>
     public virtual uint? EmphasisRgb => null;
 
+    /// <summary>Tip linije isticanja (npr. „Dashed”); <c>null</c> = vlastiti tip linije entiteta.</summary>
+    public virtual string? EmphasisLinetype => null;
+
     /// <summary>Klik u prazno dok se traži objekt (npr. početak prozora kod TRIM-a). Zadano: poruka da ondje nema objekta.</summary>
     public virtual CadToolOutcome PickEmpty(CadToolEnv env, Point2 world) => CadToolOutcome.Say("Ondje nema objekta.");
 
