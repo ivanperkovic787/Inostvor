@@ -68,24 +68,6 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
     /// </summary>
     public void Invalidate()
     {
-        _sceneDirty = true;
-        ScheduleRender();
-    }
-
-    /// <summary>
-    /// Ponovno crtanje SAMO prekrivanja (križ pokazivača): scena se uzima iz predmemorije zadnjeg punog crtanja pa pomak miša
-    /// ne iscrtava ponovno tisuće kontura. Svaki <see cref="Invalidate"/> (kamera, scena, stanje) i dalje crta cijelu scenu.
-    /// </summary>
-    public void InvalidateOverlay() => ScheduleRender();
-
-    /// <summary>Crtanje prekrivanja iznad (predmemorirane) scene.</summary>
-    public event EventHandler<SkiaPaintEventArgs>? PaintOverlay;
-
-    private bool _sceneDirty = true;
-    private SKBitmap? _sceneCache;
-
-    private void ScheduleRender()
-    {
         if (_disposed || _renderPending)
         {
             return;
@@ -125,33 +107,10 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
             _image.Source = _bitmap;
         }
 
-        var cacheValid = !_sceneDirty && _sceneCache is not null && _sceneCache.Width == width && _sceneCache.Height == height;
-        if (cacheValid)
+        using (var canvas = new SKCanvas(_surface!))
         {
-            _sceneCache!.GetPixelSpan().CopyTo(_surface!.GetPixelSpan());
-        }
-        else
-        {
-            _sceneDirty = false;
-            using (var canvas = new SKCanvas(_surface!))
-            {
-                PaintSurface?.Invoke(this, new SkiaPaintEventArgs(canvas, width, height));
-                canvas.Flush();
-            }
-
-            if (_sceneCache is null || _sceneCache.Width != width || _sceneCache.Height != height)
-            {
-                _sceneCache?.Dispose();
-                _sceneCache = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-            }
-
-            _surface!.GetPixelSpan().CopyTo(_sceneCache.GetPixelSpan());
-        }
-
-        using (var overlay = new SKCanvas(_surface!))
-        {
-            PaintOverlay?.Invoke(this, new SkiaPaintEventArgs(overlay, width, height));
-            overlay.Flush();
+            PaintSurface?.Invoke(this, new SkiaPaintEventArgs(canvas, width, height));
+            canvas.Flush();
         }
 
         // Skia (BGRA8888 premul) → WriteableBitmap (isti raspored) — izravna kopija.
@@ -174,7 +133,5 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
         _disposed = true;
         _surface?.Dispose();
         _surface = null;
-        _sceneCache?.Dispose();
-        _sceneCache = null;
     }
 }
