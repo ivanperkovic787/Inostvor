@@ -681,7 +681,23 @@ public sealed partial class MainWindow : Window
         picker.FileTypeFilter.Add(".dxf");
         picker.FileTypeFilter.Add(".dwg");
 
-        var file = await picker.PickSingleFileAsync();
+        Windows.Storage.StorageFile? file;
+        try
+        {
+            file = await picker.PickSingleFileAsync();
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            // Dijalog nije mogao biti otvoren (npr. proces pokrenut s povišenim pravima): poruka umjesto pada aplikacije.
+            Serilog.Log.Warning(ex, "Dijalog Otvori nije se mogao otvoriti.");
+            await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>().ShowAsync(
+                "Dijalog Otvori nije dostupan",
+                "Windows nije otvorio dijalog za odabir datoteke (greška 0x80004005). Ako je Inostvor pokrenut kao administrator, "
+                + "pokreni ga običnim korisnikom. Detalji su u dnevniku.");
+            FocusCadCommandLineDeferred();
+            return;
+        }
+
         if (file is null)
         {
             FocusCadCommandLineDeferred(); // dijalog je zatvoren: fokus se vraća u naredbeni redak

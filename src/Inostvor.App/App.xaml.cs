@@ -39,6 +39,7 @@ public partial class App : Application
     {
         var messenger = WeakReferenceMessenger.Default;
         Inostvor.Cad.CadGlyphs.Source = new SkiaGlyphSource();
+        Inostvor.App.Controls.CursorBlanker.Heal(); // ako je prethodni proces pao sa skrivenom strelicom
 
         var logDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -307,6 +308,24 @@ public partial class App : Application
 
         TaskScheduler.UnobservedTaskException += (_, e) =>
             LogUnexpected("TaskScheduler.UnobservedTaskException", e.Exception);
+
+        // Dijagnostika (samo uz INOSTVOR_TRACE=1): svaka iznimka (i uhvaćena) ide u dnevnik, jer nativni pad (CoreMessagingXP, 0xc000027b)
+        // ne dolazi do gornjih rukovatelja pa se uzrok ne vidi. Zapis je ograničen na 4 kB stoga po iznimci.
+        if (Environment.GetEnvironmentVariable("INOSTVOR_TRACE") == "1")
+        {
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+            {
+                try
+                {
+                    var text = e.Exception.ToString();
+                    Log.Warning("FirstChance {Type}: {Text}", e.Exception.GetType().FullName, text.Length > 4096 ? text[..4096] : text);
+                }
+                catch (Exception)
+                {
+                    // dijagnostika ne smije rušiti aplikaciju
+                }
+            };
+        }
     }
 
     private static void LogUnexpected(string source, Exception? exception)

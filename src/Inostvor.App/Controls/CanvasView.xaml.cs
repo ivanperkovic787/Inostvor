@@ -64,7 +64,8 @@ public sealed partial class CanvasView : UserControl
     public CanvasView()
     {
         InitializeComponent();
-        ApplyKerfWidth();                        // zateci trenutno zajedničko stanje
+        Canvas.PaintOverlay += OnPaintOverlay;
+        ApplyKerfWidth();                       // zateci trenutno zajedničko stanje
         KerfWidthChanged += OnKerfWidthChanged;  // i prati ga dalje (odjava u Unloaded)
 
         // Ticker reprodukcije: aktivan ISKLJUČIVO dok simulacija igra (bez praznog hoda).
@@ -294,7 +295,14 @@ public sealed partial class CanvasView : UserControl
             _renderer.DrawOrigin(e.Canvas, viewport.Camera, new Point2(0.0, 0.0));
         }
 
-        DrawCrosshair(e, host);
+    }
+
+    private void OnPaintOverlay(object? sender, SkiaPaintEventArgs e)
+    {
+        if (Context is { } host)
+        {
+            DrawCrosshair(e, host);
+        }
     }
 
     // ---------------------------------------------------------------- CAD pokazivač (AutoCAD stil)
@@ -322,6 +330,7 @@ public sealed partial class CanvasView : UserControl
         // ShowCursor je brojač po niti i netko drugi (fokus, kartica, dijalog) ga može pomaknuti: pri svakom pomaku miša brojač se
         // normalizira na točno „sakriven” (-1), pa se strelica ne pojavi uz križ.
         _cursorHidden = true;
+        CursorBlanker.Engage();
         var count = ShowCursor(true);
         while (count < 0)
         {
@@ -347,12 +356,13 @@ public sealed partial class CanvasView : UserControl
         if (_crosshair is not null)
         {
             _crosshair = null;
-            Canvas.Invalidate();
+            Canvas.InvalidateOverlay();
         }
     }
 
     private void RestoreSystemCursor()
     {
+        CursorBlanker.Release();
         if (_cursorHidden)
         {
             _cursorHidden = false;
@@ -405,7 +415,7 @@ public sealed partial class CanvasView : UserControl
 
         _crosshair = e.GetCurrentPoint(Canvas).Position;
         HideSystemCursor();
-        Canvas.Invalidate();
+        Canvas.InvalidateOverlay();
     }
 
     private void OnCanvasPointerEntered(object sender, PointerRoutedEventArgs e) => UpdateCrosshair(e);
@@ -528,7 +538,7 @@ public sealed partial class CanvasView : UserControl
     {
         _crosshair = null;
         RestoreSystemCursor();
-        Canvas.Invalidate();
+        Canvas.InvalidateOverlay();
         if (Context is ICanvasHoverHandler hover)
         {
             hover.PointerHovered(null);
