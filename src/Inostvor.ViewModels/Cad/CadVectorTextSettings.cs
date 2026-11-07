@@ -288,6 +288,24 @@ public sealed class CadVectorTextSettings : ObservableObject
         }
     }
 
+    private string _problem = string.Empty;
+
+    /// <summary>Zašto pregled teksta trenutno nije moguć (npr. tekst je dulji od krivulje); prazno kad je sve u redu. Prikazuje se u kartici.</summary>
+    public string Problem
+    {
+        get => _problem;
+        internal set
+        {
+            if (SetProperty(ref _problem, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(HasProblem));
+            }
+        }
+    }
+
+    /// <summary>Postoji poruka o problemu (kartica je prikazuje).</summary>
+    public bool HasProblem => _problem.Length > 0;
+
     /// <summary>Tekst trenutnog upita naredbe (što kartica očekuje od korisnika).</summary>
     public string Hint
     {

@@ -104,6 +104,37 @@ public sealed class CadVectorTextEditTests
     }
 
     [Fact]
+    public void Enter_potvrduje_uredjivanje_a_pri_uredjivanju_nema_odabira_krivulje()
+    {
+        var (vm, id) = OpenWithText();
+        DoubleClickOnText(vm);
+        vm.IsVectorTextCreating.ShouldBeFalse(); // gumbi „Odaberi krivulju”/„Stvori” se ne nude pri uređivanju
+
+        vm.VectorText.Text = "AA";
+        vm.FinishTool().ShouldBeTrue();
+
+        vm.IsVectorTextEditing.ShouldBeFalse();
+        vm.Document!.Entities.OfType<CadVectorTextObject>().Single().Spec.Text.ShouldBe("AA");
+        vm.Document.Entities.OfType<CadVectorTextObject>().Single().Id.ShouldBe(id);
+    }
+
+    [Fact]
+    public void Problem_pregleda_vidi_se_u_kartici_cim_se_parametar_promijeni()
+    {
+        var (vm, _) = OpenWithText();
+        DoubleClickOnText(vm);
+        vm.VectorText.HasProblem.ShouldBeFalse();
+
+        vm.VectorText.Text = " ";
+
+        vm.VectorText.HasProblem.ShouldBeTrue();
+        vm.VectorText.Problem.ShouldNotBeNullOrWhiteSpace();
+
+        vm.VectorText.Text = "AA"; // lažni font ima samo „A”
+        vm.VectorText.HasProblem.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Prazan_tekst_ne_zamjenjuje_objekt_a_kartica_ostaje_otvorena()
     {
         var (vm, _) = OpenWithText();

@@ -1549,6 +1549,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return DistancePicked(world); // DIST troši klik: odabir se ne mijenja
         }
 
+        if (TryPickEditCurve(world))
+        {
+            return true; // uređivanje Vector Texta: klik odabire novu krivulju
+        }
+
         if (_tool is { } tool && tool.Wants != CadToolWants.Selection)
         {
             return ToolPointerPressed(tool, world, shift); // točka ili cilj naredbe: odabir se ne mijenja

@@ -115,6 +115,10 @@ public sealed partial class MainWindow : Window
             CadPropertiesButton.IsChecked = CadViewer.IsPropertiesVisible;
         };
         CadPropertiesCloseButton.Click += (_, _) => CadViewer.HideProperties();
+        // Pregled teksta uživo: vrijednost se prihvaća već dok se tipka, ne tek na Enter/gubitak fokusa.
+        LiveNumber(CadVectorTextHeightBox, v => CadViewer.VectorText.Height = v, 0.001);
+        LiveNumber(CadVectorTextCurveHeightBox, v => CadViewer.VectorText.Height = v, 0.001);
+        LiveNumber(CadVectorTextOffsetBox, v => CadViewer.VectorText.Offset = v, 0);
         CadVectorTextCloseButton.Click += (_, _) => CadViewer.CancelGesture();
         CadVectorTextOkButton.Click += (_, _) => CadViewer.ConfirmVectorText();
         CadVectorTextCurveCloseButton.Click += (_, _) => CadViewer.CancelGesture();
@@ -1695,6 +1699,50 @@ public sealed partial class MainWindow : Window
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// NumberBox prihvaća vrijednost tek na Enter/gubitak fokusa; ovdje se unutarnji TextBox prati dok se tipka pa pregled teksta ide uživo.
+    /// Neispravan ili premali unos se ignorira (vrijednost ostaje zadnja valjana).
+    /// </summary>
+    private static void LiveNumber(NumberBox box, Action<double> apply, double minimumExclusiveOrEqual)
+    {
+        box.Loaded += (_, _) =>
+        {
+            var inner = FindInputBox(box);
+            if (inner is null)
+            {
+                return;
+            }
+
+            inner.TextChanged += (_, _) =>
+            {
+                if (double.TryParse(inner.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var v)
+                    && double.IsFinite(v) && v >= minimumExclusiveOrEqual && (minimumExclusiveOrEqual > 0 ? v >= minimumExclusiveOrEqual : v >= 0))
+                {
+                    apply(v);
+                }
+            };
+        };
+    }
+
+    private static TextBox? FindInputBox(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is TextBox tb)
+            {
+                return tb;
+            }
+
+            if (FindInputBox(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsControlDown()

@@ -30,7 +30,8 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
         CurveOffset,
     }
 
-    private Stage _stage = Stage.Compose;
+    // Bez koraka „U redu”: tekst iz kartice vrijedi čim je upisan; naredba odmah traži položaj (SettingsChanged uskladi korak s modom).
+    private Stage _stage = Stage.Main;
     private Point2 _anchor;
     private Point2 _corner;
     private CadEntity? _curve;
@@ -53,6 +54,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
     public override string Prompt => _stage switch
     {
         Stage.Compose => "VTEXT Upišite tekst u kartici Vector Text i kliknite „U redu”:",
+        Stage.Main when string.IsNullOrWhiteSpace(settings.Text) => "VTEXT Upišite tekst u kartici Vector Text, zatim odredite položaj:",
         Stage.Main => Inv($"VTEXT Odredite početnu točku teksta ili [Height/Font/Align/Spacing/Text/Box/Curve] <visina {Fmt(settings.Height)}>:"),
         Stage.Height => Inv($"VTEXT Odredite visinu velikih slova <{Fmt(settings.Height)}>:"),
         Stage.Font => Inv($"VTEXT Unesite naziv fonta <{Family()}>:"),
@@ -195,6 +197,11 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
             case Stage.Compose:
                 return CadToolOutcome.Say("  VTEXT: najprije upišite tekst u kartici Vector Text i kliknite „U redu”.");
             case Stage.Main:
+                if (string.IsNullOrWhiteSpace(settings.Text))
+                {
+                    return CadToolOutcome.Say("  VTEXT: najprije upišite tekst u kartici Vector Text.");
+                }
+
                 _anchor = point;
                 _stage = Stage.Rotation;
                 return CadToolOutcome.Nothing;
@@ -202,6 +209,11 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
                 var angle = Math.Atan2(point.Y - _anchor.Y, point.X - _anchor.X) * 180.0 / Math.PI;
                 return Commit(env, Straight(env.Layer, _anchor, angle));
             case Stage.BoxCorner1:
+                if (string.IsNullOrWhiteSpace(settings.Text))
+                {
+                    return CadToolOutcome.Say("  VTEXT: najprije upišite tekst u kartici Vector Text.");
+                }
+
                 _corner = point;
                 _stage = Stage.BoxCorner2;
                 return CadToolOutcome.Nothing;
@@ -270,6 +282,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
     {
         if (_stage == Stage.Compose || string.IsNullOrEmpty(settings.Text) || Glyphs() is null)
         {
+            settings.Problem = string.Empty;
             return [];
         }
 
@@ -281,6 +294,8 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
             Stage.CurveOptions => Curve(env.Layer),
             _ => new Built(null, null),
         };
+        // Razlog zašto pregleda nema (npr. tekst dulji od krivulje) vidi se u kartici, ne samo u naredbenom retku.
+        settings.Problem = built.Object is null && _stage is Stage.CurveOptions or Stage.Main or Stage.Rotation or Stage.BoxCorner2 ? built.Failure ?? string.Empty : string.Empty;
         return built.Object is { } obj ? [obj] : [];
     }
 

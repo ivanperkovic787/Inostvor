@@ -58,6 +58,14 @@ public sealed partial class CadViewerViewModel
     /// <summary>Gumb „Odaberi krivulju”: traži novi odabir krivulje na crtežu.</summary>
     public bool PickVectorTextCurve()
     {
+        if (_vectorTextEdit is not null)
+        {
+            // Uređivanje: krivulja se mijenja samo ako korisnik to zatraži; sljedeći klik na crtežu odabire novu.
+            _vectorTextEditPicking = true;
+            _vectorText.Hint = "VTEXT Kliknite novu krivulju na crtežu (Esc odustaje).";
+            return true;
+        }
+
         if (_tool is not CadVectorTextTool tool)
         {
             return false;
@@ -119,7 +127,9 @@ public sealed partial class CadViewerViewModel
             _vectorText.Family = families.FirstOrDefault(f => f.Equals("Arial", StringComparison.OrdinalIgnoreCase)) ?? families[0];
         }
 
-        return new CadVectorTextTool(VectorTextGlyphs, _vectorText);
+        var tool = new CadVectorTextTool(VectorTextGlyphs, _vectorText);
+        tool.SettingsChanged(); // bez „U redu”: odmah korak prema odabranom modu
+        return tool;
     }
 
     private void HookVectorText()
@@ -138,7 +148,19 @@ public sealed partial class CadViewerViewModel
                 Raise(nameof(IsVectorTextCurveCardVisible));
             }
 
-            if (e.PropertyName is nameof(CadVectorTextSettings.Hint) or nameof(CadVectorTextSettings.Families) || _tool is not CadVectorTextTool tool)
+            if (e.PropertyName is nameof(CadVectorTextSettings.Hint) or nameof(CadVectorTextSettings.Families)
+                or nameof(CadVectorTextSettings.Problem) or nameof(CadVectorTextSettings.HasProblem))
+            {
+                return;
+            }
+
+            if (_vectorTextEdit is not null)
+            {
+                UpdateVectorTextEditPreview(); // uređivanje postavljenog teksta: pregled uživo za svaki parametar
+                return;
+            }
+
+            if (_tool is not CadVectorTextTool tool)
             {
                 return;
             }
@@ -182,6 +204,7 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(ObjectBarProperties)); // odabir se mijenja pod naredbom: traka pokazuje zadana svojstva
         Raise(nameof(IsToolActive));
         Raise(nameof(IsVectorTextActive));
+        Raise(nameof(IsVectorTextCreating));
         Raise(nameof(IsVectorTextMainCardVisible));
         Raise(nameof(IsVectorTextCurveCardVisible));
         Raise(nameof(IsPointInputActive));
@@ -498,6 +521,11 @@ public sealed partial class CadViewerViewModel
     /// <summary>Enter (ili desni klik) u naredbi: potvrđuje ili završava. <c>false</c> kad nema aktivne naredbe.</summary>
     public bool FinishTool()
     {
+        if (_vectorTextEdit is not null && _tool is null)
+        {
+            return ConfirmVectorTextEdit(); // Enter potvrđuje uređivanje teksta (dvoklik), kao „Primijeni izmjene”
+        }
+
         if (_tool is not { } tool || _document is null)
         {
             return false;

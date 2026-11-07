@@ -12,9 +12,38 @@ namespace Inostvor.ViewModels.Cad;
 public sealed partial class CadViewerViewModel
 {
     private CadVectorTextObject? _vectorTextEdit;
+    private CadEntity? _vectorTextEditCurve; // nova krivulja odabrana tijekom uređivanja (null = zadržava se postojeća)
+    private bool _vectorTextEditPicking;
+
+    /// <summary>Uređivanje čeka klik na novu krivulju (korisnik je kliknuo „Odaberi krivulju”): klik se troši na odabir, ne na selekciju.</summary>
+    private bool TryPickEditCurve(Point2 world)
+    {
+        if (!_vectorTextEditPicking || _vectorTextEdit is null || _document is null)
+        {
+            return false;
+        }
+
+        var scale = Viewport.Camera.Scale;
+        var tolerance = scale > 0 ? PickRadiusPixels / scale : 1.0;
+        var hit = CadHitTester.Pick(_document, new CadPoint(world.X, world.Y), tolerance);
+        if (hit is null || hit is CadVectorTextObject || !CadCurvePath.TryCreate(hit, out var path) || path is null)
+        {
+            _vectorText.Problem = "Odaberite dužinu, luk, kružnicu ili polilinija.";
+            return true; // klik je potrošen; čeka se valjana krivulja
+        }
+
+        _vectorTextEditCurve = hit;
+        _vectorTextEditPicking = false;
+        _vectorText.Hint = "VTEXT Promjene se vide uživo; Enter ili „Primijeni izmjene” potvrđuje (Esc odustaje).";
+        UpdateVectorTextEditPreview();
+        return true;
+    }
 
     /// <summary>Kartica je otvorena za uređivanje postavljenog teksta (dvoklik).</summary>
     public bool IsVectorTextEditing => _vectorTextEdit is not null;
+
+    /// <summary>Kartica služi stvaranju novog teksta (ne uređivanju): tek tada se nude odabir krivulje i „Stvori”.</summary>
+    public bool IsVectorTextCreating => _tool is CadVectorTextTool;
 
     /// <summary>Otvara karticu za uređivanje Vector Texta s dane oznake. <c>false</c> ako je naredba aktivna ili objekt nije Vector Text.</summary>
     public bool BeginVectorTextEdit(int entityId)
@@ -42,9 +71,11 @@ public sealed partial class CadViewerViewModel
         s.Offset = spec.Offset;
         s.OtherSide = spec.OtherSide;
         s.AlignToCurve = spec.AlignToCurve;
-        s.Hint = "VTEXT Uredite tekst i kliknite „U redu” (Esc odustaje).";
+        s.Hint = "VTEXT Promjene se vide uživo; Enter ili „Primijeni izmjene” potvrđuje (Esc odustaje).";
         _vectorTextEdit = text;
+        UpdateVectorTextEditPreview();
         Raise(nameof(IsVectorTextEditing));
+        Raise(nameof(IsVectorTextCreating));
         Raise(nameof(IsVectorTextActive));
         Raise(nameof(IsVectorTextMainCardVisible)); // kartice vezane na ove svojstvo bez ovoga ostaju skrivene dok se tekst uređuje
         Raise(nameof(IsVectorTextCurveCardVisible));
@@ -59,30 +90,66 @@ public sealed partial class CadViewerViewModel
         }
 
         _vectorTextEdit = null;
+        _vectorTextEditCurve = null;
+        _vectorTextEditPicking = false;
+        _vectorText.Problem = string.Empty;
+        if (_previewPaths.Count > 0)
+        {
+            _previewPaths = [];
+            PushScene(keepView: true);
+        }
+
         Raise(nameof(IsVectorTextEditing));
         Raise(nameof(IsVectorTextActive));
         Raise(nameof(IsVectorTextMainCardVisible));
         Raise(nameof(IsVectorTextCurveCardVisible));
     }
 
-    private bool ConfirmVectorTextEdit()
+    /// <summary>Pregled uređenog teksta uživo: gradi objekt iz kartice i crta ga preko originala; razlog neuspjeha ide u karticu.</summary>
+    private void UpdateVectorTextEditPreview()
     {
+        if (_vectorTextEdit is null)
+        {
+            return;
+        }
+
+        var rebuilt = RebuildEditedVectorText(out var failure);
+        _vectorText.Problem = rebuilt is null ? failure ?? string.Empty : string.Empty;
+        List<ScenePreviewPath> paths = [];
+        if (rebuilt is not null)
+        {
+            SamplePreview(rebuilt, paths);
+        }
+
+        if (paths.Count == 0 && _previewPaths.Count == 0)
+        {
+            return;
+        }
+
+        _previewPaths = paths;
+        PushScene(keepView: true);
+    }
+
+    /// <summary>Objekt koji bi nastao primjenom kartice na uređivani tekst; <c>null</c> uz razlog u <paramref name="failure"/>.</summary>
+    private CadVectorTextObject? RebuildEditedVectorText(out string? failure)
+    {
+        failure = null;
         if (_vectorTextEdit is not { } original || _document is null)
         {
-            return false;
+            return null;
         }
 
         var s = _vectorText;
         if (!s.HasText)
         {
-            Log("VTEXT: upišite tekst u kartici.");
-            return false;
+            failure = "Upišite tekst u kartici.";
+            return null;
         }
 
         if (_document.FindEntity(original.Id) is not CadVectorTextObject current)
         {
-            EndVectorTextEdit();
-            return false; // objekt je u međuvremenu obrisan
+            failure = "Objekt je u međuvremenu obrisan.";
+            return null;
         }
 
         var source = VectorTextGlyphs();
@@ -103,20 +170,31 @@ public sealed partial class CadViewerViewModel
             Offset = s.Offset,
             OtherSide = s.OtherSide,
             AlignToCurve = s.AlignToCurve,
+            Curve = _vectorTextEditCurve ?? current.Spec.Curve,
         };
         if (spec.Mode == CadVectorTextMode.Box && (spec.BoxWidth <= 0 || spec.BoxHeight <= 0))
         {
-            Log("VTEXT: ovaj tekst nije nastao u okviru pa nema zadane dimenzije okvira.");
-            return false;
+            failure = "Ovaj tekst nije nastao u okviru pa nema zadane dimenzije okvira.";
+            return null;
         }
 
         if (spec.Mode == CadVectorTextMode.Curve && spec.Curve is null)
         {
-            Log("VTEXT: ovaj tekst nije nastao na krivulji pa nema krivulje.");
+            failure = "Ovaj tekst nije nastao na krivulji pa nema krivulje.";
+            return null;
+        }
+
+        return current.Regenerate(source, spec, out failure);
+    }
+
+    private bool ConfirmVectorTextEdit()
+    {
+        if (_vectorTextEdit is null || _document is null)
+        {
             return false;
         }
 
-        var rebuilt = current.Regenerate(source, spec, out var failure);
+        var rebuilt = RebuildEditedVectorText(out var failure);
         if (rebuilt is null)
         {
             Log("VTEXT: " + failure);

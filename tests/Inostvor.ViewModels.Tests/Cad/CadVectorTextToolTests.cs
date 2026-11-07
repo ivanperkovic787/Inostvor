@@ -82,6 +82,20 @@ public sealed class CadVectorTextToolTests
     }
 
     [Fact]
+    public void Tekst_vrijedi_bez_klika_na_U_redu_a_prazan_tekst_ne_postavlja_nista()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+
+        vm.PointerPressed(new Point2(1, 1), false, false); // prazan tekst: klik ne smije krenuti s postavljanjem
+        vm.VectorText.Text = "A";
+        Click(vm, 5, 5);
+        Type(vm, "0");
+
+        Texts(vm).ShouldHaveSingleItem().Spec.Text.ShouldBe("A");
+    }
+
+    [Fact]
     public void Tekst_upisan_u_naredbeni_redak_se_ne_prihvaca()
     {
         var vm = Open();
