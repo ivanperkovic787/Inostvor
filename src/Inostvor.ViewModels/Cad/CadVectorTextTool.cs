@@ -225,9 +225,24 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
         }
 
         _curve = entity;
+        settings.CurveSelected = true;
         _stage = Stage.CurveOptions;
         return CadToolOutcome.Nothing;
     }
+
+    /// <summary>Gumb „Odaberi krivulju” u prozoru: zaboravlja dosadašnju krivulju i traži novi odabir na crtežu.</summary>
+    public void RepickCurve()
+    {
+        _curve = null;
+        settings.CurveSelected = false;
+        if (settings.ModeIndex == 2 && _stage != Stage.Compose)
+        {
+            _stage = Stage.CurvePick;
+        }
+    }
+
+    /// <summary>Gumb „Stvori” u prozoru (isto što i Enter u koraku opcija krivulje).</summary>
+    public bool CanCreateOnCurve => _curve is not null && _stage is Stage.CurveOptions;
 
     public override CadToolOutcome Finish(CadToolEnv env)
     {

@@ -117,6 +117,14 @@ public sealed partial class MainWindow : Window
         CadPropertiesCloseButton.Click += (_, _) => CadViewer.HideProperties();
         CadVectorTextCloseButton.Click += (_, _) => CadViewer.CancelGesture();
         CadVectorTextOkButton.Click += (_, _) => CadViewer.ConfirmVectorText();
+        CadVectorTextCurveCloseButton.Click += (_, _) => CadViewer.CancelGesture();
+        CadVectorTextCurveOkButton.Click += (_, _) => CadViewer.ConfirmVectorText();
+        CadVectorTextToCurveButton.Click += (_, _) => CadViewer.VectorText.ModeIndex = 2;
+        CadVectorTextCurveBackButton.Click += (_, _) => CadViewer.VectorText.ModeIndex = 0;
+        CadVectorTextPickCurveButton.Click += (_, _) => CadViewer.PickVectorTextCurve();
+        CadVectorTextCreateOnCurveButton.Click += (_, _) => CadViewer.CreateVectorTextOnCurve();
+        CadVectorTextCurveResizeThumb.DragDelta += (_, e) =>
+            CadVectorTextCurveCard.Width = Math.Clamp(CadVectorTextCurveCard.Width + e.HorizontalChange, 260, 800);
         CadVectorTextResizeThumb.DragDelta += (_, e) =>
             CadVectorTextCard.Width = Math.Clamp(CadVectorTextCard.Width + e.HorizontalChange, 260, 800);
         InitializeCadMenuIcons();

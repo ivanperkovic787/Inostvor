@@ -46,6 +46,39 @@ public sealed partial class CadViewerViewModel
     /// <summary>Naredba VTEXT je aktivna: kartica „Vector Text” je prikazana.</summary>
     public bool IsVectorTextActive => _tool is CadVectorTextTool || _vectorTextEdit is not null;
 
+    /// <summary>Kartica „Vector Text” (ravni tekst i okvir) je prikazana.</summary>
+    public bool IsVectorTextMainCardVisible => IsVectorTextActive && !_vectorText.IsCurve;
+
+    /// <summary>Zaseban prozor „Tekst na krivulji” je prikazan.</summary>
+    public bool IsVectorTextCurveCardVisible => IsVectorTextActive && _vectorText.IsCurve;
+
+    /// <summary>Gumb „Odaberi krivulju”: traži novi odabir krivulje na crtežu.</summary>
+    public bool PickVectorTextCurve()
+    {
+        if (_tool is not CadVectorTextTool tool)
+        {
+            return false;
+        }
+
+        tool.RepickCurve();
+        _vectorText.Hint = tool.Prompt;
+        InquiryText = tool.Prompt;
+        RefreshHover();
+        return true;
+    }
+
+    /// <summary>Gumb „Stvori” u prozoru „Tekst na krivulji”: stvara tekst na odabranoj krivulji. <c>false</c> dok krivulja nije odabrana.</summary>
+    public bool CreateVectorTextOnCurve()
+    {
+        if (_tool is not CadVectorTextTool { CanCreateOnCurve: true })
+        {
+            Log("VTEXT: najprije odaberite krivulju na crtežu.");
+            return false;
+        }
+
+        return FinishTool();
+    }
+
     /// <summary>Klik na „U redu” u kartici „Vector Text”: tekst je zadan pa naredba traži položaj na crtežu. <c>false</c> ako naredba nije aktivna ili je tekst prazan.</summary>
     public bool ConfirmVectorText()
     {
@@ -74,6 +107,7 @@ public sealed partial class CadViewerViewModel
     private CadVectorTextTool NewVectorTextTool()
     {
         HookVectorText();
+        _vectorText.CurveSelected = false;
         _vectorText.Text = string.Empty; // kartica ne pamti zadnji tekst; font, visina i ostale opcije se pamte
         var families = (GlyphSource ?? CadGlyphs.Source)?.Families ?? [];
         _vectorText.Families = families;
@@ -95,6 +129,12 @@ public sealed partial class CadViewerViewModel
         _vectorTextHooked = true;
         _vectorText.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(CadVectorTextSettings.ModeIndex) or nameof(CadVectorTextSettings.IsCurve))
+            {
+                Raise(nameof(IsVectorTextMainCardVisible));
+                Raise(nameof(IsVectorTextCurveCardVisible));
+            }
+
             if (e.PropertyName is nameof(CadVectorTextSettings.Hint) or nameof(CadVectorTextSettings.Families) || _tool is not CadVectorTextTool tool)
             {
                 return;
@@ -139,6 +179,8 @@ public sealed partial class CadViewerViewModel
         Raise(nameof(ObjectBarProperties)); // odabir se mijenja pod naredbom: traka pokazuje zadana svojstva
         Raise(nameof(IsToolActive));
         Raise(nameof(IsVectorTextActive));
+        Raise(nameof(IsVectorTextMainCardVisible));
+        Raise(nameof(IsVectorTextCurveCardVisible));
         Raise(nameof(IsPointInputActive));
         Raise(nameof(LastToolName));
         Raise(nameof(CanDelete));

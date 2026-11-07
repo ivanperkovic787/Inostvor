@@ -46,6 +46,8 @@ public sealed partial class CadViewerViewModel
         _vectorTextEdit = text;
         Raise(nameof(IsVectorTextEditing));
         Raise(nameof(IsVectorTextActive));
+        Raise(nameof(IsVectorTextMainCardVisible)); // kartice vezane na ove svojstvo bez ovoga ostaju skrivene dok se tekst uređuje
+        Raise(nameof(IsVectorTextCurveCardVisible));
         return true;
     }
 
@@ -59,6 +61,8 @@ public sealed partial class CadViewerViewModel
         _vectorTextEdit = null;
         Raise(nameof(IsVectorTextEditing));
         Raise(nameof(IsVectorTextActive));
+        Raise(nameof(IsVectorTextMainCardVisible));
+        Raise(nameof(IsVectorTextCurveCardVisible));
     }
 
     private bool ConfirmVectorTextEdit()

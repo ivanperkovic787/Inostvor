@@ -15,7 +15,14 @@ public sealed class ExtensionRoutingCadDocumentSaver : ICadDocumentSaver, ICadSa
         ArgumentNullException.ThrowIfNull(byExtension);
         _default = defaultSaver;
         _byExtension = new Dictionary<string, ICadDocumentSaver>(byExtension, StringComparer.OrdinalIgnoreCase);
-        SaveExtensions = [".dxf", .. _byExtension.Keys.Where(k => !string.Equals(k, ".dxf", StringComparison.OrdinalIgnoreCase)).OrderBy(k => k, StringComparer.OrdinalIgnoreCase)];
+        // Prva ekstenzija je zadana u dijalogu Spremi kao (i pri izlasku iz aplikacije): DWG ako postoji, zatim DXF i ostalo.
+        SaveExtensions =
+        [
+            .. _byExtension.ContainsKey(".dwg") ? [".dwg"] : Array.Empty<string>(),
+            ".dxf",
+            .. _byExtension.Keys.Where(k => !string.Equals(k, ".dxf", StringComparison.OrdinalIgnoreCase) && !string.Equals(k, ".dwg", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(k => k, StringComparer.OrdinalIgnoreCase),
+        ];
     }
 
     public IReadOnlyList<string> SaveExtensions { get; }

@@ -1085,6 +1085,11 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.SetUnitSettings(Inostvor.Cad.CadUnitS
 Inostvor.ViewModels.Cad.CadVectorTextSettings
 Inostvor.ViewModels.Cad.CadVectorTextSettings.CadVectorTextSettings() -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.HasText.get -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.CurveSelected.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsVectorTextMainCardVisible.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsVectorTextCurveCardVisible.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.PickVectorTextCurve() -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CreateVectorTextOnCurve() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.ConfirmVectorText() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.BeginVectorTextEdit(int entityId) -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Favorites.get -> System.Collections.Generic.IReadOnlyCollection<string!>!

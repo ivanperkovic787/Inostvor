@@ -305,7 +305,7 @@ public sealed class CadDwgSaveTests : IDisposable
         var router = new ExtensionRoutingCadDocumentSaver(dxf, new Dictionary<string, ICadDocumentSaver> { [".dwg"] = dwg });
         var doc = new CadDocument();
 
-        router.SaveExtensions.ShouldBe([".dxf", ".dwg"]);
+        router.SaveExtensions.ShouldBe([".dwg", ".dxf"]); // DWG je zadani format u dijalogu Spremi kao
         router.Assess(doc, @"C:\a\b.DWG");
         router.Assess(doc, @"C:\a\b.dxf");
         router.Assess(doc, @"C:\a\b");

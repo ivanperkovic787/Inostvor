@@ -52,7 +52,7 @@ internal static class DwgSignature
 
                     break;
                 case CadVectorTextObject vt:
-                    var vs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
+                    var vs = style;
                     var vtRecords = DwgDocumentMapper.VectorTextRecords(vt);
                     var ci = 0;
                     foreach (var cont in vt.Contours.Where(k => k.Count >= 3))

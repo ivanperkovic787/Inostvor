@@ -76,6 +76,8 @@ public sealed class CadVectorTextEditTests
 
         vm.IsVectorTextEditing.ShouldBeTrue();
         vm.IsVectorTextActive.ShouldBeTrue();
+        vm.IsVectorTextMainCardVisible.ShouldBeTrue(); // XAML kartica je vezana na ovo svojstvo, ne na IsVectorTextActive
+        vm.IsVectorTextCurveCardVisible.ShouldBeFalse();
         vm.VectorText.Text.ShouldBe("A");
         vm.VectorText.Height.ShouldBe(10);
         vm.VectorText.Family.ShouldBe("Fake");

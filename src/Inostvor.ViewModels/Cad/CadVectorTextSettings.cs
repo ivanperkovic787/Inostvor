@@ -29,6 +29,7 @@ public sealed class CadVectorTextSettings : ObservableObject
     private int _horizontalStretch;
     private IReadOnlyList<string> _families = [];
     private string _hint = string.Empty;
+    private bool _curveSelected;
 
     /// <summary>Tekst jedne linije koji se pretvara u konture.</summary>
     public string Text
@@ -266,6 +267,13 @@ public sealed class CadVectorTextSettings : ObservableObject
     public bool IsBox => _mode == 1;
 
     public bool IsCurve => _mode == 2;
+
+    /// <summary>Za tekst na krivulji: krivulja je odabrana na crtežu (prozor „Tekst na krivulji” tada može stvoriti tekst).</summary>
+    public bool CurveSelected
+    {
+        get => _curveSelected;
+        internal set => SetProperty(ref _curveSelected, value);
+    }
 
     /// <summary>Instalirani fontovi (popunjava ih preglednik iz izvora obrisa).</summary>
     public IReadOnlyList<string> Families

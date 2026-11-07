@@ -35,10 +35,8 @@ public static class DwgDxfConverter
                 return FormattableString.Invariant($"DWG verzija '{version}' nije podržana (podržano: AC1014 do AC1032).");
             }
 
-            using (var writer = new DxfWriter(dxfPath, doc, false))
-            {
-                writer.Write();
-            }
+            // XDATA se prenosi (Vector Text se po njemu ponovno sastavlja u uređiv objekt); pogled dolazi iz VPORT *Active.
+            DxfWriter.Write(dxfPath, doc, false, new DxfWriterConfiguration { WriteXData = true }, null);
 
             return null;
         }

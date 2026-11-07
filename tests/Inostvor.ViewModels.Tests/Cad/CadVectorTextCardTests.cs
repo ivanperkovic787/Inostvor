@@ -101,6 +101,75 @@ public sealed class CadVectorTextCardTests
         (b.MaxY - b.MinY).ShouldBe(20, 1e-6);
     }
 
+    private static CadViewerViewModel OpenWithLine()
+    {
+        var doc = new CadDocument("a.dxf");
+        doc.Add(new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(100, 0)));
+        doc.MarkSaved(doc.Revision);
+        var vm = new CadViewerViewModel(new FuncLoader(_ => new CadLoadResult(doc, null))) { GlyphSource = new FakeSource() };
+        vm.Open("a.dxf");
+        vm.Viewport.SetViewportSize(1000, 1000);
+        vm.Fit();
+        return vm;
+    }
+
+    [Fact]
+    public void Tekst_na_krivulji_ima_zaseban_prozor_a_kartica_se_skriva()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.IsVectorTextMainCardVisible.ShouldBeTrue();
+        vm.IsVectorTextCurveCardVisible.ShouldBeFalse();
+
+        vm.VectorText.ModeIndex = 2;
+
+        vm.IsVectorTextMainCardVisible.ShouldBeFalse();
+        vm.IsVectorTextCurveCardVisible.ShouldBeTrue();
+
+        vm.VectorText.ModeIndex = 0;
+        vm.IsVectorTextMainCardVisible.ShouldBeTrue();
+
+        vm.CancelGesture();
+        vm.IsVectorTextMainCardVisible.ShouldBeFalse();
+        vm.IsVectorTextCurveCardVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Prozor_stvara_tekst_na_krivulji_gumbom_bez_naredbenog_retka()
+    {
+        var vm = OpenWithLine();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.VectorText.ModeIndex = 2;
+        vm.VectorText.Text = "A";
+        vm.ConfirmVectorText().ShouldBeTrue();
+        vm.VectorText.CurveSelected.ShouldBeFalse();
+
+        vm.PointerPressed(new Point2(50, 0), false, false).ShouldBeTrue();
+
+        vm.VectorText.CurveSelected.ShouldBeTrue();
+        vm.CreateVectorTextOnCurve().ShouldBeTrue();
+        vm.Document!.Entities.OfType<CadVectorTextObject>().ShouldHaveSingleItem().Spec.Mode.ShouldBe(CadVectorTextMode.Curve);
+    }
+
+    [Fact]
+    public void Stvaranje_na_krivulji_bez_odabrane_krivulje_se_odbija_a_ponovni_odabir_je_moguc()
+    {
+        var vm = OpenWithLine();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        vm.VectorText.ModeIndex = 2;
+        vm.VectorText.Text = "A";
+        vm.ConfirmVectorText().ShouldBeTrue();
+
+        vm.CreateVectorTextOnCurve().ShouldBeFalse();
+
+        vm.PointerPressed(new Point2(50, 0), false, false).ShouldBeTrue();
+        vm.VectorText.CurveSelected.ShouldBeTrue();
+        vm.PickVectorTextCurve().ShouldBeTrue();
+        vm.VectorText.CurveSelected.ShouldBeFalse();
+        vm.CreateVectorTextOnCurve().ShouldBeFalse();
+        vm.Document!.Entities.OfType<CadVectorTextObject>().ShouldBeEmpty();
+    }
+
     [Fact]
     public void KeepVertical_je_suprotnost_AlignToCurve()
     {

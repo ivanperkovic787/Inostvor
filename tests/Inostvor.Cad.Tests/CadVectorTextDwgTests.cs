@@ -71,6 +71,43 @@ public sealed class CadVectorTextDwgTests : IDisposable
     }
 
     [Fact]
+    public void Boja_teksta_preživljava_zapis_u_DWG()
+    {
+        var source = Make(Spec("A A"));
+        var text = new CadVectorTextObject(0, "0", source.Spec, source.Origin, source.AxisX, source.AxisY, source.Contours) { Color = 3 };
+        var doc = new CadDocument();
+        doc.Add(text);
+
+        var back = Save(doc, "boja.dwg");
+
+        var polys = back.Entities.OfType<LwPolyline>().ToList();
+        polys.Count.ShouldBe(text.Contours.Count);
+        polys.ShouldAllBe(p => p.Color.Index == 3);
+    }
+
+    [Fact]
+    public void Otvaranje_DWG_vraca_tekst_kao_jedan_uredjiv_objekt_s_bojom_i_pogledom()
+    {
+        var source = Make(Spec("A A"));
+        var text = new CadVectorTextObject(0, "0", source.Spec, source.Origin, source.AxisX, source.AxisY, source.Contours) { Color = 3 };
+        var doc = new CadDocument { SavedView = new CadSavedView(120.5, -40.25, 300) };
+        doc.Add(text);
+        var path = Path.Combine(_dir, "petlja.dwg");
+        _saver.Save(doc, path, new CadSaveRequest(CadSaveMode.ExportCopy)).Success.ShouldBeTrue();
+
+        var loaded = new Inostvor.Cad.Dxf.DxfCadDocumentLoader(Inostvor.Import.AcadSharp.DwgDxfConverter.ConvertToDxf).Load(path);
+
+        loaded.Error.ShouldBeNull();
+        var read = loaded.Document!.Entities.OfType<CadVectorTextObject>().ShouldHaveSingleItem();
+        read.Spec.ShouldBe(source.Spec);
+        read.Color.ShouldBe(3);
+        var view = loaded.Document.SavedView.ShouldNotBeNull();
+        view.CenterX.ShouldBe(120.5, 1e-6);
+        view.CenterY.ShouldBe(-40.25, 1e-6);
+        view.Height.ShouldBe(300, 1e-6);
+    }
+
+    [Fact]
     public void Tekst_na_dužini_sprema_i_krivulju()
     {
         var curve = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(200, 0));

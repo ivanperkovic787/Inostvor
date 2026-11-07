@@ -132,7 +132,26 @@ public sealed partial class CadViewerViewModel
         PushScene(keepView: true);
     }
 
-    private void EndGripDrag(Point2 world)
+    /// <summary>Druga točka grip-a upisana u naredbeni redak (X,Y · @dX,dY · @duljina&lt;kut): točna, bez snapa. <c>false</c> uz poruku kad je zapis neispravan.</summary>
+    private bool EnterGripPoint(string input)
+    {
+        if (_gripDrag is not { } drag)
+        {
+            return false;
+        }
+
+        Log("> " + input);
+        if (!CadInquiry.TryParsePoint(input, drag.Start, out var point))
+        {
+            Log("Neispravna točka. Unesite X,Y, @dX,dY ili @duljina<kut.");
+            return false;
+        }
+
+        EndGripDrag(point, exact: true);
+        return true;
+    }
+
+    private void EndGripDrag(Point2 world, bool exact = false)
     {
         if (_gripDrag is not { } drag)
         {
@@ -140,8 +159,13 @@ public sealed partial class CadViewerViewModel
         }
 
         UpdateGripDrag(world);
+        if (exact)
+        {
+            _gripMoved = true; // upisana točka uvijek primjenjuje promjenu
+        }
+
         var moved = _gripMoved;
-        var target = SnapForTool(world); // dok je grip još aktivan (snap vrijedi samo uz upit točke)
+        var target = exact ? world : SnapForTool(world); // dok je grip još aktivan (snap vrijedi samo uz upit točke)
         _gripDrag = null;
         _gripMoved = false;
         _gripSticky = false;

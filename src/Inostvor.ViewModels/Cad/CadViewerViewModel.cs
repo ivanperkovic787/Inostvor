@@ -664,6 +664,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return ToolText(activeTool, input);
         }
 
+        if (_gripDrag is not null && _document is not null && input.Length > 0)
+        {
+            return EnterGripPoint(input);
+        }
+
         if (!_distanceActive && _document is not null)
         {
             return RunTypedCommand(input);
@@ -2167,10 +2172,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return candidates;
         }
 
-        var contours = new Dictionary<int, Contour>(_built.Scene.Contours.Count);
+        // Jedan entitet može imati više kontura (Vector Text: svako slovo): odabire se ako je dodirnuta BILO KOJA.
+        var contours = new Dictionary<int, List<Contour>>(_built.Scene.Contours.Count);
         foreach (var contour in _built.Scene.Contours)
         {
-            contours[contour.Id] = contour;
+            if (!contours.TryGetValue(contour.Id, out var list))
+            {
+                contours[contour.Id] = list = [];
+            }
+
+            list.Add(contour);
         }
 
         var result = new List<CadEntity>(candidates.Count);
@@ -2190,7 +2201,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
             if (window.Contains(entity.Bounds)
                 || !contours.TryGetValue(entity.Id, out var found)
-                || ContourSelection.Touches(found, band))
+                || found.Any(c => ContourSelection.Touches(c, band)))
             {
                 result.Add(entity);
             }

@@ -23,6 +23,25 @@ internal static class DwgDocumentMapper
         doc.Header.Version = Acs.ACadVersion.AC1018;
         doc.Header.InsUnits = src.SourceUnitsCode is { } u ? (UnitsType)u : UnitsType.Unitless;
 
+        // Pogled pri spremanju (VPORT *Active): crtež se otvara u istom pogledu kao i DXF.
+        if (src.SavedView is { IsValid: true } view)
+        {
+            const string activeName = "*Active";
+            VPort vport;
+            if (doc.VPorts.Contains(activeName))
+            {
+                vport = doc.VPorts[activeName];
+            }
+            else
+            {
+                vport = new VPort(activeName);
+                doc.VPorts.Add(vport);
+            }
+
+            vport.Center = new XY(view.CenterX, view.CenterY);
+            vport.ViewHeight = view.Height;
+        }
+
         var linetypes = new LinetypeMapper(doc, unmapped);
 
         foreach (var l in src.Layers)
@@ -171,6 +190,7 @@ internal static class DwgDocumentMapper
                             cl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
                         }
 
+                        Style(cl, vt); // boja, tip i debljina linije teksta (kao DXF); prije je ostajalo ByLayer
                         if (records is not null)
                         {
                             if (!doc.AppIds.Contains(VectorTextApp))
