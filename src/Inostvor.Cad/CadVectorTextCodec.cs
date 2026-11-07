@@ -40,6 +40,11 @@ internal static class CadVectorTextCodec
         records.Add("O=" + Pt(text.Origin));
         records.Add("AX=" + Pt(text.AxisX));
         records.Add("AY=" + Pt(text.AxisY));
+        if (text.OpenStrokes)
+        {
+            records.Add("OP=1"); // jednolinijski font: konture su otvoreni potezi
+        }
+
         if (s.Curve is not null)
         {
             AddChunked(records, "CV", EncodeCurve(s.Curve));

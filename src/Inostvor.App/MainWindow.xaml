@@ -1107,6 +1107,9 @@
                                 ToolTipService.ToolTip="Dodaj font u favorite (Favoriti/Stencil); fontovi iz mape %AppData%\Inostvor\Fonts su uvijek među favoritima" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
+                  <CheckBox Content="Jedna linija" FontSize="12" MinWidth="0"
+                            IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                 </StackPanel>
                   <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
@@ -1234,6 +1237,9 @@
                                 IsChecked="{x:Bind CadViewer.VectorText.IsFavorite, Mode=TwoWay}" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
+                  <CheckBox Content="Jedna linija" FontSize="12" MinWidth="0"
+                            IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                 </StackPanel>
                   <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />

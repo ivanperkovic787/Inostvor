@@ -14,6 +14,12 @@ public interface ICadGlyphSource
 
     /// <summary>Nazivi dostupnih obitelji fontova (za popis u dijalogu).</summary>
     IReadOnlyList<string> Families { get; }
+
+    /// <summary>
+    /// Font crta slova jednom crtom (konture su otvoreni potezi, ne zatvoreni obrisi): koristi se za rezanje tankih slova po sredini linije.
+    /// Zadano <c>false</c>.
+    /// </summary>
+    bool IsSingleLine(string family) => false;
 }
 
 /// <summary>Zajednički izvor obrisa; postavlja ga aplikacija pri pokretanju. Bez njega se uvijek koristi ugrađeni jednolinijski font.</summary>

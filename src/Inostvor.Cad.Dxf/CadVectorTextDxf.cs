@@ -90,7 +90,8 @@ internal static class CadVectorTextDxf
             }
 
             // Obrisi slova moraju biti zatvoreni; potezi Single Line fonta moraju ostati otvoreni.
-            var wantClosed = !CadSingleLineFont.IsSingleLine(spec.Family);
+            var openStrokes = first.Fields.TryGetValue("OP", out var op) && op == "1";
+            var wantClosed = !openStrokes;
             if (members.Any(m => m.Poly.IsClosed != wantClosed))
             {
                 problems.Add((polys, $"Vector Text {id}: kontura više nije " + (wantClosed ? "zatvorena" : "otvoren potez")));
@@ -99,7 +100,7 @@ internal static class CadVectorTextDxf
 
             IReadOnlyList<IReadOnlyList<CadPoint>> contours = [.. ordered.Select(m => (IReadOnlyList<CadPoint>)[.. m.Poly.Vertexes.Select(v => new CadPoint(v.Position.X, v.Position.Y))])];
             var layer = first.Poly.Layer?.Name ?? CadDocument.DefaultLayerName;
-            groups.Add(new Group(new CadVectorTextObject(0, layer, spec, origin, axisX, axisY, contours), first.Poly, [.. ordered.Select(m => m.Poly)]));
+            groups.Add(new Group(new CadVectorTextObject(0, layer, spec, origin, axisX, axisY, contours, openStrokes), first.Poly, [.. ordered.Select(m => m.Poly)]));
         }
 
         return groups;

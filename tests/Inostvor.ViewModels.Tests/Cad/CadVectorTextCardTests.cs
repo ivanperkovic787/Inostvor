@@ -60,7 +60,22 @@ public sealed class CadVectorTextCardTests
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
 
-        vm.VectorText.Families.ShouldBe(["Fake", "Other", "Single Line"]);
+        vm.VectorText.Families.ShouldBe(["Fake", "Other"]);
+    }
+
+    [Fact]
+    public void Filter_jedna_linija_prikazuje_samo_jednolinijske_fontove_uz_trenutni()
+    {
+        var vm = Open();
+        vm.StartTool("VTEXT").ShouldBeTrue();
+        var s = vm.VectorText;
+
+        s.Family = "Other";
+        s.SingleLineOnly = true;
+        s.VisibleFamilies.ShouldBe(["Other"]); // FakeSource nema jednolinijskih fontova; ostaje samo odabrani font
+
+        s.SingleLineOnly = false;
+        s.VisibleFamilies.ShouldBe(["Fake", "Other"]);
     }
 
     [Fact]

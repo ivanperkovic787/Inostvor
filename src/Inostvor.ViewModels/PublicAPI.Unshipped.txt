@@ -1099,6 +1099,8 @@ Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesChanged -> System.EventHa
 Inostvor.ViewModels.Cad.CadVectorTextSettings.SetFavorites(System.Collections.Generic.IEnumerable<string!>! families) -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.IsFavorite.get -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.IsFavorite.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.SingleLineOnly.get -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.SingleLineOnly.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesOnly.get -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.FavoritesOnly.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.VisibleFamilies.get -> System.Collections.Generic.IReadOnlyList<string!>!

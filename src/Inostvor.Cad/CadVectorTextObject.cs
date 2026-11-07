@@ -70,7 +70,8 @@ public sealed record CadVectorTextObject(
     CadPoint Origin,
     CadPoint AxisX,
     CadPoint AxisY,
-    IReadOnlyList<IReadOnlyList<CadPoint>> Contours) : CadEntity(Id, Layer)
+    IReadOnlyList<IReadOnlyList<CadPoint>> Contours,
+    bool OpenStrokes = false) : CadEntity(Id, Layer)
 {
     public override string TypeName => "VTEXT";
 
@@ -80,8 +81,8 @@ public sealed record CadVectorTextObject(
     /// </summary>
     public bool HasStorableCurve => Spec.Curve is null or CadLine or CadCircle or CadArc or CadPolyline or CadSpline;
 
-    /// <summary>Font „Single Line”: konture su otvoreni potezi (jedna crta po slovu), ne zatvoreni obrisi.</summary>
-    public bool IsSingleLine => CadSingleLineFont.IsSingleLine(Spec.Family);
+    /// <summary>Jednolinijski font: konture su otvoreni potezi (jedna crta po slovu), ne zatvoreni obrisi (rezanje po sredini linije).</summary>
+    public bool IsSingleLine => OpenStrokes;
 
     /// <summary>Najmanji broj točaka konture koja se zapisuje i crta: obris 3, potez 2.</summary>
     public int MinContourPoints => IsSingleLine ? 2 : 3;
@@ -192,7 +193,7 @@ public sealed record CadVectorTextObject(
             return null;
         }
 
-        var shell = new CadVectorTextObject(0, layer, spec, origin, axisX, axisY, []);
+        var shell = new CadVectorTextObject(0, layer, spec, origin, axisX, axisY, [], source.IsSingleLine(spec.Family));
         var contours = Close(local.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c.Select(shell.ToWorld)]), shell.IsSingleLine);
         if (contours.Count == 0)
         {

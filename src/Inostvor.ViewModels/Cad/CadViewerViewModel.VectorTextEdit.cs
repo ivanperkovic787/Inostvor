@@ -56,6 +56,7 @@ public sealed partial class CadViewerViewModel
         HookVectorText();
         var spec = text.Spec;
         var s = _vectorText;
+        s.SingleLineProbe = VectorTextGlyphs().IsSingleLine;
         s.Families = VectorTextGlyphs().Families;
         s.Text = spec.Text;
         s.Family = spec.Family;

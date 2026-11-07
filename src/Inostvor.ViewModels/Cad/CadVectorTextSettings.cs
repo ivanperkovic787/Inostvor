@@ -110,9 +110,57 @@ public sealed class CadVectorTextSettings : ObservableObject
         }
     }
 
-    /// <summary>Fontovi u padajućem popisu: svi ili samo favoriti (uz trenutni font da odabir ostane vidljiv).</summary>
+    private bool _singleLineOnly;
+    private Func<string, bool>? _singleLineProbe;
+    private readonly Dictionary<string, bool> _singleLineCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Popis fonta prikazuje samo jednolinijske fontove (otvoreni potezi slova): za rezanje tankih slova po sredini linije.</summary>
+    public bool SingleLineOnly
+    {
+        get => _singleLineOnly;
+        set
+        {
+            if (SetProperty(ref _singleLineOnly, value))
+            {
+                OnPropertyChanged(nameof(VisibleFamilies));
+            }
+        }
+    }
+
+    /// <summary>Provjera je li font jednolinijski (izvor obrisa); rezultati se pamte jer provjera čita obrise znakova.</summary>
+    internal Func<string, bool>? SingleLineProbe
+    {
+        get => _singleLineProbe;
+        set
+        {
+            _singleLineProbe = value;
+            _singleLineCache.Clear();
+            OnPropertyChanged(nameof(VisibleFamilies));
+        }
+    }
+
+    private bool IsSingleLineFamily(string family)
+    {
+        if (_singleLineProbe is null)
+        {
+            return false;
+        }
+
+        if (!_singleLineCache.TryGetValue(family, out var single))
+        {
+            single = _singleLineProbe(family);
+            _singleLineCache[family] = single;
+        }
+
+        return single;
+    }
+
+    /// <summary>Fontovi u padajućem popisu: svi ili samo favoriti i/ili jednolinijski (uz trenutni font da odabir ostane vidljiv).</summary>
     public IReadOnlyList<string> VisibleFamilies
-        => _favoritesOnly ? [.. _families.Where(f => _favorites.Contains(f) || string.Equals(f, _family, StringComparison.Ordinal))] : _families;
+        => !_favoritesOnly && !_singleLineOnly
+            ? _families
+            : [.. _families.Where(f => string.Equals(f, _family, StringComparison.Ordinal)
+                || ((!_favoritesOnly || _favorites.Contains(f)) && (!_singleLineOnly || IsSingleLineFamily(f))))];
 
     private void NotifyFavorites()
     {

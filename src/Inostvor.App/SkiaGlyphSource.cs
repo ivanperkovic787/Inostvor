@@ -95,7 +95,7 @@ internal sealed class SkiaGlyphSource : ICadGlyphSource
                 switch (verb)
                 {
                     case SKPathVerb.Move:
-                        Flush(current, contours);
+                        Flush(current, contours, closed: false);
                         current = [Pt(points[0], capHeight)];
                         break;
                     case SKPathVerb.Line:
@@ -125,13 +125,13 @@ internal sealed class SkiaGlyphSource : ICadGlyphSource
 
                         break;
                     case SKPathVerb.Close:
-                        Flush(current, contours);
+                        Flush(current, contours, closed: true);
                         current = [];
                         break;
                 }
             }
 
-            Flush(current, contours);
+            Flush(current, contours, closed: false); // potez bez Close: otvorena kontura (jednolinijski font)
         }
 
         return new CadGlyphOutline(contours, advance);
@@ -146,18 +146,87 @@ internal sealed class SkiaGlyphSource : ICadGlyphSource
     // Skia: y raste prema dolje, pa se okreće.
     private static CadPoint Pt(SKPoint p, float cap) => new(p.X / cap, -p.Y / cap);
 
-    private static void Flush(List<CadPoint> current, List<IReadOnlyList<CadPoint>> contours)
+    private static void Flush(List<CadPoint> current, List<IReadOnlyList<CadPoint>> contours, bool closed)
     {
         if (current.Count < 2)
         {
             return;
         }
 
-        if (current[0] != current[^1])
+        if (closed && current[0] != current[^1])
         {
             current.Add(current[0]);
         }
 
         contours.Add(current);
+    }
+
+    private readonly Dictionary<string, bool> _singleLine = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Font crta slova jednom crtom: obrisi nekoliko probnih znakova nemaju zatvorene konture (Skia ne daje Close), pa su potezi otvoreni.
+    /// Običan TrueType font uvijek zatvara konture, pa se ne prepoznaje.
+    /// </summary>
+    public bool IsSingleLine(string family)
+    {
+        if (_singleLine.TryGetValue(family, out var known))
+        {
+            return known;
+        }
+
+        var result = false;
+        try
+        {
+            var isUser = _userFaces.TryGetValue(family, out var userFace);
+            var typeface = isUser ? userFace : SKTypeface.FromFamilyName(family);
+            try
+            {
+                result = typeface is not null && ProbeOpen(typeface);
+            }
+            finally
+            {
+                if (!isUser)
+                {
+                    typeface?.Dispose();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            result = false;
+        }
+
+        _singleLine[family] = result;
+        return result;
+    }
+
+    private static bool ProbeOpen(SKTypeface typeface)
+    {
+        using var font = new SKFont(typeface, ProbeSize);
+        var withContours = 0;
+        foreach (var ch in "HEIlo")
+        {
+            var glyphs = font.GetGlyphs(ch.ToString());
+            using var path = glyphs.Length == 0 ? null : font.GetGlyphPath(glyphs[0]);
+            if (path is null || path.PointCount == 0)
+            {
+                continue;
+            }
+
+            using var iterator = path.CreateRawIterator();
+            var points = new SKPoint[4];
+            SKPathVerb verb;
+            while ((verb = iterator.Next(points)) != SKPathVerb.Done)
+            {
+                if (verb == SKPathVerb.Close)
+                {
+                    return false; // zatvorena kontura: obris slova, ne potez
+                }
+            }
+
+            withContours++;
+        }
+
+        return withContours >= 3;
     }
 }

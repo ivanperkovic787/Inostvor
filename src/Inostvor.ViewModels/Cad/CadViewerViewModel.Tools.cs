@@ -30,8 +30,15 @@ public sealed partial class CadViewerViewModel
     /// <summary>Izvor obrisa fontova za VTEXT (testovi ga zamjenjuju); zadano <see cref="CadGlyphs.Source"/>.</summary>
     internal ICadGlyphSource? GlyphSource { get; set; }
 
-    /// <summary>Izvor za Vector Text: sistemski/korisnički fontovi plus ugrađeni „Single Line”.</summary>
-    internal ICadGlyphSource VectorTextGlyphs() => new CadSingleLineGlyphSource(GlyphSource ?? CadGlyphs.Source);
+    /// <summary>Izvor za Vector Text: sistemski i korisnički fontovi.</summary>
+    internal ICadGlyphSource VectorTextGlyphs() => GlyphSource ?? CadGlyphs.Source ?? new EmptyGlyphSource();
+
+    private sealed class EmptyGlyphSource : ICadGlyphSource
+    {
+        public IReadOnlyList<string> Families => [];
+
+        public CadGlyphOutline? GetOutline(string family, char ch) => null;
+    }
 
     private readonly CadVectorTextSettings _vectorText = new();
     private bool _vectorTextHooked;
@@ -126,6 +133,7 @@ public sealed partial class CadViewerViewModel
 
         _vectorText.Text = string.Empty; // kartica ne pamti zadnji tekst; font, visina i ostale opcije se pamte
         var families = VectorTextGlyphs().Families;
+        _vectorText.SingleLineProbe = VectorTextGlyphs().IsSingleLine;
         _vectorText.Families = families;
         if (string.IsNullOrEmpty(_vectorText.Family) && families.Count > 0)
         {

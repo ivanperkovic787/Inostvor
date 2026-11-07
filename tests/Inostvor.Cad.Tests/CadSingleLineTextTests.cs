@@ -5,9 +5,11 @@ using Xunit;
 
 namespace Inostvor.Cad.Tests;
 
-/// <summary>Vector Text s fontom „Single Line”: otvoreni potezi (ne zatvoreni obrisi) kroz model, EXPLODE i DXF.</summary>
+/// <summary>Vector Text s jednolinijskim fontom (otvoreni potezi, ne zatvoreni obrisi): model, EXPLODE i DXF.</summary>
 public sealed class CadSingleLineTextTests : IDisposable
 {
+    private const string Stroke = "Stroke";
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "inostvor-single-line-" + Guid.NewGuid().ToString("N"));
 
     public CadSingleLineTextTests() => Directory.CreateDirectory(_dir);
@@ -20,52 +22,71 @@ public sealed class CadSingleLineTextTests : IDisposable
         }
     }
 
-    private static CadVectorTextObject Make(string text)
+    /// <summary>Font „Stroke” crta slovo „L” dvama otvorenim potezima (bez zatvaranja), „Outline” isto slovo kao zatvoreni obris.</summary>
+    private sealed class StrokeSource : ICadGlyphSource
     {
-        var spec = new CadVectorTextSpec(text, CadSingleLineFont.FamilyName, 10, 1.0, CadVectorTextMode.Straight, CadTextAlignment.Left);
-        return CadVectorTextObject.Create(new CadSingleLineGlyphSource(null), spec, "0", new CadPoint(5, 5), new CadPoint(1, 0), new CadPoint(0, 1), out var failure)
+        public IReadOnlyList<string> Families { get; } = [Stroke, "Outline"];
+
+        public bool IsSingleLine(string family) => family == Stroke;
+
+        public CadGlyphOutline? GetOutline(string family, char ch)
+        {
+            if (ch != 'L')
+            {
+                return null;
+            }
+
+            IReadOnlyList<CadPoint> down = [new(0, 1), new(0, 0)];
+            IReadOnlyList<CadPoint> across = [new(0, 0), new(0.5, 0)];
+            IReadOnlyList<CadPoint> square = [new(0, 0), new(0.5, 0), new(0.5, 1), new(0, 1), new(0, 0)];
+            return family == Stroke ? new CadGlyphOutline([down, across], 0.7) : new CadGlyphOutline([square], 0.7);
+        }
+    }
+
+    private static CadVectorTextObject Make(string text, string family = Stroke)
+    {
+        var spec = new CadVectorTextSpec(text, family, 10, 1.0, CadVectorTextMode.Straight, CadTextAlignment.Left);
+        return CadVectorTextObject.Create(new StrokeSource(), spec, "0", new CadPoint(5, 5), new CadPoint(1, 0), new CadPoint(0, 1), out var failure)
             .ShouldNotBeNull(failure);
     }
 
     [Fact]
-    public void Izvor_nudi_Single_Line_i_pamti_ostale_fontove()
+    public void Izvor_javlja_koji_su_fontovi_jednolinijski()
     {
-        new CadSingleLineGlyphSource(null).Families.ShouldBe([CadSingleLineFont.FamilyName]);
-        CadSingleLineFont.IsSingleLine(CadSingleLineFont.FamilyName).ShouldBeTrue();
-        CadSingleLineFont.IsSingleLine("Arial").ShouldBeFalse();
+        var source = new StrokeSource();
+
+        source.IsSingleLine(Stroke).ShouldBeTrue();
+        source.IsSingleLine("Outline").ShouldBeFalse();
     }
 
     [Fact]
-    public void Konture_su_otvoreni_potezi_i_slovo_I_ima_barem_jedan_potez()
+    public void Konture_jednolinijskog_fonta_su_otvoreni_potezi()
     {
-        var text = Make("HI 0");
+        var text = Make("LL");
 
         text.IsSingleLine.ShouldBeTrue();
         text.ContoursClosed.ShouldBeFalse();
-        text.Contours.Count.ShouldBeGreaterThan(2);
+        text.Contours.Count.ShouldBe(4);
         text.Contours.ShouldAllBe(c => c.Count >= 2);
+        Make("L", "Outline").IsSingleLine.ShouldBeFalse();
     }
 
     [Fact]
-    public void Explode_daje_otvorene_polilinije_a_udaljenost_ne_zatvara_potez()
+    public void Explode_daje_otvorene_polilinije()
     {
         var text = Make("L");
 
         var parts = text.ToPolylines("0").OfType<CadPolyline>().ToList();
+
         parts.Count.ShouldBe(text.Contours.Count);
         parts.ShouldAllBe(p => !p.Closed);
-
-        // „L”: nema crte koja spaja kraj poteza s početkom, pa točka na zatvarajućem brindu mora biti dalje od crte slova.
-        var first = text.Contours[0];
-        var mid = new CadPoint((first[0].X + first[^1].X) / 2, (first[0].Y + first[^1].Y) / 2);
-        text.DistanceTo(mid).ShouldBeGreaterThanOrEqualTo(0);
     }
 
     [Fact]
     public void DXF_zadrzava_otvorene_poteze_i_vraca_uredjiv_objekt()
     {
         var doc = new CadDocument();
-        var text = Make("L1");
+        var text = Make("LL");
         doc.Add(text);
 
         var path = Path.Combine(_dir, "single.dxf");
