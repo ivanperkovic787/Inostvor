@@ -142,6 +142,25 @@ public sealed class CadVectorTextDxfTests : IDisposable
     }
 
     [Fact]
+    public void Tekst_na_splineu_cuva_krivulju_i_izvoz_ne_upozorava()
+    {
+        CadSplineFit.TryFit("0", [new CadPoint(0, 0), new CadPoint(50, 30), new CadPoint(100, 0), new CadPoint(150, -30), new CadPoint(200, 0)], false, null, null, out var spline, out var error)
+            .ShouldBeTrue(error);
+        var spec = Spec("AA") with { Mode = CadVectorTextMode.Curve, Curve = spline };
+        var doc = new CadDocument();
+        doc.Add(Make(spec));
+
+        CadExportPolicy.Assess(doc, Path.Combine(_dir, "spline.dxf")).Warnings.ShouldNotContain(w => w.Contains("VTEXT na krivulji", StringComparison.Ordinal));
+
+        var read = RoundTrip(doc, "spline.dxf").Entities.OfType<CadVectorTextObject>().ShouldHaveSingleItem();
+        var back = read.Spec.Curve.ShouldBeOfType<CadSpline>();
+        back.Degree.ShouldBe(spline!.Degree);
+        back.ControlPoints.Count.ShouldBe(spline.ControlPoints.Count);
+        back.ControlPoints[2].X.ShouldBe(spline.ControlPoints[2].X, Tol);
+        back.Approximation.Count.ShouldBeGreaterThan(2);
+    }
+
+    [Fact]
     public void Tekst_na_dužini_cuva_krivulju()
     {
         var curve = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(200, 0));

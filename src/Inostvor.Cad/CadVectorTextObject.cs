@@ -78,7 +78,7 @@ public sealed record CadVectorTextObject(
     /// Parametri se mogu zapisati u datoteku bez gubitka: tekst nije na krivulji, ili je krivulja dužina, kružnica, luk ili polilinija.
     /// Inače se tekst sprema samo kao konture (izvoz to prijavljuje unaprijed).
     /// </summary>
-    public bool HasStorableCurve => Spec.Curve is null or CadLine or CadCircle or CadArc or CadPolyline;
+    public bool HasStorableCurve => Spec.Curve is null or CadLine or CadCircle or CadArc or CadPolyline or CadSpline;
 
     /// <summary>Font „Single Line”: konture su otvoreni potezi (jedna crta po slovu), ne zatvoreni obrisi.</summary>
     public bool IsSingleLine => CadSingleLineFont.IsSingleLine(Spec.Family);

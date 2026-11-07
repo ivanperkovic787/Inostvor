@@ -62,6 +62,10 @@ internal static class CadVectorTextCodec
         CadCircle c => "C;" + Pt(c.Center) + ";" + D(c.Radius),
         CadArc a => "A;" + Pt(a.Center) + ";" + D(a.Radius) + ";" + D(a.StartAngle) + ";" + D(a.EndAngle),
         CadPolyline p => "P;" + (p.Closed ? "1" : "0") + string.Concat(p.Vertices.Select(v => ";" + D(v.X) + "," + D(v.Y) + "," + D(v.Bulge))),
+        CadSpline s => "S;" + I(s.Degree) + ";" + (s.Closed ? "1" : "0") + ";" + (s.Periodic ? "1" : "0")
+            + ";" + string.Join(',', s.Knots.Select(D))
+            + ";" + string.Join(',', s.ControlPoints.Select(p => D(p.X) + "," + D(p.Y)))
+            + ";" + (s.Weights is null ? string.Empty : string.Join(',', s.Weights.Select(D))),
         _ => throw new NotSupportedException("Krivulja Vector Texta nije zapisiva: " + curve.TypeName),
     };
 
@@ -180,6 +184,8 @@ internal static class CadVectorTextCodec
                     return new CadPolyline(0, CadDocument.DefaultLayerName, vertices, parts[1] == "1");
                 }
 
+                case "S" when parts.Length == 7:
+                    return DecodeSpline(parts);
                 default:
                     return null;
             }
@@ -188,6 +194,76 @@ internal static class CadVectorTextCodec
         {
             return null;
         }
+    }
+
+    /// <summary>Spline iz zapisa: stupanj, zatvorenost, periodičnost, čvorovi, kontrolne točke i težine; aproksimacija se računa iznova.</summary>
+    private static CadSpline? DecodeSpline(string[] parts)
+    {
+        if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var degree) || degree < 1)
+        {
+            return null;
+        }
+
+        var knots = new List<double>();
+        foreach (var k in parts[4].Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!TryDoubleText(k, out var kv))
+            {
+                return null;
+            }
+
+            knots.Add(kv);
+        }
+
+        var numbers = new List<double>();
+        foreach (var n in parts[5].Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!TryDoubleText(n, out var nv))
+            {
+                return null;
+            }
+
+            numbers.Add(nv);
+        }
+
+        if (numbers.Count < 4 || numbers.Count % 2 != 0)
+        {
+            return null;
+        }
+
+        var control = new List<CadPoint>();
+        for (var i = 0; i < numbers.Count; i += 2)
+        {
+            control.Add(new CadPoint(numbers[i], numbers[i + 1]));
+        }
+
+        List<double>? weights = null;
+        if (parts[6].Length > 0)
+        {
+            weights = [];
+            foreach (var w in parts[6].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!TryDoubleText(w, out var wv))
+                {
+                    return null;
+                }
+
+                weights.Add(wv);
+            }
+
+            if (weights.Count != control.Count)
+            {
+                return null;
+            }
+        }
+
+        if (knots.Count != control.Count + degree + 1)
+        {
+            return null;
+        }
+
+        var probe = new CadSpline(0, CadDocument.DefaultLayerName, degree, knots, control, weights, parts[2] == "1", [], 1e-6, parts[3] == "1");
+        return CadNurbs.WithControl(probe, control);
     }
 
     private static bool Flag(Dictionary<string, string> f, string key) => f.TryGetValue(key, out var v) && v == "1";
