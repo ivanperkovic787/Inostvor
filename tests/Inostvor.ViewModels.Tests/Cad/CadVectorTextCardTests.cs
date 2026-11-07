@@ -60,7 +60,7 @@ public sealed class CadVectorTextCardTests
         var vm = Open();
         vm.StartTool("VTEXT").ShouldBeTrue();
 
-        vm.VectorText.Families.ShouldBe(["Fake", "Other"]);
+        vm.VectorText.Families.ShouldBe(["Fake", "Other", .. CadHersheyGlyphSource.FontNames]);
     }
 
     [Fact]
@@ -72,10 +72,10 @@ public sealed class CadVectorTextCardTests
 
         s.Family = "Other";
         s.SingleLineOnly = true;
-        s.VisibleFamilies.ShouldBe(["Other"]); // FakeSource nema jednolinijskih fontova; ostaje samo odabrani font
+        s.VisibleFamilies.ShouldBe(["Other", .. CadHersheyGlyphSource.FontNames]); // FakeSource nema jednolinijskih fontova: odabrani font + ugrađeni Hershey
 
         s.SingleLineOnly = false;
-        s.VisibleFamilies.ShouldBe(["Fake", "Other"]);
+        s.VisibleFamilies.ShouldBe(["Fake", "Other", .. CadHersheyGlyphSource.FontNames]);
     }
 
     [Fact]

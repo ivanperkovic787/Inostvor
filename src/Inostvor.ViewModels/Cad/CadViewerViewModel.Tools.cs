@@ -30,15 +30,8 @@ public sealed partial class CadViewerViewModel
     /// <summary>Izvor obrisa fontova za VTEXT (testovi ga zamjenjuju); zadano <see cref="CadGlyphs.Source"/>.</summary>
     internal ICadGlyphSource? GlyphSource { get; set; }
 
-    /// <summary>Izvor za Vector Text: sistemski i korisnički fontovi.</summary>
-    internal ICadGlyphSource VectorTextGlyphs() => GlyphSource ?? CadGlyphs.Source ?? new EmptyGlyphSource();
-
-    private sealed class EmptyGlyphSource : ICadGlyphSource
-    {
-        public IReadOnlyList<string> Families => [];
-
-        public CadGlyphOutline? GetOutline(string family, char ch) => null;
-    }
+    /// <summary>Izvor za Vector Text: sistemski i korisnički fontovi plus ugrađeni jednolinijski (Hershey) fontovi.</summary>
+    internal ICadGlyphSource VectorTextGlyphs() => new CadHersheyGlyphSource(GlyphSource ?? CadGlyphs.Source);
 
     private readonly CadVectorTextSettings _vectorText = new();
     private bool _vectorTextHooked;

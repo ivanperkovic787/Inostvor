@@ -1090,6 +1090,7 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                   <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
@@ -1107,16 +1108,18 @@
                                 ToolTipService.ToolTip="Dodaj font u favorite (Favoriti/Stencil); fontovi iz mape %AppData%\Inostvor\Fonts su uvijek među favoritima" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
-                  <CheckBox Content="Jedna linija" FontSize="12" MinWidth="0"
-                            IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
-                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                 </StackPanel>
-                  <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
-                  <TextBlock Grid.Row="3" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <Slider MinHeight="0" Grid.Row="3" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
-                  <TextBlock Grid.Row="4" Text="Poravnanje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="12"
+                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije">
+                  <TextBlock Text="Jedna linija" FontSize="12" Padding="8,0,0,0" VerticalAlignment="Center" />
+                  <CheckBox MinWidth="0" IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}" />
+                </StackPanel>
+                  <TextBlock Grid.Row="3" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="3" Grid.Column="1" x:Name="CadVectorTextHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="4" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <Slider MinHeight="0" Grid.Row="4" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
+                  <TextBlock Grid.Row="5" Text="Poravnanje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.AlignmentIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1137,8 +1140,8 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                  <TextBlock Grid.Row="5" Text="Način" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="6" Text="Način" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.ModeIndex, Mode=TwoWay}">
                   <ComboBoxItem Content="Tekst" />
                   <ComboBoxItem Content="Tekst u okviru" />
@@ -1221,6 +1224,7 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                   <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
@@ -1237,16 +1241,18 @@
                                 IsChecked="{x:Bind CadViewer.VectorText.IsFavorite, Mode=TwoWay}" />
                   <CheckBox Content="Samo favoriti" FontSize="12" MinWidth="0"
                             IsChecked="{x:Bind CadViewer.VectorText.FavoritesOnly, Mode=TwoWay}" />
-                  <CheckBox Content="Jedna linija" FontSize="12" MinWidth="0"
-                            IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}"
-                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije" />
                 </StackPanel>
-                  <TextBlock Grid.Row="2" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <NumberBox Grid.Row="2" Grid.Column="1" x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
-                  <TextBlock Grid.Row="3" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <Slider MinHeight="0" Grid.Row="3" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
-                  <TextBlock Grid.Row="4" Text="Duž krivulje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="12"
+                            ToolTipService.ToolTip="Samo fontovi s jednom crtom po slovu (otvoreni potezi): rezanje tankih slova po sredini linije">
+                  <TextBlock Text="Jedna linija" FontSize="12" Padding="8,0,0,0" VerticalAlignment="Center" />
+                  <CheckBox MinWidth="0" IsChecked="{x:Bind CadViewer.VectorText.SingleLineOnly, Mode=TwoWay}" />
+                </StackPanel>
+                  <TextBlock Grid.Row="3" Text="Visina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="3" Grid.Column="1" x:Name="CadVectorTextCurveHeightBox" Value="{x:Bind CadViewer.VectorText.Height, Mode=TwoWay}" Minimum="0.001" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="4" Text="Razmak (%)" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <Slider MinHeight="0" Grid.Row="4" Grid.Column="1" Minimum="50" Maximum="400" StepFrequency="5" Value="{x:Bind CadViewer.VectorText.SpacingPercent, Mode=TwoWay}" />
+                  <TextBlock Grid.Row="5" Text="Duž krivulje" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.AlignmentIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1276,8 +1282,8 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                  <TextBlock Grid.Row="5" Text="Položaj" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                  <TextBlock Grid.Row="6" Text="Položaj" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                           SelectedIndex="{x:Bind CadViewer.VectorText.PlacementIndex, Mode=TwoWay}">
                   <ComboBoxItem>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1307,8 +1313,8 @@
                     </StackPanel>
                   </ComboBoxItem>
                 </ComboBox>
-                  <TextBlock Grid.Row="6" Text="Odmak" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
-                <NumberBox Grid.Row="6" Grid.Column="1" x:Name="CadVectorTextOffsetBox" Value="{x:Bind CadViewer.VectorText.Offset, Mode=TwoWay}" Minimum="0" SpinButtonPlacementMode="Hidden" FontSize="12" />
+                  <TextBlock Grid.Row="7" Text="Odmak" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
+                <NumberBox Grid.Row="7" Grid.Column="1" x:Name="CadVectorTextOffsetBox" Value="{x:Bind CadViewer.VectorText.Offset, Mode=TwoWay}" Minimum="0" SpinButtonPlacementMode="Hidden" FontSize="12" />
                 </Grid>
                 <CheckBox Content="Druga strana krivulje" FontSize="12"
                           IsChecked="{x:Bind CadViewer.VectorText.OtherSide, Mode=TwoWay}" />
