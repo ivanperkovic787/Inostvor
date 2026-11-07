@@ -2282,9 +2282,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         // Izrez 7a: geometrija i prostorni indeks (_built.Scene) se NE grade iznova pri promjeni odabira — dijele se; mijenja se
         // samo odabir i okvir selekcije.
+        // Uređivanje Vector Texta: original je prigušen i nije istaknut kao odabran, da se pregled novog teksta jasno vidi.
+        var editId = _vectorTextEdit?.Id;
         var scene = _built.Scene.WithMeasureLine(_measureLine).WithSnapOverlay(_snapOverlay).WithSelection(
-            [.. _selection.Ids],
+            [.. _selection.Ids.Where(id => id != editId)],
             _band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null);
+        if (editId is { } dimmed)
+        {
+            scene = scene.WithContourColors(new Dictionary<int, uint>(scene.ContourColors) { [dimmed] = 0x333333u });
+        }
+
         var frames = VectorTextFrames();
         if (_previewPaths.Count > 0 || frames.Count > 0)
         {

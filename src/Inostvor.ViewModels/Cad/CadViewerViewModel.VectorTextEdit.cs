@@ -93,11 +93,8 @@ public sealed partial class CadViewerViewModel
         _vectorTextEditCurve = null;
         _vectorTextEditPicking = false;
         _vectorText.Problem = string.Empty;
-        if (_previewPaths.Count > 0)
-        {
-            _previewPaths = [];
-            PushScene(keepView: true);
-        }
+        _previewPaths = [];
+        PushScene(keepView: true); // vraća boju originala i odabir
 
         Raise(nameof(IsVectorTextEditing));
         Raise(nameof(IsVectorTextActive));

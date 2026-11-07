@@ -119,6 +119,7 @@ Inostvor.Rendering.Scene.SceneTrackLine.To.get -> Inostvor.Kernel.Primitives.Poi
 Inostvor.Rendering.Scene.SceneTrackLine.To.init -> void
 Inostvor.Rendering.Scene.RenderScene.Preview.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.ScenePreviewPath!>!
 Inostvor.Rendering.Scene.RenderScene.Preview.init -> void
+Inostvor.Rendering.Scene.RenderScene.WithContourColors(System.Collections.Generic.IReadOnlyDictionary<int, uint>! contourColors) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Scene.RenderScene.WithPreview(System.Collections.Generic.IReadOnlyList<Inostvor.Rendering.Scene.ScenePreviewPath!>! preview) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Scene.ScenePreviewPath
 Inostvor.Rendering.Scene.ScenePreviewPath.Linetype.get -> string?

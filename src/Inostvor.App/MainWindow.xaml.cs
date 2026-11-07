@@ -292,6 +292,38 @@ public sealed partial class MainWindow : Window
         // Kad naredba završi, polje za unos se onemogući i WinUI bi fokus bacio na prvi element (izbornik Datoteka);
         // zato fokus eksplicitno ostaje na crtežu (Enter/Esc tada ne otvaraju izbornik).
         CadCanvas.IsTabStop = true;
+
+        // Strelica miša: pri gubitku aktivnosti prozora (dijalog Spremi kao, druga aplikacija) i pri spremanju vraća se sistemska strelica.
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                CadCanvas.ReleaseSystemCursor();
+            }
+        };
+        CadViewer.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(CadViewer.IsSaving) && CadViewer.IsSaving)
+            {
+                CadCanvas.ReleaseSystemCursor();
+            }
+        };
+
+        // Klik na crtež preuzima fokus iz kartice (npr. polja za tekst Vector Texta): inače Enter i Esc završe u kartici, a ne u naredbi.
+        CadCanvas.AddHandler(
+            UIElement.PointerPressedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+            {
+                // Naredbeni redak zadržava fokus (kao u AutoCAD-u); fokus se uzima samo iz polja kartica i sličnih kontrola.
+                if (ViewModel.IsCadMode
+                    && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(CadCanvas.XamlRoot) is Control focused
+                    && !ReferenceEquals(focused, CadCommandInput)
+                    && !ReferenceEquals(focused, CadCanvas))
+                {
+                    CadCanvas.Focus(FocusState.Pointer);
+                }
+            }),
+            handledEventsToo: true);
         CadCommandInput.IsEnabledChanged += (_, _) =>
         {
             if (!CadCommandInput.IsEnabled && ViewModel.IsCadMode)

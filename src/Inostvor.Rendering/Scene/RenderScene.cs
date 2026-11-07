@@ -105,6 +105,13 @@ public sealed class RenderScene
         };
     }
 
+    /// <summary>Nova scena s dijeljenom geometrijom i drugim bojama pojedinih kontura (npr. original teksta koji se uređuje, prigušen ispod pregleda).</summary>
+    public RenderScene WithContourColors(IReadOnlyDictionary<int, uint> contourColors)
+    {
+        ArgumentNullException.ThrowIfNull(contourColors);
+        return new RenderScene(this) { ContourColors = contourColors };
+    }
+
     /// <summary>
     /// Nesting N2b-1: ploha LIMA u svjetskim koordinatama (mm), ili <c>null</c> kad scena nije na limu.
     ///

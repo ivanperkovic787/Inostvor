@@ -321,6 +321,20 @@ public sealed partial class CanvasView : UserControl
         }
     }
 
+    /// <summary>
+    /// Vraća sistemsku strelicu i briše križ (prozor je izgubio aktivnost, otvoren je dijalog ili traje spremanje): događaj „pokazivač je izašao”
+    /// tada ne stiže pa bi strelica ostala sakrivena. Križ se vraća čim se miš ponovno pomakne iznad crteža.
+    /// </summary>
+    public void ReleaseSystemCursor()
+    {
+        RestoreSystemCursor();
+        if (_crosshair is not null)
+        {
+            _crosshair = null;
+            Canvas.Invalidate();
+        }
+    }
+
     private void RestoreSystemCursor()
     {
         if (_cursorHidden)
