@@ -64,7 +64,8 @@ public sealed partial class CanvasView : UserControl
     public CanvasView()
     {
         InitializeComponent();
-        ApplyKerfWidth();                        // zateci trenutno zajedničko stanje
+        Canvas.PaintOverlay += OnPaintOverlay;
+        ApplyKerfWidth();                       // zateci trenutno zajedničko stanje
         KerfWidthChanged += OnKerfWidthChanged;  // i prati ga dalje (odjava u Unloaded)
 
         // Ticker reprodukcije: aktivan ISKLJUČIVO dok simulacija igra (bez praznog hoda).
@@ -294,7 +295,14 @@ public sealed partial class CanvasView : UserControl
             _renderer.DrawOrigin(e.Canvas, viewport.Camera, new Point2(0.0, 0.0));
         }
 
-        DrawCrosshair(e, host);
+    }
+
+    private void OnPaintOverlay(object? sender, SkiaPaintEventArgs e)
+    {
+        if (Context is { } host)
+        {
+            DrawCrosshair(e, host);
+        }
     }
 
     // ---------------------------------------------------------------- CAD pokazivač (AutoCAD stil)
@@ -310,6 +318,57 @@ public sealed partial class CanvasView : UserControl
     private static extern int ShowCursor([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool show);
 #pragma warning restore SYSLIB1054
 
+    // ShowCursor(false) na ovoj verziji Windowsa/WinUI-ja ne sakriva strelicu iznad XAML sadržaja, pa se dok je križ aktivan
+    // sistemska strelica (OCR_NORMAL) zamjenjuje potpuno prozirnim pokazivačem, a pri izlasku/gubitku aktivnosti/zatvaranju
+    // vraća iz postavki (SPI_SETCURSORS).
+    private bool _systemArrowHidden;
+
+#pragma warning disable SYSLIB1054
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern IntPtr CreateCursor(IntPtr hInst, int xHot, int yHot, int width, int height, byte[] andPlane, byte[] xorPlane);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetSystemCursor(IntPtr hcur, uint id);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint param, IntPtr pv, uint winIni);
+#pragma warning restore SYSLIB1054
+
+    private void HideSystemArrow()
+    {
+        if (_systemArrowHidden)
+        {
+            return;
+        }
+
+        const int Size = 32;
+        var and = new byte[Size * Size / 8];
+        Array.Fill(and, (byte)0xFF); // AND=1, XOR=0 → pozadina ostaje nepromijenjena (prozirno)
+        var cursor = CreateCursor(IntPtr.Zero, 0, 0, Size, Size, and, new byte[Size * Size / 8]);
+        if (cursor != IntPtr.Zero && SetSystemCursor(cursor, 32512)) // OCR_NORMAL
+        {
+            _systemArrowHidden = true;
+            AppDomain.CurrentDomain.ProcessExit -= OnProcessExitRestoreArrow;
+            AppDomain.CurrentDomain.ProcessExit += OnProcessExitRestoreArrow;
+        }
+    }
+
+    private void RestoreSystemArrow()
+    {
+        if (_systemArrowHidden)
+        {
+            _systemArrowHidden = false;
+            SystemParametersInfo(0x0057, 0, IntPtr.Zero, 0); // SPI_SETCURSORS: ponovno učitaj korisnikove pokazivače
+        }
+    }
+
+    private void OnProcessExitRestoreArrow(object? sender, EventArgs e) => RestoreSystemArrow();
+
     private bool IsCadHost => Context is ICanvasPointerHandler;
 
     private void HideSystemCursor()
@@ -318,6 +377,8 @@ public sealed partial class CanvasView : UserControl
         {
             return;
         }
+
+        HideSystemArrow();
 
         // ShowCursor je brojač po niti i netko drugi (fokus, kartica, dijalog) ga može pomaknuti: pri svakom pomaku miša brojač se
         // normalizira na točno „sakriven” (-1), pa se strelica ne pojavi uz križ.
@@ -347,12 +408,13 @@ public sealed partial class CanvasView : UserControl
         if (_crosshair is not null)
         {
             _crosshair = null;
-            Canvas.Invalidate();
+            Canvas.InvalidateOverlay();
         }
     }
 
     private void RestoreSystemCursor()
     {
+        RestoreSystemArrow();
         if (_cursorHidden)
         {
             _cursorHidden = false;
@@ -405,7 +467,7 @@ public sealed partial class CanvasView : UserControl
 
         _crosshair = e.GetCurrentPoint(Canvas).Position;
         HideSystemCursor();
-        Canvas.Invalidate();
+        Canvas.InvalidateOverlay();
     }
 
     private void OnCanvasPointerEntered(object sender, PointerRoutedEventArgs e) => UpdateCrosshair(e);
@@ -528,7 +590,7 @@ public sealed partial class CanvasView : UserControl
     {
         _crosshair = null;
         RestoreSystemCursor();
-        Canvas.Invalidate();
+        Canvas.InvalidateOverlay();
         if (Context is ICanvasHoverHandler hover)
         {
             hover.PointerHovered(null);
