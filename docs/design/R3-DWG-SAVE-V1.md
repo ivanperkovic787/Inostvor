@@ -22,8 +22,8 @@ mjerilo), slojevi, jedinice, uzorci tipova linije, verzija AC1018. Obavijesti wr
 = spremanje se odbija, odrediste ostaje netaknuto.
 
 ## AutoCAD
-Datoteke nisu TrustedDWG: AutoCAD prikazuje "Foreign DWG file"; otvara se s "Continue opening". Tekst: `DwgCadDocumentSaver.ForeignDwgNotice`
-(prikazuje se nakon uspjesnog spremanja). Ne tvrdi se da je datoteka Autodeskov proizvod.
+Datoteke nisu TrustedDWG: AutoCAD prikazuje "Foreign DWG file"; otvara se s "Continue opening". Aplikacija to
+vise ne prikazuje nakon spremanja (uklonjeno na zahtjev). Ne tvrdi se da je datoteka Autodeskov proizvod.
 
 ## Poznati gubici
 Kote se ne izvoze (v1). CadBlock kote postaju polilinije bez kotne semantike. Ispuna strelica (CadBlock Arrow) izvozi se samo kao obris.

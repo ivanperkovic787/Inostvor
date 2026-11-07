@@ -265,14 +265,12 @@ public sealed class CadDwgSaveTests : IDisposable
     }
 
     [Fact]
-    public void Napomena_ForeignDwg_BezTvrdnjiOAutodesku()
+    public void Spremanje_DWG_ne_dodaje_napomenu_o_Foreign_DWG()
     {
         var r = Export(Rich(), "f.dwg");
 
-        r.PostSaveNotice.ShouldNotBeNull().ShouldContain("Foreign DWG file");
-        r.PostSaveNotice.ShouldContain("Continue opening");
-        DwgCadDocumentSaver.ForeignDwgNotice.ShouldNotContain("Autodesk proizvod");
-        DwgCadDocumentSaver.ForeignDwgNotice.ShouldContain("nema TrustedDWG oznaku");
+        r.Success.ShouldBeTrue();
+        (r.PostSaveNotice ?? string.Empty).ShouldNotContain("Foreign DWG");
     }
 
     [Fact]

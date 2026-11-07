@@ -12,11 +12,6 @@ namespace Inostvor.Cad.Dwg;
 /// </summary>
 public sealed class DwgCadDocumentSaver : ICadDocumentSaver, ICadSaveFormats
 {
-    /// <summary>Tekst za korisnika: AutoCAD upozorava na DWG koji nije zapisan iz Autodeskovog softvera. Ne tvrdi ništa o podrijetlu ni TrustedDWG statusu.</summary>
-    public const string ForeignDwgNotice =
-        "AutoCAD pri otvaranju ove datoteke prikazuje upozorenje „Foreign DWG file” (datoteka nije zapisana Autodeskovim softverom i nema TrustedDWG oznaku). " +
-        "To je očekivano za datoteke zapisane iz INOSTVOR-a. Datoteka se normalno otvara odabirom „Continue opening”.";
-
     public IReadOnlyList<string> SaveExtensions { get; } = [".dwg"];
 
     public CadExportAssessment Assess(CadDocument document, string destinationPath)
@@ -46,14 +41,7 @@ public sealed class DwgCadDocumentSaver : ICadDocumentSaver, ICadSaveFormats
             return new CadSaveResult(false, refusal, [], null);
         }
 
-        var result = CadSavePipeline.Execute(document, destinationPath, request, Serialize, new AtomicFileCommitter());
-        if (!result.Success)
-        {
-            return result;
-        }
-
-        var notice = string.IsNullOrEmpty(result.PostSaveNotice) ? ForeignDwgNotice : result.PostSaveNotice + Environment.NewLine + Environment.NewLine + ForeignDwgNotice;
-        return result with { PostSaveNotice = notice };
+        return CadSavePipeline.Execute(document, destinationPath, request, Serialize, new AtomicFileCommitter());
     }
 
     /// <summary>Razlozi zbog kojih se DWG izvoz odbija u cijelosti (nema potvrde koja ih može zaobići); <c>null</c> kad nema prepreke.</summary>

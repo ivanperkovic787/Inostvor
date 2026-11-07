@@ -2,7 +2,7 @@
   <!--
     DWG Save As v1: zapis CAD modela u DWG (ACadSharp 3.8.0 DwgWriter), SAMO AC1018 (AutoCAD 2004). Preko postojeceg CadSavePipeline
     (privremena datoteka, provjera, atomarna zamjena). Zapisani DWG se odmah ponovno cita i usporedjuje s modelom prije zavrsetka spremanja.
-    Datoteke NISU TrustedDWG: AutoCAD prikazuje upozorenje "Foreign DWG file" (vidi DwgCadDocumentSaver.ForeignDwgNotice).
+    Datoteke NISU TrustedDWG: AutoCAD prikazuje upozorenje "Foreign DWG file".
     ACadSharp je zakljucan na TOCNO 3.8.0 u Directory.Packages.props.
   -->
   <PropertyGroup>
