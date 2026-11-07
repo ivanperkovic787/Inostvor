@@ -221,8 +221,9 @@ public sealed record CadVectorTextObject(
         ArgumentNullException.ThrowIfNull(spec);
         var wasCurve = Spec.Mode == CadVectorTextMode.Curve;
         var isCurve = spec.Mode == CadVectorTextMode.Curve;
-        if (wasCurve == isCurve)
+        if (wasCurve == isCurve && !isCurve)
         {
+            // Tekst na krivulji se uvijek gradi iznova u svjetskim koordinatama (nova krivulja ili već pomaknut okvir ne smiju ostaviti tekst "nigdje").
             return Regenerate(source, spec, out failure);
         }
 

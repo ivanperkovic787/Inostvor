@@ -63,6 +63,19 @@ public sealed class CadVectorTextObjectTests
     }
 
     [Fact]
+    public void Tekst_na_krivulji_promjenom_krivulje_ide_na_novu_krivulju()
+    {
+        var first = new CadLine(0, "0", new CadPoint(0, 100), new CadPoint(200, 100));
+        var spec = Spec("AA") with { Mode = CadVectorTextMode.Curve, Curve = first, Placement = CadTextPlacement.Above, Alignment = CadTextAlignment.Left };
+        var onFirst = Make("AA").RegenerateWithMode(new SquareSource(), spec, out var failure).ShouldNotBeNull(failure);
+        var second = new CadLine(0, "0", new CadPoint(0, 500), new CadPoint(200, 500));
+
+        var moved = onFirst.RegenerateWithMode(new SquareSource(), onFirst.Spec with { Curve = second }, out failure).ShouldNotBeNull(failure);
+
+        moved.Bounds.MinY.ShouldBeGreaterThanOrEqualTo(499);
+    }
+
+    [Fact]
     public void Znak_kojeg_font_nema_daje_neuspjeh_s_razlogom()
     {
         var t = CadVectorTextObject.Create(new SquareSource(), Spec("AB"), "0", new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1), out var failure);
