@@ -20,7 +20,7 @@ namespace Inostvor.App.Controls;
     Justification = "UserControl se ne odlaže kroz IDisposable — _renderer se deterministički Dispose-a na Unloaded.")]
 public sealed partial class CanvasView : UserControl
 {
-    private readonly SceneRenderer _renderer = new();
+    private readonly SceneRenderer _renderer = new() { DeferDynamicOverlays = true };
     private readonly DispatcherTimer _simulationTicker;
     private bool _isPanning;
     // N2d: gesta lijeve tipke traje od pritiska do otpuštanja, a ŠTO je bila (odabir, pomak komada ili okvir
@@ -64,7 +64,6 @@ public sealed partial class CanvasView : UserControl
     public CanvasView()
     {
         InitializeComponent();
-        Canvas.PaintOverlay += OnPaintOverlay;
         ApplyKerfWidth();                       // zateci trenutno zajedničko stanje
         KerfWidthChanged += OnKerfWidthChanged;  // i prati ga dalje (odjava u Unloaded)
 
@@ -209,7 +208,52 @@ public sealed partial class CanvasView : UserControl
         host.Simulation.PropertyChanged -= OnSimulationPropertyChanged;
     }
 
-    private void OnHostRedrawRequested(object? sender, EventArgs e) => Canvas.Invalidate();
+    // Stanje zadnjeg punog crtanja podloge: ako se pri novom zahtjevu promijenilo samo prolazno (gumena linija, osnap, gripovi…),
+    // ponovno se crta samo preklop iznad predmemorirane scene (puno crtanje velikog crteža traje desetke ms po pomaku miša).
+    private Inostvor.Rendering.Scene.RenderScene? _paintedScene;
+    private Inostvor.Kernel.Primitives.Point2 _paintedCenter;
+    private double _paintedScale;
+    private double _paintedWidth;
+    private double _paintedHeight;
+    private int _paintedHighlight;
+    private Point2? _paintedIssue;
+    private object? _paintedToolpath;
+    private object? _paintedSimulation;
+
+    private void OnHostRedrawRequested(object? sender, EventArgs e)
+    {
+        if (Context is { } host && _paintedScene is not null)
+        {
+            var viewport = host.Viewport;
+            var camera = viewport.Camera;
+            if (viewport.Scene.SameBaseAs(_paintedScene)
+                && camera.Center.Equals(_paintedCenter)
+                && camera.Scale == _paintedScale
+                && camera.ViewportWidth == _paintedWidth
+                && camera.ViewportHeight == _paintedHeight
+                && viewport.HighlightedContourId == _paintedHighlight
+                && Nullable.Equals(viewport.IssueMarker, _paintedIssue)
+                && ReferenceEquals(host.LastToolpath, _paintedToolpath)
+                && Equals(host.Simulation.CurrentState, _paintedSimulation)
+                && !_fitPending)
+            {
+                Canvas.InvalidateOverlay();
+                return;
+            }
+        }
+
+        Canvas.Invalidate();
+    }
+
+    private void OnPaintOverlay(object sender, SkiaPaintEventArgs e)
+    {
+        if (Context is not { } host)
+        {
+            return;
+        }
+
+        _renderer.DrawDynamicOverlays(e.Canvas, host.Viewport.Camera, host.Viewport.Scene);
+    }
 
     private void OnSimulationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -295,14 +339,17 @@ public sealed partial class CanvasView : UserControl
             _renderer.DrawOrigin(e.Canvas, viewport.Camera, new Point2(0.0, 0.0));
         }
 
-    }
+        _paintedScene = viewport.Scene;
+        _paintedCenter = viewport.Camera.Center;
+        _paintedScale = viewport.Camera.Scale;
+        _paintedWidth = viewport.Camera.ViewportWidth;
+        _paintedHeight = viewport.Camera.ViewportHeight;
+        _paintedHighlight = viewport.HighlightedContourId;
+        _paintedIssue = viewport.IssueMarker;
+        _paintedToolpath = host.LastToolpath;
+        _paintedSimulation = host.Simulation.CurrentState;
 
-    private void OnPaintOverlay(object? sender, SkiaPaintEventArgs e)
-    {
-        if (Context is { } host)
-        {
-            DrawCrosshair(e, host);
-        }
+        PlaceCrosshair(); // stanje odabira objekata moglo se promijeniti bez pomaka miša
     }
 
     // ---------------------------------------------------------------- CAD pokazivač (AutoCAD stil)
@@ -356,7 +403,7 @@ public sealed partial class CanvasView : UserControl
         if (_crosshair is not null)
         {
             _crosshair = null;
-            Canvas.InvalidateOverlay();
+            PlaceCrosshair();
         }
     }
 
@@ -376,34 +423,37 @@ public sealed partial class CanvasView : UserControl
         }
     }
 
-    /// <summary>Dva ukrižena pravca preko cijelog canvasa s pickboxom u sredini; pri odabiru objekata samo pickbox.</summary>
-    private void DrawCrosshair(SkiaPaintEventArgs e, ICanvasHost host)
+    /// <summary>
+    /// Postavlja XAML sloj križa: dva ukrižena pravca (~15 mm) s pickboxom u sredini; pri odabiru objekata samo pickbox. Pomak miša samo pomiče oblike,
+    /// pa se slika scene ne crta i ne prenosi iznova (brzina ne ovisi o složenosti crteža).
+    /// </summary>
+    private void PlaceCrosshair()
     {
         if (!IsCadHost || _crosshair is not { } pos)
         {
+            CrosshairLayer.Visibility = Visibility.Collapsed;
             return;
         }
 
-        var x = (float)(pos.X * _dpiScale);
-        var y = (float)(pos.Y * _dpiScale);
-        var half = (float)(5.0 * _dpiScale);
-        var picking = host is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPickingObjects: true };
-        using var paint = new SkiaSharp.SKPaint
-        {
-            Color = new SkiaSharp.SKColor(235, 235, 235),
-            Style = SkiaSharp.SKPaintStyle.Stroke,
-            StrokeWidth = 1f,
-            IsAntialias = false,
-        };
+        var x = Math.Floor(pos.X) + 0.5; // pola piksela: oštra linija debljine 1
+        var y = Math.Floor(pos.Y) + 0.5;
+        const double Half = 5.0;
+        var picking = Context is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPickingObjects: true };
 
-        if (!picking)
-        {
-            var arm = (float)(CrosshairArmDip * _dpiScale); // križ je ~15 mm (96 DIP = 25,4 mm), ne preko cijelog canvasa
-            e.Canvas.DrawLine(x - arm, y, x + arm, y, paint);
-            e.Canvas.DrawLine(x, y - arm, x, y + arm, paint);
-        }
-
-        e.Canvas.DrawRect(x - half, y - half, 2 * half, 2 * half, paint);
+        var lines = picking ? Visibility.Collapsed : Visibility.Visible;
+        CrossH.Visibility = lines;
+        CrossV.Visibility = lines;
+        CrossH.X1 = x - CrosshairArmDip;
+        CrossH.X2 = x + CrosshairArmDip;
+        CrossH.Y1 = y;
+        CrossH.Y2 = y;
+        CrossV.X1 = x;
+        CrossV.X2 = x;
+        CrossV.Y1 = y - CrosshairArmDip;
+        CrossV.Y2 = y + CrosshairArmDip;
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(PickBox, x - Half);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(PickBox, y - Half);
+        CrosshairLayer.Visibility = Visibility.Visible;
     }
 
     private void UpdateCrosshair(PointerRoutedEventArgs e)
@@ -415,7 +465,7 @@ public sealed partial class CanvasView : UserControl
 
         _crosshair = e.GetCurrentPoint(Canvas).Position;
         HideSystemCursor();
-        Canvas.InvalidateOverlay();
+        PlaceCrosshair();
     }
 
     private void OnCanvasPointerEntered(object sender, PointerRoutedEventArgs e) => UpdateCrosshair(e);
@@ -494,6 +544,21 @@ public sealed partial class CanvasView : UserControl
 
     private void OnCanvasPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        var probe = PerfProbe.Begin();
+        PerfProbe.InHover = true;
+        try
+        {
+            OnCanvasPointerMovedCore(e);
+        }
+        finally
+        {
+            PerfProbe.InHover = false;
+            PerfProbe.End(probe, 0);
+        }
+    }
+
+    private void OnCanvasPointerMovedCore(PointerRoutedEventArgs e)
+    {
         UpdateCrosshair(e);
 
         // E2: koordinate pokazivača samo za hostove koji ih traže (CAD pregled); Job, Single Part i Nesting ne implementiraju
@@ -538,7 +603,7 @@ public sealed partial class CanvasView : UserControl
     {
         _crosshair = null;
         RestoreSystemCursor();
-        Canvas.InvalidateOverlay();
+        PlaceCrosshair();
         if (Context is ICanvasHoverHandler hover)
         {
             hover.PointerHovered(null);

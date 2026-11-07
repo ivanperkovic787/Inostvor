@@ -11,12 +11,22 @@
     <controls:SkiaCanvas
         x:Name="Canvas"
         PaintSurface="OnPaintSurface"
+        PaintOverlay="OnPaintOverlay"
         PointerWheelChanged="OnCanvasWheel"
         PointerPressed="OnCanvasPointerPressed"
         PointerEntered="OnCanvasPointerEntered"
         PointerMoved="OnCanvasPointerMoved"
         PointerExited="OnCanvasPointerExited"
         PointerReleased="OnCanvasPointerReleased" />
+
+    <!-- CAD križ pokazivača kao XAML sloj iznad slike: pomak miša samo pomiče oblike (compositor), bez ponovnog crtanja i prijenosa
+         cijele slike. Sloj ne hvata miš. Položaj i oblici se postavljaju iz code-behinda (PlaceCrosshair). -->
+    <Canvas x:Name="CrosshairLayer" IsHitTestVisible="False" Visibility="Collapsed">
+      <Line x:Name="CrossH" Stroke="#FFEBEBEB" StrokeThickness="1" />
+      <Line x:Name="CrossV" Stroke="#FFEBEBEB" StrokeThickness="1" />
+      <Rectangle x:Name="PickBox" Width="10" Height="10" Stroke="#FFEBEBEB" StrokeThickness="1" />
+    </Canvas>
+
     <StackPanel
         x:Name="ViewButtons"
         Orientation="Horizontal" Spacing="4"

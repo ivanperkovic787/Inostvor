@@ -273,6 +273,46 @@ public sealed class RenderScene
 
     public IReadOnlyList<SceneSegment> Segments { get; }
 
+#pragma warning disable RS0016 // novi javni član; bilježi se u PublicAPI nakon stabilizacije
+    /// <summary>
+    /// Je li ovo ISTA podloga kao <paramref name="other"/>: ista geometrija, odabir, boje, stilovi i prikaz. Razlikovati se smiju samo
+    /// prolazni pokazivači (mjerna linija, osnap, pregled naredbe, gripovi, okvir selekcije) koje renderer crta kao preklop,
+    /// pa se pri njihovoj promjeni podloga ne mora ponovno crtati.
+    /// </summary>
+    public bool SameBaseAs(RenderScene? other)
+    {
+        if (other is null)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        return ReferenceEquals(Segments, other.Segments)
+            && ReferenceEquals(Contours, other.Contours)
+            && ReferenceEquals(_excludedContourIds, other._excludedContourIds)
+            && _excludedContours.SetEquals(other._excludedContours)
+            && _selectedContourIds.SetEquals(other._selectedContourIds)
+            && Equals(Sheet, other.Sheet)
+            && Equals(CutBounds, other.CutBounds)
+            && ReferenceEquals(FillGroups, other.FillGroups)
+            && ReferenceEquals(ContourFillPolygons, other.ContourFillPolygons)
+            && ReferenceEquals(LayerColors, other.LayerColors)
+            && ReferenceEquals(LayerLineweights, other.LayerLineweights)
+            && ReferenceEquals(ContourColors, other.ContourColors)
+            && ReferenceEquals(ContourLineweights, other.ContourLineweights)
+            && ReferenceEquals(LayerLinetypes, other.LayerLinetypes)
+            && ReferenceEquals(ContourLinetypes, other.ContourLinetypes)
+            && ReferenceEquals(ContourLinetypeScales, other.ContourLinetypeScales)
+            && GridStep == other.GridStep
+            && ShowLineweights == other.ShowLineweights
+            && KeepSelectedStyle == other.KeepSelectedStyle;
+    }
+#pragma warning restore RS0016
+
     /// <summary>
     /// Granice cijele scene (za Zoom Extents). Uključuju i lim kad ga scena nosi — inače bi Zoom Extents na
     /// PRAZNOM limu (nijedna kontura) pao na zamjenski (0,0,1,1) i lim bi bio nevidljiv izvan kadra.

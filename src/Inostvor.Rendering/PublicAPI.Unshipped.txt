@@ -78,6 +78,9 @@ static Inostvor.Rendering.Scene.DisplayTessellation.ShouldCull(Inostvor.Core.Mod
 Inostvor.Rendering.Scene.RenderScene.WithSelection(System.Collections.Generic.IReadOnlyCollection<int>! selectedContourIds, Inostvor.Rendering.Scene.SceneSelectionRect? selectionRect) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Skia.SceneRenderer.DecimateSubPixel.get -> bool
 Inostvor.Rendering.Skia.SceneRenderer.DecimateSubPixel.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.DeferDynamicOverlays.get -> bool
+Inostvor.Rendering.Skia.SceneRenderer.DeferDynamicOverlays.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.DrawDynamicOverlays(SkiaSharp.SKCanvas! canvas, Inostvor.Rendering.Viewport.Camera2D! camera, Inostvor.Rendering.Scene.RenderScene! scene) -> void
 Inostvor.Rendering.Skia.SceneRenderer.LastPrimitiveCount.get -> int
 Inostvor.Rendering.Scene.RenderScene.MeasureLine.get -> Inostvor.Rendering.Scene.SceneMeasureLine?
 Inostvor.Rendering.Scene.RenderScene.MeasureLine.init -> void

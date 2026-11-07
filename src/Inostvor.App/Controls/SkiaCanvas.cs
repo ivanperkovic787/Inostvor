@@ -69,6 +69,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
     public void Invalidate()
     {
         _sceneDirty = true;
+        PerfProbe.TraceInvalidate();
         ScheduleRender();
     }
 
@@ -125,6 +126,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
             _image.Source = _bitmap;
         }
 
+        var probe = PerfProbe.Begin();
         var cacheValid = !_sceneDirty && _sceneCache is not null && _sceneCache.Width == width && _sceneCache.Height == height;
         if (cacheValid)
         {
@@ -162,6 +164,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
         }
 
         _bitmap.Invalidate();
+        PerfProbe.End(probe, cacheValid ? 2 : 1);
     }
 
     public void Dispose()

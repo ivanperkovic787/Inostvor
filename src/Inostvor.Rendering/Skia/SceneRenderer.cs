@@ -275,7 +275,7 @@ public sealed class SceneRenderer : IDisposable
     private const float LockGap = 4f;
 
     private DisplayTessellation _display = new();
-    private RenderScene? _displayOwner;
+    private IReadOnlyList<SceneSegment>? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
 
     // Izrez 7c: stanje prorjedjivanja (koristi se SAMO kad je DecimateSubPixel ukljucen).
@@ -368,10 +368,12 @@ public sealed class SceneRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(scene);
 
         // Display cache prati scenu — nova scena invalidira cache (bez ručnog čišćenja).
-        if (!ReferenceEquals(_displayOwner, scene))
+        // Predmemorija vrijedi dok je GEOMETRIJA ista (With* kopije dijele Segments). Ključ po objektu scene bi je bacao pri svakom
+        // pomaku miša tijekom naredbe (gumena linija stvara novu scenu), pa bi se svi lukovi ponovno tesselirali.
+        if (!ReferenceEquals(_displayOwner, scene.Segments))
         {
             _display = new DisplayTessellation();
-            _displayOwner = scene;
+            _displayOwner = scene.Segments;
         }
 
         canvas.Clear(BackgroundOverride ?? BackgroundColor);
@@ -529,6 +531,34 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
+        if (!DeferDynamicOverlays)
+        {
+            DrawDynamicOverlays(canvas, camera, scene);
+        }
+
+        LastPrimitiveCount = primitives;
+        LastDrawnCount = drawn;
+
+        if (_sortedCount >= 0)
+        {
+            Array.Clear(_sortItems, 0, _sortedCount); // ne drzi reference na segmente scene izmedju framea
+            _sortedCount = -1;
+        }
+    }
+
+    /// <summary>
+    /// Kad je istina, <see cref="Draw"/> NE crta prolazne pokazivače (okvir selekcije, mjerna linija, pregled naredbe, osnap, gripovi) —
+    /// pozivatelj ih crta zasebno kroz <see cref="DrawDynamicOverlays"/> preko predmemorirane podloge. Zadano ISKLJUČENO (isto ponašanje kao prije).
+    /// </summary>
+    public bool DeferDynamicOverlays { get; set; }
+
+    /// <summary>Prolazni pokazivači scene: okvir selekcije, mjerna linija, pregled naredbe, osnap marker, gripovi (nad podlogom).</summary>
+    public void DrawDynamicOverlays(SKCanvas canvas, Camera2D camera, RenderScene scene)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(camera);
+        ArgumentNullException.ThrowIfNull(scene);
+
         // N2d: okvir selekcije je POSLJEDNJI — prolazni overlay koji mora biti čitljiv preko svega, uključujući
         // komade koje upravo obuhvaća.
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.SelectionRect is { } band)
@@ -559,15 +589,6 @@ public sealed class SceneRenderer : IDisposable
         if (_layers.HasFlag(ViewportLayers.Selection) && scene.Grips.Count > 0)
         {
             DrawGrips(canvas, camera, scene.Grips);
-        }
-
-        LastPrimitiveCount = primitives;
-        LastDrawnCount = drawn;
-
-        if (_sortedCount >= 0)
-        {
-            Array.Clear(_sortItems, 0, _sortedCount); // ne drzi reference na segmente scene izmedju framea
-            _sortedCount = -1;
         }
     }
 
