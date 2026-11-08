@@ -21,9 +21,34 @@ internal static class CadPropertyRows
             CadEllipse e => ForEllipse(e, unit),
             CadSpline s => ForSpline(s, unit),
             CadDimension d => ForDimension(d, unit),
+            CadText t => ForText(t, unit),
             CadConstructionLine g => [Plain("Ishodište X", g.Origin.X), Plain("Ishodište Y", g.Origin.Y), Ang("Kut", g.AngleDegrees)],
             _ => [],
         };
+    }
+
+    /// <summary>TEXT/MTEXT: sadržaj, font, visina, zakret, faktor širine, nagib, umetanje i poravnanje (MTEXT još širina okvira i razmak redaka).</summary>
+    private static List<CadPropertyRow> ForText(CadText t, string unit)
+    {
+        var rows = new List<CadPropertyRow>
+        {
+            Text("Sadržaj", t.Content.ReplaceLineEndings(" / ")),
+            Text("Font", t.Family.Length == 0 ? "(ugrađeni)" : t.Family),
+            Len("Visina", t.Height, unit),
+            Ang("Zakret", t.RotationDegrees),
+            Plain("Faktor širine", t.WidthFactor),
+            Ang("Nagib", t.ObliqueDegrees),
+            Plain("Umetanje X", t.Insertion.X),
+            Plain("Umetanje Y", t.Insertion.Y),
+            Text("Poravnanje", t.Horizontal + " / " + t.Vertical),
+        };
+        if (t.IsMulti)
+        {
+            rows.Add(Len("Širina okvira", t.BoxWidth, unit));
+            rows.Add(Plain("Razmak redaka", t.LineSpacing));
+        }
+
+        return rows;
     }
 
     private static string DimKindName(CadDimKind kind) => kind switch

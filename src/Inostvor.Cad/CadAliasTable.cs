@@ -14,7 +14,7 @@ public sealed class CadAliasTable
     public static IReadOnlyList<string> Commands { get; } =
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "XLINE", "RAY", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
-        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ARRAY", "ALIGN", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "HATCHEDIT", "COPYCLIP", "PASTECLIP", "ZOOM", "PAN", "OSNAP", "SNAP", "GRID", "ORTHO", "POLAR", "POLARANG", "POLARADDANG", "LAYER", "OPTIONS", "UNITS",
+        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ARRAY", "ALIGN", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "DDEDIT", "HATCH", "HATCHEDIT", "COPYCLIP", "PASTECLIP", "ZOOM", "PAN", "OSNAP", "SNAP", "GRID", "ORTHO", "POLAR", "POLARANG", "POLARADDANG", "LAYER", "OPTIONS", "UNITS",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
@@ -58,6 +58,7 @@ public sealed class CadAliasTable
         ["UN"] = "UNITS",
         ["J"] = "JOIN",
         ["BR"] = "BREAK",
+        ["ED"] = "DDEDIT",
         ["XL"] = "XLINE",
         ["LEN"] = "LENGTHEN",
         ["AR"] = "ARRAY",

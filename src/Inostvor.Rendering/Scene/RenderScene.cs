@@ -378,7 +378,7 @@ public sealed class RenderScene
 
 #pragma warning disable RS0016, RS0022 // novi javni tip; bilježi se u PublicAPI nakon stabilizacije
 /// <summary>Popunjeni oblik široke CAD polilinije: sloj (za boju kad kontura nema vlastitu) i poligoni u svjetskim koordinatama.</summary>
-public sealed record SceneWidthFill(string Layer, IReadOnlyList<IReadOnlyList<Point2>> Polygons);
+public sealed record SceneWidthFill(string Layer, IReadOnlyList<IReadOnlyList<Point2>> Polygons, bool EvenOdd = false, bool IsText = false);
 #pragma warning restore RS0016, RS0022
 
 /// <summary>Jedan segment scene s referencom na konturu (za selekciju/isticanje).</summary>

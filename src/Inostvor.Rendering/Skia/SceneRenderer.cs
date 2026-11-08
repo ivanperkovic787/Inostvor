@@ -603,6 +603,7 @@ public sealed class SceneRenderer : IDisposable
             var hasColor = scene.ContourColors.TryGetValue(id, out var rgb) || scene.LayerColors.TryGetValue(fill.Layer, out rgb);
             paint.Color = hasColor ? new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb) : new SKColor(0xFF, 0xFF, 0xFF);
             path.Reset();
+            path.FillType = fill.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding; // slova: rupe (npr. u „o“) ostaju prazne
             var any = false;
             foreach (var polygon in fill.Polygons)
             {

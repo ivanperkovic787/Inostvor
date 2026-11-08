@@ -162,6 +162,12 @@ public static class CadDxfWriter
             netStyles[s.Name] = CadDimDxf.ToNet(s);
         }
 
+        var textStyles = new Dictionary<string, TextStyle>(StringComparer.OrdinalIgnoreCase);
+        if (document.TextStyle is { } drawingTextStyle)
+        {
+            _ = dxf.TextStyles.Add(CadDxfText.TableStyle(drawingTextStyle));
+        }
+
         foreach (var e in document.Entities)
         {
             var layer = dxf.Layers[e.Layer];
@@ -218,6 +224,7 @@ public static class CadDxfWriter
                 CadEllipse el => BuildEllipse(el),
                 CadSpline sp => BuildSpline(sp),
                 CadConstructionLine guide => BuildGuide(guide),
+                CadText text => BuildText(text, textStyles),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge) { StartWidth = v.StartWidth, EndWidth = v.EndWidth }).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
@@ -269,6 +276,34 @@ public static class CadDxfWriter
     }
 
     /// <summary>Konstrukcijska linija: XLINE ili RAY (ishodište i jedinični smjer).</summary>
+    /// <summary>TEXT ili MTEXT sa stilom po obitelji fonta; novi redovi MTEXT-a idu kao \P, a posebni znakovi (\ { }) se pišu uz oznaku izbjegavanja.</summary>
+    private static EntityObject BuildText(CadText t, Dictionary<string, TextStyle> styles)
+    {
+        var style = CadDxfText.StyleFor(t.Family, styles);
+        var height = t.Height > 0 ? t.Height : 1.0;
+        var position = new Vector2(t.Insertion.X, t.Insertion.Y);
+        if (t.IsMulti)
+        {
+            var raw = (t.Content ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
+            var escaped = raw.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("{", "\\{", StringComparison.Ordinal).Replace("}", "\\}", StringComparison.Ordinal)
+                .Replace("\n", "\\P", StringComparison.Ordinal);
+            return new MText(escaped, position, height, Math.Max(0.0, t.BoxWidth), style)
+            {
+                Rotation = t.RotationDegrees,
+                AttachmentPoint = CadDxfText.ToAttachment(t.Horizontal, t.Vertical),
+                LineSpacingFactor = Math.Clamp(t.LineSpacing, 0.25, 4.0),
+            };
+        }
+
+        return new netDxf.Entities.Text(t.Lines[0], position, height, style)
+        {
+            Rotation = t.RotationDegrees,
+            WidthFactor = Math.Clamp(t.WidthFactor, 0.01, 100.0),
+            ObliqueAngle = Math.Clamp(t.ObliqueDegrees, -85.0, 85.0),
+            Alignment = CadDxfText.ToAlignment(t.Horizontal, t.Vertical),
+        };
+    }
+
     private static EntityObject BuildGuide(CadConstructionLine g)
     {
         var origin = new Vector3(g.Origin.X, g.Origin.Y, 0);

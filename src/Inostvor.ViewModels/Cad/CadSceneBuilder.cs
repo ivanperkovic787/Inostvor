@@ -170,6 +170,9 @@ internal static class CadSceneBuilder
         }
     }
 
+    /// <summary>Prikaz: slova TEXT/MTEXT ispunjena (kao TEXTFILL u AutoCAD-u). Samo prikaz; rezanje i izvoz ne ovise o njemu.</summary>
+    internal static bool TextFill { get; set; }
+
     public static CadSceneResult Build(CadDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -223,7 +226,7 @@ internal static class CadSceneBuilder
             // cijelog crteža (npr. vektorskog teksta) na svaki klik.
             var built = EntityCache.GetValue(entity, BuildEntity);
             contours.AddRange(built.Contours);
-            if (built.Fill is { } fill)
+            if (built.Fill is { } fill && (!fill.IsText || TextFill))
             {
                 widthFills[entity.Id] = fill;
             }
@@ -304,6 +307,17 @@ internal static class CadSceneBuilder
         if (entity is CadBlock block)
         {
             return new EntityScene(contours, null, false, !AddStrokes(contours, block.Strokes, block.Id, block.Layer));
+        }
+
+        if (entity is CadText cadText)
+        {
+            var textStrokes = cadText.Strokes.Select(s => s.Closed ? (IReadOnlyList<CadPoint>)[.. s.Points, s.Points[0]] : s.Points).ToList();
+            var textPolygons = cadText.Strokes
+                .Where(stroke => stroke.Closed && stroke.Points.Count >= 3)
+                .Select(stroke => (IReadOnlyList<Point2>)[.. stroke.Points.Select(point => P(point))])
+                .ToList();
+            SceneWidthFill? textFill = textPolygons.Count > 0 ? new SceneWidthFill(cadText.Layer, textPolygons, EvenOdd: true, IsText: true) : null;
+            return new EntityScene(contours, textFill, false, !AddStrokes(contours, textStrokes, cadText.Id, cadText.Layer));
         }
 
         if (entity is CadVectorTextObject vectorText)

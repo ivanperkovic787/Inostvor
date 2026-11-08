@@ -178,10 +178,79 @@ public sealed partial class CadViewerViewModel
         };
     }
     private readonly CadCornerSettings _cornerSettings = new();
+    /// <summary>DDEDIT: sučelje otvara polje za uređivanje teksta na samom crtežu.</summary>
+    public event EventHandler<CadTextEditRequest>? TextEditRequested;
+
+    private bool BeginInPlaceTextEdit(CadText text, Action finished)
+    {
+        if (TextEditRequested is not { } handler)
+        {
+            return false;
+        }
+
+        var request = new CadTextEditRequest(text.Bounds, text.Height, text.Content, text.Family, text.IsMulti, newContent =>
+        {
+            finished();
+            if (newContent is not null && !string.IsNullOrWhiteSpace(newContent) && !string.Equals(newContent, text.Content, StringComparison.Ordinal) && _document is not null)
+            {
+                _ = CommitToolEdit(new CadToolEdit([], [], [text with { Content = newContent }], "DDEDIT: " + text.TypeName), selectAdded: false);
+            }
+            else
+            {
+                PushScene(keepView: true); // makne crtkano isticanje
+            }
+        });
+        handler(this, request);
+        return true;
+    }
+
+    private CadTextStyle _defaultTextStyle = CadTextStyle.Default;
+
+    /// <summary>Zadani stil teksta korisnika: dobivaju ga crteži koji nemaju vlastiti stil (novi crtež).</summary>
+    public CadTextStyle DefaultTextStyle => _defaultTextStyle;
+
+    /// <summary>Stil teksta otvorenog crteža (sprema se s crtežom); bez vlastitog stila vrijedi korisnikov zadani.</summary>
+    public CadTextStyle TextStyle => _document?.TextStyle ?? _defaultTextStyle;
+
+    /// <summary>Postavlja korisnikov zadani stil teksta (pri pokretanju iz postavki); neispravan se ignorira.</summary>
+    public void UseDefaultTextStyle(CadTextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        if (style.IsValid)
+        {
+            _defaultTextStyle = style;
+        }
+    }
+
+    /// <summary>
+    /// Opcije → Stil teksta: stil vrijedi za otvoreni crtež (sprema se s njim) i postaje zadani za nove crteže.
+    /// Vraća <c>false</c> ako je stil neispravan.
+    /// </summary>
+    public bool ApplyTextStyle(CadTextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        if (!style.IsValid)
+        {
+            return false;
+        }
+
+        _defaultTextStyle = style;
+        if (_document is not null)
+        {
+            _document.ChangeTextStyle(style);
+            Raise(nameof(CanSave));
+        }
+
+        Raise(nameof(TextStyle));
+        return true;
+    }
+
+    /// <summary>Nazivi fontova za TEXT/MTEXT: prvo ugrađeni jednolinijski (prazan naziv), zatim instalirani TrueType.</summary>
+    public IReadOnlyList<string> TextFontFamilies() => [string.Empty, .. (GlyphSource ?? CadGlyphs.Source)?.Families ?? []];
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "HATCH", "XLINE", "RAY",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "XLINE", "RAY",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -250,7 +319,13 @@ public sealed partial class CadViewerViewModel
             AfterLayerChange();
         }
 
-        if (key == "VTEXT" && _document.FindLayer(CadAutoLayers.TextLayerName) is null)
+        if (key is "TEXT" or "MTEXT" && _document.TextStyle is null)
+        {
+            // Crtež bez vlastitog stila preuzima korisnikov zadani i sprema ga sa sobom.
+            _document.SetTextStyle(_defaultTextStyle);
+        }
+
+        if (key is "VTEXT" or "TEXT" or "MTEXT" && _document.FindLayer(CadAutoLayers.TextLayerName) is null)
         {
             // Sloj teksta nastaje pri prvom tekstu u crtežu (narančast, ACI 30).
             _document.AddLayer(CadAutoLayers.TextLayer, "Sloj " + CadAutoLayers.TextLayerName);
@@ -358,9 +433,12 @@ public sealed partial class CadViewerViewModel
             "EXPLODE" => new CadExplodeTool(),
             "PEDIT" => new CadPeditTool(preselected.Length == 1 ? preselected[0] : null),
             "JOIN" => new CadJoinTool(),
+            "TEXT" => new CadTextTool(multi: false, () => TextStyle),
+            "MTEXT" => new CadTextTool(multi: true, () => TextStyle),
             "XLINE" => new CadConstructionLineTool(isRay: false),
             "RAY" => new CadConstructionLineTool(isRay: true),
             "BREAK" => new CadBreakTool(),
+            "DDEDIT" => new CadTextEditTool { InPlaceEditor = BeginInPlaceTextEdit },
             "LENGTHEN" => new CadLengthenTool(),
             "ARRAY" => new CadArrayTool(preselected),
             "ALIGN" => new CadAlignTool(preselected),
@@ -544,12 +622,6 @@ public sealed partial class CadViewerViewModel
                 }
 
                 return true;
-            case "TEXT" or "MTEXT":
-                // Jednoredni (TEXT) i okvirni (MTEXT) tekst su načini naredbe VTEXT: ravna linija odnosno okvir.
-                _vectorText.ModeIndex = command == "TEXT" ? (int)CadVectorTextMode.Straight : (int)CadVectorTextMode.Box;
-                var started = StartTool("VTEXT");
-                _lastToolName = command;
-                return started;
             case "DIMUPDATE":
                 _lastToolName = command;
                 ResetInquiry();
@@ -604,7 +676,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name == "VTEXT" ? CadAutoLayers.TextLayerName : name == "HATCH" ? CadAutoLayers.HatchLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name is "VTEXT" or "TEXT" or "MTEXT" ? CadAutoLayers.TextLayerName : name == "HATCH" ? CadAutoLayers.HatchLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {
@@ -1096,6 +1168,22 @@ public sealed partial class CadViewerViewModel
                 break;
             }
 
+            case CadText previewText:
+                foreach (var textStroke in previewText.Strokes)
+                {
+                    if (textStroke.Points.Count >= 2)
+                    {
+                        var textPoints = textStroke.Points.Select(p => new Point2(p.X, p.Y)).ToList();
+                        if (textStroke.Closed)
+                        {
+                            textPoints.Add(textPoints[0]);
+                        }
+
+                        paths.Add(new ScenePreviewPath(textPoints));
+                    }
+                }
+
+                break;
             case CadBlock block:
                 foreach (var stroke in block.Strokes)
                 {

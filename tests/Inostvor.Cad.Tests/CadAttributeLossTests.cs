@@ -317,14 +317,14 @@ public sealed class CadAttributeLossTests : IDisposable
         line.Color = AciColor.ByBlock;
         var src = new DxfDocument();
         src.Entities.Add(line);
-        src.Entities.Add(new Text("abc", new Vector2(5, 5), 2));
+        src.Entities.Add(new Solid(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1)));
         var doc = ReadBack(src);
 
         var denied = CadDxfWriter.Write(doc, P("izlaz.dxf"));
 
         denied.Success.ShouldBeFalse();
         denied.Error.ShouldNotBeNull().ShouldContain("ne modelira");
-        denied.Warnings.ShouldContain(w => w.Contains("TEXT × 1", StringComparison.Ordinal));
+        denied.Warnings.ShouldContain(w => w.Contains("SOLID × 1", StringComparison.Ordinal));
         denied.Warnings.ShouldContain(w => w.Contains("boja (ByBlock) × 1", StringComparison.Ordinal));
     }
 

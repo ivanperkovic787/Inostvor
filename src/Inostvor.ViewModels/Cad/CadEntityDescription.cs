@@ -42,6 +42,8 @@ internal static class CadEntityDescription
         CadEllipse => "Elipsa (Ellipse)",
         CadSpline => "Spline (Spline)",
         CadVectorTextObject => "Vector Text (Vector Text)",
+        CadText { IsMulti: true } => "Višeredni tekst (MText)",
+        CadText => "Tekst (Text)",
         CadConstructionLine { IsRay: true } => "Polupravac (Ray)",
         CadConstructionLine => "Konstrukcijska linija (Xline)",
         _ => entity.TypeName,
@@ -62,6 +64,9 @@ internal static class CadEntityDescription
                 CultureInfo.InvariantCulture,
                 $"središte ({Num(c.Center.X)}, {Num(c.Center.Y)}) · polumjer {Num(c.Radius)} {unit}"),
             CadArc a => DescribeArc(a, unit),
+            CadText t => string.Create(
+                CultureInfo.InvariantCulture,
+                $"„{t.Content.ReplaceLineEndings(" / ")}” · font {t.Family} · visina {Num(t.Height)} {unit} · kut {Num(t.RotationDegrees)}°"),
             CadConstructionLine g => string.Create(
                 CultureInfo.InvariantCulture,
                 $"{(g.IsRay ? "polupravac od" : "kroz")} ({Num(g.Origin.X)}, {Num(g.Origin.Y)}) · kut {Num(g.AngleDegrees)}°"),

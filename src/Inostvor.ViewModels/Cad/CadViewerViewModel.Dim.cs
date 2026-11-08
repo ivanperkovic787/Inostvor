@@ -70,6 +70,18 @@ public sealed partial class CadViewerViewModel
         get
         {
             var selected = SelectedEntities();
+            var texts = selected.OfType<CadText>().ToList();
+            if (texts.Count > 0 && texts.Count == selected.Length)
+            {
+                var allMulti = texts.All(t => t.IsMulti);
+                return [.. CadTextProperties.All.Where(def => allMulti || !def.MultiOnly).Select(def =>
+                {
+                    var values = texts.Select(def.Get).Distinct(StringComparer.Ordinal).Take(2).ToList();
+                    var mixed = values.Count > 1;
+                    return new CadDimPropertyRow(def.Key, def.Label, mixed ? string.Empty : values[0], def.Hint, string.Empty, def.Options, false, mixed);
+                })];
+            }
+
             var dims = selected.OfType<CadDimension>().ToList();
             if (dims.Count == 0 || dims.Count != selected.Length)
             {
@@ -93,6 +105,11 @@ public sealed partial class CadViewerViewModel
         if (_document is null || !CanInquire)
         {
             return "Nema otvorenog crteža.";
+        }
+
+        if (key.StartsWith(CadTextProperties.KeyPrefix, StringComparison.Ordinal))
+        {
+            return SetSelectionTextProperty(key, text);
         }
 
         if (CadDimProperties.Find(key) is not { } def)
@@ -138,6 +155,47 @@ public sealed partial class CadViewerViewModel
 
         Log(description);
         RaiseDimStyleState();
+        return null;
+    }
+
+    private string? SetSelectionTextProperty(string key, string value)
+    {
+        if (CadTextProperties.Find(key) is not { } def)
+        {
+            return $"Nepoznato svojstvo teksta: {key}.";
+        }
+
+        var changed = new List<CadEntity>();
+        foreach (var text in SelectedEntities().OfType<CadText>())
+        {
+            var (updated, problem) = def.Set(text, value);
+            if (updated is null)
+            {
+                Log(problem ?? "Izmjena teksta nije primijenjena.");
+                InquiryText = problem ?? string.Empty;
+                Raise(nameof(SelectionDimProperties));
+                return problem ?? "Izmjena teksta nije primijenjena.";
+            }
+
+            if (updated != text)
+            {
+                changed.Add(updated);
+            }
+        }
+
+        if (changed.Count == 0)
+        {
+            return null;
+        }
+
+        var description = string.Create(CultureInfo.InvariantCulture, $"{def.Label}: {changed.Count} tekst(ova)");
+        if (!CommitToolEdit(new CadToolEdit([], [], changed, description), selectAdded: false))
+        {
+            return "Izmjena nije primijenjena.";
+        }
+
+        Log(description);
+        Raise(nameof(SelectionDimProperties));
         return null;
     }
 

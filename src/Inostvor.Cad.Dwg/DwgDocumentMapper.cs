@@ -21,6 +21,7 @@ internal static class DwgDocumentMapper
         var unmapped = new List<string>();
         var doc = new Acs.CadDocument();
         doc.Header.Version = Acs.ACadVersion.AC1018;
+        doc.Header.CodePage = "ANSI_1250"; // srednjoeuropska stranica: č ć đ š ž (zadani ANSI_1252 gubi ć/č/đ)
         doc.Header.InsUnits = src.SourceUnitsCode is { } u ? (UnitsType)u : UnitsType.Unitless;
 
         // Pogled pri spremanju (VPORT *Active): crtež se otvara u istom pogledu kao i DXF.
@@ -119,6 +120,9 @@ internal static class DwgDocumentMapper
                     target = guide.IsRay
                         ? new Ray { StartPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) }
                         : new XLine { FirstPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) };
+                    break;
+                case CadText text:
+                    target = BuildText(text);
                     break;
                 case CadDimension dim:
                     dimensionBlocks++;
@@ -244,6 +248,85 @@ internal static class DwgDocumentMapper
         }
 
         return new DwgMapResult(doc, unmapped);
+    }
+
+    /// <summary>Prava TEXT/MTEXT entitet; stil teksta nosi obitelj fonta kao naziv TTF datoteke (kao u AutoCAD-u), prazna obitelj = zadani stil.</summary>
+    private static Entity BuildText(CadText t)
+    {
+        var style = StyleFor(t.Family);
+        var height = t.Height > 0 ? t.Height : 1.0;
+        var rotation = t.RotationDegrees * Math.PI / 180.0;
+        if (t.IsMulti)
+        {
+            return new MText
+            {
+                Value = MTextValue(t.Content),
+                InsertPoint = P(t.Insertion),
+                Height = height,
+                RectangleWidth = Math.Max(0.0, t.BoxWidth),
+                LineSpacing = Math.Clamp(t.LineSpacing, 0.25, 4.0),
+                AlignmentPoint = new XYZ(Math.Cos(rotation), Math.Sin(rotation), 0.0),
+                AttachmentPoint = MTextAttachment(t.Horizontal, t.Vertical),
+                Style = style,
+            };
+        }
+
+        return new TextEntity
+        {
+            Value = t.Lines[0],
+            InsertPoint = P(t.Insertion),
+            AlignmentPoint = P(t.Insertion),
+            Height = height,
+            Rotation = rotation,
+            WidthFactor = Math.Clamp(t.WidthFactor, 0.01, 100.0),
+            ObliqueAngle = Math.Clamp(t.ObliqueDegrees, -85.0, 85.0) * Math.PI / 180.0,
+            HorizontalAlignment = t.Horizontal switch
+            {
+                CadTextHorizontal.Center => TextHorizontalAlignment.Center,
+                CadTextHorizontal.Right => TextHorizontalAlignment.Right,
+                _ => TextHorizontalAlignment.Left,
+            },
+            VerticalAlignment = t.Vertical switch
+            {
+                CadTextVertical.Bottom => TextVerticalAlignmentType.Bottom,
+                CadTextVertical.Middle => TextVerticalAlignmentType.Middle,
+                CadTextVertical.Top => TextVerticalAlignmentType.Top,
+                _ => TextVerticalAlignmentType.Baseline,
+            },
+            Style = style,
+        };
+    }
+
+    /// <summary>Sadržaj MTEXT-a: posebni znakovi (\ { }) izbjegnuti, novi redovi kao \P.</summary>
+    internal static string MTextValue(string? content)
+    {
+        var raw = (content ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
+        return raw.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("{", "\\{", StringComparison.Ordinal).Replace("}", "\\}", StringComparison.Ordinal)
+            .Replace("\n", "\\P", StringComparison.Ordinal);
+    }
+
+    internal static AttachmentPointType MTextAttachment(CadTextHorizontal h, CadTextVertical v) => (v, h) switch
+    {
+        (CadTextVertical.Middle, CadTextHorizontal.Left) => AttachmentPointType.MiddleLeft,
+        (CadTextVertical.Middle, CadTextHorizontal.Center) => AttachmentPointType.MiddleCenter,
+        (CadTextVertical.Middle, CadTextHorizontal.Right) => AttachmentPointType.MiddleRight,
+        (CadTextVertical.Baseline or CadTextVertical.Bottom, CadTextHorizontal.Left) => AttachmentPointType.BottomLeft,
+        (CadTextVertical.Baseline or CadTextVertical.Bottom, CadTextHorizontal.Center) => AttachmentPointType.BottomCenter,
+        (CadTextVertical.Baseline or CadTextVertical.Bottom, CadTextHorizontal.Right) => AttachmentPointType.BottomRight,
+        (_, CadTextHorizontal.Center) => AttachmentPointType.TopCenter,
+        (_, CadTextHorizontal.Right) => AttachmentPointType.TopRight,
+        _ => AttachmentPointType.TopLeft,
+    };
+
+    private static TextStyle StyleFor(string family)
+    {
+        if (string.IsNullOrWhiteSpace(family))
+        {
+            return TextStyle.Default;
+        }
+
+        var name = "INOSTVOR_" + new string([.. family.Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
+        return new TextStyle(name) { Filename = family + ".ttf" };
     }
 
     /// <summary>Naziv ACadSharp klase kote koja se zapisuje za zadanu vrstu (za provjeru zapisanog).</summary>

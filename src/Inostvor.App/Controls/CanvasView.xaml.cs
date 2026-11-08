@@ -168,6 +168,127 @@ public sealed partial class CanvasView : UserControl
 
     public FitViewProvider? FitView { get; set; }
 
+    private Inostvor.ViewModels.Cad.CadTextEditRequest? _textEdit;
+
+    /// <summary>Uređivanje teksta završeno (potvrda ili odustajanje); domaćin vraća tipkovnicu u naredbeni redak.</summary>
+    public event EventHandler? TextEditClosed;
+
+    /// <summary>DDEDIT: polje za unos postavlja preko teksta (u okviru njegovih granica); klik u polje postavlja kursor na slovo.</summary>
+    public void BeginTextEdit(Inostvor.ViewModels.Cad.CadTextEditRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Context is not { } host)
+        {
+            request.Complete(null);
+            return;
+        }
+
+        FinishTextEdit(commit: true);
+        var camera = host.Viewport.Camera;
+        var a = camera.WorldToScreen(new Point2(request.Bounds.MinX, request.Bounds.MaxY));
+        var b = camera.WorldToScreen(new Point2(request.Bounds.MaxX, request.Bounds.MinY));
+        var left = Math.Min(a.X, b.X) / _dpiScale;
+        var top = Math.Min(a.Y, b.Y) / _dpiScale;
+        var width = Math.Abs(b.X - a.X) / _dpiScale;
+        var height = Math.Abs(b.Y - a.Y) / _dpiScale;
+        _textEdit = request;
+        TextEditBox.AcceptsReturn = request.Multiline;
+        TextEditBox.TextWrapping = request.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        TextEditBox.Text = request.Content.Replace("\n", "\r", StringComparison.Ordinal);
+        TextEditBox.FontFamily = request.Family.Length > 0 ? new Microsoft.UI.Xaml.Media.FontFamily(request.Family) : new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI");
+        TextEditBox.FontSize = Math.Clamp(request.TextHeight * camera.Scale / _dpiScale, 12, 40);
+        TextEditBox.Width = Math.Max(200, width + 24);
+        TextEditBox.MinHeight = Math.Max(32, height + 8);
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(TextEditBox, Math.Max(0, left - 8));
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(TextEditBox, Math.Max(0, top - 4));
+        TextEditBox.Visibility = Visibility.Visible;
+        _textEditShown = Environment.TickCount64;
+
+        // Fokus se traži odgođeno (nakon što završi obrada klika na crtežu), inače ga preuzme naredbeni redak i polje odmah nestane.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_textEdit is not null)
+            {
+                _ = TextEditBox.Focus(FocusState.Programmatic);
+                TextEditBox.SelectionStart = TextEditBox.Text.Length; // kursor na kraj; klik u polje ga postavlja na željeno slovo
+            }
+        });
+    }
+
+    /// <summary>Polje za uređivanje teksta na crtežu je otvoreno (naredbeni redak tada ne smije preuzeti fokus).</summary>
+    public bool IsTextEditing => _textEdit is not null;
+
+    /// <summary>Događaj potječe iz polja za uređivanje teksta (klik u polje ne smije oteti fokus).</summary>
+    public bool IsTextEditorSource(object? source)
+    {
+        for (var node = source as DependencyObject; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, TextEditBox))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private long _textEditShown;
+
+    private void FinishTextEdit(bool commit)
+    {
+        if (_textEdit is not { } request)
+        {
+            return;
+        }
+
+        _textEdit = null;
+        var text = TextEditBox.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        TextEditBox.Visibility = Visibility.Collapsed;
+        request.Complete(commit ? text : null);
+        TextEditClosed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnTextEditKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            FinishTextEdit(commit: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (_textEdit is { Multiline: false } || ctrl)
+            {
+                FinishTextEdit(commit: true);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void OnTextEditLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_textEdit is null)
+        {
+            return;
+        }
+
+        // Fokus izgubljen odmah nakon otvaranja (klik na crtežu još traje) nije odluka korisnika: polje ga ponovno traži.
+        if (Environment.TickCount64 - _textEditShown < 500)
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (_textEdit is not null)
+                {
+                    _ = TextEditBox.Focus(FocusState.Programmatic);
+                }
+            });
+            return;
+        }
+
+        FinishTextEdit(commit: true);
+    }
+
     public void RequestFit()
     {
         _fitPending = true;

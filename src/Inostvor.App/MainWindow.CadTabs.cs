@@ -194,7 +194,7 @@ public sealed partial class MainWindow
 
     private void FocusCadCommandLine()
     {
-        if (ViewModel.IsCadMode && CadViewer.CanInquire)
+        if (ViewModel.IsCadMode && CadViewer.CanInquire && !CadCanvas.IsTextEditing)
         {
             CadCommandInput.Focus(FocusState.Programmatic);
         }

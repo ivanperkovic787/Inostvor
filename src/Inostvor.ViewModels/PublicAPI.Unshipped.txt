@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Inostvor.ViewModels.ContourKindOption
 Inostvor.ViewModels.ContourKindOption.ContourKindOption(string! Label, Inostvor.Core.Model.Geometry.ContourKind? Value, Inostvor.ViewModels.RuleGlyph Glyph, string! Description) -> void
 Inostvor.ViewModels.ContourKindOption.Label.get -> string!
@@ -1235,3 +1235,20 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ObjectBarProperties.get -> System.Col
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetObjectBarProperty(string! key, string! text) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.BeginLayerSession() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.EndLayerSession() -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.DefaultTextStyle.get -> Inostvor.Cad.CadTextStyle!
+Inostvor.ViewModels.Cad.CadViewerViewModel.TextStyle.get -> Inostvor.Cad.CadTextStyle!
+Inostvor.ViewModels.Cad.CadViewerViewModel.UseDefaultTextStyle(Inostvor.Cad.CadTextStyle! style) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyTextStyle(Inostvor.Cad.CadTextStyle! style) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.TextFontFamilies() -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsTextFillOn.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsTextFillOn.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ToggleTextFill() -> void
+Inostvor.ViewModels.Cad.CadTextEditRequest
+Inostvor.ViewModels.Cad.CadTextEditRequest.Bounds.get -> Inostvor.Cad.CadBounds
+Inostvor.ViewModels.Cad.CadTextEditRequest.CadTextEditRequest(Inostvor.Cad.CadBounds bounds, double textHeight, string! content, string! family, bool multiline, System.Action<string?>! complete) -> void
+Inostvor.ViewModels.Cad.CadTextEditRequest.Family.get -> string!
+Inostvor.ViewModels.Cad.CadTextEditRequest.Complete(string? newContent) -> void
+Inostvor.ViewModels.Cad.CadTextEditRequest.Content.get -> string!
+Inostvor.ViewModels.Cad.CadTextEditRequest.Multiline.get -> bool
+Inostvor.ViewModels.Cad.CadTextEditRequest.TextHeight.get -> double
+Inostvor.ViewModels.Cad.CadViewerViewModel.TextEditRequested -> System.EventHandler<Inostvor.ViewModels.Cad.CadTextEditRequest!>?

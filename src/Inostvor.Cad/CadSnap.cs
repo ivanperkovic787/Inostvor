@@ -228,6 +228,11 @@ public static class CadSnap
             OfferNear(best, 0, mark.Position, CadSnapKinds.Node, e.Id, cursor, tol);
         }
 
+        if ((kinds & CadSnapKinds.Node) != 0 && e is CadText insertedText)
+        {
+            OfferNear(best, 0, insertedText.Insertion, CadSnapKinds.Node, e.Id, cursor, tol);
+        }
+
         if ((kinds & CadSnapKinds.Endpoint) != 0)
         {
             foreach (var p in EndpointsOf(e))
@@ -1016,6 +1021,17 @@ public static class CadSnap
                     for (var i = 1; i < stroke.Count; i++)
                     {
                         result.Add(Prim.Seg(stroke[i - 1], stroke[i]));
+                    }
+                }
+
+                break;
+            case CadText text:
+                foreach (var stroke in text.Strokes)
+                {
+                    var textSegments = stroke.Closed ? stroke.Points.Count : stroke.Points.Count - 1;
+                    for (var k = 0; k < textSegments; k++)
+                    {
+                        result.Add(Prim.Seg(stroke.Points[k], stroke.Points[(k + 1) % stroke.Points.Count]));
                     }
                 }
 

@@ -46,6 +46,9 @@ internal static class DwgSignature
                 case CadDimension x:
                     list.Add($"{style} DIM {DwgDocumentMapper.DimensionTypeName(x)}");
                     break;
+                case CadText x:
+                    list.Add($"{style} {(x.IsMulti ? "MTEXT" : "TEXT")} ({F(x.Insertion.X)},{F(x.Insertion.Y)}) h={F(x.Height)} \"{(x.IsMulti ? DwgDocumentMapper.MTextValue(x.Content) : x.Lines[0])}\"");
+                    break;
                 case CadConstructionLine x:
                     list.Add($"{style} {(x.IsRay ? "RAY" : "XLINE")} ({F(x.Origin.X)},{F(x.Origin.Y)}) dir=({F(x.Unit.X)},{F(x.Unit.Y)})");
                     break;
@@ -100,7 +103,9 @@ internal static class DwgSignature
                 LwPolyline x => $"{style} LWPOLY closed={x.IsClosed} " + string.Join(";", x.Vertices.Select(v => $"{F(v.Location.X)},{F(v.Location.Y)},b{F(v.Bulge)},w{F(v.StartWidth)}/{F(v.EndWidth)}")) + XData(x),
                 Spline x when x.ControlPoints.Count > 0 => $"{style} SPLINE deg={I(x.Degree)} n={I(x.ControlPoints.Count)} cp0=({F(x.ControlPoints[0].X)},{F(x.ControlPoints[0].Y)}) cpN=({F(x.ControlPoints[^1].X)},{F(x.ControlPoints[^1].Y)}) knots={I(x.Knots.Count)} closed={x.Flags.HasFlag(SplineFlags.Closed)}",
                 Dimension x => $"{style} DIM {x.GetType().Name}",
-                Ray x => $"{style} RAY ({F(x.StartPoint.X)},{F(x.StartPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
+                TextEntity x => $"{style} TEXT ({F(x.InsertPoint.X)},{F(x.InsertPoint.Y)}) h={F(x.Height)} \"{x.Value}\"",
+                MText x => $"{style} MTEXT ({F(x.InsertPoint.X)},{F(x.InsertPoint.Y)}) h={F(x.Height)} \"{x.Value}\"",
+                Ray x =>$"{style} RAY ({F(x.StartPoint.X)},{F(x.StartPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
                 XLine x => $"{style} XLINE ({F(x.FirstPoint.X)},{F(x.FirstPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
                 _ => "NEPOZNATO " + e.GetType().Name,
             });
@@ -213,5 +218,6 @@ internal static class DwgSignature
 
     private static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
 
-    private static string F(double v) => (Math.Round(v / Quantum) * Quantum).ToString("0.#########", CultureInfo.InvariantCulture);
+    // "+ 0.0" pretvara -0 u 0: inače se "-0" i "0" razlikuju u tekstu i mijenjaju redoslijed sortiranja potpisa (npr. dva RAY-a iz iste točke).
+    private static string F(double v) => ((Math.Round(v / Quantum) * Quantum) + 0.0).ToString("0.#########", CultureInfo.InvariantCulture);
 }

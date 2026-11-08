@@ -177,6 +177,31 @@ public sealed partial class CadViewerViewModel
         }
     }
 
+    private bool _textFillOn;
+
+    /// <summary>FILL: prikaz ispune slova TEXT/MTEXT. Samo prikaz (rezanje i izvoz ne ovise o njemu); vrijedi za sve crteže.</summary>
+    public bool IsTextFillOn
+    {
+        get => _textFillOn;
+        set
+        {
+            if (Set(ref _textFillOn, value))
+            {
+                CadSceneBuilder.TextFill = value;
+                if (_document is not null)
+                {
+                    SynchronizeAfterModelChange(_document);
+                }
+            }
+        }
+    }
+
+    public void ToggleTextFill()
+    {
+        IsTextFillOn = !_textFillOn;
+        Log(_textFillOn ? "<Ispuna slova uključena>" : "<Ispuna slova isključena>");
+    }
+
     public void ToggleGrid()
     {
         IsGridOn = !_gridOn;

@@ -300,6 +300,13 @@ public sealed partial class MainWindow : Window
             CadViewer.ToggleLwt();
             CadLwtStatusButton.IsChecked = CadViewer.IsLwtOn;
         };
+        CadFillStatusButton.Click += (_, _) =>
+        {
+            CadViewer.ToggleTextFill();
+            CadFillStatusButton.IsChecked = CadViewer.IsTextFillOn;
+        };
+        CadViewer.TextEditRequested += (_, request) => CadCanvas.BeginTextEdit(request);
+        CadCanvas.TextEditClosed += (_, _) => ReturnFocusToCadCommandLine();
         CadCanvas.ContextMenuRequested += OnCadContextMenuRequested;
 
         // Kad naredba završi, polje za unos se onemogući i WinUI bi fokus bacio na prvi element (izbornik Datoteka);
@@ -325,8 +332,14 @@ public sealed partial class MainWindow : Window
         // Klik na crtež preuzima fokus iz kartice (npr. polja za tekst Vector Texta): inače Enter i Esc završe u kartici, a ne u naredbi.
         CadCanvas.AddHandler(
             UIElement.PointerPressedEvent,
-            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, pointerArgs) =>
             {
+                // Klik u polje za uređivanje teksta na crtežu (DDEDIT) ne smije mu oteti fokus.
+                if (CadCanvas.IsTextEditing && CadCanvas.IsTextEditorSource(pointerArgs.OriginalSource))
+                {
+                    return;
+                }
+
                 // Naredbeni redak zadržava fokus (kao u AutoCAD-u); fokus se uzima samo iz polja kartica i sličnih kontrola.
                 if (ViewModel.IsCadMode
                     && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(CadCanvas.XamlRoot) is Control focused
@@ -356,6 +369,7 @@ public sealed partial class MainWindow : Window
         var options = Inostvor.Cad.CadUserOptions.LoadOrCreate(Inostvor.App.Services.CadUserSettings.OptionsPath, optionsProblems);
         CadViewer.UseDefaultSnapKinds(options.DefaultSnapKinds);
         CadViewer.UsePointStyle(options.PointStyle);
+        CadViewer.UseDefaultTextStyle(options.TextStyle);
         CadViewer.UseAliases(aliasTable, settingsProblems.Concat(optionsProblems.Select(problem => "cad-options.json: " + problem)));
 
         // Alati → Opcije (CAD izbornik) i desni klik na alatnu traku svakog moda otvaraju isti dijalog.
@@ -372,7 +386,7 @@ public sealed partial class MainWindow : Window
         CadCanvas.CharacterReceived += (_, e) =>
         {
             var ch = e.Character;
-            if (!CadViewer.CanInquire || !CadCommandInput.IsEnabled || char.IsControl(ch) || char.IsWhiteSpace(ch) || IsControlDown())
+            if (CadCanvas.IsTextEditing || !CadViewer.CanInquire || !CadCommandInput.IsEnabled || char.IsControl(ch) || char.IsWhiteSpace(ch) || IsControlDown())
             {
                 return;
             }
@@ -1186,7 +1200,7 @@ public sealed partial class MainWindow : Window
         [
             CadSnapENDButton, CadSnapMIDButton, CadSnapCENButton, CadSnapQUAButton, CadSnapINTButton, CadSnapAPPButton,
             CadSnapEXTButton, CadSnapPERButton, CadSnapTANButton, CadSnapPARButton, CadSnapNEAButton, CadSnapNODButton,
-            CadGridStatusButton, CadOrthoStatusButton, CadOsnapStatusButton, CadOtrackStatusButton, CadLwtStatusButton,
+            CadGridStatusButton, CadOrthoStatusButton, CadOsnapStatusButton, CadOtrackStatusButton, CadLwtStatusButton, CadFillStatusButton,
         ];
         foreach (var b in gated)
         {
@@ -1496,6 +1510,15 @@ public sealed partial class MainWindow : Window
         if (e.Key == Windows.System.VirtualKey.A && IsControlDown() && CadCommandInput.Text.Length == 0 && CadViewer.IsToolActive)
         {
             CadViewer.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+C / Ctrl+V u praznom retku: CAD objekti (COPYCLIP / PASTECLIP), ne tekst iz Windowsovog međuspremnika.
+        if (e.Key is Windows.System.VirtualKey.C or Windows.System.VirtualKey.V && IsControlDown() && !IsShiftDown()
+            && CadCommandInput.Text.Length == 0)
+        {
+            CadViewer.RunCommandByName(e.Key == Windows.System.VirtualKey.C ? "COPYCLIP" : "PASTECLIP");
             e.Handled = true;
         }
     }

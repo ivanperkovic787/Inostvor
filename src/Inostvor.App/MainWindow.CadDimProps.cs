@@ -132,7 +132,7 @@ public sealed partial class MainWindow
 
             CadDimPropsPanel.Children.Add(new TextBlock
             {
-                Text = "Kota (vrijednosti ove kote)",
+                Text = rows[0].Key.StartsWith("TXT_", StringComparison.Ordinal) ? "Tekst" : "Kota (vrijednosti ove kote)",
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 4, 0, 2),

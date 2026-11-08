@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT", "XLINE", "RAY" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT", "XLINE", "RAY", "TEXT", "MTEXT" };
 
     private const double Tol = 1e-9;
 
@@ -132,6 +132,12 @@ public static class CadDxfReader
         step[0] = "units";
         var units = CadDrawingUnitsInfo.FromInsUnitsCode(insUnits);
         doc.SetSourceUnits(units, units == CadDrawingUnits.Other ? ((netDxf.Units.DrawingUnits)insUnits!.Value).ToString() : null, insUnits);
+        step[0] = "textstyle";
+        if (source.TextStyles.TryGetValue(CadTextStyle.TableName, out var tableStyle) && CadDxfText.FromTable(tableStyle) is { } drawingTextStyle)
+        {
+            doc.SetTextStyle(drawingTextStyle);
+        }
+
         step[0] = "layers";
 
         foreach (var l in source.Layers)
@@ -475,6 +481,12 @@ public static class CadDxfReader
             case Spline spline:
                 return TryModelSpline(spline, layer, splines, out model, out reason);
 
+            case netDxf.Entities.Text netText:
+                return TryModelText(netText, layer, out model, out reason);
+
+            case netDxf.Entities.MText netMText:
+                return TryModelMText(netMText, layer, out model, out reason);
+
             case netDxf.Entities.XLine xline:
                 return TryModelGuide(e, xline.Origin, xline.Direction, isRay: false, layer, out model, out reason);
 
@@ -494,6 +506,38 @@ public static class CadDxfReader
             default:
                 return false;
         }
+    }
+
+    /// <summary>TEXT: položaj, visina, zakret, faktor širine, nagib, poravnanje i font stila. Razvučeni (Fit/Aligned) tekst se čita kao lijevo poravnat.</summary>
+    private static bool TryModelText(netDxf.Entities.Text t, string layer, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        if (!IsPlanar(t, t.Position.Z, t.Position.Z, out reason))
+        {
+            return false;
+        }
+
+        var (h, v) = CadDxfText.FromAlignment(t.Alignment);
+        model = new CadText(
+            0, layer, new CadPoint(t.Position.X, t.Position.Y), t.Value ?? string.Empty, t.Height, t.Rotation, CadDxfText.FamilyOf(t.Style),
+            t.WidthFactor, t.ObliqueAngle, h, v);
+        return true;
+    }
+
+    /// <summary>MTEXT: položaj, visina, zakret, širina okvira, razmak redaka, točka prihvata i font stila; oblikovni kodovi se odbacuju (PlainText).</summary>
+    private static bool TryModelMText(netDxf.Entities.MText t, string layer, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        if (!IsPlanar(t, t.Position.Z, t.Position.Z, out reason))
+        {
+            return false;
+        }
+
+        var (h, v) = CadDxfText.FromAttachment(t.AttachmentPoint);
+        model = new CadText(
+            0, layer, new CadPoint(t.Position.X, t.Position.Y), t.PlainText(), t.Height, t.Rotation, CadDxfText.FamilyOf(t.Style),
+            1.0, 0.0, h, v, IsMulti: true, BoxWidth: t.RectangleWidth, LineSpacing: t.LineSpacingFactor);
+        return true;
     }
 
     /// <summary>XLINE/RAY (konstrukcijska linija): ishodište i smjer u ravnini XY; smjer se normalizira.</summary>

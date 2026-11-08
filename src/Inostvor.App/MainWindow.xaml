@@ -1400,6 +1400,9 @@
             <ToggleButton IsTabStop="False" x:Name="CadLwtStatusButton" Content="LWT" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
                           IsChecked="{x:Bind CadViewer.IsLwtOn, Mode=OneWay}"
                           ToolTipService.ToolTip="LWT — prikaz debljina linija slojeva; plavo = uključeno" />
+            <ToggleButton IsTabStop="False" x:Name="CadFillStatusButton" Content="FILL" FontSize="11" Padding="8,1" MinHeight="0" MinWidth="0"
+                          IsChecked="{x:Bind CadViewer.IsTextFillOn, Mode=OneWay}"
+                          ToolTipService.ToolTip="FILL — prikaz ispune slova (TEXT/MTEXT); samo prikaz, ne utječe na rezanje; plavo = uključeno" />
           </StackPanel>
           <TextBlock Grid.Column="2" Text="{x:Bind CadViewer.SelectionText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center" />
           <TextBlock Grid.Column="3" Text="{x:Bind CadViewer.SelectionDetailsText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"

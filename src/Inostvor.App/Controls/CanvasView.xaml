@@ -27,6 +27,12 @@
       <Rectangle x:Name="PickBox" Width="10" Height="10" Stroke="#FFEBEBEB" StrokeThickness="1" />
     </Canvas>
 
+    <!-- DDEDIT: uređivanje teksta na samom crtežu (polje se postavlja preko teksta iz code-behinda; BeginTextEdit). -->
+    <Canvas x:Name="TextEditLayer">
+      <TextBox x:Name="TextEditBox" Visibility="Collapsed" Padding="4,2" BorderThickness="1" TextWrapping="NoWrap"
+               KeyDown="OnTextEditKeyDown" LostFocus="OnTextEditLostFocus" />
+    </Canvas>
+
     <StackPanel
         x:Name="ViewButtons"
         Orientation="Horizontal" Spacing="4"

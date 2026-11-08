@@ -18,6 +18,9 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
     /// <summary>Zadani stil prikaza točaka (naredba POINT).</summary>
     public CadPointStyle PointStyle { get; init; } = CadPointStyle.Default;
 
+    /// <summary>Zadani stil teksta (TEXT/MTEXT) koji dobiva svaki novi crtež bez vlastitog stila.</summary>
+    public CadTextStyle TextStyle { get; init; } = CadTextStyle.Default;
+
     /// <summary>Tvorničke postavke.</summary>
     public static CadUserOptions Defaults { get; } = new(FactorySnapKinds);
 
@@ -38,6 +41,17 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
                 ["circle"] = PointStyle.Circle,
                 ["square"] = PointStyle.Square,
                 ["size"] = PointStyle.Size,
+            };
+        }
+
+        if (TextStyle != CadTextStyle.Default)
+        {
+            root["textStyle"] = new Dictionary<string, object>
+            {
+                ["family"] = TextStyle.Family,
+                ["height"] = TextStyle.Height,
+                ["widthFactor"] = TextStyle.WidthFactor,
+                ["obliqueDegrees"] = TextStyle.ObliqueDegrees,
             };
         }
 
@@ -112,7 +126,25 @@ public sealed record CadUserOptions(CadSnapKinds DefaultSnapKinds)
                 }
             }
 
-            return new CadUserOptions(kinds) { PointStyle = style };
+            var textStyle = CadTextStyle.Default;
+            if (doc.RootElement.TryGetProperty("textStyle", out var ts) && ts.ValueKind == JsonValueKind.Object)
+            {
+                var family = ts.TryGetProperty("family", out var fa) && fa.ValueKind == JsonValueKind.String ? fa.GetString() ?? string.Empty : textStyle.Family;
+                var height = ts.TryGetProperty("height", out var he) && he.ValueKind == JsonValueKind.Number && he.TryGetDouble(out var hd) ? hd : textStyle.Height;
+                var widthFactor = ts.TryGetProperty("widthFactor", out var wf) && wf.ValueKind == JsonValueKind.Number && wf.TryGetDouble(out var wd) ? wd : textStyle.WidthFactor;
+                var oblique = ts.TryGetProperty("obliqueDegrees", out var ob) && ob.ValueKind == JsonValueKind.Number && ob.TryGetDouble(out var od) ? od : textStyle.ObliqueDegrees;
+                var candidate = new CadTextStyle(family, height, widthFactor, oblique);
+                if (candidate.IsValid)
+                {
+                    textStyle = candidate;
+                }
+                else
+                {
+                    problems?.Add("neispravan \"textStyle\"; vrijedi zadani stil teksta");
+                }
+            }
+
+            return new CadUserOptions(kinds) { PointStyle = style, TextStyle = textStyle };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

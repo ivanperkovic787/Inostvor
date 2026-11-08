@@ -20,6 +20,8 @@ public static class CadKeyPoints
                 return [mark.Position];
             case CadConstructionLine guide:
                 return [guide.Origin];
+            case CadText text:
+                return [text.Insertion];
             case CadCircle circle:
                 return
                 [

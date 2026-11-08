@@ -168,6 +168,12 @@ public static class CadExplode
                 return contours.Count > 0 ? contours : null;
             }
 
+            case CadText text:
+            {
+                var letters = text.ToPolylines(layer);
+                return letters.Count > 0 ? letters : null;
+            }
+
             case CadPolyline poly:
                 return ExplodePolyline(poly);
 

@@ -224,8 +224,7 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
     {
         var src = new DxfDocument();
         src.Entities.Add(new Line(new Vector2(0, 0), new Vector2(10, 0)));
-        src.Entities.Add(new Text("abc", new Vector2(5, 5), 2));
-        // POINT je sada modeliran (naredba POINT); kao drugi nemodelirani entitet služi SOLID.
+        // POINT i TEXT su modelirani; kao nemodelirani entitet služi SOLID.
         src.Entities.Add(new Solid(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1)));
         src.Save(P("ulaz.dxf"));
 
@@ -240,7 +239,6 @@ public sealed class CadDxfRoundTripFidelityTests : IDisposable
 
         var ok = CadDxfWriter.Write(doc, P("izlaz.dxf"), acknowledgeUnsupported: true);
         ok.Success.ShouldBeTrue(ok.Error);
-        ok.Warnings.ShouldContain(w => w.Contains("TEXT", StringComparison.Ordinal));
         ok.Warnings.ShouldContain(w => w.Contains("SOLID", StringComparison.Ordinal));
 
         // SADRZAJ izlazne datoteke (netDxf ucitavanje), ne poruka: samo LINE.

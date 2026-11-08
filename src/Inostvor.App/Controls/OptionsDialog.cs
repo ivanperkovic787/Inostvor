@@ -174,15 +174,89 @@ internal static class OptionsDialog
             openLayers?.Invoke();
             return Task.CompletedTask;
         }, reopen: false),
-        new LaunchPage(launch, "Stilovi kota (Dimension Style)", "Stilovi kotiranja: novi, izmjena, brisanje, trenutni stil i promjena stila postojećih kota.", "Otvori stilove kota", OptionsUi.DimStyleIcon(), () => DimStyleDialog.ShowAsync(launch.Dialog!.XamlRoot, cad), reopen: true),
-        new LaunchPage(launch, "Stil teksta (Text Style)", "Font teksta kota (ugrađeni vektorski ili TrueType, nagib, širina). Crtež za sada nema zasebnih tekstualnih objekata, pa se font postavlja u stilu kota, u odjeljku Tekst.", "Otvori stilove kota (odjeljak Tekst)", new FontIcon { Glyph = "\uE8D2", FontSize = 22 }, () => DimStyleDialog.ShowAsync(launch.Dialog!.XamlRoot, cad), reopen: true),
+        new LaunchPage(launch, "Stilovi kota (Dimension Style)", "Stilovi kotiranja: novi, izmjena, brisanje, trenutni stil i promjena stila postojećih kota. Font teksta kota postavlja se ovdje, u odjeljku Tekst; za naredbe TEXT i MTEXT služi kartica „Stil teksta“.", "Otvori stilove kota", OptionsUi.DimStyleIcon(), () => DimStyleDialog.ShowAsync(launch.Dialog!.XamlRoot, cad), reopen: true),
+        new TextStylePage(cad),
         new PointStylePage(cad),
         new UnitsPage(cad),
         new UiColorsPage(),
     ];
 }
 
-/// <summary>Kartica „Prikaz (boje sučelja)": akcentna boja ikona (zadano narančasta).</summary>
+/// <summary>Kartica „Stil teksta (Text Style)": font, visina, širina i nagib za TEXT i MTEXT. Sprema se s crtežom i postaje zadani za nove crteže (kote imaju svoj stil).</summary>
+internal sealed class TextStylePage : IOptionsPage
+{
+    private readonly CadViewerViewModel _cad;
+    private readonly ComboBox _font = new() { MinWidth = 260 };
+    private readonly TextBox _height = new() { Width = 120 };
+    private readonly TextBox _width = new() { Width = 120 };
+    private readonly TextBox _oblique = new() { Width = 120 };
+    private readonly List<string> _families;
+
+    public TextStylePage(CadViewerViewModel cad)
+    {
+        _cad = cad;
+        Title = "Stil teksta (Text Style)";
+        _families = [.. cad.TextFontFamilies()];
+        foreach (var family in _families)
+        {
+            _font.Items.Add(family.Length == 0 ? "Ugrađeni jednolinijski" : family);
+        }
+
+        var s = cad.TextStyle;
+        _font.SelectedIndex = Math.Max(0, _families.FindIndex(f => string.Equals(f, s.Family, StringComparison.OrdinalIgnoreCase)));
+        _height.Text = Fmt(s.Height);
+        _width.Text = Fmt(s.WidthFactor);
+        _oblique.Text = Fmt(s.ObliqueDegrees);
+
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(OptionsUi.Note("Stil naredbi TEXT i MTEXT. Sprema se s crtežom, a postaje i zadani stil za svaki novi crtež. Kote imaju zaseban stil (Stilovi kota). Vrijedi za nove tekstove po „U redu“."));
+        body.Children.Add(new TextBlock { Text = "Font" });
+        body.Children.Add(_font);
+        body.Children.Add(new TextBlock { Text = "Zadana visina slova (jedinice crteža)" });
+        body.Children.Add(_height);
+        body.Children.Add(new TextBlock { Text = "Faktor širine (1 = normalno)" });
+        body.Children.Add(_width);
+        body.Children.Add(new TextBlock { Text = "Nagib (stupnjevi, 0 = uspravno)" });
+        body.Children.Add(_oblique);
+        Content = OptionsUi.Section(Title, body);
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => TryBuild(out _) ? null : "Visina i faktor širine moraju biti brojevi veći od nule, a nagib broj između -85 i 85.";
+
+    public void Apply()
+    {
+        if (!TryBuild(out var style))
+        {
+            return;
+        }
+
+        _cad.ApplyTextStyle(style);
+        new CadUserOptions(_cad.DefaultSnapKinds) { PointStyle = _cad.PointStyle, TextStyle = style }.Save(CadUserSettings.OptionsPath);
+    }
+
+    private bool TryBuild(out CadTextStyle style)
+    {
+        style = CadTextStyle.Default;
+        if (!TryNumber(_height.Text, out var h) || !TryNumber(_width.Text, out var w) || !TryNumber(_oblique.Text, out var o))
+        {
+            return false;
+        }
+
+        style = new CadTextStyle(_families[Math.Max(0, _font.SelectedIndex)], h, w, o);
+        return style.IsValid;
+    }
+
+    private static string Fmt(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static bool TryNumber(string text, out double value)
+        => double.TryParse(text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+}
+
+/// <summary>Kartica „Prikaz (boje sučelja)": akcentna boja ikona (zadano narančasta).
 internal sealed class UiColorsPage : IOptionsPage
 {
     private readonly ComboBox _preset = new() { MinWidth = 220 };
@@ -420,7 +494,7 @@ internal sealed class PointStylePage : IOptionsPage
         }
 
         _cad.UsePointStyle(style);
-        new CadUserOptions(_cad.DefaultSnapKinds) { PointStyle = style }.Save(CadUserSettings.OptionsPath);
+        new CadUserOptions(_cad.DefaultSnapKinds) { PointStyle = style, TextStyle = _cad.DefaultTextStyle }.Save(CadUserSettings.OptionsPath);
     }
 
     private bool TryBuild(out CadPointStyle style)
@@ -710,7 +784,7 @@ internal sealed class SnapsPage : IOptionsPage
             }
         }
 
-        new CadUserOptions(kinds) { PointStyle = _cad.PointStyle }.Save(CadUserSettings.OptionsPath);
+        new CadUserOptions(kinds) { PointStyle = _cad.PointStyle, TextStyle = _cad.DefaultTextStyle }.Save(CadUserSettings.OptionsPath);
         _cad.UseDefaultSnapKinds(kinds);
     }
 

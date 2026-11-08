@@ -64,7 +64,7 @@ public static class PlotRenderer
             {
                 // Širina polilinije (PLINE W/H) je geometrija: puni oblik u istoj boji ispisa, neovisno o debljini linije.
                 using var fillPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = paint.Color };
-                using var fillPath = new SKPath();
+                using var fillPath = new SKPath { FillType = widthFill.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding };
                 foreach (var polygon in widthFill.Polygons)
                 {
                     if (polygon.Count < 3)

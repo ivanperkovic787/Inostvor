@@ -1117,6 +1117,34 @@ public sealed class CadDocument
         ViewChanged = true;
     }
 
+    /// <summary>Stil teksta (TEXT/MTEXT) spremljen s crtežom; <c>null</c> = crtež ga nema (vrijedi korisnikov zadani). Ne ulazi u reviziju ni povijest.</summary>
+    public CadTextStyle? TextStyle { get; private set; }
+
+    /// <summary>Postavlja stil teksta pročitan iz datoteke (čitač, prije objave dokumenta); ne mijenja stanje „izmijenjeno".</summary>
+    public void SetTextStyle(CadTextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        TextStyle = style;
+    }
+
+    /// <summary>Korisnička promjena stila teksta (Opcije → Stil teksta); ponudi crtež za spremanje, ne ulazi u povijest.</summary>
+    public void ChangeTextStyle(CadTextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        if (!style.IsValid)
+        {
+            throw new ArgumentException("Neispravan stil teksta.", nameof(style));
+        }
+
+        if (TextStyle == style)
+        {
+            return;
+        }
+
+        TextStyle = style;
+        ViewChanged = true;
+    }
+
     private void AddLoss(CadAttributeLossScope scope, string attribute)
     {
         var i = _attributeLoss.FindIndex(x => x.Scope == scope && string.Equals(x.Attribute, attribute, StringComparison.Ordinal));
