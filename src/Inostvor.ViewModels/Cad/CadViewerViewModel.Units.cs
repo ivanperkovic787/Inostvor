@@ -78,6 +78,38 @@ public sealed partial class CadViewerViewModel
         return StartHatch(settings);
     }
 
+    private CadClipboard? _clipboard;
+
+    private void StoreClipboard(CadClipboard clipboard) => _clipboard = clipboard;
+
+    /// <summary>Priprema lijepljenje: slojevi iz međuspremnika koji u ovom crtežu ne postoje stvaraju se s istim svojstvima.</summary>
+    private bool PrepareClipboardPaste()
+    {
+        if (_clipboard is not { } clipboard || _document is null)
+        {
+            Log("PASTECLIP: međuspremnik je prazan. Najprije COPYCLIP (Ctrl+C).");
+            InquiryText = "PASTECLIP: međuspremnik je prazan.";
+            return false;
+        }
+
+        var added = false;
+        foreach (var layer in clipboard.Layers)
+        {
+            if (_document.FindLayer(layer.Name) is null)
+            {
+                _document.AddLayer(layer, "Sloj " + layer.Name);
+                added = true;
+            }
+        }
+
+        if (added)
+        {
+            AfterLayerChange();
+        }
+
+        return true;
+    }
+
     private void HatchPickedForEdit(CadBlock block)
     {
         _hatchSettings = block.Hatch!.Settings with { PickPoint = true };

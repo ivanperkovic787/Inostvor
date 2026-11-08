@@ -282,6 +282,11 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
+        if (key == "PASTECLIP" && !PrepareClipboardPaste())
+        {
+            return false;
+        }
+
         ResetInquiry();
         if (key is "TRIM" or "EXTEND" or "FILLET" or "CHAMFER" or "STRETCH" && _selection.Count > 0)
         {
@@ -363,6 +368,8 @@ public sealed partial class CadViewerViewModel
             "VTEXT" => NewVectorTextTool(),
             "HATCH" => new CadHatchTool(_hatchSettings),
             "HATCHEDIT" => new CadHatchEditTool(HatchPickedForEdit, SelectedHatches(), _hatchSettings),
+            "COPYCLIP" => new CadCopyClipTool(preselected, StoreClipboard),
+            "PASTECLIP" => new CadPasteTool(_clipboard!),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),

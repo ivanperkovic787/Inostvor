@@ -1674,6 +1674,14 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
+            // Ctrl+C / Ctrl+V: kopiranje i lijepljenje CAD objekata među crtežima (kad fokus nije u tekstualnom polju).
+            if (e.Key is Windows.System.VirtualKey.C or Windows.System.VirtualKey.V && IsControlDown() && !IsShiftDown())
+            {
+                CadViewer.RunCommandByName(e.Key == Windows.System.VirtualKey.C ? "COPYCLIP" : "PASTECLIP");
+                e.Handled = true;
+                return;
+            }
+
             // Delete brise odabrane CAD entitete. Uvjet je STANJE aplikacije (CAD mod, nije tekstualno polje), ne fokus canvasa —
             // isti obrazac kao Delete u Nestingu. Blok VRACA prije Job/Nesting grana ispod, pa Delete u CAD modu nikad ne dira JOB.
             if (e.Key == Windows.System.VirtualKey.Delete && CadViewer.CanDelete)
