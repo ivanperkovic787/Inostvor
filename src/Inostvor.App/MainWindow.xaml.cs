@@ -209,6 +209,9 @@ public sealed partial class MainWindow : Window
                 case "UNITS":
                     OpenUnitsDialog();
                     break;
+                case "HATCH":
+                    OpenHatchDialog();
+                    break;
             }
         };
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
@@ -1049,6 +1052,20 @@ public sealed partial class MainWindow : Window
         try
         {
             await Controls.UnitsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>HATCH: prozor s postavkama šrafure; „Odaberi točku/objekte” pokreće naredbu, a Odustani ne mijenja ništa.</summary>
+    private async void OpenHatchDialog()
+    {
+        try
+        {
+            await Controls.HatchDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
             ReturnFocusToCadCommand();
         }
         catch (Exception ex)

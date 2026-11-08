@@ -361,7 +361,7 @@ public sealed partial class CadViewerViewModel
             "MEASURE" => new CadDivideMeasureTool(measure: true),
             "DONUT" => new CadDonutTool(),
             "VTEXT" => NewVectorTextTool(),
-            "HATCH" => new CadHatchTool(),
+            "HATCH" => new CadHatchTool(_hatchSettings),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
@@ -510,7 +510,7 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS":
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "HATCH":
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);
