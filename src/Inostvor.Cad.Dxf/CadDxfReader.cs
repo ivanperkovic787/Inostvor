@@ -220,11 +220,39 @@ public static class CadDxfReader
             doc.AddWarning(reason + " — učitano kao obične zatvorene polilinije (tekst se ne može uređivati).");
         }
 
+        // Šrafura: potpuni skupovi linija s oznakama INOSTVOR_HATCH vraćaju se kao jedan objekt.
+        var hatches = new Dictionary<EntityObject, CadHatchDxf.Group>(ReferenceEqualityComparer.Instance);
+        var hatchGroups = CadHatchDxf.Scan(source.Entities.Polylines2D, out var hatchProblems);
+        foreach (var hatchGroup in hatchGroups)
+        {
+            foreach (var member in hatchGroup.Members)
+            {
+                hatches[member] = hatchGroup;
+            }
+        }
+
+        foreach (var (_, reason) in hatchProblems)
+        {
+            doc.AddWarning(reason + " — učitano kao obične polilinije.");
+        }
+
         foreach (var e in source.Entities.All)
         {
             if (e is null)
             {
                 continue; // netDxf zna vratiti null za zapis koji ne razumije (npr. REGION); sirovo skeniranje ga evidentira
+            }
+
+            if (hatches.TryGetValue(e, out var hatchOwner))
+            {
+                seenModelled++;
+                if (ReferenceEquals(e, hatchOwner.First))
+                {
+                    doc.Add(ApplyEntityStyle(hatchOwner.Block, e));
+                    doc.RegisterEntityAttributeLoss(EntityAttributesLost(e));
+                }
+
+                continue;
             }
 
             if (vectorTexts.TryGetValue(e, out var textGroup))

@@ -1,6 +1,6 @@
 namespace Inostvor.Cad;
 
-/// <summary>Slojevi koji nastaju sami pri prvoj uporabi (kao POINTS): TEXT (ACI 30, narančasta) i HATCH (ACI 9, siva).</summary>
+/// <summary>Slojevi koji nastaju sami pri prvoj uporabi (kao POINTS): TEXT (ACI 30, narančasta) i HATCH (ACI 8, tamnosiva).</summary>
 public static class CadAutoLayers
 {
     public const string TextLayerName = "TEXT";
@@ -9,7 +9,7 @@ public static class CadAutoLayers
 
     public const string HatchLayerName = "HATCH";
 
-    public const int HatchLayerColor = 9;
+    public const int HatchLayerColor = 8;
 
     public static CadLayer TextLayer => new(TextLayerName, TextLayerColor);
 

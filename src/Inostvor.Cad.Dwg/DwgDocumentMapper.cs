@@ -166,12 +166,27 @@ internal static class DwgDocumentMapper
                     break;
                 case CadBlock b:
                     // Razbijena kota/tekst: kao DXF izvoz, otvorene polilinije poteza.
-                    foreach (var stroke in b.Strokes.Where(s => s.Count >= 2))
+                    var strokeList = b.Strokes.Where(s => s.Count >= 2).ToList();
+                    var blockId = b.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    for (var si = 0; si < strokeList.Count; si++)
                     {
                         var pl = new LwPolyline { IsClosed = false, Layer = LayerOf(b.Layer) };
-                        foreach (var q in stroke)
+                        foreach (var q in strokeList[si])
                         {
                             pl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
+                        }
+
+                        if (b.Kind == CadBlockKind.Hatch)
+                        {
+                            // Šrafura ostaje jedan objekt: oznake skupa i postavke u XDATA (kao DXF).
+                            if (!doc.AppIds.Contains(HatchApp))
+                            {
+                                doc.AppIds.Add(new AppId(HatchApp));
+                            }
+
+                            pl.ExtendedData.Add(
+                                doc.AppIds[HatchApp],
+                                new Acs.XData.ExtendedData(CadHatchCodec.Records(b, blockId, si, strokeList.Count).Select(r => (Acs.XData.ExtendedDataRecord)new Acs.XData.ExtendedDataString(r))));
                         }
 
                         doc.Entities.Add(pl);
@@ -223,6 +238,8 @@ internal static class DwgDocumentMapper
 
     /// <summary>Naziv aplikacije proširenih podataka (isti kao u DXF-u).</summary>
     internal const string VectorTextApp = "INOSTVOR_VTEXT";
+
+    internal const string HatchApp = "INOSTVOR_HATCH";
 
     /// <summary>Zapisi po konturi (za svaku konturu s najmanje 3 točke); <c>null</c> kad se parametri ne mogu zapisati bez gubitka (krivulja).</summary>
     internal static List<List<string>>? VectorTextRecords(CadVectorTextObject vt)

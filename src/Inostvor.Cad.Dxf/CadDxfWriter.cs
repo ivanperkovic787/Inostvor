@@ -168,10 +168,18 @@ public static class CadDxfWriter
             if (e is CadBlock block)
             {
                 // Blok (razbijena kota) se u DXF-u sprema kao otvorene polilinije svojih poteza; pri učitavanju je to obična geometrija.
-                foreach (var stroke in block.Strokes.Where(s => s.Count >= 2))
+                // Šrafura (HATCH) uz to nosi oznake skupa i postavke (INOSTVOR_HATCH), pa se pri otvaranju ponovno sastavlja u jedan objekt.
+                var writable = block.Strokes.Where(s => s.Count >= 2).ToList();
+                var hatchId = block.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                for (var si = 0; si < writable.Count; si++)
                 {
-                    var poly = new Polyline2D(stroke.Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), false) { Layer = layer };
+                    var poly = new Polyline2D(writable[si].Select(p => new Polyline2DVertex(p.X, p.Y)).ToList(), false) { Layer = layer };
                     ApplyStyle(poly, e);
+                    if (block.Kind == CadBlockKind.Hatch)
+                    {
+                        poly.XData.Add(CadHatchDxf.Encode(block, hatchId, si, writable.Count));
+                    }
+
                     dxf.Entities.Add(poly);
                 }
 

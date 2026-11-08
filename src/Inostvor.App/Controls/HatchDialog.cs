@@ -21,7 +21,14 @@ internal static class HatchDialog
 
     private const double SwatchHeight = 56;
 
-    private static readonly string[] IslandNames = ["Normalno (rupe prazne, otoci u rupama šrafirani)", "Vanjsko (samo prva razina rupa)", "Zanemari (bez rupa)"];
+    private static readonly string[] IslandNames = ["Normalno", "Vanjsko", "Zanemari"];
+
+    private static readonly string[] IslandHints =
+    [
+        "Normalno: rupe ostaju prazne, a otok u rupi se šrafira.",
+        "Vanjsko: samo prva razina rupa je prazna, otoci unutar njih se ne šrafiraju.",
+        "Zanemari: šrafira se cijelo područje, rupe se zanemaruju.",
+    ];
 
     public static async Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad)
     {
@@ -33,7 +40,7 @@ internal static class HatchDialog
         var current = editing ?? cad.HatchSettings;
         var selectedPattern = Math.Clamp(current.Pattern, 0, CadHatchPatterns.Names.Count - 1);
 
-        var islands = Combo(IslandNames, (int)current.Islands);
+        var selectedIslands = (int)current.Islands;
         var angle = new TextBox { Text = current.AngleDegrees.ToString("0.####", CultureInfo.InvariantCulture), MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
         var spacing = new TextBox { Text = current.Spacing.ToString("0.####", CultureInfo.InvariantCulture), MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed), Visibility = Visibility.Collapsed };
@@ -95,12 +102,63 @@ internal static class HatchDialog
             grid.Children.Add(button);
         }
 
-        var panel = new StackPanel { Spacing = 6, MinWidth = 520 };
+        // Otoci: tri sličice (normalno / vanjsko / zanemari) umjesto padajućeg popisa.
+        var islandButtons = new List<ToggleButton>();
+        var islandRow = new Grid { ColumnSpacing = 6 };
+        for (var i = 0; i < IslandNames.Length; i++)
+        {
+            islandRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var index = i;
+            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+            content.Children.Add(new Border
+            {
+                BorderBrush = stroke,
+                BorderThickness = new Thickness(1),
+                Opacity = 0.9,
+                Child = IslandSwatch(i, stroke),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+            content.Children.Add(new TextBlock { Text = IslandNames[i], FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var button = new ToggleButton
+            {
+                Content = content,
+                IsChecked = i == selectedIslands,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Padding = new Thickness(4),
+                MinHeight = 0,
+            };
+            ToolTipService.SetToolTip(button, IslandHints[i]);
+            button.Click += (_, _) =>
+            {
+                selectedIslands = index;
+                for (var k = 0; k < islandButtons.Count; k++)
+                {
+                    islandButtons[k].IsChecked = k == index;
+                }
+            };
+            islandButtons.Add(button);
+            Grid.SetColumn(button, i);
+            islandRow.Children.Add(button);
+        }
+
+        // Vrste u području koje se pomiče prema dolje: novih vrsta može biti još.
+        var patternScroll = new ScrollViewer
+        {
+            Content = grid,
+            MaxHeight = 250,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 0, 12, 0),
+        };
+
+        var panel = new StackPanel { Spacing = 6, MinWidth = 600 };
         panel.Children.Add(new TextBlock { Text = "Vrsta šrafure", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        panel.Children.Add(grid);
+        panel.Children.Add(patternScroll);
         panel.Children.Add(Row("Kut (°)", angle));
         panel.Children.Add(Row("Razmak", spacing));
-        panel.Children.Add(Row("Otoci", islands));
+        panel.Children.Add(new TextBlock { Text = "Otoci (konture unutar područja)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+        panel.Children.Add(islandRow);
         panel.Children.Add(problem);
         panel.Children.Add(new TextBlock
         {
@@ -120,6 +178,7 @@ internal static class HatchDialog
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
         };
+        dialog.Resources["ContentDialogMaxWidth"] = 800.0; // zadana širina (548) odsijeca sličice
 
         // Neispravan unos ne zatvara prozor: poruka ostaje u prozoru.
         bool TryRead(out double angleValue, out double spacingValue)
@@ -141,7 +200,7 @@ internal static class HatchDialog
         }
 
         var chosen = new CadHatchSettings(
-            selectedPattern, a, s, (CadHatchIslands)Math.Max(0, islands.SelectedIndex), PickPoint: editing is not null || result == ContentDialogResult.Primary);
+            selectedPattern, a, s, (CadHatchIslands)Math.Clamp(selectedIslands, 0, 2), PickPoint: editing is not null || result == ContentDialogResult.Primary);
         if (editing is not null && result == ContentDialogResult.Primary)
         {
             _ = cad.EditSelectedHatches(chosen);
@@ -178,16 +237,36 @@ internal static class HatchDialog
         return canvas;
     }
 
-    private static ComboBox Combo(string[] items, int selected)
+    /// <summary>Sličica otoka: vanjski pravokutnik, rupa i otok u rupi; šrafirano je ono što bi nastalo za taj način.</summary>
+    private static Canvas IslandSwatch(int mode, Brush stroke)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
-        foreach (var item in items)
+        const double w = 64;
+        const double h = 48;
+        var canvas = new Canvas { Width = w, Height = h };
+        CadPoint[] outer = [new(0, 0), new(w, 0), new(w, h), new(0, h)];
+        CadPoint[] hole = [new(12, 9), new(52, 9), new(52, 39), new(12, 39)];
+        CadPoint[] island = [new(24, 18), new(40, 18), new(40, 30), new(24, 30)];
+        IReadOnlyList<IReadOnlyList<CadPoint>> rings = mode switch
         {
-            box.Items.Add(item);
+            0 => [outer, hole, island],
+            1 => [outer, hole],
+            _ => [outer],
+        };
+
+        foreach (var line in CadHatchPatterns.Generate(rings, 0, 45.0, 5.0))
+        {
+            canvas.Children.Add(new Line { X1 = line[0].X, Y1 = h - line[0].Y, X2 = line[1].X, Y2 = h - line[1].Y, Stroke = stroke, StrokeThickness = 1.0 });
         }
 
-        box.SelectedIndex = selected;
-        return box;
+        foreach (var (x, y, rw, rh) in new[] { (12.0, 9.0, 40.0, 30.0), (24.0, 18.0, 16.0, 12.0) })
+        {
+            var rect = new Rectangle { Width = rw, Height = rh, Stroke = stroke, StrokeThickness = 1.5 };
+            Canvas.SetLeft(rect, x);
+            Canvas.SetTop(rect, y);
+            canvas.Children.Add(rect);
+        }
+
+        return canvas;
     }
 
     private static Grid Row(string label, FrameworkElement editor)
