@@ -942,6 +942,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.HudStage.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.HudScale.get -> string!
 Inostvor.ViewModels.Cad.CadViewerViewModel.HudScaleBarPixels.get -> double
 Inostvor.ViewModels.Cad.CadViewerViewModel.Document.get -> Inostvor.Cad.CadDocument?
+static Inostvor.ViewModels.Cad.CadViewerViewModel.Diagnostics.get -> System.Action<string!>?
+static Inostvor.ViewModels.Cad.CadViewerViewModel.Diagnostics.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.HasDocument.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.Error.get -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.HasError.get -> bool

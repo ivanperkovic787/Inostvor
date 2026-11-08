@@ -124,6 +124,7 @@ internal static class CadSceneBuilder
     {
         ArgumentNullException.ThrowIfNull(document);
 
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         var contours = new List<Contour>(document.Entities.Count);
         var widthFills = new Dictionary<int, SceneWidthFill>();
         var skipped = 0;
@@ -146,30 +147,6 @@ internal static class CadSceneBuilder
                 continue;
             }
 
-            if (entity is CadBlock block)
-            {
-                if (!AddStrokes(contours, block.Strokes, block.Id, block.Layer))
-                {
-                    skipped++;
-                }
-
-                continue;
-            }
-
-            if (entity is CadVectorTextObject vectorText)
-            {
-                // Konture slova su zatvorene: prva se točka dodaje na kraj da se obris zatvori.
-                var closed = vectorText.ContoursClosed
-                    ? vectorText.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c, c[0]])
-                    : vectorText.Contours;
-                if (!AddStrokes(contours, closed, vectorText.Id, vectorText.Layer))
-                {
-                    skipped++;
-                }
-
-                continue;
-            }
-
             if (entity is CadPointMark mark)
             {
                 if (!AddPointMark(contours, mark))
@@ -180,59 +157,28 @@ internal static class CadSceneBuilder
                 continue;
             }
 
-            var segments = new List<ISegment>();
-            try
+            // Ostali entiteti ovise SAMO o sebi (nepromjenjiv zapis): konture se pamte po instanci entiteta, pa pri promjeni
+            // dokumenta (nova linija, brisanje, undo) ostaje poznato sve osim novog/izmijenjenog. Sprječava ponovnu tesselaciju
+            // cijelog crteža (npr. vektorskog teksta) na svaki klik.
+            var built = EntityCache.GetValue(entity, BuildEntity);
+            contours.AddRange(built.Contours);
+            if (built.Fill is { } fill)
             {
-                switch (entity)
-                {
-                    case CadLine line:
-                        AddLine(segments, P(line.Start), P(line.End));
-                        break;
-                    case CadArc arc:
-                        AddArc(segments, P(arc.Center), arc.Radius, arc.StartAngle * Math.PI / 180.0, arc.SweepRadians);
-                        break;
-                    case CadCircle circle:
-                        AddArc(segments, P(circle.Center), circle.Radius, 0.0, Math.Tau);
-                        break;
-                    case CadPolyline poly:
-                        AddPolyline(segments, poly);
-                        break;
-                    case CadEllipse ellipse:
-                        if (AddEllipse(segments, ellipse))
-                        {
-                            overCap++;
-                        }
-
-                        break;
-                    case CadSpline spline:
-                        AddSpline(segments, spline);
-                        break;
-                    default:
-                        skipped++;
-                        continue;
-                }
-
-                if (segments.Count == 0)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                contours.Add(new Contour(entity.Id, new Polyline2(segments), entity.Layer, ContourKind.Unclassified, closedByTolerance: false));
-                if (entity is CadPolyline widePolyline && CadPolylineWidth.HasWidth(widePolyline))
-                {
-                    var shapes = CadPolylineWidth.Polygons(widePolyline);
-                    widthFills[entity.Id] = new SceneWidthFill(
-                        entity.Layer,
-                        [.. shapes.Select(shape => (IReadOnlyList<Point2>)[.. shape.Select(corner => P(corner))])]);
-                }
+                widthFills[entity.Id] = fill;
             }
-            catch (ArgumentException)
+
+            if (built.OverCap)
             {
-                // Degeneriran ili nepovezan lanac: entitet se ne crta, ali se broji (nikad tiho).
+                overCap++;
+            }
+
+            if (built.Skipped)
+            {
                 skipped++;
             }
         }
+
+        LastContoursMilliseconds = timer.Elapsed.TotalMilliseconds;
 
         var layerWeights = document.Layers.ToDictionary(l => l.Name, l => l.LineweightHundredths, StringComparer.Ordinal);
         var layerColors = document.Layers.ToDictionary(l => l.Name, l => CadAci.ToRgb(l.ColorIndex), StringComparer.Ordinal);
@@ -264,6 +210,7 @@ internal static class CadSceneBuilder
             }
         }
 
+        var sceneTimer = System.Diagnostics.Stopwatch.StartNew();
         var scene = new RenderScene(contours, [])
         {
             LayerColors = layerColors,
@@ -276,7 +223,87 @@ internal static class CadSceneBuilder
             ContourFillPolygons = widthFills,
             KeepSelectedStyle = true,
         };
+        LastSceneMilliseconds = sceneTimer.Elapsed.TotalMilliseconds;
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
+    }
+
+    /// <summary>Dijagnostika: trajanje zadnjeg prikupljanja kontura i zadnje izgradnje <see cref="RenderScene"/> (segmenti + prostorni indeks), ms.</summary>
+    internal static double LastContoursMilliseconds { get; private set; }
+
+    internal static double LastSceneMilliseconds { get; private set; }
+
+    private sealed record EntityScene(IReadOnlyList<Contour> Contours, SceneWidthFill? Fill, bool OverCap, bool Skipped);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadEntity, EntityScene> EntityCache = new();
+
+    /// <summary>Konture jednog entiteta (bez kota i točaka, koji ovise o drugim podacima). Rezultat se pamti po instanci entiteta.</summary>
+    private static EntityScene BuildEntity(CadEntity entity)
+    {
+        var contours = new List<Contour>(1);
+        if (entity is CadBlock block)
+        {
+            return new EntityScene(contours, null, false, !AddStrokes(contours, block.Strokes, block.Id, block.Layer));
+        }
+
+        if (entity is CadVectorTextObject vectorText)
+        {
+            // Konture slova su zatvorene: prva se točka dodaje na kraj da se obris zatvori.
+            var closed = vectorText.ContoursClosed
+                ? vectorText.Contours.Select(c => (IReadOnlyList<CadPoint>)[.. c, c[0]])
+                : vectorText.Contours;
+            return new EntityScene(contours, null, false, !AddStrokes(contours, closed, vectorText.Id, vectorText.Layer));
+        }
+
+        var segments = new List<ISegment>();
+        var overCap = false;
+        try
+        {
+            switch (entity)
+            {
+                case CadLine line:
+                    AddLine(segments, P(line.Start), P(line.End));
+                    break;
+                case CadArc arc:
+                    AddArc(segments, P(arc.Center), arc.Radius, arc.StartAngle * Math.PI / 180.0, arc.SweepRadians);
+                    break;
+                case CadCircle circle:
+                    AddArc(segments, P(circle.Center), circle.Radius, 0.0, Math.Tau);
+                    break;
+                case CadPolyline poly:
+                    AddPolyline(segments, poly);
+                    break;
+                case CadEllipse ellipse:
+                    overCap = AddEllipse(segments, ellipse);
+                    break;
+                case CadSpline spline:
+                    AddSpline(segments, spline);
+                    break;
+                default:
+                    return new EntityScene(contours, null, false, true);
+            }
+
+            if (segments.Count == 0)
+            {
+                return new EntityScene(contours, null, overCap, true);
+            }
+
+            contours.Add(new Contour(entity.Id, new Polyline2(segments), entity.Layer, ContourKind.Unclassified, closedByTolerance: false));
+            SceneWidthFill? fill = null;
+            if (entity is CadPolyline widePolyline && CadPolylineWidth.HasWidth(widePolyline))
+            {
+                var shapes = CadPolylineWidth.Polygons(widePolyline);
+                fill = new SceneWidthFill(
+                    entity.Layer,
+                    [.. shapes.Select(shape => (IReadOnlyList<Point2>)[.. shape.Select(corner => P(corner))])]);
+            }
+
+            return new EntityScene(contours, fill, overCap, false);
+        }
+        catch (ArgumentException)
+        {
+            // Degeneriran ili nepovezan lanac: entitet se ne crta, ali se broji (nikad tiho).
+            return new EntityScene([], null, false, true);
+        }
     }
 
     /// <summary>Broj segmenata za elipsu uz zadanu toleranciju; <paramref name="capped"/> = tolerancija ne stane u granicu.</summary>

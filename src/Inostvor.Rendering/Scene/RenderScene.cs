@@ -13,7 +13,7 @@ namespace Inostvor.Rendering.Scene;
 /// </summary>
 public sealed class RenderScene
 {
-    private readonly AabbTree<SceneSegment> _spatialIndex = new();
+    private readonly AabbTree<ContourIndex> _spatialIndex = new();
 
     public RenderScene(
         IReadOnlyList<Contour> contours,
@@ -27,28 +27,62 @@ public sealed class RenderScene
         Issues = issues;
         _excludedContourIds = excludedContourIds is { Count: > 0 } ? [.. excludedContourIds] : [];
 
+        // DVORAZINSKI indeks: svaka kontura ima VLASTITO stablo segmenata (gradi se jednom i pamti po instanci konture), a gornje stablo
+        // sadrži samo okvire kontura. Izmjena jedne konture (CAD: nova linija) više ne sortira desetke tisuća segmenata cijele scene.
         var segments = new List<SceneSegment>();
-        var indexItems = new List<(Aabb Box, SceneSegment Item)>();
+        var topItems = new List<(Aabb Box, ContourIndex Item)>(contours.Count);
         var bounds = default(Aabb?);
         foreach (var contour in contours)
         {
-            for (var i = 0; i < contour.Polyline.Count; i++)
+            var index = ContourIndexes.GetValue(contour, static c => new ContourIndex(c));
+            if (index.Bounds is not { } box)
             {
-                var segment = new SceneSegment(contour, i, contour.Polyline[i]);
-                var box = segment.Segment.Bounds;
-                segments.Add(segment);
-                indexItems.Add((box, segment));
-                bounds = bounds is null ? box : bounds.Value.Union(box);
+                continue;
             }
+
+            segments.AddRange(index.Items);
+            topItems.Add((box, index));
+            bounds = bounds is null ? box : bounds.Value.Union(box);
         }
 
-        // ADR-M1: skupna balansirana izgradnja (O(n log² n)); inkrementalni Insert degradira na
+        // ADR-M1: skupna balansirana izgradnja (O(n log² n)) na obje razine; inkrementalni Insert degradira na
         // O(n²) za velike scene s dugim lancima segmenata (tesselirani DXF obris → 15 min + crash).
-        _spatialIndex.Build(indexItems);
+        _spatialIndex.Build(topItems);
 
         Segments = segments;
         _contourBounds = bounds;
     }
+
+    /// <summary>Segmenti jedne konture + njihovo vlastito stablo i okvir; nepromjenjivo nakon izgradnje, pa se dijeli među scenama.</summary>
+    private sealed class ContourIndex
+    {
+        public ContourIndex(Contour contour)
+        {
+            var items = new SceneSegment[contour.Polyline.Count];
+            var entries = new List<(Aabb Box, SceneSegment Item)>(items.Length);
+            Aabb? contourBounds = null;
+            for (var i = 0; i < items.Length; i++)
+            {
+                var segment = new SceneSegment(contour, i, contour.Polyline[i]);
+                var box = segment.Segment.Bounds;
+                items[i] = segment;
+                entries.Add((box, segment));
+                contourBounds = contourBounds is null ? box : contourBounds.Value.Union(box);
+            }
+
+            Items = items;
+            Bounds = contourBounds;
+            Tree.Build(entries);
+        }
+
+        public SceneSegment[] Items { get; }
+
+        public AabbTree<SceneSegment> Tree { get; } = new();
+
+        public Aabb? Bounds { get; }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Contour, ContourIndex> ContourIndexes = new();
 
     private readonly HashSet<int> _excludedContourIds;
     private readonly Aabb? _contourBounds;
@@ -331,7 +365,12 @@ public sealed class RenderScene
     public void QueryVisible(Aabb visibleWorld, ICollection<SceneSegment> results)
     {
         ArgumentNullException.ThrowIfNull(results);
-        _spatialIndex.Query(visibleWorld, results);
+        var hits = new List<ContourIndex>();
+        _spatialIndex.Query(visibleWorld, hits);
+        foreach (var hit in hits)
+        {
+            hit.Tree.Query(visibleWorld, results);
+        }
     }
 
     public static RenderScene Empty { get; } = new([], []);

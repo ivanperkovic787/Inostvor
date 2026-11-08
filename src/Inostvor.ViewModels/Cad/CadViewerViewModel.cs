@@ -2005,15 +2005,26 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     private void SynchronizeAfterModelChange(CadDocument document)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         _selection.Prune(document);
         _built = CadSceneBuilder.Build(document);
+        var tBuild = sw.Elapsed.TotalMilliseconds;
         HudFootprint = FormatFootprint(document);
         WarningsText = BuildWarnings(document, _built);
+        var tWarn = sw.Elapsed.TotalMilliseconds;
         UpdateSelectionText();
         RaiseSelectionState();
         RaiseSaveState();
+        var tState = sw.Elapsed.TotalMilliseconds;
         PushScene(keepView: true);
+        var tPush = sw.Elapsed.TotalMilliseconds;
+        Diagnostics?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"SynchronizeAfterModelChange: ukupno {tPush:F1} ms (scena {tBuild:F1} = konture {CadSceneBuilder.LastContoursMilliseconds:F1} + indeks {CadSceneBuilder.LastSceneMilliseconds:F1}, upozorenja {tWarn - tBuild:F1}, stanje {tState - tWarn:F1}, PushScene {tPush - tState:F1}); entiteta {document.Entities.Count}"));
     }
+
+    /// <summary>Dijagnostika (samo za mjerenje): prima kratke tekstove o trajanju skupih koraka. Zadano <c>null</c> = ništa se ne zapisuje.</summary>
+    public static Action<string>? Diagnostics { get; set; }
 
     private void RaiseSelectionState()
     {

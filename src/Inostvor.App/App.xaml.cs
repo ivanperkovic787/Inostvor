@@ -40,6 +40,11 @@ public partial class App : Application
         var messenger = WeakReferenceMessenger.Default;
         Inostvor.Cad.CadGlyphs.Source = new SkiaGlyphSource();
         Inostvor.App.Controls.CursorBlanker.Heal(); // ako je prethodni proces pao sa skrivenom strelicom
+        if (Environment.GetEnvironmentVariable("INOSTVOR_TRACE") == "1")
+        {
+            Inostvor.ViewModels.Cad.CadViewerViewModel.Diagnostics = text => Serilog.Log.Information("PerfProbe/model: {Text}", text);
+        }
+
 
         var logDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
