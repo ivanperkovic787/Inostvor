@@ -1090,6 +1090,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.HatchSettings.get -> Inostvor.Cad.Cad
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedHatchSettings.get -> Inostvor.Cad.CadHatchSettings?
 Inostvor.ViewModels.Cad.CadViewerViewModel.EditSelectedHatches(Inostvor.Cad.CadHatchSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartHatch(Inostvor.Cad.CadHatchSettings! settings) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.RequestRepaint() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetHatchPickMode(bool pickPoint) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateHatchSettings(Inostvor.Cad.CadHatchSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings

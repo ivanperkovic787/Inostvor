@@ -22,6 +22,8 @@ internal static class HatchDialog
 
     private const double SwatchHeight = 56;
 
+    private static Action? _closeCurrent;
+
     private static readonly string[] IslandNames = ["Normalno", "Vanjsko", "Zanemari"];
 
     private static readonly string[] IslandHints =
@@ -261,7 +263,15 @@ internal static class HatchDialog
             return new CadHatchSettings(pattern(), r.Angle, r.Ok ? r.Spacing : 1.0, (CadHatchIslands)Math.Clamp(islands(), 0, 2), pickPoint);
         }
 
-        if (!cad.StartHatch(Current()))
+        // Ponovni poziv HATCH ne smije ostaviti stari panel otvoren (bez naredbe ostaje „duh” na ekranu): stari se zatvara, naredba prekida.
+        _closeCurrent?.Invoke();
+        _closeCurrent = null;
+        if (cad.ActiveToolName == "HATCH")
+        {
+            _ = cad.CancelGesture();
+        }
+
+        if (!cad.StartHatch(Current()) || cad.ActiveToolName != "HATCH")
         {
             return;
         }
@@ -346,6 +356,14 @@ internal static class HatchDialog
             },
         };
 
+        void Close()
+        {
+            cad.PropertyChanged -= OnChanged;
+            popup.IsOpen = false;
+            popup.Child = null;
+            _ = popup.DispatcherQueue?.TryEnqueue(cad.RequestRepaint);
+        }
+
         void OnChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (switching || e.PropertyName != nameof(CadViewerViewModel.ActiveToolName) || cad.ActiveToolName == "HATCH")
@@ -353,11 +371,11 @@ internal static class HatchDialog
                 return;
             }
 
-            cad.PropertyChanged -= OnChanged;
-            popup.IsOpen = false;
+            Close();
         }
 
         cad.PropertyChanged += OnChanged;
+        _closeCurrent = Close;
         popup.IsOpen = true;
         problem.Visibility = Visibility.Collapsed;
     }

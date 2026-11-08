@@ -62,6 +62,9 @@ public sealed partial class CadViewerViewModel
         return StartHatch(settings);
     }
 
+    /// <summary>Ponovno iscrtava crtež (bez promjene pogleda); npr. nakon zatvaranja panela koji je prekrivao platno.</summary>
+    public void RequestRepaint() => PushScene(keepView: true);
+
     private CadBlock[] SelectedHatches()
         => [.. SelectedEntities().OfType<CadBlock>().Where(b => b is { Kind: CadBlockKind.Hatch, Hatch: not null })];
 
