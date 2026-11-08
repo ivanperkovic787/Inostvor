@@ -105,6 +105,13 @@ public static class CadHatchBoundary
             case CadPolyline p:
                 AddPolyline(list, p);
                 break;
+            case CadVectorTextObject text:
+                foreach (var contour in text.Contours.Where(c => c.Count >= text.MinContourPoints))
+                {
+                    AddPath(list, contour, close: text.ContoursClosed);
+                }
+
+                break;
             case CadSpline s:
                 AddPath(list, s.Approximation, close: s.Closed);
                 break;

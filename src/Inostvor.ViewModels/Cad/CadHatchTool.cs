@@ -51,7 +51,7 @@ internal sealed class CadHatchTool(CadHatchSettings settings) : CadTool
             return CadToolOutcome.Nothing;
         }
 
-        if (CadHatchFill.RingOf(entity) is null)
+        if (CadHatchFill.RingsOf(entity).Count == 0)
         {
             return CadToolOutcome.Say("  HATCH: objekt nije zatvorena kontura (podržano: zatvorena polilinija, pravokutnik, kružnica).");
         }
@@ -99,7 +99,7 @@ internal sealed class CadHatchTool(CadHatchSettings settings) : CadTool
         var groups = new List<IReadOnlyList<IReadOnlyList<CadPoint>>>(_regions);
         if (_pickedEntities.Count > 0)
         {
-            groups.Add([.. _pickedEntities.Select(CadHatchFill.RingOf).OfType<IReadOnlyList<CadPoint>>()]);
+            groups.Add([.. _pickedEntities.SelectMany(CadHatchFill.RingsOf)]);
         }
 
         var definition = new CadHatchDefinition(groups, settings);

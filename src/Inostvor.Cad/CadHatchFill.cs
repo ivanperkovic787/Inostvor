@@ -22,11 +22,7 @@ public sealed record CadHatchDefinition(IReadOnlyList<IReadOnlyList<IReadOnlyLis
         var lines = new List<IReadOnlyList<CadPoint>>();
         foreach (var rings in Regions)
         {
-            lines.AddRange(CadHatchFill.Lines(rings, Settings.AngleDegrees, Settings.Spacing));
-            if (Settings.Pattern == 1)
-            {
-                lines.AddRange(CadHatchFill.Lines(rings, Settings.AngleDegrees + 90.0, Settings.Spacing));
-            }
+            lines.AddRange(CadHatchPatterns.Generate(rings, Settings.Pattern, Settings.AngleDegrees, Settings.Spacing));
         }
 
         return lines;
@@ -140,6 +136,20 @@ public static class CadHatchFill
         }
     }
 
+    /// <summary>Svi prsteni entiteta: jedan za zatvorenu konturu, a Vector Text daje prsten za svaku zatvorenu konturu slova. Prazno ako ih nema.</summary>
+    public static IReadOnlyList<IReadOnlyList<CadPoint>> RingsOf(CadEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity is CadVectorTextObject text)
+        {
+            return text.ContoursClosed
+                ? [.. text.Contours.Where(c => c.Count >= Math.Max(3, text.MinContourPoints)).Select(c => (IReadOnlyList<CadPoint>)c)]
+                : [];
+        }
+
+        return RingOf(entity) is { } ring ? [ring] : [];
+    }
+
     private static bool IsSamePoint(CadPoint a, CadPoint b)
         => Math.Abs(a.X - b.X) <= 1e-6 && Math.Abs(a.Y - b.Y) <= 1e-6;
 
@@ -193,7 +203,7 @@ public static class CadHatchFill
     {
         ArgumentNullException.ThrowIfNull(entities);
         var all = entities as IReadOnlyCollection<CadEntity> ?? entities.ToList();
-        var rings = all.Select(RingOf).OfType<IReadOnlyList<CadPoint>>().ToList();
+        var rings = all.SelectMany(RingsOf).ToList();
 
         // Rub iz presjecišta svih objekata (područje omeđeno s više linija/lukova); ako ga nema, najmanja zatvorena kontura koja sadrži točku.
         var outer = CadHatchBoundary.Find(all, point) ?? rings.Where(r => Contains(r, point)).OrderBy(Area).FirstOrDefault();
@@ -229,7 +239,8 @@ public static class CadHatchFill
     /// Dužine šrafure (svaka kao potez od dvije točke). Prazno ako nema prstena, razmak nije pozitivan ili bi dužina bilo preko
     /// ograničenja (razmak je premalen za veličinu crteža).
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<CadPoint>> Lines(IReadOnlyList<IReadOnlyList<CadPoint>> rings, double angleDegrees, double spacing)
+    public static IReadOnlyList<IReadOnlyList<CadPoint>> Lines(
+        IReadOnlyList<IReadOnlyList<CadPoint>> rings, double angleDegrees, double spacing, double periodFactor = 1.0, double phase = 0.0)
     {
         ArgumentNullException.ThrowIfNull(rings);
         var result = new List<IReadOnlyList<CadPoint>>();
@@ -245,18 +256,19 @@ public static class CadHatchFill
 
         var minY = rotated.SelectMany(r => r).Min(p => p.Y);
         var maxY = rotated.SelectMany(r => r).Max(p => p.Y);
-        if ((maxY - minY) / spacing > MaxLines)
+        var step = spacing * Math.Max(0.1, periodFactor);
+        if ((maxY - minY) / step > MaxLines)
         {
             return result;
         }
 
         // Pomak od vrhova da vodoravna linija ne padne točno na vrh konture (degenerirana presjecišta).
-        var y = minY + (spacing / 2.0);
+        var y = minY + (spacing / 2.0) + (phase * spacing);
         var back = -a;
         var bc = Math.Cos(back);
         var bs = Math.Sin(back);
         var xs = new List<double>();
-        for (; y < maxY; y += spacing)
+        for (; y < maxY; y += step)
         {
             xs.Clear();
             foreach (var ring in rotated)
