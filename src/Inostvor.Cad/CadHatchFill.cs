@@ -1,5 +1,38 @@
 namespace Inostvor.Cad;
 
+/// <summary>
+/// Zapamćena šrafura: područja (svako je skup prstenova, prvi je vanjski) i postavke. Omogućuje ponovno računanje linija pri promjeni vrste,
+/// kuta ili razmaka. Pomak, zrcaljenje i zakret preslikavaju i područja, ali kut u postavkama ostaje prvotni.
+/// </summary>
+public sealed record CadHatchDefinition(IReadOnlyList<IReadOnlyList<IReadOnlyList<CadPoint>>> Regions, CadHatchSettings Settings)
+{
+    /// <summary>Kopija s preslikanim područjima.</summary>
+    public CadHatchDefinition Map(Func<CadPoint, CadPoint> transform)
+    {
+        ArgumentNullException.ThrowIfNull(transform);
+        return this with
+        {
+            Regions = [.. Regions.Select(region => (IReadOnlyList<IReadOnlyList<CadPoint>>)[.. region.Select(ring => (IReadOnlyList<CadPoint>)[.. ring.Select(transform)])])],
+        };
+    }
+
+    /// <summary>Linije šrafure za ova područja i postavke (vrsta 1 dodaje drugi smjer, zakrenut za 90°).</summary>
+    public IReadOnlyList<IReadOnlyList<CadPoint>> Generate()
+    {
+        var lines = new List<IReadOnlyList<CadPoint>>();
+        foreach (var rings in Regions)
+        {
+            lines.AddRange(CadHatchFill.Lines(rings, Settings.AngleDegrees, Settings.Spacing));
+            if (Settings.Pattern == 1)
+            {
+                lines.AddRange(CadHatchFill.Lines(rings, Settings.AngleDegrees + 90.0, Settings.Spacing));
+            }
+        }
+
+        return lines;
+    }
+}
+
 /// <summary>Otoci (konture unutar konture) kod šrafiranja po točki: Normal = izmjenjivo (rupa, otok u rupi...), Outer = samo prva razina rupa, Ignore = bez rupa.</summary>
 public enum CadHatchIslands
 {
@@ -42,10 +75,30 @@ public static class CadHatchFill
                 return ring;
             }
 
-            case CadPolyline { Closed: true } p when p.Vertices.Count >= 3:
+            case CadSpline { Closed: true } s when s.Approximation.Count >= 3:
+                return DropRepeatedEnd([.. s.Approximation]);
+            case CadSpline s2 when s2.Approximation.Count >= 4 && IsSamePoint(s2.Approximation[0], s2.Approximation[^1]):
+                return DropRepeatedEnd([.. s2.Approximation]);
+            case CadEllipse { IsFull: true } el:
+            {
+                var ring = new List<CadPoint>(CircleSegments);
+                for (var i = 0; i < CircleSegments; i++)
+                {
+                    ring.Add(el.PointAt(el.StartParameter + (el.SweepRadians * i / CircleSegments)));
+                }
+
+                return ring;
+            }
+
+            case CadPolyline p when p.Vertices.Count >= 3 && (p.Closed || IsSamePoint(new CadPoint(p.Vertices[0].X, p.Vertices[0].Y), new CadPoint(p.Vertices[^1].X, p.Vertices[^1].Y))):
             {
                 var ring = new List<CadPoint>();
-                var v = p.Vertices;
+                var v = p.Closed ? p.Vertices : [.. p.Vertices.Take(p.Vertices.Count - 1)]; // otvorena s istim početkom i krajem = zatvorena kontura
+                if (v.Count < 3)
+                {
+                    return null;
+                }
+
                 for (var i = 0; i < v.Count; i++)
                 {
                     var a = v[i];
@@ -87,6 +140,19 @@ public static class CadHatchFill
         }
     }
 
+    private static bool IsSamePoint(CadPoint a, CadPoint b)
+        => Math.Abs(a.X - b.X) <= 1e-6 && Math.Abs(a.Y - b.Y) <= 1e-6;
+
+    private static List<CadPoint>? DropRepeatedEnd(List<CadPoint> points)
+    {
+        if (points.Count > 1 && IsSamePoint(points[0], points[^1]))
+        {
+            points.RemoveAt(points.Count - 1);
+        }
+
+        return points.Count >= 3 ? points : null;
+    }
+
     /// <summary>Točka je unutar prstena (parno-neparno).</summary>
     public static bool Contains(IReadOnlyList<CadPoint> ring, CadPoint point)
     {
@@ -126,8 +192,11 @@ public static class CadHatchFill
     public static IReadOnlyList<IReadOnlyList<CadPoint>>? RegionAt(IEnumerable<CadEntity> entities, CadPoint point, CadHatchIslands islands)
     {
         ArgumentNullException.ThrowIfNull(entities);
-        var rings = entities.Select(RingOf).OfType<IReadOnlyList<CadPoint>>().ToList();
-        var outer = rings.Where(r => Contains(r, point)).OrderBy(Area).FirstOrDefault();
+        var all = entities as IReadOnlyCollection<CadEntity> ?? entities.ToList();
+        var rings = all.Select(RingOf).OfType<IReadOnlyList<CadPoint>>().ToList();
+
+        // Rub iz presjecišta svih objekata (područje omeđeno s više linija/lukova); ako ga nema, najmanja zatvorena kontura koja sadrži točku.
+        var outer = CadHatchBoundary.Find(all, point) ?? rings.Where(r => Contains(r, point)).OrderBy(Area).FirstOrDefault();
         if (outer is null)
         {
             return null;
@@ -141,7 +210,7 @@ public static class CadHatchFill
 
         var outerArea = Area(outer);
         var inside = rings
-            .Where(r => !ReferenceEquals(r, outer) && Area(r) < outerArea && Contains(outer, r[0]))
+            .Where(r => !ReferenceEquals(r, outer) && Area(r) < outerArea * 0.98 && r.All(p => Contains(outer, p)))
             .ToList();
         foreach (var ring in inside)
         {

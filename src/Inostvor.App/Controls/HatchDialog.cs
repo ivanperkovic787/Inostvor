@@ -21,7 +21,9 @@ internal static class HatchDialog
         ArgumentNullException.ThrowIfNull(xamlRoot);
         ArgumentNullException.ThrowIfNull(cad);
 
-        var current = cad.HatchSettings;
+        // Ako je odabrana šrafura, prozor mijenja nju (vrsta, kut, razmak, otoci iz zapamćenih područja); „Nova šrafura” stvara novu.
+        var editing = cad.SelectedHatchSettings;
+        var current = editing ?? cad.HatchSettings;
         var pattern = Combo(PatternNames, Math.Clamp(current.Pattern, 0, PatternNames.Length - 1));
         var islands = Combo(IslandNames, (int)current.Islands);
         var angle = new TextBox { Text = current.AngleDegrees.ToString("0.####", CultureInfo.InvariantCulture), MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
@@ -46,8 +48,8 @@ internal static class HatchDialog
         {
             Title = "Šrafura (HATCH)",
             Content = panel,
-            PrimaryButtonText = "Odaberi točku",
-            SecondaryButtonText = "Odaberi objekte",
+            PrimaryButtonText = editing is null ? "Odaberi točku" : "Primijeni na odabranu šrafuru",
+            SecondaryButtonText = editing is null ? "Odaberi objekte" : "Nova šrafura (točka)",
             CloseButtonText = "Odustani",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = xamlRoot,
@@ -73,8 +75,15 @@ internal static class HatchDialog
             return;
         }
 
-        _ = cad.StartHatch(new CadHatchSettings(
-            Math.Max(0, pattern.SelectedIndex), a, s, (CadHatchIslands)Math.Max(0, islands.SelectedIndex), PickPoint: result == ContentDialogResult.Primary));
+        var chosen = new CadHatchSettings(
+            Math.Max(0, pattern.SelectedIndex), a, s, (CadHatchIslands)Math.Max(0, islands.SelectedIndex), PickPoint: editing is not null || result == ContentDialogResult.Primary);
+        if (editing is not null && result == ContentDialogResult.Primary)
+        {
+            _ = cad.EditSelectedHatches(chosen);
+            return;
+        }
+
+        _ = cad.StartHatch(chosen);
     }
 
     private static ComboBox Combo(string[] items, int selected)

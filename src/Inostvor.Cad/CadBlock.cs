@@ -18,7 +18,8 @@ public enum CadBlockKind
 /// tekst i strelice kote postaju blokove, a kotne i pomoćne linije obične dužine i lukovi. Tekst-blok se drugim EXPLODE-om razbija
 /// u dužine; strelica ostaje blok sa svojom ispunom.
 /// </summary>
-public sealed record CadBlock(int Id, string Layer, CadBlockKind Kind, IReadOnlyList<IReadOnlyList<CadPoint>> Strokes) : CadEntity(Id, Layer)
+public sealed record CadBlock(
+    int Id, string Layer, CadBlockKind Kind, IReadOnlyList<IReadOnlyList<CadPoint>> Strokes, CadHatchDefinition? Hatch = null) : CadEntity(Id, Layer)
 {
     public override string TypeName => "BLOCK";
 
@@ -71,7 +72,11 @@ public sealed record CadBlock(int Id, string Layer, CadBlockKind Kind, IReadOnly
     public CadBlock Map(Func<CadPoint, CadPoint> transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
-        return this with { Strokes = [.. Strokes.Select(s => (IReadOnlyList<CadPoint>)[.. s.Select(transform)])] };
+        return this with
+        {
+            Strokes = [.. Strokes.Select(s => (IReadOnlyList<CadPoint>)[.. s.Select(transform)])],
+            Hatch = Hatch?.Map(transform),
+        };
     }
 
     /// <summary>

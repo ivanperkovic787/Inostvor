@@ -32,6 +32,45 @@ public sealed partial class CadViewerViewModel
         return StartTool("HATCH");
     }
 
+    private CadBlock[] SelectedHatches()
+        => [.. SelectedEntities().OfType<CadBlock>().Where(b => b is { Kind: CadBlockKind.Hatch, Hatch: not null })];
+
+    /// <summary>Postavke prve odabrane šrafure (za prozor HATCH) ili <c>null</c> kad nijedna šrafura nije odabrana.</summary>
+    public CadHatchSettings? SelectedHatchSettings => _document is null ? null : SelectedHatches().FirstOrDefault()?.Hatch?.Settings;
+
+    /// <summary>
+    /// Mijenja vrstu, kut, razmak i otoke odabranih šrafura: linije se preračunaju iz zapamćenih područja. Jedan korak Undo.
+    /// <c>false</c> = nema odabrane šrafure ili je razmak neispravan.
+    /// </summary>
+    public bool EditSelectedHatches(CadHatchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var hatches = SelectedHatches();
+        if (_document is null || hatches.Length == 0 || !(settings.Spacing > 0) || !double.IsFinite(settings.Spacing) || !double.IsFinite(settings.AngleDegrees))
+        {
+            return false;
+        }
+
+        var replaced = new List<CadEntity>();
+        foreach (var hatch in hatches)
+        {
+            var definition = hatch.Hatch! with { Settings = settings };
+            var lines = definition.Generate();
+            if (lines.Count == 0)
+            {
+                Log("HATCH: razmak je prevelik ili premalen za šrafuru; promjena nije primijenjena.");
+                return false;
+            }
+
+            replaced.Add(hatch with { Strokes = lines, Hatch = definition });
+        }
+
+        _hatchSettings = settings;
+        CommitToolEdit(new CadToolEdit([], [], replaced, "Izmjena: HATCH"), selectAdded: false);
+        Log("HATCH: izmijenjeno šrafura: " + replaced.Count);
+        return true;
+    }
+
     /// <summary>Trenutne postavke prikaza mjera.</summary>
     public CadUnitSettings UnitSettings => _unitSettings;
 

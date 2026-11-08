@@ -1087,6 +1087,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.IsVectorTextActive.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.UnitSettings.get -> Inostvor.Cad.CadUnitSettings!
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetUnitSettings(Inostvor.Cad.CadUnitSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.HatchSettings.get -> Inostvor.Cad.CadHatchSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedHatchSettings.get -> Inostvor.Cad.CadHatchSettings?
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditSelectedHatches(Inostvor.Cad.CadHatchSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartHatch(Inostvor.Cad.CadHatchSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings
 Inostvor.ViewModels.Cad.CadVectorTextSettings.CadVectorTextSettings() -> void

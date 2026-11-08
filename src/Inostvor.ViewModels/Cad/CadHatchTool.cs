@@ -102,18 +102,10 @@ internal sealed class CadHatchTool(CadHatchSettings settings) : CadTool
             groups.Add([.. _pickedEntities.Select(CadHatchFill.RingOf).OfType<IReadOnlyList<CadPoint>>()]);
         }
 
-        var lines = new List<IReadOnlyList<CadPoint>>();
-        foreach (var rings in groups)
-        {
-            lines.AddRange(CadHatchFill.Lines(rings, settings.AngleDegrees, settings.Spacing));
-            if (settings.Pattern == 1)
-            {
-                lines.AddRange(CadHatchFill.Lines(rings, settings.AngleDegrees + 90.0, settings.Spacing));
-            }
-        }
-
+        var definition = new CadHatchDefinition(groups, settings);
+        var lines = definition.Generate();
         _cacheLayer = layer;
-        _cache = lines.Count == 0 ? null : new CadBlock(0, layer, CadBlockKind.Hatch, lines);
+        _cache = lines.Count == 0 ? null : new CadBlock(0, layer, CadBlockKind.Hatch, lines, definition);
         return _cache;
     }
 }
