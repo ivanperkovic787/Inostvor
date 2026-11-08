@@ -217,6 +217,7 @@ public static class CadDxfWriter
                 CadPointMark pm => new netDxf.Entities.Point(new Vector2(pm.Position.X, pm.Position.Y)),
                 CadEllipse el => BuildEllipse(el),
                 CadSpline sp => BuildSpline(sp),
+                CadConstructionLine guide => BuildGuide(guide),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge) { StartWidth = v.StartWidth, EndWidth = v.EndWidth }).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
@@ -265,6 +266,14 @@ public static class CadDxfWriter
         CadDimDxf.AddExtras(result, dim.Style);
 
         return result;
+    }
+
+    /// <summary>Konstrukcijska linija: XLINE ili RAY (ishodište i jedinični smjer).</summary>
+    private static EntityObject BuildGuide(CadConstructionLine g)
+    {
+        var origin = new Vector3(g.Origin.X, g.Origin.Y, 0);
+        var direction = new Vector3(g.Unit.X, g.Unit.Y, 0);
+        return g.IsRay ? new netDxf.Entities.Ray(origin, direction) : new netDxf.Entities.XLine(origin, direction);
     }
 
     /// <summary>Čisti kubični spline (vidi <see cref="CadSplineFit.IsWritable"/>): kontrolne točke i čvorovi se zapisuju točno kako su u modelu.</summary>

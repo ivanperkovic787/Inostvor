@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT", "XLINE", "RAY" };
 
     private const double Tol = 1e-9;
 
@@ -475,6 +475,12 @@ public static class CadDxfReader
             case Spline spline:
                 return TryModelSpline(spline, layer, splines, out model, out reason);
 
+            case netDxf.Entities.XLine xline:
+                return TryModelGuide(e, xline.Origin, xline.Direction, isRay: false, layer, out model, out reason);
+
+            case netDxf.Entities.Ray ray:
+                return TryModelGuide(e, ray.Origin, ray.Direction, isRay: true, layer, out model, out reason);
+
             case Polyline2D poly:
                 if (!IsPlanar(e, poly.Elevation, poly.Elevation, out reason))
                 {
@@ -488,6 +494,26 @@ public static class CadDxfReader
             default:
                 return false;
         }
+    }
+
+    /// <summary>XLINE/RAY (konstrukcijska linija): ishodište i smjer u ravnini XY; smjer se normalizira.</summary>
+    private static bool TryModelGuide(EntityObject e, Vector3 origin, Vector3 direction, bool isRay, string layer, out CadEntity? model, out string? reason)
+    {
+        model = null;
+        if (!IsPlanar(e, origin.Z, origin.Z, out reason))
+        {
+            return false;
+        }
+
+        var length = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
+        if (!double.IsFinite(length) || length < Tol || Math.Abs(direction.Z) > Tol * Math.Max(1.0, length))
+        {
+            reason = (isRay ? "RAY" : "XLINE") + " s neispravnim smjerom (nula ili izvan ravnine XY)";
+            return false;
+        }
+
+        model = new CadConstructionLine(0, layer, new CadPoint(origin.X, origin.Y), new CadPoint(direction.X / length, direction.Y / length), isRay);
+        return true;
     }
 
     /// <summary>

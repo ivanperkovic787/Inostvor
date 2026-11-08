@@ -46,6 +46,9 @@ internal static class DwgSignature
                 case CadDimension x:
                     list.Add($"{style} DIM {DwgDocumentMapper.DimensionTypeName(x)}");
                     break;
+                case CadConstructionLine x:
+                    list.Add($"{style} {(x.IsRay ? "RAY" : "XLINE")} ({F(x.Origin.X)},{F(x.Origin.Y)}) dir=({F(x.Unit.X)},{F(x.Unit.Y)})");
+                    break;
                 case CadBlock x:
                     var bs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
                     foreach (var s in x.Strokes.Where(s => s.Count >= 2))
@@ -97,6 +100,8 @@ internal static class DwgSignature
                 LwPolyline x => $"{style} LWPOLY closed={x.IsClosed} " + string.Join(";", x.Vertices.Select(v => $"{F(v.Location.X)},{F(v.Location.Y)},b{F(v.Bulge)},w{F(v.StartWidth)}/{F(v.EndWidth)}")) + XData(x),
                 Spline x when x.ControlPoints.Count > 0 => $"{style} SPLINE deg={I(x.Degree)} n={I(x.ControlPoints.Count)} cp0=({F(x.ControlPoints[0].X)},{F(x.ControlPoints[0].Y)}) cpN=({F(x.ControlPoints[^1].X)},{F(x.ControlPoints[^1].Y)}) knots={I(x.Knots.Count)} closed={x.Flags.HasFlag(SplineFlags.Closed)}",
                 Dimension x => $"{style} DIM {x.GetType().Name}",
+                Ray x => $"{style} RAY ({F(x.StartPoint.X)},{F(x.StartPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
+                XLine x => $"{style} XLINE ({F(x.FirstPoint.X)},{F(x.FirstPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
                 _ => "NEPOZNATO " + e.GetType().Name,
             });
         }

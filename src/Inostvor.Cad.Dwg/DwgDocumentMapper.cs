@@ -115,6 +115,11 @@ internal static class DwgDocumentMapper
             Entity target;
             switch (e)
             {
+                case CadConstructionLine guide:
+                    target = guide.IsRay
+                        ? new Ray { StartPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) }
+                        : new XLine { FirstPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) };
+                    break;
                 case CadDimension dim:
                     dimensionBlocks++;
                     target = BuildDimension(doc, dim, LayerOf(dim.Layer), dimensionBlocks);

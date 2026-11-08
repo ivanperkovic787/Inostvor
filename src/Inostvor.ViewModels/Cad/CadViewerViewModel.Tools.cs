@@ -181,7 +181,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "HATCH",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "HATCH", "XLINE", "RAY",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -358,6 +358,8 @@ public sealed partial class CadViewerViewModel
             "EXPLODE" => new CadExplodeTool(),
             "PEDIT" => new CadPeditTool(preselected.Length == 1 ? preselected[0] : null),
             "JOIN" => new CadJoinTool(),
+            "XLINE" => new CadConstructionLineTool(isRay: false),
+            "RAY" => new CadConstructionLineTool(isRay: true),
             "BREAK" => new CadBreakTool(),
             "LENGTHEN" => new CadLengthenTool(),
             "ARRAY" => new CadArrayTool(preselected),
@@ -1036,6 +1038,9 @@ public sealed partial class CadViewerViewModel
         PushScene(keepView: true);
     }
 
+    /// <summary>Doseg pregleda beskonačne linije (jedinice crteža); dovoljan da pregled pređe cijeli zaslon pri uobičajenim mjerilima.</summary>
+    private const double GuidePreviewReach = 1e5;
+
     private static void SamplePreview(CadEntity entity, List<ScenePreviewPath> paths)
     {
         switch (entity)
@@ -1081,6 +1086,13 @@ public sealed partial class CadViewerViewModel
                 }
 
                 paths.Add(new ScenePreviewPath(curve));
+                break;
+            }
+
+            case CadConstructionLine guide:
+            {
+                var (ga, gb) = guide.Extent(GuidePreviewReach);
+                paths.Add(new ScenePreviewPath([new Point2(ga.X, ga.Y), new Point2(gb.X, gb.Y)]));
                 break;
             }
 

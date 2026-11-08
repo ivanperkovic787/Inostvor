@@ -24,6 +24,13 @@ public static partial class CadOffset
             case CadLine l:
                 return OffsetLine(l, side, distance, out reason);
 
+            case CadConstructionLine g:
+            {
+                var u = g.Unit;
+                var s = (((side.X - g.Origin.X) * -u.Y) + ((side.Y - g.Origin.Y) * u.X)) >= 0 ? 1.0 : -1.0;
+                return g with { Origin = new CadPoint(g.Origin.X - (s * distance * u.Y), g.Origin.Y + (s * distance * u.X)) };
+            }
+
             case CadCircle c:
             {
                 var radius = Dist(c.Center, side) < c.Radius ? c.Radius - distance : c.Radius + distance;

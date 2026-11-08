@@ -21,6 +21,7 @@ internal static class CadPropertyRows
             CadEllipse e => ForEllipse(e, unit),
             CadSpline s => ForSpline(s, unit),
             CadDimension d => ForDimension(d, unit),
+            CadConstructionLine g => [Plain("Ishodište X", g.Origin.X), Plain("Ishodište Y", g.Origin.Y), Ang("Kut", g.AngleDegrees)],
             _ => [],
         };
     }

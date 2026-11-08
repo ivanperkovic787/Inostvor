@@ -135,6 +135,7 @@ public static partial class CadTrim
         return target switch
         {
             CadLine l => TrimLine(l, boundaries, click),
+            CadConstructionLine g => TrimGuide(g, boundaries, click),
             CadArc a => TrimArc(a, boundaries, click),
             CadCircle c => TrimCircle(c, boundaries, click),
             CadPolyline p when CadPolylineWidth.HasWidth(p) || p.Vertices.Any(v => Math.Abs(v.Bulge) > 1e-12) =>
@@ -610,6 +611,8 @@ public static partial class CadTrim
                 return ExtendSpline(spline, click, boundaries);
             case CadEllipse ellipse:
                 return ExtendEllipse(ellipse, click, boundaries);
+            case CadConstructionLine:
+                return CadTrimResult.Fail("XLINE i RAY su već neograničeni: produživanje nije potrebno (kao u AutoCAD-u).");
             default:
                 return CadTrimResult.Fail("Produženje je podržano za dužine, lukove, eliptične lukove, splineove i otvorene polilinije.");
         }
@@ -770,6 +773,45 @@ public static partial class CadTrim
         if (hi is { } b && (1 - b) * Math.Sqrt(len2) > Eps)
         {
             pieces.Add(new CadLine(0, l.Layer, At(b), l.End));
+        }
+
+        return new CadTrimResult(true, null, pieces);
+    }
+
+    /// <summary>
+    /// XLINE/RAY: dio između susjednih sjecišta uklanja se kao kod dužine. Ostaci su polupravci (RAY) na vanjskim stranama, a kod RAY-a
+    /// i konačna dužina između ishodišta i prvog sjecišta.
+    /// </summary>
+    private static CadTrimResult TrimGuide(CadConstructionLine g, List<CadSnap.Prim> boundaries, CadPoint click)
+    {
+        var u = g.Unit;
+        double Param(CadPoint p) => ((p.X - g.Origin.X) * u.X) + ((p.Y - g.Origin.Y) * u.Y);
+        CadPoint At(double t) => new(g.Origin.X + (t * u.X), g.Origin.Y + (t * u.Y));
+
+        var (a, b) = g.Extent(CadConstructionLine.SnapReach);
+        var cuts = Cuts(CadSnap.Prim.Seg(a, b), boundaries, Param);
+        if (g.IsRay)
+        {
+            cuts = [.. cuts.Where(t => t > Eps)];
+        }
+
+        var (lo, hi) = Neighbors(cuts, Param(click));
+        if (lo is null && hi is null)
+        {
+            return CadTrimResult.Fail("Nema granice: pomoćna linija se ne siječe s drugim entitetima.");
+        }
+
+        var pieces = new List<CadEntity>();
+        if (lo is { } l)
+        {
+            pieces.Add(g.IsRay
+                ? new CadLine(0, g.Layer, g.Origin, At(l))
+                : new CadConstructionLine(0, g.Layer, At(l), new CadPoint(-u.X, -u.Y), true));
+        }
+
+        if (hi is { } h)
+        {
+            pieces.Add(new CadConstructionLine(0, g.Layer, At(h), u, true));
         }
 
         return new CadTrimResult(true, null, pieces);

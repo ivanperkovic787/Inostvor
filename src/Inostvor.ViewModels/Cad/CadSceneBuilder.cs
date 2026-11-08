@@ -120,6 +120,56 @@ internal static class CadSceneBuilder
         }
     }
 
+    /// <summary>
+    /// Doseg crtanja beskonačnih linija (XLINE/RAY): scena ima samo konačne dužine, pa se linija crta do ovog dosega od ishodišta.
+    /// Računa se iz okvira ostale geometrije i ishodišta linija (nekoliko puta veći od crteža), da zumiranje cijelog crteža ostane razumno.
+    /// </summary>
+    private static double ConstructionReach(CadDocument document)
+    {
+        var any = false;
+        double minX = 0, minY = 0, maxX = 0, maxY = 0;
+        foreach (var entity in document.Entities)
+        {
+            var b = entity.Bounds;
+            if (!double.IsFinite(b.MinX) || !double.IsFinite(b.MaxX) || !double.IsFinite(b.MinY) || !double.IsFinite(b.MaxY))
+            {
+                continue;
+            }
+
+            if (!any)
+            {
+                (minX, minY, maxX, maxY) = (b.MinX, b.MinY, b.MaxX, b.MaxY);
+                any = true;
+                continue;
+            }
+
+            minX = Math.Min(minX, b.MinX);
+            minY = Math.Min(minY, b.MinY);
+            maxX = Math.Max(maxX, b.MaxX);
+            maxY = Math.Max(maxY, b.MaxY);
+        }
+
+        var size = any ? Math.Max(maxX - minX, maxY - minY) : 0.0;
+        var offset = any ? Math.Max(Math.Max(Math.Abs(minX), Math.Abs(maxX)), Math.Max(Math.Abs(minY), Math.Abs(maxY))) : 0.0;
+        return Math.Max(1000.0, 3.0 * (size + offset));
+    }
+
+    private static bool AddConstructionLine(List<Contour> contours, CadConstructionLine guide, double reach)
+    {
+        var (a, b) = guide.Extent(reach);
+        try
+        {
+            var segments = new List<ISegment>();
+            AddLine(segments, P(a), P(b));
+            contours.Add(new Contour(guide.Id, new Polyline2(segments), guide.Layer, ContourKind.Unclassified, closedByTolerance: false));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     public static CadSceneResult Build(CadDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -129,11 +179,22 @@ internal static class CadSceneBuilder
         var widthFills = new Dictionary<int, SceneWidthFill>();
         var skipped = 0;
         var overCap = 0;
+        var guideReach = ConstructionReach(document);
 
         foreach (var entity in document.Entities)
         {
             if (document.FindLayer(entity.Layer) is not { IsDrawn: true })
             {
+                continue;
+            }
+
+            if (entity is CadConstructionLine guide)
+            {
+                if (!AddConstructionLine(contours, guide, guideReach))
+                {
+                    skipped++;
+                }
+
                 continue;
             }
 

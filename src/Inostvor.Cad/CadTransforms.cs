@@ -29,6 +29,7 @@ public static class CadTransforms
             },
             CadBlock block => block.Map(p => Shift(p, dx, dy)),
             CadVectorTextObject vt => vt.Map(p => Shift(p, dx, dy)),
+            CadConstructionLine guide => guide with { Origin = Shift(guide.Origin, dx, dy) },
             _ => null,
         };
     }
@@ -74,6 +75,7 @@ public static class CadTransforms
             },
             CadBlock block => block.Map(S),
             CadVectorTextObject vt => vt.Map(S),
+            CadConstructionLine guide => guide with { Origin = S(guide.Origin) },
             _ => null,
         };
     }
@@ -117,6 +119,7 @@ public static class CadTransforms
             },
             CadBlock block => block.Map(p => RotatePoint(p, pivot, radians)),
             CadVectorTextObject vt => vt.Map(p => RotatePoint(p, pivot, radians)),
+            CadConstructionLine guide => guide with { Origin = RotatePoint(guide.Origin, pivot, radians), Direction = RotateVector(guide.Unit, radians) },
             _ => null,
         };
     }
@@ -168,6 +171,11 @@ public static class CadTransforms
             },
             CadBlock block => block.Map(p => MirrorPoint(p, a, phi)),
             CadVectorTextObject vt => vt.Map(p => MirrorPoint(p, a, phi)),
+            CadConstructionLine guide => guide with
+            {
+                Origin = MirrorPoint(guide.Origin, a, phi),
+                Direction = new CadPoint((Math.Cos(2 * phi) * guide.Unit.X) + (Math.Sin(2 * phi) * guide.Unit.Y), (Math.Sin(2 * phi) * guide.Unit.X) - (Math.Cos(2 * phi) * guide.Unit.Y)),
+            },
             _ => null,
         };
     }

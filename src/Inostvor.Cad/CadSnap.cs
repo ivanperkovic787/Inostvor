@@ -971,6 +971,10 @@ public static class CadSnap
             case CadArc a:
                 result.Add(Prim.Arc(a.Center, a.Radius, Normalize(ToRad(a.StartAngle)), a.SweepRadians));
                 break;
+            case CadConstructionLine guide:
+                var (guideA, guideB) = guide.Extent(CadConstructionLine.SnapReach);
+                result.Add(Prim.Seg(guideA, guideB));
+                break;
             case CadCircle c:
                 result.Add(Prim.Arc(c.Center, c.Radius, 0, TwoPi));
                 break;
