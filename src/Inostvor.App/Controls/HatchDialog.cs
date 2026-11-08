@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Inostvor.Cad;
 using Inostvor.ViewModels.Cad;
@@ -44,6 +45,8 @@ internal static class HatchDialog
         var angle = new TextBox { Text = current.AngleDegrees.ToString("0.####", CultureInfo.InvariantCulture), MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
         var spacing = new TextBox { Text = current.Spacing.ToString("0.####", CultureInfo.InvariantCulture), MinHeight = 0, Padding = new Thickness(8, 4, 8, 4) };
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed), Visibility = Visibility.Collapsed };
+
+        Action live = () => { }; // poziva se pri svakoj promjeni u nemodalnom panelu: pregled se odmah preračuna
 
         Brush stroke = new SolidColorBrush(Microsoft.UI.Colors.Gainsboro);
         if (Application.Current.Resources.TryGetValue("TextFillColorPrimaryBrush", out var themed) && themed is Brush themedBrush)
@@ -95,6 +98,8 @@ internal static class HatchDialog
                 {
                     buttons[k].IsChecked = k == index;
                 }
+
+                live();
             };
             buttons.Add(button);
             Grid.SetRow(button, i / perRow);
@@ -136,6 +141,8 @@ internal static class HatchDialog
                 {
                     islandButtons[k].IsChecked = k == index;
                 }
+
+                live();
             };
             islandButtons.Add(button);
             Grid.SetColumn(button, i);
@@ -190,6 +197,27 @@ internal static class HatchDialog
             return okAngle && okSpacing;
         }
 
+        angle.TextChanged += (sender, e) =>
+        {
+            if (TryRead(out var _a0, out var _s0))
+            {
+                live();
+            }
+        };
+        spacing.TextChanged += (sender, e) =>
+        {
+            if (TryRead(out var _a0, out var _s0))
+            {
+                live();
+            }
+        };
+
+        if (editing is null)
+        {
+            ShowPanel(xamlRoot, cad, panel, problem, () => selectedPattern, () => selectedIslands, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
+            return;
+        }
+
         dialog.PrimaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a1, out var _s1);
         dialog.SecondaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a2, out var _s2);
 
@@ -208,6 +236,130 @@ internal static class HatchDialog
         }
 
         _ = cad.StartHatch(chosen);
+    }
+
+    /// <summary>
+    /// Nemodalni panel za novu šrafuru: naredba je već pokrenuta, a svaka promjena (vrsta, kut, razmak, otoci) odmah preračuna pregled na crtežu.
+    /// Područje se bira klikom na crtež; „Završi” = Enter. Panel se sam zatvara kad naredba završi ili se prekine.
+    /// </summary>
+    private static void ShowPanel(
+        XamlRoot xamlRoot,
+        CadViewerViewModel cad,
+        StackPanel content,
+        TextBlock problem,
+        Func<int> pattern,
+        Func<int> islands,
+        Func<(bool Ok, double Angle, double Spacing)> read,
+        Action<Action> setLive)
+    {
+        var pickPoint = true;
+        var switching = false;
+
+        CadHatchSettings Current()
+        {
+            var r = read();
+            return new CadHatchSettings(pattern(), r.Angle, r.Ok ? r.Spacing : 1.0, (CadHatchIslands)Math.Clamp(islands(), 0, 2), pickPoint);
+        }
+
+        if (!cad.StartHatch(Current()))
+        {
+            return;
+        }
+
+        content.MinWidth = 0;
+        content.Width = 600;
+        var popup = new Popup { XamlRoot = xamlRoot, IsLightDismissEnabled = false, HorizontalOffset = 24, VerticalOffset = 48 };
+        setLive(() =>
+        {
+            if (read().Ok)
+            {
+                _ = cad.UpdateHatchSettings(Current());
+            }
+        });
+
+        var pointButton = new ToggleButton { Content = "Odaberi točku", IsChecked = true };
+        var objectButton = new ToggleButton { Content = "Odaberi objekte", IsChecked = false };
+
+        void SetMode(bool point)
+        {
+            pointButton.IsChecked = point;
+            objectButton.IsChecked = !point;
+            if (pickPoint == point)
+            {
+                return;
+            }
+
+            pickPoint = point;
+            switching = true;
+            try
+            {
+                _ = cad.SetHatchPickMode(point);
+            }
+            finally
+            {
+                switching = false;
+            }
+        }
+
+        pointButton.Click += (sender, e) => SetMode(true);
+        objectButton.Click += (sender, e) => SetMode(false);
+        var finish = new Button { Content = "Završi (Enter)" };
+        finish.Click += (sender, e) => _ = cad.FinishTool();
+        var cancel = new Button { Content = "Odustani (Esc)" };
+        cancel.Click += (sender, e) => _ = cad.CancelGesture();
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(pointButton);
+        buttons.Children.Add(objectButton);
+        buttons.Children.Add(finish);
+        buttons.Children.Add(cancel);
+
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(new TextBlock { Text = "Šrafura (HATCH) — pregled se mijenja uživo", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        body.Children.Add(content);
+        body.Children.Add(buttons);
+
+        Brush background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xF2, 0x20, 0x20, 0x20));
+        if (Application.Current.Resources.TryGetValue("SolidBackgroundFillColorBaseBrush", out var bg) && bg is Brush bgBrush)
+        {
+            background = bgBrush;
+        }
+
+        Brush border = new SolidColorBrush(Microsoft.UI.Colors.Gray);
+        if (Application.Current.Resources.TryGetValue("CardStrokeColorDefaultBrush", out var br) && br is Brush borderBrush)
+        {
+            border = borderBrush;
+        }
+
+        popup.Child = new Border
+        {
+            Background = background,
+            BorderBrush = border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12),
+            Child = new ScrollViewer
+            {
+                Content = body,
+                MaxHeight = Math.Max(300, xamlRoot.Size.Height - 100),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
+
+        void OnChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (switching || e.PropertyName != nameof(CadViewerViewModel.ActiveToolName) || cad.ActiveToolName == "HATCH")
+            {
+                return;
+            }
+
+            cad.PropertyChanged -= OnChanged;
+            popup.IsOpen = false;
+        }
+
+        cad.PropertyChanged += OnChanged;
+        popup.IsOpen = true;
+        problem.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Sličica vrste: ista geometrija kao stvarna šrafura, na pravokutniku sličice (linije vrsta 0–4 pod 45°, ostale pod 0°).</summary>

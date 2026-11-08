@@ -32,6 +32,36 @@ public sealed partial class CadViewerViewModel
         return StartTool("HATCH");
     }
 
+    /// <summary>
+    /// Mijenja postavke šrafure dok je naredba HATCH aktivna (panel): pregled se odmah preračuna. <c>false</c> = HATCH nije aktivan ili je unos neispravan.
+    /// </summary>
+    public bool UpdateHatchSettings(CadHatchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (_tool is not CadHatchTool tool || !(settings.Spacing > 0) || !double.IsFinite(settings.Spacing) || !double.IsFinite(settings.AngleDegrees))
+        {
+            return false;
+        }
+
+        tool.Apply(settings);
+        _hatchSettings = settings;
+        RefreshHover();
+        return true;
+    }
+
+    /// <summary>Prebacuje aktivni HATCH između odabira točke i odabira objekata (odabrana područja se odbacuju). <c>false</c> = HATCH nije aktivan.</summary>
+    public bool SetHatchPickMode(bool pickPoint)
+    {
+        if (_tool is not CadHatchTool)
+        {
+            return false;
+        }
+
+        var settings = _hatchSettings with { PickPoint = pickPoint };
+        ResetInquiry();
+        return StartHatch(settings);
+    }
+
     private CadBlock[] SelectedHatches()
         => [.. SelectedEntities().OfType<CadBlock>().Where(b => b is { Kind: CadBlockKind.Hatch, Hatch: not null })];
 

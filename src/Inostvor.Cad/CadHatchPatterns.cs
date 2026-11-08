@@ -20,6 +20,23 @@ public static class CadHatchPatterns
         "Cigla",
         "Saće",
         "Točkice",
+        "Kružići",
+        "Valovi",
+        "Cik-cak",
+        "Romb",
+        "Riblja kost",
+        "Ljuske",
+        "Plusići",
+        "Beton",
+        "Zemlja",
+        "Izolacija",
+        "Trava",
+        "Šahovnica",
+        "Zvjezdice",
+        "Križići",
+        "Isprekidane",
+        "Točke (mreža)",
+        "Gradijent",
     ];
 
     /// <summary>Kratak opis uz sličicu (npr. za što se obično koristi).</summary>
@@ -33,6 +50,23 @@ public static class CadHatchPatterns
         "Zidanje opekom",
         "Šesterokutna mreža, ispuna",
         "Pijesak, beton, zemlja",
+        "Šljunak, ukras",
+        "Voda, tekućina",
+        "Oštri valovi, izolacija",
+        "Dijamantna mreža, rešetka",
+        "Parket, tkanje",
+        "Krljušt, crijep",
+        "Mreža križića, ukras",
+        "Beton (zrnca i trokuti)",
+        "Zemlja, nasip",
+        "Toplinska izolacija",
+        "Trava, zelenilo",
+        "Pločice, šahovsko polje",
+        "Zvjezdasti ukras",
+        "Kosi križići",
+        "Crtkane linije",
+        "Pravilna mreža točaka",
+        "Linije koje se gase: gusto prema rijetko (kut = smjer)",
     ];
 
     /// <summary>Linije vrste <paramref name="pattern"/> unutar područja (prvi prsten vanjski, ostali rupe); svaka kao potez od dvije točke.</summary>
@@ -72,6 +106,24 @@ public static class CadHatchPatterns
                 break;
             case 7:
                 Dots(rings, angleDegrees, spacing, result);
+                break;
+            case 11:
+                result.AddRange(CadHatchFill.Lines(rings, angleDegrees + 45.0, spacing));
+                result.AddRange(CadHatchFill.Lines(rings, angleDegrees - 45.0, spacing));
+                break;
+            case 16:
+                result.AddRange(CadHatchFill.Lines(rings, angleDegrees, spacing));
+                Cells(rings, angleDegrees, spacing, spacing, false, 1, result, (x, y, _, j, emit) =>
+                {
+                    var tx = x + (spacing * ((j & 1) == 0 ? 0.3 : 0.7));
+                    emit(tx, y + (spacing * 0.2), tx, y + (spacing * 0.6));
+                });
+                break;
+            case 24:
+                Gradient(rings, angleDegrees, spacing, result);
+                break;
+            case >= 8 and <= 23:
+                Shapes(rings, pattern, angleDegrees, spacing, result);
                 break;
             default:
                 result.AddRange(CadHatchFill.Lines(rings, angleDegrees, spacing));
@@ -226,6 +278,209 @@ public static class CadHatchPatterns
                 Clip(rings, upperRight, lowerRight, angle, output);
                 Clip(rings, lowerRight, bottom, angle, output);
             }
+        }
+    }
+
+    /// <summary>
+    /// Mreža ćelija w×h u zakrenutom okviru (svaki drugi red pomaknut za pola širine kad je <paramref name="stagger"/>); <paramref name="cell"/> crta
+    /// dužine ćelije pozivom <c>emit</c>, a one se režu na područje. <paramref name="segmentsPerCell"/> čuva ograničenje ukupnog broja dijelova.
+    /// </summary>
+    private static void Cells(
+        IReadOnlyList<IReadOnlyList<CadPoint>> source,
+        double angle,
+        double w,
+        double h,
+        bool stagger,
+        int segmentsPerCell,
+        List<IReadOnlyList<CadPoint>> output,
+        Action<double, double, int, int, Action<double, double, double, double>> cell)
+    {
+        var rings = Rotate(source, angle);
+        var (minX, minY, maxX, maxY) = Extent(rings);
+        var cols = (int)Math.Ceiling((maxX - minX) / w) + 3;
+        var rows = (int)Math.Ceiling((maxY - minY) / h) + 3;
+        if ((long)cols * rows * segmentsPerCell > MaxPieces)
+        {
+            return;
+        }
+
+        void Emit(double x1, double y1, double x2, double y2) => Clip(rings, new CadPoint(x1, y1), new CadPoint(x2, y2), angle, output);
+
+        for (var j = -1; j < rows - 1; j++)
+        {
+            var shift = stagger && (j & 1) != 0 ? w / 2.0 : 0.0;
+            for (var i = -1; i < cols - 1; i++)
+            {
+                cell(minX + (i * w) + shift, minY + (j * h), i, j, Emit);
+            }
+        }
+    }
+
+    private static void Circle(Action<double, double, double, double> emit, double cx, double cy, double r, int steps, double from = 0.0, double to = 2.0 * Math.PI)
+    {
+        for (var k = 0; k < steps; k++)
+        {
+            var a1 = from + ((to - from) * k / steps);
+            var a2 = from + ((to - from) * (k + 1) / steps);
+            emit(cx + (r * Math.Cos(a1)), cy + (r * Math.Sin(a1)), cx + (r * Math.Cos(a2)), cy + (r * Math.Sin(a2)));
+        }
+    }
+
+    private static uint Hash(int i, int j)
+    {
+        var h = unchecked((uint)((i * 73856093) ^ (j * 19349663)));
+        h = unchecked((h ^ (h >> 13)) * 0x5bd1e995u);
+        return h ^ (h >> 15);
+    }
+
+    private static void Shapes(IReadOnlyList<IReadOnlyList<CadPoint>> source, int pattern, double angle, double s, List<IReadOnlyList<CadPoint>> output)
+    {
+        switch (pattern)
+        {
+            case 8: // kružići
+                Cells(source, angle, s, s, false, 12, output, (x, y, _, _, emit) => Circle(emit, x + (s / 2), y + (s / 2), s * 0.3, 12));
+                break;
+            case 9: // valovi
+                Cells(source, angle, 2 * s, s, false, 8, output, (x, y, _, _, emit) =>
+                {
+                    for (var k = 0; k < 8; k++)
+                    {
+                        var x1 = x + (k * s / 4.0);
+                        var x2 = x + ((k + 1) * s / 4.0);
+                        emit(x1, y + (0.25 * s * Math.Sin(2 * Math.PI * k / 8.0)), x2, y + (0.25 * s * Math.Sin(2 * Math.PI * (k + 1) / 8.0)));
+                    }
+                });
+                break;
+            case 10: // cik-cak
+                Cells(source, angle, s, s, false, 2, output, (x, y, _, _, emit) =>
+                {
+                    emit(x, y, x + (s / 2), y + (0.4 * s));
+                    emit(x + (s / 2), y + (0.4 * s), x + s, y);
+                });
+                break;
+            case 12: // riblja kost
+                Cells(source, angle, s, s, false, 1, output, (x, y, i, _, emit) =>
+                {
+                    if ((i & 1) == 0)
+                    {
+                        emit(x, y, x + (0.9 * s), y + (0.9 * s));
+                    }
+                    else
+                    {
+                        emit(x, y + (0.9 * s), x + (0.9 * s), y);
+                    }
+                });
+                break;
+            case 13: // ljuske
+                Cells(source, angle, s, s / 2, true, 8, output, (x, y, _, _, emit) => Circle(emit, x + (s / 2), y + (s / 2), s / 2, 8, Math.PI, 2 * Math.PI));
+                break;
+            case 14: // plusići
+                Cells(source, angle, s, s, false, 2, output, (x, y, _, _, emit) =>
+                {
+                    var cx = x + (s / 2);
+                    var cy = y + (s / 2);
+                    emit(cx - (0.3 * s), cy, cx + (0.3 * s), cy);
+                    emit(cx, cy - (0.3 * s), cx, cy + (0.3 * s));
+                });
+                break;
+            case 15: // beton: zrnca i trokuti na ponovljivim mjestima
+                Cells(source, angle, 1.5 * s, 1.5 * s, false, 3, output, (x, y, i, j, emit) =>
+                {
+                    var h = Hash(i, j);
+                    var px = x + ((0.2 + (0.6 * ((h & 0xFF) / 255.0))) * 1.5 * s);
+                    var py = y + ((0.2 + (0.6 * (((h >> 8) & 0xFF) / 255.0))) * 1.5 * s);
+                    if ((h & 0x10000) == 0)
+                    {
+                        emit(px, py, px + (0.12 * s), py);
+                    }
+                    else
+                    {
+                        var r = 0.25 * s;
+                        emit(px, py, px + r, py);
+                        emit(px + r, py, px + (r / 2), py + (r * 0.87));
+                        emit(px + (r / 2), py + (r * 0.87), px, py);
+                    }
+                });
+                break;
+            case 17: // izolacija: dvije linije i cik-cak među njima
+                Cells(source, angle, s, 1.5 * s, false, 4, output, (x, y, _, _, emit) =>
+                {
+                    emit(x, y, x + s, y);
+                    emit(x, y + (0.6 * s), x + s, y + (0.6 * s));
+                    emit(x, y, x + (s / 2), y + (0.6 * s));
+                    emit(x + (s / 2), y + (0.6 * s), x + s, y);
+                });
+                break;
+            case 18: // trava
+                Cells(source, angle, s, s, true, 2, output, (x, y, _, _, emit) =>
+                {
+                    var cx = x + (s / 2);
+                    emit(cx - (0.2 * s), y + (0.35 * s), cx, y);
+                    emit(cx, y, cx + (0.2 * s), y + (0.35 * s));
+                });
+                break;
+            case 19: // šahovnica
+                Cells(source, angle, s, s, false, 3, output, (x, y, i, j, emit) =>
+                {
+                    emit(x, y, x + s, y);
+                    emit(x, y, x, y + s);
+                    if (((i + j) & 1) == 0)
+                    {
+                        emit(x, y, x + s, y + s);
+                    }
+                });
+                break;
+            case 20: // zvjezdice
+                Cells(source, angle, s, s, false, 3, output, (x, y, _, _, emit) =>
+                {
+                    var cx = x + (s / 2);
+                    var cy = y + (s / 2);
+                    var r = 0.3 * s;
+                    for (var k = 0; k < 3; k++)
+                    {
+                        var a = k * Math.PI / 3.0;
+                        emit(cx - (r * Math.Cos(a)), cy - (r * Math.Sin(a)), cx + (r * Math.Cos(a)), cy + (r * Math.Sin(a)));
+                    }
+                });
+                break;
+            case 21: // križići
+                Cells(source, angle, s, s, false, 2, output, (x, y, _, _, emit) =>
+                {
+                    var cx = x + (s / 2);
+                    var cy = y + (s / 2);
+                    var r = 0.22 * s;
+                    emit(cx - r, cy - r, cx + r, cy + r);
+                    emit(cx - r, cy + r, cx + r, cy - r);
+                });
+                break;
+            case 22: // crtkane linije
+                Cells(source, angle, 2 * s, s, true, 1, output, (x, y, _, _, emit) => emit(x, y, x + (1.4 * s), y));
+                break;
+            case 23: // točke u pravilnoj mreži
+                Cells(source, angle, s, s, false, 1, output, (x, y, _, _, emit) => emit(x + (s / 2), y + (s / 2), x + (s / 2) + (0.08 * s), y + (s / 2)));
+                break;
+        }
+    }
+
+    private static void Gradient(IReadOnlyList<IReadOnlyList<CadPoint>> source, double angle, double s, List<IReadOnlyList<CadPoint>> output)
+    {
+        // Gradijent od linija: razmak raste od 0,3·s na dnu (u smjeru kuta) do 3·s na vrhu, pa je „tamno” dolje, a „svijetlo” gore.
+        var rings = Rotate(source, angle);
+        var (minX, minY, maxX, maxY) = Extent(rings);
+        var height = maxY - minY;
+        if (!(height > 0))
+        {
+            return;
+        }
+
+        var y = minY + (0.15 * s);
+        var count = 0;
+        while (y < maxY && count < MaxPieces)
+        {
+            Clip(rings, new CadPoint(minX - 1.0, y), new CadPoint(maxX + 1.0, y), angle, output);
+            var t = (y - minY) / height;
+            y += s * (0.3 + (2.7 * t));
+            count++;
         }
     }
 
