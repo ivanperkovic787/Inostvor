@@ -109,11 +109,16 @@ internal static class DwgDocumentMapper
             }
         }
 
+        var dimensionBlocks = 0;
         foreach (var e in src.Entities)
         {
             Entity target;
             switch (e)
             {
+                case CadDimension dim:
+                    dimensionBlocks++;
+                    target = BuildDimension(doc, dim, LayerOf(dim.Layer), dimensionBlocks);
+                    break;
                 case CadLine l:
                     target = new Line { StartPoint = P(l.Start), EndPoint = P(l.End) };
                     break;
@@ -234,6 +239,130 @@ internal static class DwgDocumentMapper
         }
 
         return new DwgMapResult(doc, unmapped);
+    }
+
+    /// <summary>Naziv ACadSharp klase kote koja se zapisuje za zadanu vrstu (za provjeru zapisanog).</summary>
+    internal static string DimensionTypeName(CadDimension d) => d.Kind switch
+    {
+        CadDimKind.Linear => nameof(DimensionLinear),
+        CadDimKind.Aligned => nameof(DimensionAligned),
+        CadDimKind.Radius => nameof(DimensionRadius),
+        CadDimKind.Diameter => nameof(DimensionDiameter),
+        CadDimKind.Ordinate => nameof(DimensionOrdinate),
+        _ => nameof(DimensionAngular3Pt), // kut i duljina luka (kao u DXF-u: kutna kota s tekstom duljine luka)
+    };
+
+    /// <summary>
+    /// Prava kota (DIMENSION): definicijske točke, stil i tekst + anonimni blok (*Dn) s crtežom kote (kotne i pomoćne linije, lukovi, strelice,
+    /// tekst kao konture) koji CAD programi prikazuju; pri uređivanju kote program ju sam ponovno izgradi.
+    /// </summary>
+    private static Dimension BuildDimension(Acs.CadDocument doc, CadDimension d, Layer layer, int number)
+    {
+        var picture = CadDimGeometry.Build(d);
+        var record = new BlockRecord("*D" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var part in CadExplode.Of(d, d.Layer) ?? [])
+        {
+            switch (part)
+            {
+                case CadLine l:
+                    record.Entities.Add(new Line { StartPoint = P(l.Start), EndPoint = P(l.End), Layer = layer });
+                    break;
+                case CadArc a:
+                    record.Entities.Add(new Arc { Center = P(a.Center), Radius = a.Radius, StartAngle = a.StartAngle * Math.PI / 180.0, EndAngle = a.EndAngle * Math.PI / 180.0, Layer = layer });
+                    break;
+                case CadBlock b:
+                    foreach (var stroke in b.Strokes.Where(s => s.Count >= 2))
+                    {
+                        var pl = new LwPolyline { IsClosed = false, Layer = layer };
+                        foreach (var q in stroke)
+                        {
+                            pl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
+                        }
+
+                        record.Entities.Add(pl);
+                    }
+
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        doc.BlockRecords.Add(record);
+
+        Dimension dim;
+        switch (d.Kind)
+        {
+            case CadDimKind.Linear:
+                dim = new DimensionLinear { FirstPoint = P(d.P1), SecondPoint = P(d.P2), DefinitionPoint = P(d.P3), Rotation = d.Rotation * Math.PI / 180.0 };
+                break;
+            case CadDimKind.Aligned:
+                dim = new DimensionAligned { FirstPoint = P(d.P1), SecondPoint = P(d.P2), DefinitionPoint = P(d.P3) };
+                break;
+            case CadDimKind.Radius:
+                dim = new DimensionRadius { DefinitionPoint = P(d.P1), AngleVertex = P(d.P2) };
+                break;
+            case CadDimKind.Diameter:
+                dim = new DimensionDiameter { DefinitionPoint = P(d.P2), AngleVertex = new XYZ((2 * d.P1.X) - d.P2.X, (2 * d.P1.Y) - d.P2.Y, 0) };
+                break;
+            case CadDimKind.Ordinate:
+                dim = new DimensionOrdinate { DefinitionPoint = P(d.P3), FeatureLocation = P(d.P1), LeaderEndpoint = P(d.P2), IsOrdinateTypeX = d.OrdinateX };
+                break;
+            default:
+            {
+                // Kut s tri točke: kut se mjeri od početnog do završnog kraka suprotno od kazaljke; točka kotnog luka (P4) odlučuje o smjeru (kao u DXF-u).
+                var a2 = Math.Atan2(d.P2.Y - d.P1.Y, d.P2.X - d.P1.X);
+                var a3 = Math.Atan2(d.P3.Y - d.P1.Y, d.P3.X - d.P1.X);
+                var a4 = Math.Atan2(d.P4.Y - d.P1.Y, d.P4.X - d.P1.X);
+                var inside = Ccw(a2, a4) <= Ccw(a2, a3) + 1e-9;
+                var (start, end) = inside ? (d.P2, d.P3) : (d.P3, d.P2);
+                dim = new DimensionAngular3Pt { AngleVertex = P(d.P1), FirstPoint = P(start), SecondPoint = P(end), DefinitionPoint = P(d.P4) };
+                break;
+            }
+        }
+
+        dim.Style = DimensionStyleFor(doc, d.Style);
+        dim.Block = record;
+        dim.Text = !string.IsNullOrEmpty(d.TextOverride) ? d.TextOverride : (d.Kind == CadDimKind.Arc ? d.DisplayText : string.Empty);
+        if (d.TextPosition is { } tp)
+        {
+            dim.TextMiddlePoint = P(tp);
+            dim.IsTextUserDefinedLocation = true;
+        }
+        else
+        {
+            var text = picture.TextStrokes.SelectMany(s => s).ToList();
+            dim.TextMiddlePoint = text.Count > 0
+                ? new XYZ((text.Min(q => q.X) + text.Max(q => q.X)) / 2, (text.Min(q => q.Y) + text.Max(q => q.Y)) / 2, 0)
+                : P(d.P3);
+        }
+
+        return dim;
+    }
+
+    private static DimensionStyle DimensionStyleFor(Acs.CadDocument doc, CadDimStyle s)
+    {
+        DimensionStyle style;
+        if (doc.DimensionStyles.Contains(s.Name))
+        {
+            style = doc.DimensionStyles[s.Name];
+        }
+        else
+        {
+            style = new DimensionStyle(s.Name);
+            doc.DimensionStyles.Add(style);
+        }
+
+        style.TextHeight = s.TextHeight;
+        style.ArrowSize = s.ArrowSize;
+        return style;
+    }
+
+    /// <summary>Kut od <paramref name="from"/> do <paramref name="to"/> suprotno od kazaljke, u [0, 2π).</summary>
+    private static double Ccw(double from, double to)
+    {
+        var d = (to - from) % (2 * Math.PI);
+        return d < 0 ? d + (2 * Math.PI) : d;
     }
 
     /// <summary>Naziv aplikacije proširenih podataka (isti kao u DXF-u).</summary>

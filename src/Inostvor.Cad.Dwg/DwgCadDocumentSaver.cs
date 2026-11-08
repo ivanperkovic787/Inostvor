@@ -8,7 +8,7 @@ namespace Inostvor.Cad.Dwg;
 /// DWG Save As v1 (<see cref="ICadDocumentSaver"/>): SAMO AC1018 (AutoCAD 2004). Tijek je postojeći <see cref="CadSavePipeline"/>
 /// (privremena datoteka u istoj mapi, SHA-256, atomarna zamjena s povratom); ovdje je samo serijalizacija:
 /// model → ACadSharp dokument → tok u memoriji → privremena datoteka → ponovno čitanje i usporedba s modelom.
-/// Kote i SPLINE koji se ne može zapisati ODBIJAJU se; nepodržani objekti i atributi koji se gube traže izričitu potvrdu (kao u DXF-u).
+/// SPLINE koji se ne može zapisati ODBIJA se; nepodržani objekti i atributi koji se gube traže izričitu potvrdu (kao u DXF-u). Kote se zapisuju kao prave DIMENSION.
 /// </summary>
 public sealed class DwgCadDocumentSaver : ICadDocumentSaver, ICadSaveFormats
 {
@@ -50,14 +50,6 @@ public sealed class DwgCadDocumentSaver : ICadDocumentSaver, ICadSaveFormats
         if (!string.Equals(Path.GetExtension(destinationPath), ".dwg", StringComparison.OrdinalIgnoreCase))
         {
             return "DWG izvoz piše samo datoteke s ekstenzijom .dwg.";
-        }
-
-        var dims = document.Entities.OfType<CadDimension>().Count();
-        if (dims > 0)
-        {
-            return string.Create(
-                CultureInfo.InvariantCulture,
-                $"Crtež sadrži kote × {dims}. DWG izvoz kota nije podržan i odbijen je u cijelosti (ništa se ne izostavlja ni ne pretvara). Spremi kao DXF ili razbij kote (EXPLODE).");
         }
 
         var unmapped = DwgDocumentMapper.Map(document).Unmapped;

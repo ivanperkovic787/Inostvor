@@ -143,18 +143,24 @@ public sealed class CadDwgSaveTests : IDisposable
     }
 
     [Fact]
-    public void Kote_SeOdbijaju_BezDatoteke()
+    public void Kote_ZapisujuSeKaoPraveKote()
     {
         var doc = new CadDocument();
         doc.Add(new CadDimension(0, "0", CadDimKind.Aligned, CadDimStyle.Default, new CadPoint(0, 0), new CadPoint(30, 40), new CadPoint(10, 40), default));
+        doc.Add(new CadDimension(0, "0", CadDimKind.Linear, CadDimStyle.Default, new CadPoint(0, 0), new CadPoint(30, 0), new CadPoint(0, -10), default));
+        doc.Add(new CadDimension(0, "0", CadDimKind.Radius, CadDimStyle.Default, new CadPoint(50, 50), new CadPoint(58, 50), default, default));
+        doc.Add(new CadDimension(0, "0", CadDimKind.Diameter, CadDimStyle.Default, new CadPoint(80, 50), new CadPoint(88, 50), default, default));
+        doc.Add(new CadDimension(0, "0", CadDimKind.Angular, CadDimStyle.Default, new CadPoint(0, 0), new CadPoint(20, 0), new CadPoint(0, 20), new CadPoint(14, 14)));
 
-        _saver.Assess(doc, P("k.dwg")).Allowed.ShouldBeFalse();
-        var r = Export(doc, "k.dwg", ack: true);
+        var assessment = _saver.Assess(doc, P("k.dwg"));
+        assessment.Allowed.ShouldBeTrue();
+        assessment.RequiresAcknowledgement.ShouldBeFalse();
 
-        r.Success.ShouldBeFalse();
-        r.Error.ShouldNotBeNull().ShouldContain("kote");
-        File.Exists(P("k.dwg")).ShouldBeFalse();
-        Directory.GetFiles(_dir).ShouldBeEmpty();
+        Export(doc, "k.dwg").Success.ShouldBeTrue();
+
+        var back = Acs.IO.DwgReader.Read(P("k.dwg"));
+        back.Entities.OfType<Acs.Entities.Dimension>().Count().ShouldBe(5);
+        back.Entities.OfType<Acs.Entities.DimensionLinear>().Count().ShouldBe(1);
     }
 
     [Fact]
@@ -194,7 +200,7 @@ public sealed class CadDwgSaveTests : IDisposable
         var existing = P("e.dwg");
         File.WriteAllText(existing, "STARI SADRZAJ");
         var doc = new CadDocument();
-        doc.Add(new CadDimension(0, "0", CadDimKind.Aligned, CadDimStyle.Default, new CadPoint(0, 0), new CadPoint(30, 40), new CadPoint(10, 40), default));
+        doc.Add(new CadSpline(0, "0", 1, [0, 0, 1, 1], [new CadPoint(0, 0), new CadPoint(10, 0)], null, false, [new CadPoint(0, 0), new CadPoint(10, 0)], 0.001));
 
         Export(doc, "e.dwg", ack: true).Success.ShouldBeFalse();
 

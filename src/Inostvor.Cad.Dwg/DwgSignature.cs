@@ -43,6 +43,9 @@ internal static class DwgSignature
                 case CadSpline x when CadSplineFit.IsWritable(x):
                     list.Add($"{style} SPLINE deg=3 n={I(x.ControlPoints.Count)} cp0=({F(x.ControlPoints[0].X)},{F(x.ControlPoints[0].Y)}) cpN=({F(x.ControlPoints[^1].X)},{F(x.ControlPoints[^1].Y)}) knots={I(x.Knots.Count)} closed={x.Closed}");
                     break;
+                case CadDimension x:
+                    list.Add($"{style} DIM {DwgDocumentMapper.DimensionTypeName(x)}");
+                    break;
                 case CadBlock x:
                     var bs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
                     foreach (var s in x.Strokes.Where(s => s.Count >= 2))
@@ -93,6 +96,7 @@ internal static class DwgSignature
                 Ellipse x => $"{style} ELLIPSE ({F(x.Center.X)},{F(x.Center.Y)}) maj=({F(x.MajorAxisEndPoint.X)},{F(x.MajorAxisEndPoint.Y)}) r={F(x.RadiusRatio)} t={F(x.StartParameter)}..{F(x.EndParameter)}",
                 LwPolyline x => $"{style} LWPOLY closed={x.IsClosed} " + string.Join(";", x.Vertices.Select(v => $"{F(v.Location.X)},{F(v.Location.Y)},b{F(v.Bulge)},w{F(v.StartWidth)}/{F(v.EndWidth)}")) + XData(x),
                 Spline x when x.ControlPoints.Count > 0 => $"{style} SPLINE deg={I(x.Degree)} n={I(x.ControlPoints.Count)} cp0=({F(x.ControlPoints[0].X)},{F(x.ControlPoints[0].Y)}) cpN=({F(x.ControlPoints[^1].X)},{F(x.ControlPoints[^1].Y)}) knots={I(x.Knots.Count)} closed={x.Flags.HasFlag(SplineFlags.Closed)}",
+                Dimension x => $"{style} DIM {x.GetType().Name}",
                 _ => "NEPOZNATO " + e.GetType().Name,
             });
         }

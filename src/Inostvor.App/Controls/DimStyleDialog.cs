@@ -365,6 +365,10 @@ internal sealed class DimStyleEditor
     private void Draw(CadDimStyle style)
     {
         _preview.Children.Clear();
+
+        // Pregled prikazuje samo izgled kote prema geometriji; opće mjerilo (DIMSCALE) služi za veliku geometriju pa se ovdje ne primjenjuje.
+        style = style with { OverallScale = 1 };
+
         // Pregled: jedna ploča s utorom, rupom i zaobljenim kutom, oko koje su kote (vlastiti crtež, ne AutoCAD-ov uzorak).
         static CadPoint OnCircle(double cx, double cy, double r, double a) => new(cx + (r * Math.Cos(a)), cy + (r * Math.Sin(a)));
         var dims = new[]
