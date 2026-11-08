@@ -181,7 +181,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "HATCH",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -254,6 +254,13 @@ public sealed partial class CadViewerViewModel
         {
             // Sloj teksta nastaje pri prvom tekstu u crtežu (narančast, ACI 30).
             _document.AddLayer(CadAutoLayers.TextLayer, "Sloj " + CadAutoLayers.TextLayerName);
+            AfterLayerChange();
+        }
+
+        if (key == "HATCH" && _document.FindLayer(CadAutoLayers.HatchLayerName) is null)
+        {
+            // Sloj šrafure nastaje pri prvoj naredbi HATCH (siva, ACI 9).
+            _document.AddLayer(CadAutoLayers.HatchLayer, "Sloj " + CadAutoLayers.HatchLayerName);
             AfterLayerChange();
         }
 
@@ -354,6 +361,7 @@ public sealed partial class CadViewerViewModel
             "MEASURE" => new CadDivideMeasureTool(measure: true),
             "DONUT" => new CadDonutTool(),
             "VTEXT" => NewVectorTextTool(),
+            "HATCH" => new CadHatchTool(),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
@@ -567,7 +575,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name == "VTEXT" ? CadAutoLayers.TextLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name == "VTEXT" ? CadAutoLayers.TextLayerName : name == "HATCH" ? CadAutoLayers.HatchLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {

@@ -8,6 +8,9 @@ public enum CadBlockKind
 
     /// <summary>Strelica kote (obris i ispuna); ostaje blok i pri daljnjem EXPLODE-u.</summary>
     Arrow,
+
+    /// <summary>Šrafura (HATCH): paralelne dužine unutar odabranih zatvorenih kontura; EXPLODE ih razbija u dužine.</summary>
+    Hatch,
 }
 
 /// <summary>
@@ -20,7 +23,7 @@ public sealed record CadBlock(int Id, string Layer, CadBlockKind Kind, IReadOnly
     public override string TypeName => "BLOCK";
 
     /// <summary>Tekst-blok se može dalje razbiti na dužine; strelica ne.</summary>
-    public bool CanExplode => Kind == CadBlockKind.Text;
+    public bool CanExplode => Kind is CadBlockKind.Text or CadBlockKind.Hatch;
 
     public override CadBounds Bounds
     {

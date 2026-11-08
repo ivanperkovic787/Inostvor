@@ -68,7 +68,7 @@ internal static class CadEntityDescription
                 $"„{vt.Spec.Text.ReplaceLineEndings(" / ")}” · font {vt.Spec.Family} · visina {Num(vt.Spec.Height)} {unit} · {vt.Contours.Count} kontura"),
             CadBlock b => string.Create(
                 CultureInfo.InvariantCulture,
-                $"{(b.Kind == CadBlockKind.Text ? "tekst kote" : "strelica kote")} · {b.Strokes.Count} poteza"),
+                $"{(b.Kind == CadBlockKind.Text ? "tekst kote" : b.Kind == CadBlockKind.Hatch ? "šrafura" : "strelica kote")} · {b.Strokes.Count} poteza"),
             _ => string.Empty,
         };
     }
