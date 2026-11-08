@@ -362,7 +362,7 @@ public sealed partial class CadViewerViewModel
             "DONUT" => new CadDonutTool(),
             "VTEXT" => NewVectorTextTool(),
             "HATCH" => new CadHatchTool(_hatchSettings),
-            "HATCHEDIT" => new CadHatchEditTool(HatchPickedForEdit),
+            "HATCHEDIT" => new CadHatchEditTool(HatchPickedForEdit, SelectedHatches(), _hatchSettings),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
@@ -511,22 +511,30 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "HATCH":
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);
                 return true;
+            case "HATCH" when SelectedHatches().Length > 0:
             case "HATCHEDIT":
-                // S već odabranom šrafurom odmah se otvara prozor za izmjenu, inače se traži klik na šrafuru.
-                if (SelectedHatches().Length > 0)
+                // S već odabranom šrafurom odmah se otvara prozor za izmjenu (uz živi pregled), inače se traži klik na šrafuru.
+                if (SelectedHatches() is { Length: > 0 } selectedHatches)
                 {
-                    _lastToolName = command;
-                    ResetInquiry();
-                    UiCommandRequested?.Invoke(this, "HATCH");
-                    return true;
+                    _hatchSettings = selectedHatches[0].Hatch!.Settings with { PickPoint = true };
                 }
 
-                return StartTool("HATCHEDIT");
+                if (!StartTool("HATCHEDIT"))
+                {
+                    return false;
+                }
+
+                if (_tool is CadHatchEditTool { IsEditing: true })
+                {
+                    UiCommandRequested?.Invoke(this, "HATCHPANEL");
+                }
+
+                return true;
             case "TEXT" or "MTEXT":
                 // Jednoredni (TEXT) i okvirni (MTEXT) tekst su načini naredbe VTEXT: ravna linija odnosno okvir.
                 _vectorText.ModeIndex = command == "TEXT" ? (int)CadVectorTextMode.Straight : (int)CadVectorTextMode.Box;

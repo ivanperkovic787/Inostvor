@@ -19,22 +19,32 @@ internal static class CadHatchCodec
     {
         ArgumentNullException.ThrowIfNull(block);
         var records = new List<string> { "ID=" + id, "IDX=" + I(index), "CNT=" + I(count) };
-        if (index != 0 || block.Hatch is not { } hatch)
+        if (block.Hatch is not { } hatch)
         {
             return records;
         }
 
-        var s = hatch.Settings;
-        records.Add("PT=" + I(s.Pattern));
-        records.Add("AN=" + D(s.AngleDegrees));
-        records.Add("SP=" + D(s.Spacing));
-        records.Add("IS=" + I((int)s.Islands));
-        var encoded = EncodeRegions(hatch.Regions);
-        if (encoded.Length <= MaxRegionChars)
+        if (index == 0)
         {
-            for (var i = 0; i < encoded.Length; i += ChunkLength)
+            var s = hatch.Settings;
+            records.Add("PT=" + I(s.Pattern));
+            records.Add("AN=" + D(s.AngleDegrees));
+            records.Add("SP=" + D(s.Spacing));
+            records.Add("IS=" + I((int)s.Islands));
+        }
+
+        // Zapis područja se dijeli na dijelove i raspoređuje po svim linijama šrafure (DXF ograničava prošireni zapis po objektu),
+        // pa i šrafura u slovima ostaje uređiva. Dio k ide u liniju k mod broj linija; ključ RGnnnnn čuva redoslijed.
+        var encoded = EncodeRegions(hatch.Regions);
+        if (encoded.Length <= (long)MaxRegionChars * Math.Max(1, count))
+        {
+            var chunk = 0;
+            for (var i = 0; i < encoded.Length; i += ChunkLength, chunk++)
             {
-                records.Add(string.Concat("RG=", encoded.AsSpan(i, Math.Min(ChunkLength, encoded.Length - i))));
+                if (chunk % Math.Max(1, count) == index)
+                {
+                    records.Add(string.Concat("RG", chunk.ToString("D6", CultureInfo.InvariantCulture), "=", encoded.AsSpan(i, Math.Min(ChunkLength, encoded.Length - i))));
+                }
             }
         }
 
@@ -48,11 +58,14 @@ internal static class CadHatchCodec
             || !TryDouble(fields, "AN", out var angle) || !TryDouble(fields, "SP", out var spacing) || !(spacing > 0)
             || !fields.TryGetValue("IS", out var isl) || !int.TryParse(isl, NumberStyles.Integer, CultureInfo.InvariantCulture, out var islands)
             || !Enum.IsDefined((CadHatchIslands)islands)
-            || !fields.TryGetValue("RG", out var encoded))
+            || !fields.Keys.Any(k => k.StartsWith("RG", StringComparison.Ordinal)))
         {
             return null;
         }
 
+        // Dijelovi područja iz svih linija, po redoslijedu ključa (RG000000, RG000001, ...), spajaju se u jedan zapis.
+        var encoded = string.Concat(fields.Where(kv => kv.Key.StartsWith("RG", StringComparison.Ordinal))
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value));
         var regions = DecodeRegions(encoded);
         return regions is null
             ? null

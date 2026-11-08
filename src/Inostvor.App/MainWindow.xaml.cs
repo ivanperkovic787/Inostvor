@@ -209,7 +209,7 @@ public sealed partial class MainWindow : Window
                 case "UNITS":
                     OpenUnitsDialog();
                     break;
-                case "HATCH":
+                case "HATCH" or "HATCHPANEL":
                     OpenHatchDialog();
                     break;
             }

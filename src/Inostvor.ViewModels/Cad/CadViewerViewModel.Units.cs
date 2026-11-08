@@ -38,14 +38,30 @@ public sealed partial class CadViewerViewModel
     public bool UpdateHatchSettings(CadHatchSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (_tool is not CadHatchTool tool || !(settings.Spacing > 0) || !double.IsFinite(settings.Spacing) || !double.IsFinite(settings.AngleDegrees))
+        if (_tool is not (CadHatchTool or CadHatchEditTool) || !(settings.Spacing > 0) || !double.IsFinite(settings.Spacing) || !double.IsFinite(settings.AngleDegrees))
         {
             return false;
         }
 
-        tool.Apply(settings);
+        if (_tool is CadHatchTool hatchTool)
+        {
+            hatchTool.Apply(settings);
+        }
+        else if (_tool is CadHatchEditTool editTool)
+        {
+            editTool.Apply(settings);
+        }
+
         _hatchSettings = settings;
-        RefreshHover();
+        if (_lastHover is { } hover)
+        {
+            PointerHovered(hover);
+        }
+        else
+        {
+            UpdateToolPreview(new Inostvor.Kernel.Primitives.Point2(0, 0)); // miš još nije bio nad crtežom: pregled se ipak crta
+        }
+
         return true;
     }
 
@@ -62,11 +78,12 @@ public sealed partial class CadViewerViewModel
         return StartHatch(settings);
     }
 
-    private void HatchPickedForEdit(int id)
+    private void HatchPickedForEdit(CadBlock block)
     {
-        _selection.Set([id]);
+        _hatchSettings = block.Hatch!.Settings with { PickPoint = true };
+        _selection.Set([block.Id]);
         OnSelectionChanged();
-        UiCommandRequested?.Invoke(this, "HATCH");
+        UiCommandRequested?.Invoke(this, "HATCHPANEL");
     }
 
     /// <summary>Ponovno iscrtava crtež (bez promjene pogleda); npr. nakon zatvaranja panela koji je prekrivao platno.</summary>

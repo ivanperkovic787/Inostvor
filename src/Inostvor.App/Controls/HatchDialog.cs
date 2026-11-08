@@ -33,14 +33,14 @@ internal static class HatchDialog
         "Zanemari: šrafira se cijelo područje, rupe se zanemaruju.",
     ];
 
-    public static async Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad)
+    public static Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad)
     {
         ArgumentNullException.ThrowIfNull(xamlRoot);
         ArgumentNullException.ThrowIfNull(cad);
 
-        // Ako je odabrana šrafura, prozor mijenja nju (vrsta, kut, razmak iz zapamćenih područja); „Nova šrafura” stvara novu.
-        var editing = cad.SelectedHatchSettings;
-        var current = editing ?? cad.HatchSettings;
+        // Izmjena postojeće šrafure (naredba HATCHEDIT je već aktivna) ili nova šrafura; u oba slučaja panel je nemodalan s živim pregledom.
+        var edit = cad.ActiveToolName == "HATCHEDIT";
+        var current = cad.HatchSettings;
         var selectedPattern = Math.Clamp(current.Pattern, 0, CadHatchPatterns.Names.Count - 1);
 
         var selectedIslands = (int)current.Islands;
@@ -202,43 +202,8 @@ internal static class HatchDialog
             }
         };
 
-        if (editing is null)
-        {
-            ShowPanel(xamlRoot, cad, panel, problem, () => selectedPattern, () => selectedIslands, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
-            return;
-        }
-
-        // Dijalog se stvara tek ovdje: sadržaj (panel) ne smije imati dva roditelja (dijalog i nemodalni panel), inače ostaje „duh” na ekranu.
-        var dialog = new ContentDialog
-        {
-            Title = "Šrafura (HATCH)",
-            Content = panel,
-            PrimaryButtonText = "Primijeni na odabranu šrafuru",
-            SecondaryButtonText = "Nova šrafura (točka)",
-            CloseButtonText = "Odustani",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = xamlRoot,
-        };
-        dialog.Resources["ContentDialogMaxWidth"] = 800.0; // zadana širina (548) odsijeca sličice
-
-        dialog.PrimaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a1, out var _s1);
-        dialog.SecondaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a2, out var _s2);
-
-        var result = await dialog.ShowAsync();
-        if (result is not (ContentDialogResult.Primary or ContentDialogResult.Secondary) || !TryRead(out var a, out var s))
-        {
-            return;
-        }
-
-        var chosen = new CadHatchSettings(
-            selectedPattern, a, s, (CadHatchIslands)Math.Clamp(selectedIslands, 0, 2), PickPoint: editing is not null || result == ContentDialogResult.Primary);
-        if (editing is not null && result == ContentDialogResult.Primary)
-        {
-            _ = cad.EditSelectedHatches(chosen);
-            return;
-        }
-
-        _ = cad.StartHatch(chosen);
+        ShowPanel(xamlRoot, cad, panel, problem, edit, () => selectedPattern, () => selectedIslands, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -250,6 +215,7 @@ internal static class HatchDialog
         CadViewerViewModel cad,
         StackPanel content,
         TextBlock problem,
+        bool edit,
         Func<int> pattern,
         Func<int> islands,
         Func<(bool Ok, double Angle, double Spacing)> read,
@@ -257,6 +223,7 @@ internal static class HatchDialog
     {
         var pickPoint = true;
         var switching = false;
+        var toolName = edit ? "HATCHEDIT" : "HATCH";
 
         CadHatchSettings Current()
         {
@@ -267,14 +234,24 @@ internal static class HatchDialog
         // Ponovni poziv HATCH ne smije ostaviti stari panel otvoren (bez naredbe ostaje „duh” na ekranu): stari se zatvara, naredba prekida.
         _closeCurrent?.Invoke();
         _closeCurrent = null;
-        if (cad.ActiveToolName == "HATCH")
+        if (edit)
         {
-            _ = cad.CancelGesture();
+            if (cad.ActiveToolName != "HATCHEDIT")
+            {
+                return; // izmjena se pokreće samo uz aktivnu naredbu HATCHEDIT
+            }
         }
-
-        if (!cad.StartHatch(Current()) || cad.ActiveToolName != "HATCH")
+        else
         {
-            return;
+            if (cad.ActiveToolName == "HATCH")
+            {
+                _ = cad.CancelGesture();
+            }
+
+            if (!cad.StartHatch(Current()) || cad.ActiveToolName != "HATCH")
+            {
+                return;
+            }
         }
 
         content.MinWidth = 0;
@@ -314,19 +291,62 @@ internal static class HatchDialog
 
         pointButton.Click += (sender, e) => SetMode(true);
         objectButton.Click += (sender, e) => SetMode(false);
-        var finish = new Button { Content = "Završi (Enter)" };
+        var finish = new Button { Content = edit ? "Primijeni (Enter)" : "Završi (Enter)" };
         finish.Click += (sender, e) => _ = cad.FinishTool();
         var cancel = new Button { Content = "Odustani (Esc)" };
         cancel.Click += (sender, e) => _ = cad.CancelGesture();
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        buttons.Children.Add(pointButton);
-        buttons.Children.Add(objectButton);
+        if (!edit)
+        {
+            buttons.Children.Add(pointButton);
+            buttons.Children.Add(objectButton);
+        }
+
         buttons.Children.Add(finish);
         buttons.Children.Add(cancel);
 
+        // Naslov je ručka za povlačenje: prozor se može pomicati po ekranu.
+        var title = new Border
+        {
+            Padding = new Thickness(0, 0, 0, 6),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x01, 0, 0, 0)), // prozirno, ali hvata miš
+            Child = new TextBlock
+            {
+                Text = (edit ? "Izmjena šrafure (HATCHEDIT)" : "Šrafura (HATCH)") + " — povucite za pomak; pregled se mijenja uživo",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            },
+        };
+        var dragging = false;
+        Windows.Foundation.Point dragStart = default;
+        double startLeft = 0;
+        double startTop = 0;
+        title.PointerPressed += (sender, e) =>
+        {
+            dragging = title.CapturePointer(e.Pointer);
+            dragStart = e.GetCurrentPoint(null).Position;
+            startLeft = popup.HorizontalOffset;
+            startTop = popup.VerticalOffset;
+        };
+        title.PointerMoved += (sender, e) =>
+        {
+            if (!dragging)
+            {
+                return;
+            }
+
+            var now = e.GetCurrentPoint(null).Position;
+            popup.HorizontalOffset = Math.Max(0, startLeft + (now.X - dragStart.X));
+            popup.VerticalOffset = Math.Max(0, startTop + (now.Y - dragStart.Y));
+        };
+        title.PointerReleased += (sender, e) =>
+        {
+            dragging = false;
+            title.ReleasePointerCapture(e.Pointer);
+        };
+
         var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(new TextBlock { Text = "Šrafura (HATCH) — pregled se mijenja uživo", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        body.Children.Add(title);
         body.Children.Add(content);
         body.Children.Add(buttons);
 
@@ -367,7 +387,7 @@ internal static class HatchDialog
 
         void OnChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (switching || e.PropertyName != nameof(CadViewerViewModel.ActiveToolName) || cad.ActiveToolName == "HATCH")
+            if (switching || e.PropertyName != nameof(CadViewerViewModel.ActiveToolName) || cad.ActiveToolName == toolName)
             {
                 return;
             }

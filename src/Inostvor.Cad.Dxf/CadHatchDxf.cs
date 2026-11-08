@@ -70,7 +70,17 @@ internal static class CadHatchDxf
             var ordered = members.OrderBy(m => m.Index).ToList();
             IReadOnlyList<IReadOnlyList<CadPoint>> strokes = [.. ordered.Select(m => (IReadOnlyList<CadPoint>)[.. m.Poly.Vertexes.Select(v => new CadPoint(v.Position.X, v.Position.Y))])];
             var layer = ordered[0].Poly.Layer?.Name ?? CadDocument.DefaultLayerName;
-            var definition = CadHatchCodec.Parse(ordered[0].Fields);
+            // Postavke su u prvoj liniji, a dijelovi područja (RG...) raspoređeni po svim linijama.
+            var merged = new Dictionary<string, string>(ordered[0].Fields, StringComparer.Ordinal);
+            foreach (var member in ordered.Skip(1))
+            {
+                foreach (var (key, value) in member.Fields.Where(kv => kv.Key.StartsWith("RG", StringComparison.Ordinal)))
+                {
+                    merged[key] = value;
+                }
+            }
+
+            var definition = CadHatchCodec.Parse(merged);
             groups.Add(new Group(new CadBlock(0, layer, CadBlockKind.Hatch, strokes, definition), ordered[0].Poly, [.. ordered.Select(m => m.Poly)]));
         }
 
