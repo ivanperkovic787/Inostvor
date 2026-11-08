@@ -250,6 +250,13 @@ public sealed partial class CadViewerViewModel
             AfterLayerChange();
         }
 
+        if (key == "VTEXT" && _document.FindLayer(CadAutoLayers.TextLayerName) is null)
+        {
+            // Sloj teksta nastaje pri prvom tekstu u crtežu (narančast, ACI 30).
+            _document.AddLayer(CadAutoLayers.TextLayer, "Sloj " + CadAutoLayers.TextLayerName);
+            AfterLayerChange();
+        }
+
         if (isDim)
         {
             // Sloj kota nastaje pri prvoj naredbi kotiranja (cijan, zadana debljina, Continuous).
@@ -500,6 +507,12 @@ public sealed partial class CadViewerViewModel
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);
                 return true;
+            case "TEXT" or "MTEXT":
+                // Jednoredni (TEXT) i okvirni (MTEXT) tekst su načini naredbe VTEXT: ravna linija odnosno okvir.
+                _vectorText.ModeIndex = command == "TEXT" ? (int)CadVectorTextMode.Straight : (int)CadVectorTextMode.Box;
+                var started = StartTool("VTEXT");
+                _lastToolName = command;
+                return started;
             case "DIMUPDATE":
                 _lastToolName = command;
                 ResetInquiry();
@@ -554,7 +567,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name == "VTEXT" ? CadAutoLayers.TextLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {
