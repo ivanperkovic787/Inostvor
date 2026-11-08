@@ -177,18 +177,6 @@ internal static class HatchDialog
             Opacity = 0.7,
         });
 
-        var dialog = new ContentDialog
-        {
-            Title = "Šrafura (HATCH)",
-            Content = panel,
-            PrimaryButtonText = editing is null ? "Odaberi točku" : "Primijeni na odabranu šrafuru",
-            SecondaryButtonText = editing is null ? "Odaberi objekte" : "Nova šrafura (točka)",
-            CloseButtonText = "Odustani",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = xamlRoot,
-        };
-        dialog.Resources["ContentDialogMaxWidth"] = 800.0; // zadana širina (548) odsijeca sličice
-
         // Neispravan unos ne zatvara prozor: poruka ostaje u prozoru.
         bool TryRead(out double angleValue, out double spacingValue)
         {
@@ -219,6 +207,19 @@ internal static class HatchDialog
             ShowPanel(xamlRoot, cad, panel, problem, () => selectedPattern, () => selectedIslands, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
             return;
         }
+
+        // Dijalog se stvara tek ovdje: sadržaj (panel) ne smije imati dva roditelja (dijalog i nemodalni panel), inače ostaje „duh” na ekranu.
+        var dialog = new ContentDialog
+        {
+            Title = "Šrafura (HATCH)",
+            Content = panel,
+            PrimaryButtonText = "Primijeni na odabranu šrafuru",
+            SecondaryButtonText = "Nova šrafura (točka)",
+            CloseButtonText = "Odustani",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 800.0; // zadana širina (548) odsijeca sličice
 
         dialog.PrimaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a1, out var _s1);
         dialog.SecondaryButtonClick += (sender, e) => e.Cancel = !TryRead(out var _a2, out var _s2);

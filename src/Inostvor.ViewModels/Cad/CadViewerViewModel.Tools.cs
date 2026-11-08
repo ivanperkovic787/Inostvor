@@ -362,6 +362,7 @@ public sealed partial class CadViewerViewModel
             "DONUT" => new CadDonutTool(),
             "VTEXT" => NewVectorTextTool(),
             "HATCH" => new CadHatchTool(_hatchSettings),
+            "HATCHEDIT" => new CadHatchEditTool(HatchPickedForEdit),
             "SNAP" or "GRID" or "ORTHO" or "POLAR" or "POLARANG" or "POLARADDANG" => new CadDrawingAidsTool(key, this),
             "ZOOM" => NewZoomTool(),
             "PAN" => new CadPanTool(PanWorld),
@@ -515,6 +516,17 @@ public sealed partial class CadViewerViewModel
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);
                 return true;
+            case "HATCHEDIT":
+                // S već odabranom šrafurom odmah se otvara prozor za izmjenu, inače se traži klik na šrafuru.
+                if (SelectedHatches().Length > 0)
+                {
+                    _lastToolName = command;
+                    ResetInquiry();
+                    UiCommandRequested?.Invoke(this, "HATCH");
+                    return true;
+                }
+
+                return StartTool("HATCHEDIT");
             case "TEXT" or "MTEXT":
                 // Jednoredni (TEXT) i okvirni (MTEXT) tekst su načini naredbe VTEXT: ravna linija odnosno okvir.
                 _vectorText.ModeIndex = command == "TEXT" ? (int)CadVectorTextMode.Straight : (int)CadVectorTextMode.Box;
