@@ -570,7 +570,9 @@ public sealed partial class CanvasView : UserControl
                 cadHost.TemporaryOrtho = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control); // privremeni ORTHO dok se drži Ctrl
             }
 
+            var modelProbe = PerfProbe.Begin();
             hover.PointerHovered(ToWorld(hoverHost, e.GetCurrentPoint(Canvas).Position));
+            PerfProbe.End(modelProbe, 3);
         }
 
         if (_isCanvasGesture && Context is ICanvasPointerHandler dragHandler && Context is { } dragCtx)

@@ -10,10 +10,14 @@ namespace Inostvor.App.Controls;
 internal static class PerfProbe
 {
     private static readonly bool Enabled = Environment.GetEnvironmentVariable("INOSTVOR_TRACE") == "1";
-    private static readonly string[] Names = ["hover", "scena", "križ"];
-    private static readonly int[] Counts = new int[3];
-    private static readonly double[] Totals = new double[3];
-    private static readonly double[] Maxima = new double[3];
+    private static readonly string[] Names = ["hover", "scena", "križ", "model"];
+    private static readonly int[] Counts = new int[4];
+    private static readonly double[] Totals = new double[4];
+    private static readonly double[] Maxima = new double[4];
+    private static int _gc0;
+    private static int _gc1;
+    private static int _gc2;
+    private static long _allocated;
     private static long _windowStart = Stopwatch.GetTimestamp();
 
     public static long Begin() => Enabled ? Stopwatch.GetTimestamp() : 0;
@@ -71,10 +75,21 @@ internal static class PerfProbe
                 Maxima[i] = 0;
             }
 
+            var g0 = GC.CollectionCount(0);
+            var g1 = GC.CollectionCount(1);
+            var g2 = GC.CollectionCount(2);
             if (parts.Count > 0)
             {
+                var allocated = GC.GetTotalAllocatedBytes(false);
+                var allocMb = (allocated - _allocated) / 1048576.0;
+                _allocated = allocated;
+                parts.Add(FormattableString.Invariant($"GC g0/g1/g2: {g0 - _gc0}/{g1 - _gc1}/{g2 - _gc2}, alocirano {allocMb:F0} MB"));
                 Log.Information("PerfProbe/s: {Summary}", string.Join(" | ", parts));
             }
+
+            _gc0 = g0;
+            _gc1 = g1;
+            _gc2 = g2;
         }
     }
 }

@@ -83,6 +83,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
     public event EventHandler<SkiaPaintEventArgs>? PaintOverlay;
 
     private bool _sceneDirty = true;
+    private byte[]? _frameBytes;
     private SKBitmap? _sceneCache;
 
     private void ScheduleRender()
@@ -157,10 +158,18 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
         }
 
         // Skia (BGRA8888 premul) → WriteableBitmap (isti raspored) — izravna kopija.
+        // Stream.Write(ReadOnlySpan) na ovom streamu stvara privremeni niz veličine slike (~10 MB) pri SVAKOM crtanju → stalni GC gen2
+        // (skokovi od ~30 ms pri pomaku miša). Zato se piksela kopira u jedan trajni niz, a u stream se piše nizom.
         var pixels = _surface!.GetPixelSpan();
+        if (_frameBytes is null || _frameBytes.Length != pixels.Length)
+        {
+            _frameBytes = new byte[pixels.Length];
+        }
+
+        pixels.CopyTo(_frameBytes);
         using (var stream = _bitmap!.PixelBuffer.AsStream())
         {
-            stream.Write(pixels);
+            stream.Write(_frameBytes, 0, _frameBytes.Length);
         }
 
         _bitmap.Invalidate();
