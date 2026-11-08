@@ -1604,6 +1604,20 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Ctrl+C / Ctrl+V kad fokus drži PRAZAN naredbeni redak (nakon naredbe fokus ide tamo): kopira/lijepi CAD objekte, a ne tekst iz
+        // Windowsovog međuspremnika. Ako u retku ima teksta, ostaje obično kopiranje/lijepljenje teksta.
+        if (ViewModel.IsCadMode
+            && e.Key is Windows.System.VirtualKey.C or Windows.System.VirtualKey.V
+            && IsControlDown()
+            && !IsShiftDown()
+            && CadCommandInput.FocusState != FocusState.Unfocused
+            && string.IsNullOrEmpty(CadCommandInput.Text))
+        {
+            CadViewer.RunCommandByName(e.Key == Windows.System.VirtualKey.C ? "COPYCLIP" : "PASTECLIP");
+            e.Handled = true;
+            return;
+        }
+
         if (ViewModel.IsCadMode && !IsTextInputFocused())
         {
             // F3 = OSNAP, F11 = praćenje osnapa (OTRACK) — kao u AutoCAD-u; stanje je vidljivo na statusnoj traci.
