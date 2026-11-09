@@ -157,3 +157,5 @@ Inostvor.Rendering.Scene.RenderScene.ShowLineweights.init -> void
 Inostvor.Rendering.Scene.RenderScene.WithDisplay(double gridStep, bool showLineweights) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Scene.LinetypePatternLibrary
 static Inostvor.Rendering.Scene.LinetypePatternLibrary.Patterns.get -> System.Collections.Generic.IReadOnlyDictionary<string!, float[]!>!
+static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.get -> System.Action<string!>?
+static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.set -> void

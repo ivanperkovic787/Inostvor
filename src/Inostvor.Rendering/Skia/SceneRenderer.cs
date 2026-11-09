@@ -354,6 +354,9 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     public bool DecimateSubPixel { get; set; }
 
+    /// <summary>Dijagnostika (samo kad je postavljeno, npr. uz INOSTVOR_TRACE=1): vremena faza sporih kadrova.</summary>
+    public static Action<string>? Diagnostics { get; set; }
+
     public void Draw(
         SKCanvas canvas,
         Camera2D camera,
@@ -376,6 +379,8 @@ public sealed class SceneRenderer : IDisposable
             _displayOwner = scene.Segments;
         }
 
+        var trace = Diagnostics is not null;
+        var tStart = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         canvas.Clear(BackgroundOverride ?? BackgroundColor);
         _sortedCount = -1;
         if (scene.GridStep > 0)
@@ -406,9 +411,12 @@ public sealed class SceneRenderer : IDisposable
         }
 
         // Culling: samo segmenti u vidljivom svijetu (+mala margina za debljinu linije).
+        var tBeforeQuery = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         _visibleBuffer.Clear();
         scene.QueryVisible(camera.VisibleWorldBounds().Inflate(2.0 / camera.Scale), _visibleBuffer);
         LastVisibleCount = _visibleBuffer.Count;
+        _denseHairline = DecimateSubPixel && _visibleBuffer.Count > DenseHairlineSegments;
+        var tAfterQuery = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 
         var drawn = 0;
         var primitives = 0;
@@ -436,6 +444,7 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
+        var tAfterGeometry = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 
         // N2b-2: naglašeni obris GRUPE (odabrani komad, komad s problemom) — IZNAD geometrije, inače bi ga
         // obični obris kontura prekrio. Crta se samo kad grupa traži naglasak.
@@ -538,6 +547,17 @@ public sealed class SceneRenderer : IDisposable
 
         LastPrimitiveCount = primitives;
         LastDrawnCount = drawn;
+
+        if (trace)
+        {
+            var tEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+            var total = System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tEnd).TotalMilliseconds;
+            if (total > 50)
+            {
+                Diagnostics!(FormattableString.Invariant(
+                    $"scena: ukupno {total:F0} ms = podloga/ispuna {System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tBeforeQuery).TotalMilliseconds:F0}, upit vidljivih {System.Diagnostics.Stopwatch.GetElapsedTime(tBeforeQuery, tAfterQuery).TotalMilliseconds:F0}, geometrija {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterQuery, tAfterGeometry).TotalMilliseconds:F0}, ostalo {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterGeometry, tEnd).TotalMilliseconds:F0}; vidljivih segmenata {_visibleBuffer.Count}, nacrtano {drawn}, primitiva {primitives}"));
+            }
+        }
 
         if (_sortedCount >= 0)
         {
@@ -900,9 +920,14 @@ public sealed class SceneRenderer : IDisposable
                 || scene.LayerLineweights.TryGetValue(item.Contour.Layer, out hundredths));
         _stroke.StrokeWidth = weightFound && hundredths > 0
             ? Math.Max(1.5f, hundredths / 100f * 3f) // 0,25 mm ≈ 1 px, 1 mm ≈ 3 px (prikaz, ne mjera)
-            : 1.5f;
+            : (_denseHairline ? 0f : 1.5f);
         return _stroke;
     }
+
+    // Vrlo guste scene (desetci tisuća vidljivih segmenata, npr. tekst): obični potez debljine 1,5 px u Skiji košta ~1,2 µs po segmentu, a „hairline"
+    // (debljina 0 = 1 px, također antialiasiran) višestruko manje. Vrijedi samo za zadanu debljinu (bez težina linija) i samo za guste kadrove.
+    private const int DenseHairlineSegments = 40000;
+    private bool _denseHairline;
 
     /// <summary>
     /// Izrez 7c/7d: prolaz s prorjedjivanjem sub-pixel segmenata. Vidljivi segmenti se (jednom po frameu) poredaju po
@@ -948,6 +973,17 @@ public sealed class SceneRenderer : IDisposable
         primitives = 0;
         ResetRun();
         ResetDashRun();
+
+        // Sve što ovisi samo o konturi (odabir, olovka, uzorak linije) računa se JEDNOM po konturi, a ne po segmentu: segmenti su poredani
+        // po konturi, a slova teksta imaju desetke tisuća segmenata (rječnici i provjere po segmentu su bili glavni trošak kadra).
+        Contour? cachedContour = null;
+        var cachedSelected = false;
+        var cachedKeepStyle = false;
+        var cachedReady = false;
+        SKPaint? cachedPaint = null;
+        var cachedPatternFound = false;
+        var cachedPattern = Array.Empty<float>();
+        var cachedPatternScale = 1.0;
         for (var i = 0; i < _sortedCount; i++)
         {
             var item = _sortItems[i];
@@ -956,7 +992,15 @@ public sealed class SceneRenderer : IDisposable
                 continue;
             }
 
-            var selected = (selectedOnly || skipSelected) && scene.IsContourSelected(item.Contour.Id);
+            if (!ReferenceEquals(item.Contour, cachedContour))
+            {
+                cachedContour = item.Contour;
+                cachedSelected = (selectedOnly || skipSelected) && scene.IsContourSelected(cachedContour.Id);
+                cachedKeepStyle = selectedOnly && scene.KeepSelectedStyle && cachedContour.Kind == ContourKind.Unclassified && !scene.IsExcluded(cachedContour);
+                cachedReady = false;
+            }
+
+            var selected = cachedSelected;
             if (selectedOnly && !selected)
             {
                 continue;
@@ -969,11 +1013,17 @@ public sealed class SceneRenderer : IDisposable
             }
 
             // CAD: odabrani objekt zadržava vlastitu boju i tip linije (kontinuirani se crta isprekidano), pa se promjena svojstava odmah vidi.
-            var keepStyle = selectedOnly && scene.KeepSelectedStyle && item.Contour.Kind == ContourKind.Unclassified && !scene.IsExcluded(item.Contour);
-            var paint = selectedOnly
-                ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : (keepStyle ? PaintFor(scene, item, false, -1) : _selectionRunStroke))
-                : PaintFor(scene, item, showSelection, highlightedContourId);
+            var keepStyle = cachedKeepStyle;
+            if (!cachedReady)
+            {
+                cachedPaint = selectedOnly
+                    ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : (keepStyle ? PaintFor(scene, item, false, -1) : _selectionRunStroke))
+                    : PaintFor(scene, item, showSelection, highlightedContourId);
+                cachedPatternFound = TryLinetypePattern(scene, item, out cachedPattern, out cachedPatternScale);
+                cachedReady = true;
+            }
 
+            var paint = cachedPaint!;
             var hasPattern = false;
             var linetypePattern = SelectionDashPattern;
             var linetypeScale = 1.0;
@@ -981,7 +1031,13 @@ public sealed class SceneRenderer : IDisposable
                 && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke) || (selectedOnly && ReferenceEquals(paint, _selectionRunStroke)))
                 && (!DisplayTessellation.IsSubPixel(item.Segment, camera.Scale) || (keepStyle && item.Segment is LineSeg)))
             {
-                hasPattern = !keepStyle && TryLinetypePattern(scene, item, out linetypePattern, out linetypeScale);
+                if (!keepStyle && cachedPatternFound)
+                {
+                    hasPattern = true;
+                    linetypePattern = cachedPattern;
+                    linetypeScale = cachedPatternScale;
+                }
+
                 if (!hasPattern && keepStyle)
                 {
                     // Odabrani objekt (i kontinuirani i s vlastitim tipom linije): odabir se uvijek vidi kao isti fiksni crtkani uzorak (u pikselima).

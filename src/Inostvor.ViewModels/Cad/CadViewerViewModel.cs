@@ -366,8 +366,15 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             return;
         }
 
+        var trace = Diagnostics is not null;
+        var t0 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        var a0 = trace ? GC.GetAllocatedBytesForCurrentThread() : 0;
         world = ApplySnapToHover(world);
+        var t1 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        var a1 = trace ? GC.GetAllocatedBytesForCurrentThread() : 0;
         UpdateToolPreview(world);
+        var t2 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        var a2 = trace ? GC.GetAllocatedBytesForCurrentThread() : 0;
 
         CursorText = world is { } w && _document is { } d && double.IsFinite(w.X) && double.IsFinite(w.Y)
             ? CadEntityDescription.Cursor(w.X, w.Y, UnitLabel(d), _unitSettings)
@@ -379,6 +386,17 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         {
             InquiryText = CadInquiry.DistanceText(first.X, first.Y, p.X, p.Y, UnitLabel(doc), _unitSettings) + " — kliknite drugu točku";
             SetMeasureLine(new SceneMeasureLine(first, p));
+        }
+
+        if (trace)
+        {
+            var snapMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
+            var prevMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds;
+            var restMs = System.Diagnostics.Stopwatch.GetElapsedTime(t2).TotalMilliseconds;
+            if (snapMs + prevMs + restMs > 15)
+            {
+                Diagnostics!(FormattableString.Invariant($"hover: snap {snapMs:F1} ms / {(a1 - a0) / 1048576.0:F1} MB, pregled+scena {prevMs:F1} ms / {(a2 - a1) / 1048576.0:F1} MB, ostalo {restMs:F1} ms / {(GC.GetAllocatedBytesForCurrentThread() - a2) / 1048576.0:F1} MB"));
+            }
         }
     }
 

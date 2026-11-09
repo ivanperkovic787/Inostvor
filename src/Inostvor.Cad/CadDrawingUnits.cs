@@ -54,6 +54,17 @@ public static class CadDrawingUnitsInfo
         _ => CadDrawingUnits.Other,
     };
 
+    /// <summary>Veličina jedne jedinice u milimetrima; <c>null</c> kad nije poznata (bez jedinica, nedeklarirano, ostalo).</summary>
+    public static double? MillimetersPerUnit(CadDrawingUnits units) => units switch
+    {
+        CadDrawingUnits.Millimeters => 1.0,
+        CadDrawingUnits.Centimeters => 10.0,
+        CadDrawingUnits.Meters => 1000.0,
+        CadDrawingUnits.Inches => 25.4,
+        CadDrawingUnits.Feet => 304.8,
+        _ => null,
+    };
+
     /// <summary>
     /// Kod koji CAD zapisuje u <c>$INSUNITS</c> za poznate jedinice (obrnuto od <see cref="FromInsUnitsCode"/>): 0 bez jedinica, 1 inči,
     /// 2 stope, 4 mm, 5 cm, 6 m. <c>null</c> za <see cref="CadDrawingUnits.Undeclared"/> (nema koda; zapisuje se 0 jer DXF zapis ne

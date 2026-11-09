@@ -217,6 +217,10 @@ public sealed partial class MainWindow : Window
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadPlotButton.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadViewer.PlotRequested += (_, _) => OpenPlotDialog();
+        CadViewer.BlockDialogRequested += (_, _) => OpenBlockDialog();
+        CadViewer.InsertDialogRequested += (_, _) => OpenInsertDialog();
+        CadViewer.WblockDialogRequested += (_, _) => OpenWblockDialog();
+        CadViewer.QuickSelectRequested += (_, _) => OpenQuickSelectDialog(null);
 
         CadViewer.PropertyChanged += (_, e) =>
         {
@@ -1122,6 +1126,138 @@ public sealed partial class MainWindow : Window
 
             Inostvor.Rendering.Plot.PlotSettingsStore.Save(CadViewer.PlotSettings);
             ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    // BLOCK / INSERT / WBLOCK / QSELECT: dijalozi u stilu AutoCAD-a. Odabir točke i objekata ide na crtežu pa se dijalog ponovno
+    // otvara sa zadržanim stanjem (kao kod PLOT-a).
+    private XamlRoot DialogRoot => ((FrameworkElement)Content).XamlRoot;
+
+    private async void OpenBlockDialog()
+    {
+        try
+        {
+            var state = CadViewer.BlockDialog;
+            var action = await Controls.CadBlockDialogs.ShowBlockAsync(DialogRoot, CadViewer);
+            switch (action)
+            {
+                case Controls.CadDialogAction.PickPoint:
+                    _ = CadViewer.StartDialogPointPick("BLOCK", "BLOCK Odredite baznu točku:", (x, y) =>
+                    {
+                        state.BaseX = x;
+                        state.BaseY = y;
+                        OpenBlockDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.PickObjects:
+                    _ = CadViewer.StartDialogObjectPick("BLOCK", ids =>
+                    {
+                        state.ObjectIds = ids;
+                        OpenBlockDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.QuickSelect:
+                    OpenQuickSelectDialog(() =>
+                    {
+                        state.ObjectIds = CadViewer.SelectedIdList();
+                        OpenBlockDialog();
+                    });
+                    break;
+                default:
+                    ReturnFocusToCadCommand();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenInsertDialog()
+    {
+        try
+        {
+            var state = CadViewer.InsertDialog;
+            var action = await Controls.CadBlockDialogs.ShowInsertAsync(DialogRoot, CadViewer, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            if (action == Controls.CadDialogAction.Ok && state.SpecifyOnScreen)
+            {
+                _ = CadViewer.StartDialogPointPick("INSERT", "INSERT Odredite točku umetanja:", (x, y) =>
+                {
+                    if (CadViewer.InsertBlock(state, x, y, state.RotationDegrees) is not null)
+                    {
+                        OpenInsertDialog(); // neispravno mjerilo ili blok: natrag u dijalog
+                    }
+                });
+                return;
+            }
+
+            ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenWblockDialog()
+    {
+        try
+        {
+            var state = CadViewer.WblockDialog;
+            var action = await Controls.CadBlockDialogs.ShowWblockAsync(DialogRoot, CadViewer, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            switch (action)
+            {
+                case Controls.CadDialogAction.PickPoint:
+                    _ = CadViewer.StartDialogPointPick("WBLOCK", "WBLOCK Odredite baznu točku:", (x, y) =>
+                    {
+                        state.BaseX = x;
+                        state.BaseY = y;
+                        OpenWblockDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.PickObjects:
+                    _ = CadViewer.StartDialogObjectPick("WBLOCK", ids =>
+                    {
+                        state.ObjectIds = ids;
+                        OpenWblockDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.QuickSelect:
+                    OpenQuickSelectDialog(() =>
+                    {
+                        state.ObjectIds = CadViewer.SelectedIdList();
+                        OpenWblockDialog();
+                    });
+                    break;
+                default:
+                    ReturnFocusToCadCommand();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenQuickSelectDialog(Action? then)
+    {
+        try
+        {
+            _ = await Controls.CadBlockDialogs.ShowQuickSelectAsync(DialogRoot, CadViewer);
+            if (then is not null)
+            {
+                then();
+            }
+            else
+            {
+                ReturnFocusToCadCommand();
+            }
         }
         catch (Exception ex)
         {

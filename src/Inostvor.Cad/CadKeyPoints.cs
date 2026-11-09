@@ -22,6 +22,8 @@ public static class CadKeyPoints
                 return [guide.Origin];
             case CadText text:
                 return [text.Insertion];
+            case CadInsert insert:
+                return [insert.Insertion];
             case CadCircle circle:
                 return
                 [

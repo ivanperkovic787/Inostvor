@@ -1252,3 +1252,103 @@ Inostvor.ViewModels.Cad.CadTextEditRequest.Content.get -> string!
 Inostvor.ViewModels.Cad.CadTextEditRequest.Multiline.get -> bool
 Inostvor.ViewModels.Cad.CadTextEditRequest.TextHeight.get -> double
 Inostvor.ViewModels.Cad.CadViewerViewModel.TextEditRequested -> System.EventHandler<Inostvor.ViewModels.Cad.CadTextEditRequest!>?
+Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadBlockRetention.Retain = 0 -> Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadBlockRetention.ConvertToBlock = 1 -> Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadBlockRetention.Delete = 2 -> Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadWblockSource
+Inostvor.ViewModels.Cad.CadWblockSource.Block = 0 -> Inostvor.ViewModels.Cad.CadWblockSource
+Inostvor.ViewModels.Cad.CadWblockSource.EntireDrawing = 1 -> Inostvor.ViewModels.Cad.CadWblockSource
+Inostvor.ViewModels.Cad.CadWblockSource.Objects = 2 -> Inostvor.ViewModels.Cad.CadWblockSource
+Inostvor.ViewModels.Cad.CadQuickSelectMode
+Inostvor.ViewModels.Cad.CadQuickSelectMode.Replace = 0 -> Inostvor.ViewModels.Cad.CadQuickSelectMode
+Inostvor.ViewModels.Cad.CadQuickSelectMode.Append = 1 -> Inostvor.ViewModels.Cad.CadQuickSelectMode
+Inostvor.ViewModels.Cad.CadBlockDialogState
+Inostvor.ViewModels.Cad.CadBlockDialogState.CadBlockDialogState() -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.Name.get -> string!
+Inostvor.ViewModels.Cad.CadBlockDialogState.Name.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.BaseX.get -> double
+Inostvor.ViewModels.Cad.CadBlockDialogState.BaseX.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.BaseY.get -> double
+Inostvor.ViewModels.Cad.CadBlockDialogState.BaseY.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.Retention.get -> Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadBlockDialogState.Retention.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.Units.get -> Inostvor.Cad.CadDrawingUnits
+Inostvor.ViewModels.Cad.CadBlockDialogState.Units.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.Description.get -> string!
+Inostvor.ViewModels.Cad.CadBlockDialogState.Description.set -> void
+Inostvor.ViewModels.Cad.CadBlockDialogState.ObjectIds.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.Cad.CadBlockDialogState.ObjectIds.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState
+Inostvor.ViewModels.Cad.CadInsertDialogState.CadInsertDialogState() -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.Name.get -> string!
+Inostvor.ViewModels.Cad.CadInsertDialogState.Name.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.FilePath.get -> string!
+Inostvor.ViewModels.Cad.CadInsertDialogState.FilePath.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.SpecifyOnScreen.get -> bool
+Inostvor.ViewModels.Cad.CadInsertDialogState.SpecifyOnScreen.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.X.get -> double
+Inostvor.ViewModels.Cad.CadInsertDialogState.X.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.Y.get -> double
+Inostvor.ViewModels.Cad.CadInsertDialogState.Y.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.Scale.get -> double
+Inostvor.ViewModels.Cad.CadInsertDialogState.Scale.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.Mirrored.get -> bool
+Inostvor.ViewModels.Cad.CadInsertDialogState.Mirrored.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.RotationDegrees.get -> double
+Inostvor.ViewModels.Cad.CadInsertDialogState.RotationDegrees.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.SpecifyRotationOnScreen.get -> bool
+Inostvor.ViewModels.Cad.CadInsertDialogState.SpecifyRotationOnScreen.set -> void
+Inostvor.ViewModels.Cad.CadInsertDialogState.Explode.get -> bool
+Inostvor.ViewModels.Cad.CadInsertDialogState.Explode.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState
+Inostvor.ViewModels.Cad.CadWblockDialogState.CadWblockDialogState() -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.Source.get -> Inostvor.ViewModels.Cad.CadWblockSource
+Inostvor.ViewModels.Cad.CadWblockDialogState.Source.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.BlockName.get -> string!
+Inostvor.ViewModels.Cad.CadWblockDialogState.BlockName.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.BaseX.get -> double
+Inostvor.ViewModels.Cad.CadWblockDialogState.BaseX.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.BaseY.get -> double
+Inostvor.ViewModels.Cad.CadWblockDialogState.BaseY.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.Retention.get -> Inostvor.ViewModels.Cad.CadBlockRetention
+Inostvor.ViewModels.Cad.CadWblockDialogState.Retention.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.ObjectIds.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.Cad.CadWblockDialogState.ObjectIds.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.FilePath.get -> string!
+Inostvor.ViewModels.Cad.CadWblockDialogState.FilePath.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.Units.get -> Inostvor.Cad.CadDrawingUnits
+Inostvor.ViewModels.Cad.CadWblockDialogState.Units.set -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.CadQuickSelectCriteria(string? TypeName = null, string? Layer = null, int? ColorIndex = null, string? Linetype = null, bool Exclude = false, Inostvor.ViewModels.Cad.CadQuickSelectMode Mode = Inostvor.ViewModels.Cad.CadQuickSelectMode.Replace) -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Matches(Inostvor.Cad.CadEntity! entity, Inostvor.Cad.CadLayer? layer) -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.TypeName.get -> string?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.TypeName.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Layer.get -> string?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Layer.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.ColorIndex.get -> int?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.ColorIndex.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Linetype.get -> string?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Linetype.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Exclude.get -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Exclude.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Mode.get -> Inostvor.ViewModels.Cad.CadQuickSelectMode
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Mode.init -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialogRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialogRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialogRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialog.get -> Inostvor.ViewModels.Cad.CadBlockDialogState!
+Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialog.get -> Inostvor.ViewModels.Cad.CadInsertDialogState!
+Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialog.get -> Inostvor.ViewModels.Cad.CadWblockDialogState!
+Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectTypes() -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.BlockNames() -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelect(Inostvor.ViewModels.Cad.CadQuickSelectCriteria! criteria) -> int
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectedIdList() -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartDialogObjectPick(string! command, System.Action<System.Collections.Generic.IReadOnlyList<int>!>! picked) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartDialogPointPick(string! command, string! prompt, System.Action<double, double>! picked) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CreateBlock(Inostvor.ViewModels.Cad.CadBlockDialogState! state) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.ResolveInsertBlock(Inostvor.ViewModels.Cad.CadInsertDialogState! state, out string? error) -> Inostvor.Cad.CadBlockDefinition?
+Inostvor.ViewModels.Cad.CadViewerViewModel.InsertUnitsFactor(Inostvor.Cad.CadBlockDefinition! definition) -> double
+Inostvor.ViewModels.Cad.CadViewerViewModel.InsertBlock(Inostvor.ViewModels.Cad.CadInsertDialogState! state, double x, double y, double rotationDegrees) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.WriteWblock(Inostvor.ViewModels.Cad.CadWblockDialogState! state) -> string?

@@ -52,6 +52,9 @@ internal static class DwgSignature
                 case CadConstructionLine x:
                     list.Add($"{style} {(x.IsRay ? "RAY" : "XLINE")} ({F(x.Origin.X)},{F(x.Origin.Y)}) dir=({F(x.Unit.X)},{F(x.Unit.Y)})");
                     break;
+                case CadInsert x:
+                    list.Add($"{style} INSERT {x.BlockName} ({F(x.Insertion.X)},{F(x.Insertion.Y)}) s={F(x.Scale)} r={F(x.RotationDegrees * Math.PI / 180.0)} m={x.Mirrored}");
+                    break;
                 case CadBlock x:
                     var bs = Style(e.Layer, CadEntity.ByLayerColor, "BYLAYER", CadEntity.ByLayerLineweight, 1.0);
                     foreach (var s in x.Strokes.Where(s => s.Count >= 2))
@@ -107,6 +110,7 @@ internal static class DwgSignature
                 MText x => $"{style} MTEXT ({F(x.InsertPoint.X)},{F(x.InsertPoint.Y)}) h={F(x.Height)} \"{x.Value}\"",
                 Ray x =>$"{style} RAY ({F(x.StartPoint.X)},{F(x.StartPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
                 XLine x => $"{style} XLINE ({F(x.FirstPoint.X)},{F(x.FirstPoint.Y)}) dir=({F(x.Direction.X)},{F(x.Direction.Y)})",
+                Insert x => $"{style} INSERT {x.Block.Name} ({F(x.InsertPoint.X)},{F(x.InsertPoint.Y)}) s={F(x.XScale)} r={F(x.Rotation)} m={x.YScale < 0}",
                 _ => "NEPOZNATO " + e.GetType().Name,
             });
         }

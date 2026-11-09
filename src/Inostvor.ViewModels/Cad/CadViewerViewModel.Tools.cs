@@ -188,7 +188,15 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
-        var request = new CadTextEditRequest(text.Bounds, text.Height, text.Content, text.Family, text.IsMulti, newContent =>
+        // Okvir uređivača je uvijek vodoravan (veličine teksta bez zakreta) i centriran na tekstu, pa je isti za svaku orijentaciju.
+        var shown = text.Bounds;
+        var level = text.RotationDegrees == 0.0 ? shown : (text with { RotationDegrees = 0.0 }).Bounds;
+        var cx = (shown.MinX + shown.MaxX) / 2.0;
+        var cy = (shown.MinY + shown.MaxY) / 2.0;
+        var halfW = level.Width / 2.0;
+        var halfH = level.Height / 2.0;
+        var editorBounds = new CadBounds(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        var request = new CadTextEditRequest(editorBounds, text.Height, text.Content, text.Family, text.IsMulti, newContent =>
         {
             finished();
             if (newContent is not null && !string.IsNullOrWhiteSpace(newContent) && !string.Equals(newContent, text.Content, StringComparison.Ordinal) && _document is not null)
@@ -202,6 +210,73 @@ public sealed partial class CadViewerViewModel
         });
         handler(this, request);
         return true;
+    }
+
+    /// <summary>
+    /// WBLOCK: zapisuje odabrane objekte kao samostalan crtež (ishodište = bazna točka) kroz isto spremanje kao „Izvezi kopiju".
+    /// Vraća poruku greške ili <c>null</c> kad je zapisano.
+    /// </summary>
+    private string? WriteBlockFile(string path, CadPoint basePoint, IReadOnlyList<CadEntity> chosen)
+    {
+        if (_saver is null || _document is null)
+        {
+            return "spremanje nije dostupno.";
+        }
+
+        var export = new CadDocument();
+        foreach (var layer in _document.Layers)
+        {
+            if (export.FindLayer(layer.Name) is null)
+            {
+                export.AddLayer(layer);
+            }
+            else
+            {
+                export.UpdateLayer(layer);
+            }
+        }
+
+        var skipped = 0;
+        foreach (var entity in chosen)
+        {
+            if (CadTransforms.Move(entity with { Id = 0 }, -basePoint.X, -basePoint.Y) is { } moved)
+            {
+                _ = export.Add(moved);
+            }
+            else
+            {
+                skipped++;
+            }
+        }
+
+        if (export.Entities.Count == 0)
+        {
+            return "nijedan odabrani objekt se ne može zapisati.";
+        }
+
+        try
+        {
+            var result = _saver.Save(export, path, new CadSaveRequest(CadSaveMode.ExportCopy, AcknowledgeLoss: true));
+            if (!result.Success)
+            {
+                return result.Error ?? "zapis nije uspio.";
+            }
+        }
+        catch (IOException ex)
+        {
+            return ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ex.Message;
+        }
+
+        if (skipped > 0)
+        {
+            Log(FormattableString.Invariant($"  WBLOCK: preskočeno {skipped} objekata koji se ne mogu pomaknuti."));
+        }
+
+        return null;
     }
 
     private CadTextStyle _defaultTextStyle = CadTextStyle.Default;
@@ -439,6 +514,9 @@ public sealed partial class CadViewerViewModel
             "RAY" => new CadConstructionLineTool(isRay: true),
             "BREAK" => new CadBreakTool(),
             "DDEDIT" => new CadTextEditTool { InPlaceEditor = BeginInPlaceTextEdit },
+            "BLOCK" => new CadBlockTool(preselected),
+            "INSERT" => new CadInsertTool(),
+            "WBLOCK" => new CadWblockTool(preselected, WriteBlockFile),
             "LENGTHEN" => new CadLengthenTool(),
             "ARRAY" => new CadArrayTool(preselected),
             "ALIGN" => new CadAlignTool(preselected),
@@ -594,6 +672,17 @@ public sealed partial class CadViewerViewModel
             case "PLOT":
                 _lastToolName = command;
                 return RequestPlot();
+            case "BLOCK":
+                return RequestBlockDialog(command, BlockDialogRequested);
+            case "INSERT":
+                return RequestBlockDialog(command, InsertDialogRequested);
+            case "WBLOCK":
+                return RequestBlockDialog(command, WblockDialogRequested);
+            case "QSELECT":
+                return RequestBlockDialog(command, QuickSelectRequested);
+            case "-BLOCK" or "-INSERT" or "-WBLOCK":
+                // Varijanta bez dijaloga (naredbeni redak), kao u AutoCAD-u.
+                return StartTool(command[1..]);
             case "PROPERTIES":
                 _lastToolName = command;
                 ShowProperties();

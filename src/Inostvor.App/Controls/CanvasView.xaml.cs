@@ -194,14 +194,26 @@ public sealed partial class CanvasView : UserControl
         _textEdit = request;
         TextEditBox.AcceptsReturn = request.Multiline;
         TextEditBox.TextWrapping = request.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        TextEditBox.Text = request.Content.Replace("\n", "\r", StringComparison.Ordinal);
+        // Prijelomi redaka se normaliziraju (\r\n i \r → \n) prije pretvorbe u \r, inače \r\n daje prazan red između svakog retka.
+        TextEditBox.Text = request.Content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", "\r", StringComparison.Ordinal);
         TextEditBox.FontFamily = request.Family.Length > 0 ? new Microsoft.UI.Xaml.Media.FontFamily(request.Family) : new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI");
-        TextEditBox.FontSize = Math.Clamp(request.TextHeight * camera.Scale / _dpiScale, 12, 40);
-        TextEditBox.Width = Math.Max(200, width + 24);
-        TextEditBox.MinHeight = Math.Max(32, height + 8);
-        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(TextEditBox, Math.Max(0, left - 8));
-        Microsoft.UI.Xaml.Controls.Canvas.SetTop(TextEditBox, Math.Max(0, top - 4));
-        TextEditBox.Visibility = Visibility.Visible;
+        TextEditBox.FontSize = 32; // stalna veličina slova, ne ovisi o zumu
+        // Veličina polja ne prati zoom i prilagođena je sadržaju: širina 320–700, visina prema broju redaka (najviše 420), bez rezanja.
+        var lineCount = Math.Max(1, TextEditBox.Text.Split('\r').Length);
+        var lineHeight = (TextEditBox.FontSize * 1.45) + 2;
+        var longest = TextEditBox.Text.Split('\r').Max(l => l.Length);
+        var boxWidth = Math.Clamp((longest * TextEditBox.FontSize * 0.65) + 60, 760, 1300); // širina prema najdužem retku, ne prema zumu
+        var boxMinHeight = Math.Clamp((lineCount * lineHeight) + 28, 90, 700);
+        TextEditBox.Width = boxWidth;
+        TextEditBox.MinHeight = boxMinHeight;
+        TextEditBox.MaxHeight = 700;
+        var centerX = left + (width / 2.0);
+        var centerY = top + (height / 2.0);
+        var maxLeft = Math.Max(0, (ActualWidth > 0 ? ActualWidth : 1000) - boxWidth - 4);
+        var maxTop = Math.Max(0, (ActualHeight > 0 ? ActualHeight : 800) - boxMinHeight - 24);
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(TextEditFrame, Math.Clamp(centerX - (boxWidth / 2.0), 0, maxLeft));
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(TextEditFrame, Math.Clamp(centerY - (boxMinHeight / 2.0), 0, maxTop));
+        TextEditFrame.Visibility = Visibility.Visible;
         _textEditShown = Environment.TickCount64;
 
         // Fokus se traži odgođeno (nakon što završi obrada klika na crtežu), inače ga preuzme naredbeni redak i polje odmah nestane.
@@ -223,7 +235,7 @@ public sealed partial class CanvasView : UserControl
     {
         for (var node = source as DependencyObject; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
         {
-            if (ReferenceEquals(node, TextEditBox))
+            if (ReferenceEquals(node, TextEditFrame))
             {
                 return true;
             }
@@ -243,13 +255,79 @@ public sealed partial class CanvasView : UserControl
 
         _textEdit = null;
         var text = TextEditBox.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        TextEditBox.Visibility = Visibility.Collapsed;
+        TextEditFrame.Visibility = Visibility.Collapsed;
         request.Complete(commit ? text : null);
         TextEditClosed?.Invoke(this, EventArgs.Empty);
     }
 
+    // Polje za uređivanje teksta može se pomaknuti: Ctrl + povlačenje mišem ili Alt + strelice (korak 24 px).
+    private bool _textEditDragging;
+    private Windows.Foundation.Point _textEditDragStart;
+    private double _textEditDragLeft;
+    private double _textEditDragTop;
+
+    private static bool IsDown(Windows.System.VirtualKey key)
+        => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private void OnTextEditGripPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        _textEditDragging = true;
+        _textEditDragStart = e.GetCurrentPoint(TextEditLayer).Position;
+        _textEditDragLeft = Microsoft.UI.Xaml.Controls.Canvas.GetLeft(TextEditFrame);
+        _textEditDragTop = Microsoft.UI.Xaml.Controls.Canvas.GetTop(TextEditFrame);
+        _ = TextEditGrip.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void OnTextEditGripMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (!_textEditDragging)
+        {
+            return;
+        }
+
+        var p = e.GetCurrentPoint(TextEditLayer).Position;
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(TextEditFrame, _textEditDragLeft + (p.X - _textEditDragStart.X));
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(TextEditFrame, _textEditDragTop + (p.Y - _textEditDragStart.Y));
+        e.Handled = true;
+    }
+
+    private void OnTextEditGripReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (!_textEditDragging)
+        {
+            return;
+        }
+
+        _textEditDragging = false;
+        TextEditGrip.ReleasePointerCapture(e.Pointer);
+        _ = TextEditBox.Focus(FocusState.Programmatic);
+        e.Handled = true;
+    }
+
+    private bool NudgeTextEdit(Windows.System.VirtualKey key)
+    {
+        const double step = 24;
+        var dx = key == Windows.System.VirtualKey.Left ? -step : key == Windows.System.VirtualKey.Right ? step : 0.0;
+        var dy = key == Windows.System.VirtualKey.Up ? -step : key == Windows.System.VirtualKey.Down ? step : 0.0;
+        if (dx == 0.0 && dy == 0.0)
+        {
+            return false;
+        }
+
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(TextEditFrame, Microsoft.UI.Xaml.Controls.Canvas.GetLeft(TextEditFrame) + dx);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(TextEditFrame, Microsoft.UI.Xaml.Controls.Canvas.GetTop(TextEditFrame) + dy);
+        return true;
+    }
+
     private void OnTextEditKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        if (IsDown(Windows.System.VirtualKey.Menu) && NudgeTextEdit(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
             FinishTextEdit(commit: false);
@@ -268,7 +346,7 @@ public sealed partial class CanvasView : UserControl
 
     private void OnTextEditLostFocus(object sender, RoutedEventArgs e)
     {
-        if (_textEdit is null)
+        if (_textEdit is null || _textEditDragging)
         {
             return;
         }

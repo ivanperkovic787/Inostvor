@@ -1145,6 +1145,38 @@ public sealed class CadDocument
         ViewChanged = true;
     }
 
+    private readonly List<CadBlockDefinition> _blockDefinitions = [];
+
+    /// <summary>Definicije blokova (BLOCK/WBLOCK/INSERT); ne ulaze u reviziju ni povijest (kao SourceUnits, TextStyle).</summary>
+    public IReadOnlyList<CadBlockDefinition> BlockDefinitions => _blockDefinitions;
+
+    /// <summary>Definicija bloka po imenu (bez razlike velikih/malih slova) ili <c>null</c>.</summary>
+    public CadBlockDefinition? FindBlockDefinition(string name)
+        => _blockDefinitions.Find(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Dodaje ili zamjenjuje definiciju bloka. <paramref name="fromFile"/> = čitač datoteke (ne označava crtež izmijenjenim);
+    /// inače je korisnička promjena (BLOCK) i crtež se nudi za spremanje.
+    /// </summary>
+    public void DefineBlock(CadBlockDefinition definition, bool fromFile = false)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var index = _blockDefinitions.FindIndex(b => string.Equals(b.Name, definition.Name, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+        {
+            _blockDefinitions[index] = definition;
+        }
+        else
+        {
+            _blockDefinitions.Add(definition);
+        }
+
+        if (!fromFile)
+        {
+            ViewChanged = true;
+        }
+    }
+
     private void AddLoss(CadAttributeLossScope scope, string attribute)
     {
         var i = _attributeLoss.FindIndex(x => x.Scope == scope && string.Equals(x.Attribute, attribute, StringComparison.Ordinal));

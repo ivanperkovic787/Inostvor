@@ -30,6 +30,7 @@ public static class CadTransforms
             CadBlock block => block.Map(p => Shift(p, dx, dy)),
             CadVectorTextObject vt => vt.Map(p => Shift(p, dx, dy)),
             CadConstructionLine guide => guide with { Origin = Shift(guide.Origin, dx, dy) },
+            CadInsert insert => insert with { Insertion = Shift(insert.Insertion, dx, dy) },
             CadText text => text with { Insertion = Shift(text.Insertion, dx, dy) },
             _ => null,
         };
@@ -77,6 +78,7 @@ public static class CadTransforms
             CadBlock block => block.Map(S),
             CadVectorTextObject vt => vt.Map(S),
             CadConstructionLine guide => guide with { Origin = S(guide.Origin) },
+            CadInsert insert => insert with { Insertion = S(insert.Insertion), Scale = insert.Scale * factor },
             CadText text => text with { Insertion = S(text.Insertion), Height = text.Height * factor, BoxWidth = text.BoxWidth * factor },
             _ => null,
         };
@@ -122,6 +124,7 @@ public static class CadTransforms
             CadBlock block => block.Map(p => RotatePoint(p, pivot, radians)),
             CadVectorTextObject vt => vt.Map(p => RotatePoint(p, pivot, radians)),
             CadConstructionLine guide => guide with { Origin = RotatePoint(guide.Origin, pivot, radians), Direction = RotateVector(guide.Unit, radians) },
+            CadInsert insert => insert with { Insertion = RotatePoint(insert.Insertion, pivot, radians), RotationDegrees = NormalizeDegrees(insert.RotationDegrees + degrees) },
             CadText text => text with { Insertion = RotatePoint(text.Insertion, pivot, radians), RotationDegrees = NormalizeDegrees(text.RotationDegrees + degrees) },
             _ => null,
         };
@@ -175,6 +178,7 @@ public static class CadTransforms
             CadBlock block => block.Map(p => MirrorPoint(p, a, phi)),
             CadVectorTextObject vt => vt.Map(p => MirrorPoint(p, a, phi)),
             CadText text => text with { Insertion = MirrorPoint(text.Insertion, a, phi) }, // kao MIRRTEXT=0: tekst ostaje čitljiv
+            CadInsert insert => insert.MirrorAbout(a, phi),
             CadConstructionLine guide => guide with
             {
                 Origin = MirrorPoint(guide.Origin, a, phi),

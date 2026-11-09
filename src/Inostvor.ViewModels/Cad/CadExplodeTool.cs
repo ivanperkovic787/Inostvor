@@ -20,6 +20,7 @@ internal sealed class CadExplodeTool() : CadSelectTool([])
         "EXPLODE razbija složene objekte na osnovne. Rezultat ide na trenutni sloj.\n"
         + "  Razbija: polilinije i pravokutnike (u dužine i lukove).\n"
         + "  Razbija: kote (u dužine, lukove, tekst i strelice) i tekst kota (u dužine).\n"
+        + "  Razbija: umetnute blokove (INSERT) u njihove objekte, a ugniježđeni blokovi se razbijaju razinu po razinu.\n"
         + "  Ne razbija: dužine, lukove, kružnice, elipse i splineove (već su osnovni).";
 
     public override CadToolOutcome Finish(CadToolEnv env)

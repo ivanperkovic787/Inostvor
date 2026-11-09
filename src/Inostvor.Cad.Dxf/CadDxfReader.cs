@@ -16,7 +16,7 @@ public sealed record CadReadResult(CadDocument? Document, string? Error)
 /// </summary>
 public static class CadDxfReader
 {
-    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT", "XLINE", "RAY", "TEXT", "MTEXT" };
+    private static readonly HashSet<string> Modelled = new(StringComparer.Ordinal) { "LINE", "ARC", "CIRCLE", "LWPOLYLINE", "ELLIPSE", "SPLINE", "DIMENSION", "POINT", "XLINE", "RAY", "TEXT", "MTEXT", "INSERT" };
 
     private const double Tol = 1e-9;
 
@@ -242,11 +242,131 @@ public static class CadDxfReader
             doc.AddWarning(reason + " — učitano kao obične polilinije.");
         }
 
+        // INSERT/BLOCK: definicije se čitaju prema potrebi (uz zaštitu od ciklusa i dubine); umetanje nosi svoju definiciju.
+        var blockCache = new Dictionary<string, CadBlockDefinition?>(StringComparer.OrdinalIgnoreCase);
+
+        CadBlockDefinition? DefinitionOf(netDxf.Blocks.Block block, int depth)
+        {
+            if (blockCache.TryGetValue(block.Name, out var cached))
+            {
+                return cached;
+            }
+
+            blockCache[block.Name] = null; // zaštita od rekurzije (blok koji umeće samog sebe)
+            if (depth > 8 || block.Name.StartsWith('*') || !CadBlockDefinition.IsValidName(block.Name))
+            {
+                return null;
+            }
+
+            var members = new List<CadEntity>();
+            var skipped = 0;
+            foreach (var be in block.Entities)
+            {
+                if (be is null)
+                {
+                    continue;
+                }
+
+                if (be is Insert nested)
+                {
+                    if (TryModelInsert(nested, depth + 1, out var nestedModel, out _) && nestedModel is not null)
+                    {
+                        members.Add(ApplyEntityStyle(nestedModel, be));
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
+
+                    continue;
+                }
+
+                if (TryModel(be, splines, StyleOf, rotatedDims, out var m, out _) && m is not null)
+                {
+                    members.Add(ApplyEntityStyle(m, be));
+                }
+                else
+                {
+                    skipped++;
+                }
+            }
+
+            if (skipped > 0)
+            {
+                doc.AddWarning($"Blok „{block.Name}\": {skipped} entiteta nije modelirano i izostavljeno je iz bloka.");
+            }
+
+            var definition = new CadBlockDefinition(block.Name, new CadPoint(block.Origin.X, block.Origin.Y), members);
+            blockCache[block.Name] = definition;
+            doc.DefineBlock(definition, fromFile: true);
+            return definition;
+        }
+
+        bool TryModelInsert(Insert insert, int depth, out CadInsert? model, out string? reason)
+        {
+            model = null;
+            if (!IsPlanar(insert, insert.Position.Z, insert.Position.Z, out reason))
+            {
+                return false;
+            }
+
+            double sx = insert.Scale.X, sy = insert.Scale.Y;
+            var ax = Math.Abs(sx);
+            var ay = Math.Abs(sy);
+            if (!double.IsFinite(sx) || !double.IsFinite(sy) || ax < 1e-12 || ay < 1e-12)
+            {
+                reason = "INSERT s nultim mjerilom";
+                return false;
+            }
+
+            if (Math.Abs(ax - ay) > 1e-9 * Math.Max(ax, ay))
+            {
+                reason = "INSERT s neujednačenim mjerilom (X ≠ Y) nije podržan";
+                return false;
+            }
+
+            var definition = DefinitionOf(insert.Block, depth);
+            if (definition is null)
+            {
+                reason = "INSERT bloka koji se ne može pročitati (anonimni, neispravan naziv ili preduboko ugniježđen)";
+                return false;
+            }
+
+            // R(rot)·diag(sx, sy): (−,−) = zakret +180°; (+,−) = zrcaljenje po Y; (−,+) = zrcaljenje po Y uz zakret +180°.
+            var rotation = insert.Rotation + (sx < 0 ? 180.0 : 0.0);
+            rotation = ((rotation % 360.0) + 360.0) % 360.0;
+            var mirrored = (sx < 0) != (sy < 0);
+            if (sx < 0 && sy < 0)
+            {
+                mirrored = false;
+            }
+
+            model = new CadInsert(0, insert.Layer?.Name ?? CadDocument.DefaultLayerName, definition, new CadPoint(insert.Position.X, insert.Position.Y), ax, rotation, mirrored);
+            return true;
+        }
+
         foreach (var e in source.Entities.All)
         {
             if (e is null)
             {
                 continue; // netDxf zna vratiti null za zapis koji ne razumije (npr. REGION); sirovo skeniranje ga evidentira
+            }
+
+            if (e is Insert insertEntity)
+            {
+                if (TryModelInsert(insertEntity, 0, out var insertModel, out var insertReason) && insertModel is not null)
+                {
+                    seenModelled++;
+                    doc.Add(ApplyEntityStyle(insertModel, e));
+                    doc.RegisterEntityAttributeLoss(EntityAttributesLost(e));
+                }
+                else
+                {
+                    flagged++;
+                    doc.RegisterUnsupported(new UnsupportedEntity("INSERT", e.Layer?.Name ?? "?", e.Handle, insertReason ?? "INSERT nije modeliran"));
+                }
+
+                continue;
             }
 
             if (hatches.TryGetValue(e, out var hatchOwner))

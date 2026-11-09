@@ -46,6 +46,7 @@ internal static class CadEntityDescription
         CadText => "Tekst (Text)",
         CadConstructionLine { IsRay: true } => "Polupravac (Ray)",
         CadConstructionLine => "Konstrukcijska linija (Xline)",
+        CadInsert => "Blok (Insert)",
         _ => entity.TypeName,
     };
 
@@ -67,6 +68,9 @@ internal static class CadEntityDescription
             CadText t => string.Create(
                 CultureInfo.InvariantCulture,
                 $"„{t.Content.ReplaceLineEndings(" / ")}” · font {t.Family} · visina {Num(t.Height)} {unit} · kut {Num(t.RotationDegrees)}°"),
+            CadInsert ins => string.Create(
+                CultureInfo.InvariantCulture,
+                $"blok „{ins.BlockName}” · umetanje ({Num(ins.Insertion.X)}, {Num(ins.Insertion.Y)}) · mjerilo {Num(ins.Scale)}{(ins.Mirrored ? " (zrcaljeno)" : string.Empty)} · kut {Num(ins.RotationDegrees)}°"),
             CadConstructionLine g => string.Create(
                 CultureInfo.InvariantCulture,
                 $"{(g.IsRay ? "polupravac od" : "kroz")} ({Num(g.Origin.X)}, {Num(g.Origin.Y)}) · kut {Num(g.AngleDegrees)}°"),

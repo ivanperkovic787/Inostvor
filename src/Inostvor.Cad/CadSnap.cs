@@ -101,9 +101,17 @@ public static class CadSnap
                 continue;
             }
 
+            if (IsFarFromBounds(e, cursor, Math.Max(reach, tolerance)))
+            {
+                continue; // skupi objekti (tekst, blok) daleko od pokazivača: ne računa se udaljenost do svakog poteza
+            }
+
             var hover = e.DistanceTo(cursor);
             var isNear = hover <= tolerance;
-            var prims = isNear || (hover <= reach && (reachable is not null || perFar is not null)) ? PrimsOf(e) : null;
+            // Za „prividna" sjecišta i PER izvan dosega pokazivača ne grade se primitivi skupih objekata (slova teksta, blokovi): to je
+            // bila glavna alokacija pri pomaku miša (stotine MB u sekundi), a sjecišta s potezima slova nisu korisna.
+            var heavy = e is CadText or CadInsert or CadBlock;
+            var prims = isNear || (hover <= reach && !heavy && (reachable is not null || perFar is not null)) ? PrimsOf(e) : null;
 
             if (perFar is not null && prims is not null && !isNear && hover <= reach && e is CadLine or CadPolyline)
             {
@@ -219,6 +227,29 @@ public static class CadSnap
         return best.Result;
     }
 
+    // Gruba provjera okvira za skupe entitete: ako je pokazivač dalje od okvira nego doseg, entitet ne može ponuditi nijednu točku.
+    private static bool IsFarFromBounds(CadEntity e, CadPoint cursor, double reach)
+    {
+        if (e is not (CadText or CadInsert or CadBlock))
+        {
+            return false;
+        }
+
+        var b = e.Bounds;
+        double minX = b.MinX, minY = b.MinY, maxX = b.MaxX, maxY = b.MaxY;
+        if (e is CadText text)
+        {
+            minX = Math.Min(minX, text.Insertion.X);
+            minY = Math.Min(minY, text.Insertion.Y);
+            maxX = Math.Max(maxX, text.Insertion.X);
+            maxY = Math.Max(maxY, text.Insertion.Y);
+        }
+
+        var dx = Math.Max(Math.Max(minX - cursor.X, cursor.X - maxX), 0.0);
+        var dy = Math.Max(Math.Max(minY - cursor.Y, cursor.Y - maxY), 0.0);
+        return (dx * dx) + (dy * dy) > reach * reach;
+    }
+
     // ---------------------------------------------------------------- točke entiteta (END, MID, QUA)
 
     private static void OfferPoints(Best best, CadSnapKinds kinds, CadEntity e, List<Prim> prims, CadPoint cursor, double tol)
@@ -226,6 +257,11 @@ public static class CadSnap
         if ((kinds & CadSnapKinds.Node) != 0 && e is CadPointMark mark)
         {
             OfferNear(best, 0, mark.Position, CadSnapKinds.Node, e.Id, cursor, tol);
+        }
+
+        if ((kinds & CadSnapKinds.Node) != 0 && e is CadInsert insertedBlock)
+        {
+            OfferNear(best, 0, insertedBlock.Insertion, CadSnapKinds.Node, e.Id, cursor, tol); // INS (zaseban snap) kasnije; zasad kao čvor
         }
 
         if ((kinds & CadSnapKinds.Node) != 0 && e is CadText insertedText)
@@ -965,7 +1001,20 @@ public static class CadSnap
 
     // ---------------------------------------------------------------- primitivi
 
+    // Skupi (nepromjenjivi) entiteti: primitivi se grade jednom po instanci. Pozivatelji ih samo čitaju (AddRange kopira).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadEntity, List<Prim>> HeavyPrimCache = new();
+
     internal static List<Prim> PrimsOf(CadEntity e)
+    {
+        if (e is CadText or CadInsert or CadBlock)
+        {
+            return HeavyPrimCache.GetValue(e, static x => BuildPrims(x));
+        }
+
+        return BuildPrims(e);
+    }
+
+    private static List<Prim> BuildPrims(CadEntity e)
     {
         var result = new List<Prim>();
         switch (e)
@@ -1022,6 +1071,13 @@ public static class CadSnap
                     {
                         result.Add(Prim.Seg(stroke[i - 1], stroke[i]));
                     }
+                }
+
+                break;
+            case CadInsert insert:
+                foreach (var part in insert.Explode())
+                {
+                    result.AddRange(PrimsOf(part));
                 }
 
                 break;

@@ -43,6 +43,7 @@ public partial class App : Application
         if (Environment.GetEnvironmentVariable("INOSTVOR_TRACE") == "1")
         {
             Inostvor.ViewModels.Cad.CadViewerViewModel.Diagnostics = text => Serilog.Log.Information("PerfProbe/model: {Text}", text);
+            Inostvor.Rendering.Skia.SceneRenderer.Diagnostics = text => Serilog.Log.Information("PerfProbe/scena: {Text}", text);
         }
 
 

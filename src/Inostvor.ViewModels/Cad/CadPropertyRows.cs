@@ -23,6 +23,7 @@ internal static class CadPropertyRows
             CadDimension d => ForDimension(d, unit),
             CadText t => ForText(t, unit),
             CadConstructionLine g => [Plain("Ishodište X", g.Origin.X), Plain("Ishodište Y", g.Origin.Y), Ang("Kut", g.AngleDegrees)],
+            CadInsert ins => [Text("Blok", ins.BlockName), Plain("Umetanje X", ins.Insertion.X), Plain("Umetanje Y", ins.Insertion.Y), Plain("Mjerilo", ins.Scale), Ang("Kut", ins.RotationDegrees)],
             _ => [],
         };
     }

@@ -29,8 +29,18 @@
 
     <!-- DDEDIT: uređivanje teksta na samom crtežu (polje se postavlja preko teksta iz code-behinda; BeginTextEdit). -->
     <Canvas x:Name="TextEditLayer">
-      <TextBox x:Name="TextEditBox" Visibility="Collapsed" Padding="4,2" BorderThickness="1" TextWrapping="NoWrap"
-               KeyDown="OnTextEditKeyDown" LostFocus="OnTextEditLostFocus" />
+      <Border x:Name="TextEditFrame" Visibility="Collapsed" CornerRadius="4" BorderThickness="1"
+              BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+        <StackPanel>
+          <Border x:Name="TextEditGrip" Height="24" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                  PointerPressed="OnTextEditGripPressed" PointerMoved="OnTextEditGripMoved" PointerReleased="OnTextEditGripReleased"
+                  ToolTipService.ToolTip="Povucite za pomicanje prozora (ili Alt + strelice)">
+            <TextBlock Text="⋯⋯⋯" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" IsHitTestVisible="False" />
+          </Border>
+          <TextBox x:Name="TextEditBox" Padding="4,2" BorderThickness="0" TextWrapping="NoWrap"
+                   KeyDown="OnTextEditKeyDown" LostFocus="OnTextEditLostFocus" />
+        </StackPanel>
+      </Border>
     </Canvas>
 
     <StackPanel

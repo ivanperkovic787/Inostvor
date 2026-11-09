@@ -41,6 +41,7 @@ public static class CadGrips
         CadPointMark mark => [new Grip(mark.Position, p => mark with { Position = p })],
         CadConstructionLine guide => [new Grip(guide.Origin, p => guide with { Origin = p })],
         CadText text => [new Grip(text.Insertion, p => text with { Insertion = p })],
+        CadInsert insert => [new Grip(insert.Insertion, p => insert with { Insertion = p })],
         CadArc arc => BuildArc(arc),
         CadPolyline poly => BuildPolyline(poly),
         CadEllipse ellipse => [new Grip(ellipse.Center, p => Shift(ellipse, ellipse.Center, p))],

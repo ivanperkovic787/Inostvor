@@ -304,6 +304,29 @@ internal static class CadSceneBuilder
     private static EntityScene BuildEntity(CadEntity entity)
     {
         var contours = new List<Contour>(1);
+        if (entity is CadInsert insert)
+        {
+            // Umetnuti blok: članovi se crtaju s Id-em umetanja (klik bilo gdje odabire cijeli blok); sloj "0" preuzima sloj umetanja.
+            var polygons = new List<IReadOnlyList<Point2>>();
+            var partsOverCap = false;
+            var partsSkipped = false;
+            foreach (var part in insert.Explode())
+            {
+                var partLayer = string.Equals(part.Layer, CadDocument.DefaultLayerName, StringComparison.Ordinal) ? insert.Layer : part.Layer;
+                var partScene = BuildEntity(part with { Id = insert.Id, Layer = partLayer });
+                contours.AddRange(partScene.Contours);
+                if (partScene.Fill is { IsText: false } partFill)
+                {
+                    polygons.AddRange(partFill.Polygons);
+                }
+
+                partsOverCap |= partScene.OverCap;
+                partsSkipped |= partScene.Skipped;
+            }
+
+            return new EntityScene(contours, polygons.Count > 0 ? new SceneWidthFill(insert.Layer, polygons) : null, partsOverCap, partsSkipped);
+        }
+
         if (entity is CadBlock block)
         {
             return new EntityScene(contours, null, false, !AddStrokes(contours, block.Strokes, block.Id, block.Layer));

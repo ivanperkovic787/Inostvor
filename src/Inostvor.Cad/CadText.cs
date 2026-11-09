@@ -89,9 +89,12 @@ public sealed record CadText(
     /// <summary>Potezi teksta u svjetskim koordinatama (pamte se po instanci).</summary>
     public IReadOnlyList<CadTextStroke> Strokes => Cache.GetValue(this, static t => t.Build());
 
-    public override CadBounds Bounds
+    private static readonly ConditionalWeakTable<CadText, System.Runtime.CompilerServices.StrongBox<CadBounds>> BoundsCache = new();
+
+    public override CadBounds Bounds => BoundsCache.GetValue(this, static t => new System.Runtime.CompilerServices.StrongBox<CadBounds>(t.ComputeBounds())).Value;
+
+    private CadBounds ComputeBounds()
     {
-        get
         {
             var any = false;
             double minX = 0, minY = 0, maxX = 0, maxY = 0;

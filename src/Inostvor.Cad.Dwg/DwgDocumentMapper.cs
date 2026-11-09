@@ -110,12 +110,88 @@ internal static class DwgDocumentMapper
             }
         }
 
+        // INSERT/BLOCK: zapisna definicija po imenu (BlockRecord); članovi su podskup tipova koji se u blokovima podržavaju.
+        var blockRecords = new Dictionary<string, BlockRecord>(StringComparer.OrdinalIgnoreCase);
+
+        BlockRecord RecordOf(CadBlockDefinition definition)
+        {
+            if (blockRecords.TryGetValue(definition.Name, out var existing))
+            {
+                return existing;
+            }
+
+            var record = new BlockRecord(definition.Name);
+            doc.BlockRecords.Add(record);
+            record.BlockEntity.BasePoint = new XYZ(definition.BasePoint.X, definition.BasePoint.Y, 0);
+            blockRecords[definition.Name] = record; // prije članova: zaštita od ciklusa
+            foreach (var member in definition.Entities)
+            {
+                Entity? built = member switch
+                {
+                    CadLine l => new Line { StartPoint = P(l.Start), EndPoint = P(l.End) },
+                    CadArc a => new Arc { Center = P(a.Center), Radius = a.Radius, StartAngle = a.StartAngle * Math.PI / 180.0, EndAngle = a.EndAngle * Math.PI / 180.0 },
+                    CadCircle c => new Circle { Center = P(c.Center), Radius = c.Radius },
+                    CadPointMark pm => new Point { Location = P(pm.Position) },
+                    CadText t => BuildText(t),
+                    CadInsert nested => InsertOf(nested),
+                    CadPolyline p => PolylineOf(p),
+                    _ => null, // elipse, splineovi, kote i ostalo se u blokove DWG-a zasad ne zapisuju
+                };
+                if (built is null)
+                {
+                    unmapped.Add(member.TypeName + " u bloku '" + definition.Name + "' nije podržan u DWG izvozu");
+                    continue;
+                }
+
+                built.Layer = LayerOf(member.Layer);
+                Style(built, member);
+                record.Entities.Add(built);
+            }
+
+            return record;
+        }
+
+        Insert InsertOf(CadInsert x)
+        {
+            var scale = x.Scale > 0 ? x.Scale : 1.0;
+            return new Insert(RecordOf(x.Definition))
+            {
+                InsertPoint = P(x.Insertion),
+                XScale = scale,
+                YScale = x.Mirrored ? -scale : scale,
+                ZScale = scale,
+                Rotation = x.RotationDegrees * Math.PI / 180.0,
+            };
+        }
+
+        static LwPolyline PolylineOf(CadPolyline p)
+        {
+            var lw = new LwPolyline { IsClosed = p.Closed };
+            foreach (var v in p.Vertices)
+            {
+                lw.Vertices.Add(new LwPolyline.Vertex(new XY(v.X, v.Y)) { Bulge = v.Bulge, StartWidth = v.StartWidth, EndWidth = v.EndWidth });
+            }
+
+            return lw;
+        }
+
+        foreach (var definition in src.BlockDefinitions)
+        {
+            if (!definition.IsAnonymous && CadBlockDefinition.IsValidName(definition.Name))
+            {
+                _ = RecordOf(definition);
+            }
+        }
+
         var dimensionBlocks = 0;
         foreach (var e in src.Entities)
         {
             Entity target;
             switch (e)
             {
+                case CadInsert insertEntity:
+                    target = InsertOf(insertEntity);
+                    break;
                 case CadConstructionLine guide:
                     target = guide.IsRay
                         ? new Ray { StartPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) }

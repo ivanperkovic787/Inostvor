@@ -174,6 +174,24 @@ public static class CadExplode
                 return letters.Count > 0 ? letters : null;
             }
 
+            case CadInsert insert:
+            {
+                // Kao u AutoCAD-u: entiteti bloka zadržavaju svoje slojeve (osim sloja 0 koji preuzima sloj umetanja).
+                var parts = insert.Explode();
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
+                var placed = new List<CadEntity>(parts.Count);
+                foreach (var part in parts)
+                {
+                    placed.Add(string.Equals(part.Layer, CadDocument.DefaultLayerName, StringComparison.Ordinal) ? part with { Layer = insert.Layer } : part);
+                }
+
+                return placed;
+            }
+
             case CadPolyline poly:
                 return ExplodePolyline(poly);
 

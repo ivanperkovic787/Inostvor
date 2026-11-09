@@ -168,6 +168,16 @@ public static class CadDxfWriter
             _ = dxf.TextStyles.Add(CadDxfText.TableStyle(drawingTextStyle));
         }
 
+        // Definicije blokova (BLOCK): zapisuju se i kad nema umetanja, da ih INSERT u AutoCAD-u može koristiti.
+        var blocks = new Dictionary<string, netDxf.Blocks.Block>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in document.BlockDefinitions)
+        {
+            if (!definition.IsAnonymous && CadBlockDefinition.IsValidName(definition.Name))
+            {
+                _ = dxf.Blocks.Add(BlockFor(definition, dxf, blocks, textStyles));
+            }
+        }
+
         foreach (var e in document.Entities)
         {
             var layer = dxf.Layers[e.Layer];
@@ -225,6 +235,7 @@ public static class CadDxfWriter
                 CadSpline sp => BuildSpline(sp),
                 CadConstructionLine guide => BuildGuide(guide),
                 CadText text => BuildText(text, textStyles),
+                CadInsert insert => BuildInsert(insert, dxf, blocks, textStyles),
                 CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge) { StartWidth = v.StartWidth, EndWidth = v.EndWidth }).ToList(), p.Closed),
                 _ => throw new NotSupportedException("Nepoznat CAD entitet: " + e.TypeName),
             };
@@ -302,6 +313,55 @@ public static class CadDxfWriter
             ObliqueAngle = Math.Clamp(t.ObliqueDegrees, -85.0, 85.0),
             Alignment = CadDxfText.ToAlignment(t.Horizontal, t.Vertical),
         };
+    }
+
+    /// <summary>INSERT: umetnuti blok s mjerilom, zakretom i zrcaljenjem (negativno Y mjerilo); definicija se zapisuje jednom po imenu.</summary>
+    private static Insert BuildInsert(CadInsert insert, DxfDocument dxf, Dictionary<string, netDxf.Blocks.Block> blocks, Dictionary<string, TextStyle> textStyles)
+    {
+        var block = BlockFor(insert.Definition, dxf, blocks, textStyles);
+        var s = insert.Scale > 0 ? insert.Scale : 1.0;
+        return new Insert(block, new Vector3(insert.Insertion.X, insert.Insertion.Y, 0))
+        {
+            Scale = new Vector3(s, insert.Mirrored ? -s : s, s),
+            Rotation = insert.RotationDegrees,
+        };
+    }
+
+    private static netDxf.Blocks.Block BlockFor(CadBlockDefinition definition, DxfDocument dxf, Dictionary<string, netDxf.Blocks.Block> blocks, Dictionary<string, TextStyle> textStyles)
+    {
+        if (blocks.TryGetValue(definition.Name, out var existing))
+        {
+            return existing;
+        }
+
+        var block = new netDxf.Blocks.Block(definition.Name) { Origin = new Vector3(definition.BasePoint.X, definition.BasePoint.Y, 0) };
+        blocks[definition.Name] = block; // prije članova: zaštita od ciklusa
+        foreach (var member in definition.Entities)
+        {
+            EntityObject? built = member switch
+            {
+                CadLine l => new Line(new Vector2(l.Start.X, l.Start.Y), new Vector2(l.End.X, l.End.Y)),
+                CadArc a => new Arc(new Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle),
+                CadCircle c => new Circle(new Vector2(c.Center.X, c.Center.Y), c.Radius),
+                CadPointMark pm => new netDxf.Entities.Point(new Vector2(pm.Position.X, pm.Position.Y)),
+                CadEllipse el => BuildEllipse(el),
+                CadSpline sp => BuildSpline(sp),
+                CadText text => BuildText(text, textStyles),
+                CadInsert nested => BuildInsert(nested, dxf, blocks, textStyles),
+                CadPolyline p => new Polyline2D(p.Vertices.Select(v => new Polyline2DVertex(v.X, v.Y, v.Bulge) { StartWidth = v.StartWidth, EndWidth = v.EndWidth }).ToList(), p.Closed),
+                _ => null, // kote, razbijeni blokovi i konstrukcijske linije se u blokovima ne zapisuju
+            };
+            if (built is null)
+            {
+                continue;
+            }
+
+            built.Layer = dxf.Layers.Contains(member.Layer) ? dxf.Layers[member.Layer] : dxf.Layers[CadDocument.DefaultLayerName];
+            ApplyStyle(built, member);
+            block.Entities.Add(built);
+        }
+
+        return block;
     }
 
     private static EntityObject BuildGuide(CadConstructionLine g)
