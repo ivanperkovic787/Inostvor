@@ -815,6 +815,9 @@ internal static class CadBlockDialogs
     // Zadnji položaj prozora (vrijedi za sve dijaloge dok je aplikacija otvorena): prozor se ne vraća na zadano mjesto pri svakom otvaranju.
     private static Windows.Foundation.Point? _lastDialogPosition;
 
+    /// <summary>Pokazivač je iznad plutajućeg dijaloga: glavni prozor vraća sistemsku strelicu (skrivena je nad crtežom).</summary>
+    internal static event Action? DialogPointerOver;
+
     // Samo jedan dijalog istodobno: novi zatvara prethodni (nemodalni prozori se inače mogu gomilati).
     private static Microsoft.UI.Xaml.Controls.Primitives.Popup? _activePopup;
 
@@ -965,6 +968,10 @@ internal static class CadBlockDialogs
                 TryOk();
             }
         };
+
+        // Nad dijalogom mora biti sistemska strelica: nad crtežom je skrivena (križ), a Exited ne stiže kad se iznad canvasa otvori Popup.
+        chrome.PointerEntered += (_, _) => DialogPointerOver?.Invoke();
+        chrome.PointerMoved += (_, _) => DialogPointerOver?.Invoke();
 
         popup.Child = chrome;
         chrome.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));

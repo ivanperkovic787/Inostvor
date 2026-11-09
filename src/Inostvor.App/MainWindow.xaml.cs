@@ -326,6 +326,7 @@ public sealed partial class MainWindow : Window
                 CadCanvas.ReleaseSystemCursor();
             }
         };
+        Controls.CadBlockDialogs.DialogPointerOver += () => CadCanvas.ReleaseSystemCursor();
         CadViewer.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(CadViewer.IsSaving) && CadViewer.IsSaving)

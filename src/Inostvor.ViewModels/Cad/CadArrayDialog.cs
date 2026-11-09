@@ -166,10 +166,60 @@ public sealed class CadArrayDialogState
     public bool OffsetsSet { get; set; }
 }
 
+/// <summary>Pomoćni crtež tijekom odabira dviju točaka.</summary>
+internal enum CadPickGuide
+{
+    Line,
+    Rectangle,
+    Vertical,
+    Horizontal,
+}
+
 /// <summary>Odabir dviju točaka na crtežu za polje dijaloga (razmak, kut, jedinična ćelija).</summary>
-internal sealed class CadPickTwoPointsTool(string first, string second, Action<Point2, Point2> picked) : CadTool
+internal sealed class CadPickTwoPointsTool(string first, string second, Action<Point2, Point2> picked, CadPickGuide guide = CadPickGuide.Line) : CadTool
 {
     private Point2? _first;
+
+    public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
+    {
+        if (_first is not { } a)
+        {
+            return [];
+        }
+
+        CadEntity Dash(double x1, double y1, double x2, double y2)
+            => new CadLine(0, env.Layer, new CadPoint(x1, y1), new CadPoint(x2, y2)) { Linetype = "Dashed" };
+
+        return guide switch
+        {
+            // Jedinična ćelija: crtkani pravokutnik između dva kuta.
+            CadPickGuide.Rectangle =>
+            [
+                Dash(a.X, a.Y, cursor.X, a.Y),
+                Dash(cursor.X, a.Y, cursor.X, cursor.Y),
+                Dash(cursor.X, cursor.Y, a.X, cursor.Y),
+                Dash(a.X, cursor.Y, a.X, a.Y),
+            ],
+
+            // Razmak redaka: okomita mjera (crtkana) s vodoravnim crtama na krajevima.
+            CadPickGuide.Vertical =>
+            [
+                Dash(a.X, a.Y, a.X, cursor.Y),
+                Dash(a.X - 10, a.Y, a.X + 10, a.Y),
+                Dash(a.X - 10, cursor.Y, a.X + 10, cursor.Y),
+            ],
+
+            // Razmak stupaca: vodoravna mjera s okomitim crtama na krajevima.
+            CadPickGuide.Horizontal =>
+            [
+                Dash(a.X, a.Y, cursor.X, a.Y),
+                Dash(a.X, a.Y - 10, a.X, a.Y + 10),
+                Dash(cursor.X, a.Y - 10, cursor.X, a.Y + 10),
+            ],
+
+            _ => [Dash(a.X, a.Y, cursor.X, cursor.Y)],
+        };
+    }
 
     public override string Name => "ARRAY";
 
@@ -306,11 +356,18 @@ public sealed partial class CadViewerViewModel
                     CadArrayPick.Angle => ("ARRAY Odredite prvu točku kuta niza:", "ARRAY Odredite drugu točku kuta niza:"),
                     _ => ("ARRAY Odredite prvu točku kuta (gleda se iz središta niza):", "ARRAY Odredite drugu točku kuta:"),
                 };
+                var guide = pick switch
+                {
+                    CadArrayPick.Cell => CadPickGuide.Rectangle,
+                    CadArrayPick.Row => CadPickGuide.Vertical,
+                    CadArrayPick.Column => CadPickGuide.Horizontal,
+                    _ => CadPickGuide.Line,
+                };
                 return StartDialogTool("ARRAY", new CadPickTwoPointsTool(first, second, (a, b) =>
                 {
                     ApplyTwoPointPick(state, pick, a, b);
                     done();
-                }));
+                }, guide));
         }
     }
 

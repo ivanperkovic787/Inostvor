@@ -2191,7 +2191,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             var e = _document.FindEntity(id);
             SelectionText = e is null
                 ? string.Empty
-                : string.Create(CultureInfo.InvariantCulture, $"{e.TypeName} #{e.Id} · sloj {e.Layer}");
+                : e is CadInsert insert
+                    ? string.Create(CultureInfo.InvariantCulture, $"{e.TypeName} „{insert.BlockName}” #{e.Id} · sloj {e.Layer}")
+                    : string.Create(CultureInfo.InvariantCulture, $"{e.TypeName} #{e.Id} · sloj {e.Layer}");
             SelectionDetailsText = e is null ? string.Empty : CadEntityDescription.Describe(e, UnitLabel(_document));
             return;
         }
