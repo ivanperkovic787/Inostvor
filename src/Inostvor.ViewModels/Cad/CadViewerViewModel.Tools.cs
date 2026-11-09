@@ -680,7 +680,9 @@ public sealed partial class CadViewerViewModel
                 return RequestBlockDialog(command, WblockDialogRequested);
             case "QSELECT":
                 return RequestBlockDialog(command, QuickSelectRequested);
-            case "-BLOCK" or "-INSERT" or "-WBLOCK":
+            case "ARRAY":
+                return RequestArrayDialog();
+            case "-BLOCK" or "-INSERT" or "-WBLOCK" or "-ARRAY":
                 // Varijanta bez dijaloga (naredbeni redak), kao u AutoCAD-u.
                 return StartTool(command[1..]);
             case "PROPERTIES":

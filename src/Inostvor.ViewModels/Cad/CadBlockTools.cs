@@ -98,6 +98,11 @@ internal sealed class CadBlockTool(IReadOnlyList<CadEntity> preselected) : CadTo
 
     private CadToolOutcome Create(CadToolEnv env, List<CadEntity> chosen)
     {
+        if (env.Document.FindBlockDefinition(_name) is not null)
+        {
+            return new CadToolOutcome(null, "BLOCK: blok naziva " + _name + " već postoji; odaberite drugi naziv.", End: true);
+        }
+
         var basePoint = Cp(_base);
         var members = chosen.Select(e => e with { Id = 0 }).ToList();
         var definition = new CadBlockDefinition(_name, basePoint, members);

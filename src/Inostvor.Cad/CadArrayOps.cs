@@ -27,7 +27,7 @@ public static class CadArrayOps
 
     /// <summary>Pravokutni niz: stavka (r, c) je pomaknuta za c·<paramref name="columnSpacing"/> po osi X i r·<paramref name="rowSpacing"/> po osi Y, zakrenuto za <paramref name="angleDegrees"/> oko prve točke baze.</summary>
     public static CadArrayResult Rectangular(
-        IReadOnlyList<CadEntity> items, int rows, int columns, double rowSpacing, double columnSpacing, double angleDegrees = 0)
+        IReadOnlyList<CadEntity> items, int rows, int columns, double rowSpacing, double columnSpacing, double angleDegrees = 0, bool rotateItems = false)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (rows < 1 || columns < 1)
@@ -43,13 +43,18 @@ public static class CadArrayOps
         var rad = angleDegrees * Math.PI / 180.0;
         var cos = Math.Cos(rad);
         var sin = Math.Sin(rad);
+        // Uz rotateItems se cijelo polje (i stavke) zakreće kruto oko središta izvornika; tada se i izvornik zakreće
+        // (vraća se s istim Id-jem pa ga pozivatelj zamjenjuje), inače samo mreža redaka i stupaca ima kut.
+        var rigid = rotateItems && Math.Abs(rad) > 1e-12;
+        var pivot = Centroid(items);
         var result = new List<CadEntity>();
         var skipped = new SortedSet<string>(StringComparer.Ordinal);
         for (var r = 0; r < rows; r++)
         {
             for (var c = 0; c < columns; c++)
             {
-                if (r == 0 && c == 0)
+                var original = r == 0 && c == 0;
+                if (original && !rigid)
                 {
                     continue;
                 }
@@ -60,9 +65,20 @@ public static class CadArrayOps
                 var dy = (ox * sin) + (oy * cos);
                 foreach (var item in items)
                 {
-                    if (CadTransforms.Move(item, dx, dy) is { } moved)
+                    CadEntity? placed;
+                    if (rigid)
                     {
-                        result.Add(moved with { Id = 0 });
+                        var shifted = CadTransforms.Move(item, ox, oy);
+                        placed = shifted is null ? null : CadTransforms.Rotate(shifted, pivot, rad);
+                    }
+                    else
+                    {
+                        placed = CadTransforms.Move(item, dx, dy);
+                    }
+
+                    if (placed is not null)
+                    {
+                        result.Add(original ? placed : placed with { Id = 0 });
                     }
                     else
                     {

@@ -112,6 +112,7 @@ internal static class DwgDocumentMapper
 
         // INSERT/BLOCK: zapisna definicija po imenu (BlockRecord); članovi su podskup tipova koji se u blokovima podržavaju.
         var blockRecords = new Dictionary<string, BlockRecord>(StringComparer.OrdinalIgnoreCase);
+        var dimensionBlocks = 0;
 
         BlockRecord RecordOf(CadBlockDefinition definition)
         {
@@ -126,26 +127,17 @@ internal static class DwgDocumentMapper
             blockRecords[definition.Name] = record; // prije članova: zaštita od ciklusa
             foreach (var member in definition.Entities)
             {
-                Entity? built = member switch
-                {
-                    CadLine l => new Line { StartPoint = P(l.Start), EndPoint = P(l.End) },
-                    CadArc a => new Arc { Center = P(a.Center), Radius = a.Radius, StartAngle = a.StartAngle * Math.PI / 180.0, EndAngle = a.EndAngle * Math.PI / 180.0 },
-                    CadCircle c => new Circle { Center = P(c.Center), Radius = c.Radius },
-                    CadPointMark pm => new Point { Location = P(pm.Position) },
-                    CadText t => BuildText(t),
-                    CadInsert nested => InsertOf(nested),
-                    CadPolyline p => PolylineOf(p),
-                    _ => null, // elipse, splineovi, kote i ostalo se u blokove DWG-a zasad ne zapisuju
-                };
+                var built = Build(member, definition.Name);
                 if (built is null)
                 {
                     unmapped.Add(member.TypeName + " u bloku '" + definition.Name + "' nije podržan u DWG izvozu");
                     continue;
                 }
 
-                built.Layer = LayerOf(member.Layer);
-                Style(built, member);
-                record.Entities.Add(built);
+                foreach (var part in built)
+                {
+                    record.Entities.Add(part);
+                }
             }
 
             return record;
@@ -175,66 +167,50 @@ internal static class DwgDocumentMapper
             return lw;
         }
 
-        foreach (var definition in src.BlockDefinitions)
+        // Jedan CAD entitet → entiteti DWG-a; isti kod za crtež i za članove bloka (blokovi ne smiju imati uži popis tipova od crteža).
+        // null = tip se ne zapisuje. blockName != null: član definicije bloka (kote i vodilice se u blokove ne zapisuju).
+        List<Entity>? Build(CadEntity e, string? blockName)
         {
-            if (!definition.IsAnonymous && CadBlockDefinition.IsValidName(definition.Name))
+            List<Entity> One(Entity target)
             {
-                _ = RecordOf(definition);
+                target.Layer = LayerOf(e.Layer);
+                Style(target, e);
+                return [target];
             }
-        }
 
-        var dimensionBlocks = 0;
-        foreach (var e in src.Entities)
-        {
-            Entity target;
             switch (e)
             {
                 case CadInsert insertEntity:
-                    target = InsertOf(insertEntity);
-                    break;
-                case CadConstructionLine guide:
-                    target = guide.IsRay
+                    return One(InsertOf(insertEntity));
+                case CadConstructionLine guide when blockName is null:
+                    Entity guideEntity = guide.IsRay
                         ? new Ray { StartPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) }
                         : new XLine { FirstPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) };
-                    break;
+                    return One(guideEntity);
                 case CadText text:
-                    target = BuildText(text);
-                    break;
-                case CadDimension dim:
+                    return One(BuildText(text));
+                case CadDimension dim when blockName is null:
                     dimensionBlocks++;
-                    target = BuildDimension(doc, dim, LayerOf(dim.Layer), dimensionBlocks);
-                    break;
+                    return One(BuildDimension(doc, dim, LayerOf(dim.Layer), dimensionBlocks));
                 case CadLine l:
-                    target = new Line { StartPoint = P(l.Start), EndPoint = P(l.End) };
-                    break;
+                    return One(new Line { StartPoint = P(l.Start), EndPoint = P(l.End) });
                 case CadArc a:
-                    target = new Arc { Center = P(a.Center), Radius = a.Radius, StartAngle = a.StartAngle * Math.PI / 180.0, EndAngle = a.EndAngle * Math.PI / 180.0 };
-                    break;
+                    return One(new Arc { Center = P(a.Center), Radius = a.Radius, StartAngle = a.StartAngle * Math.PI / 180.0, EndAngle = a.EndAngle * Math.PI / 180.0 });
                 case CadCircle c:
-                    target = new Circle { Center = P(c.Center), Radius = c.Radius };
-                    break;
+                    return One(new Circle { Center = P(c.Center), Radius = c.Radius });
                 case CadPointMark pm:
-                    target = new Point { Location = P(pm.Position) };
-                    break;
+                    return One(new Point { Location = P(pm.Position) });
                 case CadEllipse el:
-                    target = new Ellipse
+                    return One(new Ellipse
                     {
                         Center = P(el.Center),
                         MajorAxisEndPoint = P(el.MajorAxisEnd),
                         RadiusRatio = el.Ratio,
                         StartParameter = el.IsFull ? 0 : el.StartParameter,
                         EndParameter = el.IsFull ? 2 * Math.PI : el.EndParameter,
-                    };
-                    break;
+                    });
                 case CadPolyline p:
-                    var lw = new LwPolyline { IsClosed = p.Closed };
-                    foreach (var v in p.Vertices)
-                    {
-                        lw.Vertices.Add(new LwPolyline.Vertex(new XY(v.X, v.Y)) { Bulge = v.Bulge, StartWidth = v.StartWidth, EndWidth = v.EndWidth });
-                    }
-
-                    target = lw;
-                    break;
+                    return One(PolylineOf(p));
                 case CadSpline sp when CadSplineFit.IsWritable(sp):
                     var spline = new Spline { Degree = 3 };
                     foreach (var cp in sp.ControlPoints)
@@ -252,12 +228,12 @@ internal static class DwgDocumentMapper
                         spline.Flags |= SplineFlags.Closed;
                     }
 
-                    target = spline;
-                    break;
+                    return One(spline);
                 case CadBlock b:
-                    // Razbijena kota/tekst: kao DXF izvoz, otvorene polilinije poteza.
+                    // Razbijena kota/tekst/šrafura: kao DXF izvoz, otvorene polilinije poteza.
                     var strokeList = b.Strokes.Where(s => s.Count >= 2).ToList();
                     var blockId = b.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var strokes = new List<Entity>();
                     for (var si = 0; si < strokeList.Count; si++)
                     {
                         var pl = new LwPolyline { IsClosed = false, Layer = LayerOf(b.Layer) };
@@ -279,14 +255,15 @@ internal static class DwgDocumentMapper
                                 new Acs.XData.ExtendedData(CadHatchCodec.Records(b, blockId, si, strokeList.Count).Select(r => (Acs.XData.ExtendedDataRecord)new Acs.XData.ExtendedDataString(r))));
                         }
 
-                        doc.Entities.Add(pl);
+                        strokes.Add(pl);
                     }
 
-                    continue;
+                    return strokes;
                 case CadVectorTextObject vt:
                     // Kao DXF izvoz: zatvorene polilinije kontura + prošireni podaci (XDATA) s parametrima teksta kad se mogu zapisati bez gubitka.
                     var records = VectorTextRecords(vt);
                     var ci = 0;
+                    var contours = new List<Entity>();
                     foreach (var contour in vt.Contours.Where(c => c.Count >= vt.MinContourPoints))
                     {
                         var cl = new LwPolyline { IsClosed = vt.ContoursClosed, Layer = LayerOf(vt.Layer) };
@@ -295,7 +272,7 @@ internal static class DwgDocumentMapper
                             cl.Vertices.Add(new LwPolyline.Vertex(new XY(q.X, q.Y)));
                         }
 
-                        Style(cl, vt); // boja, tip i debljina linije teksta (kao DXF); prije je ostajalo ByLayer
+                        Style(cl, vt); // boja, tip i debljina linije teksta (kao DXF)
                         if (records is not null)
                         {
                             if (!doc.AppIds.Contains(VectorTextApp))
@@ -309,18 +286,36 @@ internal static class DwgDocumentMapper
                         }
 
                         ci++;
-                        doc.Entities.Add(cl);
+                        contours.Add(cl);
                     }
 
-                    continue;
+                    return contours;
                 default:
-                    unmapped.Add(e.TypeName + " #" + e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + " nije podržan u DWG izvozu");
-                    continue;
+                    return null;
+            }
+        }
+
+        foreach (var definition in src.BlockDefinitions)
+        {
+            if (!definition.IsAnonymous && CadBlockDefinition.IsValidName(definition.Name))
+            {
+                _ = RecordOf(definition);
+            }
+        }
+
+        foreach (var e in src.Entities)
+        {
+            var built = Build(e, null);
+            if (built is null)
+            {
+                unmapped.Add(e.TypeName + " #" + e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + " nije podržan u DWG izvozu");
+                continue;
             }
 
-            target.Layer = LayerOf(e.Layer);
-            Style(target, e);
-            doc.Entities.Add(target);
+            foreach (var part in built)
+            {
+                doc.Entities.Add(part);
+            }
         }
 
         return new DwgMapResult(doc, unmapped);

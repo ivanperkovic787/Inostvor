@@ -48,6 +48,7 @@ internal sealed class CadPeditTool : CadTool
     private CadEntity? _pendingConvert;
     private Point2? _vertexPoint;
     private IReadOnlyList<CadEntity> _marker = [];
+    private CadPolyline? _target;
 
     public CadPeditTool(CadEntity? preselected = null)
     {
@@ -55,6 +56,7 @@ internal sealed class CadPeditTool : CadTool
         {
             case CadPolyline polyline:
                 _id = polyline.Id;
+                _target = polyline;
                 _step = Step.Main;
                 break;
             case CadLine or CadArc:
@@ -81,9 +83,17 @@ internal sealed class CadPeditTool : CadTool
 
     public override Point2? BasePoint => _step is Step.MoveTo or Step.InsertAt ? _vertexPoint : null;
 
-    public override IReadOnlyList<CadEntity> Emphasized => _marker;
+    // Odabrana polilinija svijetli (žuto) dok traje PEDIT; kraj naredbe briše odabir pa ostaje obična.
+    public override IReadOnlyList<CadEntity> Emphasized
+        => _step == Step.Convert && _pendingConvert is not null
+            ? [_pendingConvert]
+            : _target is null ? _marker : [_target, .. _marker];
 
-    public override uint? EmphasisRgb => _marker.Count > 0 ? 0xFFD400u : null;
+    public override bool ClearsSelectionOnEnd => true;
+
+    public override bool ClearsSelectionOnAbort => true;
+
+    public override uint? EmphasisRgb => _target is not null || _marker.Count > 0 || (_step == Step.Convert && _pendingConvert is not null) ? 0xFFD400u : null;
 
     public override string Prompt => _step switch
     {
@@ -112,6 +122,7 @@ internal sealed class CadPeditTool : CadTool
         {
             case CadPolyline polyline:
                 _id = polyline.Id;
+                _target = polyline;
                 _step = Step.Main;
                 return CadToolOutcome.Nothing;
             case CadLine or CadArc:
@@ -456,7 +467,16 @@ internal sealed class CadPeditTool : CadTool
         var description = Inv($"PEDIT: spoji ({group.SourceIds.Count - 1})");
         _ops++;
         var message = string.Join('\n', new[] { "  " + description }.Concat(notes));
-        return new CadToolOutcome(new CadToolEdit(remove, [], [group.Result], description), message);
+        // Spojena polilinija poprima svojstva tekućeg sloja (sloj + boja/tip/debljina ByLayer), kao u AutoCAD-u.
+        var joined = group.Result with
+        {
+            Layer = env.Layer,
+            Color = CadEntity.ByLayerColor,
+            Linetype = CadEntity.ByLayerLinetype,
+            Lineweight = CadEntity.ByLayerLineweight,
+        };
+        _target = joined as CadPolyline;
+        return new CadToolOutcome(new CadToolEdit(remove, [], [joined], description), message);
     }
 
     private CadToolOutcome UndoOperation()
@@ -523,10 +543,17 @@ internal sealed class CadPeditTool : CadTool
         return Edit(result, description);
     }
 
-    private static CadToolOutcome Edit(CadPolyline updated, string description)
-        => new(new CadToolEdit([], [], [updated], description), "  " + description);
+    private CadToolOutcome Edit(CadPolyline updated, string description)
+    {
+        _target = updated;
+        return new(new CadToolEdit([], [], [updated], description), "  " + description);
+    }
 
-    private CadPolyline? Current(CadToolEnv env) => env.Document.FindEntity(_id) as CadPolyline;
+    private CadPolyline? Current(CadToolEnv env)
+    {
+        _target = env.Document.FindEntity(_id) as CadPolyline;
+        return _target;
+    }
 
     private static CadToolOutcome Vanished() => new(null, "PEDIT: polilinija više ne postoji.", End: true);
 

@@ -218,6 +218,7 @@ public sealed partial class MainWindow : Window
         CadPlotButton.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
         CadViewer.PlotRequested += (_, _) => OpenPlotDialog();
         CadViewer.BlockDialogRequested += (_, _) => OpenBlockDialog();
+        CadViewer.ArrayDialogRequested += (_, _) => OpenArrayDialog();
         CadViewer.InsertDialogRequested += (_, _) => OpenInsertDialog();
         CadViewer.WblockDialogRequested += (_, _) => OpenWblockDialog();
         CadViewer.QuickSelectRequested += (_, _) => OpenQuickSelectDialog(null);
@@ -1233,6 +1234,56 @@ public sealed partial class MainWindow : Window
                         state.ObjectIds = CadViewer.SelectedIdList();
                         OpenWblockDialog();
                     });
+                    break;
+                default:
+                    ReturnFocusToCadCommand();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenArrayDialog()
+    {
+        try
+        {
+            var state = CadViewer.ArrayDialog;
+            var action = await Controls.CadBlockDialogs.ShowArrayAsync(DialogRoot, CadViewer);
+            switch (action)
+            {
+                case Controls.CadDialogAction.ArrayPick:
+                    if (!CadViewer.StartArrayPick(state, OpenArrayDialog))
+                    {
+                        OpenArrayDialog();
+                    }
+
+                    break;
+                case Controls.CadDialogAction.PickObjects:
+                    _ = CadViewer.StartDialogObjectPick("ARRAY", ids =>
+                    {
+                        state.ObjectIds = ids;
+                        state.OffsetsSet = false; // razmaci se predlažu iz novog odabira
+                        OpenArrayDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.QuickSelect:
+                    OpenQuickSelectDialog(() =>
+                    {
+                        state.ObjectIds = CadViewer.SelectedIdList();
+                        state.OffsetsSet = false;
+                        OpenArrayDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.Preview:
+                    if (CadViewer.StartArrayPreview(state, OpenArrayDialog) is { } problem)
+                    {
+                        ViewModel.ReportRecoveryFailure(new InvalidOperationException(problem));
+                        OpenArrayDialog();
+                    }
+
                     break;
                 default:
                     ReturnFocusToCadCommand();

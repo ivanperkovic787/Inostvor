@@ -46,6 +46,16 @@ public sealed class CadBlockDialogState
 
     /// <summary>Id-jevi odabranih objekata.</summary>
     public IReadOnlyList<int> ObjectIds { get; set; } = [];
+
+    /// <summary>Briše naziv, bazu, opis i objekte prethodnog bloka; novo pokretanje BLOCK-a počinje prazno (postavke jedinica i ponašanja ostaju).</summary>
+    public void Reset()
+    {
+        Name = string.Empty;
+        BaseX = 0;
+        BaseY = 0;
+        Description = string.Empty;
+        ObjectIds = [];
+    }
 }
 
 /// <summary>Stanje INSERT dijaloga.</summary>
@@ -271,11 +281,36 @@ public sealed partial class CadViewerViewModel
         }
 
         ResetInquiry();
+        if (command == "BLOCK")
+        {
+            // Svako pokretanje počinje prazno; objekti dolaze iz odabira (PICKFIRST) ili se traže prije dijaloga (Esc = odustani).
+            BlockDialog.Reset();
+            if (_selection.Count == 0)
+            {
+                return StartDialogObjectPick(command, ids =>
+                {
+                    if (ids.Count == 0)
+                    {
+                        Log("BLOCK: nije odabran nijedan objekt.");
+                        return;
+                    }
+
+                    BlockDialog.ObjectIds = ids;
+                    Log("BLOCK: dijalog");
+                    handler(this, EventArgs.Empty);
+                });
+            }
+
+            BlockDialog.ObjectIds = SelectedIdList();
+            Log("BLOCK: dijalog");
+            handler(this, EventArgs.Empty);
+            return true;
+        }
+
         if (command != "INSERT" && _selection.Count > 0)
         {
             // PICKFIRST: već odabrani objekti postaju sadržaj dijaloga.
-            BlockDialog.ObjectIds = SelectedIdList();
-            WblockDialog.ObjectIds = BlockDialog.ObjectIds;
+            WblockDialog.ObjectIds = SelectedIdList();
         }
 
         Log(command + ": dijalog");
@@ -296,6 +331,11 @@ public sealed partial class CadViewerViewModel
         if (!CadBlockDefinition.IsValidName(name))
         {
             return "Neispravan naziv bloka (prazan ili sadrži < > / \\ \" : ; ? * | , = `).";
+        }
+
+        if (_document.FindBlockDefinition(name) is not null)
+        {
+            return "Blok naziva " + name + " već postoji. Odaberite drugi naziv.";
         }
 
         var chosen = EntitiesOf(state.ObjectIds);

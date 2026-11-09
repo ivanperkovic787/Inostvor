@@ -173,6 +173,7 @@ public sealed class CadBlockDialogTests
         vm.WblockDialogRequested += (_, _) => opened.Add("W");
         vm.QuickSelectRequested += (_, _) => opened.Add("Q");
 
+        vm.QuickSelect(new CadQuickSelectCriteria(TypeName: "LINE")).ShouldBe(1); // BLOCK s odabirom otvara dijalog odmah (PICKFIRST)
         vm.EnterCoordinates("B").ShouldBeTrue();
         vm.EnterCoordinates("I").ShouldBeTrue();
         vm.EnterCoordinates("W").ShouldBeTrue();
@@ -200,5 +201,35 @@ public sealed class CadBlockDialogTests
         vm.QuickSelect(new CadQuickSelectCriteria(TypeName: "LINE"));
         vm.FinishTool();
         picked.ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Block_without_selection_asks_for_objects_before_the_dialog()
+    {
+        var vm = Open(TwoShapes());
+        var opened = 0;
+        vm.BlockDialogRequested += (_, _) => opened++;
+        vm.BlockDialog.Name = "STARO";
+        vm.BlockDialog.ObjectIds = [1];
+
+        vm.EnterCoordinates("BLOCK").ShouldBeTrue();
+
+        opened.ShouldBe(0);
+        vm.ActiveToolName.ShouldBe("BLOCK");
+        vm.BlockDialog.Name.ShouldBeEmpty();
+        vm.BlockDialog.ObjectIds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CreateBlock_refuses_an_existing_block_name()
+    {
+        var vm = Open(TwoShapes());
+        var ids = vm.Document!.Entities.Select(e => e.Id).ToList();
+
+        vm.CreateBlock(new CadBlockDialogState { Name = "XYZ123", ObjectIds = ids, Retention = CadBlockRetention.Retain }).ShouldBeNull();
+        var again = vm.CreateBlock(new CadBlockDialogState { Name = "xyz123", ObjectIds = ids, Retention = CadBlockRetention.Retain });
+
+        again.ShouldNotBeNull();
+        vm.Document.BlockDefinitions.Count(b => string.Equals(b.Name, "XYZ123", StringComparison.OrdinalIgnoreCase)).ShouldBe(1);
     }
 }

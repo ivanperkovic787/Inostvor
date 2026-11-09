@@ -1352,3 +1352,72 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ResolveInsertBlock(Inostvor.ViewModel
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertUnitsFactor(Inostvor.Cad.CadBlockDefinition! definition) -> double
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertBlock(Inostvor.ViewModels.Cad.CadInsertDialogState! state, double x, double y, double rotationDegrees) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.WriteWblock(Inostvor.ViewModels.Cad.CadWblockDialogState! state) -> string?
+Inostvor.ViewModels.Cad.CadArrayDialogKind
+Inostvor.ViewModels.Cad.CadArrayDialogKind.Rectangular = 0 -> Inostvor.ViewModels.Cad.CadArrayDialogKind
+Inostvor.ViewModels.Cad.CadArrayDialogKind.Polar = 1 -> Inostvor.ViewModels.Cad.CadArrayDialogKind
+Inostvor.ViewModels.Cad.CadArrayDialogState
+Inostvor.ViewModels.Cad.CadArrayDialogState.CadArrayDialogState() -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.Kind.get -> Inostvor.ViewModels.Cad.CadArrayDialogKind
+Inostvor.ViewModels.Cad.CadArrayDialogState.Kind.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.ObjectIds.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.Cad.CadArrayDialogState.ObjectIds.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.Rows.get -> int
+Inostvor.ViewModels.Cad.CadArrayDialogState.Rows.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.Columns.get -> int
+Inostvor.ViewModels.Cad.CadArrayDialogState.Columns.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.RowOffset.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.RowOffset.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.ColumnOffset.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.ColumnOffset.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.AngleDegrees.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.AngleDegrees.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.CenterX.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.CenterX.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.CenterY.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.CenterY.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.Items.get -> int
+Inostvor.ViewModels.Cad.CadArrayDialogState.Items.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.FillAngle.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.FillAngle.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.RotateItems.get -> bool
+Inostvor.ViewModels.Cad.CadArrayDialogState.RotateItems.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.OffsetsSet.get -> bool
+Inostvor.ViewModels.Cad.CadArrayDialogState.OffsetsSet.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayDialogRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayDialog.get -> Inostvor.ViewModels.Cad.CadArrayDialogState!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SuggestArraySpacing(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayItemCount(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> int?
+Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyArray(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartArrayPreview(Inostvor.ViewModels.Cad.CadArrayDialogState! state, System.Action! back) -> string?
+Inostvor.ViewModels.Cad.CadArrayDialogState.RotateField.get -> bool
+Inostvor.ViewModels.Cad.CadArrayDialogState.RotateField.set -> void
+Inostvor.ViewModels.Cad.CadArrayPolarMethod
+Inostvor.ViewModels.Cad.CadArrayPolarMethod.ItemsAndFill = 0 -> Inostvor.ViewModels.Cad.CadArrayPolarMethod
+Inostvor.ViewModels.Cad.CadArrayPolarMethod.ItemsAndBetween = 1 -> Inostvor.ViewModels.Cad.CadArrayPolarMethod
+Inostvor.ViewModels.Cad.CadArrayPolarMethod.FillAndBetween = 2 -> Inostvor.ViewModels.Cad.CadArrayPolarMethod
+Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.None = 0 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Cell = 1 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Row = 2 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Column = 3 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Angle = 4 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Center = 5 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.Base = 6 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.FillAngle = 7 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayPick.BetweenAngle = 8 -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayDialogState.Method.get -> Inostvor.ViewModels.Cad.CadArrayPolarMethod
+Inostvor.ViewModels.Cad.CadArrayDialogState.Method.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.AngleBetween.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.AngleBetween.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.UseDefaultBase.get -> bool
+Inostvor.ViewModels.Cad.CadArrayDialogState.UseDefaultBase.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.BaseX.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.BaseX.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.BaseY.get -> double
+Inostvor.ViewModels.Cad.CadArrayDialogState.BaseY.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.PendingPick.get -> Inostvor.ViewModels.Cad.CadArrayPick
+Inostvor.ViewModels.Cad.CadArrayDialogState.PendingPick.set -> void
+Inostvor.ViewModels.Cad.CadArrayDialogState.ResolvePolar(out int items, out double fill, out string? error) -> bool
+static Inostvor.ViewModels.Cad.CadArrayDialogState.BetweenOf(int items, double fill) -> double
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartArrayPick(Inostvor.ViewModels.Cad.CadArrayDialogState! state, System.Action! done) -> bool
+Inostvor.ViewModels.Cad.CadBlockDialogState.Reset() -> void
