@@ -717,7 +717,8 @@ internal static class CadSceneBuilder
         var added = 0;
         foreach (var poly in strokes)
         {
-            var segments = new List<ISegment>();
+            // Gornja granica broja segmenata je poly.Count - 1: lista se ne udvostručuje, a sadržaj i redoslijed su isti.
+            var segments = new List<ISegment>(Math.Max(poly.Count - 1, 0));
             if (poly.Count > 0)
             {
                 var previous = P(poly[0]);
