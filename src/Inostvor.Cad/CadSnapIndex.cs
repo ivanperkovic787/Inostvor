@@ -119,7 +119,7 @@ internal sealed class CadSnapIndex
                 Include(ellipse.Center.X, ellipse.Center.Y);
                 break;
             case CadPolyline polyline:
-                foreach (var prim in CadSnap.PrimsOf(polyline))
+                foreach (var prim in CadSnap.PrimsOfUncached(polyline))
                 {
                     if (prim.IsArc)
                     {

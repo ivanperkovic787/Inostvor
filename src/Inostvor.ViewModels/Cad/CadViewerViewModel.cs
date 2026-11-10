@@ -400,7 +400,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 var resolveMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxResolveTicks).TotalMilliseconds;
                 var acquireMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxAcquireTicks).TotalMilliseconds;
                 var overlayMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxOverlayTicks).TotalMilliseconds;
-                Diagnostics!(FormattableString.Invariant($"hover: snap {snapMs:F1} ms (razrješenje {resolveMs:F1} + zahvaćanje {acquireMs:F1} + overlay/PushScene {overlayMs:F1}) / {(a1 - a0) / 1048576.0:F1} MB, pregled+scena {prevMs:F1} ms / {(a2 - a1) / 1048576.0:F1} MB, ostalo {restMs:F1} ms (tekst koordinata {cursorMs:F1}) / {(GC.GetAllocatedBytesForCurrentThread() - a2) / 1048576.0:F1} MB, GC gen0/1/2 {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}"));
+                Diagnostics!(FormattableString.Invariant($"hover: snap {snapMs:F1} ms (razrješenje {resolveMs:F1} + zahvaćanje {acquireMs:F1} + overlay/PushScene {overlayMs:F1}) / {(a1 - a0) / 1048576.0:F1} MB, pregled+scena {prevMs:F1} ms / {(a2 - a1) / 1048576.0:F1} MB, ostalo {restMs:F1} ms (tekst koordinata {cursorMs:F1}) / {(GC.GetAllocatedBytesForCurrentThread() - a2) / 1048576.0:F1} MB, GC gen0/1/2 {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}; zadnji snap: {CadSnap.DiagSummary()}"));
             }
         }
     }

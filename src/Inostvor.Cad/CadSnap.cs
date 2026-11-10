@@ -89,6 +89,52 @@ public static class CadSnap
         CadEntity? deferredTangent = null, bool deferTangent = false)
         => FindCore(false, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent);
 
+    // Dijagnostika zadnjeg poziva Find na ovoj niti (samo brojači; ne utječu na rezultat).
+    [ThreadStatic] private static int _dc, _dd, _dpe, _dp, _di, _dpl, _dt, _do;
+
+    internal static int DiagCandidates { get => _dc; private set => _dc = value; }
+
+    internal static int DiagDistance { get => _dd; private set => _dd = value; }
+
+    internal static int DiagPrimsEntities { get => _dpe; private set => _dpe = value; }
+
+    internal static int DiagPrims { get => _dp; private set => _dp = value; }
+
+    internal static int DiagInsert { get => _di; private set => _di = value; }
+
+    internal static int DiagPolyline { get => _dpl; private set => _dpl = value; }
+
+    internal static int DiagText { get => _dt; private set => _dt = value; }
+
+    internal static int DiagOther { get => _do; private set => _do = value; }
+
+    /// <summary>Sažetak zadnjeg Find poziva za dijagnostiku hovera.</summary>
+    public static string DiagSummary()
+        => $"kandidata {_dc}, udaljenosti {_dd} (blok {_di}, polilinija {_dpl}, tekst {_dt}, ostalo {_do}), primitiva {_dp} iz {_dpe} entiteta; faze ms/MB: "
+           + string.Join(", ", PhaseNames.Select((n, i) => FormattableString.Invariant($"{n} {(_phT is null ? 0 : _phT[i] * 1000.0 / System.Diagnostics.Stopwatch.Frequency):F1}/{(_phB is null ? 0 : _phB[i] / 1048576.0):F1}")));
+
+    private static readonly string[] PhaseNames = ["sloj", "okvir", "udaljenost", "primitivi", "doseg", "središta", "težišta", "ponude", "izvedene"];
+
+    [ThreadStatic] private static long[]? _phT, _phB;
+
+    private static void PhaseReset()
+    {
+        _phT ??= new long[PhaseNames.Length];
+        _phB ??= new long[PhaseNames.Length];
+        Array.Clear(_phT);
+        Array.Clear(_phB);
+    }
+
+    private static void PhaseAdd(int i, ref long t, ref long b)
+    {
+        var nt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var nb = GC.GetAllocatedBytesForCurrentThread();
+        _phT![i] += nt - t;
+        _phB![i] += nb - b;
+        t = nt;
+        b = nb;
+    }
+
     private static CadSnapResult? FindCore(
         bool useIndex, CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint,
         IReadOnlyList<CadSnapGuide>? guides, bool includeDimensions, CadEntity? deferredTangent, bool deferTangent)
@@ -111,24 +157,63 @@ public static class CadSnap
         IReadOnlyList<CadEntity> candidates = useIndex
             ? CadSnapIndex.For(document).Candidates(cursor, Math.Max(reach, tolerance))
             : document.Entities;
+        DiagCandidates = candidates.Count;
+        DiagDistance = 0;
+        DiagPrimsEntities = 0;
+        DiagPrims = 0;
+        DiagInsert = 0;
+        DiagPolyline = 0;
+        DiagText = 0;
+        DiagOther = 0;
+        PhaseReset();
+        long phT = System.Diagnostics.Stopwatch.GetTimestamp(), phB = GC.GetAllocatedBytesForCurrentThread();
         foreach (var e in candidates)
         {
-            if (document.FindLayer(e.Layer) is not { IsDrawn: true } || (!includeDimensions && e is CadDimension))
+            var drawn = document.FindLayer(e.Layer) is { IsDrawn: true } && (includeDimensions || e is not CadDimension);
+            PhaseAdd(0, ref phT, ref phB); // sloj
+            if (!drawn)
             {
                 continue;
             }
 
-            if (IsFarFromBounds(e, cursor, Math.Max(reach, tolerance)))
+            var far = IsFarFromBounds(e, cursor, Math.Max(reach, tolerance));
+            PhaseAdd(1, ref phT, ref phB); // okvir skupih
+            if (far)
             {
                 continue; // skupi objekti (tekst, blok) daleko od pokazivača: ne računa se udaljenost do svakog poteza
             }
 
+            DiagDistance++;
+            switch (e)
+            {
+                case CadInsert:
+                    DiagInsert++;
+                    break;
+                case CadPolyline:
+                    DiagPolyline++;
+                    break;
+                case CadText or CadVectorTextObject:
+                    DiagText++;
+                    break;
+                default:
+                    DiagOther++;
+                    break;
+            }
+
             var hover = e.DistanceTo(cursor);
+            PhaseAdd(2, ref phT, ref phB); // udaljenost
             var isNear = hover <= tolerance;
             // Za „prividna" sjecišta i PER izvan dosega pokazivača ne grade se primitivi skupih objekata (slova teksta, blokovi): to je
             // bila glavna alokacija pri pomaku miša (stotine MB u sekundi), a sjecišta s potezima slova nisu korisna.
             var heavy = e is CadText or CadInsert or CadBlock;
             var prims = isNear || (hover <= reach && !heavy && (reachable is not null || perFar is not null)) ? PrimsOf(e) : null;
+            if (prims is not null)
+            {
+                DiagPrimsEntities++;
+                DiagPrims += prims.Count;
+            }
+
+            PhaseAdd(3, ref phT, ref phB); // primitivi
 
             if (perFar is not null && prims is not null && !isNear && hover <= reach && e is CadLine or CadPolyline)
             {
@@ -152,6 +237,8 @@ public static class CadSnap
                 }
             }
 
+            PhaseAdd(4, ref phT, ref phB); // reachable/perFar
+
             if ((kinds & CadSnapKinds.Center) != 0)
             {
                 foreach (var c in CentersOf(e, prims))
@@ -168,6 +255,8 @@ public static class CadSnap
                 }
             }
 
+            PhaseAdd(5, ref phT, ref phB); // središta
+
             if ((kinds & CadSnapKinds.GeometricCenter) != 0 && GeometricCenterOf(e) is { } geo)
             {
                 var dg = Dist(geo, cursor);
@@ -180,6 +269,8 @@ public static class CadSnap
                     best.Offer(1, hover, geo, CadSnapKinds.GeometricCenter, e.Id);
                 }
             }
+
+            PhaseAdd(6, ref phT, ref phB); // težišta
 
             if (!isNear || prims is null)
             {
@@ -196,9 +287,14 @@ public static class CadSnap
                     near.Add(new Item(e, prims[i], i, prims.Count, d));
                 }
             }
+
+            PhaseAdd(7, ref phT, ref phB); // ponude točaka bliskih entiteta
         }
 
+        phT = System.Diagnostics.Stopwatch.GetTimestamp();
+        phB = GC.GetAllocatedBytesForCurrentThread();
         OfferDerived(best, kinds, near, cursor, tolerance, basePoint, deferredTangent, deferTangent);
+        PhaseAdd(8, ref phT, ref phB); // izvedene točke (INT, PER, TAN, NEA)
         if (perFar is not null && basePoint is { } pb && best.Result is null && perFar.Count > 0)
         {
             // PER bez linije pod pokazivačem: okomica na produžetak najbliže ravne linije (najniža razina — svaki pravi snap ima prednost).
@@ -1023,13 +1119,18 @@ public static class CadSnap
 
     internal static List<Prim> PrimsOf(CadEntity e)
     {
-        if (e is CadText or CadInsert or CadBlock)
+        // Entiteti su nepromjenjivi, pa se primitivi po instanci pamte (poziv ih samo čita ili kopira). Polilinije su ovdje jer ih je pri
+        // hoveru na punom prikazu tisuće u dosegu pokazivača, a svaki poziv iznova gradio desetke MB istih primitiva.
+        if (e is CadText or CadInsert or CadBlock or CadPolyline)
         {
             return HeavyPrimCache.GetValue(e, static x => BuildPrims(x));
         }
 
         return BuildPrims(e);
     }
+
+    /// <summary>Primitivi bez pamćenja (za jednokratne prolaze kroz cijeli crtež, npr. gradnju indeksa).</summary>
+    internal static List<Prim> PrimsOfUncached(CadEntity e) => BuildPrims(e);
 
     private static List<Prim> BuildPrims(CadEntity e)
     {
