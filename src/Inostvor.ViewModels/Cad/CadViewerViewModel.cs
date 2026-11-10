@@ -2043,7 +2043,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         var tPush = sw.Elapsed.TotalMilliseconds;
         Diagnostics?.Invoke(string.Create(
             CultureInfo.InvariantCulture,
-            $"SynchronizeAfterModelChange: ukupno {tPush:F1} ms (scena {tBuild:F1} = konture {CadSceneBuilder.LastContoursMilliseconds:F1} + indeks {CadSceneBuilder.LastSceneMilliseconds:F1}, upozorenja {tWarn - tBuild:F1}, stanje {tState - tWarn:F1}, PushScene {tPush - tState:F1}); entiteta {document.Entities.Count}"));
+            $"SynchronizeAfterModelChange: ukupno {tPush:F1} ms (scena {tBuild:F1} = konture {CadSceneBuilder.LastContoursMilliseconds:F1} + indeks {CadSceneBuilder.LastSceneMilliseconds:F1}, upozorenja {tWarn - tBuild:F1}, stanje {tState - tWarn:F1}, PushScene {tPush - tState:F1}); entiteta {document.Entities.Count}; indeks: {Inostvor.Rendering.Scene.RenderScene.LastPhases}"));
     }
 
     /// <summary>Dijagnostika (samo za mjerenje): prima kratke tekstove o trajanju skupih koraka. Zadano <c>null</c> = ništa se ne zapisuje.</summary>

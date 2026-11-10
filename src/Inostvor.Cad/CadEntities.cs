@@ -242,15 +242,83 @@ public sealed record CadPolyline(int Id, string Layer, IReadOnlyList<CadVertex> 
         }
 
         var best = double.PositiveInfinity;
-        for (var i = 0; i < SegmentCount; i++)
+        var count = SegmentCount;
+        if (count < ChunkMinSegments)
         {
-            var (a, b, bulge) = Segment(i);
-            var d = CadArcMath.TryBulgeArc(a, b, bulge, out var cx, out var cy, out var r, out var start, out var sweep)
-                ? CadArcMath.DistanceToArc(cx, cy, r, start, sweep, point)
-                : CadArcMath.DistanceToSegment(a, b, point);
-            best = Math.Min(best, d);
+            for (var i = 0; i < count; i++)
+            {
+                best = Math.Min(best, SegmentDistance(i, point));
+            }
+
+            return best;
+        }
+
+        // Duge polilinije: okviri skupina od ChunkSize segmenata (izgradjeni jednom po instanci; zapis je nepromjenjiv). Skupina cija je okvirna
+        // udaljenost veca od trenutno najbolje se preskace; udaljenost do segmenta nikad nije manja od udaljenosti do okvira, pa je rezultat isti.
+        var boxes = ChunkBoxes.GetValue(this, static p => p.BuildChunkBoxes());
+        var chunks = (count + ChunkSize - 1) / ChunkSize;
+        for (var c = 0; c < chunks; c++)
+        {
+            var o = c * 4;
+            var dx = Math.Max(Math.Max(boxes[o] - point.X, point.X - boxes[o + 2]), 0.0);
+            var dy = Math.Max(Math.Max(boxes[o + 1] - point.Y, point.Y - boxes[o + 3]), 0.0);
+            if ((dx * dx) + (dy * dy) > best * best * (1.0 + 1e-9))
+            {
+                continue;
+            }
+
+            var end = Math.Min(count, (c + 1) * ChunkSize);
+            for (var i = c * ChunkSize; i < end; i++)
+            {
+                best = Math.Min(best, SegmentDistance(i, point));
+            }
         }
 
         return best;
+    }
+
+    private const int ChunkSize = 16;
+    private const int ChunkMinSegments = 64;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadPolyline, double[]> ChunkBoxes = new();
+
+    private double SegmentDistance(int i, CadPoint point)
+    {
+        var (a, b, bulge) = Segment(i);
+        return CadArcMath.TryBulgeArc(a, b, bulge, out var cx, out var cy, out var r, out var start, out var sweep)
+            ? CadArcMath.DistanceToArc(cx, cy, r, start, sweep, point)
+            : CadArcMath.DistanceToSegment(a, b, point);
+    }
+
+    private double[] BuildChunkBoxes()
+    {
+        var count = SegmentCount;
+        var chunks = (count + ChunkSize - 1) / ChunkSize;
+        var boxes = new double[chunks * 4];
+        for (var c = 0; c < chunks; c++)
+        {
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            var end = Math.Min(count, (c + 1) * ChunkSize);
+            for (var i = c * ChunkSize; i < end; i++)
+            {
+                var (a, b, bulge) = Segment(i);
+                minX = Math.Min(minX, Math.Min(a.X, b.X));
+                minY = Math.Min(minY, Math.Min(a.Y, b.Y));
+                maxX = Math.Max(maxX, Math.Max(a.X, b.X));
+                maxY = Math.Max(maxY, Math.Max(a.Y, b.Y));
+                if (CadArcMath.TryBulgeArc(a, b, bulge, out var cx, out var cy, out var r, out var start, out var sweep))
+                {
+                    var ab = CadArcMath.ArcBounds(cx, cy, r, start, sweep);
+                    minX = Math.Min(minX, ab.MinX);
+                    minY = Math.Min(minY, ab.MinY);
+                    maxX = Math.Max(maxX, ab.MaxX);
+                    maxY = Math.Max(maxY, ab.MaxY);
+                }
+            }
+
+            (boxes[c * 4], boxes[(c * 4) + 1], boxes[(c * 4) + 2], boxes[(c * 4) + 3]) = (minX, minY, maxX, maxY);
+        }
+
+        return boxes;
     }
 }

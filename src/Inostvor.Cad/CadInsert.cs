@@ -110,12 +110,47 @@ public sealed record CadInsert(
         }
     }
 
+    // Okviri dijelova (minX, minY, maxX, maxY) izgradjeni jednom po instanci. Samo za tipove ciji je Bounds zajamceno nadskup geometrije
+    // (dužina, luk, kružnica, polilinija); ostali dobivaju beskonačan okvir pa se nikad ne preskaču. Rezultat ostaje identičan punom prolazu.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadInsert, double[]> PartBoxes = new();
+
+    private static double[] BuildPartBoxes(CadInsert insert)
+    {
+        var parts = insert.Explode();
+        var boxes = new double[parts.Count * 4];
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var o = i * 4;
+            if (parts[i] is CadLine or CadArc or CadCircle or CadPolyline)
+            {
+                var b = parts[i].Bounds;
+                (boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3]) = (b.MinX, b.MinY, b.MaxX, b.MaxY);
+            }
+            else
+            {
+                (boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3]) = (double.NegativeInfinity, double.NegativeInfinity, double.PositiveInfinity, double.PositiveInfinity);
+            }
+        }
+
+        return boxes;
+    }
+
     public override double DistanceTo(CadPoint point)
     {
         var best = double.PositiveInfinity;
-        foreach (var e in Explode())
+        var parts = Explode();
+        var boxes = PartBoxes.GetValue(this, static i => BuildPartBoxes(i));
+        for (var i = 0; i < parts.Count; i++)
         {
-            best = Math.Min(best, e.DistanceTo(point));
+            var o = i * 4;
+            var dx = Math.Max(Math.Max(boxes[o] - point.X, point.X - boxes[o + 2]), 0.0);
+            var dy = Math.Max(Math.Max(boxes[o + 1] - point.Y, point.Y - boxes[o + 3]), 0.0);
+            if ((dx * dx) + (dy * dy) > best * best * (1.0 + 1e-9))
+            {
+                continue;
+            }
+
+            best = Math.Min(best, parts[i].DistanceTo(point));
         }
 
         return double.IsPositiveInfinity(best) ? Math.Sqrt(((point.X - Insertion.X) * (point.X - Insertion.X)) + ((point.Y - Insertion.Y) * (point.Y - Insertion.Y))) : best;

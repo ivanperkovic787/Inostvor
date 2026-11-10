@@ -29,7 +29,10 @@ public sealed class RenderScene
 
         // DVORAZINSKI indeks: svaka kontura ima VLASTITO stablo segmenata (gradi se jednom i pamti po instanci konture), a gornje stablo
         // sadrži samo okvire kontura. Izmjena jedne konture (CAD: nova linija) više ne sortira desetke tisuća segmenata cijele scene.
-        var segments = new List<SceneSegment>();
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var allocStart = GC.GetAllocatedBytesForCurrentThread();
+        var indexes = new List<ContourIndex>(contours.Count);
+        var total = 0;
         var topItems = new List<(Aabb Box, TopEntry Item)>(contours.Count);
         var bounds = default(Aabb?);
         foreach (var contour in contours)
@@ -40,10 +43,26 @@ public sealed class RenderScene
                 continue;
             }
 
-            segments.AddRange(index.Items);
+            indexes.Add(index);
+            total += index.Items.Length;
             topItems.Add((box, new TopEntry(index, topItems.Count)));
             bounds = bounds is null ? box : bounds.Value.Union(box);
         }
+
+        var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        // Isti sadrzaj i redoslijed kao prije, ali bez kopiranja milijuna referenci pri svakoj promjeni: pogled nad nizovima segmenata kontura.
+        var starts = new int[indexes.Count];
+        var running = 0;
+        for (var i = 0; i < starts.Length; i++)
+        {
+            starts[i] = running;
+            running += indexes[i].Items.Length;
+        }
+
+        var segments = new SegmentView([.. indexes], starts, total);
+
+        var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
 
         // ADR-M1: skupna balansirana izgradnja (O(n log² n)) na obje razine; inkrementalni Insert degradira na
         // O(n²) za velike scene s dugim lancima segmenata (tesselirani DXF obris → 15 min + crash).
@@ -51,6 +70,53 @@ public sealed class RenderScene
 
         Segments = segments;
         _contourBounds = bounds;
+        var t3 = System.Diagnostics.Stopwatch.GetTimestamp();
+        LastPhases = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"kontura {contours.Count}, segmenata {total}: pretraga {System.Diagnostics.Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds:F1} ms, lista {System.Diagnostics.Stopwatch.GetElapsedTime(t1, t2).TotalMilliseconds:F1} ms, gornje stablo {System.Diagnostics.Stopwatch.GetElapsedTime(t2, t3).TotalMilliseconds:F1} ms, alokacija {(GC.GetAllocatedBytesForCurrentThread() - allocStart) / 1048576.0:F1} MB");
+    }
+
+    /// <summary>Dijagnostika: faze zadnje izgradnje scene (pretraga indeksa kontura, lista segmenata, gornje stablo) — samo za mjerenje.</summary>
+#pragma warning disable RS0016 // privremena dijagnostika, ne ulazi u PublicAPI
+    public static string LastPhases { get; private set; } = string.Empty;
+#pragma warning restore RS0016
+
+    /// <summary>Samo-citajuci pogled na sve segmente scene (konture redom, segmenti unutar konture redom) bez zasebne kopije. Svaka kontura ima barem jedan segment.</summary>
+    private sealed class SegmentView(ContourIndex[] indexes, int[] starts, int total) : IReadOnlyList<SceneSegment>
+    {
+        public int Count => total;
+
+        public SceneSegment this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)total)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(index));
+                }
+
+                var k = Array.BinarySearch(starts, index);
+                if (k < 0)
+                {
+                    k = ~k - 1;
+                }
+
+                return indexes[k].Items[index - starts[k]];
+            }
+        }
+
+        public IEnumerator<SceneSegment> GetEnumerator()
+        {
+            foreach (var contour in indexes)
+            {
+                foreach (var item in contour.Items)
+                {
+                    yield return item;
+                }
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>Segmenti jedne konture + njihovo vlastito stablo i okvir; nepromjenjivo nakon izgradnje, pa se dijeli među scenama.</summary>

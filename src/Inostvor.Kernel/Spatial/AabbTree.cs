@@ -130,29 +130,106 @@ public sealed class AabbTree<T> : ISpatialIndex<T>
         }
 
         var splitOnX = maxX - minX >= maxY - minY;
-        Array.Sort(entries, lo, hi - lo, splitOnX ? XComparer : YComparer);
-
         var node = new Node { Parent = parent };
         var mid = lo + ((hi - lo) / 2);
-        node.Left = BuildRange(entries, lo, mid, node);
-        node.Right = BuildRange(entries, mid, hi, node);
-        node.Box = Aabb.Union(node.Left.Box, node.Right.Box);
+
+        // Dovoljno je podijeliti po medijanu (ne sortirati cijeli raspon): poredak (centroid, ulazni indeks) je potpun, pa su lijeva
+        // i desna polovica jednoznačne i stablo je ISTO kao nakon potpunog sortiranja; svako dijete ionako samo ponovno računa svoj raspon.
+        Select(entries, lo, hi, mid, splitOnX);
+        if (hi - lo >= ParallelThreshold)
+        {
+            // Lijeva i desna polovica rade nad razdvojenim dijelovima niza i ne dijele stanje, pa se veliki rasponi grade paralelno (isto stablo).
+            Node? left = null;
+            Node? right = null;
+            Parallel.Invoke(
+                () => left = BuildRange(entries, lo, mid, node),
+                () => right = BuildRange(entries, mid, hi, node));
+            node.Left = left;
+            node.Right = right;
+        }
+        else
+        {
+            node.Left = BuildRange(entries, lo, mid, node);
+            node.Right = BuildRange(entries, mid, hi, node);
+        }
+
+        node.Box = Aabb.Union(node.Left!.Box, node.Right!.Box);
         return node;
     }
 
+    private const int ParallelThreshold = 8192;
+
     private readonly record struct Entry(Aabb Box, T? Item, Point2 Centroid, int Index);
 
-    private static readonly IComparer<Entry> XComparer = Comparer<Entry>.Create((a, b) =>
+    private static int Compare(in Entry a, in Entry b, bool onX)
     {
-        var c = a.Centroid.X.CompareTo(b.Centroid.X);
+        var c = onX ? a.Centroid.X.CompareTo(b.Centroid.X) : a.Centroid.Y.CompareTo(b.Centroid.Y);
         return c != 0 ? c : a.Index.CompareTo(b.Index);
-    });
+    }
 
-    private static readonly IComparer<Entry> YComparer = Comparer<Entry>.Create((a, b) =>
+    /// <summary>Quickselect: nakon poziva je a[k] element koji bi bio na mjestu k nakon sortiranja, lijevo od k su manji, desno veći (poredak je potpun).</summary>
+    private static void Select(Entry[] a, int lo, int hi, int k, bool onX)
     {
-        var c = a.Centroid.Y.CompareTo(b.Centroid.Y);
-        return c != 0 ? c : a.Index.CompareTo(b.Index);
-    });
+        var l = lo;
+        var r = hi - 1;
+        while (l < r)
+        {
+            var m = l + ((r - l) >> 1);
+            var pivot = a[l];
+            var b = a[m];
+            var c = a[r];
+            if (Compare(pivot, b, onX) > 0)
+            {
+                (pivot, b) = (b, pivot);
+            }
+
+            if (Compare(b, c, onX) > 0)
+            {
+                b = c;
+                if (Compare(pivot, b, onX) > 0)
+                {
+                    b = pivot;
+                }
+            }
+
+            pivot = b; // medijan od tri
+
+            var i = l;
+            var j = r;
+            while (i <= j)
+            {
+                while (Compare(a[i], pivot, onX) < 0)
+                {
+                    i++;
+                }
+
+                while (Compare(pivot, a[j], onX) < 0)
+                {
+                    j--;
+                }
+
+                if (i <= j)
+                {
+                    (a[i], a[j]) = (a[j], a[i]);
+                    i++;
+                    j--;
+                }
+            }
+
+            if (k <= j)
+            {
+                r = j;
+            }
+            else if (k >= i)
+            {
+                l = i;
+            }
+            else
+            {
+                return;
+            }
+        }
+    }
 
     public void Query(Aabb area, ICollection<T> results)
     {

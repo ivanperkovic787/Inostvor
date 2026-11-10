@@ -54,11 +54,48 @@ public sealed record CadBlock(
         }
     }
 
+    // Okviri poteza (minX, minY, maxX, maxY po potezu), izgradjeni jednom po instanci (blok je nepromjenjiv): udaljenost tocke do segmenta nikad nije
+    // manja od udaljenosti do okvira poteza, pa se potez cija je okvirna udaljenost veca od trenutno najbolje preskace bez promjene rezultata.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadBlock, double[]> StrokeBoxes = new();
+
+    private static double[] BuildStrokeBoxes(CadBlock block)
+    {
+        var boxes = new double[block.Strokes.Count * 4];
+        for (var s = 0; s < block.Strokes.Count; s++)
+        {
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            foreach (var p in block.Strokes[s])
+            {
+                minX = Math.Min(minX, p.X);
+                minY = Math.Min(minY, p.Y);
+                maxX = Math.Max(maxX, p.X);
+                maxY = Math.Max(maxY, p.Y);
+            }
+
+            boxes[s * 4] = minX;
+            boxes[(s * 4) + 1] = minY;
+            boxes[(s * 4) + 2] = maxX;
+            boxes[(s * 4) + 3] = maxY;
+        }
+
+        return boxes;
+    }
+
     public override double DistanceTo(CadPoint point)
     {
+        var boxes = StrokeBoxes.GetValue(this, static b => BuildStrokeBoxes(b));
         var best = double.PositiveInfinity;
-        foreach (var stroke in Strokes)
+        for (var s = 0; s < Strokes.Count; s++)
         {
+            var o = s * 4;
+            var dx = Math.Max(Math.Max(boxes[o] - point.X, point.X - boxes[o + 2]), 0.0);
+            var dy = Math.Max(Math.Max(boxes[o + 1] - point.Y, point.Y - boxes[o + 3]), 0.0);
+            if ((dx * dx) + (dy * dy) > best * best * (1.0 + 1e-9))
+            {
+                continue;
+            }
+
+            var stroke = Strokes[s];
             for (var i = 1; i < stroke.Count; i++)
             {
                 best = Math.Min(best, CadArcMath.DistanceToSegment(stroke[i - 1], stroke[i], point));
