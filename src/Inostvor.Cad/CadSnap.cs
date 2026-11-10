@@ -112,7 +112,8 @@ public static class CadSnap
     public static string DiagSummary()
         => $"kandidata {_dc}, udaljenosti {_dd} (blok {_di}, polilinija {_dpl}, tekst {_dt}, ostalo {_do}), primitiva {_dp} iz {_dpe} entiteta; faze ms/MB: "
            + string.Join(", ", PhaseNames.Select((n, i) => FormattableString.Invariant($"{n} {(_phT is null ? 0 : _phT[i] * 1000.0 / System.Diagnostics.Stopwatch.Frequency):F1}/{(_phB is null ? 0 : _phB[i] / 1048576.0):F1}")))
-           + FormattableString.Invariant($"; najsporiji blok {_slowT * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms: {_slowInfo}");
+           + FormattableString.Invariant($"; najsporiji blok {_slowT * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms: {_slowInfo}")
+           + CadSnapPrimDiag.Report();
 
     // Dijagnostika: najsporiji INSERT zadnjeg Find poziva (vrijeme DistanceTo i sastav dijelova po tipu).
     [ThreadStatic] private static long _slowT;
@@ -192,6 +193,7 @@ public static class CadSnap
         DiagText = 0;
         DiagOther = 0;
         PhaseReset();
+        CadSnapPrimDiag.Reset();
         _slowT = 0;
         _slowInfo = string.Empty;
         long phT =System.Diagnostics.Stopwatch.GetTimestamp(), phB = GC.GetAllocatedBytesForCurrentThread();
@@ -1162,7 +1164,13 @@ public static class CadSnap
         // hoveru na punom prikazu tisuće u dosegu pokazivača, a svaki poziv iznova gradio desetke MB istih primitiva.
         if (e is CadText or CadInsert or CadBlock or CadPolyline)
         {
-            return HeavyPrimCache.GetValue(e, static x => BuildPrims(x));
+            if (HeavyPrimCache.TryGetValue(e, out var cached))
+            {
+                CadSnapPrimDiag.Hit();
+                return cached;
+            }
+
+            return HeavyPrimCache.GetValue(e, static x => CadSnapPrimDiag.BuildTop(x, BuildPrims));
         }
 
         return BuildPrims(e);
@@ -1173,7 +1181,25 @@ public static class CadSnap
 
     private static List<Prim> BuildPrims(CadEntity e)
     {
-        var result = new List<Prim>();
+        var result = new List<Prim>(Math.Max(CountHint(e), 0));
+        AppendPrims(e, result);
+        return result;
+    }
+
+    /// <summary>Točan (ili donja granica) broj primitiva za predalokaciju liste; ne utječe na sadržaj ni redoslijed.</summary>
+    private static int CountHint(CadEntity e) => e switch
+    {
+        CadLine or CadArc or CadCircle => 1,
+        CadPolyline p when p.Vertices.Count >= 2 => p.Closed ? p.Vertices.Count : p.Vertices.Count - 1,
+        CadBlock b => b.Strokes.Sum(s => Math.Max(s.Count - 1, 0)),
+        CadInsert i => i.Explode().Sum(part => CountHint(part)),
+        CadText t => t.Strokes.Sum(s => Math.Max(s.Closed ? s.Points.Count : s.Points.Count - 1, 0)),
+        CadVectorTextObject v => v.Contours.Sum(c => Math.Max(v.ContoursClosed ? c.Count : c.Count - 1, 0)),
+        _ => 0,
+    };
+
+    private static void AppendPrims(CadEntity e, List<Prim> result)
+    {
         switch (e)
         {
             case CadLine l:
@@ -1235,7 +1261,7 @@ public static class CadSnap
                 foreach (var part in insert.Explode())
                 {
                     // Dijelovi se ne pamte zasebno (HeavyPrimCache): lista bloka ih već sadrži, pa bi se isti primitivi držali dvaput.
-                    result.AddRange(BuildPrims(part));
+                    CadSnapPrimDiag.AppendPart(part, result, AppendPrims);
                 }
 
                 break;
@@ -1279,8 +1305,6 @@ public static class CadSnap
 
                 break;
         }
-
-        return result;
     }
 
     private static double PrimDistance(Prim pr, CadPoint p)
