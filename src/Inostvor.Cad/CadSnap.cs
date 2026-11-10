@@ -1234,7 +1234,8 @@ public static class CadSnap
             case CadInsert insert:
                 foreach (var part in insert.Explode())
                 {
-                    result.AddRange(PrimsOf(part));
+                    // Dijelovi se ne pamte zasebno (HeavyPrimCache): lista bloka ih već sadrži, pa bi se isti primitivi držali dvaput.
+                    result.AddRange(BuildPrims(part));
                 }
 
                 break;
