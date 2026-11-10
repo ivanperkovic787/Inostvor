@@ -80,6 +80,18 @@ public static class CadSnap
         CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
         IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true,
         CadEntity? deferredTangent = null, bool deferTangent = false)
+        => FindCore(true, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent);
+
+    /// <summary>Isto kao <see cref="Find"/>, ali prolazi SVE entitete (bez predfiltra po okvirima) — referenca za usporedbu u testovima.</summary>
+    internal static CadSnapResult? FindUnindexed(
+        CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
+        IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true,
+        CadEntity? deferredTangent = null, bool deferTangent = false)
+        => FindCore(false, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent);
+
+    private static CadSnapResult? FindCore(
+        bool useIndex, CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint,
+        IReadOnlyList<CadSnapGuide>? guides, bool includeDimensions, CadEntity? deferredTangent, bool deferTangent)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (kinds == CadSnapKinds.None || !(tolerance > 0) || !double.IsFinite(cursor.X) || !double.IsFinite(cursor.Y))
@@ -94,7 +106,12 @@ public static class CadSnap
         var perReach = (kinds & CadSnapKinds.Perpendicular) != 0 && basePoint is not null;
         var perFar = perReach ? new List<(CadEntity E, Prim P, double D)>() : null;
 
-        foreach (var e in document.Entities)
+        // Predfilter: entitet cije su sve ponudjene tocke (okvir + sredista) dalje od pokazivaca nego doseg ne moze ponuditi nista, pa se preskace
+        // BEZ racunanja udaljenosti, sredista i primitiva. Redoslijed ostalih entiteta je nepromijenjen.
+        IReadOnlyList<CadEntity> candidates = useIndex
+            ? CadSnapIndex.For(document).Candidates(cursor, Math.Max(reach, tolerance))
+            : document.Entities;
+        foreach (var e in candidates)
         {
             if (document.FindLayer(e.Layer) is not { IsDrawn: true } || (!includeDimensions && e is CadDimension))
             {

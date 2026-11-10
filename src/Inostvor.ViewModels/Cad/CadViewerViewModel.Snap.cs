@@ -719,12 +719,29 @@ public sealed partial class CadViewerViewModel
         PushScene(keepView: true);
     }
 
+    // Dijagnostika hovera (samo uz INOSTVOR_TRACE): trajanje razrjesavanja snapa, zahvacanja i azuriranja overlaya (PushScene).
+    private long _dxResolveTicks;
+    private long _dxAcquireTicks;
+    private long _dxOverlayTicks;
+
     /// <summary>Jedna točka ulaska za pokazivač: snap + zahvaćanje + prikaz. Vraća efektivnu točku (snapana ili izvornu).</summary>
     private Point2? ApplySnapToHover(Point2? world)
     {
+        var trace = Diagnostics is not null;
+        var s0 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         var pick = world is { } w ? ResolveSnap(w) : null;
+        var s1 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         UpdateAcquisition(pick, world);
+        var s2 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         UpdateSnapOverlay(pick);
+        if (trace)
+        {
+            var s3 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _dxResolveTicks = s1 - s0;
+            _dxAcquireTicks = s2 - s1;
+            _dxOverlayTicks = s3 - s2;
+        }
+
         return pick?.Point ?? (world is { } raw ? ConstrainPoint(raw) : world);
     }
 
