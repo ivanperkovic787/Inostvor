@@ -280,6 +280,43 @@ public sealed class SceneRenderer : IDisposable
 
     // Izrez 7c: stanje prorjedjivanja (koristi se SAMO kad je DecimateSubPixel ukljucen).
     private readonly List<SKPoint> _runPoints = new(256);
+
+    // Skupno crtanje pojedinačnih linija iste olovke (boja + debljina): redoslijed crtanja je sačuvan jer se paket ispisuje prije svakog drugog crtanja.
+    private const int LineBatchCapacity = 8192; // točaka (parovi)
+    private readonly SKPoint[] _lineBatch = new SKPoint[LineBatchCapacity];
+    private int _lineBatchCount;
+    private SKPaint? _lineBatchPaint;
+    private SKColor _lineBatchColor;
+    private float _lineBatchWidth;
+
+    private void FlushLineBatch(SKCanvas canvas)
+    {
+        if (_lineBatchCount == 0 || _lineBatchPaint is null)
+        {
+            _lineBatchCount = 0;
+            return;
+        }
+
+        var paint = _lineBatchPaint;
+        var currentColor = paint.Color;
+        var currentWidth = paint.StrokeWidth;
+        paint.Color = _lineBatchColor;
+        paint.StrokeWidth = _lineBatchWidth;
+        if (_lineBatchCount == LineBatchCapacity)
+        {
+            canvas.DrawPoints(SKPointMode.Lines, _lineBatch, paint);
+        }
+        else
+        {
+            var exact = new SKPoint[_lineBatchCount];
+            Array.Copy(_lineBatch, exact, _lineBatchCount);
+            canvas.DrawPoints(SKPointMode.Lines, exact, paint);
+        }
+
+        paint.Color = currentColor;
+        paint.StrokeWidth = currentWidth;
+        _lineBatchCount = 0;
+    }
     private readonly SKPath _runPath = new();
     private long[] _sortKeys = [];
     private SceneSegment[] _sortItems = [];
@@ -381,6 +418,10 @@ public sealed class SceneRenderer : IDisposable
 
         var trace = Diagnostics is not null;
         var tStart = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        _dxSortTicks = 0;
+        _dxRasterTicks = 0;
+        _dxFlushTicks = 0;
+        _dxFlushCount = 0;
         canvas.Clear(BackgroundOverride ?? BackgroundColor);
         _sortedCount = -1;
         if (scene.GridStep > 0)
@@ -554,6 +595,12 @@ public sealed class SceneRenderer : IDisposable
             var total = System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tEnd).TotalMilliseconds;
             if (total > 50)
             {
+                var geometryMs = System.Diagnostics.Stopwatch.GetElapsedTime(tAfterQuery, tAfterGeometry).TotalMilliseconds;
+                var sortMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxSortTicks).TotalMilliseconds;
+                var rasterMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxRasterTicks).TotalMilliseconds;
+                var flushMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxFlushTicks).TotalMilliseconds;
+                Diagnostics!(FormattableString.Invariant(
+                    $"scena/raspodjela: geometrija {geometryMs:F0} ms = sortiranje {sortMs:F0} + Skia crtanje (procjena uzorkom) {rasterMs:F0} + ispis nizova u Skiji {flushMs:F0} ({_dxFlushCount} nizova) + preostalo (petlja po segmentu) {Math.Max(0, geometryMs - sortMs - rasterMs - flushMs):F0}; segmenti po grani: izbačeni {_dxCulled}, sub-pixel niz {_dxSub}, isprekidani {_dxDash}, izravno {_dxDirect}; scena: kontura {scene.Contours.Count}, segmenata ukupno {scene.SegmentCount}, vidljivih {_visibleBuffer.Count}, antialiasing {(_stroke.IsAntialias ? "da" : "ne")}, hairline {(_denseHairline ? "da" : "ne")}"));
                 Diagnostics!(FormattableString.Invariant(
                     $"scena: ukupno {total:F0} ms = podloga/ispuna {System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tBeforeQuery).TotalMilliseconds:F0}, upit vidljivih {System.Diagnostics.Stopwatch.GetElapsedTime(tBeforeQuery, tAfterQuery).TotalMilliseconds:F0}, geometrija {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterQuery, tAfterGeometry).TotalMilliseconds:F0}, ostalo {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterGeometry, tEnd).TotalMilliseconds:F0}; vidljivih segmenata {_visibleBuffer.Count}, nacrtano {drawn}, primitiva {primitives}"));
             }
@@ -965,12 +1012,22 @@ public sealed class SceneRenderer : IDisposable
                 _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
             }
 
+            var sortStart = Diagnostics is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             Array.Sort(_sortKeys, _sortItems, 0, count);
+            if (Diagnostics is not null)
+            {
+                _dxSortTicks = System.Diagnostics.Stopwatch.GetTimestamp() - sortStart;
+            }
+
             _sortedCount = count;
         }
 
         var drawn = 0;
         primitives = 0;
+        var dxCulled = 0;
+        var dxSub = 0;
+        var dxDash = 0;
+        var dxDirect = 0;
         ResetRun();
         ResetDashRun();
 
@@ -989,6 +1046,7 @@ public sealed class SceneRenderer : IDisposable
             var item = _sortItems[i];
             if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
             {
+                dxCulled++;
                 continue;
             }
 
@@ -1049,13 +1107,16 @@ public sealed class SceneRenderer : IDisposable
 
             if (hasPattern)
             {
+                dxDash++;
                 primitives += FlushRun(canvas);
+                FlushLineBatch(canvas);
                 primitives += AddToDashRun(canvas, camera, item, paint, linetypePattern, linetypeScale);
                 continue;
             }
 
             if (item.Contour.Kind == ContourKind.Unclassified && DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
             {
+                dxSub++;
                 var a = camera.WorldToScreen(item.Segment.StartPoint);
                 var b = camera.WorldToScreen(item.Segment.EndPoint);
                 var continues = _runContour is not null
@@ -1091,15 +1152,44 @@ public sealed class SceneRenderer : IDisposable
             }
             else
             {
+                dxDirect++;
                 primitives += FlushRun(canvas);
-                primitives += DrawSegment(canvas, camera, item, paint);
+                FlushLineBatch(canvas);
+                if (Diagnostics is not null && (++_dxSampleCounter & (DxSampleEvery - 1)) == 0)
+                {
+                    // Dijagnostika: svaki 64. poziv se mjeri, a ukupna rasterizacija procjenjuje množenjem (bez mjerenja po segmentu).
+                    var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    primitives += DrawSegment(canvas, camera, item, paint);
+                    _dxRasterTicks += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * DxSampleEvery;
+                }
+                else
+                {
+                    primitives += DrawSegment(canvas, camera, item, paint);
+                }
             }
         }
 
         primitives += FlushRun(canvas);
+        FlushLineBatch(canvas);
         primitives += FlushDashRun(canvas);
+        _dxCulled = dxCulled;
+        _dxSub = dxSub;
+        _dxDash = dxDash;
+        _dxDirect = dxDirect;
         return drawn;
     }
+
+    // Dijagnostika (samo uz Diagnostics != null): trošak sortiranja po kadru i procjena trošenja u Skiji (uzorkovanjem).
+    private const int DxSampleEvery = 64;
+    private long _dxSortTicks;
+    private long _dxRasterTicks;
+    private long _dxFlushTicks;
+    private int _dxFlushCount;
+    private int _dxCulled;
+    private int _dxSub;
+    private int _dxDash;
+    private int _dxDirect;
+    private int _dxSampleCounter;
 
     // Uzorci tipova linija u jedinicama crteža (kao acad.lin pri LTSCALE 1): crta, razmak, ... (točka ≈ 0,5).
     private static IReadOnlyDictionary<string, float[]> LinetypePatterns => Scene.LinetypePatternLibrary.Patterns;
@@ -1359,13 +1449,34 @@ public sealed class SceneRenderer : IDisposable
                 _runPoints.Add(_runLastEnd);
             }
 
+            var flushStart = Diagnostics is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             if (_runPoints.Count == 2)
             {
-                canvas.DrawLine(_runPoints[0], _runPoints[1], _runPaint);
+                if (_lineBatchCount > 0
+                    && (!ReferenceEquals(_lineBatchPaint, _runPaint) || _lineBatchColor != _runColor || _lineBatchWidth != _runWidth))
+                {
+                    FlushLineBatch(canvas);
+                }
+
+                if (_lineBatchCount == 0)
+                {
+                    _lineBatchPaint = _runPaint;
+                    _lineBatchColor = _runColor;
+                    _lineBatchWidth = _runWidth;
+                }
+
+                _lineBatch[_lineBatchCount++] = _runPoints[0];
+                _lineBatch[_lineBatchCount++] = _runPoints[1];
+                if (_lineBatchCount == LineBatchCapacity)
+                {
+                    FlushLineBatch(canvas);
+                }
+
                 drawn = 1;
             }
             else if (_runPoints.Count > 2)
             {
+                FlushLineBatch(canvas);
                 _runPath.Reset();
                 _runPath.MoveTo(_runPoints[0]);
                 for (var i = 1; i < _runPoints.Count; i++)
@@ -1375,6 +1486,12 @@ public sealed class SceneRenderer : IDisposable
 
                 canvas.DrawPath(_runPath, _runPaint);
                 drawn = _runPoints.Count - 1;
+            }
+
+            if (Diagnostics is not null)
+            {
+                _dxFlushTicks += System.Diagnostics.Stopwatch.GetTimestamp() - flushStart;
+                _dxFlushCount++;
             }
 
             _runPaint.Color = currentColor;
