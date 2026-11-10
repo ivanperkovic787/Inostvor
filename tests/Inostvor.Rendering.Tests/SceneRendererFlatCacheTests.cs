@@ -95,7 +95,7 @@ public sealed class SceneRendererFlatCacheTests
             drawnA.ShouldBe(8000);
             drawnB.ShouldBe(8000);
             primA.ShouldBe(primB);
-            primA.ShouldBeLessThan(4000);
+            primA.ShouldBe(8000); // nijedna tocka se ne izostavlja: primitiva koliko i segmenata
         }
     }
 
@@ -199,6 +199,46 @@ public sealed class SceneRendererFlatCacheTests
             redPixels.ShouldBeGreaterThan(100);
             bluePixels.ShouldBeGreaterThan(100);
             Same(w, r).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public void PreklapanjeKontura_IstiId_RazliciteBoje_RedoslijedISlikaStabilni()
+    {
+        // Dijelovi istog entiteta (isti Id), preklopljeni, razlicitih boja po sloju: slika mora biti ista u oba nacina
+        // crtanja i ponovljiva, a svi segmenti nacrtani tocno jednom.
+        var a = Ring(5, 0, 0, 10, 3000, "A");
+        var b = Ring(5, 4, 0, 10, 3000, "B");
+        var scene = new RenderScene([a, b], [])
+        {
+            LayerColors = new Dictionary<string, uint> { ["A"] = 0xFF0000, ["B"] = 0x00FF00 },
+        };
+        var camera = Fit(scene);
+        using var fast = new SceneRenderer { DecimateSubPixel = true };
+        using var plain = new SceneRenderer();
+        var (f1, _, drawnF, primF) = Draw(fast, camera, scene);
+        var (f2, _, _, _) = Draw(fast, camera, scene);
+        var (p, _, drawnP, primP) = Draw(plain, camera, scene);
+        using (f1)
+        using (f2)
+        using (p)
+        {
+            drawnF.ShouldBe(6000);
+            drawnP.ShouldBe(6000);
+            primF.ShouldBe(primP);
+            Same(f1, f2).ShouldBeTrue();
+            var max = 0;
+            for (var y = 0; y < Size; y++)
+            {
+                for (var x = 0; x < Size; x++)
+                {
+                    var c = f1.GetPixel(x, y);
+                    var d = p.GetPixel(x, y);
+                    max = Math.Max(max, Math.Max(Math.Abs(c.Red - d.Red), Math.Max(Math.Abs(c.Green - d.Green), Math.Abs(c.Blue - d.Blue))));
+                }
+            }
+
+            max.ShouldBeLessThanOrEqualTo(8);
         }
     }
 

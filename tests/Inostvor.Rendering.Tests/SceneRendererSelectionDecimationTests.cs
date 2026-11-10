@@ -141,8 +141,7 @@ public sealed class SceneRendererSelectionDecimationTests
         using var on = Render(scene, decimate: true);
 
         on.Drawn.ShouldBe(off.Drawn); // brojac segmenata se ne mijenja
-        on.Primitives.ShouldBeLessThan(off.Primitives / 4); // ne dvaput i prorijedjeno
-        on.Primitives.ShouldBeGreaterThan(50);
+        on.Primitives.ShouldBe(off.Primitives / 2); // ne dvaput; svaki segment tocno jednom (bez prorjedjivanja)
 
         for (var deg = 0; deg < 360; deg += 10)
         {
@@ -180,8 +179,9 @@ public sealed class SceneRendererSelectionDecimationTests
         using var f = Render(scene, decimate: true, width: 300, height: 300);
 
         var p = f.Camera.WorldToScreen(new Point2(5, Math.Sqrt(75)));
+        // Segmenti se crtaju egzaktno (tanke AA linije), pa piksel sjecista nije nuzno potpuno pokriven: trazi se zuta dominacija.
         var c = f.Bitmap.GetPixel((int)p.X, (int)p.Y);
-        IsOpaqueHighlight(c).ShouldBeTrue($"u sjecistu je {c}");
+        IsHighlight(c).ShouldBeTrue($"u sjecistu je {c}");
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class SceneRendererSelectionDecimationTests
         var scene = new RenderScene(contours, []).WithSelection([contours[0].Id], null);
         using var f = Render(scene, decimate: true, layers: ViewportLayers.Geometry);
 
-        f.Primitives.ShouldBeGreaterThan(50);
+        f.Primitives.ShouldBe(2000);
         Near(f, new Point2(10, 0), c => IsInk(c) && !IsHighlight(c)).ShouldBeTrue();
     }
 
@@ -217,7 +217,7 @@ public sealed class SceneRendererSelectionDecimationTests
         var scene = new RenderScene(contours, []).WithSelection([contours[0].Id], null);
         using var f = Render(scene, decimate: true, layers: ViewportLayers.Selection);
 
-        f.Primitives.ShouldBeGreaterThan(50);
+        f.Primitives.ShouldBe(2000);
         Near(f, new Point2(10, 0), IsHighlight).ShouldBeTrue();
     }
 
@@ -229,6 +229,6 @@ public sealed class SceneRendererSelectionDecimationTests
         using var f = Render(scene, decimate: true);
 
         f.Drawn.ShouldBe(2000);
-        f.Primitives.ShouldBeLessThan(1000);
+        f.Primitives.ShouldBe(2000); // geometrijski vjerno: primitiva koliko i segmenata
     }
 }

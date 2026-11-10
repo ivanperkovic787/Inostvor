@@ -279,7 +279,6 @@ public sealed class SceneRenderer : IDisposable
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
 
     // Izrez 7c: stanje prorjedjivanja (koristi se SAMO kad je DecimateSubPixel ukljucen).
-    private readonly List<SKPoint> _runPoints = new(256);
 
     // Skupno crtanje pojedinačnih linija iste olovke (boja + debljina): redoslijed crtanja je sačuvan jer se paket ispisuje prije svakog drugog crtanja.
     private const int LineBatchCapacity = 8192; // točaka (parovi)
@@ -289,6 +288,29 @@ public sealed class SceneRenderer : IDisposable
     private SKColor _lineBatchColor;
     private float _lineBatchWidth;
 
+    private void AddBatchLine(SKCanvas canvas, SKPaint paint, SKColor color, float width, SKPoint a, SKPoint b)
+    {
+        if (_lineBatchCount > 0
+            && (!ReferenceEquals(_lineBatchPaint, paint) || _lineBatchColor != color || _lineBatchWidth != width))
+        {
+            FlushLineBatch(canvas);
+        }
+
+        if (_lineBatchCount == 0)
+        {
+            _lineBatchPaint = paint;
+            _lineBatchColor = color;
+            _lineBatchWidth = width;
+        }
+
+        _lineBatch[_lineBatchCount++] = a;
+        _lineBatch[_lineBatchCount++] = b;
+        if (_lineBatchCount == LineBatchCapacity)
+        {
+            FlushLineBatch(canvas);
+        }
+    }
+
     private void FlushLineBatch(SKCanvas canvas)
     {
         if (_lineBatchCount == 0 || _lineBatchPaint is null)
@@ -297,6 +319,7 @@ public sealed class SceneRenderer : IDisposable
             return;
         }
 
+        var flushStart = Diagnostics is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         var paint = _lineBatchPaint;
         var currentColor = paint.Color;
         var currentWidth = paint.StrokeWidth;
@@ -316,21 +339,16 @@ public sealed class SceneRenderer : IDisposable
         paint.Color = currentColor;
         paint.StrokeWidth = currentWidth;
         _lineBatchCount = 0;
+        if (Diagnostics is not null)
+        {
+            _dxFlushTicks += System.Diagnostics.Stopwatch.GetTimestamp() - flushStart;
+            _dxFlushCount++;
+        }
     }
     private readonly SKPath _runPath = new();
     private long[] _sortKeys = [];
     private SceneSegment[] _sortItems = [];
     private int _sortedCount = -1; // -1 = niz za ovaj frame jos nije sortiran
-    private Contour? _runContour;
-    private SKPaint? _runPaint;
-    private SKColor _runColor;
-    private float _runWidth;
-    private int _runLastIndex;
-    private SKPoint _runLastEnd;
-    private bool _runTailPending;
-
-    /// <summary>Najmanji razmak (px) izmedju dvije zadrzane tocke prorijedjenog niza sub-pixel segmenata.</summary>
-    private const float DecimationPixelTolerance = 1.0f;
 
     // ADR-023: vidljivost slojeva (Display Options). Default = svi implementirani slojevi.
     private ViewportLayers _layers =
@@ -383,11 +401,11 @@ public sealed class SceneRenderer : IDisposable
     public int LastPrimitiveCount { get; private set; }
 
     /// <summary>
-    /// Izrez 7c: uzastopni sub-pixel segmenti iste <see cref="ContourKind.Unclassified"/> konture crtaju se kao JEDAN
-    /// niz s rjedjim tockama (razmak &gt;= 1 px; pocetak i kraj niza su tocni). Redoslijed i povezanost ostaju, niz se
-    /// prekida na svakom segmentu koji nije sub-pixel ili nije susjedni indeks iste konture. Zadano ISKLJUCENO — tada je
-    /// crtanje identicno ranijem. Ukljucuje ga samo CAD pregled (gusto tesselirane krivulje); JOB, Single Part i
-    /// Nesting sličice ga ne diraju. Ne mijenja <see cref="DisplayTessellation.ShouldCull"/>.
+    /// Brzi put crtanja za CAD pregled (zadano ISKLJUCENO). GEOMETRIJSKI VJERAN: svaki segment, i sub-pixel, crta se kao zasebna linija s
+    /// TOCNIM krajevima — nema prorjedjivanja, spajanja ni izostavljanja tocaka. Ubrzanje dolazi iz grupiranja (konture u redoslijedu
+    /// konture i indeksa) i skupne predaje linija iste olovke Skiji (jedan <c>DrawPoints</c>), uz sacuvan redoslijed crtanja.
+    /// Ukljucuje ga samo CAD pregled; JOB, Single Part i Nesting sličice ga ne diraju. Ne mijenja
+    /// <see cref="DisplayTessellation.ShouldCull"/>.
     /// </summary>
     public bool DecimateSubPixel { get; set; }
 
@@ -1054,7 +1072,6 @@ public sealed class SceneRenderer : IDisposable
         var dxSub = 0;
         var dxDash = 0;
         var dxDirect = 0;
-        ResetRun();
         ResetDashRun();
 
         // Sve što ovisi samo o konturi (odabir, olovka, uzorak linije) računa se JEDNOM po konturi, a ne po segmentu: segmenti su poredani
@@ -1067,6 +1084,8 @@ public sealed class SceneRenderer : IDisposable
         var cachedPatternFound = false;
         var cachedPattern = Array.Empty<float>();
         var cachedPatternScale = 1.0;
+        var cachedColor = default(SKColor);
+        var cachedWidth = 0f;
         var cachedKind = ContourKind.Unclassified;
         var dxSwitch = 0;
         var pixelScale = camera.Scale;
@@ -1111,6 +1130,8 @@ public sealed class SceneRenderer : IDisposable
                     ? (scene.IsExcluded(item.Contour) ? _excludedHighlightStroke : (keepStyle ? PaintFor(scene, item, false, -1) : _selectionRunStroke))
                     : PaintFor(scene, item, showSelection, highlightedContourId);
                 cachedPatternFound = TryLinetypePattern(scene, item, out cachedPattern, out cachedPatternScale);
+                cachedColor = cachedPaint.Color; // zajednička olovka se prepisuje za sljedeću konturu, pa se boja/debljina bilježe odmah
+                cachedWidth = cachedPaint.StrokeWidth;
                 cachedReady = true;
             }
 
@@ -1141,53 +1162,24 @@ public sealed class SceneRenderer : IDisposable
             if (hasPattern)
             {
                 dxDash++;
-                primitives += FlushRun(canvas);
                 FlushLineBatch(canvas);
                 primitives += AddToDashRun(canvas, camera, item, paint, linetypePattern, linetypeScale);
                 continue;
             }
 
-            if (cachedKind == ContourKind.Unclassified && sub)
+            if (cachedKind == ContourKind.Unclassified && sub && item.Segment is LineSeg)
             {
+                // GEOMETRIJSKI VJERNO: svaki (i sub-pixel) segment ostaje zasebna linija s TOČNIM krajevima — nema prorjeđivanja ni spajanja točaka.
+                // Dobitak je samo u predaji Skiji: linije iste olovke idu u jedan DrawPoints(Lines) uz sačuvan redoslijed crtanja.
                 dxSub++;
                 var a = camera.WorldToScreen(item.Segment.StartPoint);
                 var b = camera.WorldToScreen(item.Segment.EndPoint);
-
-                var continues = _runContour is not null
-                    && ReferenceEquals(_runContour, item.Contour)
-                    && ReferenceEquals(_runPaint, paint)
-                    && item.SegmentIndex == _runLastIndex + 1;
-                if (!continues)
-                {
-                    primitives += FlushRun(canvas);
-                    _runContour = item.Contour;
-                    _runPaint = paint;
-                    _runColor = paint.Color; // zajednička olovka se prepisuje za sljedeću konturu prije ispisa niza
-                    _runWidth = paint.StrokeWidth;
-                    _runPoints.Add(new SKPoint((float)a.X, (float)a.Y));
-                }
-
-                var end = new SKPoint((float)b.X, (float)b.Y);
-                var last = _runPoints[^1];
-                var dx = end.X - last.X;
-                var dy = end.Y - last.Y;
-                if ((dx * dx) + (dy * dy) >= DecimationPixelTolerance * DecimationPixelTolerance)
-                {
-                    _runPoints.Add(end);
-                    _runTailPending = false;
-                }
-                else
-                {
-                    _runTailPending = true;
-                }
-
-                _runLastEnd = end;
-                _runLastIndex = item.SegmentIndex;
+                AddBatchLine(canvas, paint, cachedColor, cachedWidth, new SKPoint((float)a.X, (float)a.Y), new SKPoint((float)b.X, (float)b.Y));
+                primitives++;
             }
             else
             {
                 dxDirect++;
-                primitives += FlushRun(canvas);
                 FlushLineBatch(canvas);
                 if (Diagnostics is not null && (++_dxSampleCounter & (DxSampleEvery - 1)) == 0)
                 {
@@ -1203,7 +1195,6 @@ public sealed class SceneRenderer : IDisposable
             }
         }
 
-        primitives += FlushRun(canvas);
         FlushLineBatch(canvas);
         primitives += FlushDashRun(canvas);
         _dxCulled = dxCulled;
@@ -1461,84 +1452,6 @@ public sealed class SceneRenderer : IDisposable
         _dashRunContour = null;
         _dashRunLastIndex = -1;
         _dashRunLastShort = false;
-    }
-
-    private void ResetRun()
-    {
-        _runPoints.Clear();
-        _runContour = null;
-        _runPaint = null;
-        _runTailPending = false;
-        _runLastIndex = int.MinValue / 2;
-    }
-
-    /// <summary>Iscrta (ako ima sto) skupljeni niz; vraca broj linijskih primitiva. Zadnja TOCNA tocka niza se uvijek ukljucuje.</summary>
-    private int FlushRun(SKCanvas canvas)
-    {
-        var drawn = 0;
-        if (_runContour is not null && _runPaint is not null)
-        {
-            // Olovka je zajednička i već je namještena za SLJEDEĆU konturu: boja niza se vraća SAMO kad se niz stvarno crta olovkom
-            // (višetočkasti put); pojedinačne linije idu u paket koji sam postavlja boju, pa nema nativnih poziva po segmentu.
-            if (_runTailPending && _runPoints.Count > 0 && _runPoints[^1] != _runLastEnd)
-            {
-                _runPoints.Add(_runLastEnd);
-            }
-
-            var flushStart = Diagnostics is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            if (_runPoints.Count == 2)
-            {
-                if (_lineBatchCount > 0
-                    && (!ReferenceEquals(_lineBatchPaint, _runPaint) || _lineBatchColor != _runColor || _lineBatchWidth != _runWidth))
-                {
-                    FlushLineBatch(canvas);
-                }
-
-                if (_lineBatchCount == 0)
-                {
-                    _lineBatchPaint = _runPaint;
-                    _lineBatchColor = _runColor;
-                    _lineBatchWidth = _runWidth;
-                }
-
-                _lineBatch[_lineBatchCount++] = _runPoints[0];
-                _lineBatch[_lineBatchCount++] = _runPoints[1];
-                if (_lineBatchCount == LineBatchCapacity)
-                {
-                    FlushLineBatch(canvas);
-                }
-
-                drawn = 1;
-            }
-            else if (_runPoints.Count > 2)
-            {
-                FlushLineBatch(canvas);
-                _runPath.Reset();
-                _runPath.MoveTo(_runPoints[0]);
-                for (var i = 1; i < _runPoints.Count; i++)
-                {
-                    _runPath.LineTo(_runPoints[i]);
-                }
-
-                var currentColor = _runPaint.Color;
-                var currentWidth = _runPaint.StrokeWidth;
-                _runPaint.Color = _runColor;
-                _runPaint.StrokeWidth = _runWidth;
-                canvas.DrawPath(_runPath, _runPaint);
-                _runPaint.Color = currentColor;
-                _runPaint.StrokeWidth = currentWidth;
-                drawn = _runPoints.Count - 1;
-            }
-
-            if (Diagnostics is not null)
-            {
-                _dxFlushTicks += System.Diagnostics.Stopwatch.GetTimestamp() - flushStart;
-                _dxFlushCount++;
-            }
-        }
-
-        ResetRun();
-        return drawn;
     }
 
     private void DrawSelectionRect(SKCanvas canvas, Camera2D camera, SceneSelectionRect band)

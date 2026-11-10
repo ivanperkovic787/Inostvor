@@ -144,7 +144,7 @@ public sealed class SceneRendererDecimationTests
     }
 
     [Fact]
-    public void Ukljuceno_SmanjujeBrojPrimitiva_AKonturaOstajeVidljiva()
+    public void Ukljuceno_CrtaSvakiSegmentZasebno_BezProrjedjivanja_IstaSlikaKaoIskljuceno()
     {
         var scene = new RenderScene(Build(false, Circle(0, 0, 10, 2000)), []);
         var (off, primOff, _) = Render(scene, false);
@@ -153,14 +153,9 @@ public sealed class SceneRendererDecimationTests
         using (on)
         {
             primOff.ShouldBe(2000);
-            primOn.ShouldBeLessThan(primOff / 2);
-            primOn.ShouldBeGreaterThan(50);
-            drawnOn.ShouldBe(2000); // brojac segmenata se ne mijenja
-
-            var inkOff = Inked(off);
-            var inkOn = Inked(on);
-            inkOn.ShouldBeGreaterThan((int)(inkOff * 0.8));
-            inkOn.ShouldBeLessThan((int)(inkOff * 1.25));
+            primOn.ShouldBe(2000); // geometrijski vjerno: isti broj primitiva, nijedna tocka se ne izostavlja
+            drawnOn.ShouldBe(2000);
+            MaxDiff(off, on).ShouldBeLessThanOrEqualTo(4); // isti segmenti; AA spojevi mogu odstupiti za koji stupanj zbog redoslijeda
         }
     }
 
