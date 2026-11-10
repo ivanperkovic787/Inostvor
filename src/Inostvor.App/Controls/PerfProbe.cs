@@ -22,6 +22,19 @@ internal static class PerfProbe
 
     public static long Begin() => Enabled ? Stopwatch.GetTimestamp() : 0;
 
+    private static readonly long[] FrameBytes = new long[3];
+
+    /// <summary>Alokacija niti pri crtanju kadra po fazama (0 = pozadina/kopija scene, 1 = križ i oznake, 2 = upis u bitmapu); bez traga kad je dijagnostika isključena.</summary>
+    public static long Bytes() => Enabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
+
+    public static void AddBytes(int phase, long startBytes)
+    {
+        if (Enabled)
+        {
+            FrameBytes[phase] += GC.GetAllocatedBytesForCurrentThread() - startBytes;
+        }
+    }
+
     private static int _traced;
     private static readonly HashSet<string> Seen = [];
 
@@ -84,6 +97,8 @@ internal static class PerfProbe
                 var allocMb = (allocated - _allocated) / 1048576.0;
                 _allocated = allocated;
                 parts.Add(FormattableString.Invariant($"GC g0/g1/g2: {g0 - _gc0}/{g1 - _gc1}/{g2 - _gc2}, alocirano {allocMb:F0} MB"));
+                parts.Add(FormattableString.Invariant($"kadar MB (scena/križ/bitmapa): {FrameBytes[0] / 1048576.0:F0}/{FrameBytes[1] / 1048576.0:F0}/{FrameBytes[2] / 1048576.0:F0}"));
+                Array.Clear(FrameBytes);
                 Log.Information("PerfProbe/s: {Summary}", string.Join(" | ", parts));
             }
 

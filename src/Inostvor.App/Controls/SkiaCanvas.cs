@@ -128,6 +128,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
         }
 
         var probe = PerfProbe.Begin();
+        var bytes0 = PerfProbe.Bytes();
         var cacheValid = !_sceneDirty && _sceneCache is not null && _sceneCache.Width == width && _sceneCache.Height == height;
         if (cacheValid)
         {
@@ -151,11 +152,16 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
             _surface!.GetPixelSpan().CopyTo(_sceneCache.GetPixelSpan());
         }
 
+        PerfProbe.AddBytes(0, bytes0);
+        var bytes1 = PerfProbe.Bytes();
         using (var overlay = new SKCanvas(_surface!))
         {
             PaintOverlay?.Invoke(this, new SkiaPaintEventArgs(overlay, width, height));
             overlay.Flush();
         }
+
+        PerfProbe.AddBytes(1, bytes1);
+        var bytes2 = PerfProbe.Bytes();
 
         // Skia (BGRA8888 premul) → WriteableBitmap (isti raspored) — izravna kopija.
         // Stream.Write(ReadOnlySpan) na ovom streamu stvara privremeni niz veličine slike (~10 MB) pri SVAKOM crtanju → stalni GC gen2
@@ -173,6 +179,7 @@ public sealed partial class SkiaCanvas : UserControl, IDisposable
         }
 
         _bitmap.Invalidate();
+        PerfProbe.AddBytes(2, bytes2);
         PerfProbe.End(probe, cacheValid ? 2 : 1);
     }
 
