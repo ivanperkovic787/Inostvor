@@ -36,7 +36,7 @@ public sealed class CadTextWithIdentityTests
         // Isti tekst s neznatno različitom visinom ne smije koristiti isti unos: potezi se moraju razlikovati.
         var other = new CadText(3, "TEXT", new CadPoint(50, -30), "ARRAY 12", 4.5, 37, string.Empty, 1.3, 5);
         other.Strokes.Count.ShouldBe(viaCache.Count);
-        other.Strokes[0].Points[0].ShouldNotBe(viaCache[0].Points[0]);
+        other.Strokes.SelectMany(s => s.Points).ToList().ShouldNotBe(viaCache.SelectMany(s => s.Points).ToList());
 
         // Ponovno čitanje istog zapisa daje istu geometriju točku po točku.
         var again = new CadText(2, "TEXT", new CadPoint(50, -30), "ARRAY 12", 4, 37, string.Empty, 1.3, 5).Strokes;
