@@ -89,6 +89,18 @@ public sealed record CadText(
     /// <summary>Potezi teksta u svjetskim koordinatama (pamte se po instanci).</summary>
     public IReadOnlyList<CadTextStroke> Strokes => Cache.GetValue(this, static t => t.Build());
 
+    /// <summary>
+    /// Kopija s drugim Id-em i slojem. Potezi ne ovise o Id-u ni sloju (Build ih ne čita), pa kopija dijeli već izračunate
+    /// poteze izvorne instance umjesto da ih ponovno generira; rezultat je identičan.
+    /// </summary>
+    public CadText WithIdentity(int id, string layer)
+    {
+        var copy = this with { Id = id, Layer = layer };
+        var strokes = Strokes;
+        Cache.GetValue(copy, _ => strokes);
+        return copy;
+    }
+
     private static readonly ConditionalWeakTable<CadText, System.Runtime.CompilerServices.StrongBox<CadBounds>> BoundsCache = new();
 
     public override CadBounds Bounds => BoundsCache.GetValue(this, static t => new System.Runtime.CompilerServices.StrongBox<CadBounds>(t.ComputeBounds())).Value;

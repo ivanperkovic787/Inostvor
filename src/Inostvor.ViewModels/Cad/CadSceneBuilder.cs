@@ -183,7 +183,17 @@ internal static class CadSceneBuilder
         var widthFills = new Dictionary<int, SceneWidthFill>();
         var skipped = 0;
         var overCap = 0;
-        var guideReach = ConstructionReach(document);
+        double guideReach;
+        lock (Stages)
+        {
+            Stages.Clear();
+        }
+
+        using (Inostvor.Kernel.OpenProfile.Phase("scena: ConstructionReach (granice svih entiteta, uključuje prvi Explode/Bounds)"))
+        {
+            guideReach = ConstructionReach(document);
+        }
+
         var kinds = Inostvor.Kernel.OpenProfile.Enabled ? new Dictionary<string, KindStat>(StringComparer.Ordinal) : null;
 
         foreach (var entity in document.Entities)
@@ -274,6 +284,15 @@ internal static class CadSceneBuilder
         contoursPhase.Dispose();
         if (kinds is not null)
         {
+            lock (Stages)
+            {
+                foreach (var (stage, s) in Stages.OrderByDescending(k => k.Value.Bytes))
+                {
+                    Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                        $"korak {stage}: poziva {s.Calls}, {System.Diagnostics.Stopwatch.GetElapsedTime(0, s.Ticks).TotalMilliseconds:F0} ms, {s.Bytes / 1048576.0:F0} MB (ova nit)"));
+                }
+            }
+
             foreach (var (name, stat) in kinds.OrderByDescending(k => k.Value.Bytes))
             {
                 Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
@@ -344,6 +363,41 @@ internal static class CadSceneBuilder
 
     internal static double LastSceneMilliseconds { get; private set; }
 
+    private sealed class StageStat
+    {
+        public long Calls;
+        public long Ticks;
+        public long Bytes;
+    }
+
+    private static readonly Dictionary<string, StageStat> Stages = new(StringComparer.Ordinal);
+
+    /// <summary>Dijagnostika: početak mjerenja koraka unutar BuildEntity (bez učinka kad je mjerenje isključeno).</summary>
+    private static (long Ticks, long Bytes) StageBegin()
+        => Inostvor.Kernel.OpenProfile.Enabled ? (System.Diagnostics.Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread()) : (0, 0);
+
+    private static void StageEnd(string name, (long Ticks, long Bytes) start)
+    {
+        if (start.Ticks == 0)
+        {
+            return;
+        }
+
+        var ticks = System.Diagnostics.Stopwatch.GetTimestamp() - start.Ticks;
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - start.Bytes;
+        lock (Stages)
+        {
+            if (!Stages.TryGetValue(name, out var s))
+            {
+                Stages[name] = s = new StageStat();
+            }
+
+            s.Calls++;
+            s.Ticks += ticks;
+            s.Bytes += bytes;
+        }
+    }
+
     private sealed class KindStat
     {
         public int Count;
@@ -351,6 +405,25 @@ internal static class CadSceneBuilder
         public long Segments;
         public long Ticks;
         public long Bytes;
+    }
+
+    /// <summary>Poligoni popune slova: Point2 kopije zatvorenih poteza, izgrađene pri prvom čitanju (isti sadržaj i redoslijed kao ranije).</summary>
+    private sealed class LazyTextPolygons(IReadOnlyList<CadTextStroke> strokes) : IReadOnlyList<IReadOnlyList<Point2>>
+    {
+        private IReadOnlyList<IReadOnlyList<Point2>>? _items;
+
+        private IReadOnlyList<IReadOnlyList<Point2>> Items => _items ??= strokes
+            .Where(stroke => stroke.Closed && stroke.Points.Count >= 3)
+            .Select(stroke => (IReadOnlyList<Point2>)[.. stroke.Points.Select(point => P(point))])
+            .ToList();
+
+        public int Count => Items.Count;
+
+        public IReadOnlyList<Point2> this[int index] => Items[index];
+
+        public IEnumerator<IReadOnlyList<Point2>> GetEnumerator() => Items.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed record EntityScene(IReadOnlyList<Contour> Contours, SceneWidthFill? Fill, bool OverCap, bool Skipped);
@@ -367,10 +440,16 @@ internal static class CadSceneBuilder
             var polygons = new List<IReadOnlyList<Point2>>();
             var partsOverCap = false;
             var partsSkipped = false;
-            foreach (var part in insert.Explode())
+            var explodeStart = StageBegin();
+            var explodedParts = insert.Explode();
+            StageEnd("insert: Explode()", explodeStart);
+            foreach (var part in explodedParts)
             {
                 var partLayer = string.Equals(part.Layer, CadDocument.DefaultLayerName, StringComparison.Ordinal) ? insert.Layer : part.Layer;
-                var partScene = BuildEntity(part with { Id = insert.Id, Layer = partLayer });
+                var copyStart = StageBegin();
+                var partCopy = part is CadText partText ? partText.WithIdentity(insert.Id, partLayer) : part with { Id = insert.Id, Layer = partLayer };
+                StageEnd("insert: kopija dijela (with)", copyStart);
+                var partScene = BuildEntity(partCopy);
                 contours.AddRange(partScene.Contours);
                 if (partScene.Fill is { IsText: false } partFill)
                 {
@@ -391,13 +470,19 @@ internal static class CadSceneBuilder
 
         if (entity is CadText cadText)
         {
-            var textStrokes = cadText.Strokes.Select(s => s.Closed ? (IReadOnlyList<CadPoint>)[.. s.Points, s.Points[0]] : s.Points).ToList();
-            var textPolygons = cadText.Strokes
-                .Where(stroke => stroke.Closed && stroke.Points.Count >= 3)
-                .Select(stroke => (IReadOnlyList<Point2>)[.. stroke.Points.Select(point => P(point))])
-                .ToList();
-            SceneWidthFill? textFill = textPolygons.Count > 0 ? new SceneWidthFill(cadText.Layer, textPolygons, EvenOdd: true, IsText: true) : null;
-            return new EntityScene(contours, textFill, false, !AddStrokes(contours, textStrokes, cadText.Id, cadText.Layer));
+            var strokesStart = StageBegin();
+            var glyphStrokes = cadText.Strokes;
+            StageEnd("tekst: Strokes (glifovi, prvi pristup instance)", strokesStart);
+            // Zatvoreni potezi dobivaju prvu točku na kraju; niz se troši jednom u AddStrokes (bez međulista).
+            var textStrokes = glyphStrokes.Select(s => s.Closed ? (IReadOnlyList<CadPoint>)[.. s.Points, s.Points[0]] : s.Points);
+
+            // Poligoni popune slažu se tek kad ih netko pročita (samo uz uključenu ispunu teksta); sadržaj je isti kao prije.
+            var hasPolygons = glyphStrokes.Any(stroke => stroke.Closed && stroke.Points.Count >= 3);
+            SceneWidthFill? textFill = hasPolygons ? new SceneWidthFill(cadText.Layer, new LazyTextPolygons(glyphStrokes), EvenOdd: true, IsText: true) : null;
+            var addStrokesStart = StageBegin();
+            var textAdded = AddStrokes(contours, textStrokes, cadText.Id, cadText.Layer);
+            StageEnd("tekst: AddStrokes (LineSeg + Polyline2 + Contour)", addStrokesStart);
+            return new EntityScene(contours, textFill, false, !textAdded);
         }
 
         if (entity is CadVectorTextObject vectorText)
