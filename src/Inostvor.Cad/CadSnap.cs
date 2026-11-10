@@ -111,9 +111,35 @@ public static class CadSnap
     /// <summary>Sažetak zadnjeg Find poziva za dijagnostiku hovera.</summary>
     public static string DiagSummary()
         => $"kandidata {_dc}, udaljenosti {_dd} (blok {_di}, polilinija {_dpl}, tekst {_dt}, ostalo {_do}), primitiva {_dp} iz {_dpe} entiteta; faze ms/MB: "
-           + string.Join(", ", PhaseNames.Select((n, i) => FormattableString.Invariant($"{n} {(_phT is null ? 0 : _phT[i] * 1000.0 / System.Diagnostics.Stopwatch.Frequency):F1}/{(_phB is null ? 0 : _phB[i] / 1048576.0):F1}")));
+           + string.Join(", ", PhaseNames.Select((n, i) => FormattableString.Invariant($"{n} {(_phT is null ? 0 : _phT[i] * 1000.0 / System.Diagnostics.Stopwatch.Frequency):F1}/{(_phB is null ? 0 : _phB[i] / 1048576.0):F1}")))
+           + FormattableString.Invariant($"; najsporiji blok {_slowT * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms: {_slowInfo}");
 
-    private static readonly string[] PhaseNames = ["sloj", "okvir", "udaljenost", "primitivi", "doseg", "središta", "težišta", "ponude", "izvedene"];
+    // Dijagnostika: najsporiji INSERT zadnjeg Find poziva (vrijeme DistanceTo i sastav dijelova po tipu).
+    [ThreadStatic] private static long _slowT;
+    [ThreadStatic] private static string? _slowInfo;
+
+    private static string DescribeInsert(CadInsert insert)
+    {
+        var counts = new SortedDictionary<string, (int N, long Seg)>(StringComparer.Ordinal);
+        foreach (var part in insert.Explode())
+        {
+            var seg = part switch
+            {
+                CadPolyline p => p.Vertices.Count,
+                CadBlock b => b.Strokes.Sum(s => s.Count),
+                _ => 0,
+            };
+            var name = part.GetType().Name;
+            counts.TryGetValue(name, out var c);
+            counts[name] = (c.N + 1, c.Seg + seg);
+        }
+
+        return string.Join(", ", counts.Select(kv => kv.Value.Seg > 0
+            ? FormattableString.Invariant($"{kv.Key} {kv.Value.N} (točaka {kv.Value.Seg})")
+            : FormattableString.Invariant($"{kv.Key} {kv.Value.N}")));
+    }
+
+    private static readonly string[] PhaseNames =["sloj", "okvir", "udaljenost", "primitivi", "doseg", "središta", "težišta", "ponude", "izvedene"];
 
     [ThreadStatic] private static long[]? _phT, _phB;
 
@@ -166,7 +192,9 @@ public static class CadSnap
         DiagText = 0;
         DiagOther = 0;
         PhaseReset();
-        long phT = System.Diagnostics.Stopwatch.GetTimestamp(), phB = GC.GetAllocatedBytesForCurrentThread();
+        _slowT = 0;
+        _slowInfo = string.Empty;
+        long phT =System.Diagnostics.Stopwatch.GetTimestamp(), phB = GC.GetAllocatedBytesForCurrentThread();
         foreach (var e in candidates)
         {
             var drawn = document.FindLayer(e.Layer) is { IsDrawn: true } && (includeDimensions || e is not CadDimension);
@@ -200,7 +228,18 @@ public static class CadSnap
                     break;
             }
 
+            var insertStart = e is CadInsert ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             var hover = e.DistanceTo(cursor);
+            if (e is CadInsert slowCandidate)
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - insertStart;
+                if (elapsed > _slowT)
+                {
+                    _slowT = elapsed;
+                    _slowInfo = DescribeInsert(slowCandidate);
+                }
+            }
+
             PhaseAdd(2, ref phT, ref phB); // udaljenost
             var isNear = hover <= tolerance;
             // Za „prividna" sjecišta i PER izvan dosega pokazivača ne grade se primitivi skupih objekata (slova teksta, blokovi): to je

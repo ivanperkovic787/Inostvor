@@ -150,7 +150,7 @@ public sealed record CadInsert(
                 continue;
             }
 
-            best = Math.Min(best, parts[i].DistanceTo(point));
+            best = Math.Min(best, parts[i] is CadText text ? text.DistanceTo(point, best) : parts[i].DistanceTo(point));
         }
 
         return double.IsPositiveInfinity(best) ? Math.Sqrt(((point.X - Insertion.X) * (point.X - Insertion.X)) + ((point.Y - Insertion.Y) * (point.Y - Insertion.Y))) : best;

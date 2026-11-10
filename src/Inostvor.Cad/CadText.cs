@@ -120,11 +120,68 @@ public sealed record CadText(
         }
     }
 
-    public override double DistanceTo(CadPoint point)
+    public override double DistanceTo(CadPoint point) => DistanceTo(point, double.PositiveInfinity);
+
+    // Okviri (po instanci, zapis je nepromjenjiv): [0..3] = cijeli tekst zajedno s točkom umetanja, zatim po 4 broja za svaki potez.
+    private static readonly ConditionalWeakTable<CadText, double[]> TextBoxes = new();
+
+    private double[] BuildTextBoxes()
     {
+        var strokes = Strokes;
+        var boxes = new double[(strokes.Count + 1) * 4];
+        double allMinX = Insertion.X, allMinY = Insertion.Y, allMaxX = Insertion.X, allMaxY = Insertion.Y;
+        for (var s = 0; s < strokes.Count; s++)
+        {
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            foreach (var p in strokes[s].Points)
+            {
+                minX = Math.Min(minX, p.X);
+                minY = Math.Min(minY, p.Y);
+                maxX = Math.Max(maxX, p.X);
+                maxY = Math.Max(maxY, p.Y);
+            }
+
+            var o = (s + 1) * 4;
+            (boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3]) = (minX, minY, maxX, maxY);
+            allMinX = Math.Min(allMinX, minX);
+            allMinY = Math.Min(allMinY, minY);
+            allMaxX = Math.Max(allMaxX, maxX);
+            allMaxY = Math.Max(allMaxY, maxY);
+        }
+
+        (boxes[0], boxes[1], boxes[2], boxes[3]) = (allMinX, allMinY, allMaxX, allMaxY);
+        return boxes;
+    }
+
+    private static bool BoxFarther(double[] b, int o, CadPoint p, double bound)
+    {
+        var dx = Math.Max(Math.Max(b[o] - p.X, p.X - b[o + 2]), 0.0);
+        var dy = Math.Max(Math.Max(b[o + 1] - p.Y, p.Y - b[o + 3]), 0.0);
+        return (dx * dx) + (dy * dy) > bound * bound * (1.0 + 1e-9);
+    }
+
+    /// <summary>
+    /// Udaljenost do teksta kad pozivatelj već ima bolju udaljenost <paramref name="bestSoFar"/>: rezultat <c>r</c> zadovoljava
+    /// <c>min(bestSoFar, r) == min(bestSoFar, prava udaljenost)</c>. Potezi (i cijeli tekst) čiji je okvir dalje od najbolje udaljenosti se preskaču.
+    /// </summary>
+    internal double DistanceTo(CadPoint point, double bestSoFar)
+    {
+        var boxes = TextBoxes.GetValue(this, static t => t.BuildTextBoxes());
+        if (BoxFarther(boxes, 0, point, bestSoFar))
+        {
+            return double.PositiveInfinity; // sigurno dalje od bestSoFar, pa ne mijenja minimum pozivatelja
+        }
+
         var best = CadArcMath.DistanceToSegment(Insertion, Insertion, point);
+        var strokeIndex = 0;
         foreach (var stroke in Strokes)
         {
+            strokeIndex++;
+            if (BoxFarther(boxes, strokeIndex * 4, point, Math.Min(best, bestSoFar)))
+            {
+                continue;
+            }
+
             var pts = stroke.Points;
             for (var i = 1; i < pts.Count; i++)
             {
