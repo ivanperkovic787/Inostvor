@@ -37,7 +37,20 @@ public sealed record CadInsert(
     /// Entiteti bloka postavljeni na crtež (Id 0, na sloju kopije ostaje sloj entiteta iz bloka). Redoslijed: mjerilo, zrcaljenje,
     /// zakret, pomak — isti kao u formuli iznad. Entiteti čiji se tip ne može transformirati se izostavljaju.
     /// </summary>
-    public IReadOnlyList<CadEntity> Explode() => ExplodeCache.GetValue(this, static insert => insert.BuildParts());
+    public IReadOnlyList<CadEntity> Explode() => ExplodeCache.GetValue(this, static insert => insert.BuildPartsProfiled());
+
+    private List<CadEntity> BuildPartsProfiled()
+    {
+        var mark = CadBuildProfile.BeginInsert();
+        try
+        {
+            return BuildParts();
+        }
+        finally
+        {
+            CadBuildProfile.EndInsert(mark);
+        }
+    }
 
     // Rezultat se pamti po instanci (zapis je nepromjenjiv): bez toga bi svaki pomak miša (snap, hover) iznova gradio i transformirao
     // cijeli blok, a tekstovi u njemu bi gubili svoj spremnik poteza i računali slova ispočetka.

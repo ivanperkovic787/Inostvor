@@ -12,9 +12,11 @@ internal static class DxfViewScanner
     private const string ActiveName = "*Active";
 
     /// <summary>Pogled iz sirovih bajtova ili <c>null</c> kad datoteka nema VPORT *Active s upotrebljivim pogledom.</summary>
-    public static CadSavedView? Read(byte[] bytes)
+    public static CadSavedView? Read(byte[] bytes) => Read(DxfText.Lines(bytes));
+
+    /// <summary>Isto, nad već razloženim recima (dijeli se sa sirovim skenerima da se datoteka ne razlaže više puta).</summary>
+    internal static CadSavedView? Read(IReadOnlyList<string> lines)
     {
-        var lines = Encoding.Latin1.GetString(bytes).Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         double? cx = null, cy = null, height = null;
         if (!TryFindActive(lines, out var start, out var end))
         {
@@ -90,7 +92,7 @@ internal static class DxfViewScanner
     }
 
     /// <summary>Raspon (indeksi redaka parova grupa) zapisa VPORT s imenom *Active.</summary>
-    private static bool TryFindActive(List<string> lines, out int start, out int end)
+    private static bool TryFindActive(IReadOnlyList<string> lines, out int start, out int end)
     {
         start = end = 0;
         for (var i = 0; i + 1 < lines.Count; i += 2)

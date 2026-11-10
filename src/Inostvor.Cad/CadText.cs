@@ -87,7 +87,15 @@ public sealed record CadText(
     }
 
     /// <summary>Potezi teksta u svjetskim koordinatama (pamte se po instanci).</summary>
-    public IReadOnlyList<CadTextStroke> Strokes => Cache.GetValue(this, static t => t.Build());
+    public IReadOnlyList<CadTextStroke> Strokes => Cache.GetValue(this, static t => t.BuildProfiled());
+
+    private List<CadTextStroke> BuildProfiled()
+    {
+        var mark = CadBuildProfile.Begin();
+        var result = Build();
+        CadBuildProfile.EndText(mark);
+        return result;
+    }
 
     /// <summary>
     /// Kopija s drugim Id-em i slojem. Potezi ne ovise o Id-u ni sloju (Build ih ne čita), pa kopija dijeli već izračunate
@@ -249,6 +257,35 @@ public sealed record CadText(
 
     /// <summary>Potezi retka u lokalnom okviru (bazna linija y = 0, početak x = 0), bez širinskog faktora i nagiba.</summary>
     private (List<(List<CadPoint> Points, bool Closed)> Strokes, double Width) LineGeometry(string line)
+    {
+        // Raspored slova ovisi samo o (redak, font, visina), a ne o položaju, zakretu ni mjerilu — te veličine se primjenjuju tek u Build.
+        // Zato kopije istog teksta (ARRAY, umetnuti blokovi) dijele jedan izračun; rezultat se samo čita, pa je identičan izračunu iz početka.
+        var cacheable = line.Length is > 0 and <= MaxCachedLineLength && Height > 0;
+        var key = (line, Family, Height);
+        if (cacheable && LineCache.TryGetValue(key, out var cached))
+        {
+            CadBuildProfile.LineCacheHit();
+            return cached;
+        }
+
+        var mark = CadBuildProfile.Begin();
+        var result = LineGeometryCore(line);
+        CadBuildProfile.EndLine(mark, line, Family, Height);
+        if (cacheable && LineCache.Count < MaxCachedLines)
+        {
+            LineCache.TryAdd(key, result);
+        }
+
+        return result;
+    }
+
+    // Ograničen spremnik (broj unosa i duljina retka): najviše nekoliko tisuća različitih kombinacija, bez čišćenja jer se ne širi dalje.
+    private const int MaxCachedLines = 4096;
+    private const int MaxCachedLineLength = 512;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Line, string Family, double Height), (List<(List<CadPoint> Points, bool Closed)> Strokes, double Width)> LineCache = new();
+
+    private (List<(List<CadPoint> Points, bool Closed)> Strokes, double Width) LineGeometryCore(string line)
     {
         var strokes = new List<(List<CadPoint>, bool)>();
         if (line.Length == 0 || !(Height > 0))

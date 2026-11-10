@@ -37,8 +37,7 @@ internal static class DxfEntityScanner
     public static IReadOnlyList<RawDxfEntity> Scan(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        var text = Encoding.Latin1.GetString(bytes);
-        return ScanLines(text.Split('\n').Select(l => l.TrimEnd('\r')).ToList());
+        return ScanLines(DxfText.Lines(bytes));
     }
 
     internal static IReadOnlyList<RawDxfEntity> ScanLines(IReadOnlyList<string> lines)
@@ -72,12 +71,13 @@ internal static class DxfEntityScanner
 
         for (var i = 0; i + 1 < lines.Count; i += 2)
         {
-            if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code))
+            // Razmaci se režu kao Span (isti znakovi kao string.Trim), pa se string za vrijednost stvara samo kad se zaista pohranjuje.
+            if (!int.TryParse(lines[i].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code))
             {
                 continue;
             }
 
-            var value = lines[i + 1].Trim();
+            var value = lines[i + 1].AsSpan().Trim();
             if (code == 0)
             {
                 if (section == "ENTITIES")
@@ -85,18 +85,18 @@ internal static class DxfEntityScanner
                     Flush();
                 }
 
-                if (value == "SECTION")
+                if (value.SequenceEqual("SECTION"))
                 {
                     expectSectionName = true;
                 }
-                else if (value == "ENDSEC")
+                else if (value.SequenceEqual("ENDSEC"))
                 {
                     section = null;
                 }
                 else if (section == "ENTITIES")
                 {
-                    type = value;
-                    spline = value == "SPLINE" ? new SplineAccumulator() : null;
+                    type = value.ToString();
+                    spline = value.SequenceEqual("SPLINE") ? new SplineAccumulator() : null;
                 }
 
                 continue;
@@ -104,7 +104,7 @@ internal static class DxfEntityScanner
 
             if (code == 2 && expectSectionName)
             {
-                section = value;
+                section = value.ToString();
                 expectSectionName = false;
                 continue;
             }
@@ -117,19 +117,23 @@ internal static class DxfEntityScanner
             switch (code)
             {
                 case 5:
-                    handle ??= value;
+                    handle ??= value.ToString();
                     break;
                 case 8:
-                    layer = value;
+                    if (!value.SequenceEqual(layer))
+                    {
+                        layer = value.ToString();
+                    }
+
                     break;
                 case 67:
-                    paper = value == "1";
+                    paper = value.SequenceEqual("1");
                     break;
                 case 70 when type is "POLYLINE" or "SPLINE":
                     _ = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out flags);
                     break;
                 case 71 or 72 or 73 or 40 or 41 or 10 or 20 or 30 when spline is not null:
-                    spline.Add(code, value);
+                    spline.Add(code, value.ToString());
                     break;
             }
         }

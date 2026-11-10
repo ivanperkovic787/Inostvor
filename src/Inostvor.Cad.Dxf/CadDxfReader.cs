@@ -94,10 +94,13 @@ public static class CadDxfReader
         {
             IReadOnlyList<RawDxfEntity> raw;
             int? insUnits;
-            using (Inostvor.Kernel.OpenProfile.Phase("DXF: sirovi pregled (DxfEntityScanner.Scan + zaglavlje)"))
+            IReadOnlyList<string> lines;
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: sirovi pregled (razlaganje redaka + DxfEntityScanner + zaglavlje)"))
             {
-                raw = DxfEntityScanner.Scan(bytes);
-                insUnits = DxfHeaderScanner.ReadInsUnits(bytes);
+                // Datoteka se razlaže u retke jednom i dijeli između skenera (prije su to radila tri skenera zasebno).
+                lines = DxfText.Lines(bytes);
+                raw = DxfEntityScanner.ScanLines(lines);
+                insUnits = DxfHeaderScanner.ReadInsUnits(lines);
             }
 
             CadDocument document;
@@ -108,7 +111,7 @@ public static class CadDxfReader
 
             using (Inostvor.Kernel.OpenProfile.Phase("DXF: pogled iz datoteke (DxfViewScanner)"))
             {
-                document.SavedView = DxfViewScanner.Read(bytes); // pogled iz datoteke (VPORT *Active), ne ulazi u reviziju
+                document.SavedView = DxfViewScanner.Read(lines); // pogled iz datoteke (VPORT *Active), ne ulazi u reviziju
             }
 
             if (Inostvor.Kernel.OpenProfile.Enabled)

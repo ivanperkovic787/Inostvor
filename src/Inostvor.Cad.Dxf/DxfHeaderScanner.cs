@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Inostvor.Cad.Dxf;
 
@@ -14,8 +13,7 @@ internal static class DxfHeaderScanner
     public static int? ReadInsUnits(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        var text = Encoding.Latin1.GetString(bytes);
-        return ReadInsUnits(text.Split('\n').Select(l => l.TrimEnd('\r')).ToList());
+        return ReadInsUnits(DxfText.Lines(bytes));
     }
 
     internal static int? ReadInsUnits(IReadOnlyList<string> lines)
@@ -26,19 +24,19 @@ internal static class DxfHeaderScanner
 
         for (var i = 0; i + 1 < lines.Count; i += 2)
         {
-            if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code))
+            if (!int.TryParse(lines[i].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code))
             {
                 continue;
             }
 
-            var value = lines[i + 1].Trim();
+            var value = lines[i + 1].AsSpan().Trim();
             if (code == 0)
             {
-                if (value == "SECTION")
+                if (value.SequenceEqual("SECTION"))
                 {
                     expectSectionName = true;
                 }
-                else if (value == "ENDSEC")
+                else if (value.SequenceEqual("ENDSEC"))
                 {
                     if (section == "HEADER")
                     {
@@ -53,7 +51,7 @@ internal static class DxfHeaderScanner
 
             if (code == 2 && expectSectionName)
             {
-                section = value;
+                section = value.ToString();
                 expectSectionName = false;
                 if (section != "HEADER")
                 {
@@ -63,12 +61,12 @@ internal static class DxfHeaderScanner
                 continue;
             }
 
-            if (section == "HEADER" && code == 9 && string.Equals(value, "$INSUNITS", StringComparison.Ordinal))
+            if (section == "HEADER" && code == 9 && value.SequenceEqual("$INSUNITS"))
             {
                 if (i + 3 < lines.Count
-                    && int.TryParse(lines[i + 2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var groupCode)
+                    && int.TryParse(lines[i + 2].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var groupCode)
                     && groupCode == 70
-                    && int.TryParse(lines[i + 3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var units))
+                    && int.TryParse(lines[i + 3].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var units))
                 {
                     return units;
                 }

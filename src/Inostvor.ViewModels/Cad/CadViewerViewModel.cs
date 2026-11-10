@@ -1081,6 +1081,12 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         // Paket 3: mjerenje faza otvaranja (samo kad je uključena dijagnostika; inače su svi pozivi bez učinka). Završava u Apply/ApplyAsNewTab.
         Inostvor.Kernel.OpenProfile.Begin(Path.GetFileName(path), Diagnostics is not null);
+        CadBuildProfile.Enabled = Inostvor.Kernel.OpenProfile.Enabled;
+        if (CadBuildProfile.Enabled)
+        {
+            CadBuildProfile.Reset();
+        }
+
         try
         {
             CadLoadResult result;
@@ -1130,6 +1136,8 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         if (Inostvor.Kernel.OpenProfile.Enabled)
         {
+            Inostvor.Kernel.OpenProfile.Note(CadBuildProfile.Report());
+            CadBuildProfile.Enabled = false;
             Diagnostics?.Invoke(Inostvor.Kernel.OpenProfile.End());
         }
     }

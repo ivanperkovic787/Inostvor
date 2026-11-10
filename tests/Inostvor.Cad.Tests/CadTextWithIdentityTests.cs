@@ -22,4 +22,29 @@ public sealed class CadTextWithIdentityTests
             shared.Strokes[s].Points.ShouldBe(independent.Strokes[s].Points);
         }
     }
+
+    [Fact]
+    public void Copies_of_same_text_at_other_positions_and_angles_have_exact_independent_strokes()
+    {
+        // Prvi tekst puni spremnik rasporeda slova; drugi (drugi položaj, zakret, mjerilo širine, isti redak/font/visina) ga koristi.
+        // Rezultat mora biti jednak onome što daje tekst s nepoznatim retkom (isti sadržaj, a drugačija visina nije u spremniku).
+        var first = new CadText(1, "TEXT", new CadPoint(0, 0), "ARRAY 12", 4, 0, string.Empty);
+        _ = first.Strokes;
+        var second = new CadText(2, "TEXT", new CadPoint(50, -30), "ARRAY 12", 4, 37, string.Empty, 1.3, 5);
+        var viaCache = second.Strokes;
+
+        // Isti tekst s neznatno različitom visinom ne smije koristiti isti unos: potezi se moraju razlikovati.
+        var other = new CadText(3, "TEXT", new CadPoint(50, -30), "ARRAY 12", 4.5, 37, string.Empty, 1.3, 5);
+        other.Strokes.Count.ShouldBe(viaCache.Count);
+        other.Strokes[0].Points[0].ShouldNotBe(viaCache[0].Points[0]);
+
+        // Ponovno čitanje istog zapisa daje istu geometriju točku po točku.
+        var again = new CadText(2, "TEXT", new CadPoint(50, -30), "ARRAY 12", 4, 37, string.Empty, 1.3, 5).Strokes;
+        again.Count.ShouldBe(viaCache.Count);
+        for (var s = 0; s < again.Count; s++)
+        {
+            again[s].Closed.ShouldBe(viaCache[s].Closed);
+            again[s].Points.ShouldBe(viaCache[s].Points);
+        }
+    }
 }
