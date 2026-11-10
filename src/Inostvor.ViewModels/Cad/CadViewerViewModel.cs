@@ -1079,18 +1079,33 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     private PreparedOpen Prepare(string path)
     {
+        // Paket 3: mjerenje faza otvaranja (samo kad je uključena dijagnostika; inače su svi pozivi bez učinka). Završava u Apply/ApplyAsNewTab.
+        Inostvor.Kernel.OpenProfile.Begin(Path.GetFileName(path), Diagnostics is not null);
         try
         {
-            var result = _loader.Load(path);
+            CadLoadResult result;
+            using (Inostvor.Kernel.OpenProfile.Phase("1-2. učitavanje datoteke (parsing + konverzija u CAD model, ukupno)"))
+            {
+                result = _loader.Load(path);
+            }
+
             if (!result.Succeeded)
             {
                 return new PreparedOpen(result, null, string.Empty, string.Empty, string.Empty);
             }
 
             var document = result.Document!;
-            var built = CadSceneBuilder.Build(document);
-            var footprint = FormatFootprint(document);
-            return new PreparedOpen(result, built, BuildUnsupportedNotice(document), BuildWarnings(document, built), footprint);
+            CadSceneResult built;
+            using (Inostvor.Kernel.OpenProfile.Phase("3-4. izgradnja scene i prostornog indeksa (CadSceneBuilder.Build, ukupno)"))
+            {
+                built = CadSceneBuilder.Build(document);
+            }
+
+            using (Inostvor.Kernel.OpenProfile.Phase("gabarit, obavijesti i upozorenja"))
+            {
+                var footprint = FormatFootprint(document);
+                return new PreparedOpen(result, built, BuildUnsupportedNotice(document), BuildWarnings(document, built), footprint);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
@@ -1101,6 +1116,25 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
     /// <summary>Izrez 9b: primjena pripremljenog rezultata na stanje pregledaca. UVIJEK na UI niti (svojstva su vezana na sucelje).</summary>
     private void Apply(string path, PreparedOpen prepared)
+    {
+        using (Inostvor.Kernel.OpenProfile.Phase("5. primjena na UI niti (Apply: stanje, PushScene, viewport)"))
+        {
+            ApplyCore(path, prepared);
+        }
+
+        FinishOpenProfile();
+    }
+
+    /// <summary>Paket 3: zatvara mjerenje otvaranja i zapisuje izvještaj (no-op kad dijagnostika nije uključena).</summary>
+    private static void FinishOpenProfile()
+    {
+        if (Inostvor.Kernel.OpenProfile.Enabled)
+        {
+            Diagnostics?.Invoke(Inostvor.Kernel.OpenProfile.End());
+        }
+    }
+
+    private void ApplyCore(string path, PreparedOpen prepared)
     {
         var result = prepared.Result;
         _selection.Clear();

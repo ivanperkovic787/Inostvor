@@ -178,11 +178,13 @@ internal static class CadSceneBuilder
         ArgumentNullException.ThrowIfNull(document);
 
         var timer = System.Diagnostics.Stopwatch.StartNew();
+        var contoursPhase = Inostvor.Kernel.OpenProfile.Phase("scena: konture iz entiteta (BuildEntity + tesselacija)");
         var contours = new List<Contour>(document.Entities.Count);
         var widthFills = new Dictionary<int, SceneWidthFill>();
         var skipped = 0;
         var overCap = 0;
         var guideReach = ConstructionReach(document);
+        var kinds = Inostvor.Kernel.OpenProfile.Enabled ? new Dictionary<string, KindStat>(StringComparer.Ordinal) : null;
 
         foreach (var entity in document.Entities)
         {
@@ -224,7 +226,33 @@ internal static class CadSceneBuilder
             // Ostali entiteti ovise SAMO o sebi (nepromjenjiv zapis): konture se pamte po instanci entiteta, pa pri promjeni
             // dokumenta (nova linija, brisanje, undo) ostaje poznato sve osim novog/izmijenjenog. Sprječava ponovnu tesselaciju
             // cijelog crteža (npr. vektorskog teksta) na svaki klik.
+            long kindTicks = 0;
+            long kindBytes = 0;
+            if (kinds is not null)
+            {
+                kindTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                kindBytes = GC.GetAllocatedBytesForCurrentThread();
+            }
+
             var built = EntityCache.GetValue(entity, BuildEntity);
+            if (kinds is not null)
+            {
+                var name = entity.GetType().Name;
+                if (!kinds.TryGetValue(name, out var stat))
+                {
+                    kinds[name] = stat = new KindStat();
+                }
+
+                stat.Count++;
+                stat.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - kindTicks;
+                stat.Bytes += GC.GetAllocatedBytesForCurrentThread() - kindBytes;
+                stat.Contours += built.Contours.Count;
+                foreach (var c in built.Contours)
+                {
+                    stat.Segments += c.Polyline.Count;
+                }
+            }
+
             contours.AddRange(built.Contours);
             if (built.Fill is { } fill && (!fill.IsText || TextFill))
             {
@@ -243,6 +271,17 @@ internal static class CadSceneBuilder
         }
 
         LastContoursMilliseconds = timer.Elapsed.TotalMilliseconds;
+        contoursPhase.Dispose();
+        if (kinds is not null)
+        {
+            foreach (var (name, stat) in kinds.OrderByDescending(k => k.Value.Bytes))
+            {
+                Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                    $"tesselacija po vrsti {name}: entiteta {stat.Count}, kontura {stat.Contours}, segmenata {stat.Segments}, {System.Diagnostics.Stopwatch.GetElapsedTime(0, stat.Ticks).TotalMilliseconds:F0} ms, {stat.Bytes / 1048576.0:F0} MB (ova nit)"));
+            }
+        }
+
+        var stylePhase = Inostvor.Kernel.OpenProfile.Phase("scena: mape stila po entitetu (boja, debljina, linetype)");
 
         var layerWeights = document.Layers.ToDictionary(l => l.Name, l => l.LineweightHundredths, StringComparer.Ordinal);
         var layerColors = document.Layers.ToDictionary(l => l.Name, l => CadAci.ToRgb(l.ColorIndex), StringComparer.Ordinal);
@@ -274,7 +313,9 @@ internal static class CadSceneBuilder
             }
         }
 
+        stylePhase.Dispose();
         var sceneTimer = System.Diagnostics.Stopwatch.StartNew();
+        var scenePhase = Inostvor.Kernel.OpenProfile.Phase("scena: RenderScene (segmenti + prostorni indeks)");
         var scene = new RenderScene(contours, [])
         {
             LayerColors = layerColors,
@@ -288,6 +329,13 @@ internal static class CadSceneBuilder
             KeepSelectedStyle = true,
         };
         LastSceneMilliseconds = sceneTimer.Elapsed.TotalMilliseconds;
+        scenePhase.Dispose();
+        if (Inostvor.Kernel.OpenProfile.Enabled)
+        {
+            Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                $"scena: entiteta {document.Entities.Count}, kontura {contours.Count}, popuna širina {widthFills.Count}, preskočeno {skipped}, elipsa preko granice {overCap}; indeks: {RenderScene.LastPhases}"));
+        }
+
         return new CadSceneResult(scene, contours.Count, skipped, overCap);
     }
 
@@ -295,6 +343,15 @@ internal static class CadSceneBuilder
     internal static double LastContoursMilliseconds { get; private set; }
 
     internal static double LastSceneMilliseconds { get; private set; }
+
+    private sealed class KindStat
+    {
+        public int Count;
+        public int Contours;
+        public long Segments;
+        public long Ticks;
+        public long Bytes;
+    }
 
     private sealed record EntityScene(IReadOnlyList<Contour> Contours, SceneWidthFill? Fill, bool OverCap, bool Skipped);
 

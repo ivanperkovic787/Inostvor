@@ -22,7 +22,15 @@ public static class DwgDxfConverter
                     "Otvorite crtež u AutoCADu i spremite ga kao noviji DWG ili kao DXF.";
             }
 
+            var readPhase = Inostvor.Kernel.OpenProfile.Phase("DWG čitanje (ACadSharp DwgReader)");
             var (doc, errors) = AcadSharpImporter.Read(dwgPath);
+            readPhase.Dispose();
+            if (Inostvor.Kernel.OpenProfile.Enabled)
+            {
+                Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                    $"DWG: veličina datoteke {new FileInfo(dwgPath).Length / 1048576.0:F1} MB, entiteta u modelu {doc.Entities.Count}, blokova {doc.BlockRecords.Count}, slojeva {doc.Layers.Count}, grešaka čitača {errors.Count}"));
+            }
+
             if (errors.Count > 0)
             {
                 return FormattableString.Invariant(
@@ -36,7 +44,15 @@ public static class DwgDxfConverter
             }
 
             // XDATA se prenosi (Vector Text se po njemu ponovno sastavlja u uređiv objekt); pogled dolazi iz VPORT *Active.
-            DxfWriter.Write(dxfPath, doc, false, new DxfWriterConfiguration { WriteXData = true }, null);
+            using (Inostvor.Kernel.OpenProfile.Phase("DWG→DXF zapis privremene datoteke (ACadSharp DxfWriter)"))
+            {
+                DxfWriter.Write(dxfPath, doc, false, new DxfWriterConfiguration { WriteXData = true }, null);
+            }
+
+            if (Inostvor.Kernel.OpenProfile.Enabled)
+            {
+                Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant($"privremeni DXF: {new FileInfo(dxfPath).Length / 1048576.0:F1} MB"));
+            }
 
             return null;
         }

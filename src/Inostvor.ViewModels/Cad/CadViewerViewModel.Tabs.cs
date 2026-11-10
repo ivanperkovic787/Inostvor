@@ -197,9 +197,11 @@ public sealed partial class CadViewerViewModel
         {
             // Neuspjelo otvaranje ne dira otvorene crteže: samo poruka.
             Error = string.IsNullOrWhiteSpace(result.Error) ? "Datoteka se ne moze otvoriti." : result.Error;
+            FinishOpenProfile();
             return false;
         }
 
+        var applyPhase = Inostvor.Kernel.OpenProfile.Phase("5. primjena na UI niti (nova kartica: InstallTab, PushScene, viewport)");
         AbortActiveWork();
         CaptureActiveTab();
         var name = Path.GetFileName(path);
@@ -218,6 +220,8 @@ public sealed partial class CadViewerViewModel
         // Crtež se prvi put prikazuje u pogledu iz datoteke (zadnji pogled pri spremanju), a ne uklopljen na cijeli crtež.
         _savedViewPending = result.Document!.SavedView is not null;
         result.Document.ViewChanged = false;
+        applyPhase.Dispose();
+        FinishOpenProfile();
         return true;
     }
 

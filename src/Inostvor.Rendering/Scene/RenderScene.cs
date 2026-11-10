@@ -126,27 +126,44 @@ public sealed class RenderScene
         {
             Contour = contour;
             var items = new SceneSegment[contour.Polyline.Count];
-            var entries = new List<(Aabb Box, SceneSegment Item)>(items.Length);
             Aabb? contourBounds = null;
             for (var i = 0; i < items.Length; i++)
             {
                 var segment = new SceneSegment(contour, i, contour.Polyline[i]);
                 var box = segment.Segment.Bounds;
                 items[i] = segment;
-                entries.Add((box, segment));
                 contourBounds = contourBounds is null ? box : contourBounds.Value.Union(box);
             }
 
             Items = items;
             Bounds = contourBounds;
-            Tree.Build(entries);
         }
+
+        private AabbTree<SceneSegment>? _tree;
 
         public Contour Contour { get; }
 
         public SceneSegment[] Items { get; }
 
-        public AabbTree<SceneSegment> Tree { get; } = new();
+        /// <summary>
+        /// Stablo segmenata konture. Gradi se TEK pri prvom upitu (djelomično vidljiva kontura) iz istih okvira i istim redoslijedom kao i prije, pa je
+        /// stablo (a time i rezultat svakog upita) identično; konture koje su uvijek posve unutar ili izvan prikaza nikad ga ne trebaju. Istodobna
+        /// prva upotreba je bezopasna: gradi se isti sadržaj, a prvi objavljeni primjerak pobjeđuje.
+        /// </summary>
+        public AabbTree<SceneSegment> Tree => _tree ?? BuildTree();
+
+        private AabbTree<SceneSegment> BuildTree()
+        {
+            var entries = new List<(Aabb Box, SceneSegment Item)>(Items.Length);
+            foreach (var item in Items)
+            {
+                entries.Add((item.Segment.Bounds, item));
+            }
+
+            var tree = new AabbTree<SceneSegment>();
+            tree.Build(entries);
+            return Interlocked.CompareExchange(ref _tree, tree, null) ?? tree;
+        }
 
         public Aabb? Bounds { get; }
     }

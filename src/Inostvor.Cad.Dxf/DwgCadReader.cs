@@ -23,13 +23,22 @@ internal static class DwgCadReader
         var temp = Path.Combine(Path.GetTempPath(), "inostvor-dwg-" + Guid.NewGuid().ToString("N") + ".dxf");
         try
         {
-            var error = convert(path, temp);
+            string? error;
+            using (Inostvor.Kernel.OpenProfile.Phase("DWG → privremeni DXF (pretvarač, ukupno)"))
+            {
+                error = convert(path, temp);
+            }
+
             if (error is not null)
             {
                 return new CadReadResult(null, error);
             }
 
-            var result = CadDxfReader.Read(temp, path);
+            CadReadResult result;
+            using (Inostvor.Kernel.OpenProfile.Phase("privremeni DXF → CAD model (CadDxfReader, ukupno)"))
+            {
+                result = CadDxfReader.Read(temp, path);
+            }
             if (result.Document is not null)
             {
                 result.Document.AddWarning("Učitano iz DWG-a (preko privremenog DXF-a). Izvorni DWG se ne mijenja; spremanje je moguće kao DXF ili DWG (AutoCAD 2004).");

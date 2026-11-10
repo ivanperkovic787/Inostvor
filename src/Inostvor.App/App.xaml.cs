@@ -44,6 +44,7 @@ public partial class App : Application
         {
             Inostvor.ViewModels.Cad.CadViewerViewModel.Diagnostics = text => Serilog.Log.Information("PerfProbe/model: {Text}", text);
             Inostvor.Rendering.Skia.SceneRenderer.Diagnostics = text => Serilog.Log.Information("PerfProbe/scena: {Text}", text);
+            Inostvor.Kernel.OpenProfile.Report = text => Serilog.Log.Information("PerfProbe/otvaranje: {Text}", text);
         }
 
 

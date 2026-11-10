@@ -32,7 +32,10 @@ public static class CadDxfReader
         byte[] bytes;
         try
         {
-            bytes = File.ReadAllBytes(path);
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: čitanje bajtova (File.ReadAllBytes)"))
+            {
+                bytes = File.ReadAllBytes(path);
+            }
         }
         catch (Exception ex)
         {
@@ -55,17 +58,26 @@ public static class CadDxfReader
         try
         {
             // OBRANA 2: tvrdi vremenski limit; netDxf nema prekid, pa se kod prekoračenja dretva napušta.
-            var task = Task.Run(() =>
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: netDxf DxfDocument.Load (parser)"))
             {
-                using var stream = new MemoryStream(bytes, writable: false);
-                return DxfDocument.Load(stream);
-            });
-            if (!task.Wait(LoadTimeout))
-            {
-                return new CadReadResult(null, "Učitavanje DXF-a je prekinuto zbog vremenskog limita (datoteka je vjerojatno oštećena).");
+                var task = Task.Run(() =>
+                {
+                    using var stream = new MemoryStream(bytes, writable: false);
+                    return DxfDocument.Load(stream);
+                });
+                if (!task.Wait(LoadTimeout))
+                {
+                    return new CadReadResult(null, "Učitavanje DXF-a je prekinuto zbog vremenskog limita (datoteka je vjerojatno oštećena).");
+                }
+
+                source = task.Result;
             }
 
-            source = task.Result;
+            if (Inostvor.Kernel.OpenProfile.Enabled)
+            {
+                Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                    $"netDxf: DXF {bytes.Length / 1048576.0:F1} MB, entiteta u modelu {source.Entities.All.Count()}, blokova {source.Blocks.Count}, slojeva {source.Layers.Count}"));
+            }
         }
         catch (Exception ex)
         {
@@ -80,8 +92,31 @@ public static class CadDxfReader
 
         try
         {
-            var document = Build(sourcePath ?? path, source, DxfEntityScanner.Scan(bytes), DxfHeaderScanner.ReadInsUnits(bytes));
-            document.SavedView = DxfViewScanner.Read(bytes); // pogled iz datoteke (VPORT *Active), ne ulazi u reviziju
+            IReadOnlyList<RawDxfEntity> raw;
+            int? insUnits;
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: sirovi pregled (DxfEntityScanner.Scan + zaglavlje)"))
+            {
+                raw = DxfEntityScanner.Scan(bytes);
+                insUnits = DxfHeaderScanner.ReadInsUnits(bytes);
+            }
+
+            CadDocument document;
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: netDxf → CAD model (Build)"))
+            {
+                document = Build(sourcePath ?? path, source, raw, insUnits);
+            }
+
+            using (Inostvor.Kernel.OpenProfile.Phase("DXF: pogled iz datoteke (DxfViewScanner)"))
+            {
+                document.SavedView = DxfViewScanner.Read(bytes); // pogled iz datoteke (VPORT *Active), ne ulazi u reviziju
+            }
+
+            if (Inostvor.Kernel.OpenProfile.Enabled)
+            {
+                Inostvor.Kernel.OpenProfile.Note(FormattableString.Invariant(
+                    $"CAD model: entiteta {document.Entities.Count}, sirovih zapisa {raw.Count}, slojeva {document.Layers.Count}"));
+            }
+
             return new CadReadResult(document, null);
         }
         catch (Exception ex)

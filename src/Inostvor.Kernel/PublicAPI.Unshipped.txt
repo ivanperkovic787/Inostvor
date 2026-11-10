@@ -1,4 +1,12 @@
 #nullable enable
+Inostvor.Kernel.OpenProfile
+static Inostvor.Kernel.OpenProfile.Begin(string! label, bool enabled) -> void
+static Inostvor.Kernel.OpenProfile.End() -> string!
+static Inostvor.Kernel.OpenProfile.Enabled.get -> bool
+static Inostvor.Kernel.OpenProfile.Note(string! text) -> void
+static Inostvor.Kernel.OpenProfile.Phase(string! name) -> System.IDisposable!
+static Inostvor.Kernel.OpenProfile.Report.get -> System.Action<string!>?
+static Inostvor.Kernel.OpenProfile.Report.set -> void
 Inostvor.Kernel.Spatial.AabbTree<T>.Build(System.Collections.Generic.IReadOnlyList<(Inostvor.Kernel.Primitives.Aabb Box, T Item)>! items) -> void
 Inostvor.Kernel.PointInPolygon
 const Inostvor.Kernel.PointInPolygon.HitTestChordTolerance = 0.05 -> double
