@@ -66,7 +66,7 @@ public readonly record struct CadSnapResult(CadPoint Point, CadSnapKinds Kind, i
 /// </summary>
 public static class CadSnap
 {
-    private const int MaxNearItems = 48;
+    internal const int MaxNearItems = 48;
     private const double ApparentReachFactor = 40;
     private const int EllipseSegments = 72;
     private const double TwoPi = 2 * Math.PI;
@@ -112,8 +112,7 @@ public static class CadSnap
     public static string DiagSummary()
         => $"kandidata {_dc}, udaljenosti {_dd} (blok {_di}, polilinija {_dpl}, tekst {_dt}, ostalo {_do}), primitiva {_dp} iz {_dpe} entiteta; faze ms/MB: "
            + string.Join(", ", PhaseNames.Select((n, i) => FormattableString.Invariant($"{n} {(_phT is null ? 0 : _phT[i] * 1000.0 / System.Diagnostics.Stopwatch.Frequency):F1}/{(_phB is null ? 0 : _phB[i] / 1048576.0):F1}")))
-           + FormattableString.Invariant($"; najsporiji blok {_slowT * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms: {_slowInfo}")
-           + CadSnapPrimDiag.Report();
+           + FormattableString.Invariant($"; najsporiji blok {_slowT * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms: {_slowInfo}");
 
     // Dijagnostika: najsporiji INSERT zadnjeg Find poziva (vrijeme DistanceTo i sastav dijelova po tipu).
     [ThreadStatic] private static long _slowT;
@@ -193,7 +192,6 @@ public static class CadSnap
         DiagText = 0;
         DiagOther = 0;
         PhaseReset();
-        CadSnapPrimDiag.Reset();
         _slowT = 0;
         _slowInfo = string.Empty;
         long phT =System.Diagnostics.Stopwatch.GetTimestamp(), phB = GC.GetAllocatedBytesForCurrentThread();
@@ -319,15 +317,7 @@ public static class CadSnap
             }
 
             OfferPoints(best, kinds, e, prims, cursor, tolerance);
-
-            for (var i = 0; i < prims.Count; i++)
-            {
-                var d = PrimDistance(prims[i], cursor);
-                if (d <= tolerance && near.Count < MaxNearItems)
-                {
-                    near.Add(new Item(e, prims[i], i, prims.Count, d));
-                }
-            }
+            _ = CollectNear(near, e, prims, cursor, tolerance);
 
             PhaseAdd(7, ref phT, ref phB); // ponude točaka bliskih entiteta
         }
@@ -1164,13 +1154,7 @@ public static class CadSnap
         // hoveru na punom prikazu tisuće u dosegu pokazivača, a svaki poziv iznova gradio desetke MB istih primitiva.
         if (e is CadText or CadInsert or CadBlock or CadPolyline)
         {
-            if (HeavyPrimCache.TryGetValue(e, out var cached))
-            {
-                CadSnapPrimDiag.Hit();
-                return cached;
-            }
-
-            return HeavyPrimCache.GetValue(e, static x => CadSnapPrimDiag.BuildTop(x, BuildPrims));
+            return HeavyPrimCache.GetValue(e, static x => BuildPrims(x));
         }
 
         return BuildPrims(e);
@@ -1261,7 +1245,7 @@ public static class CadSnap
                 foreach (var part in insert.Explode())
                 {
                     // Dijelovi se ne pamte zasebno (HeavyPrimCache): lista bloka ih već sadrži, pa bi se isti primitivi držali dvaput.
-                    CadSnapPrimDiag.AppendPart(part, result, AppendPrims);
+                    AppendPrims(part, result);
                 }
 
                 break;
@@ -1307,7 +1291,7 @@ public static class CadSnap
         }
     }
 
-    private static double PrimDistance(Prim pr, CadPoint p)
+    internal static double PrimDistance(Prim pr, CadPoint p)
         => pr.IsArc
             ? CadArcMath.DistanceToArc(pr.Cx, pr.Cy, pr.R, pr.Start, pr.Sweep, p)
             : CadArcMath.DistanceToSegment(new CadPoint(pr.X1, pr.Y1), new CadPoint(pr.X2, pr.Y2), p);
@@ -1333,7 +1317,34 @@ public static class CadSnap
         public static Prim Arc(CadPoint c, double r, double start, double sweep) => new(true, 0, 0, 0, 0, c.X, c.Y, r, start, sweep);
     }
 
-    private readonly record struct Item(CadEntity E, Prim P, int Index, int Count, double Dist);
+    internal readonly record struct Item(CadEntity E, Prim P, int Index, int Count, double Dist);
+
+    /// <summary>
+    /// Dodaje u <paramref name="near"/> primitive entiteta unutar tolerancije, redom, do <see cref="MaxNearItems"/> elemenata ukupno.
+    /// Lista se puni samo ovdje, pa kad je puna rezultat se više ne može promijeniti: prekida se bez daljnjih poziva PrimDistance.
+    /// </summary>
+    internal static int CollectNear(List<Item> near, CadEntity e, List<Prim> prims, CadPoint cursor, double tolerance)
+    {
+        if (near.Count >= MaxNearItems)
+        {
+            return 0;
+        }
+
+        for (var i = 0; i < prims.Count; i++)
+        {
+            var d = PrimDistance(prims[i], cursor);
+            if (d <= tolerance)
+            {
+                near.Add(new Item(e, prims[i], i, prims.Count, d));
+                if (near.Count >= MaxNearItems)
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        return prims.Count;
+    }
 
     private sealed class Best
     {
