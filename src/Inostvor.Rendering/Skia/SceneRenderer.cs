@@ -277,6 +277,8 @@ public sealed class SceneRenderer : IDisposable
     private DisplayTessellation _display = new();
     private IReadOnlyList<SceneSegment>? _displayOwner;
     private readonly List<SceneSegment> _visibleBuffer = new(4096);
+    private readonly RenderScene.OrderedQueryScratch _orderedScratch = new();
+    private bool _visibleOrdered; // _visibleBuffer je vec u redoslijedu crtanja (QueryVisibleOrdered) — sortiranje segmenata se preskace
 
     // Izrez 7c: stanje prorjedjivanja (koristi se SAMO kad je DecimateSubPixel ukljucen).
 
@@ -472,7 +474,18 @@ public sealed class SceneRenderer : IDisposable
         // Culling: samo segmenti u vidljivom svijetu (+mala margina za debljinu linije).
         var tBeforeQuery = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         _visibleBuffer.Clear();
-        scene.QueryVisible(camera.VisibleWorldBounds().Inflate(2.0 / camera.Scale), _visibleBuffer);
+        var queryArea = camera.VisibleWorldBounds().Inflate(2.0 / camera.Scale);
+        _visibleOrdered = DecimateSubPixel && UseGroupedSort;
+        if (_visibleOrdered)
+        {
+            // Isti skup segmenata kao QueryVisible, ali vec u redoslijedu crtanja (konture po Id-u i rednom broju, segmenti po indeksu): nema sortiranja segmenata.
+            scene.QueryVisibleOrdered(queryArea, _visibleBuffer, _orderedScratch);
+        }
+        else
+        {
+            scene.QueryVisible(queryArea, _visibleBuffer);
+        }
+
         LastVisibleCount = _visibleBuffer.Count;
         _denseHairline = DecimateSubPixel && _visibleBuffer.Count > DenseHairlineSegments;
         var tAfterQuery = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -618,7 +631,7 @@ public sealed class SceneRenderer : IDisposable
                 var rasterMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxRasterTicks).TotalMilliseconds;
                 var flushMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxFlushTicks).TotalMilliseconds;
                 Diagnostics!(FormattableString.Invariant(
-                    $"scena/raspodjela: geometrija {geometryMs:F0} ms = sortiranje {sortMs:F0} + Skia crtanje (procjena uzorkom) {rasterMs:F0} + ispis nizova u Skiji {flushMs:F0} ({_dxFlushCount} nizova) + preostalo (petlja po segmentu) {Math.Max(0, geometryMs - sortMs - rasterMs - flushMs):F0}; segmenti po grani: izbačeni {_dxCulled}, sub-pixel niz {_dxSub}, isprekidani {_dxDash}, izravno {_dxDirect}; promjena konture u petlji {_dxSwitch}; grupirano sortiranje {(UseGroupedSort ? "da" : "ne")}; scena: kontura {scene.Contours.Count}, segmenata ukupno {scene.SegmentCount}, vidljivih {_visibleBuffer.Count}, antialiasing {(_stroke.IsAntialias ? "da" : "ne")}, hairline {(_denseHairline ? "da" : "ne")}"));
+                    $"scena/raspodjela: geometrija {geometryMs:F0} ms = sortiranje {sortMs:F0} + Skia crtanje (procjena uzorkom) {rasterMs:F0} + ispis nizova u Skiji {flushMs:F0} ({_dxFlushCount} nizova) + preostalo (petlja po segmentu) {Math.Max(0, geometryMs - sortMs - rasterMs - flushMs):F0}; segmenti po grani: izbačeni {_dxCulled}, sub-pixel niz {_dxSub}, isprekidani {_dxDash}, izravno {_dxDirect}; promjena konture u petlji {_dxSwitch}; grupirano sortiranje {(UseGroupedSort ? "da" : "ne")}; poredani upit {(_visibleOrdered ? "da" : "ne")} (sortiranje kontura {System.Diagnostics.Stopwatch.GetElapsedTime(0, _visibleOrdered ? _orderedScratch.SortTicks : 0).TotalMilliseconds:F1} ms, izravne konture {(_visibleOrdered ? _orderedScratch.FullContours : 0)}, djelomične {(_visibleOrdered ? _orderedScratch.PartialContours : 0)}); scena: kontura {scene.Contours.Count}, segmenata ukupno {scene.SegmentCount}, vidljivih {_visibleBuffer.Count}, antialiasing {(_stroke.IsAntialias ? "da" : "ne")}, hairline {(_denseHairline ? "da" : "ne")}"));
                 Diagnostics!(FormattableString.Invariant(
                     $"scena: ukupno {total:F0} ms = podloga/ispuna {System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tBeforeQuery).TotalMilliseconds:F0}, upit vidljivih {System.Diagnostics.Stopwatch.GetElapsedTime(tBeforeQuery, tAfterQuery).TotalMilliseconds:F0}, geometrija {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterQuery, tAfterGeometry).TotalMilliseconds:F0}, ostalo {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterGeometry, tEnd).TotalMilliseconds:F0}; vidljivih segmenata {_visibleBuffer.Count}, nacrtano {drawn}, primitiva {primitives}"));
             }
@@ -1014,7 +1027,8 @@ public sealed class SceneRenderer : IDisposable
         out int primitives,
         bool selectedOnly = false)
     {
-        if (_sortedCount < 0)
+        var ordered = _visibleOrdered;
+        if (!ordered && _sortedCount < 0)
         {
             var count = _visibleBuffer.Count;
             if (_sortKeys.Length < count)
@@ -1089,9 +1103,10 @@ public sealed class SceneRenderer : IDisposable
         var cachedKind = ContourKind.Unclassified;
         var dxSwitch = 0;
         var pixelScale = camera.Scale;
-        for (var i = 0; i < _sortedCount; i++)
+        var itemCount = ordered ? _visibleBuffer.Count : _sortedCount;
+        for (var i = 0; i < itemCount; i++)
         {
-            var item = _sortItems[i];
+            var item = ordered ? _visibleBuffer[i] : _sortItems[i];
             if (!ReferenceEquals(item.Contour, cachedContour))
             {
                 cachedContour = item.Contour;

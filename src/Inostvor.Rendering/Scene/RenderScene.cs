@@ -13,7 +13,7 @@ namespace Inostvor.Rendering.Scene;
 /// </summary>
 public sealed class RenderScene
 {
-    private readonly AabbTree<ContourIndex> _spatialIndex = new();
+    private readonly AabbTree<TopEntry> _spatialIndex = new();
 
     public RenderScene(
         IReadOnlyList<Contour> contours,
@@ -30,7 +30,7 @@ public sealed class RenderScene
         // DVORAZINSKI indeks: svaka kontura ima VLASTITO stablo segmenata (gradi se jednom i pamti po instanci konture), a gornje stablo
         // sadrži samo okvire kontura. Izmjena jedne konture (CAD: nova linija) više ne sortira desetke tisuća segmenata cijele scene.
         var segments = new List<SceneSegment>();
-        var topItems = new List<(Aabb Box, ContourIndex Item)>(contours.Count);
+        var topItems = new List<(Aabb Box, TopEntry Item)>(contours.Count);
         var bounds = default(Aabb?);
         foreach (var contour in contours)
         {
@@ -41,7 +41,7 @@ public sealed class RenderScene
             }
 
             segments.AddRange(index.Items);
-            topItems.Add((box, index));
+            topItems.Add((box, new TopEntry(index, topItems.Count)));
             bounds = bounds is null ? box : bounds.Value.Union(box);
         }
 
@@ -54,10 +54,11 @@ public sealed class RenderScene
     }
 
     /// <summary>Segmenti jedne konture + njihovo vlastito stablo i okvir; nepromjenjivo nakon izgradnje, pa se dijeli među scenama.</summary>
-    private sealed class ContourIndex
+    internal sealed class ContourIndex
     {
         public ContourIndex(Contour contour)
         {
+            Contour = contour;
             var items = new SceneSegment[contour.Polyline.Count];
             var entries = new List<(Aabb Box, SceneSegment Item)>(items.Length);
             Aabb? contourBounds = null;
@@ -75,12 +76,40 @@ public sealed class RenderScene
             Tree.Build(entries);
         }
 
+        public Contour Contour { get; }
+
         public SceneSegment[] Items { get; }
 
         public AabbTree<SceneSegment> Tree { get; } = new();
 
         public Aabb? Bounds { get; }
     }
+
+    /// <summary>Unos gornjeg stabla: indeks konture + njezin redni broj u sceni (stabilan poredak kontura istog Id-a: redoslijed u <see cref="Contours"/>).</summary>
+    internal sealed class TopEntry(ContourIndex index, int ordinal)
+    {
+        public ContourIndex Index { get; } = index;
+
+        public int Ordinal { get; } = ordinal;
+    }
+
+    /// <summary>Privremeni spremnici za <see cref="QueryVisibleOrdered"/> (renderer ih drzi izmedju framea; nema alokacija po frameu) + brojaci za dijagnostiku.</summary>
+    internal sealed class OrderedQueryScratch
+    {
+        internal List<TopEntry> Hits { get; } = new(4096);
+
+        internal long[] Keys { get; set; } = [];
+
+        internal List<SceneSegment> Partial { get; } = new(256);
+
+        public long SortTicks { get; internal set; }
+
+        public int FullContours { get; internal set; }
+
+        public int PartialContours { get; internal set; }
+    }
+
+    private static readonly Comparison<SceneSegment> BySegmentIndex = static (a, b) => a.SegmentIndex.CompareTo(b.SegmentIndex);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Contour, ContourIndex> ContourIndexes = new();
 
@@ -365,12 +394,70 @@ public sealed class RenderScene
     public void QueryVisible(Aabb visibleWorld, ICollection<SceneSegment> results)
     {
         ArgumentNullException.ThrowIfNull(results);
-        var hits = new List<ContourIndex>();
+        var hits = new List<TopEntry>();
         _spatialIndex.Query(visibleWorld, hits);
         foreach (var hit in hits)
         {
-            hit.Tree.Query(visibleWorld, results);
+            hit.Index.Tree.Query(visibleWorld, results);
         }
+    }
+
+    /// <summary>
+    /// Isti SKUP vidljivih segmenata kao <see cref="QueryVisible"/>, ali VEC U REDOSLIJEDU CRTANJA: konture po (Id, redni broj u sceni), segmenti
+    /// unutar konture po indeksu. Konture ciji okvir lezi cijeli unutar vidljivog podrucja (svaki njihov segment sigurno sijece podrucje) uzimaju se
+    /// izravno po indeksu bez upita u stablo; djelomicno vidljive konture idu kroz isti upit stabla kao dosad pa se samo poredaju po indeksu.
+    /// Svaka kontura se obradjuje tocno jednom, pa nema duplikata ni izostavljenih segmenata. Ne mijenja prostorni indeks ni njegove upite.
+    /// </summary>
+    internal void QueryVisibleOrdered(Aabb visibleWorld, List<SceneSegment> results, OrderedQueryScratch scratch)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        ArgumentNullException.ThrowIfNull(scratch);
+        var hits = scratch.Hits;
+        hits.Clear();
+        _spatialIndex.Query(visibleWorld, hits);
+        var count = hits.Count;
+        if (scratch.Keys.Length < count)
+        {
+            scratch.Keys = new long[Math.Max(count, scratch.Keys.Length * 2)];
+        }
+
+        var sortStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (var i = 0; i < count; i++)
+        {
+            var entry = hits[i];
+            scratch.Keys[i] = ((long)entry.Index.Contour.Id << 32) | (uint)entry.Ordinal;
+        }
+
+        var hitSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hits);
+        MemoryExtensions.Sort(scratch.Keys.AsSpan(0, count), hitSpan);
+        scratch.SortTicks = System.Diagnostics.Stopwatch.GetTimestamp() - sortStart;
+
+        var full = 0;
+        var partialCount = 0;
+        var partial = scratch.Partial;
+        for (var i = 0; i < count; i++)
+        {
+            var index = hits[i].Index;
+            if (index.Bounds is { } box && visibleWorld.Contains(box))
+            {
+                results.AddRange(index.Items);
+                full++;
+                continue;
+            }
+
+            partial.Clear();
+            index.Tree.Query(visibleWorld, partial);
+            if (partial.Count > 1)
+            {
+                partial.Sort(BySegmentIndex);
+            }
+
+            results.AddRange(partial);
+            partialCount++;
+        }
+
+        scratch.FullContours = full;
+        scratch.PartialContours = partialCount;
     }
 
     public static RenderScene Empty { get; } = new([], []);

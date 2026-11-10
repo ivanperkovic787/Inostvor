@@ -203,42 +203,86 @@ public sealed class SceneRendererFlatCacheTests
     }
 
     [Fact]
-    public void PreklapanjeKontura_IstiId_RazliciteBoje_RedoslijedISlikaStabilni()
+    public void PreklapanjeKontura_IstiId_RazliciteBoje_KasnijaUSceniJeOdozgo_ISlikaJeStabilna()
     {
-        // Dijelovi istog entiteta (isti Id), preklopljeni, razlicitih boja po sloju: slika mora biti ista u oba nacina
-        // crtanja i ponovljiva, a svi segmenti nacrtani tocno jednom.
+        // Dijelovi istog entiteta (isti Id), preklopljeni, razlicitih boja po sloju: redoslijed crtanja = redoslijed u sceni (kasnija je odozgo),
+        // slika je ponovljiva, a svi segmenti su nacrtani tocno jednom.
         var a = Ring(5, 0, 0, 10, 3000, "A");
         var b = Ring(5, 4, 0, 10, 3000, "B");
-        var scene = new RenderScene([a, b], [])
+        var colors = new Dictionary<string, uint> { ["A"] = 0xFF0000, ["B"] = 0x00FF00 };
+        var ab = new RenderScene([a, b], []) { LayerColors = colors };
+        var ba = new RenderScene([b, a], []) { LayerColors = colors };
+        var camera = Fit(ab);
+        using var rendererAb = new SceneRenderer { DecimateSubPixel = true };
+        using var rendererBa = new SceneRenderer { DecimateSubPixel = true };
+        var (imgAb, _, drawnAb, _) = Draw(rendererAb, camera, ab);
+        var (imgAb2, _, _, _) = Draw(rendererAb, camera, ab);
+        var (imgBa, _, drawnBa, _) = Draw(rendererBa, camera, ba);
+        using (imgAb)
+        using (imgAb2)
+        using (imgBa)
         {
-            LayerColors = new Dictionary<string, uint> { ["A"] = 0xFF0000, ["B"] = 0x00FF00 },
-        };
-        var camera = Fit(scene);
-        using var fast = new SceneRenderer { DecimateSubPixel = true };
-        using var plain = new SceneRenderer();
-        var (f1, _, drawnF, primF) = Draw(fast, camera, scene);
-        var (f2, _, _, _) = Draw(fast, camera, scene);
-        var (p, _, drawnP, primP) = Draw(plain, camera, scene);
-        using (f1)
-        using (f2)
-        using (p)
-        {
-            drawnF.ShouldBe(6000);
-            drawnP.ShouldBe(6000);
-            primF.ShouldBe(primP);
-            Same(f1, f2).ShouldBeTrue();
-            var max = 0;
-            for (var y = 0; y < Size; y++)
-            {
-                for (var x = 0; x < Size; x++)
-                {
-                    var c = f1.GetPixel(x, y);
-                    var d = p.GetPixel(x, y);
-                    max = Math.Max(max, Math.Max(Math.Abs(c.Red - d.Red), Math.Max(Math.Abs(c.Green - d.Green), Math.Abs(c.Blue - d.Blue))));
-                }
-            }
+            drawnAb.ShouldBe(6000);
+            drawnBa.ShouldBe(6000);
+            Same(imgAb, imgAb2).ShouldBeTrue();
 
-            max.ShouldBeLessThanOrEqualTo(8);
+            // Sjeciste kruznica (x = 2, y = sqrt(96)): zelena (B) preko crvene (A) kad je B kasnije u sceni, i obrnuto.
+            var p = camera.WorldToScreen(new Point2(2, Math.Sqrt(96)));
+            int GreenSum(SKBitmap bmp) => SumChannel(bmp, (int)p.X, (int)p.Y, c => c.Green);
+            int RedSum(SKBitmap bmp) => SumChannel(bmp, (int)p.X, (int)p.Y, c => c.Red);
+            GreenSum(imgAb).ShouldBeGreaterThan(GreenSum(imgBa));
+            RedSum(imgAb).ShouldBeLessThan(RedSum(imgBa));
+        }
+    }
+
+    private static int SumChannel(SKBitmap bitmap, int cx, int cy, Func<SKColor, byte> channel)
+    {
+        var sum = 0;
+        for (var dx = -2; dx <= 2; dx++)
+        {
+            for (var dy = -2; dy <= 2; dy++)
+            {
+                sum += channel(bitmap.GetPixel(cx + dx, cy + dy));
+            }
+        }
+
+        return sum;
+    }
+
+    [Fact]
+    public void PoredaniUpit_DajeIsteBrojeveKaoObicniUpit_NaFituPanuZoomuIRubovima()
+    {
+        // Potpuno unutra, djelomicno unutra i izvan pogleda; konture istog Id-a. Poredani upit (DecimateSubPixel) mora vidjeti TOCNO isti skup
+        // segmenata kao obicni upit (bez DecimateSubPixel): isti broj vidljivih i nacrtanih, bez duplikata i bez izostavljenih.
+        var scene = new RenderScene(
+            [Ring(7, 0, 0, 10, 1200), Ring(7, 30, 0, 10, 1200), Ring(8, 60, 5, 10, 1200), Ring(9, -25, 0, 4, 800), Ring(9, 90, 40, 12, 1500)],
+            []);
+        var cameras = new List<Camera2D>();
+        var fit = Fit(scene);
+        cameras.Add(fit);
+        var zoomed = Fit(scene);
+        zoomed.ZoomAt(new Point2(Size / 2.0, Size / 2.0), 4.0);
+        cameras.Add(zoomed);
+        var panned = Fit(scene);
+        panned.PanScreen(120, -60);
+        cameras.Add(panned);
+        var edge = Fit(scene);
+        edge.ZoomAt(new Point2(0, Size / 2.0), 3.0); // rub pogleda sijece konture
+        cameras.Add(edge);
+
+        foreach (var camera in cameras)
+        {
+            using var ordered = new SceneRenderer { DecimateSubPixel = true };
+            using var plain = new SceneRenderer();
+            var (o, visO, drawnO, _) = Draw(ordered, camera, scene);
+            var (p, visP, drawnP, _) = Draw(plain, camera, scene);
+            using (o)
+            using (p)
+            {
+                visO.ShouldBe(visP);
+                drawnO.ShouldBe(drawnP);
+                drawnO.ShouldBe(visO);
+            }
         }
     }
 
