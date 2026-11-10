@@ -1148,11 +1148,25 @@ public static class CadSnap
     // Skupi (nepromjenjivi) entiteti: primitivi se grade jednom po instanci. Pozivatelji ih samo čitaju (AddRange kopira).
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadEntity, List<Prim>> HeavyPrimCache = new();
 
+    /// <summary>Proračun LRU-a za INSERT/BLOCK: procjena memorije primitiva (ne jamstvo za cijeli heap).</summary>
+    internal const long BlockCacheBudgetBytes = 256L * 1024 * 1024;
+
+    // INSERT i BLOCK mogu imati desetke tisuća primitiva (≈4,7 MB po bloku), pa su u ograničenom LRU-u; izbačen zapis se po potrebi
+    // iznova gradi iz nepromjenjivog entiteta i daje identičnu listu.
+    private static readonly CadPrimLru BlockLru = new(BlockCacheBudgetBytes);
+
+    internal static CadPrimLru BlockCache => BlockLru;
+
     internal static List<Prim> PrimsOf(CadEntity e)
     {
         // Entiteti su nepromjenjivi, pa se primitivi po instanci pamte (poziv ih samo čita ili kopira). Polilinije su ovdje jer ih je pri
         // hoveru na punom prikazu tisuće u dosegu pokazivača, a svaki poziv iznova gradio desetke MB istih primitiva.
-        if (e is CadText or CadInsert or CadBlock or CadPolyline)
+        if (e is CadInsert or CadBlock)
+        {
+            return BlockLru.GetOrAdd(e, static x => BuildPrims(x));
+        }
+
+        if (e is CadText or CadPolyline)
         {
             return HeavyPrimCache.GetValue(e, static x => BuildPrims(x));
         }
