@@ -275,11 +275,65 @@ internal sealed class CadArrayPreviewTool(Func<CadArrayResult> compute, string d
         return CadToolOutcome.Nothing;
     }
 
+    // Stanje dijaloga se tijekom pregleda ne mijenja, pa se niz računa jednom (prije se računao pri SVAKOM pomaku miša).
+    private IReadOnlyList<CadEntity>? _cached;
+
+    /// <summary>Iznad ovog „opterećenja” (broj poteza svih kopija) pregled crta samo okvire kopija: inače pan/zoom zapinju.</summary>
+    private const int PreviewWeightBudget = 20000;
+
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
     {
+        if (_cached is not null)
+        {
+            return _cached;
+        }
+
         var result = compute();
-        return result.Success && result.Items.Count <= MaxPreviewEntities * 10 ? result.Items : [];
+        if (!result.Success || result.Items.Count > MaxPreviewEntities * 10)
+        {
+            return _cached = [];
+        }
+
+        long weight = 0;
+        foreach (var item in result.Items)
+        {
+            weight += Weight(item, 0);
+            if (weight > PreviewWeightBudget)
+            {
+                break;
+            }
+        }
+
+        if (weight <= PreviewWeightBudget)
+        {
+            return _cached = result.Items;
+        }
+
+        var boxes = new List<CadEntity>(result.Items.Count * 4);
+        foreach (var item in result.Items)
+        {
+            var b = item.Bounds;
+            boxes.Add(Edge(env, b.MinX, b.MinY, b.MaxX, b.MinY));
+            boxes.Add(Edge(env, b.MaxX, b.MinY, b.MaxX, b.MaxY));
+            boxes.Add(Edge(env, b.MaxX, b.MaxY, b.MinX, b.MaxY));
+            boxes.Add(Edge(env, b.MinX, b.MaxY, b.MinX, b.MinY));
+        }
+
+        return _cached = boxes;
     }
+
+    private static CadLine Edge(CadToolEnv env, double x1, double y1, double x2, double y2)
+        => new CadLine(0, env.Layer, new CadPoint(x1, y1), new CadPoint(x2, y2)) { Linetype = "Dashed" };
+
+    private static int Weight(CadEntity entity, int depth) => entity switch
+    {
+        CadInsert insert when depth < 4 => 1 + insert.Definition.Entities.Sum(e => Weight(e, depth + 1)),
+        CadText text => 1 + text.Strokes.Count,
+        CadBlock block => 1 + block.Strokes.Count,
+        CadVectorTextObject vector => 1 + vector.Contours.Count,
+        CadSpline spline => 1 + (spline.Approximation.Count / 8),
+        _ => 1,
+    };
 }
 
 public sealed partial class CadViewerViewModel
