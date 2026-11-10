@@ -600,7 +600,7 @@ public sealed class SceneRenderer : IDisposable
                 var rasterMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxRasterTicks).TotalMilliseconds;
                 var flushMs = System.Diagnostics.Stopwatch.GetElapsedTime(0, _dxFlushTicks).TotalMilliseconds;
                 Diagnostics!(FormattableString.Invariant(
-                    $"scena/raspodjela: geometrija {geometryMs:F0} ms = sortiranje {sortMs:F0} + Skia crtanje (procjena uzorkom) {rasterMs:F0} + ispis nizova u Skiji {flushMs:F0} ({_dxFlushCount} nizova) + preostalo (petlja po segmentu) {Math.Max(0, geometryMs - sortMs - rasterMs - flushMs):F0}; segmenti po grani: izbačeni {_dxCulled}, sub-pixel niz {_dxSub}, isprekidani {_dxDash}, izravno {_dxDirect}; scena: kontura {scene.Contours.Count}, segmenata ukupno {scene.SegmentCount}, vidljivih {_visibleBuffer.Count}, antialiasing {(_stroke.IsAntialias ? "da" : "ne")}, hairline {(_denseHairline ? "da" : "ne")}"));
+                    $"scena/raspodjela: geometrija {geometryMs:F0} ms = sortiranje {sortMs:F0} + Skia crtanje (procjena uzorkom) {rasterMs:F0} + ispis nizova u Skiji {flushMs:F0} ({_dxFlushCount} nizova) + preostalo (petlja po segmentu) {Math.Max(0, geometryMs - sortMs - rasterMs - flushMs):F0}; segmenti po grani: izbačeni {_dxCulled}, sub-pixel niz {_dxSub}, isprekidani {_dxDash}, izravno {_dxDirect}; promjena konture u petlji {_dxSwitch}; grupirano sortiranje {(UseGroupedSort ? "da" : "ne")}; scena: kontura {scene.Contours.Count}, segmenata ukupno {scene.SegmentCount}, vidljivih {_visibleBuffer.Count}, antialiasing {(_stroke.IsAntialias ? "da" : "ne")}, hairline {(_denseHairline ? "da" : "ne")}"));
                 Diagnostics!(FormattableString.Invariant(
                     $"scena: ukupno {total:F0} ms = podloga/ispuna {System.Diagnostics.Stopwatch.GetElapsedTime(tStart, tBeforeQuery).TotalMilliseconds:F0}, upit vidljivih {System.Diagnostics.Stopwatch.GetElapsedTime(tBeforeQuery, tAfterQuery).TotalMilliseconds:F0}, geometrija {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterQuery, tAfterGeometry).TotalMilliseconds:F0}, ostalo {System.Diagnostics.Stopwatch.GetElapsedTime(tAfterGeometry, tEnd).TotalMilliseconds:F0}; vidljivih segmenata {_visibleBuffer.Count}, nacrtano {drawn}, primitiva {primitives}"));
             }
@@ -1005,11 +1005,37 @@ public sealed class SceneRenderer : IDisposable
                 _sortItems = new SceneSegment[count];
             }
 
+            // Ključ: (Id konture, redni broj cachea konture, indeks segmenta). Konture ISTOG entiteta (npr. dijelovi INSERT-a imaju isti Id)
+            // ranije su imale jednake ključeve za jednake indekse, pa ih je nestabilno sortiranje prepleralo i svaki se segment crtao kao
+            // zaseban niz. Sada je svaka kontura uzastopna (redoslijed među konturama istog entiteta = redoslijed nastanka). Redoslijed po Id-u
+            // i po indeksu unutar konture je nepromijenjen. Ako neka kontura ima ≥ 2^20 segmenata, koristi se stari ključ.
+            var grouped = UseGroupedSort;
+            Contour? lastContour = null;
+            var lastSequence = 0;
             for (var i = 0; i < count; i++)
             {
                 var item = _visibleBuffer[i];
                 _sortItems[i] = item;
-                _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
+                if (grouped)
+                {
+                    if (!ReferenceEquals(item.Contour, lastContour))
+                    {
+                        lastContour = item.Contour;
+                        lastSequence = ContourOrder.For(lastContour).Sequence & 0xFFF;
+                        if (lastContour.Polyline.Count >= (1 << 20))
+                        {
+                            grouped = false;
+                            i = -1; // ponovi s jednostavnim ključem
+                            continue;
+                        }
+                    }
+
+                    _sortKeys[i] = ((long)item.Contour.Id << 32) | (((uint)lastSequence << 20) | (uint)item.SegmentIndex);
+                }
+                else
+                {
+                    _sortKeys[i] = ((long)item.Contour.Id << 32) | (uint)item.SegmentIndex;
+                }
             }
 
             var sortStart = Diagnostics is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -1041,21 +1067,28 @@ public sealed class SceneRenderer : IDisposable
         var cachedPatternFound = false;
         var cachedPattern = Array.Empty<float>();
         var cachedPatternScale = 1.0;
+        var cachedKind = ContourKind.Unclassified;
+        var dxSwitch = 0;
+        var pixelScale = camera.Scale;
         for (var i = 0; i < _sortedCount; i++)
         {
             var item = _sortItems[i];
-            if (DisplayTessellation.ShouldCull(item.Contour.Kind, item.Segment, camera.Scale))
-            {
-                dxCulled++;
-                continue;
-            }
-
             if (!ReferenceEquals(item.Contour, cachedContour))
             {
                 cachedContour = item.Contour;
+                dxSwitch++;
+                cachedKind = cachedContour.Kind;
                 cachedSelected = (selectedOnly || skipSelected) && scene.IsContourSelected(cachedContour.Id);
                 cachedKeepStyle = selectedOnly && scene.KeepSelectedStyle && cachedContour.Kind == ContourKind.Unclassified && !scene.IsExcluded(cachedContour);
                 cachedReady = false;
+            }
+
+            // Sub-pixel odluka je ista kao DisplayTessellation.IsSubPixel/ShouldCull (dijagonala * skala < prag), samo bez dohvata segmenta.
+            var sub = DisplayTessellation.IsSubPixel(item.Segment, pixelScale);
+            if (cachedKind != ContourKind.Unclassified && sub)
+            {
+                dxCulled++;
+                continue;
             }
 
             var selected = cachedSelected;
@@ -1085,9 +1118,9 @@ public sealed class SceneRenderer : IDisposable
             var hasPattern = false;
             var linetypePattern = SelectionDashPattern;
             var linetypeScale = 1.0;
-            if (item.Contour.Kind == ContourKind.Unclassified
+            if (cachedKind == ContourKind.Unclassified
                 && (ReferenceEquals(paint, _stroke) || ReferenceEquals(paint, _highlightStroke) || (selectedOnly && ReferenceEquals(paint, _selectionRunStroke)))
-                && (!DisplayTessellation.IsSubPixel(item.Segment, camera.Scale) || (keepStyle && item.Segment is LineSeg)))
+                && (!sub || (keepStyle && item.Segment is LineSeg)))
             {
                 if (!keepStyle && cachedPatternFound)
                 {
@@ -1114,11 +1147,12 @@ public sealed class SceneRenderer : IDisposable
                 continue;
             }
 
-            if (item.Contour.Kind == ContourKind.Unclassified && DisplayTessellation.IsSubPixel(item.Segment, camera.Scale))
+            if (cachedKind == ContourKind.Unclassified && sub)
             {
                 dxSub++;
                 var a = camera.WorldToScreen(item.Segment.StartPoint);
                 var b = camera.WorldToScreen(item.Segment.EndPoint);
+
                 var continues = _runContour is not null
                     && ReferenceEquals(_runContour, item.Contour)
                     && ReferenceEquals(_runPaint, paint)
@@ -1176,6 +1210,7 @@ public sealed class SceneRenderer : IDisposable
         _dxSub = dxSub;
         _dxDash = dxDash;
         _dxDirect = dxDirect;
+        _dxSwitch = dxSwitch;
         return drawn;
     }
 
@@ -1189,7 +1224,11 @@ public sealed class SceneRenderer : IDisposable
     private int _dxSub;
     private int _dxDash;
     private int _dxDirect;
+    private int _dxSwitch;
     private int _dxSampleCounter;
+
+    // Prekidači samo za A/B mjerenje (okolišna varijabla INOSTVOR_FLAT=0 / INOSTVOR_GROUP=0); zadano je uključeno. Ne mijenjaju geometriju.
+    private static readonly bool UseGroupedSort = Environment.GetEnvironmentVariable("INOSTVOR_GROUP") != "0";
 
     // Uzorci tipova linija u jedinicama crteža (kao acad.lin pri LTSCALE 1): crta, razmak, ... (točka ≈ 0,5).
     private static IReadOnlyDictionary<string, float[]> LinetypePatterns => Scene.LinetypePatternLibrary.Patterns;
@@ -1439,11 +1478,8 @@ public sealed class SceneRenderer : IDisposable
         var drawn = 0;
         if (_runContour is not null && _runPaint is not null)
         {
-            // Olovka je zajednička i već je namještena za SLJEDEĆU konturu: privremeno vrati boju niza, a nakon ispisa vrati stanje.
-            var currentColor = _runPaint.Color;
-            var currentWidth = _runPaint.StrokeWidth;
-            _runPaint.Color = _runColor;
-            _runPaint.StrokeWidth = _runWidth;
+            // Olovka je zajednička i već je namještena za SLJEDEĆU konturu: boja niza se vraća SAMO kad se niz stvarno crta olovkom
+            // (višetočkasti put); pojedinačne linije idu u paket koji sam postavlja boju, pa nema nativnih poziva po segmentu.
             if (_runTailPending && _runPoints.Count > 0 && _runPoints[^1] != _runLastEnd)
             {
                 _runPoints.Add(_runLastEnd);
@@ -1484,7 +1520,13 @@ public sealed class SceneRenderer : IDisposable
                     _runPath.LineTo(_runPoints[i]);
                 }
 
+                var currentColor = _runPaint.Color;
+                var currentWidth = _runPaint.StrokeWidth;
+                _runPaint.Color = _runColor;
+                _runPaint.StrokeWidth = _runWidth;
                 canvas.DrawPath(_runPath, _runPaint);
+                _runPaint.Color = currentColor;
+                _runPaint.StrokeWidth = currentWidth;
                 drawn = _runPoints.Count - 1;
             }
 
@@ -1493,9 +1535,6 @@ public sealed class SceneRenderer : IDisposable
                 _dxFlushTicks += System.Diagnostics.Stopwatch.GetTimestamp() - flushStart;
                 _dxFlushCount++;
             }
-
-            _runPaint.Color = currentColor;
-            _runPaint.StrokeWidth = currentWidth;
         }
 
         ResetRun();
