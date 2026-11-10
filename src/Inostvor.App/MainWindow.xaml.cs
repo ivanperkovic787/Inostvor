@@ -1673,6 +1673,12 @@ public sealed partial class MainWindow : Window
         else if (e.Key == Windows.System.VirtualKey.Escape)
         {
             CadCommandInput.Text = string.Empty;
+            if (Controls.CadBlockDialogs.CloseActive())
+            {
+                e.Handled = true;
+                return;
+            }
+
             CadViewer.CancelGesture();
             if (CadViewer.IsDistanceActive)
             {
@@ -1886,7 +1892,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (e.Key == Windows.System.VirtualKey.Escape && CadViewer.CancelGesture())
+            if (e.Key == Windows.System.VirtualKey.Escape && (Controls.CadBlockDialogs.CloseActive() || CadViewer.CancelGesture()))
             {
                 e.Handled = true;
                 return;

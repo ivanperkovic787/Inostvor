@@ -818,6 +818,18 @@ internal static class CadBlockDialogs
     /// <summary>Pokazivač je iznad plutajućeg dijaloga: glavni prozor vraća sistemsku strelicu (skrivena je nad crtežom).</summary>
     internal static event Action? DialogPointerOver;
 
+    /// <summary>Zatvara otvoreni plutajući dijalog kao „Odustani” (Esc izvan dijaloga, npr. iz naredbenog retka). Vraća je li nešto zatvoreno.</summary>
+    internal static bool CloseActive()
+    {
+        if (_activePopup is { IsOpen: true } popup)
+        {
+            popup.IsOpen = false;
+            return true;
+        }
+
+        return false;
+    }
+
     // Samo jedan dijalog istodobno: novi zatvara prethodni (nemodalni prozori se inače mogu gomilati).
     private static Microsoft.UI.Xaml.Controls.Primitives.Popup? _activePopup;
 

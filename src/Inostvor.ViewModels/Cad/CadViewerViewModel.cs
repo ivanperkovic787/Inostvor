@@ -2127,7 +2127,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
         else if (_selection.Count == 1 && doc.FindEntity(_selection.Ids.First()) is { } e)
         {
-            SelectionTitle = CadEntityDescription.Title(e);
+            SelectionTitle = e is CadInsert namedInsert
+                ? CadEntityDescription.Title(e) + Environment.NewLine + "Naziv bloka: " + namedInsert.BlockName
+                : CadEntityDescription.Title(e);
             var geometry = CadPropertyRows.Geometry(e, unit);
             if (geometry.Count > 0)
             {

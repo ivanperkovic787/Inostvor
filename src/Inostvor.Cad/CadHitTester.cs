@@ -55,6 +55,18 @@ public static class CadHitTester
                 continue;
             }
 
+            if (e is CadConstructionLine guide)
+            {
+                // XLINE/RAY su neograničeni: okvir entiteta je samo ishodište, pa se Crossing provjerava nad pravcem (Window ih ne bira).
+                var (ga, gb) = guide.Extent(GuideReach);
+                if (crossing && SegmentTouches(ga, gb, window))
+                {
+                    result.Add(e);
+                }
+
+                continue;
+            }
+
             var box = e.Bounds;
             if (crossing ? window.Intersects(box) : window.Contains(box))
             {
@@ -63,5 +75,51 @@ public static class CadHitTester
         }
 
         return result;
+    }
+
+    private const double GuideReach = 1e7;
+
+    /// <summary>Dužina siječe ili dodiruje pravokutnik (Liang–Barsky).</summary>
+    private static bool SegmentTouches(CadPoint a, CadPoint b, CadBounds w)
+    {
+        double t0 = 0, t1 = 1;
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        Span<double> p = [-dx, dx, -dy, dy];
+        Span<double> q = [a.X - w.MinX, w.MaxX - a.X, a.Y - w.MinY, w.MaxY - a.Y];
+        for (var i = 0; i < 4; i++)
+        {
+            if (p[i] == 0)
+            {
+                if (q[i] < 0)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            var t = q[i] / p[i];
+            if (p[i] < 0)
+            {
+                if (t > t1)
+                {
+                    return false;
+                }
+
+                t0 = Math.Max(t0, t);
+            }
+            else
+            {
+                if (t < t0)
+                {
+                    return false;
+                }
+
+                t1 = Math.Min(t1, t);
+            }
+        }
+
+        return true;
     }
 }

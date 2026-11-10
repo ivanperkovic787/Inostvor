@@ -1275,6 +1275,14 @@ public sealed partial class CadViewerViewModel
                 }
 
                 break;
+            case CadInsert insert:
+                // Blok se u pregledu crta kao svoj sadržaj (razbijeno samo za prikaz; ugniježđeni blokovi rekurzivno).
+                foreach (var part in insert.Explode())
+                {
+                    SamplePreview(part, paths);
+                }
+
+                break;
             case CadBlock block:
                 foreach (var stroke in block.Strokes)
                 {
