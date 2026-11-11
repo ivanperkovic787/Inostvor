@@ -42,6 +42,163 @@ public static class CadHatchBoundary
         return FaceAround(split, point);
     }
 
+    /// <summary>
+    /// Zatvorene konture koje čini LANAC više odvojenih objekata (npr. dva luka kao leća, tri linije kao trokut): krajevi objekata
+    /// spajaju se unutar tolerancije, a lanac je kontura samo ako se u svakom čvoru spajaju točno dva kraja (bez račvanja).
+    /// Objekti koji su sami po sebi zatvoreni (krug, zatvorena polilinija) ovdje se ne vraćaju: njih daje <see cref="CadHatchFill.RingOf"/>.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<CadPoint>> ClosedChains(IEnumerable<CadEntity> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        var paths = new List<List<CadPoint>>();
+        var temp = new List<Seg>();
+        foreach (var entity in entities)
+        {
+            if (entity is not (CadLine or CadArc or CadPolyline or CadSpline or CadEllipse))
+            {
+                continue;
+            }
+
+            temp.Clear();
+            Tessellate(entity, temp);
+            if (temp.Count == 0)
+            {
+                continue;
+            }
+
+            var path = new List<CadPoint>(temp.Count + 1) { new(temp[0].Ax, temp[0].Ay) };
+            foreach (var s in temp)
+            {
+                path.Add(new CadPoint(s.Bx, s.By));
+            }
+
+            if (Math.Abs(path[0].X - path[^1].X) <= Snap && Math.Abs(path[0].Y - path[^1].Y) <= Snap)
+            {
+                continue; // već zatvorena kontura
+            }
+
+            paths.Add(path);
+            if (paths.Count > MaxSegments)
+            {
+                return [];
+            }
+        }
+
+        var coords = new List<CadPoint>();
+        var map = new Dictionary<(long, long), int>();
+
+        int Node(CadPoint p)
+        {
+            var kx = (long)Math.Round(p.X / Snap);
+            var ky = (long)Math.Round(p.Y / Snap);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    if (map.TryGetValue((kx + dx, ky + dy), out var id)
+                        && Math.Abs(coords[id].X - p.X) <= Snap && Math.Abs(coords[id].Y - p.Y) <= Snap)
+                    {
+                        return id;
+                    }
+                }
+            }
+
+            coords.Add(p);
+            map[(kx, ky)] = coords.Count - 1;
+            return coords.Count - 1;
+        }
+
+        var starts = new int[paths.Count];
+        var ends = new int[paths.Count];
+        var incident = new List<List<int>>();
+        for (var i = 0; i < paths.Count; i++)
+        {
+            starts[i] = Node(paths[i][0]);
+            ends[i] = Node(paths[i][^1]);
+            while (incident.Count < coords.Count)
+            {
+                incident.Add([]);
+            }
+
+            incident[starts[i]].Add(i);
+            incident[ends[i]].Add(i);
+        }
+
+        var result = new List<IReadOnlyList<CadPoint>>();
+        var seen = new bool[paths.Count];
+        for (var first = 0; first < paths.Count; first++)
+        {
+            if (seen[first])
+            {
+                continue;
+            }
+
+            // Komponenta povezanih objekata; kontura samo ako je svaki čvor stupnja 2.
+            var component = new List<int>();
+            var stack = new Stack<int>();
+            stack.Push(first);
+            seen[first] = true;
+            var simple = true;
+            while (stack.Count > 0)
+            {
+                var edge = stack.Pop();
+                component.Add(edge);
+                foreach (var node in new[] { starts[edge], ends[edge] })
+                {
+                    if (incident[node].Count != 2)
+                    {
+                        simple = false;
+                    }
+
+                    foreach (var other in incident[node])
+                    {
+                        if (!seen[other])
+                        {
+                            seen[other] = true;
+                            stack.Push(other);
+                        }
+                    }
+                }
+            }
+
+            if (!simple || component.Count < 2)
+            {
+                continue;
+            }
+
+            var ring = new List<CadPoint>();
+            var used = new HashSet<int>();
+            var current = first;
+            var atNode = starts[first];
+            while (used.Add(current))
+            {
+                var forward = starts[current] == atNode;
+                var path = paths[current];
+                for (var k = ring.Count == 0 ? 0 : 1; k < path.Count; k++)
+                {
+                    ring.Add(forward ? path[k] : path[path.Count - 1 - k]);
+                }
+
+                atNode = forward ? ends[current] : starts[current];
+                var next = incident[atNode].FirstOrDefault(e => e != current, -1);
+                if (next < 0)
+                {
+                    break;
+                }
+
+                current = next;
+            }
+
+            if (used.Count == component.Count && ring.Count >= 4)
+            {
+                ring.RemoveAt(ring.Count - 1); // zadnja točka = prva
+                result.Add(ring);
+            }
+        }
+
+        return result;
+    }
+
     // ---- razbijanje entiteta u dužine
 
     private static void Add(List<Seg> list, CadPoint a, CadPoint b)

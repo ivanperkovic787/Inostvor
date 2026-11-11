@@ -100,6 +100,8 @@ internal sealed class CadHatchEditTool : CadTool
         return new CadToolOutcome(new CadToolEdit([], [], replaced, "Izmjena: HATCH"), "  " + message, End: true);
     }
 
+    public override bool PreviewNeedsCursor => false;
+
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
     {
         if (!IsEditing)

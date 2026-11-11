@@ -1185,6 +1185,12 @@ public sealed partial class CadViewerViewModel
             paths.AddRange(own.Select(p => p with { Rgb = rgb, Linetype = linetype, LinetypeScale = ltScale }));
         }
 
+        // Alati čiji pregled ne ovisi o pokazivaču (HATCH) zadržavaju pregled i kad je miš nad panelom.
+        if (effective is null && !tool.PreviewNeedsCursor)
+        {
+            effective = new Point2(0, 0);
+        }
+
         if (effective is { } p && double.IsFinite(p.X) && double.IsFinite(p.Y))
         {
             // Pomoćna linija (gumica) od bazne točke do pokazivača za izmjene: vidi se smjer pomaka.

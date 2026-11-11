@@ -18,11 +18,14 @@ namespace Inostvor.App.Controls;
 /// </summary>
 internal static class HatchDialog
 {
-    private const double SwatchWidth = 84;
+    private const double SwatchWidth = 72;
 
-    private const double SwatchHeight = 56;
+    private const double SwatchHeight = 44;
 
     private static Action? _closeCurrent;
+
+    /// <summary>Zadnji položaj panela u sesiji (null = zadani).</summary>
+    private static (double X, double Y)? _lastOffset;
 
     private static readonly string[] IslandNames = ["Normalno", "Vanjsko", "Zanemari"];
 
@@ -60,6 +63,8 @@ internal static class HatchDialog
         var buttons = new List<ToggleButton>();
         var grid = new Grid { ColumnSpacing = 6, RowSpacing = 6 };
         const int perRow = 4;
+        grid.ColumnSpacing = 4;
+        grid.RowSpacing = 4;
         for (var c = 0; c < perRow; c++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -110,71 +115,59 @@ internal static class HatchDialog
         }
 
         // Otoci: tri sličice (normalno / vanjsko / zanemari) umjesto padajućeg popisa.
-        var islandButtons = new List<ToggleButton>();
-        var islandRow = new Grid { ColumnSpacing = 6 };
+        // Kompaktni izbor (radio u retku) umjesto velikih gumba; objašnjenje u opisu ispod.
+        var islandHint = new TextBlock { Text = IslandHints[selectedIslands], FontSize = 11, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        var islandRow = new RadioButtons { MaxColumns = 3, SelectedIndex = selectedIslands };
         for (var i = 0; i < IslandNames.Length; i++)
         {
-            islandRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var index = i;
-            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new Border
-            {
-                BorderBrush = stroke,
-                BorderThickness = new Thickness(1),
-                Opacity = 0.9,
-                Child = IslandSwatch(i, stroke),
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            content.Children.Add(new TextBlock { Text = IslandNames[i], FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            var button = new ToggleButton
-            {
-                Content = content,
-                IsChecked = i == selectedIslands,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Padding = new Thickness(4),
-                MinHeight = 0,
-            };
-            ToolTipService.SetToolTip(button, IslandHints[i]);
-            button.Click += (_, _) =>
-            {
-                selectedIslands = index;
-                for (var k = 0; k < islandButtons.Count; k++)
-                {
-                    islandButtons[k].IsChecked = k == index;
-                }
-
-                live();
-            };
-            islandButtons.Add(button);
-            Grid.SetColumn(button, i);
-            islandRow.Children.Add(button);
+            var item = new RadioButton { Content = IslandNames[i], MinHeight = 0, Padding = new Thickness(6, 0, 12, 0) };
+            ToolTipService.SetToolTip(item, IslandHints[i]);
+            islandRow.Items.Add(item);
         }
+
+        islandRow.SelectionChanged += (_, _) =>
+        {
+            if (islandRow.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            selectedIslands = islandRow.SelectedIndex;
+            islandHint.Text = IslandHints[selectedIslands];
+            live();
+        };
 
         // Vrste u području koje se pomiče prema dolje: novih vrsta može biti još.
         var patternScroll = new ScrollViewer
         {
             Content = grid,
-            MaxHeight = 250,
+            MaxHeight = 190,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Padding = new Thickness(0, 0, 12, 0),
         };
 
-        var panel = new StackPanel { Spacing = 6, MinWidth = 600 };
-        panel.Children.Add(new TextBlock { Text = "Vrsta šrafure", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        angle.Width = 72;
+        spacing.Width = 72;
+        var numbers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        numbers.Children.Add(new TextBlock { Text = "Kut (°)", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 });
+        numbers.Children.Add(angle);
+        numbers.Children.Add(new TextBlock { Text = "Razmak", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, Margin = new Thickness(12, 0, 0, 0) });
+        numbers.Children.Add(spacing);
+
+        var panel = new StackPanel { Spacing = 8, MinWidth = 440 };
         panel.Children.Add(patternScroll);
-        panel.Children.Add(Row("Kut (°)", angle));
-        panel.Children.Add(Row("Razmak", spacing));
-        panel.Children.Add(new TextBlock { Text = "Otoci (konture unutar područja)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+        panel.Children.Add(numbers);
+        panel.Children.Add(new TextBlock { Text = "Otoci", FontSize = 12, Opacity = 0.75, Margin = new Thickness(0, 2, 0, -4) });
         panel.Children.Add(islandRow);
+        panel.Children.Add(islandHint);
         panel.Children.Add(problem);
         panel.Children.Add(new TextBlock
         {
-            Text = "Šrafura nastaje na sloju HATCH kao jedan objekt; EXPLODE ga razbija u linije. Razmak je u jedinicama crteža (kod cigle i saća veličina elementa). Nakon odabira područja pritisnite Enter.",
+            Text = "Sloj HATCH, jedan objekt (EXPLODE razbija u linije). Nakon odabira područja pritisnite Enter.",
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Opacity = 0.7,
+            FontSize = 11,
+            Opacity = 0.55,
         });
 
         // Neispravan unos ne zatvara prozor: poruka ostaje u prozoru.
@@ -255,8 +248,8 @@ internal static class HatchDialog
         }
 
         content.MinWidth = 0;
-        content.Width = 600;
-        var popup = new Popup { XamlRoot = xamlRoot, IsLightDismissEnabled = false, HorizontalOffset = 24, VerticalOffset = 48 };
+        content.Width = 440;
+        var popup = new Popup { XamlRoot = xamlRoot, IsLightDismissEnabled = false, HorizontalOffset = _lastOffset?.X ?? 24, VerticalOffset = _lastOffset?.Y ?? 48 };
         setLive(() =>
         {
             if (read().Ok)
@@ -313,7 +306,7 @@ internal static class HatchDialog
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x01, 0, 0, 0)), // prozirno, ali hvata miš
             Child = new TextBlock
             {
-                Text = (edit ? "Izmjena šrafure (HATCHEDIT)" : "Šrafura (HATCH)") + " — povucite za pomak; pregled se mijenja uživo",
+                Text = edit ? "Izmjena šrafure" : "Šrafura",
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             },
         };
@@ -338,6 +331,7 @@ internal static class HatchDialog
             var now = e.GetCurrentPoint(null).Position;
             popup.HorizontalOffset = Math.Max(0, startLeft + (now.X - dragStart.X));
             popup.VerticalOffset = Math.Max(0, startTop + (now.Y - dragStart.Y));
+            _lastOffset = (popup.HorizontalOffset, popup.VerticalOffset);
         };
         title.PointerReleased += (sender, e) =>
         {

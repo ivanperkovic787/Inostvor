@@ -88,6 +88,8 @@ internal sealed class CadHatchTool : CadTool
         return new CadToolOutcome(new CadToolEdit([], [block], [], "Crtanje: HATCH"), "  " + message, End: true);
     }
 
+    public override bool PreviewNeedsCursor => false;
+
     public override IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor)
     {
         if (_settings.PickPoint)

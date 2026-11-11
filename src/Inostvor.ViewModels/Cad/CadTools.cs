@@ -141,6 +141,9 @@ internal abstract class CadTool
     /// <summary>Pregled rezultata za trenutni položaj pokazivača (entiteti s Id 0; prazno = bez pregleda).</summary>
     public virtual IReadOnlyList<CadEntity> Preview(CadToolEnv env, Point2 cursor) => [];
 
+    /// <summary>Pregled ovisi o položaju pokazivača. False = pregled se crta i kad je pokazivač izvan platna (npr. nad panelom).</summary>
+    public virtual bool PreviewNeedsCursor => true;
+
     protected static CadPoint Cp(Point2 p) => new(p.X, p.Y);
 
     protected static double Distance(Point2 a, Point2 b)

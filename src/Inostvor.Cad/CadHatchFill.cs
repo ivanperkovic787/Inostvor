@@ -203,7 +203,7 @@ public static class CadHatchFill
     {
         ArgumentNullException.ThrowIfNull(entities);
         var all = entities as IReadOnlyCollection<CadEntity> ?? entities.ToList();
-        var rings = all.SelectMany(RingsOf).ToList();
+        var rings = all.SelectMany(RingsOf).Concat(CadHatchBoundary.ClosedChains(all)).ToList(); // + zatvoreni lanci više objekata (npr. dva luka kao leća)
 
         // Rub iz presjecišta svih objekata (područje omeđeno s više linija/lukova); ako ga nema, najmanja zatvorena kontura koja sadrži točku.
         var outer = CadHatchBoundary.Find(all, point) ?? rings.Where(r => Contains(r, point)).OrderBy(Area).FirstOrDefault();
