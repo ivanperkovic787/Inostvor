@@ -950,10 +950,8 @@ public static class CadSnap
             if (len2 > 0)
             {
                 var t = (((b.X - pr.X1) * dx) + ((b.Y - pr.Y1) * dy)) / len2;
-                if (t >= -Eps && t <= 1 + Eps)
-                {
-                    result.Add(new CadPoint(pr.X1 + (t * dx), pr.Y1 + (t * dy)));
-                }
+                // Podnožje može pasti i na produžetak dužine (kao AutoCAD): pokazivač je već na toj dužini, pa je jasno koju liniju korisnik misli.
+                result.Add(new CadPoint(pr.X1 + (t * dx), pr.Y1 + (t * dy)));
             }
 
             return result;

@@ -128,6 +128,20 @@ public sealed class CadSnapTests
     }
 
     [Fact]
+    public void Perpendicular_PokazivacNaDuzini_NozisteIzvanDuzineDaleko_Nudi()
+    {
+        var d = Doc(Line(0, 0, 0, 10)); // okomita linija x=0, y 0..10
+
+        // Pokazivač je na liniji (y=9), a baza je ispod nje (20,-30): nožište (0,-30) je izvan dužine i daleko od miša, ali se nudi.
+        var r = CadSnap.Find(d, new CadPoint(0.1, 9), Tol, CadSnapKinds.Perpendicular, new CadPoint(20, -30));
+
+        var hit = r.ShouldNotBeNull();
+        hit.Kind.ShouldBe(CadSnapKinds.Perpendicular);
+        hit.Point.X.ShouldBe(0, Eps);
+        hit.Point.Y.ShouldBe(-30, Eps);
+    }
+
+    [Fact]
     public void Perpendicular_PokazivacDalekOdLinijeIPoduzetka_NeNudiSe()
     {
         var d = Doc(Line(0, 0, 10, 0));

@@ -297,7 +297,8 @@ public sealed partial class CadViewerViewModel
         var p = new CadPoint(world.X, world.Y);
         var origin = SnapBase is { } o ? new CadPoint(o.X, o.Y) : (CadPoint?)null;
 
-        if ((_orthoOn || TemporaryOrtho) && origin is { } oo)
+        // RECT: druga točka je dijagonalni kut; ORTHO bi je sveo na liniju (nulta visina/širina) pa pregled nestaje (kao u AutoCAD-u).
+        if ((_orthoOn || TemporaryOrtho) && origin is { } oo && _tool is not (CadRectTool or CadPolygonTool or CadEllipseTool))
         {
             if (_snapGridOn && !_polarSnapType)
             {

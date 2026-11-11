@@ -2059,9 +2059,16 @@ public sealed partial class MainWindow : Window
         return null;
     }
 
+    /// <summary>
+    /// Ctrl je pritisnut, ali NE kao dio AltGr: Windows AltGr (hrvatska tipkovnica: AltGr+V = @, AltGr+B = {...) javlja kao Ctrl+Alt,
+    /// pa bi Ctrl+V pokrenuo lijepljenje umjesto upisa znaka.
+    /// </summary>
     private static bool IsControlDown()
         => Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+        && !Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     private static bool IsShiftDown()
