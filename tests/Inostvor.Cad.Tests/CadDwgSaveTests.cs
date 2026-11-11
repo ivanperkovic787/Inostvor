@@ -164,6 +164,33 @@ public sealed class CadDwgSaveTests : IDisposable
     }
 
     [Fact]
+    public void Blok_s_kotama_i_vodilicama_zapisuje_se_u_DWG()
+    {
+        var members = new CadEntity[]
+        {
+            new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(30, 0)),
+            new CadDimension(0, "0", CadDimKind.Linear, CadDimStyle.Default, new CadPoint(0, 0), new CadPoint(30, 0), new CadPoint(0, -10), default),
+            new CadConstructionLine(0, "0", new CadPoint(0, 0), new CadPoint(1, 0), true),
+            new CadConstructionLine(0, "0", new CadPoint(0, 0), new CadPoint(0, 1), false),
+        };
+        var doc = new CadDocument();
+        doc.Add(new CadInsert(0, "0", new CadBlockDefinition("PLOCA", new CadPoint(0, 0), members), new CadPoint(5, 5)));
+
+        var assessment = _saver.Assess(doc, P("bk.dwg"));
+        assessment.Allowed.ShouldBeTrue();
+        assessment.RequiresAcknowledgement.ShouldBeFalse();
+
+        Export(doc, "bk.dwg").Success.ShouldBeTrue();
+
+        var back = Read(P("bk.dwg"));
+        var record = back.BlockRecords["PLOCA"];
+        record.Entities.OfType<Line>().Count().ShouldBe(1);
+        record.Entities.OfType<Dimension>().Count().ShouldBe(1);
+        record.Entities.OfType<Ray>().Count().ShouldBe(1);
+        record.Entities.OfType<XLine>().Count().ShouldBe(1);
+    }
+
+    [Fact]
     public void NezapisivSpline_SeOdbija()
     {
         var doc = new CadDocument();

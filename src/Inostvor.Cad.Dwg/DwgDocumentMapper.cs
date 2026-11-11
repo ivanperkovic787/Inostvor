@@ -168,7 +168,7 @@ internal static class DwgDocumentMapper
         }
 
         // Jedan CAD entitet → entiteti DWG-a; isti kod za crtež i za članove bloka (blokovi ne smiju imati uži popis tipova od crteža).
-        // null = tip se ne zapisuje. blockName != null: član definicije bloka (kote i vodilice se u blokove ne zapisuju).
+        // null = tip se ne zapisuje. blockName != null: član definicije bloka (isti popis tipova kao na vrhu crteža, uključujući kote i vodilice).
         List<Entity>? Build(CadEntity e, string? blockName)
         {
             List<Entity> One(Entity target)
@@ -182,14 +182,14 @@ internal static class DwgDocumentMapper
             {
                 case CadInsert insertEntity:
                     return One(InsertOf(insertEntity));
-                case CadConstructionLine guide when blockName is null:
+                case CadConstructionLine guide:
                     Entity guideEntity = guide.IsRay
                         ? new Ray { StartPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) }
                         : new XLine { FirstPoint = P(guide.Origin), Direction = new XYZ(guide.Unit.X, guide.Unit.Y, 0) };
                     return One(guideEntity);
                 case CadText text:
                     return One(BuildText(text));
-                case CadDimension dim when blockName is null:
+                case CadDimension dim:
                     dimensionBlocks++;
                     return One(BuildDimension(doc, dim, LayerOf(dim.Layer), dimensionBlocks));
                 case CadLine l:
