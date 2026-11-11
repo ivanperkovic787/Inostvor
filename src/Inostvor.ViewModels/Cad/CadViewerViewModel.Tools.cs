@@ -335,6 +335,9 @@ public sealed partial class CadViewerViewModel
     /// <summary>Naredba crtanja ili izmjene je aktivna.</summary>
     public bool IsToolActive => _tool is not null;
 
+    /// <summary>Aktivan je PAN: sučelje umjesto križa prikazuje ručicu, a lijeva tipka povlači crtež.</summary>
+    public bool IsPanMode => _tool is CadPanTool;
+
     /// <summary>Naredba trenutno traži odabir objekata (klik ili okvir): pokazivač je tada samo mali kvadratić (pickbox), bez križa.</summary>
     public bool IsPickingObjects => _tool is { Wants: CadToolWants.Entity or CadToolWants.Selection };
 
@@ -917,6 +920,11 @@ public sealed partial class CadViewerViewModel
     private bool CommitToolEdit(CadToolEdit edit, bool selectAdded, CadTool? tool = null)
     {
         var document = _document!;
+        if (EnsureLayersExist(edit.Add.Concat(edit.Replace)))
+        {
+            AfterLayerChange();
+        }
+
         try
         {
             var added = document.ApplyEdit(edit.Remove, edit.Add, edit.Replace, edit.Description, edit.ContinueGroup);

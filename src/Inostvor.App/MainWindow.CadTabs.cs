@@ -38,12 +38,9 @@ public sealed partial class MainWindow
             CadTabPanel.Children.Add(BuildCadTabItem(tab));
         }
 
-        if (CadViewer.Tabs.Count > 0)
-        {
-            CadTabPanel.Children.Add(BuildNewCadTabButton());
-        }
-
-        CadTabStrip.Visibility = CadViewer.Tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // "+" je uvijek vidljiv (i bez otvorenih crteža), pa se novi crtež može započeti odmah.
+        CadTabPanel.Children.Add(BuildNewCadTabButton());
+        CadTabStrip.Visibility = Visibility.Visible;
         RefreshCadTabStrip();
     }
 

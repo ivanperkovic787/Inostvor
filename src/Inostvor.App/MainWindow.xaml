@@ -317,7 +317,7 @@
         <MenuBar x:Name="CadMenuBar" Grid.Column="0">
           <MenuBarItem Title="Datoteka">
             <MenuFlyoutItem x:Name="CadMenuNew" Text="Novi crtež" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
-            <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DWG/DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
             <MenuFlyoutSeparator />
@@ -426,7 +426,7 @@
             </Viewbox>
           </Button>
           <Button x:Name="CadOpenButton" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}"
-                  ToolTipService.ToolTip="Otvori DXF samo za čitanje (izvor se nikad ne mijenja)">
+                  ToolTipService.ToolTip="Otvori DWG/DXF (OPEN)">
             <Viewbox Width="26" Height="26">
               <Canvas Width="20" Height="20">
                 <Path Data="M3,12 V3 H17 V17 H8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
@@ -978,7 +978,7 @@
                                Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
           <TextBlock x:Name="CadEmptyHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                      TextAlignment="Center" FontSize="15" LineHeight="24" Foreground="#FFB0B0B0"
-                     Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DXF." />
+                     Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DWG/DXF.&#x0A;Ili kliknite + gore lijevo za novi crtež." />
         </Grid>
 
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Boja, tip i mjerilo linije te debljina nalaze se u odjeljku Općenito. -->

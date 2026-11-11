@@ -102,12 +102,44 @@ public sealed partial class CadViewerViewModel
             }
         }
 
+        // Sigurnosna mreža: svaki sloj kojim se objekti koriste mora postojati u ciljnom crtežu (inače se crtaju sivo, bez svojstava sloja).
+        added |= EnsureLayersExist(clipboard.Entities);
         if (added)
         {
             AfterLayerChange();
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Stvara slojeve koje entiteti koriste, a u crtežu ne postoje (npr. EXPLODE teksta u crtežu bez sloja TEXT): poznati automatski slojevi
+    /// dobivaju svoja svojstva, ostali zadana. <c>true</c> = barem jedan sloj je dodan (pozivatelj osvježava popis slojeva).
+    /// </summary>
+    private bool EnsureLayersExist(IEnumerable<CadEntity> entities)
+    {
+        if (_document is null)
+        {
+            return false;
+        }
+
+        var added = false;
+        foreach (var name in entities.Select(e => e.Layer).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            if (string.IsNullOrEmpty(name) || _document.FindLayer(name) is not null)
+            {
+                continue;
+            }
+
+            var known = new[]
+            {
+                CadAutoLayers.TextLayer, CadAutoLayers.HatchLayer, CadDimension.DimensionLayer, CadDimension.AxisLayer, CadPointMark.PointLayer,
+            }.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+            _document.AddLayer(known ?? new CadLayer(name), "Sloj " + name);
+            added = true;
+        }
+
+        return added;
     }
 
     private void HatchPickedForEdit(CadBlock block)

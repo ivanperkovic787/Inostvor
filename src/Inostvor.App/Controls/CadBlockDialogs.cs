@@ -634,11 +634,25 @@ internal static class CadBlockDialogs
         var body = new StackPanel();
         body.Children.Add(rectPanel);
         body.Children.Add(polarPanel);
+        var bodyScroll = new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+
+        // Rastvaranjem bazne točke sadržaj raste ispod ruba okvira: odmah se pomakne do kraja da se vidi.
+        more.Expanding += (_, _) => bodyScroll.DispatcherQueue.TryEnqueue(() =>
+        {
+            bodyScroll.UpdateLayout();
+            bodyScroll.ChangeView(null, bodyScroll.ScrollableHeight, null, disableAnimation: true);
+        });
         var frameBox = new Border
         {
-            Child = body,
+            // Okvir ima stalnu veličinu, a rastvoreni Expander (bazna točka) se ne smije odrezati: sadržaj se pomiče.
+            Child = bodyScroll,
             Width = 340,
-            Height = 420,
+            Height = 520,
             Padding = new Thickness(10),
             BorderThickness = new Thickness(1),
             BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush", Microsoft.UI.Colors.Gray),

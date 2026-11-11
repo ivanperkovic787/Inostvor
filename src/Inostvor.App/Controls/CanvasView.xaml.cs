@@ -639,6 +639,22 @@ public sealed partial class CanvasView : UserControl
         const double Half = 5.0;
         var picking = Context is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPickingObjects: true };
 
+        if (Context is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPanMode: true })
+        {
+            CrossH.Visibility = Visibility.Collapsed;
+            CrossV.Visibility = Visibility.Collapsed;
+            PickBox.Visibility = Visibility.Collapsed;
+            ShowHandIcon(x, y, _isPanning);
+            CrosshairLayer.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (_handIcon is not null)
+        {
+            _handIcon.Visibility = Visibility.Collapsed;
+        }
+
+        PickBox.Visibility = Visibility.Visible;
         var lines = picking ? Visibility.Collapsed : Visibility.Visible;
         CrossH.Visibility = lines;
         CrossV.Visibility = lines;
@@ -665,6 +681,96 @@ public sealed partial class CanvasView : UserControl
         _crosshair = e.GetCurrentPoint(Canvas).Position;
         HideSystemCursor();
         PlaceCrosshair();
+    }
+
+    // PAN: vlastiti pokazivač — otvorena šaka (dlan), a dok se povlači zatvorena. Crta se u istom sloju kao križ.
+    private Microsoft.UI.Xaml.Shapes.Path? _handIcon;
+
+    /// <summary>Zaobljeni pravokutnik (WinUI RectangleGeometry nema polumjer): luk u svakom kutu.</summary>
+    private static Microsoft.UI.Xaml.Media.PathGeometry HandRect(double x, double y, double w, double h, double r, double angle = 0)
+    {
+        r = Math.Min(r, Math.Min(w, h) / 2);
+        var size = new Windows.Foundation.Size(r, r);
+        var figure = new Microsoft.UI.Xaml.Media.PathFigure { StartPoint = new Windows.Foundation.Point(x + r, y), IsClosed = true };
+
+        void Line(double px, double py)
+            => figure.Segments.Add(new Microsoft.UI.Xaml.Media.LineSegment { Point = new Windows.Foundation.Point(px, py) });
+
+        void Arc(double px, double py)
+            => figure.Segments.Add(new Microsoft.UI.Xaml.Media.ArcSegment
+            {
+                Point = new Windows.Foundation.Point(px, py),
+                Size = size,
+                SweepDirection = Microsoft.UI.Xaml.Media.SweepDirection.Clockwise,
+            });
+
+        Line(x + w - r, y);
+        Arc(x + w, y + r);
+        Line(x + w, y + h - r);
+        Arc(x + w - r, y + h);
+        Line(x + r, y + h);
+        Arc(x, y + h - r);
+        Line(x, y + r);
+        Arc(x + r, y);
+
+        var geometry = new Microsoft.UI.Xaml.Media.PathGeometry();
+        geometry.Figures.Add(figure);
+        if (angle != 0)
+        {
+            geometry.Transform = new Microsoft.UI.Xaml.Media.RotateTransform { Angle = angle, CenterX = x + (w / 2), CenterY = y + (h / 2) };
+        }
+
+        return geometry;
+    }
+
+    private Microsoft.UI.Xaml.Shapes.Path EnsureHandIcon()
+    {
+        if (_handIcon is not null)
+        {
+            return _handIcon;
+        }
+
+        _handIcon = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black),
+            StrokeThickness = 1.2,
+            Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        CrosshairLayer.Children.Add(_handIcon);
+        return _handIcon;
+    }
+
+    private void ShowHandIcon(double x, double y, bool closed)
+    {
+        var hand = EnsureHandIcon();
+        var g = new Microsoft.UI.Xaml.Media.GeometryGroup { FillRule = Microsoft.UI.Xaml.Media.FillRule.Nonzero };
+        if (closed)
+        {
+            // Zatvorena šaka: dlan, četiri zgloba i palac preko prstiju.
+            g.Children.Add(HandRect(5, 9, 14, 11, 4));
+            g.Children.Add(HandRect(5, 6, 3.6, 6, 1.8));
+            g.Children.Add(HandRect(8.8, 5, 3.6, 7, 1.8));
+            g.Children.Add(HandRect(12.6, 5, 3.6, 7, 1.8));
+            g.Children.Add(HandRect(16.4, 6, 3.6, 6, 1.8));
+            g.Children.Add(HandRect(4, 13, 9, 3.6, 1.8));
+        }
+        else
+        {
+            // Otvorena šaka: dlan, četiri prsta i palac.
+            g.Children.Add(HandRect(6, 11, 12, 10, 3.5));
+            g.Children.Add(HandRect(6, 4, 3.2, 10, 1.6));
+            g.Children.Add(HandRect(9.5, 1.5, 3.2, 12, 1.6));
+            g.Children.Add(HandRect(13, 2.5, 3.2, 11, 1.6));
+            g.Children.Add(HandRect(16.5, 5.5, 3.2, 9, 1.6));
+            g.Children.Add(HandRect(1.5, 13, 3.4, 8, 1.7, -35));
+        }
+
+        hand.Data = g;
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(hand, x - 12);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(hand, y - 12);
+        hand.Visibility = Visibility.Visible;
     }
 
     private void OnCanvasPointerEntered(object sender, PointerRoutedEventArgs e) => UpdateCrosshair(e);
@@ -708,7 +814,9 @@ public sealed partial class CanvasView : UserControl
     private void OnCanvasPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(Canvas);
-        if (point.Properties.IsMiddleButtonPressed || point.Properties.IsRightButtonPressed)
+        var panWithLeft = point.Properties.IsLeftButtonPressed
+            && Context is Inostvor.ViewModels.Cad.CadViewerViewModel { IsPanMode: true };
+        if (point.Properties.IsMiddleButtonPressed || point.Properties.IsRightButtonPressed || panWithLeft)
         {
             _isPanning = true;
             _panWasRight = point.Properties.IsRightButtonPressed;
@@ -716,6 +824,7 @@ public sealed partial class CanvasView : UserControl
             _lastPointerPosition = point.Position;
             Canvas.CapturePointer(e.Pointer);
             e.Handled = true;
+            PlaceCrosshair(); // zatvorena šaka dok se povlači (PAN)
             return;
         }
 
@@ -847,6 +956,7 @@ public sealed partial class CanvasView : UserControl
             }
 
             _panWasRight = false;
+            PlaceCrosshair(); // otvorena šaka (PAN)
         }
     }
 

@@ -17,10 +17,10 @@ internal sealed class CadPanTool(Action<double, double> pan) : CadTool
     public override Point2? BasePoint => _first;
 
     public override string? HelpText =>
-        "PAN pomiče pogled: zadajte baznu točku, pa drugu točku; sadržaj se pomiče za taj vektor.\n"
-        + "  Pomak se može i stalno raditi povlačenjem srednje tipke miša. Dokument se ne mijenja.";
+        "PAN pomiče pogled: pokazivač je ručica, a crtež se pomiče držanjem lijeve tipke i pomicanjem miša.\n"
+        + "  Esc ili Enter završava naredbu. Točke se mogu i zadati tipkovnicom (bazna i druga točka). Dokument se ne mijenja.";
 
-    public override string Prompt => _first is null ? "PAN Odredite baznu točku pomaka:" : "PAN Odredite drugu točku pomaka:";
+    public override string Prompt => _first is null ? "PAN Povucite crtež lijevom tipkom (Esc = kraj) ili odredite baznu točku:" : "PAN Odredite drugu točku pomaka:";
 
     public override CadToolOutcome Point(CadToolEnv env, Point2 point)
     {
