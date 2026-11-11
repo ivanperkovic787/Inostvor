@@ -1347,7 +1347,7 @@ public sealed class SceneRenderer : IDisposable
 
             case ArcSeg arc:
             {
-                var segmentId = (item.Contour.Id << 16) | (item.SegmentIndex & 0xFFFF);
+                var segmentId = HashCode.Combine(item.Contour.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item.Contour), item.SegmentIndex);
                 var points = _display.GetArcPoints(segmentId, arc, camera.Scale);
                 var first = camera.WorldToScreen(points[0]);
                 _dashRunPath.MoveTo((float)first.X, (float)first.Y);
@@ -2018,7 +2018,7 @@ public sealed class SceneRenderer : IDisposable
             case ArcSeg arc:
             {
                 // Globalno jedinstven id segmenta za cache: (kontura << 16) | indeks.
-                var segmentId = (item.Contour.Id << 16) | (item.SegmentIndex & 0xFFFF);
+                var segmentId = HashCode.Combine(item.Contour.Id, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item.Contour), item.SegmentIndex);
                 var points = _display.GetArcPoints(segmentId, arc, camera.Scale);
                 var previous = camera.WorldToScreen(points[0]);
                 for (var i = 1; i < points.Count; i++)

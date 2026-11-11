@@ -44,6 +44,9 @@ public sealed class CadBlockDialogState
 
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>Korisnik je potvrdio zamjenu postojećeg bloka istog naziva (vrijedi za sljedeći poziv <c>CreateBlock</c>).</summary>
+    public bool ReplaceExisting { get; set; }
+
     /// <summary>Id-jevi odabranih objekata.</summary>
     public IReadOnlyList<int> ObjectIds { get; set; } = [];
 
@@ -318,6 +321,10 @@ public sealed partial class CadViewerViewModel
         return true;
     }
 
+    /// <summary>Blok s tim nazivom već postoji u crtežu (neovisno o velikim/malim slovima).</summary>
+    public bool BlockNameExists(string name)
+        => _document is not null && _document.FindBlockDefinition((name ?? string.Empty).Trim()) is not null;
+
     /// <summary>BLOCK dijalog → stvara blok (jedan korak povijesti). Vraća poruku greške ili <c>null</c>.</summary>
     public string? CreateBlock(CadBlockDialogState state)
     {
@@ -333,7 +340,8 @@ public sealed partial class CadViewerViewModel
             return "Neispravan naziv bloka (prazan ili sadrži < > / \\ \" : ; ? * | , = `).";
         }
 
-        if (_document.FindBlockDefinition(name) is not null)
+        var exists = _document.FindBlockDefinition(name) is not null;
+        if (exists && !state.ReplaceExisting)
         {
             return "Blok naziva " + name + " već postoji. Odaberite drugi naziv.";
         }
@@ -347,14 +355,23 @@ public sealed partial class CadViewerViewModel
         var basePoint = new CadPoint(state.BaseX, state.BaseY);
         var definition = new CadBlockDefinition(name, basePoint, [.. chosen.Select(e => e with { Id = 0 })], state.Units);
         _document.DefineBlock(definition);
+        state.ReplaceExisting = false;
         var description = FormattableString.Invariant($"BLOCK {name} ({chosen.Count})");
         var remove = state.Retention == CadBlockRetention.Retain ? [] : chosen.Select(e => e.Id).ToList();
         var add = state.Retention == CadBlockRetention.ConvertToBlock
             ? new List<CadEntity> { new CadInsert(0, ActiveLayerOrDefault(), definition, basePoint) }
             : [];
-        if (remove.Count > 0 || add.Count > 0)
+
+        // Zamjena postojećeg bloka: sva dosadašnja umetanja dobivaju novu definiciju (kao REDEFINE u AutoCAD-u).
+        var replaced = exists
+            ? _document.Entities.OfType<CadInsert>()
+                .Where(i => string.Equals(i.BlockName, name, StringComparison.OrdinalIgnoreCase) && !remove.Contains(i.Id))
+                .Select(i => (CadEntity)(i with { Definition = definition }))
+                .ToList()
+            : [];
+        if (remove.Count > 0 || add.Count > 0 || replaced.Count > 0)
         {
-            _ = CommitToolEdit(new CadToolEdit(remove, add, [], description), selectAdded: false);
+            _ = CommitToolEdit(new CadToolEdit(remove, add, replaced, description), selectAdded: false);
         }
 
         _selection.Clear();

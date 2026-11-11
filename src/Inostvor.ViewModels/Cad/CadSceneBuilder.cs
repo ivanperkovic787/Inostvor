@@ -309,6 +309,29 @@ internal static class CadSceneBuilder
         var layerLinetypes = document.Layers.ToDictionary(l => l.Name, l => l.Linetype, StringComparer.Ordinal);
         var contourLinetypes = new Dictionary<int, string>();
         var contourLinetypeScales = new Dictionary<int, double>();
+
+        // Pomoćni slojevi članova umetanja s vlastitom bojom: ista svojstva kao osnovni sloj, samo boja je članova.
+        foreach (var styled in contours.Select(c => c.Layer).Where(l => l.Contains(StyledLayerSeparator, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal))
+        {
+            var cut = styled.LastIndexOf(StyledLayerSeparator, StringComparison.Ordinal);
+            var baseName = styled[..cut];
+            if (!int.TryParse(styled[(cut + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var aci))
+            {
+                continue;
+            }
+
+            layerColors[styled] = CadAci.ToRgb(aci);
+            if (layerWeights.TryGetValue(baseName, out var baseWeight))
+            {
+                layerWeights[styled] = baseWeight;
+            }
+
+            if (layerLinetypes.TryGetValue(baseName, out var baseLinetype))
+            {
+                layerLinetypes[styled] = baseLinetype;
+            }
+        }
+
         foreach (var entity in document.Entities)
         {
             if (CadEntityStyle.CanonicalLinetype(entity.Linetype) is { } linetype)
@@ -426,6 +449,8 @@ internal static class CadSceneBuilder
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    private const string StyledLayerSeparator = "\u0001";
+
     private sealed record EntityScene(IReadOnlyList<Contour> Contours, SceneWidthFill? Fill, bool OverCap, bool Skipped);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadEntity, EntityScene> EntityCache = new();
@@ -446,6 +471,13 @@ internal static class CadSceneBuilder
             foreach (var part in explodedParts)
             {
                 var partLayer = string.Equals(part.Layer, CadDocument.DefaultLayerName, StringComparison.Ordinal) ? insert.Layer : part.Layer;
+
+                // Svi članovi dijele Id umetanja, pa se vlastita boja člana ne može čuvati po Id-u: nosi je pomoćni sloj "sloj\u0001ACI" (vidi Build).
+                if (part.Color is >= 1 and <= 255 && insert.Color is not (>= 1 and <= 255))
+                {
+                    partLayer = partLayer + StyledLayerSeparator + part.Color.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
                 var copyStart = StageBegin();
                 var partCopy = part is CadText partText ? partText.WithIdentity(insert.Id, partLayer) : part with { Id = insert.Id, Layer = partLayer };
                 StageEnd("insert: kopija dijela (with)", copyStart);

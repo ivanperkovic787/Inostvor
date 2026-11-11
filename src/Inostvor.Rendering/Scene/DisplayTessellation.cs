@@ -27,6 +27,9 @@ public sealed class DisplayTessellation
 
     private readonly Dictionary<(int SegmentId, int Bucket), IReadOnlyList<Point2>> _arcCache = [];
 
+    private static bool Near(Point2 a, Point2 b)
+        => Math.Abs(a.X - b.X) <= 1e-6 && Math.Abs(a.Y - b.Y) <= 1e-6;
+
     /// <summary>World tolerancija tetive za zadanu skalu (px/mm), ograničena na razuman raspon.</summary>
     public static double WorldChordTolerance(double scale)
         => Math.Clamp(ChordTolerancePixels / scale, 1e-4, 5.0);
@@ -64,7 +67,9 @@ public sealed class DisplayTessellation
         var bucket = ToleranceBucket(tolerance);
         var key = (segmentId, bucket);
 
-        if (_arcCache.TryGetValue(key, out var cached))
+        // Zapis vrijedi samo za ISTI luk: ključ (Id, indeks) dijele sve konture umetnutog bloka (svi članovi imaju Id umetanja),
+        // pa bi bez ove provjere svi lukovi bloka dobili točke prvog. Provjera: krajevi pamćenih točaka = krajevi luka.
+        if (_arcCache.TryGetValue(key, out var cached) && cached.Count > 0 && Near(cached[0], arc.PointAt(0.0)) && Near(cached[^1], arc.PointAt(1.0)))
         {
             return cached;
         }

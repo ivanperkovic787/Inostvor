@@ -1,5 +1,6 @@
 using Inostvor.Cad;
 using Inostvor.Kernel.Primitives;
+using Inostvor.Rendering.Scene;
 
 namespace Inostvor.ViewModels.Cad;
 
@@ -288,10 +289,15 @@ internal sealed class CadArrayPreviewTool(Func<CadArrayResult> compute, string d
             return _cached;
         }
 
-        var result = compute();
+        return _cached = BuildPreview(compute(), env.Layer);
+    }
+
+    /// <summary>Entiteti za prikaz niza (stvarna geometrija; kod vrlo velikih nizova samo okviri kopija). Dijele ga pregled i živi pregled dijaloga.</summary>
+    internal static IReadOnlyList<CadEntity> BuildPreview(CadArrayResult result, string layer)
+    {
         if (!result.Success || result.Items.Count > MaxPreviewEntities * 10)
         {
-            return _cached = [];
+            return [];
         }
 
         long weight = 0;
@@ -306,24 +312,24 @@ internal sealed class CadArrayPreviewTool(Func<CadArrayResult> compute, string d
 
         if (weight <= PreviewWeightBudget)
         {
-            return _cached = result.Items;
+            return result.Items;
         }
 
         var boxes = new List<CadEntity>(result.Items.Count * 4);
         foreach (var item in result.Items)
         {
             var b = item.Bounds;
-            boxes.Add(Edge(env, b.MinX, b.MinY, b.MaxX, b.MinY));
-            boxes.Add(Edge(env, b.MaxX, b.MinY, b.MaxX, b.MaxY));
-            boxes.Add(Edge(env, b.MaxX, b.MaxY, b.MinX, b.MaxY));
-            boxes.Add(Edge(env, b.MinX, b.MaxY, b.MinX, b.MinY));
+            boxes.Add(Edge(layer, b.MinX, b.MinY, b.MaxX, b.MinY));
+            boxes.Add(Edge(layer, b.MaxX, b.MinY, b.MaxX, b.MaxY));
+            boxes.Add(Edge(layer, b.MaxX, b.MaxY, b.MinX, b.MaxY));
+            boxes.Add(Edge(layer, b.MinX, b.MaxY, b.MinX, b.MinY));
         }
 
-        return _cached = boxes;
+        return boxes;
     }
 
-    private static CadLine Edge(CadToolEnv env, double x1, double y1, double x2, double y2)
-        => new CadLine(0, env.Layer, new CadPoint(x1, y1), new CadPoint(x2, y2)) { Linetype = "Dashed" };
+    private static CadLine Edge(string layer, double x1, double y1, double x2, double y2)
+        => new CadLine(0, layer, new CadPoint(x1, y1), new CadPoint(x2, y2)) { Linetype = "Dashed" };
 
     private static int Weight(CadEntity entity, int depth) => entity switch
     {
@@ -573,11 +579,66 @@ public sealed partial class CadViewerViewModel
         var description = ArrayDescription(state);
         if (added.Count > 0 || replaced.Count > 0)
         {
-            _ = CommitToolEdit(new CadToolEdit([], added, replaced, description), selectAdded: false);
+            _ = CommitToolEdit(new CadToolEdit([], added, replaced, description), selectAdded: true);
+
+            // Nakon niza odabran je cijeli niz (izvornik + kopije): BLOCK, MOVE i sl. odmah rade nad cijelim nizom, a ne samo nad izvornikom.
+            var all = SelectedIdList().Concat(state.ObjectIds).Distinct().ToList();
+            _selection.Set(all);
+            OnSelectionChanged();
         }
 
         Log("  " + description + (result.Note is null ? string.Empty : " — " + result.Note));
         return null;
+    }
+
+    /// <summary>
+    /// Živi pregled dok je dijalog otvoren: niz se crta na crtežu i preračunava pri svakoj promjeni vrijednosti. Neispravni parametri ili
+    /// nema odabranih objekata = pregled se briše. Ne mijenja dokument.
+    /// </summary>
+    public void UpdateArrayLivePreview(CadArrayDialogState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (_document is null || _tool is not null)
+        {
+            return;
+        }
+
+        List<ScenePreviewPath> paths = [];
+        var result = ComputeArray(state);
+        if (result.Success)
+        {
+            foreach (var entity in BuildArrayPreview(result))
+            {
+                List<ScenePreviewPath> own = [];
+                SamplePreview(entity, own);
+                var rgb = _document.FindLayer(entity.Layer) is { } layer ? CadAci.ToRgb(layer.ColorIndex) : 0xFFFFFFu;
+                var linetype = CadEntityStyle.CanonicalLinetype(entity.Linetype);
+                paths.AddRange(own.Select(p => p with { Rgb = rgb, Linetype = linetype }));
+            }
+        }
+
+        if (paths.Count == 0 && _previewPaths.Count == 0)
+        {
+            return;
+        }
+
+        _previewPaths = paths;
+        PushScene(keepView: true);
+    }
+
+    private IReadOnlyList<CadEntity> BuildArrayPreview(CadArrayResult result)
+        => CadArrayPreviewTool.BuildPreview(result, _activeLayerName ?? CadDocument.DefaultLayerName);
+
+    /// <summary>Briše živi pregled niza (dijalog je zatvoren ili skriven radi odabira na crtežu).</summary>
+    public void ClearArrayLivePreview()
+    {
+        if (_previewPaths.Count == 0)
+        {
+            return;
+        }
+
+        _previewPaths = [];
+        PushScene(keepView: true);
     }
 
     /// <summary>Gumb Pregled: niz se prikazuje na crtežu; Enter ga stvara, Esc vraća u dijalog (<paramref name="back"/>).</summary>

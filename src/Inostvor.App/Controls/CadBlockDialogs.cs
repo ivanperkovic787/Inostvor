@@ -83,6 +83,31 @@ internal static class CadBlockDialogs
                 pickBase.Click += (_, _) => { Collect(); hide(CadDialogAction.PickPoint); };
                 pickObjects.Click += (_, _) => { Collect(); hide(CadDialogAction.PickObjects); };
                 quick.Click += (_, _) => { Collect(); hide(CadDialogAction.QuickSelect); };
+            },
+            onProblem: async problem =>
+            {
+                // Blok istog naziva već postoji: umjesto crvene poruke pita se želi li ga korisnik zamijeniti (kao REDEFINE u AutoCAD-u).
+                if (!vm.BlockNameExists(state.Name))
+                {
+                    return problem;
+                }
+
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = root,
+                    Title = "Blok već postoji",
+                    Content = "Blok „" + state.Name.Trim() + "” već postoji. Želite li ga zamijeniti novom definicijom? Sva dosadašnja umetanja tog bloka bit će ažurirana.",
+                    PrimaryButtonText = "Zamijeni",
+                    CloseButtonText = "Odustani",
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+                {
+                    return string.Empty; // ostaje u dijalogu, bez poruke
+                }
+
+                state.ReplaceExisting = true;
+                return vm.CreateBlock(state);
             });
     }
 
@@ -564,6 +589,16 @@ internal static class CadBlockDialogs
                     : "Parametri niza nisu ispravni.";
             preview.IsEnabled = ready;
             setOk(ready);
+
+            // Živi pregled: niz se na crtežu preračunava pri svakoj promjeni (dijalog je nemodalan).
+            if (ready)
+            {
+                vm.UpdateArrayLivePreview(probe);
+            }
+            else
+            {
+                vm.ClearArrayLivePreview();
+            }
         }
 
         foreach (var box in new[] { rows, columns, rowOffset, columnOffset, angle, centerX, centerY, items, fill, between, baseX, baseY })
@@ -683,7 +718,9 @@ internal static class CadBlockDialogs
                 hide(CadDialogAction.ArrayPick);
             };
 
-        return await ShowAsync(
+        try
+        {
+            return await ShowAsync(
             root,
             "Niz (ARRAY)",
             panel,
@@ -709,6 +746,11 @@ internal static class CadBlockDialogs
                 setOk = toggle;
                 Redraw();
             });
+        }
+        finally
+        {
+            vm.ClearArrayLivePreview(); // zatvaranje, odabir na crtežu i Pregled uvijek brišu živi pregled
+        }
     }
 
     private static StackPanel Labelled(string label, UIElement element, double labelWidth)
@@ -859,7 +901,8 @@ internal static class CadBlockDialogs
         Action collect,
         Func<string?> apply,
         Action<CadDialogAction, Action<CadDialogAction>>? wire,
-        Action<Action<bool>>? bindOk = null)
+        Action<Action<bool>>? bindOk = null,
+        Func<string, Task<string?>>? onProblem = null)
     {
         var action = CadDialogAction.Cancel;
         var finished = new TaskCompletionSource();
@@ -886,7 +929,7 @@ internal static class CadBlockDialogs
 
         var cancel = new Button { Content = "Odustani", MinWidth = 110 };
 
-        void TryOk()
+        async void TryOk()
         {
             if (!ok.IsEnabled)
             {
@@ -895,6 +938,11 @@ internal static class CadBlockDialogs
 
             collect();
             var problem = apply();
+            if (problem is not null && onProblem is not null)
+            {
+                problem = await onProblem(problem);
+            }
+
             if (problem is not null)
             {
                 error.Text = problem;
@@ -1003,8 +1051,20 @@ internal static class CadBlockDialogs
         chrome.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var screen = root.Size;
         var start = _lastDialogPosition ?? new Windows.Foundation.Point(Math.Max(10, screen.Width - chrome.DesiredSize.Width - 30), 40);
-        popup.HorizontalOffset = Math.Clamp(start.X, 0, Math.Max(0, screen.Width - 120));
-        popup.VerticalOffset = Math.Clamp(start.Y, 0, Math.Max(0, screen.Height - 48));
+        // Cijeli prozor mora stati na zaslon (ne samo 120 px): inače se zapamćeni položaj s desnog ruba svaki put vraća napola izvan zaslona.
+        void KeepOnScreen()
+        {
+            var size = root.Size;
+            var w = chrome.ActualWidth > 0 ? chrome.ActualWidth : chrome.DesiredSize.Width;
+            var h = chrome.ActualHeight > 0 ? chrome.ActualHeight : chrome.DesiredSize.Height;
+            popup.HorizontalOffset = Math.Clamp(popup.HorizontalOffset, 0, Math.Max(0, size.Width - w));
+            popup.VerticalOffset = Math.Clamp(popup.VerticalOffset, 0, Math.Max(0, size.Height - h));
+        }
+
+        popup.HorizontalOffset = start.X;
+        popup.VerticalOffset = start.Y;
+        KeepOnScreen();
+        chrome.SizeChanged += (_, _) => KeepOnScreen();
         popup.Closed += (_, _) =>
         {
             _lastDialogPosition = new Windows.Foundation.Point(popup.HorizontalOffset, popup.VerticalOffset);

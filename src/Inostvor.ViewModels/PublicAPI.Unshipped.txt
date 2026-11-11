@@ -1387,7 +1387,12 @@ Inostvor.ViewModels.Cad.CadArrayDialogState.OffsetsSet.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayDialogRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayDialog.get -> Inostvor.ViewModels.Cad.CadArrayDialogState!
 Inostvor.ViewModels.Cad.CadViewerViewModel.SuggestArraySpacing(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.BlockNameExists(string! name) -> bool
+Inostvor.ViewModels.Cad.CadBlockDialogState.ReplaceExisting.get -> bool
+Inostvor.ViewModels.Cad.CadBlockDialogState.ReplaceExisting.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ArrayItemCount(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> int?
+Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateArrayLivePreview(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ClearArrayLivePreview() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyArray(Inostvor.ViewModels.Cad.CadArrayDialogState! state) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartArrayPreview(Inostvor.ViewModels.Cad.CadArrayDialogState! state, System.Action! back) -> string?
 Inostvor.ViewModels.Cad.CadArrayDialogState.RotateField.get -> bool
