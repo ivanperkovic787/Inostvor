@@ -186,6 +186,10 @@ public sealed partial class MainWindow : Window
             menuItem.Click += (_, _) => StartCadTool((string)menuItem.Tag);
         }
 
+        // RECT+ (RECTP): skrivena naredba iza trokutića na ikoni RECT i stavka izbornika. Otvara dijalog; naredbu pokreće „U redu”.
+        CadMenuRectPlus.Click += (_, _) => CadViewer.RunCommandByName("RECTP");
+        BuildRectPlusFlyout();
+
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.
         CadDimRegenButton.Click += (_, _) => CadViewer.RunCommandByName("DIMREGEN");
@@ -211,6 +215,9 @@ public sealed partial class MainWindow : Window
                     break;
                 case "HATCH" or "HATCHPANEL":
                     OpenHatchDialog();
+                    break;
+                case "RECTP":
+                    OpenRectPlusDialog();
                     break;
             }
         };
@@ -1107,6 +1114,56 @@ public sealed partial class MainWindow : Window
         {
             await Controls.UnitsDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
             ReturnFocusToCadCommand();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>Izbornik trokutića uz RECT: jedna ikona (RECT+) koja otvara dijalog; ikona je isti crtež kao ostale u paleti (ukošen kut i osi).</summary>
+    private void BuildRectPlusFlyout()
+    {
+        const string iconXaml =
+            "<Viewbox xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"20\" Height=\"20\">"
+            + "<Canvas Width=\"20\" Height=\"20\">"
+            + "<Path Data=\"M5,5 H17 V12 L14,15 H3 V8 Z\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.4\" StrokeLineJoin=\"Round\" />"
+            + "<Path Data=\"M1,10 H19 M10,2 V18\" Stroke=\"#C040C0\" StrokeThickness=\"0.9\" StrokeDashArray=\"4 2\" />"
+            + "</Canvas></Viewbox>";
+        var button = new Button
+        {
+            Content = (UIElement)Microsoft.UI.Xaml.Markup.XamlReader.Load(iconXaml),
+            Width = 38,
+            Height = 34,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            MinWidth = 0,
+            IsTabStop = false,
+        };
+        ToolTipService.SetToolTip(button, "RECTP — pravokutnik+: širina i visina, zaobljenje ili ukošenje (A, kut, B), osi (sloj AXIS), hvatište i rotacija.");
+        var flyout = new Flyout { Content = button, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
+        button.Click += (_, _) =>
+        {
+            flyout.Hide();
+            CadViewer.RunCommandByName("RECTP");
+        };
+        CadRectMoreButton.Flyout = flyout;
+    }
+
+    /// <summary>RECT+ (RECTP): prozor s dimenzijama, obradom kutova, osima i hvatištem; „U redu” pokreće naredbu umetanja.</summary>
+    private async void OpenRectPlusDialog()
+    {
+        try
+        {
+            await Controls.RectPlusDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            if (CadViewer.IsToolActive)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                ReturnFocusToCadCommand();
+            }
         }
         catch (Exception ex)
         {

@@ -62,8 +62,8 @@ public sealed record CadDimension(int Id, string Layer, CadDimKind Kind, CadDimS
     /// <summary>Naziv sloja osnih križića (DIMCENTER); stvara se pri prvom pokretanju naredbe.</summary>
     public const string AxisLayerName = "AXIS";
 
-    /// <summary>Sloj osi: crven (ACI 1), tip linije CENTER.</summary>
-    public static CadLayer AxisLayer => new(AxisLayerName, 1, Linetype: "CENTER");
+    /// <summary>Sloj osi (osni križići DIMCENTER i osi RECT+): magenta (ACI 6), tip linije CENTER; stvara se pri prvom korištenju.</summary>
+    public static CadLayer AxisLayer => new(AxisLayerName, 6, Linetype: "CENTER");
 
     /// <summary>Kut kotne linije u stupnjevima (samo Linear): 0 = vodoravna kota, 90 = okomita.</summary>
     public double Rotation { get; init; }

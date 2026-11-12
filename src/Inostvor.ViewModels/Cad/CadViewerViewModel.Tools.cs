@@ -325,7 +325,7 @@ public sealed partial class CadViewerViewModel
 
     private static readonly string[] DrawToolNames =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "XLINE", "RAY",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "RECTP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "XLINE", "RAY",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
     ];
 
@@ -540,6 +540,7 @@ public sealed partial class CadViewerViewModel
             "CIRCLE" => new CadCircleTool(),
             "ARC" => new CadArcTool(),
             "RECT" => new CadRectTool(),
+            "RECTP" => new CadRectPlusTool(_rectPlusSettings),
             "POLYGON" => new CadPolygonTool(_cornerSettings),
             "ELLIPSE" => new CadEllipseTool(),
             "SPLINE" => new CadSplineTool(),
@@ -692,7 +693,7 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "RECTP" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);

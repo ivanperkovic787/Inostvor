@@ -38,7 +38,7 @@ public enum CadHatchIslands
 }
 
 /// <summary>Postavke šrafure iz prozora: vrsta (0 = paralelne linije, 1 = križna), kut, razmak, otoci i način odabira (točka ili objekti).</summary>
-public sealed record CadHatchSettings(int Pattern, double AngleDegrees, double Spacing, CadHatchIslands Islands, bool PickPoint)
+public sealed record CadHatchSettings(int Pattern, double AngleDegrees, double Spacing, CadHatchIslands Islands, bool PickPoint, bool IgnoreAxisLayer = true)
 {
     public static CadHatchSettings Default { get; } = new(0, 45.0, 3.0, CadHatchIslands.Normal, true);
 }

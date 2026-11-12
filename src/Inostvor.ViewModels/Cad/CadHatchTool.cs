@@ -48,7 +48,7 @@ internal sealed class CadHatchTool : CadTool
             return CadToolOutcome.Say("  HATCH: odaberite konture klikom ili okvirom, pa Enter.");
         }
 
-        var region = CadHatchFill.RegionAt(env.Document.Entities.Where(e => IsVisible(env, e)), Cp(point), _settings.Islands);
+        var region = CadHatchFill.RegionAt(env.Document.Entities.Where(e => IsVisible(env, e) && !(_settings.IgnoreAxisLayer && string.Equals(e.Layer, CadDimension.AxisLayerName, StringComparison.OrdinalIgnoreCase))), Cp(point), _settings.Islands);
         if (region is null)
         {
             return CadToolOutcome.Say("  HATCH: točka nije unutar zatvorene konture.");

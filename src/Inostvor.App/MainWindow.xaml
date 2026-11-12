@@ -346,6 +346,7 @@
             <MenuFlyoutItem x:Name="CadMenuCircle" Tag="CIRCLE" Text="CIRCLE — kružnica" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuArc" Tag="ARC" Text="ARC — luk" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuRect" Tag="RECT" Text="RECT — pravokutnik" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuRectPlus" Text="RECTP — pravokutnik+ (dimenzije, ukošenje, osi)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuPolygon" Tag="POLYGON" Text="POLYGON — mnogokut" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuEllipse" Tag="ELLIPSE" Text="ELLIPSE — elipsa" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSpline" Tag="SPLINE" Text="SPLINE — krivulja kroz točke" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -755,11 +756,20 @@
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3.5,15.5 A8,8 0 0 1 16.5,15.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="1.4" Canvas.Top="13.4" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
               <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-              <ToggleButton IsTabStop="False" x:Name="CadToolRect" Tag="RECT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
-                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                      ToolTipService.ToolTip="RECT — pravokutnik: dva nasuprotna kuta (zatvorena polilinija).">
-                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,5 H17 V15 H3 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="12.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
-              </ToggleButton>
+              <Grid Width="38" Height="34">
+                <ToggleButton IsTabStop="False" x:Name="CadToolRect" Tag="RECT" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="RECT — pravokutnik: dva nasuprotna kuta (zatvorena polilinija).">
+                  <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,5 H17 V15 H3 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="12.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+                </ToggleButton>
+                <!-- Trokutić u donjem desnom kutu otvara skrivene naredbe iste skupine (zasad RECT+); izbornik se gradi u kodu (MainWindow.xaml.cs). -->
+                <Button x:Name="CadRectMoreButton" IsTabStop="False" Width="12" Height="12" MinHeight="0" MinWidth="0" Padding="0"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1" Background="Transparent" BorderThickness="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="Još naredbi: RECT+ (pravokutnik s dimenzijama, ukošenjem i osima).">
+                  <Path Data="M7,0 L7,7 L0,7 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.8" Width="7" Height="7" Stretch="Fill" />
+                </Button>
+              </Grid>
               <ToggleButton IsTabStop="False" x:Name="CadToolPolygon" Tag="POLYGON" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="POLYGON (POL) — pravilni mnogokut: broj stranica, središte, upisan (I) ili opisan (C) oko kružnice i polumjer; opcija E = jedna stranica.">

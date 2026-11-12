@@ -155,12 +155,18 @@ internal static class HatchDialog
         numbers.Children.Add(new TextBlock { Text = "Razmak", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, Margin = new Thickness(12, 0, 0, 0) });
         numbers.Children.Add(spacing);
 
+        var ignoreAxis = current.IgnoreAxisLayer;
+        var ignoreAxisBox = new CheckBox { Content = "Ignoriraj objekte na sloju AXIS (osi nisu granice)", IsChecked = ignoreAxis, MinHeight = 0 };
+        ignoreAxisBox.Checked += (_, _) => { ignoreAxis = true; live(); };
+        ignoreAxisBox.Unchecked += (_, _) => { ignoreAxis = false; live(); };
+
         var panel = new StackPanel { Spacing = 8, MinWidth = 440 };
         panel.Children.Add(patternScroll);
         panel.Children.Add(numbers);
         panel.Children.Add(new TextBlock { Text = "Otoci", FontSize = 12, Opacity = 0.75, Margin = new Thickness(0, 2, 0, -4) });
         panel.Children.Add(islandRow);
         panel.Children.Add(islandHint);
+        panel.Children.Add(ignoreAxisBox);
         panel.Children.Add(problem);
         panel.Children.Add(new TextBlock
         {
@@ -195,7 +201,7 @@ internal static class HatchDialog
             }
         };
 
-        ShowPanel(xamlRoot, cad, panel, problem, edit, () => selectedPattern, () => selectedIslands, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
+        ShowPanel(xamlRoot, cad, panel, problem, edit, () => selectedPattern, () => selectedIslands, () => ignoreAxis, () => (TryRead(out var pa, out var ps), pa, ps), f => live = f);
         return Task.CompletedTask;
     }
 
@@ -211,6 +217,7 @@ internal static class HatchDialog
         bool edit,
         Func<int> pattern,
         Func<int> islands,
+        Func<bool> ignoreAxis,
         Func<(bool Ok, double Angle, double Spacing)> read,
         Action<Action> setLive)
     {
@@ -221,7 +228,7 @@ internal static class HatchDialog
         CadHatchSettings Current()
         {
             var r = read();
-            return new CadHatchSettings(pattern(), r.Angle, r.Ok ? r.Spacing : 1.0, (CadHatchIslands)Math.Clamp(islands(), 0, 2), pickPoint);
+            return new CadHatchSettings(pattern(), r.Angle, r.Ok ? r.Spacing : 1.0, (CadHatchIslands)Math.Clamp(islands(), 0, 2), pickPoint, ignoreAxis());
         }
 
         // Ponovni poziv HATCH ne smije ostaviti stari panel otvoren (bez naredbe ostaje „duh” na ekranu): stari se zatvara, naredba prekida.
