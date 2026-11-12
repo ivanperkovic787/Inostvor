@@ -56,6 +56,30 @@ public sealed class CadCirclePlusTests
     }
 
     [Fact]
+    public void Tangent_PolylineSegmentAt_ReturnsNearestSide()
+    {
+        var rect = new CadPolyline(0, "0", [new CadVertex(0, 0, 0), new CadVertex(10, 0, 0), new CadVertex(10, 5, 0), new CadVertex(0, 5, 0)], true);
+
+        var right = CadTangent.PolylineSegmentAt(rect, new CadPoint(10.2, 2.5)).ShouldBeOfType<CadLine>();
+        right.Start.X.ShouldBe(10, 1e-9);
+        right.End.X.ShouldBe(10, 1e-9);
+
+        var closing = CadTangent.PolylineSegmentAt(rect, new CadPoint(-0.2, 2.5)).ShouldBeOfType<CadLine>();
+        closing.Start.X.ShouldBe(0, 1e-9);
+        closing.End.X.ShouldBe(0, 1e-9);
+    }
+
+    [Fact]
+    public void Tangent_CircleOnRectangleSideAndLine_Exists()
+    {
+        var rect = new CadPolyline(0, "0", [new CadVertex(0, 0, 0), new CadVertex(10, 0, 0), new CadVertex(10, 5, 0), new CadVertex(0, 5, 0)], true);
+        var side = CadTangent.PolylineSegmentAt(rect, new CadPoint(10, 2.5)).ShouldNotBeNull();
+        var line = new CadLine(0, "0", new CadPoint(0, 20), new CadPoint(10, 20));
+
+        CadTangent.CircleCenter(side, new CadPoint(10, 2.5), line, new CadPoint(5, 20), 3).ShouldNotBeNull();
+    }
+
+    [Fact]
     public void Defaults_AreOvershootThreeAndNoGap()
     {
         var s = new CadCirclePlusSettings();

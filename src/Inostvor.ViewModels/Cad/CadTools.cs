@@ -765,9 +765,15 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
+        // Polilinija (npr. pravokutnik): tangenta ide na stranicu najbližu kliku (dužinu ili luk).
+        if (entity is CadPolyline polyline && (_mode is Mode.TanTanPick1 or Mode.TanTanPick2))
+        {
+            entity = CadTangent.PolylineSegmentAt(polyline, Cp(click)) ?? entity;
+        }
+
         if (entity is not (CadLine or CadCircle or CadArc))
         {
-            return CadToolOutcome.Say("Tangenta: podržani su dužina, kružnica i luk.");
+            return CadToolOutcome.Say("Tangenta: podržani su dužina, kružnica, luk i segment polilinije.");
         }
 
         if (_mode == Mode.TanTanPick1)

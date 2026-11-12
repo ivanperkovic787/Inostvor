@@ -53,6 +53,54 @@ public static class CadTangent
         return best;
     }
 
+    /// <summary>
+    /// Segment polilinije najbliži kliku kao privremena dužina ili luk (Id 0), za tangentu (Ttr) na stranicu pravokutnika i sl.;
+    /// <c>null</c> kad polilinija nema segmenata.
+    /// </summary>
+    public static CadEntity? PolylineSegmentAt(CadPolyline polyline, CadPoint click)
+    {
+        ArgumentNullException.ThrowIfNull(polyline);
+        var v = polyline.Vertices;
+        var count = polyline.Closed ? v.Count : v.Count - 1;
+        if (count < 1)
+        {
+            return null;
+        }
+
+        var best = double.PositiveInfinity;
+        var index = -1;
+        for (var i = 0; i < count; i++)
+        {
+            var a = new CadPoint(v[i].X, v[i].Y);
+            var next = v[(i + 1) % v.Count];
+            var b = new CadPoint(next.X, next.Y);
+            var d = CadArcMath.TryBulgeArc(a, b, v[i].Bulge, out var cx, out var cy, out var r, out var st, out var sw)
+                ? CadArcMath.DistanceToArc(cx, cy, r, st, sw, click)
+                : CadArcMath.DistanceToSegment(a, b, click);
+            if (d < best)
+            {
+                best = d;
+                index = i;
+            }
+        }
+
+        var p = new CadPoint(v[index].X, v[index].Y);
+        var nextVertex = v[(index + 1) % v.Count];
+        var q = new CadPoint(nextVertex.X, nextVertex.Y);
+        if (CadArcMath.TryBulgeArc(p, q, v[index].Bulge, out var ccx, out var ccy, out var rr, out var start, out var sweep))
+        {
+            static double Wrap(double radians)
+            {
+                var d = radians * 180.0 / Math.PI % 360.0;
+                return d < 0 ? d + 360.0 : d;
+            }
+
+            return new CadArc(0, polyline.Layer, new CadPoint(ccx, ccy), rr, Wrap(start), Wrap(start + sweep));
+        }
+
+        return new CadLine(0, polyline.Layer, p, q);
+    }
+
     /// <summary>Središte i polumjer kružnice ili luka (kao pune kružnice); <c>false</c> za ostale entitete.</summary>
     public static bool TryCircle(CadEntity entity, out CadPoint center, out double radius)
     {

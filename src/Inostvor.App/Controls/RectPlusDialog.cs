@@ -78,10 +78,9 @@ internal static class RectPlusDialog
         Canvas.SetTop(frame, Margin);
         picture.Children.Add(frame);
 
-        var dash = new DoubleCollection { 8, 3, 2, 3 };
-        var axisBrush = new SolidColorBrush(Colors.Red);
-        var axisH = new Line { X1 = 4, X2 = PicW - 4, Y1 = PicH / 2, Y2 = PicH / 2, Stroke = axisBrush, StrokeThickness = 1.2, StrokeDashArray = dash };
-        var axisV = new Line { X1 = PicW / 2, X2 = PicW / 2, Y1 = 4, Y2 = PicH - 4, Stroke = axisBrush, StrokeThickness = 1.2, StrokeDashArray = dash };
+        // Svaka linija ima vlastitu kolekciju crtica i kist: WinUI ne dopušta dijeljenje istog objekta među elementima.
+        var axisH = new Line { X1 = 4, X2 = PicW - 4, Y1 = PicH / 2, Y2 = PicH / 2, Stroke = new SolidColorBrush(Colors.Red), StrokeThickness = 1.2, StrokeDashArray = new DoubleCollection { 8, 3, 2, 3 } };
+        var axisV = new Line { X1 = PicW / 2, X2 = PicW / 2, Y1 = 4, Y2 = PicH - 4, Stroke = new SolidColorBrush(Colors.Red), StrokeThickness = 1.2, StrokeDashArray = new DoubleCollection { 8, 3, 2, 3 } };
         picture.Children.Add(axisH);
         picture.Children.Add(axisV);
 

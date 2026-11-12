@@ -1207,7 +1207,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ViewModel.ReportRecoveryFailure(ex);
+            await ShowDialogFailureAsync("CIRCLEP", ex);
         }
     }
 
@@ -1228,7 +1228,36 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ViewModel.ReportRecoveryFailure(ex);
+            await ShowDialogFailureAsync("RECTP", ex);
+        }
+    }
+
+    /// <summary>Greška pri otvaranju dijaloga naredbe: prikazuje se stvarna poruka (ne smije se utišati kao „oporavak”).</summary>
+    private async Task ShowDialogFailureAsync(string command, Exception ex)
+    {
+        try
+        {
+            var text = new TextBox
+            {
+                Text = ex.ToString(),
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = true,
+                Height = 300,
+                MinWidth = 560,
+            };
+            var dialog = new ContentDialog
+            {
+                Title = command + ": dijalog se nije mogao otvoriti",
+                Content = text,
+                CloseButtonText = "Zatvori",
+                XamlRoot = ((FrameworkElement)Content).XamlRoot,
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            ViewModel.ReportRecoveryFailure(ex); // zadnja crta: barem zapisnik
         }
     }
 
