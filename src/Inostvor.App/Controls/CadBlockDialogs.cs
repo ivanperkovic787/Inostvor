@@ -299,6 +299,65 @@ internal static class CadBlockDialogs
             });
     }
 
+    // ------------------------------------------------------------------------------------------------ WB+ (partovi)
+
+    /// <summary>WB+: svaka zatvorena kontura (s rupama) odabranih objekata ide u zasebnu datoteku <c>naziv_nnnn.dxf</c> u odabranoj mapi.</summary>
+    public static async Task<CadDialogAction> ShowPartExportAsync(XamlRoot root, CadViewerViewModel vm, nint hwnd)
+    {
+        var state = vm.PartExportDialog;
+        var folder = new TextBox { Text = state.Folder, MinWidth = 260 };
+        var name = new TextBox { Text = state.BaseName, MinWidth = 260 };
+        var start = NumberBox(state.StartNumber);
+        var corner = new CheckBox { Content = "Svaki part počinje u (0,0) (donji lijevi kut)", IsChecked = state.OriginAtCorner };
+        var count = new TextBlock { Text = ObjectsText(state.ObjectIds.Count) };
+
+        void Collect()
+        {
+            state.Folder = folder.Text.Trim();
+            state.BaseName = name.Text.Trim();
+            state.StartNumber = (int)Math.Round(Parse(start, state.StartNumber));
+            state.OriginAtCorner = corner.IsChecked == true;
+        }
+
+        var browse = new Button { Content = "Pregledaj..." };
+        browse.Click += async (_, _) =>
+        {
+            var picked = await PickFolderAsync(hwnd);
+            if (picked is not null)
+            {
+                folder.Text = picked;
+            }
+        };
+
+        var pickObjects = new Button { Content = "Odaberi objekte <" };
+        var quick = new Button { Content = "Brzi odabir..." };
+        var column = Column();
+        column.Children.Add(Section("Odredište"));
+        column.Children.Add(Row("Mapa", folder));
+        column.Children.Add(Row(string.Empty, browse));
+        column.Children.Add(Row("Osnovni naziv", name));
+        column.Children.Add(Row("Početni broj", start));
+        column.Children.Add(new TextBlock { Text = "Datoteke: naziv_0001.dxf, naziv_0002.dxf, ... Postojeće se ne prepisuju.", Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        column.Children.Add(Section("Ishodište"));
+        column.Children.Add(corner);
+        column.Children.Add(Section("Objekti"));
+        column.Children.Add(Row(string.Empty, Horizontal(pickObjects, quick)));
+        column.Children.Add(Row(string.Empty, count));
+
+        return await ShowAsync(
+            root,
+            "WB+ — zapiši partove u datoteke",
+            column,
+            "OK",
+            Collect,
+            () => vm.WritePartFiles(state),
+            (action, hide) =>
+            {
+                pickObjects.Click += (_, _) => { Collect(); hide(CadDialogAction.PickObjects); };
+                quick.Click += (_, _) => { Collect(); hide(CadDialogAction.QuickSelect); };
+            });
+    }
+
     // ------------------------------------------------------------------------------------------------ QSELECT
 
     public static async Task<CadDialogAction> ShowQuickSelectAsync(XamlRoot root, CadViewerViewModel vm)
@@ -1165,6 +1224,21 @@ internal static class CadBlockDialogs
         var panel = new StackPanel();
         panel.Children.Add(buttons);
         return new RetentionUi(panel, buttons);
+    }
+
+    private static async Task<string?> PickFolderAsync(nint hwnd)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            picker.FileTypeFilter.Add("*");
+            return (await picker.PickSingleFolderAsync())?.Path;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
     }
 
     private static async Task<string?> PickFileAsync(nint hwnd, bool save, string? suggestedPath)

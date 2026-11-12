@@ -905,6 +905,11 @@
                       ToolTipService.ToolTip="VTEXT (VT) — Vector Text: tekst odmah kao čiste zatvorene konture za rez (ravna linija, okvir ili na krivulji). Opcije u kartici Vector Text.">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 H17 V7.5 H12 V17 H8 V7.5 H3 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="5.9" Canvas.Top="14.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
+              <Button IsTabStop="False" x:Name="CadToolWblockPlus" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="WB+ (WBLOCKP, WBP) — svaka zatvorena kontura odabranih objekata (s rupama) u zasebnu datoteku naziv_0001.dxf, naziv_0002.dxf... u odabranoj mapi. Npr. VTEXT, EXPLODE, WB+ = jedan part po slovu.">
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 H12 V12 H3 Z M8,8 H17 V17 H8 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Path Data="M15,2 V7 M12.5,4.5 H17.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
+              </Button>
             </StackPanel>
             </Border>
             <Border x:Name="CadDimFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">

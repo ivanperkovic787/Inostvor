@@ -1357,6 +1357,21 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.ResolveInsertBlock(Inostvor.ViewModel
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertUnitsFactor(Inostvor.Cad.CadBlockDefinition! definition) -> double
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertBlock(Inostvor.ViewModels.Cad.CadInsertDialogState! state, double x, double y, double rotationDegrees) -> string?
 Inostvor.ViewModels.Cad.CadViewerViewModel.WriteWblock(Inostvor.ViewModels.Cad.CadWblockDialogState! state) -> string?
+Inostvor.ViewModels.Cad.CadPartExportDialogState
+Inostvor.ViewModels.Cad.CadPartExportDialogState.CadPartExportDialogState() -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.ObjectIds.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.Cad.CadPartExportDialogState.ObjectIds.set -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.Folder.get -> string!
+Inostvor.ViewModels.Cad.CadPartExportDialogState.Folder.set -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.BaseName.get -> string!
+Inostvor.ViewModels.Cad.CadPartExportDialogState.BaseName.set -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.StartNumber.get -> int
+Inostvor.ViewModels.Cad.CadPartExportDialogState.StartNumber.set -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.OriginAtCorner.get -> bool
+Inostvor.ViewModels.Cad.CadPartExportDialogState.OriginAtCorner.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.PartExportDialogRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.PartExportDialog.get -> Inostvor.ViewModels.Cad.CadPartExportDialogState!
+Inostvor.ViewModels.Cad.CadViewerViewModel.WritePartFiles(Inostvor.ViewModels.Cad.CadPartExportDialogState! state) -> string?
 Inostvor.ViewModels.Cad.CadArrayDialogKind
 Inostvor.ViewModels.Cad.CadArrayDialogKind.Rectangular = 0 -> Inostvor.ViewModels.Cad.CadArrayDialogKind
 Inostvor.ViewModels.Cad.CadArrayDialogKind.Polar = 1 -> Inostvor.ViewModels.Cad.CadArrayDialogKind

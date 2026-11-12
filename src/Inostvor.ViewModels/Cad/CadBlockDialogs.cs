@@ -107,6 +107,24 @@ public sealed class CadWblockDialogState
     public CadDrawingUnits Units { get; set; } = CadDrawingUnits.Millimeters;
 }
 
+/// <summary>Stanje dijaloga WB+ (WBLOCKP): svaka zatvorena kontura (s rupama) odabranih objekata postaje zasebna datoteka u mapi.</summary>
+public sealed class CadPartExportDialogState
+{
+    public IReadOnlyList<int> ObjectIds { get; set; } = [];
+
+    /// <summary>Mapa u koju se zapisuju partovi.</summary>
+    public string Folder { get; set; } = string.Empty;
+
+    /// <summary>Osnovni naziv; datoteka je <c>naziv_nnnn.dxf</c>.</summary>
+    public string BaseName { get; set; } = "part";
+
+    /// <summary>Redni broj prvog parta.</summary>
+    public int StartNumber { get; set; } = 1;
+
+    /// <summary>Svaki part počinje u (0,0) (donji lijevi kut obuhvatnog pravokutnika); inače zadržava položaj iz crteža.</summary>
+    public bool OriginAtCorner { get; set; } = true;
+}
+
 /// <summary>Način primjene Quick Select-a na postojeći odabir.</summary>
 public enum CadQuickSelectMode
 {
@@ -188,8 +206,13 @@ public sealed partial class CadViewerViewModel
     /// <summary>Zatražen je WBLOCK dijalog (naredba WBLOCK/W).</summary>
     public event EventHandler? WblockDialogRequested;
 
+    /// <summary>Zatražen je dijalog WB+ (naredba WBLOCKP/WBP).</summary>
+    public event EventHandler? PartExportDialogRequested;
+
     /// <summary>Zatražen je Quick Select dijalog (naredba QSELECT).</summary>
     public event EventHandler? QuickSelectRequested;
+
+    public CadPartExportDialogState PartExportDialog { get; } = new();
 
     public CadBlockDialogState BlockDialog { get; } = new();
 
@@ -583,6 +606,127 @@ public sealed partial class CadViewerViewModel
         }
 
         Log(FormattableString.Invariant($"  WBLOCK: zapisano {chosen.Count} objekata u {path}"));
+        return null;
+    }
+
+    private bool RequestPartExportDialog()
+    {
+        _lastToolName = "WBLOCKP";
+        var handler = PartExportDialogRequested;
+        if (_document is null || handler is null)
+        {
+            Log("WBLOCKP: nema otvorenog crteža.");
+            return false;
+        }
+
+        ResetInquiry();
+        if (_selection.Count == 0)
+        {
+            return StartDialogObjectPick("WBLOCKP", ids =>
+            {
+                if (ids.Count == 0)
+                {
+                    Log("WBLOCKP: nije odabran nijedan objekt.");
+                    return;
+                }
+
+                PartExportDialog.ObjectIds = ids;
+                handler(this, EventArgs.Empty);
+            });
+        }
+
+        PartExportDialog.ObjectIds = SelectedIdList();
+        Log("WBLOCKP: dijalog");
+        handler(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
+    /// WB+ dijalog → svaki part (zatvorena kontura s rupama) zapisuje u <c>mapa\naziv_nnnn.dxf</c>. Osi i kote se ne uzimaju. Postojeće
+    /// datoteke se ne prepisuju. Vraća poruku greške ili <c>null</c>.
+    /// </summary>
+    public string? WritePartFiles(CadPartExportDialogState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (_document is null)
+        {
+            return "Nema otvorenog crteža.";
+        }
+
+        var folder = state.Folder.Trim().Trim('"');
+        if (folder.Length == 0 || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+        {
+            return "Odaberite ispravnu mapu.";
+        }
+
+        var name = state.BaseName.Trim();
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return "Osnovni naziv je prazan ili sadrži nedopuštene znakove.";
+        }
+
+        if (state.StartNumber < 0 || state.StartNumber > 9999)
+        {
+            return "Početni broj mora biti od 0 do 9999.";
+        }
+
+        var chosen = EntitiesOf(state.ObjectIds)
+            .Where(e => !string.Equals(e.Layer, CadDimension.AxisLayerName, StringComparison.OrdinalIgnoreCase) && e is not CadDimension)
+            .ToList();
+        var split = CadPartSplitter.Split(chosen);
+        if (split.Parts.Count == 0)
+        {
+            return "Među odabranim objektima nema zatvorenih kontura.";
+        }
+
+        if (state.StartNumber + split.Parts.Count - 1 > 9999)
+        {
+            return "Redni brojevi prelaze 9999.";
+        }
+
+        var paths = new List<string>(split.Parts.Count);
+        for (var i = 0; i < split.Parts.Count; i++)
+        {
+            var path = Path.Combine(folder, FormattableString.Invariant($"{name}_{state.StartNumber + i:D4}.dxf"));
+            if (File.Exists(path))
+            {
+                return "Datoteka već postoji: " + Path.GetFileName(path) + ". Promijenite naziv, početni broj ili mapu.";
+            }
+
+            paths.Add(path);
+        }
+
+        try
+        {
+            _ = Directory.CreateDirectory(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+
+        for (var i = 0; i < split.Parts.Count; i++)
+        {
+            var part = split.Parts[i];
+            var origin = state.OriginAtCorner ? new CadPoint(part.Bounds.MinX, part.Bounds.MinY) : new CadPoint(0, 0);
+            var error = WriteBlockFile(paths[i], origin, [.. part.Entities]);
+            if (error is not null)
+            {
+                return Path.GetFileName(paths[i]) + ": " + error;
+            }
+        }
+
+        Log(FormattableString.Invariant($"  WBLOCKP: zapisano {paths.Count} partova u {folder}"));
+        if (split.SkippedOpen > 0)
+        {
+            Log(FormattableString.Invariant($"  WBLOCKP: preskočeno {split.SkippedOpen} objekata koji ne čine zatvorenu konturu."));
+        }
+
+        if (split.SkippedDuplicates > 0)
+        {
+            Log(FormattableString.Invariant($"  WBLOCKP: preskočeno {split.SkippedDuplicates} kontura koje leže točno jedna preko druge."));
+        }
+
         return null;
     }
 

@@ -683,6 +683,8 @@ public sealed partial class CadViewerViewModel
                 return RequestBlockDialog(command, InsertDialogRequested);
             case "WBLOCK":
                 return RequestBlockDialog(command, WblockDialogRequested);
+            case "WBLOCKP":
+                return RequestPartExportDialog();
             case "QSELECT":
                 return RequestBlockDialog(command, QuickSelectRequested);
             case "ARRAY":

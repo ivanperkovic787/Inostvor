@@ -233,6 +233,8 @@ public sealed partial class MainWindow : Window
         CadViewer.ArrayDialogRequested += (_, _) => OpenArrayDialog();
         CadViewer.InsertDialogRequested += (_, _) => OpenInsertDialog();
         CadViewer.WblockDialogRequested += (_, _) => OpenWblockDialog();
+        CadViewer.PartExportDialogRequested += (_, _) => OpenPartExportDialog();
+        CadToolWblockPlus.Click += (_, _) => CadViewer.RunCommandByName("WBLOCKP");
         CadViewer.QuickSelectRequested += (_, _) => OpenQuickSelectDialog(null);
 
         CadViewer.PropertyChanged += (_, e) =>
@@ -1415,6 +1417,39 @@ public sealed partial class MainWindow : Window
                     {
                         state.ObjectIds = CadViewer.SelectedIdList();
                         OpenWblockDialog();
+                    });
+                    break;
+                default:
+                    ReturnFocusToCadCommand();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private async void OpenPartExportDialog()
+    {
+        try
+        {
+            var state = CadViewer.PartExportDialog;
+            var action = await Controls.CadBlockDialogs.ShowPartExportAsync(DialogRoot, CadViewer, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            switch (action)
+            {
+                case Controls.CadDialogAction.PickObjects:
+                    _ = CadViewer.StartDialogObjectPick("WBLOCKP", ids =>
+                    {
+                        state.ObjectIds = ids;
+                        OpenPartExportDialog();
+                    });
+                    break;
+                case Controls.CadDialogAction.QuickSelect:
+                    OpenQuickSelectDialog(() =>
+                    {
+                        state.ObjectIds = CadViewer.SelectedIdList();
+                        OpenPartExportDialog();
                     });
                     break;
                 default:
