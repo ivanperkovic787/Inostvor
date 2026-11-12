@@ -497,6 +497,12 @@ public sealed partial class MainWindow : Window
 
         Activated += OnFirstActivation;
 
+        // Pri pokretanju prozor se širi na cijeli radni prostor monitora (maksimiziran), da ga ne treba svaki put povećavati.
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.Maximize();
+        }
+
         // Nalaz 6.2: zaštita od zatvaranja s nespremljenim radom. MORA ići preko AppWindow.Closing, ne Closed —
         // Closed se okida NAKON zatvaranja i ne može se otkazati, pa „Odustani" ondje ne postoji. Dijalog je
         // async, a događaj sinkron: zato se zatvaranje najprije OTKAŽE, pa se pita, pa se po potrebi zatvori
