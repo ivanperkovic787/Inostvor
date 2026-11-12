@@ -638,7 +638,7 @@ internal sealed class CadPolylineTool : CadTool
 /// CIRCLE (kao u AutoCAD-u): središte pa polumjer ili [D]iametar; opcije 3P (tri točke), 2P (krajevi promjera) i Ttr (dvije tangente i
 /// polumjer). Polumjer se zadaje točkom (udaljenost od središta) ili brojem.
 /// </summary>
-internal sealed class CadCircleTool : CadTool
+internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadTool
 {
     private enum Mode
     {
@@ -653,14 +653,21 @@ internal sealed class CadCircleTool : CadTool
     }
 
     private readonly List<Point2> _points = [];
-    private Mode _mode = Mode.Center;
+    private Mode _mode = plus?.Definition switch
+    {
+        CadCircleDefinition.TwoPoint => Mode.TwoPoints,
+        CadCircleDefinition.ThreePoint => Mode.ThreePoints,
+        CadCircleDefinition.TangentTangentRadius => Mode.TanTanPick1,
+        _ => Mode.Center,
+    };
+
     private Point2? _center;
     private CadEntity? _tangent1;
     private Point2 _pick1;
     private CadEntity? _tangent2;
     private Point2 _pick2;
 
-    public override string Name => "CIRCLE";
+    public override string Name => plus is null ? "CIRCLE" : "CIRCLEP";
 
     public override CadToolWants Wants => _mode is Mode.TanTanPick1 or Mode.TanTanPick2 ? CadToolWants.Entity : CadToolWants.Point;
 
@@ -818,16 +825,16 @@ internal sealed class CadCircleTool : CadTool
         switch (_mode)
         {
             case Mode.Radius when _center is { } c:
-                return CadShapes.Circle(env.Layer, Cp(c), Distance(c, cursor)) is { } r ? [r] : [];
+                return CadShapes.Circle(env.Layer, Cp(c), Distance(c, cursor)) is { } r ? WithAxes(r) : [];
             case Mode.Diameter when _center is { } c:
-                return CadShapes.Circle(env.Layer, Cp(c), Distance(c, cursor) / 2) is { } d ? [d] : [];
+                return CadShapes.Circle(env.Layer, Cp(c), Distance(c, cursor) / 2) is { } d ? WithAxes(d) : [];
             case Mode.TwoPoints when _points.Count == 1:
                 var mid = new CadPoint((_points[0].X + cursor.X) / 2, (_points[0].Y + cursor.Y) / 2);
-                return CadShapes.Circle(env.Layer, mid, Distance(_points[0], cursor) / 2) is { } two ? [two] : [];
+                return CadShapes.Circle(env.Layer, mid, Distance(_points[0], cursor) / 2) is { } two ? WithAxes(two) : [];
             case Mode.ThreePoints when _points.Count == 1:
                 return [new CadLine(0, env.Layer, Cp(_points[0]), Cp(cursor))];
             case Mode.ThreePoints when _points.Count == 2:
-                return CadShapes.CircleThroughPoints(env.Layer, Cp(_points[0]), Cp(_points[1]), Cp(cursor)) is { } three ? [three] : [];
+                return CadShapes.CircleThroughPoints(env.Layer, Cp(_points[0]), Cp(_points[1]), Cp(cursor)) is { } three ? WithAxes(three) : [];
             default:
                 return [];
         }
@@ -835,13 +842,21 @@ internal sealed class CadCircleTool : CadTool
 
     private static CadToolOutcome Fail(string message) => CadToolOutcome.Say(message);
 
-    private static CadToolOutcome Done(CadCircle circle)
+    /// <summary>CIRCLE+: četiri kraka osi na sloju AXIS (prazno kad je običan CIRCLE ili osi nisu moguće).</summary>
+    private IReadOnlyList<CadLine> AxesOf(CadCircle circle)
+        => plus is null ? [] : CadCirclePlus.Axes(CadDimension.AxisLayerName, circle.Center, circle.Radius, plus.Overshoot, plus.CenterGap) ?? [];
+
+    private CadToolOutcome Done(CadCircle circle)
     {
-        var description = Inv($"Crtanje: CIRCLE (R {circle.Radius:0.###})");
-        return new CadToolOutcome(new CadToolEdit([], [circle], [], description), "  " + description, End: true);
+        var description = Inv($"Crtanje: {Name} (R {circle.Radius:0.###})");
+        var added = new List<CadEntity> { circle };
+        added.AddRange(AxesOf(circle));
+        return new CadToolOutcome(new CadToolEdit([], added, [], description), "  " + description, End: true);
     }
 
-    private static CadToolOutcome Build(CadToolEnv env, Point2 center, double radius)
+    private IReadOnlyList<CadEntity> WithAxes(CadCircle circle) => [circle, .. AxesOf(circle)];
+
+    private CadToolOutcome Build(CadToolEnv env, Point2 center, double radius)
         => CadShapes.Circle(env.Layer, Cp(center), radius) is { } circle ? Done(circle) : CadToolOutcome.Say("Polumjer mora biti veći od nule.");
 }
 

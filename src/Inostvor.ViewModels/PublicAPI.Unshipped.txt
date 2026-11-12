@@ -1094,6 +1094,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.StartHatch(Inostvor.Cad.CadHatchSetti
 Inostvor.ViewModels.Cad.CadViewerViewModel.RequestRepaint() -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.RectPlusSettings.get -> Inostvor.Cad.CadRectPlusSettings!
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartRectPlus(Inostvor.Cad.CadRectPlusSettings! settings) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.CirclePlusSettings.get -> Inostvor.Cad.CadCirclePlusSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartCirclePlus(Inostvor.Cad.CadCirclePlusSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.SetHatchPickMode(bool pickPoint) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.UpdateHatchSettings(Inostvor.Cad.CadHatchSettings! settings) -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings

@@ -189,6 +189,8 @@ public sealed partial class MainWindow : Window
         // RECT+ (RECTP): skrivena naredba iza trokutića na ikoni RECT i stavka izbornika. Otvara dijalog; naredbu pokreće „U redu”.
         CadMenuRectPlus.Click += (_, _) => CadViewer.RunCommandByName("RECTP");
         BuildRectPlusFlyout();
+        CadMenuCirclePlus.Click += (_, _) => CadViewer.RunCommandByName("CIRCLEP");
+        BuildCirclePlusFlyout();
 
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.
@@ -218,6 +220,9 @@ public sealed partial class MainWindow : Window
                     break;
                 case "RECTP":
                     OpenRectPlusDialog();
+                    break;
+                case "CIRCLEP":
+                    OpenCirclePlusDialog();
                     break;
             }
         };
@@ -1154,6 +1159,56 @@ public sealed partial class MainWindow : Window
             CadViewer.RunCommandByName("RECTP");
         };
         CadRectMoreButton.Flyout = flyout;
+    }
+
+    /// <summary>Izbornik trokutića uz CIRCLE: jedna ikona (CIRCLE+) koja otvara dijalog.</summary>
+    private void BuildCirclePlusFlyout()
+    {
+        const string iconXaml =
+            "<Viewbox xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"20\" Height=\"20\">"
+            + "<Canvas Width=\"20\" Height=\"20\">"
+            + "<Ellipse Width=\"12\" Height=\"12\" Canvas.Left=\"4\" Canvas.Top=\"4\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.4\" />"
+            + "<Path Data=\"M1,10 H19 M10,1 V19\" Stroke=\"#C040C0\" StrokeThickness=\"0.9\" StrokeDashArray=\"4 2\" />"
+            + "</Canvas></Viewbox>";
+        var button = new Button
+        {
+            Content = (UIElement)Microsoft.UI.Xaml.Markup.XamlReader.Load(iconXaml),
+            Width = 38,
+            Height = 34,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            MinWidth = 0,
+            IsTabStop = false,
+        };
+        ToolTipService.SetToolTip(button, "CIRCLEP — kružnica+: središte i polumjer, 2 točke, 3 točke ili Ttr; automatske osi (sloj AXIS) s produžetkom i središnjim otvorom.");
+        var flyout = new Flyout { Content = button, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
+        button.Click += (_, _) =>
+        {
+            flyout.Hide();
+            CadViewer.RunCommandByName("CIRCLEP");
+        };
+        CadCircleMoreButton.Flyout = flyout;
+    }
+
+    /// <summary>CIRCLE+ (CIRCLEP): prozor s načinom zadavanja i postavkama osi; „U redu” pokreće naredbu.</summary>
+    private async void OpenCirclePlusDialog()
+    {
+        try
+        {
+            await Controls.CirclePlusDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            if (CadViewer.IsToolActive)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                ReturnFocusToCadCommand();
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
     }
 
     /// <summary>RECT+ (RECTP): prozor s dimenzijama, obradom kutova, osima i hvatištem; „U redu” pokreće naredbu umetanja.</summary>

@@ -13,7 +13,7 @@ public sealed class CadAliasTable
     /// <summary>Naredbe naredbenog retka (kanonski nazivi; RECT je AutoCAD-ov RECTANG).</summary>
     public static IReadOnlyList<string> Commands { get; } =
     [
-        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "RECTP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "XLINE", "RAY", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
+        "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "RECTP", "CIRCLEP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "XLINE", "RAY", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
         "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ARRAY", "ALIGN", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "DDEDIT", "BLOCK", "INSERT", "WBLOCK", "-BLOCK", "-INSERT", "-WBLOCK", "-ARRAY", "QSELECT", "HATCH", "HATCHEDIT", "COPYCLIP", "PASTECLIP", "ZOOM", "PAN", "OSNAP", "SNAP", "GRID", "ORTHO", "POLAR", "POLARANG", "POLARADDANG", "LAYER", "OPTIONS", "UNITS",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",

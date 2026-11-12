@@ -346,6 +346,7 @@
             <MenuFlyoutItem x:Name="CadMenuCircle" Tag="CIRCLE" Text="CIRCLE — kružnica" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuArc" Tag="ARC" Text="ARC — luk" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuRect" Tag="RECT" Text="RECT — pravokutnik" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuCirclePlus" Text="CIRCLEP — kružnica+ (automatske osi)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuRectPlus" Text="RECTP — pravokutnik+ (dimenzije, ukošenje, osi)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuPolygon" Tag="POLYGON" Text="POLYGON — mnogokut" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuEllipse" Tag="ELLIPSE" Text="ELLIPSE — elipsa" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -745,11 +746,20 @@
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M2.5,16 L7,6 L12,13 L17.5,3.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="4.9" Canvas.Top="3.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
               <Rectangle Height="1" Margin="4,2" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-              <ToggleButton IsTabStop="False" x:Name="CadToolCircle" Tag="CIRCLE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
-                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                      ToolTipService.ToolTip="CIRCLE — kružnica: središte i polumjer; opcije 3P, 2P, Ttr, D.">
-                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="15.0" Height="15.0" Canvas.Left="2.5" Canvas.Top="2.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
-              </ToggleButton>
+              <Grid Width="38" Height="34">
+                <ToggleButton IsTabStop="False" x:Name="CadToolCircle" Tag="CIRCLE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="CIRCLE — kružnica: središte i polumjer; opcije 3P, 2P, Ttr, D.">
+                  <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Ellipse Width="15.0" Height="15.0" Canvas.Left="2.5" Canvas.Top="2.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
+                </ToggleButton>
+                <!-- Trokutić u donjem desnom kutu otvara skrivene naredbe iste skupine (CIRCLE+); izbornik se gradi u kodu (MainWindow.xaml.cs). -->
+                <Button x:Name="CadCircleMoreButton" IsTabStop="False" Width="12" Height="12" MinHeight="0" MinWidth="0" Padding="0"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1" Background="Transparent" BorderThickness="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="Još naredbi: CIRCLE+ (kružnica s automatskim osima).">
+                  <Path Data="M7,0 L7,7 L0,7 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.8" Width="7" Height="7" Stretch="Fill" />
+                </Button>
+              </Grid>
               <ToggleButton IsTabStop="False" x:Name="CadToolArc" Tag="ARC" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="ARC — luk: tri točke ili opcije C (središte) i E (kraj).">
