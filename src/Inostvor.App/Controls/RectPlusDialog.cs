@@ -1,18 +1,27 @@
 using System.Globalization;
 using Inostvor.Cad;
 using Inostvor.ViewModels.Cad;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Inostvor.App.Controls;
 
 /// <summary>
-/// RECT+: pravokutnik zadanih dimenzija s obradom kutova (bez, zaobljenje, ukošenje A/kut/B), osima kroz središte i kutom rotacije.
-/// Hvatište (3×3) je točka pravokutnika koja se postavlja na točku umetanja. „U redu” pokreće naredbu RECTP (točka umetanja, pa kut).
+/// RECT+ (izgled po MechSoft „Rectangle”): crtež pravokutnika s devet hvatišta (odabrano je crveno) i osima, obrada kutova
+/// (bez, zaobljenje, ukošenje A / kut / B), širina i visina. Dodatno: osi (sloj AXIS) s produžetkom u jedinicama ili postocima kraće
+/// dimenzije te kut rotacije. „U redu” pokreće naredbu RECTP (točka umetanja, pa kut).
 /// </summary>
 internal static class RectPlusDialog
 {
+    private const double PicW = 250;
+    private const double PicH = 150;
+    private const double Margin = 18;
+    private const double Grip = 14;
+
     private static readonly CadRectAnchor[] Anchors =
     [
         CadRectAnchor.TopLeft, CadRectAnchor.Top, CadRectAnchor.TopRight,
@@ -35,11 +44,12 @@ internal static class RectPlusDialog
         var chamferB = Field(s.ChamferB > 0 ? s.ChamferB : 1);
         var chamferAngle = Field(CadRectPlus.ChamferAngleDegrees(s.ChamferA > 0 ? s.ChamferA : 1, s.ChamferB > 0 ? s.ChamferB : 1));
         var overshoot = Field(s.Overshoot);
+        var overshootUnit = new ComboBox { Width = 84, MinHeight = 0, Items = { "jedinice", "% kraće" }, SelectedIndex = s.OvershootIsPercent ? 1 : 0 };
         var rotation = Field(s.RotationDegrees);
         var problem = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.OrangeRed),
+            Foreground = new SolidColorBrush(Colors.OrangeRed),
             Visibility = Visibility.Collapsed,
         };
 
@@ -49,6 +59,71 @@ internal static class RectPlusDialog
         var horizontal = new CheckBox { Content = "Vodoravna os", IsChecked = s.HorizontalAxis, MinHeight = 0 };
         var vertical = new CheckBox { Content = "Okomita os", IsChecked = s.VerticalAxis, MinHeight = 0 };
 
+        // Crtež: pravokutnik, osi (vidljive kad su uključene) i devet hvatišta; odabrano hvatište je crveno.
+        Brush stroke = new SolidColorBrush(Colors.Gainsboro);
+        if (Application.Current.Resources.TryGetValue("TextFillColorPrimaryBrush", out var themed) && themed is Brush themedBrush)
+        {
+            stroke = themedBrush;
+        }
+
+        var picture = new Canvas { Width = PicW, Height = PicH };
+        var frame = new Rectangle
+        {
+            Width = PicW - (2 * Margin),
+            Height = PicH - (2 * Margin),
+            Stroke = stroke,
+            StrokeThickness = 3,
+        };
+        Canvas.SetLeft(frame, Margin);
+        Canvas.SetTop(frame, Margin);
+        picture.Children.Add(frame);
+
+        var dash = new DoubleCollection { 8, 3, 2, 3 };
+        var axisBrush = new SolidColorBrush(Colors.Red);
+        var axisH = new Line { X1 = 4, X2 = PicW - 4, Y1 = PicH / 2, Y2 = PicH / 2, Stroke = axisBrush, StrokeThickness = 1.2, StrokeDashArray = dash };
+        var axisV = new Line { X1 = PicW / 2, X2 = PicW / 2, Y1 = 4, Y2 = PicH - 4, Stroke = axisBrush, StrokeThickness = 1.2, StrokeDashArray = dash };
+        picture.Children.Add(axisH);
+        picture.Children.Add(axisV);
+
+        var grips = new List<Border>();
+        var gripFill = new SolidColorBrush(Colors.White);
+        var gripSelected = new SolidColorBrush(Colors.Red);
+
+        void PaintGrips()
+        {
+            for (var k = 0; k < grips.Count; k++)
+            {
+                grips[k].Background = k == anchorIndex ? gripSelected : gripFill;
+            }
+        }
+
+        for (var i = 0; i < Anchors.Length; i++)
+        {
+            var index = i;
+            var col = i % 3;
+            var row = i / 3;
+            var grip = new Border
+            {
+                Width = Grip,
+                Height = Grip,
+                BorderBrush = new SolidColorBrush(Colors.Black),
+                BorderThickness = new Thickness(1.5),
+            };
+            Canvas.SetLeft(grip, Margin + (col * (PicW - (2 * Margin)) / 2) - (Grip / 2));
+            Canvas.SetTop(grip, Margin + (row * (PicH - (2 * Margin)) / 2) - (Grip / 2));
+            ToolTipService.SetToolTip(grip, "Hvatište: ova točka pravokutnika ide na točku umetanja");
+            grip.Tapped += (_, e) =>
+            {
+                anchorIndex = index;
+                PaintGrips();
+                e.Handled = true;
+            };
+            grips.Add(grip);
+            picture.Children.Add(grip);
+        }
+
+        PaintGrips();
+
         void UpdateEnabled()
         {
             fillet.IsEnabled = filletOption.IsChecked == true;
@@ -56,7 +131,11 @@ internal static class RectPlusDialog
             chamferA.IsEnabled = chamfer;
             chamferAngle.IsEnabled = chamfer;
             chamferB.IsEnabled = chamfer;
-            overshoot.IsEnabled = horizontal.IsChecked == true || vertical.IsChecked == true;
+            var anyAxis = horizontal.IsChecked == true || vertical.IsChecked == true;
+            overshoot.IsEnabled = anyAxis;
+            overshootUnit.IsEnabled = anyAxis;
+            axisH.Visibility = horizontal.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            axisV.Visibility = vertical.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
         foreach (var option in new[] { none, filletOption, chamferOption })
@@ -103,49 +182,21 @@ internal static class RectPlusDialog
             }
         }
 
-        // Hvatište: mreža 3×3, odabrano je istaknuto (središte zadano).
-        var anchorButtons = new List<ToggleButton>();
-        var anchorGrid = new Grid { RowSpacing = 4, ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
-        for (var i = 0; i < 3; i++)
-        {
-            anchorGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            anchorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        }
-
-        for (var i = 0; i < Anchors.Length; i++)
-        {
-            var index = i;
-            var button = new ToggleButton { Width = 28, Height = 28, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), IsChecked = i == anchorIndex };
-            ToolTipService.SetToolTip(button, "Hvatište: ova točka pravokutnika ide na točku umetanja");
-            button.Click += (_, _) =>
-            {
-                anchorIndex = index;
-                for (var k = 0; k < anchorButtons.Count; k++)
-                {
-                    anchorButtons[k].IsChecked = k == index;
-                }
-            };
-            anchorButtons.Add(button);
-            Grid.SetRow(button, i / 3);
-            Grid.SetColumn(button, i % 3);
-            anchorGrid.Children.Add(button);
-        }
-
-        var left = new StackPanel { Spacing = 8, MinWidth = 190 };
-        left.Children.Add(Header("Hvatište"));
-        left.Children.Add(anchorGrid);
-        left.Children.Add(Row("Širina", width));
-        left.Children.Add(Row("Visina", height));
-        left.Children.Add(Row("Kut (°)", rotation));
+        // Raspored kao u MechSoftu: lijevo crtež pa širina/visina ispod, desno obrada kutova.
+        var left = new StackPanel { Spacing = 8 };
+        left.Children.Add(picture);
+        var size = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        size.Children.Add(Labeled("Širina", width));
+        size.Children.Add(Labeled("Visina", height));
+        left.Children.Add(size);
 
         var right = new StackPanel { Spacing = 6, MinWidth = 210 };
-        right.Children.Add(Header("Obrada kutova"));
         right.Children.Add(none);
         right.Children.Add(filletOption);
         right.Children.Add(Row("Polumjer", fillet));
         right.Children.Add(chamferOption);
         right.Children.Add(Row("Udaljenost A", chamferA));
-        right.Children.Add(Row("Kut ukošenja", chamferAngle));
+        right.Children.Add(Row("Kut", chamferAngle));
         right.Children.Add(Row("Udaljenost B", chamferB));
 
         var columns = new Grid { ColumnSpacing = 24 };
@@ -157,19 +208,25 @@ internal static class RectPlusDialog
 
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(columns);
+        panel.Children.Add(new Rectangle { Height = 1, Fill = stroke, Opacity = 0.25, Margin = new Thickness(0, 4, 0, 0) });
         panel.Children.Add(Header("Osi (sloj AXIS)"));
         var axes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         axes.Children.Add(horizontal);
         axes.Children.Add(vertical);
         panel.Children.Add(axes);
-        panel.Children.Add(Row("Produžetak osi", overshoot));
+        var overshootEditor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        overshootEditor.Children.Add(overshoot);
+        overshootEditor.Children.Add(overshootUnit);
+        panel.Children.Add(Row("Produžetak osi", overshootEditor, 110));
+        panel.Children.Add(Row("Kut rotacije (°)", rotation, 110));
         panel.Children.Add(problem);
         panel.Children.Add(new TextBlock
         {
-            Text = "Nakon „U redu” kliknite točku umetanja, zatim kut mišem (Enter = kut iz prozora). Osi idu kroz središte pravokutnika.",
+            Text = "Nakon „U redu” kliknite točku umetanja (označeno hvatište ide na nju), zatim kut mišem ili Enter (kut iz prozora).",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Opacity = 0.7,
+            MaxWidth = 480,
         });
 
         bool TryRead(out CadRectPlusSettings result)
@@ -204,7 +261,8 @@ internal static class RectPlusDialog
                 return Fail("Udaljenosti ukošenja moraju biti brojevi veći od nule.");
             }
 
-            result = new CadRectPlusSettings(w, h, mode, r, a, b, horizontal.IsChecked == true, vertical.IsChecked == true, over, angle, Anchors[anchorIndex]);
+            result = new CadRectPlusSettings(
+                w, h, mode, r, a, b, horizontal.IsChecked == true, vertical.IsChecked == true, over, angle, Anchors[anchorIndex], overshootUnit.SelectedIndex == 1);
             if (CadRectPlus.Build("0", CadDimension.AxisLayerName, new CadPoint(0, 0), result) is null)
             {
                 return Fail("Zaobljenje ili ukošenje je preveliko za stranice pravokutnika.");
@@ -254,10 +312,18 @@ internal static class RectPlusDialog
 
     private static TextBlock Header(string text) => new() { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
-    private static Grid Row(string label, FrameworkElement editor)
+    private static StackPanel Labeled(string label, FrameworkElement editor)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 });
+        panel.Children.Add(editor);
+        return panel;
+    }
+
+    private static Grid Row(string label, FrameworkElement editor, double labelWidth = 100)
     {
         var grid = new Grid { ColumnSpacing = 8 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 });
         Grid.SetColumn(editor, 1);

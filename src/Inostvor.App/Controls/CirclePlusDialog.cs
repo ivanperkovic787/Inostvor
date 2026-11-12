@@ -33,6 +33,10 @@ internal static class CirclePlusDialog
         }
 
         var overshoot = Field(s.Overshoot);
+        var overshootUnit = new ComboBox { Width = 84, MinHeight = 0, Items = { "jedinice", "% promjera" }, SelectedIndex = s.OvershootIsPercent ? 1 : 0 };
+        var overshootEditor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        overshootEditor.Children.Add(overshoot);
+        overshootEditor.Children.Add(overshootUnit);
         var gap = Field(s.CenterGap);
         var problem = new TextBlock
         {
@@ -49,7 +53,7 @@ internal static class CirclePlusDialog
         }
 
         panel.Children.Add(Header("Osi (sloj AXIS)"));
-        panel.Children.Add(Row("Produžetak krakova", overshoot));
+        panel.Children.Add(Row("Produžetak krakova", overshootEditor));
         panel.Children.Add(Row("Središnji otvor", gap));
         panel.Children.Add(problem);
         panel.Children.Add(new TextBlock
@@ -74,7 +78,7 @@ internal static class CirclePlusDialog
                 return Fail("Središnji otvor mora biti broj, najmanje nula.");
             }
 
-            result = new CadCirclePlusSettings(Definitions[Math.Max(0, index)].Definition, over, g);
+            result = new CadCirclePlusSettings(Definitions[Math.Max(0, index)].Definition, over, g, overshootUnit.SelectedIndex == 1);
             problem.Visibility = Visibility.Collapsed;
             return true;
         }

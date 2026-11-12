@@ -16,11 +16,19 @@ public enum CadCircleDefinition
 public sealed record CadCirclePlusSettings(
     CadCircleDefinition Definition = CadCircleDefinition.CenterRadius,
     double Overshoot = 3.0,
-    double CenterGap = 0.0);
+    double CenterGap = 0.0,
+    bool OvershootIsPercent = false);
 
 /// <summary>CIRCLE+: četiri kraka osi (0°, 90°, 180°, 270°) oko središta kružnice, na sloju osi.</summary>
 public static class CadCirclePlus
 {
+    /// <summary>Produžetak krakova u jedinicama crteža: zadana vrijednost ili postotak promjera kružnice (kružnica ima samo tu dimenziju).</summary>
+    public static double OvershootFor(CadCirclePlusSettings settings, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.OvershootIsPercent ? settings.Overshoot / 100.0 * 2 * radius : settings.Overshoot;
+    }
+
     /// <summary>Četiri linije osi; <c>null</c> kad su ulazi nevaljani ili je praznina veća od kraka.</summary>
     public static IReadOnlyList<CadLine>? Axes(string axisLayer, CadPoint center, double radius, double overshoot, double centerGap)
     {

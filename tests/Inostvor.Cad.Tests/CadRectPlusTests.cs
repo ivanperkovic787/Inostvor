@@ -105,23 +105,31 @@ public sealed class CadRectPlusTests
     {
         var r = Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, HorizontalAxis: true, VerticalAxis: true, Overshoot: 5));
 
-        r.Axes.Count.ShouldBe(2);
+        // Svaka os = dva kraka iz težišta (da je križić u težištu uvijek jednak).
+        r.Axes.Count.ShouldBe(4);
         r.Axes.ShouldAllBe(a => a.Layer == "AXIS");
-        var h = r.Axes[0];
-        h.Start.X.ShouldBe(-55, Tol);
-        h.End.X.ShouldBe(55, Tol);
-        h.Start.Y.ShouldBe(0, Tol);
-        var v = r.Axes[1];
-        v.Start.Y.ShouldBe(-30, Tol);
-        v.End.Y.ShouldBe(30, Tol);
-        v.Start.X.ShouldBe(0, Tol);
+        r.Axes.ShouldAllBe(a => Math.Abs(a.Start.X) < Tol && Math.Abs(a.Start.Y) < Tol);
+        r.Axes[0].End.X.ShouldBe(55, Tol);
+        r.Axes[1].End.X.ShouldBe(-55, Tol);
+        r.Axes[2].End.Y.ShouldBe(30, Tol);
+        r.Axes[3].End.Y.ShouldBe(-30, Tol);
+    }
+
+    [Fact]
+    public void Produzetak_u_postocima_je_relativan_prema_kracoj_dimenziji()
+    {
+        // 10 % od kraće dimenzije (50) = 5: krakovi sežu do 50 + 5 i 25 + 5.
+        var r = Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, HorizontalAxis: true, VerticalAxis: true, Overshoot: 10, OvershootIsPercent: true));
+
+        r.Axes[0].End.X.ShouldBe(55, Tol);
+        r.Axes[2].End.Y.ShouldBe(30, Tol);
     }
 
     [Fact]
     public void Samo_trazena_os_nastaje()
     {
-        Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, HorizontalAxis: true)).Axes.Count.ShouldBe(1);
-        Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, VerticalAxis: true)).Axes.Count.ShouldBe(1);
+        Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, HorizontalAxis: true)).Axes.Count.ShouldBe(2);
+        Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, VerticalAxis: true)).Axes.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -130,10 +138,10 @@ public sealed class CadRectPlusTests
         var r = Build(new CadPoint(0, 0), new CadRectPlusSettings(100, 50, HorizontalAxis: true, RotationDegrees: 90, Anchor: CadRectAnchor.BottomLeft));
 
         // Središte je (−25, 50); vodoravna os postaje okomita (x = −25).
-        var a = r.Axes.ShouldHaveSingleItem();
-        a.Start.X.ShouldBe(-25, Tol);
-        a.End.X.ShouldBe(-25, Tol);
-        Math.Abs(a.End.Y - a.Start.Y).ShouldBe(100, Tol);
+        r.Axes.Count.ShouldBe(2);
+        r.Axes.ShouldAllBe(a => Math.Abs(a.Start.X + 25) < Tol && Math.Abs(a.Start.Y - 50) < Tol && Math.Abs(a.End.X + 25) < Tol);
+        r.Axes[0].End.Y.ShouldBe(100, Tol);
+        r.Axes[1].End.Y.ShouldBe(0, Tol);
     }
 
     [Fact]

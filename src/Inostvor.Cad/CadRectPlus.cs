@@ -37,7 +37,12 @@ public sealed record CadRectPlusSettings(
     bool VerticalAxis = false,
     double Overshoot = 0,
     double RotationDegrees = 0,
-    CadRectAnchor Anchor = CadRectAnchor.Center);
+    CadRectAnchor Anchor = CadRectAnchor.Center,
+    bool OvershootIsPercent = false)
+{
+    /// <summary>Produžetak osi u jedinicama crteža: zadana vrijednost ili postotak kraće dimenzije pravokutnika.</summary>
+    public double OvershootUnits => OvershootIsPercent ? Overshoot / 100.0 * Math.Min(Width, Height) : Overshoot;
+}
 
 /// <summary>Rezultat RECT+: kontura (zatvorena polilinija) i do dvije linije osi.</summary>
 public sealed record CadRectPlusResult(CadPolyline Contour, IReadOnlyList<CadLine> Axes);
@@ -115,15 +120,19 @@ public static class CadRectPlus
 
         var contour = new CadPolyline(0, layer, vertices, true);
 
+        var over = s.OvershootUnits;
         List<CadLine> axes = [];
         if (s.HorizontalAxis)
         {
-            axes.Add(new CadLine(0, axisLayer, World(-hw - s.Overshoot, 0), World(hw + s.Overshoot, 0)));
+            // Svaka os su dva kraka koja kreću iz težišta: crtkana crta tako počinje dugom crtom s obje strane i u težištu je uvijek jednak križić.
+            axes.Add(new CadLine(0, axisLayer, World(0, 0), World(hw + over, 0)));
+            axes.Add(new CadLine(0, axisLayer, World(0, 0), World(-hw - over, 0)));
         }
 
         if (s.VerticalAxis)
         {
-            axes.Add(new CadLine(0, axisLayer, World(0, -hh - s.Overshoot), World(0, hh + s.Overshoot)));
+            axes.Add(new CadLine(0, axisLayer, World(0, 0), World(0, hh + over)));
+            axes.Add(new CadLine(0, axisLayer, World(0, 0), World(0, -hh - over)));
         }
 
         return new CadRectPlusResult(contour, axes);

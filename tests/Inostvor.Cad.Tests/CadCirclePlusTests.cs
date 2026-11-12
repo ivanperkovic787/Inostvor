@@ -47,6 +47,15 @@ public sealed class CadCirclePlusTests
         => CadCirclePlus.Axes("AXIS", new CadPoint(0, 0), radius, overshoot, gap).ShouldBeNull();
 
     [Fact]
+    public void Overshoot_Percent_IsRelativeToDiameter()
+    {
+        var s = new CadCirclePlusSettings(Overshoot: 10, OvershootIsPercent: true);
+
+        CadCirclePlus.OvershootFor(s, 5).ShouldBe(1.0, 1e-9); // 10 % od promjera 10
+        CadCirclePlus.OvershootFor(s with { OvershootIsPercent = false }, 5).ShouldBe(10.0, 1e-9);
+    }
+
+    [Fact]
     public void Defaults_AreOvershootThreeAndNoGap()
     {
         var s = new CadCirclePlusSettings();

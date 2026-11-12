@@ -844,7 +844,7 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
 
     /// <summary>CIRCLE+: četiri kraka osi na sloju AXIS (prazno kad je običan CIRCLE ili osi nisu moguće).</summary>
     private IReadOnlyList<CadLine> AxesOf(CadCircle circle)
-        => plus is null ? [] : CadCirclePlus.Axes(CadDimension.AxisLayerName, circle.Center, circle.Radius, plus.Overshoot, plus.CenterGap) ?? [];
+        => plus is null ? [] : CadCirclePlus.Axes(CadDimension.AxisLayerName, circle.Center, circle.Radius, CadCirclePlus.OvershootFor(plus, circle.Radius), plus.CenterGap) ?? [];
 
     private CadToolOutcome Done(CadCircle circle)
     {
