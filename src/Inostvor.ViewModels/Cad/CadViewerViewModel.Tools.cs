@@ -827,6 +827,8 @@ public sealed partial class CadViewerViewModel
 
         _toolDocument = null;
         Log("*Prekinuto*");
+        ConsumeOneShotSnap();
+        ClearAcquired();
         ClearToolPreview();
         if (tool.ClearsSelectionOnAbort && _selection.Count > 0)
         {

@@ -79,15 +79,15 @@ public static class CadSnap
     public static CadSnapResult? Find(
         CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
         IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true,
-        CadEntity? deferredTangent = null, bool deferTangent = false)
-        => FindCore(true, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent);
+        CadEntity? deferredTangent = null, bool deferTangent = false, bool tangentAnyObject = false)
+        => FindCore(true, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent, tangentAnyObject);
 
     /// <summary>Isto kao <see cref="Find"/>, ali prolazi SVE entitete (bez predfiltra po okvirima) — referenca za usporedbu u testovima.</summary>
     internal static CadSnapResult? FindUnindexed(
         CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint = null,
         IReadOnlyList<CadSnapGuide>? guides = null, bool includeDimensions = true,
-        CadEntity? deferredTangent = null, bool deferTangent = false)
-        => FindCore(false, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent);
+        CadEntity? deferredTangent = null, bool deferTangent = false, bool tangentAnyObject = false)
+        => FindCore(false, document, cursor, tolerance, kinds, basePoint, guides, includeDimensions, deferredTangent, deferTangent, tangentAnyObject);
 
     // Dijagnostika zadnjeg poziva Find na ovoj niti (samo brojači; ne utječu na rezultat).
     [ThreadStatic] private static int _dc, _dd, _dpe, _dp, _di, _dpl, _dt, _do;
@@ -163,7 +163,7 @@ public static class CadSnap
 
     private static CadSnapResult? FindCore(
         bool useIndex, CadDocument document, CadPoint cursor, double tolerance, CadSnapKinds kinds, CadPoint? basePoint,
-        IReadOnlyList<CadSnapGuide>? guides, bool includeDimensions, CadEntity? deferredTangent, bool deferTangent)
+        IReadOnlyList<CadSnapGuide>? guides, bool includeDimensions, CadEntity? deferredTangent, bool deferTangent, bool tangentAnyObject = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (kinds == CadSnapKinds.None || !(tolerance > 0) || !double.IsFinite(cursor.X) || !double.IsFinite(cursor.Y))
@@ -324,7 +324,7 @@ public static class CadSnap
 
         phT = System.Diagnostics.Stopwatch.GetTimestamp();
         phB = GC.GetAllocatedBytesForCurrentThread();
-        OfferDerived(best, kinds, near, cursor, tolerance, basePoint, deferredTangent, deferTangent);
+        OfferDerived(best, kinds, near, cursor, tolerance, basePoint, deferredTangent, deferTangent, tangentAnyObject);
         PhaseAdd(8, ref phT, ref phB); // izvedene točke (INT, PER, TAN, NEA)
         if (perFar is not null && basePoint is { } pb && best.Result is null && perFar.Count > 0)
         {
@@ -817,7 +817,7 @@ public static class CadSnap
 
     private static void OfferDerived(
         Best best, CadSnapKinds kinds, List<Item> near, CadPoint cursor, double tol, CadPoint? basePoint,
-        CadEntity? deferredTangent = null, bool deferTangent = false)
+        CadEntity? deferredTangent = null, bool deferTangent = false, bool tangentAnyObject = false)
     {
         if ((kinds & CadSnapKinds.Intersection) != 0)
         {
@@ -851,7 +851,7 @@ public static class CadSnap
 
             if ((kinds & CadSnapKinds.Tangent) != 0)
             {
-                OfferTangent(best, item, cursor, basePoint, deferredTangent, deferTangent);
+                OfferTangent(best, item, cursor, basePoint, deferredTangent, deferTangent, tangentAnyObject);
             }
 
             if ((kinds & CadSnapKinds.Nearest) != 0)
@@ -866,8 +866,16 @@ public static class CadSnap
     /// dodira računa se kad je poznata druga točka. S odgođenom prvom kružnicom druga točka je točka dodira ZAJEDNIČKE tangente.
     /// Inače je to klasična tangenta iz bazne točke na kružnicu.
     /// </summary>
-    private static void OfferTangent(Best best, Item item, CadPoint cursor, CadPoint? basePoint, CadEntity? deferred, bool deferTangent)
+    private static void OfferTangent(Best best, Item item, CadPoint cursor, CadPoint? basePoint, CadEntity? deferred, bool deferTangent, bool anyObject = false)
     {
+        // Kružnica kroz tri uvjeta (CIRCLE 3P): TAN vrijedi na svakom objektu (dužina, kružnica, luk, segment polilinije) i na svakoj točki;
+        // nudi se najbliža točka objekta, a stvarna točka dodira dolazi iz rješenja kružnice.
+        if (anyObject)
+        {
+            best.Offer(1, item.Dist, NearestOn(item.P, cursor), CadSnapKinds.Tangent, item.E.Id);
+            return;
+        }
+
         var isCircle = item.P.IsArc && item.E is CadCircle or CadArc;
         if (basePoint is null)
         {

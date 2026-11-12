@@ -16,9 +16,8 @@ internal static class CirclePlusDialog
     [
         (CadCircleDefinition.CenterRadius, "Središte i polumjer"),
         (CadCircleDefinition.TwoPoint, "Dvije točke (promjer)"),
-        (CadCircleDefinition.ThreePoint, "Tri točke"),
-        (CadCircleDefinition.TangentTangentRadius, "Tangenta, tangenta, polumjer"),
-    ];
+        (CadCircleDefinition.ThreePoint, "Tri točke (svaka može biti osnap, i TAN)"),
+        (CadCircleDefinition.TangentTangentRadius, "Tangenta, tangenta, polumjer"),    ];
 
     public static async Task ShowAsync(XamlRoot xamlRoot, CadViewerViewModel cad)
     {

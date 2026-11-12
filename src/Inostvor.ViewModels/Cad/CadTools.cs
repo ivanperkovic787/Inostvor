@@ -72,6 +72,9 @@ internal abstract class CadTool
     /// <summary>Naredba prihvaća ODGOĐENU tangentu: TAN na prvoj točki nudi najbližu točku kružnice, a točka dodira se računa s drugom točkom (LINE).</summary>
     public virtual bool DefersTangent => false;
 
+    /// <summary>TAN snap vrijedi na svakom objektu (dužina, kružnica, luk, segment polilinije), a točka dodira se računa tek iz rješenja (CIRCLE 3P).</summary>
+    public virtual bool OffersTangentOnAnyObject => false;
+
     /// <summary>Kružnica/luk odabrani odgođenom tangentom na prvoj točki (za zajedničku tangentu na drugoj točki) ili <c>null</c>.</summary>
     public virtual CadEntity? DeferredTangent => null;
 
@@ -653,6 +656,10 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
     }
 
     private readonly List<Point2> _points = [];
+
+    // 3P: uz svaku točku čuva se i objekt ako je točka zadana TAN snapom (kružnica tada mora biti tangentna na taj objekt).
+    private readonly List<CadEntity?> _tangentOf = [];
+    private CadEntity? _pendingTangentObject;
     private Mode _mode = plus?.Definition switch
     {
         CadCircleDefinition.TwoPoint => Mode.TwoPoints,
@@ -670,6 +677,16 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
     public override string Name => plus is null ? "CIRCLE" : "CIRCLEP";
 
     public override CadToolWants Wants => _mode is Mode.TanTanPick1 or Mode.TanTanPick2 ? CadToolWants.Entity : CadToolWants.Point;
+
+    /// <summary>3P: bilo koja točka može biti bilo koji osnap; TAN vrijedi na svakom objektu (dužina, kružnica, luk, segment polilinije).</summary>
+    public override bool OffersTangentOnAnyObject => _mode == Mode.ThreePoints;
+
+    public override void NoteSnap(CadToolEnv env, CadSnapKinds kind, int entityId)
+    {
+        _pendingTangentObject = _mode == Mode.ThreePoints && kind == CadSnapKinds.Tangent
+            ? env.Document.Entities.FirstOrDefault(e => e.Id == entityId)
+            : null;
+    }
 
     public override bool AcceptsNumber => _mode is Mode.Radius or Mode.Diameter or Mode.TanTanRadius;
 
@@ -739,14 +756,22 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
                 }
 
                 _points.Add(point);
+                _tangentOf.Add(_pendingTangentObject);
+                _pendingTangentObject = null;
                 if (_points.Count < 3)
                 {
                     return CadToolOutcome.Nothing;
                 }
 
-                return CadShapes.CircleThroughPoints(env.Layer, Cp(_points[0]), Cp(_points[1]), Cp(_points[2])) is { } three
-                    ? Done(three)
-                    : Fail("Točke su u pravcu; kružnica kroz tri točke nije moguća.");
+                var through = ThreePointCircle(env.Layer, Cp(_points[2]));
+                if (through is not null)
+                {
+                    return Done(through);
+                }
+
+                _points.Clear();
+                _tangentOf.Clear();
+                return Fail("Kružnica kroz zadane točke i tangente ne postoji (točke u pravcu, paralelni objekti ili objekti koji se obuhvaćaju). Zadajte ponovno.");
             case Mode.TwoPoints:
                 if (_points.Count == 0)
                 {
@@ -775,6 +800,7 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
         {
             return CadToolOutcome.Say("Tangenta: podržani su dužina, kružnica, luk i segment polilinije.");
         }
+
 
         if (_mode == Mode.TanTanPick1)
         {
@@ -821,6 +847,7 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
         {
             Mode.TanTanPick2 when _tangent1 is { } a => [a],
             Mode.TanTanRadius when _tangent1 is { } a && _tangent2 is { } b => [a, b],
+            Mode.ThreePoints => [.. _tangentOf.OfType<CadEntity>()],
             _ => [],
         };
 
@@ -840,11 +867,48 @@ internal sealed class CadCircleTool(CadCirclePlusSettings? plus = null) : CadToo
             case Mode.ThreePoints when _points.Count == 1:
                 return [new CadLine(0, env.Layer, Cp(_points[0]), Cp(cursor))];
             case Mode.ThreePoints when _points.Count == 2:
-                return CadShapes.CircleThroughPoints(env.Layer, Cp(_points[0]), Cp(_points[1]), Cp(cursor)) is { } three ? WithAxes(three) : [];
+                return ThreePointCircle(env.Layer, Cp(cursor)) is { } three ? WithAxes(three) : [];
             default:
                 return [];
         }
     }
+
+    /// <summary>
+    /// 3P kružnica: dvije već zadane točke plus <paramref name="third"/> (točka ili kursor). Bez TAN uvjeta je to kružnica kroz tri točke;
+    /// ako je neka točka zadana TAN snapom, kružnica je tangentna na taj objekt (rješava se zajedno s ostalim točkama).
+    /// </summary>
+    private CadCircle? ThreePointCircle(string layer, CadPoint third)
+    {
+        CadPoint[] points = [Cp(_points[0]), Cp(_points[1]), third];
+        var tangents = new CadEntity?[3];
+        for (var i = 0; i < 3; i++)
+        {
+            tangents[i] = i < _tangentOf.Count ? TangentObject(_tangentOf[i], points[i]) : null;
+        }
+
+        if (tangents.All(t => t is null))
+        {
+            return CadShapes.CircleThroughPoints(layer, points[0], points[1], points[2]);
+        }
+
+        var objects = new CadEntity[3];
+        for (var i = 0; i < 3; i++)
+        {
+            objects[i] = tangents[i] ?? new CadCircle(0, layer, points[i], 0); // točka = kružnica polumjera 0
+        }
+
+        return CadTangent.CircleTangentToThree(objects[0], points[0], objects[1], points[1], objects[2], points[2]) is { } found
+            ? CadShapes.Circle(layer, found.Center, found.Radius)
+            : null;
+    }
+
+    /// <summary>Objekt tangente: dužina, kružnica ili luk; kod polilinije segment najbliži točki; ostalo (elipsa, spline) se tretira kao obična točka.</summary>
+    private static CadEntity? TangentObject(CadEntity? entity, CadPoint hint) => entity switch
+    {
+        CadLine or CadCircle or CadArc => entity,
+        CadPolyline polyline => CadTangent.PolylineSegmentAt(polyline, hint),
+        _ => null,
+    };
 
     private static CadToolOutcome Fail(string message) => CadToolOutcome.Say(message);
 

@@ -45,7 +45,7 @@ public static class CadShapes
         var rounded = fillet > Eps;
         var dxLen = rounded ? fillet : chamfer1;
         var dyLen = rounded ? fillet : chamfer2;
-        if ((2 * dxLen) >= w - Eps || (2 * dyLen) >= h - Eps)
+        if ((2 * dxLen) > w + Eps || (2 * dyLen) > h + Eps)
         {
             return null;
         }
@@ -59,20 +59,32 @@ public static class CadShapes
         CadPoint p2 = b;
         CadPoint p3 = new(a.X, b.Y);
         CadVertex V(CadPoint p, double ox, double oy, double bu) => new(p.X + ox, p.Y + oy, bu);
-        return new CadPolyline(
-            0,
-            layer,
-            [
-                V(p0, sx * dxLen, 0, 0),
-                V(p1, -sx * dxLen, 0, arc),
-                V(p1, 0, sy * dyLen, 0),
-                V(p2, 0, -sy * dyLen, arc),
-                V(p2, -sx * dxLen, 0, 0),
-                V(p3, sx * dxLen, 0, arc),
-                V(p3, 0, -sy * dyLen, 0),
-                V(p0, 0, sy * dyLen, arc),
-            ],
-            true);
+        CadVertex[] all =
+        [
+            V(p0, sx * dxLen, 0, 0),
+            V(p1, -sx * dxLen, 0, arc),
+            V(p1, 0, sy * dyLen, 0),
+            V(p2, 0, -sy * dyLen, arc),
+            V(p2, -sx * dxLen, 0, 0),
+            V(p3, sx * dxLen, 0, arc),
+            V(p3, 0, -sy * dyLen, 0),
+            V(p0, 0, sy * dyLen, arc),
+        ];
+
+        // Kad zaobljenje zauzme cijelu stranicu (npr. R25 na 50), ravni dio ima duljinu 0: izbaci dvostruke vrhove.
+        var kept = new List<CadVertex>(all.Length);
+        for (var i = 0; i < all.Length; i++)
+        {
+            var next = all[(i + 1) % all.Length];
+            if (all[i].Bulge == 0 && Math.Abs(all[i].X - next.X) < Eps && Math.Abs(all[i].Y - next.Y) < Eps)
+            {
+                continue;
+            }
+
+            kept.Add(all[i]);
+        }
+
+        return new CadPolyline(0, layer, kept, true);
     }
 
     public static CadCircle? Circle(string layer, CadPoint center, double radius)

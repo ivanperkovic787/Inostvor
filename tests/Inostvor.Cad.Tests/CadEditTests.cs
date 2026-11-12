@@ -222,6 +222,16 @@ public sealed class CadEditTests
     }
 
     [Fact]
+    public void Pravokutnik_ZaobljenjeJednakoPolaStranice_Dopusteno_BezDvostrukihVrhova()
+    {
+        // R25 na stranici 50: ravni dio je duljine 0 (puni polukrug), vrhovi se ne smiju udvostručiti.
+        var rect = CadShapes.RectangleCorners("0", new CadPoint(0, 0), new CadPoint(100, 50), 0, 0, 25).ShouldNotBeNull();
+
+        rect.Vertices.Count.ShouldBe(6);
+        rect.Vertices.Count(v => Math.Abs(v.Bulge) > 1e-9).ShouldBe(4);
+    }
+
+    [Fact]
     public void Pravokutnik_Zaobljen_ImaOsamVrhovaIBulgeNaKutovima()
     {
         var rect = CadShapes.RectangleCorners("0", new CadPoint(0, 0), new CadPoint(40, 20), 0, 0, 3).ShouldNotBeNull();

@@ -80,6 +80,63 @@ public sealed class CadCirclePlusTests
     }
 
     [Fact]
+    public void TanTanTan_ThreeLines_GivesIncircle()
+    {
+        // Pravokutni trokut 3-4-5: upisana kružnica ima polumjer (3 + 4 − 5) / 2 = 1, središte (1, 1).
+        var a = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(4, 0));
+        var b = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(0, 3));
+        var c = new CadLine(0, "0", new CadPoint(4, 0), new CadPoint(0, 3));
+
+        var r = CadTangent.CircleTangentToThree(a, new CadPoint(1, 0), b, new CadPoint(0, 1), c, new CadPoint(2, 1.5)).ShouldNotBeNull();
+
+        r.Radius.ShouldBe(1.0, 1e-9);
+        r.Center.X.ShouldBe(1.0, 1e-9);
+        r.Center.Y.ShouldBe(1.0, 1e-9);
+    }
+
+    [Fact]
+    public void TanTanTan_TwoCirclesAndLine_IsTangentToAll()
+    {
+        var c1 = new CadCircle(0, "0", new CadPoint(-10, 10), 5);
+        var c2 = new CadCircle(0, "0", new CadPoint(10, 10), 5);
+        var line = new CadLine(0, "0", new CadPoint(-30, 0), new CadPoint(30, 0));
+
+        // Kružnica među njima, iznad pravca: tražimo onu čiji su dodiri blizu klikova.
+        var r = CadTangent.CircleTangentToThree(c1, new CadPoint(-6, 6), c2, new CadPoint(6, 6), line, new CadPoint(0, 0)).ShouldNotBeNull();
+
+        var d1 = Math.Sqrt(Math.Pow(r.Center.X + 10, 2) + Math.Pow(r.Center.Y - 10, 2));
+        var d2 = Math.Sqrt(Math.Pow(r.Center.X - 10, 2) + Math.Pow(r.Center.Y - 10, 2));
+        d1.ShouldBe(5 + r.Radius, 1e-6);
+        d2.ShouldBe(5 + r.Radius, 1e-6);
+        r.Center.Y.ShouldBe(r.Radius, 1e-6); // dodiruje pravac y = 0
+    }
+
+    [Fact]
+    public void TwoPointsAndTangentLine_GivesCircleThroughPointsTouchingLine()
+    {
+        // Točka = kružnica polumjera 0: točke (−3, 3) i (3, 3) i pravac y = 0 → središte (0, 3), polumjer 3.
+        var p1 = new CadCircle(0, "0", new CadPoint(-3, 3), 0);
+        var p2 = new CadCircle(0, "0", new CadPoint(3, 3), 0);
+        var line = new CadLine(0, "0", new CadPoint(-10, 0), new CadPoint(10, 0));
+
+        var r = CadTangent.CircleTangentToThree(p1, new CadPoint(-3, 3), p2, new CadPoint(3, 3), line, new CadPoint(0, 0)).ShouldNotBeNull();
+
+        r.Center.X.ShouldBe(0, 1e-9);
+        r.Center.Y.ShouldBe(3, 1e-9);
+        r.Radius.ShouldBe(3, 1e-9);
+    }
+
+    [Fact]
+    public void TanTanTan_ThreeParallelLines_HasNoSolution()
+    {
+        var a = new CadLine(0, "0", new CadPoint(0, 0), new CadPoint(10, 0));
+        var b = new CadLine(0, "0", new CadPoint(0, 5), new CadPoint(10, 5));
+        var c = new CadLine(0, "0", new CadPoint(0, 9), new CadPoint(10, 9));
+
+        CadTangent.CircleTangentToThree(a, new CadPoint(1, 0), b, new CadPoint(1, 5), c, new CadPoint(1, 9)).ShouldBeNull();
+    }
+
+    [Fact]
     public void Defaults_AreOvershootThreeAndNoGap()
     {
         var s = new CadCirclePlusSettings();

@@ -467,7 +467,8 @@ public sealed partial class CadViewerViewModel
         var tol = SnapTolerance();
         CadPoint? basePoint = SnapBase is { } first ? new CadPoint(first.X, first.Y) : null;
         if (CadSnap.Find(_document, new CadPoint(world.X, world.Y), tol, kinds, basePoint, BuildGuides(basePoint), includeDimensions: !(_tool is { } creating && IsDimCreationTool(creating.Name)),
-            deferredTangent: _tool?.DeferredTangent, deferTangent: _tool?.DefersTangent == true) is { } hit)
+            deferredTangent: _tool?.DeferredTangent, deferTangent: _tool?.DefersTangent == true,
+            tangentAnyObject: _tool?.OffersTangentOnAnyObject == true) is { } hit)
         {
             return new SnapPick(new Point2(hit.Point.X, hit.Point.Y), KindCode(hit.Kind), hit.Kind, null, null, hit.Guide, hit.EntityId);
         }
@@ -653,6 +654,11 @@ public sealed partial class CadViewerViewModel
 
         _dwellPoint = null;
         _parallelDwell = null;
+        if (_snapOverlay is not null)
+        {
+            _acquiredVersion++; // prisili ponovno crtanje: oznaka ne smije ostati nakon kraja naredbe
+        }
+
         UpdateSnapOverlay(null);
     }
 

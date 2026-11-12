@@ -54,6 +54,208 @@ public static class CadTangent
     }
 
     /// <summary>
+    /// Kružnica tangentna na tri objekta (Apollonijev problem): dužine (kao pravci), kružnice i lukovi (kao pune kružnice). Provjeravaju se
+    /// svih 8 kombinacija strana dodira; od mogućih rješenja bira se ono čije su točke dodira najbliže mjestima klika. <c>null</c> kad rješenja nema.
+    /// </summary>
+    public static (CadPoint Center, double Radius)? CircleTangentToThree(
+        CadEntity first, CadPoint pickFirst, CadEntity second, CadPoint pickSecond, CadEntity third, CadPoint pickThird)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        ArgumentNullException.ThrowIfNull(third);
+
+        CadEntity[] entities = [first, second, third];
+        CadPoint[] picks = [pickFirst, pickSecond, pickThird];
+        var gens = new Gen[3];
+        for (var i = 0; i < 3; i++)
+        {
+            if (ToGen(entities[i]) is not { } g)
+            {
+                return null;
+            }
+
+            gens[i] = g;
+        }
+
+        (CadPoint Center, double Radius)? best = null;
+        var bestCost = double.PositiveInfinity;
+        for (var mask = 0; mask < 8; mask++)
+        {
+            double[] s = [(mask & 1) == 0 ? 1 : -1, (mask & 2) == 0 ? 1 : -1, (mask & 4) == 0 ? 1 : -1];
+            foreach (var (x, y, rho) in SolveSigns(gens, s))
+            {
+                if (!(rho > 1e-9) || !double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(rho))
+                {
+                    continue;
+                }
+
+                var center = new CadPoint(x, y);
+                var cost = 0.0;
+                for (var i = 0; i < 3; i++)
+                {
+                    cost += Dist(Contact(gens[i], center, rho), picks[i]);
+                }
+
+                if (cost < bestCost)
+                {
+                    bestCost = cost;
+                    best = (center, rho);
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private readonly record struct Gen(bool IsLine, double A, double B, double D, double R);
+
+    private static Gen? ToGen(CadEntity entity)
+    {
+        switch (entity)
+        {
+            case CadLine l:
+                var dx = l.End.X - l.Start.X;
+                var dy = l.End.Y - l.Start.Y;
+                var len = Math.Sqrt((dx * dx) + (dy * dy));
+                if (len < Eps)
+                {
+                    return null;
+                }
+
+                var nx = -dy / len;
+                var ny = dx / len;
+                return new Gen(true, nx, ny, (nx * l.Start.X) + (ny * l.Start.Y), 0);
+            case CadCircle c:
+                return new Gen(false, c.Center.X, c.Center.Y, 0, c.Radius);
+            case CadArc a:
+                return new Gen(false, a.Center.X, a.Center.Y, 0, a.Radius);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Rješenja (x, y, ρ) za zadane strane dodira s_i: pravac n·p − s·ρ = d; kružnica |p − c|² = (r + s·ρ)². Razlike jednadžbi kružnica
+    /// su linearne, pa ostaje pravac rješenja kojeg siječe preostala kvadratna jednadžba.
+    /// </summary>
+    private static List<(double X, double Y, double Rho)> SolveSigns(Gen[] g, double[] s)
+    {
+        var result = new List<(double X, double Y, double Rho)>();
+        var rows = new List<(double A, double B, double C, double Rhs)>();
+        var circles = new List<int>();
+        for (var i = 0; i < 3; i++)
+        {
+            if (g[i].IsLine)
+            {
+                rows.Add((g[i].A, g[i].B, -s[i], g[i].D));
+            }
+            else
+            {
+                circles.Add(i);
+            }
+        }
+
+        if (circles.Count == 0)
+        {
+            var det = Det3(rows[0].A, rows[0].B, rows[0].C, rows[1].A, rows[1].B, rows[1].C, rows[2].A, rows[2].B, rows[2].C);
+            if (Math.Abs(det) < 1e-12)
+            {
+                return result;
+            }
+
+            var dx = Det3(rows[0].Rhs, rows[0].B, rows[0].C, rows[1].Rhs, rows[1].B, rows[1].C, rows[2].Rhs, rows[2].B, rows[2].C);
+            var dy = Det3(rows[0].A, rows[0].Rhs, rows[0].C, rows[1].A, rows[1].Rhs, rows[1].C, rows[2].A, rows[2].Rhs, rows[2].C);
+            var dr = Det3(rows[0].A, rows[0].B, rows[0].Rhs, rows[1].A, rows[1].B, rows[1].Rhs, rows[2].A, rows[2].B, rows[2].Rhs);
+            result.Add((dx / det, dy / det, dr / det));
+            return result;
+        }
+
+        var c1 = g[circles[0]];
+        var k1 = (c1.A * c1.A) + (c1.B * c1.B) - (c1.R * c1.R);
+        var sr1 = s[circles[0]] * c1.R;
+        for (var m = 1; m < circles.Count; m++)
+        {
+            var j = circles[m];
+            var cj = g[j];
+            var kj = (cj.A * cj.A) + (cj.B * cj.B) - (cj.R * cj.R);
+            rows.Add((-2 * (cj.A - c1.A), -2 * (cj.B - c1.B), -2 * ((s[j] * cj.R) - sr1), -(kj - k1)));
+        }
+
+        var r1 = rows[0];
+        var r2 = rows[1];
+        var vx = (r1.B * r2.C) - (r1.C * r2.B);
+        var vy = (r1.C * r2.A) - (r1.A * r2.C);
+        var vz = (r1.A * r2.B) - (r1.B * r2.A);
+        var vv = (vx * vx) + (vy * vy) + (vz * vz);
+        if (vv < 1e-18)
+        {
+            return result;
+        }
+
+        var g11 = (r1.A * r1.A) + (r1.B * r1.B) + (r1.C * r1.C);
+        var g12 = (r1.A * r2.A) + (r1.B * r2.B) + (r1.C * r2.C);
+        var g22 = (r2.A * r2.A) + (r2.B * r2.B) + (r2.C * r2.C);
+        var gd = (g11 * g22) - (g12 * g12);
+        var alpha = ((g22 * r1.Rhs) - (g12 * r2.Rhs)) / gd;
+        var beta = ((-g12 * r1.Rhs) + (g11 * r2.Rhs)) / gd;
+        var px = (alpha * r1.A) + (beta * r2.A);
+        var py = (alpha * r1.B) + (beta * r2.B);
+        var pz = (alpha * r1.C) + (beta * r2.C);
+
+        var qa = (vx * vx) + (vy * vy) - (vz * vz);
+        var qb = (2 * ((px * vx) + (py * vy) - (pz * vz))) - (2 * ((c1.A * vx) + (c1.B * vy) + (sr1 * vz)));
+        var qc = ((px * px) + (py * py) - (pz * pz)) - (2 * ((c1.A * px) + (c1.B * py) + (sr1 * pz))) + k1;
+
+        var ts = new List<double>();
+        if (Math.Abs(qa) < 1e-12)
+        {
+            if (Math.Abs(qb) > 1e-12)
+            {
+                ts.Add(-qc / qb);
+            }
+        }
+        else
+        {
+            var disc = (qb * qb) - (4 * qa * qc);
+            if (disc >= -1e-9)
+            {
+                var root = Math.Sqrt(Math.Max(0, disc));
+                ts.Add((-qb + root) / (2 * qa));
+                ts.Add((-qb - root) / (2 * qa));
+            }
+        }
+
+        foreach (var t in ts)
+        {
+            result.Add((px + (t * vx), py + (t * vy), pz + (t * vz)));
+        }
+
+        return result;
+    }
+
+    private static double Det3(double a, double b, double c, double d, double e, double f, double g, double h, double i)
+        => (a * ((e * i) - (f * h))) - (b * ((d * i) - (f * g))) + (c * ((d * h) - (e * g)));
+
+    /// <summary>Točka dodira tangentne kružnice (središte, polumjer ρ) s objektom: noga okomice na pravac ili točka na kružnici na pravcu kroz središta.</summary>
+    private static CadPoint Contact(Gen g, CadPoint center, double rho)
+    {
+        if (g.IsLine)
+        {
+            var signed = (g.A * center.X) + (g.B * center.Y) - g.D;
+            return new CadPoint(center.X - (signed * g.A), center.Y - (signed * g.B));
+        }
+
+        var dx = center.X - g.A;
+        var dy = center.Y - g.B;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        var ux = d > Eps ? dx / d : 1;
+        var uy = d > Eps ? dy / d : 0;
+        var enclosing = rho > g.R && Math.Abs(d - (rho - g.R)) < Math.Abs(d - (rho + g.R));
+        var sign = enclosing ? -1 : 1;
+        return new CadPoint(g.A + (sign * g.R * ux), g.B + (sign * g.R * uy));
+    }
+
+    /// <summary>
     /// Segment polilinije najbliži kliku kao privremena dužina ili luk (Id 0), za tangentu (Ttr) na stranicu pravokutnika i sl.;
     /// <c>null</c> kad polilinija nema segmenata.
     /// </summary>
