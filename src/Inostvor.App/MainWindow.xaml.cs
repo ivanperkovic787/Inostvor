@@ -556,11 +556,35 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // 1) Dijalog: XamlRoot postoji tek kad je sadržaj prozora učitan; pri prvoj aktivaciji još može biti null.
+        //    Ako dijalog ne uspije prikazati, autosave se NE briše (korisnik ga nije ni vidio) — ponudit će se pri sljedećem pokretanju.
+        ContentDialogResult choice;
         try
         {
+            var content = (FrameworkElement)Content;
+            if (content.XamlRoot is null)
+            {
+                var loaded = new TaskCompletionSource();
+                void OnLoaded(object s, RoutedEventArgs a)
+                {
+                    content.Loaded -= OnLoaded;
+                    loaded.TrySetResult();
+                }
+
+                content.Loaded += OnLoaded;
+                await Task.WhenAny(loaded.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+                content.Loaded -= OnLoaded;
+            }
+
+            if (content.XamlRoot is null)
+            {
+                ViewModel.ReportRecoveryFailure(new InvalidOperationException("Oporavak: XamlRoot nije dostupan; autosave je sačuvan za sljedeće pokretanje."));
+                return;
+            }
+
             var dialog = new ContentDialog
             {
-                XamlRoot = Content.XamlRoot,
+                XamlRoot = content.XamlRoot,
                 Title = "Oporavak rada",
                 Content = "Prethodna sesija nije uredno završena. Želiš li otvoriti automatski spremljeni projekt?",
                 PrimaryButtonText = "Oporavi",
@@ -568,7 +592,18 @@ public sealed partial class MainWindow : Window
                 DefaultButton = ContentDialogButton.Primary,
             };
 
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            choice = await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+            return;
+        }
+
+        // 2) Korisnikov izbor: oporavak ili odbacivanje. Pokvaren autosave (npr. stariji format) se odbacuje i aplikacija nastavlja prazna.
+        try
+        {
+            if (choice == ContentDialogResult.Primary)
             {
                 await ViewModel.OpenProjectAsync(ViewModel.Project.AutoSavePath);
             }
@@ -579,7 +614,6 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // Pokvaren autosave (npr. stariji format) ili greška dijaloga — odbaci i nastavi.
             ViewModel.ReportRecoveryFailure(ex);
             ViewModel.Project.ClearAutoSave();
         }
