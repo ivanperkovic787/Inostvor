@@ -200,6 +200,17 @@ public sealed class CadSnapTests
     }
 
     [Fact]
+    public void Center_PolilinijaSDvaLuka_BiraLukNajblizePokazivacu()
+    {
+        // „Stadion": polukrugovi lijevo (središte (10,5)) i desno (središte (40,5)), oba polumjera 5.
+        var p = new CadPolyline(0, "0", [new CadVertex(10, 0, 0), new CadVertex(40, 0, 1), new CadVertex(40, 10, 0), new CadVertex(10, 10, 1)], true);
+        var d = Doc(p);
+
+        Snap(d, 5.2, 5, CadSnapKinds.Center).Point.X.ShouldBe(10, 1e-6);
+        Snap(d, 44.8, 5, CadSnapKinds.Center).Point.X.ShouldBe(40, 1e-6);
+    }
+
+    [Fact]
     public void Elipsa_SredisteIKrajeviOsi()
     {
         var e = new CadEllipse(0, "0", new CadPoint(0, 0), new CadPoint(10, 0), 0.5, 0, 2 * Math.PI);

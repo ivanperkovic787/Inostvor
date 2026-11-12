@@ -289,7 +289,22 @@ public static class CadSnap
                     }
                     else if (isNear)
                     {
-                        best.Offer(1, hover, c, CadSnapKinds.Center, e.Id);
+                        // Polilinija s više lukova: ponuda ide po udaljenosti do TOG luka, ne do cijele polilinije
+                        // (inače je svaki luk izjednačen i pobjeđuje prvi, npr. desni umjesto lijevog kraja zaobljenja).
+                        var dh = hover;
+                        if (e is CadPolyline && prims is not null)
+                        {
+                            foreach (var pr in prims)
+                            {
+                                if (pr.IsArc && pr.Cx == c.X && pr.Cy == c.Y)
+                                {
+                                    dh = Math.Max(hover, PrimDistance(pr, cursor));
+                                    break;
+                                }
+                            }
+                        }
+
+                        best.Offer(1, dh, c, CadSnapKinds.Center, e.Id);
                     }
                 }
             }
