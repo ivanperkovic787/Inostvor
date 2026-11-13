@@ -1865,6 +1865,8 @@
               <!-- N6.0 (D3): MARGINA I RAZMAK su svojstvo OVOG lima (ne profila posla). Gumb pokazuje vrijednosti,
                    flyout ih uređuje uz oznaku izvora (tehnologija / zadano / ručno). Promjena ne pomiče komade —
                    razmak odmah vrijedi za oznake razmaka, a oba za sljedeći raspored i ručni smještaj. -->
+              <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetUtilizationLabel, Mode=OneWay}" FontSize="12"
+                         VerticalAlignment="Center" ToolTipService.ToolTip="Neto: metal komada bez rupa / površina lima. Gabarit: okviri komada / površina lima." />
               <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanEditSheetSpacing, Mode=OneWay}"
                               ToolTipService.ToolTip="Margina od ruba i razmak komada za ovaj lim">
                 <TextBlock Text="{x:Bind ViewModel.Nesting.SheetSpacingLabel, Mode=OneWay}" FontSize="12" />

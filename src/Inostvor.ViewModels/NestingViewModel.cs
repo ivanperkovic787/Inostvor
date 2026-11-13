@@ -2534,6 +2534,26 @@ public sealed partial class NestingViewModel : ObservableObject
         ? FormattableString.Invariant($"Margina {s.EdgeMarginMm:0.##} · Razmak {s.PartSpacingMm:0.##}")
         : "";
 
+    /// <summary>Neto metal postavljenih komada (vanjske konture minus rupe) [mm²]. Rupe se ne broje kao iskorištene.</summary>
+    public double OpenSheetMetalAreaMm2 => OpenSheetPlacements.Sum(p => SheetMetalArea.Net(p.Item.PreviewScene.Contours));
+
+    /// <summary>Neto iskoristivost otvorenog lima, npr. „Iskoristivost 61,3 % (bruto 74,8 %)". Prazno kad lim nije otvoren ili nema zalihe.</summary>
+    public string OpenSheetUtilizationLabel
+    {
+        get
+        {
+            if (OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
+            {
+                return "";
+            }
+
+            var net = SheetMetalArea.Utilization(OpenSheetMetalAreaMm2, sheet.Width, sheet.Height);
+            var gross = SheetMetalArea.Utilization(
+                OpenSheetPlacements.Sum(p => p.Placement.BoundingBox.Width * p.Placement.BoundingBox.Height), sheet.Width, sheet.Height);
+            return string.Create(CultureInfo.InvariantCulture, $"Iskoristivost {net * 100.0:0.0} % (gabarit {gross * 100.0:0.0} %)");
+        }
+    }
+
     /// <summary>Izvor margine za prikaz (D4: sprema se izvor, tekst se izvodi).</summary>
     public string SheetEdgeMarginSourceText => OpenSheet is { } s ? IzvorTekst(s.EdgeMarginSource) : "";
 
@@ -3131,6 +3151,7 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         _layoutViolationCount = violations;
+        OnPropertyChanged(nameof(OpenSheetUtilizationLabel));
 
         // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
         // za rasporedom ni za klasifikacijom.

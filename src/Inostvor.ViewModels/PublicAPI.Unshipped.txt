@@ -858,6 +858,8 @@ Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginText.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.set -> void
 Inostvor.ViewModels.NestingViewModel.CanEditSheetSpacing.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenSheetMetalAreaMm2.get -> double
+Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!

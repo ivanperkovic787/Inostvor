@@ -397,6 +397,9 @@ Inostvor.Core.Services.JobWarningsContributor.JobWarningsContributor() -> void
 Inostvor.Core.Services.ManufacturingReportBuilder
 Inostvor.Core.Services.ManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
 Inostvor.Core.Services.ManufacturingReportBuilder.ManufacturingReportBuilder(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.IReportContributor!>! contributors) -> void
+Inostvor.Core.Services.SheetMetalArea
+static Inostvor.Core.Services.SheetMetalArea.Net(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> double
+static Inostvor.Core.Services.SheetMetalArea.Utilization(double metalAreaMm2, double sheetWidthMm, double sheetHeightMm) -> double
 Inostvor.Core.Services.SheetUtilizationContributor
 Inostvor.Core.Services.SheetUtilizationContributor.Contribute(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ReportContribution!
 Inostvor.Core.Services.SheetUtilizationContributor.SheetUtilizationContributor() -> void
