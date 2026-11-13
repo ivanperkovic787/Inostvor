@@ -40,6 +40,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IShapeTemplate, TestCutTemplate>();
         services.AddSingleton<IShapeTemplate, RingTemplate>();
         services.AddSingleton<IShapeTemplate, PlateWith4HolesTemplate>();
+        foreach (var template in ShapeLibrary.Create())
+        {
+            services.AddSingleton<IShapeTemplate>(template);
+        }
+
         services.AddSingleton<IShapeTemplateCatalog, ShapeTemplateCatalog>();
 
         return services;

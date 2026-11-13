@@ -23,6 +23,24 @@ public enum ShapeCategory
     Mechanical = 1,
     Decorative = 2,
     Utilities = 3,
+
+    /// <summary>Pravilni poligoni i zvijezde.</summary>
+    Polygons = 4,
+
+    /// <summary>Krivulje i lukovi (elipsa, isječci, polumjeseci…).</summary>
+    Curves = 5,
+
+    /// <summary>Profili (L, T, U, H, križ, strelice…).</summary>
+    Profiles = 6,
+
+    /// <summary>Ploče, okviri i prirubnice s rupama.</summary>
+    Plates = 7,
+
+    /// <summary>Zupčanici, glavčine i kotači.</summary>
+    Gears = 8,
+
+    /// <summary>Nosači, ušice i poluge.</summary>
+    Brackets = 9,
 }
 
 /// <summary>

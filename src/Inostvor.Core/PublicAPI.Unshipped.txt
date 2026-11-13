@@ -589,6 +589,12 @@ Inostvor.Core.Abstractions.ParameterType.Enum = 4 -> Inostvor.Core.Abstractions.
 Inostvor.Core.Abstractions.ParameterType.Count = 2 -> Inostvor.Core.Abstractions.ParameterType
 Inostvor.Core.Abstractions.ParameterType.Length = 0 -> Inostvor.Core.Abstractions.ParameterType
 Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Brackets = 9 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Curves = 5 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Gears = 8 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Plates = 7 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Polygons = 4 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Profiles = 6 -> Inostvor.Core.Abstractions.ShapeCategory
 Inostvor.Core.Abstractions.ShapeCategory.Decorative = 2 -> Inostvor.Core.Abstractions.ShapeCategory
 Inostvor.Core.Abstractions.ShapeCategory.Mechanical = 1 -> Inostvor.Core.Abstractions.ShapeCategory
 Inostvor.Core.Abstractions.ShapeCategory.Standard = 0 -> Inostvor.Core.Abstractions.ShapeCategory

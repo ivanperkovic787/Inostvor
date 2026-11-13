@@ -64,6 +64,12 @@ public sealed class ShapeCatalogViewModel
         ShapeCategory.Mechanical => "Mehanički",
         ShapeCategory.Decorative => "Dekorativni",
         ShapeCategory.Utilities => "Alati",
+        ShapeCategory.Polygons => "Poligoni i zvijezde",
+        ShapeCategory.Curves => "Krivulje i lukovi",
+        ShapeCategory.Profiles => "Profili i strelice",
+        ShapeCategory.Plates => "Ploče i prirubnice",
+        ShapeCategory.Gears => "Zupčanici i glavčine",
+        ShapeCategory.Brackets => "Nosači i poluge",
         _ => "Ostalo",
     };
 }
