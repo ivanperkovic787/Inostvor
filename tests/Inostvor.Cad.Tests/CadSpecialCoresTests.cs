@@ -171,6 +171,22 @@ public sealed class CadSpecialCoresTests
     }
 
     [Fact]
+    public void UndoHistory_IsPerDocument()
+    {
+        var a = new CadDocument("a.dxf");
+        var b = new CadDocument("b.dxf");
+        a.ApplyEdit([], [Line(0, 0, 0, 10, 0)], [], "crtanje");
+        b.ApplyEdit([], [Line(0, 0, 0, 5, 5)], [], "crtanje");
+
+        a.Undo();
+
+        a.Entities.Count.ShouldBe(0);
+        b.Entities.Count.ShouldBe(1);
+        b.CanUndo.ShouldBeTrue();
+        a.CanUndo.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Overkill_RemovesShortLineLyingOnRectangleSide()
     {
         var r = CadOverkill.Process([Rect(1, 0, 0, 10, 10), Line(2, 2, 0, 4, 0)]);
