@@ -34,6 +34,24 @@ public sealed class CadBlockDialogTests
     }
 
     [Fact]
+    public void QuickSelect_area_and_entity_color()
+    {
+        var layer = new CadLayer("0", 7);
+        var small = new CadCircle(1, "0", new CadPoint(0, 0), 1);   // ~3.14
+        var big = new CadCircle(2, "0", new CadPoint(0, 0), 10) { Color = 1 }; // ~314, vlastita crvena
+        var line = new CadLine(3, "0", new CadPoint(0, 0), new CadPoint(1, 0));
+
+        new CadQuickSelectCriteria(MinArea: 100).Matches(big, layer).ShouldBeTrue();
+        new CadQuickSelectCriteria(MinArea: 100).Matches(small, layer).ShouldBeFalse();
+        new CadQuickSelectCriteria(MaxArea: 10).Matches(small, layer).ShouldBeTrue();
+        new CadQuickSelectCriteria(MinArea: 0).Matches(line, layer).ShouldBeFalse(); // otvoren objekt nema površinu
+
+        new CadQuickSelectCriteria(ColorIndex: 1).Matches(big, layer).ShouldBeTrue();  // vlastita boja
+        new CadQuickSelectCriteria(ColorIndex: 7).Matches(big, layer).ShouldBeFalse();
+        new CadQuickSelectCriteria(ColorIndex: 7).Matches(small, layer).ShouldBeTrue(); // ByLayer
+    }
+
+    [Fact]
     public void QuickSelect_criteria_match_type_layer_and_exclude()
     {
         var line = new CadLine(1, "0", new CadPoint(0, 0), new CadPoint(1, 0));

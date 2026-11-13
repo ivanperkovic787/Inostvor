@@ -394,7 +394,15 @@ internal static class CadBlockDialogs
 
         layer.SelectedIndex = 0;
         linetype.SelectedIndex = 0;
-        var color = new TextBox { PlaceholderText = "ACI 1-255 (prazno = sve)", MinWidth = 220 };
+        var color = new ComboBox { IsEditable = true, MinWidth = 220, PlaceholderText = "(sve) ili ACI 1-255" };
+        foreach (var item in new[] { "(sve)", "1 crvena", "2 žuta", "3 zelena", "4 cijan", "5 plava", "6 magenta", "7 bijela/crna", "8 siva", "30 narančasta" })
+        {
+            color.Items.Add(item);
+        }
+
+        color.SelectedIndex = 0;
+        var minArea = new TextBox { PlaceholderText = "najmanja (prazno = bez)", MinWidth = 220 };
+        var maxArea = new TextBox { PlaceholderText = "najveća (prazno = bez)", MinWidth = 220 };
         var op = new RadioButtons { SelectedIndex = 0 };
         op.Items.Add("Jednako");
         op.Items.Add("Nije jednako");
@@ -402,22 +410,30 @@ internal static class CadBlockDialogs
         var panel = Column();
         panel.Children.Add(Row("Vrsta objekta", type));
         panel.Children.Add(Row("Sloj", layer));
-        panel.Children.Add(Row("Boja (sloja)", color));
+        panel.Children.Add(Row("Boja", color));
         panel.Children.Add(Row("Vrsta linije", linetype));
+        panel.Children.Add(Row("Površina od", minArea));
+        panel.Children.Add(Row("Površina do", maxArea));
         panel.Children.Add(Row("Operator", op));
         panel.Children.Add(Row(string.Empty, append));
 
         CadQuickSelectCriteria Criteria()
         {
             static string? Pick(ComboBox box, string any) => box.SelectedItem is string s && s != any ? s : null;
-            int? aci = int.TryParse(color.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+            var colorText = (color.SelectedItem as string ?? color.Text ?? string.Empty).Trim();
+            var colorDigits = new string([.. colorText.TakeWhile(char.IsDigit)]);
+            int? aci = int.TryParse(colorDigits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+            static double? Number(TextBox box)
+                => double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
             return new CadQuickSelectCriteria(
                 Pick(type, any),
                 Pick(layer, any),
                 aci,
                 Pick(linetype, any),
                 op.SelectedIndex == 1,
-                append.IsChecked == true ? CadQuickSelectMode.Append : CadQuickSelectMode.Replace);
+                append.IsChecked == true ? CadQuickSelectMode.Append : CadQuickSelectMode.Replace,
+                Number(minArea),
+                Number(maxArea));
         }
 
         return await ShowAsync(

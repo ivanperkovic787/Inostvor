@@ -1325,7 +1325,7 @@ Inostvor.ViewModels.Cad.CadWblockDialogState.FilePath.set -> void
 Inostvor.ViewModels.Cad.CadWblockDialogState.Units.get -> Inostvor.Cad.CadDrawingUnits
 Inostvor.ViewModels.Cad.CadWblockDialogState.Units.set -> void
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria
-Inostvor.ViewModels.Cad.CadQuickSelectCriteria.CadQuickSelectCriteria(string? TypeName = null, string? Layer = null, int? ColorIndex = null, string? Linetype = null, bool Exclude = false, Inostvor.ViewModels.Cad.CadQuickSelectMode Mode = Inostvor.ViewModels.Cad.CadQuickSelectMode.Replace) -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.CadQuickSelectCriteria(string? TypeName = null, string? Layer = null, int? ColorIndex = null, string? Linetype = null, bool Exclude = false, Inostvor.ViewModels.Cad.CadQuickSelectMode Mode = Inostvor.ViewModels.Cad.CadQuickSelectMode.Replace, double? MinArea = null, double? MaxArea = null) -> void
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Matches(Inostvor.Cad.CadEntity! entity, Inostvor.Cad.CadLayer? layer) -> bool
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.TypeName.get -> string?
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.TypeName.init -> void
@@ -1339,6 +1339,11 @@ Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Exclude.get -> bool
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Exclude.init -> void
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Mode.get -> Inostvor.ViewModels.Cad.CadQuickSelectMode
 Inostvor.ViewModels.Cad.CadQuickSelectCriteria.Mode.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.MinArea.get -> double?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.MinArea.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.MaxArea.get -> double?
+Inostvor.ViewModels.Cad.CadQuickSelectCriteria.MaxArea.init -> void
+static Inostvor.ViewModels.Cad.CadQuickSelectCriteria.AreaOf(Inostvor.Cad.CadEntity! entity) -> double?
 Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialogRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialogRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialogRequested -> System.EventHandler?

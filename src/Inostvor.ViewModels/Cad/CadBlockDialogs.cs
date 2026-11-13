@@ -151,17 +151,46 @@ public sealed record CadQuickSelectCriteria(
     int? ColorIndex = null,
     string? Linetype = null,
     bool Exclude = false,
-    CadQuickSelectMode Mode = CadQuickSelectMode.Replace)
+    CadQuickSelectMode Mode = CadQuickSelectMode.Replace,
+    double? MinArea = null,
+    double? MaxArea = null)
 {
     /// <summary>Odgovara li entitet kriteriju (prije obrtanja za <see cref="Exclude"/>).</summary>
     public bool Matches(CadEntity entity, CadLayer? layer)
     {
         ArgumentNullException.ThrowIfNull(entity);
+
+        // Boja je stvarna boja objekta: vlastita ako je zadana, inače boja sloja (ByLayer).
+        var effectiveColor = entity.Color == CadEntity.ByLayerColor ? layer?.ColorIndex : entity.Color;
         var hit = (TypeName is null || string.Equals(entity.TypeName, TypeName, StringComparison.OrdinalIgnoreCase))
             && (Layer is null || string.Equals(entity.Layer, Layer, StringComparison.OrdinalIgnoreCase))
-            && (ColorIndex is null || layer?.ColorIndex == ColorIndex)
-            && (Linetype is null || string.Equals(layer?.Linetype, Linetype, StringComparison.OrdinalIgnoreCase));
+            && (ColorIndex is null || effectiveColor == ColorIndex)
+            && (Linetype is null || string.Equals(layer?.Linetype, Linetype, StringComparison.OrdinalIgnoreCase))
+            && AreaMatches(entity);
         return hit != Exclude;
+    }
+
+    private bool AreaMatches(CadEntity entity)
+    {
+        if (MinArea is null && MaxArea is null)
+        {
+            return true;
+        }
+
+        var area = AreaOf(entity);
+        return area is { } a && (MinArea is null || a >= MinArea) && (MaxArea is null || a <= MaxArea);
+    }
+
+    /// <summary>Površina zatvorenog objekta (kružnica, zatvorena polilinija i sl.); <c>null</c> za otvorene objekte.</summary>
+    public static double? AreaOf(CadEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity is CadCircle c)
+        {
+            return Math.PI * c.Radius * c.Radius;
+        }
+
+        return CadHatchFill.RingOf(entity) is { Count: >= 3 } ring ? Math.Abs(CadHatchFill.Area(ring)) : null;
     }
 }
 
