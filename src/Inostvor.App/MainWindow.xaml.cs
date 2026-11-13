@@ -178,7 +178,7 @@ public sealed partial class MainWindow : Window
         MenuFlyoutItem[] toolMenuItems =
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuSpline, CadMenuPoint,
-            CadMenuDonut, CadMenuCenterAxes, CadMenuCenterMark, CadMenuZigzag,
+            CadMenuDonut, CadMenuCenterAxes, CadMenuCenterMark, CadMenuZigzag, CadMenuTemplate,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuStretch, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuExtend,
             CadMenuFillet, CadMenuChamfer, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
@@ -233,6 +233,9 @@ public sealed partial class MainWindow : Window
                     break;
                 case "ALIGNGROUP":
                     OpenAlignGroupDialog();
+                    break;
+                case "TEMPLATE":
+                    OpenTemplateDialog();
                     break;
             }
         };
@@ -1317,6 +1320,39 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             await ShowDialogFailureAsync("CIRCLEP", ex);
+        }
+    }
+
+    /// <summary>TEMPLATE: katalog oblika (isti kao u JOB-u), parametri, pa postavljanje klikom kao čista CAD geometrija.</summary>
+    private async void OpenTemplateDialog()
+    {
+        try
+        {
+            var root = ((FrameworkElement)Content).XamlRoot;
+            var id = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeCatalogPicker>().PickShapeAsync();
+            if (id is null)
+            {
+                return;
+            }
+
+            var template = App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeTemplateCatalog>().Find(id);
+            if (template is null)
+            {
+                return;
+            }
+
+            var values = await Controls.TemplateParametersDialog.ShowAsync(root, template);
+            if (values is null)
+            {
+                return;
+            }
+
+            CadViewer.StartTemplate(template.Generate(values), template.DisplayName);
+            CadCommandInput.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
         }
     }
 

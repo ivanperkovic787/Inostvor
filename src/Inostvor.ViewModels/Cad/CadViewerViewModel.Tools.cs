@@ -712,7 +712,7 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "RECTP" or "CIRCLEP" or "ALIGNGROUP" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "RECTP" or "CIRCLEP" or "ALIGNGROUP" or "TEMPLATE" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);

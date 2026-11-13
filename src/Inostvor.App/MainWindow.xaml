@@ -355,6 +355,7 @@
             <MenuFlyoutItem x:Name="CadMenuCenterAxes" Tag="CENTERAXES" Text="CENTERAXES — osi na kružnici/luku" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuCenterMark" Tag="CENTERMARK" Text="CENTERMARK — križić središta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuZigzag" Tag="MECH_ZIGZAG" Text="MECH_ZIGZAG — linija prekida" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuTemplate" Tag="TEMPLATE" Text="TEMPLATE (TPL) — oblik iz kataloga" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Kote">
             <MenuFlyoutItem x:Name="CadMenuDimLinear" Tag="DIMLINEAR" Text="DIMLINEAR — linearna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
