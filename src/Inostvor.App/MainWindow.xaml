@@ -320,6 +320,7 @@
             <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DWG/DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
+            <ToggleMenuFlyoutItem x:Name="CadMenuAddToJob" Text="Nakon spremanja dodaj u JOB" />
             <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="CadMenuPlot" Text="Ispis… (PLOT)" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
             <MenuFlyoutSeparator />
@@ -910,6 +911,27 @@
                       ToolTipService.ToolTip="WB+ (WBLOCKP, WBP) — svaka zatvorena kontura odabranih objekata (s rupama) u zasebnu datoteku naziv_0001.dxf, naziv_0002.dxf... u odabranoj mapi. Npr. VTEXT, EXPLODE, WB+ = jedan part po slovu.">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,3 H12 V12 H3 Z M8,8 H17 V17 H8 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" /><Path Data="M15,2 V7 M12.5,4.5 H17.5" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Canvas></Viewbox>
               </Button>
+              <Button IsTabStop="False" x:Name="CadSpGroup" Content="GRP" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="GROUP (G) — grupira odabrane objekte: klik na člana odabire cijelu grupu (privremeno, ne sprema se u datoteku)." />
+              <Button IsTabStop="False" x:Name="CadSpUngroup" Content="UGR" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="UNGROUP (UG) — raspušta grupe odabranih objekata. UNGROUPALL (UGA) raspušta sve." />
+              <Button IsTabStop="False" x:Name="CadSpAlignGroup" Content="ALG" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="ALIGNGROUP (AG) — poravnava odabrane objekte/grupe prema sidru (L/R/T/B/CX/CY/C)." />
+              <Button IsTabStop="False" x:Name="CadSpOverkill" Content="OVK" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="OVERKILL (OK) — briše duplikate i spaja preklapajuće dužine." />
+              <Button IsTabStop="False" x:Name="CadSpVectorDoctor" Content="VDR" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="VECTORDOCTOR (VDR) — automatsko krpanje mikrogrešaka: zatvara gotovo zatvorene konture, spaja lance, uklanja omče i degenerirane objekte." />
+              <Button IsTabStop="False" x:Name="CadSpBridgeAuto" Content="MOS" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="BRIDGEAUTO (BRA) — automatski mostići na rupama (unutrašnjost slova O, A, D, B...). Širina i broj po rupi." />
+              <Button IsTabStop="False" x:Name="CadSpBridge" Content="MST" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="BRIDGE (BRG) — ručni mostić: klik na konturu prekida je na tom mjestu." />
             </StackPanel>
             </Border>
             <Border x:Name="CadDimFrame" HorizontalAlignment="Left" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="2">

@@ -488,8 +488,7 @@ public sealed class CadLeaveGuardMainViewModelTests : IDisposable
             job, _session, new SelectionService(), Substitute.For<IPartProcessor>(), messages,
             Substitute.For<IMarkerDxfExporter>(), NullLogger<MainViewModel>.Instance, cad);
 
-        // isto kao MainWindow: izlaz iz CAD moda zatvara pregled
-        vm.CadModeExited += (_, _) => cad.Close();
+        // isto kao MainWindow: izlaz iz CAD moda NE zatvara pregled (CAD je samo parkiran)
         vm.EnterCadModeCommand.Execute(null);
         cad.Open("x.dxf");
         return (vm, cad, messages, picker);
@@ -498,89 +497,43 @@ public sealed class CadLeaveGuardMainViewModelTests : IDisposable
     // ---- Natrag iz CAD-a ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Natrag_CistDokument_IzlaziSinkrono_BezDijaloga()
+    public void Natrag_CistDokument_IzlaziSinkrono_BezDijaloga_DokumentOstaje()
     {
         var (vm, cad, messages, _) = Create(cadDirty: false);
-
-        vm.BackFromCadCommand.Execute(null);
-
-        vm.IsJobMode.ShouldBeTrue();
-        cad.Document.ShouldBeNull();
-        messages.Asks.ShouldBe(0);
-    }
-
-    [Fact]
-    public void Natrag_Odustani_OstajeUCadu_DokumentIzmijenjen()
-    {
-        var (vm, cad, messages, _) = Create(cadDirty: true);
-        messages.Choice = UnsavedChangesChoice.Cancel;
         var doc = cad.Document;
 
         vm.BackFromCadCommand.Execute(null);
 
-        vm.IsCadMode.ShouldBeTrue();
+        vm.IsJobMode.ShouldBeTrue();
+        cad.Document.ShouldBeSameAs(doc);
+        messages.Asks.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Natrag_IzmijenjenDokument_BezDijaloga_StanjeSeCuva()
+    {
+        var (vm, cad, messages, _) = Create(cadDirty: true);
+        var doc = cad.Document;
+
+        vm.BackFromCadCommand.Execute(null);
+
+        vm.IsJobMode.ShouldBeTrue();
         cad.Document.ShouldBeSameAs(doc);
         cad.IsDirty.ShouldBeTrue();
+        messages.Asks.ShouldBe(0);
     }
 
     [Fact]
-    public void Natrag_Odbaci_IzlaziIZatvaraDokument()
+    public void PovratakUCad_ZatjecaOstavljenoStanje()
     {
-        var (vm, cad, messages, _) = Create(cadDirty: true);
-        messages.Choice = UnsavedChangesChoice.Discard;
+        var (vm, cad, _, _) = Create(cadDirty: true);
+        var doc = cad.Document;
 
         vm.BackFromCadCommand.Execute(null);
-
-        vm.IsJobMode.ShouldBeTrue();
-        cad.Document.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task Natrag_SpremiUspjeh_Izlazi_DatotekaZapisana()
-    {
-        var (vm, cad, messages, picker) = Create(cadDirty: true);
-        messages.Choice = UnsavedChangesChoice.Save;
-        picker.Next = P("out.dxf");
-
-        await vm.BackFromCadCommand.ExecuteAsync(null);
-
-        File.Exists(P("out.dxf")).ShouldBeTrue();
-        vm.IsJobMode.ShouldBeTrue();
-        cad.Document.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task Natrag_SpremiOtkazanoIliNeuspjelo_OstajeUCadu()
-    {
-        var (vm, cad, messages, picker) = Create(cadDirty: true);
-        messages.Choice = UnsavedChangesChoice.Save;
-        picker.Next = null; // Save As otkazan
-
-        await vm.BackFromCadCommand.ExecuteAsync(null);
+        vm.EnterCadModeCommand.Execute(null);
 
         vm.IsCadMode.ShouldBeTrue();
-        cad.IsDirty.ShouldBeTrue();
-        cad.Document.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public async Task Natrag_Ponovljen_DokJeDijalogOtvoren_JedanDijalog()
-    {
-        var (vm, cad, messages, _) = Create(cadDirty: true);
-        var gate = new TaskCompletionSource<UnsavedChangesChoice>();
-        messages.Gate = gate;
-
-        vm.BackFromCadCommand.Execute(null);
-        vm.BackFromCadCommand.Execute(null);
-        vm.BackFromCadCommand.Execute(null);
-
-        messages.Asks.ShouldBe(1);
-        vm.IsCadMode.ShouldBeTrue();
-
-        gate.SetResult(UnsavedChangesChoice.Cancel);
-        await Task.Yield();
-
-        vm.IsCadMode.ShouldBeTrue();
+        cad.Document.ShouldBeSameAs(doc);
         cad.IsDirty.ShouldBeTrue();
     }
 
@@ -661,23 +614,6 @@ public sealed class CadLeaveGuardMainViewModelTests : IDisposable
         messages.Gate = null;
         (await vm.ConfirmCloseAsync()).ShouldBeFalse();
         messages.Asks.ShouldBe(2, "neposredno ponovljen pokušaj NAKON Odustani smije ponovno pitati (slijedno, ne istodobno)");
-    }
-
-    [Fact]
-    public async Task Zatvaranje_DokJeAktivnaOdlukaZaNatrag_Blokira_BezDrugogDijaloga()
-    {
-        var (vm, cad, messages, _) = Create(cadDirty: true);
-        var gate = new TaskCompletionSource<UnsavedChangesChoice>();
-        messages.Gate = gate;
-
-        vm.BackFromCadCommand.Execute(null);
-
-        (await vm.ConfirmCloseAsync()).ShouldBeFalse();
-        messages.Asks.ShouldBe(1);
-
-        gate.SetResult(UnsavedChangesChoice.Cancel);
-        await Task.Yield();
-        cad.IsDirty.ShouldBeTrue();
     }
 
     // ---- ostali izlazi iz CAD moda ------------------------------------------------------------------------------------

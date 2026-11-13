@@ -19,6 +19,7 @@ public sealed class CadAliasTable
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
         "PROPERTIES", "MATCHPROP", "PLOT",
+        "GROUP", "UNGROUP", "UNGROUPALL", "ALIGNGROUP", "OVERKILL", "BOUNDARY", "REGION", "FLATTEN", "PURGE", "SELECTSIMILAR", "VECTORDOCTOR", "BRIDGEAUTO", "BRIDGE",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>
@@ -63,6 +64,18 @@ public sealed class CadAliasTable
         ["I"] = "INSERT",
         ["W"] = "WBLOCK",
         ["WBP"] = "WBLOCKP",
+        ["G"] = "GROUP",
+        ["UG"] = "UNGROUP",
+        ["UGA"] = "UNGROUPALL",
+        ["AG"] = "ALIGNGROUP",
+        ["OK"] = "OVERKILL",
+        ["BO"] = "BOUNDARY",
+        ["REG"] = "REGION",
+        ["PU"] = "PURGE",
+        ["SS"] = "SELECTSIMILAR",
+        ["VDR"] = "VECTORDOCTOR",
+        ["BRA"] = "BRIDGEAUTO",
+        ["BRG"] = "BRIDGE",
         ["XL"] = "XLINE",
         ["LEN"] = "LENGTHEN",
         ["AR"] = "ARRAY",

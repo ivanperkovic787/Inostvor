@@ -38,8 +38,8 @@ public sealed partial class MainWindow : Window
         // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
         EnterCadButton.Command = ViewModel.EnterCadModeCommand;
         CadBackButton.Command = ViewModel.BackFromCadCommand;
-        // C1 izrez 9c: svaki izlazak iz CAD moda zatvara CAD pregled i time poništava ucitavanje u tijeku.
-        ViewModel.CadModeExited += (_, _) => CadViewer.Close();
+        // CAD se pri prelasku u JOB samo parkira (crtež, odabir, povijest i pogled ostaju); povratak zatiče ostavljeno stanje.
+        // Nespremljene izmjene štiti zatvaranje prozora (ConfirmCloseAsync) i otvaranje drugog crteža u CAD-u.
         CadNewButton.Click += OnCadNewClick;
         CadOpenButton.Click += OnCadOpenClick;
         CadSaveButton.Click += OnCadSaveClick;
@@ -234,7 +234,27 @@ public sealed partial class MainWindow : Window
         CadViewer.InsertDialogRequested += (_, _) => OpenInsertDialog();
         CadViewer.WblockDialogRequested += (_, _) => OpenWblockDialog();
         CadViewer.PartExportDialogRequested += (_, _) => OpenPartExportDialog();
+        // CAD → JOB: zapisane datoteke (Spremi uz uključenu opciju, WBLOCK, WB+) postaju pozicije tekućeg posla.
+        CadMenuAddToJob.Click += (_, _) => CadViewer.AddSavesToJob = CadMenuAddToJob.IsChecked;
+        CadViewer.FilesWritten += async (_, paths) =>
+        {
+            try
+            {
+                await ViewModel.SendFilesToJobAsync(paths);
+            }
+            catch (Exception ex)
+            {
+                ViewModel.ReportRecoveryFailure(ex);
+            }
+        };
         CadToolWblockPlus.Click += (_, _) => CadViewer.RunCommandByName("WBLOCKP");
+        CadSpGroup.Click += (_, _) => CadViewer.RunCommandByName("GROUP");
+        CadSpUngroup.Click += (_, _) => CadViewer.RunCommandByName("UNGROUP");
+        CadSpAlignGroup.Click += (_, _) => CadViewer.RunCommandByName("ALIGNGROUP");
+        CadSpOverkill.Click += (_, _) => CadViewer.RunCommandByName("OVERKILL");
+        CadSpVectorDoctor.Click += (_, _) => CadViewer.RunCommandByName("VECTORDOCTOR");
+        CadSpBridgeAuto.Click += (_, _) => CadViewer.RunCommandByName("BRIDGEAUTO");
+        CadSpBridge.Click += (_, _) => CadViewer.RunCommandByName("BRIDGE");
         CadViewer.QuickSelectRequested += (_, _) => OpenQuickSelectDialog(null);
 
         CadViewer.PropertyChanged += (_, e) =>
@@ -441,7 +461,8 @@ public sealed partial class MainWindow : Window
             }
 
             // C1 izrez 2: canvas CAD pregleda je do ulaska skriven (0×0) — uklopi tek kad postane vidljiv.
-            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsCadMode)
+            // Povratak u CAD s već otvorenim crtežom zadržava ostavljeni pogled (bez ponovnog uklapanja).
+            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsCadMode && !CadViewer.HasDocument)
             {
                 CadCanvas.RequestFit();
             }

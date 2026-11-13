@@ -195,20 +195,17 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     [RelayCommand]
     private void EnterCadMode() => WorkspaceMode = WorkspaceMode.Cad;
 
-    /// <summary>C1 izrez 2: izlazak iz CAD pregleda natrag u JOB, bez ikakve promjene JOB-a.</summary>
+    /// <summary>Prelazak iz CAD-a u JOB bez gašenja CAD-a.</summary>
     /// <remarks>
-    /// Faza A: nespremljene CAD izmjene se ne smiju tiho odbaciti. Odluka (<see cref="Cad.CadViewerViewModel.ConfirmDiscardAsync"/>) pada
-    /// PRIJE promjene moda; <see cref="CadModeExited"/> ostaje samo posljedica koja zatvara pregled. Čist put je sinkron.
+    /// CAD se samo „parkira": otvoreni crtež(i), odabir, povijest, pogled i nespremljene izmjene ostaju kakvi jesu, pa povratak u CAD
+    /// zatiče ostavljeno stanje. Zato se ništa ne pita ni ne odbacuje; nespremljene izmjene štiti <see cref="ConfirmCloseAsync"/>
+    /// pri zatvaranju prozora i zaštite pri otvaranju drugog crteža u CAD-u. Naziv ostaje zbog postojećeg ugovora naredbe.
     /// </remarks>
     [RelayCommand]
-    private async Task BackFromCadAsync()
+    private Task BackFromCadAsync()
     {
-        if (!await _cadViewer.ConfirmDiscardAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
         WorkspaceMode = WorkspaceMode.Job;
+        return Task.CompletedTask;
     }
 
     private bool _closeDecisionPending;
@@ -1560,6 +1557,60 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         {
             await NotifyDuplicatesSkippedAsync(duplicates).ConfigureAwait(true);
         }
+    }
+
+    /// <summary>
+    /// CAD → JOB: datoteke koje je CAD upravo zapisao (Spremi, WBLOCK, WB+) postaju pozicije tekućeg posla. Isti put kao uvoz DXF-a:
+    /// jedna klasifikacija (Stroj/Materijal/Debljina/Količina) za sve datoteke, validacija, dedup po sadržaju i jedan korak povijesti.
+    /// </summary>
+    public async Task SendFilesToJobAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        ImportClassification? classification = null;
+        if (_importDialog is not null)
+        {
+            classification = await _importDialog.AskAsync().ConfigureAwait(true);
+            if (classification is null)
+            {
+                StatusText = "Dodavanje u JOB otkazano.";
+                return;
+            }
+        }
+
+        var valid = new List<string>();
+        foreach (var path in paths)
+        {
+            if (await ProcessDxfAsync(path).ConfigureAwait(true))
+            {
+                valid.Add(path);
+            }
+        }
+
+        var before = _job.Parts.Count;
+        IReadOnlyList<PartItemViewModel> items = [];
+        _undoCoordinator.Transaction(() =>
+        {
+            items = _job.AddDxfParts(valid);
+            if (items.Count > 0 && classification is not null)
+            {
+                _job.ClassifyImportedParts(items, classification);
+            }
+        });
+
+        if (items.Count > 0)
+        {
+            _selection.SelectItem(items[^1].Part);
+        }
+
+        var added = _job.Parts.Count - before;
+        StatusText = FormattableString.Invariant($"Dodano u JOB: {added}")
+            + (valid.Count > added ? FormattableString.Invariant($" · duplikata preskočeno: {valid.Count - added}") : string.Empty)
+            + (paths.Count > valid.Count ? FormattableString.Invariant($" · neispravnih preskočeno: {paths.Count - valid.Count}") : string.Empty);
     }
 
     /// <summary>

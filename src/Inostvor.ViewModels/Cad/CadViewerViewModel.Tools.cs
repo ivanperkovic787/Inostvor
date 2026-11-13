@@ -572,6 +572,18 @@ public sealed partial class CadViewerViewModel
             "MATCHPROP" => new CadMatchPropTool(),
             "DIMUPDATE" => new CadDimUpdateTool(() => ApplyDimStyleToSelection(ActiveDimStyleName), ActiveDimStyleName),
             "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
+            "OVERKILL" => new CadParamActionTool("OVERKILL", preselected, true, [("Tolerancija", CadOverkill.DefaultTolerance)], (items, v) => OverkillOutcome(items, v[0])),
+            "VECTORDOCTOR" => new CadParamActionTool(
+                "VECTORDOCTOR", preselected, true,
+                [("Najveći razmak krpanja", _doctorSettings.GapTolerance), ("Najveća omča (opseg)", _doctorSettings.LoopTolerance)],
+                DoctorOutcome),
+            "BRIDGEAUTO" => new CadParamActionTool(
+                "BRIDGEAUTO", preselected, true,
+                [("Širina mostića", _bridgeSettings.Width), ("Broj mostića po rupi", _bridgeSettings.Count)],
+                BridgeAutoOutcome),
+            "ALIGNGROUP" => new CadAlignGroupTool(preselected, _groups.Snapshot),
+            "BOUNDARY" => new CadBoundaryTool(),
+            "BRIDGE" => new CadBridgeTool(() => _bridgeSettings.Width),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
             _ => null,
         };
@@ -736,6 +748,8 @@ public sealed partial class CadViewerViewModel
 
                 _ = RedoRequestedAsync();
                 return true;
+            case "GROUP" or "UNGROUP" or "UNGROUPALL" or "REGION" or "FLATTEN" or "PURGE" or "SELECTSIMILAR":
+                return RunSpecialCommand(command);
             default:
                 return StartTool(command);
         }

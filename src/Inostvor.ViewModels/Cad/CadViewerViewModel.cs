@@ -1256,7 +1256,13 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                 return false;
             }
 
-            return await SaveCoreAsync(document, version, path, CadSaveMode.SaveAs).ConfigureAwait(true);
+            var saved = await SaveCoreAsync(document, version, path, CadSaveMode.SaveAs).ConfigureAwait(true);
+            if (saved && AddSavesToJob)
+            {
+                RaiseFilesWritten([path]);
+            }
+
+            return saved;
         }
         finally
         {
@@ -1297,7 +1303,13 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         SaveStatus = string.Empty;
         try
         {
-            return await SaveCoreAsync(document, version, target, mode).ConfigureAwait(true);
+            var saved = await SaveCoreAsync(document, version, target, mode).ConfigureAwait(true);
+            if (saved && AddSavesToJob)
+            {
+                RaiseFilesWritten([target]);
+            }
+
+            return saved;
         }
         finally
         {
@@ -1718,6 +1730,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             _selection.Set([hit.Id]);
         }
 
+        if (_groups.Count > 0 && !ctrl && _selection.Contains(hit.Id))
+        {
+            _selection.Set(_groups.Expand(_selection.Ids)); // klik na člana grupe odabire cijelu grupu
+        }
+
         OnSelectionChanged();
         if (_areaActive)
         {
@@ -1834,7 +1851,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             result = hits;
         }
 
-        _selection.Set(result);
+        _selection.Set(_groups.Count > 0 ? _groups.Expand(result) : result);
         OnSelectionChanged();
         ApplySelectionTool();
     }
@@ -2072,7 +2089,8 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _selection.Prune(document);
-        _built = CadSceneBuilder.Build(document);
+        _groups.Prune(id => document.FindEntity(id) is not null);
+        _built =CadSceneBuilder.Build(document);
         var tBuild = sw.Elapsed.TotalMilliseconds;
         HudFootprint = FormatFootprint(document);
         WarningsText = BuildWarnings(document, _built);

@@ -105,6 +105,9 @@ public sealed class CadWblockDialogState
     public string FilePath { get; set; } = string.Empty;
 
     public CadDrawingUnits Units { get; set; } = CadDrawingUnits.Millimeters;
+
+    /// <summary>Zapisanu datoteku odmah dodaj u tekući JOB (uz klasifikaciju).</summary>
+    public bool AddToJob { get; set; }
 }
 
 /// <summary>Stanje dijaloga WB+ (WBLOCKP): svaka zatvorena kontura (s rupama) odabranih objekata postaje zasebna datoteka u mapi.</summary>
@@ -123,6 +126,9 @@ public sealed class CadPartExportDialogState
 
     /// <summary>Svaki part počinje u (0,0) (donji lijevi kut obuhvatnog pravokutnika); inače zadržava položaj iz crteža.</summary>
     public bool OriginAtCorner { get; set; } = true;
+
+    /// <summary>Zapisane partove odmah dodaj u tekući JOB (uz jednu klasifikaciju za sve).</summary>
+    public bool AddToJob { get; set; }
 }
 
 /// <summary>Način primjene Quick Select-a na postojeći odabir.</summary>
@@ -213,6 +219,14 @@ public sealed partial class CadViewerViewModel
     public event EventHandler? QuickSelectRequested;
 
     public CadPartExportDialogState PartExportDialog { get; } = new();
+
+    /// <summary>Datoteke koje je CAD upravo zapisao i koje treba predati JOB-u (Spremi, WBLOCK, WB+ uz uključenu opciju).</summary>
+    public event EventHandler<IReadOnlyList<string>>? FilesWritten;
+
+    /// <summary>Svako uspješno Spremi / Spremi kao dodaje datoteku u tekući JOB.</summary>
+    public bool AddSavesToJob { get; set; }
+
+    private void RaiseFilesWritten(IReadOnlyList<string> paths) => FilesWritten?.Invoke(this, paths);
 
     public CadBlockDialogState BlockDialog { get; } = new();
 
@@ -606,6 +620,11 @@ public sealed partial class CadViewerViewModel
         }
 
         Log(FormattableString.Invariant($"  WBLOCK: zapisano {chosen.Count} objekata u {path}"));
+        if (state.AddToJob)
+        {
+            RaiseFilesWritten([path]);
+        }
+
         return null;
     }
 
@@ -717,6 +736,11 @@ public sealed partial class CadViewerViewModel
         }
 
         Log(FormattableString.Invariant($"  WBLOCKP: zapisano {paths.Count} partova u {folder}"));
+        if (state.AddToJob)
+        {
+            RaiseFilesWritten(paths);
+        }
+
         if (split.SkippedOpen > 0)
         {
             Log(FormattableString.Invariant($"  WBLOCKP: preskočeno {split.SkippedOpen} objekata koji ne čine zatvorenu konturu."));

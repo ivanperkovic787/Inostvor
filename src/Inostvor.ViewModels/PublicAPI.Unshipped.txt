@@ -1343,6 +1343,11 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialogRequested -> System.EventH
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialogRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialogRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectRequested -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.BridgeSettings.get -> Inostvor.Cad.CadBridgeSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.BridgeSettings.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.VectorDoctorSettings.get -> Inostvor.Cad.CadVectorDoctorSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.VectorDoctorSettings.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.GroupCount.get -> int
 Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialog.get -> Inostvor.ViewModels.Cad.CadBlockDialogState!
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialog.get -> Inostvor.ViewModels.Cad.CadInsertDialogState!
 Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialog.get -> Inostvor.ViewModels.Cad.CadWblockDialogState!
@@ -1446,3 +1451,11 @@ Inostvor.ViewModels.Cad.CadArrayDialogState.ResolvePolar(out int items, out doub
 static Inostvor.ViewModels.Cad.CadArrayDialogState.BetweenOf(int items, double fill) -> double
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartArrayPick(Inostvor.ViewModels.Cad.CadArrayDialogState! state, System.Action! done) -> bool
 Inostvor.ViewModels.Cad.CadBlockDialogState.Reset() -> void
+Inostvor.ViewModels.MainViewModel.SendFilesToJobAsync(System.Collections.Generic.IReadOnlyList<string!>! paths) -> System.Threading.Tasks.Task!
+Inostvor.ViewModels.Cad.CadViewerViewModel.FilesWritten -> System.EventHandler<System.Collections.Generic.IReadOnlyList<string!>!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddSavesToJob.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddSavesToJob.set -> void
+Inostvor.ViewModels.Cad.CadPartExportDialogState.AddToJob.get -> bool
+Inostvor.ViewModels.Cad.CadPartExportDialogState.AddToJob.set -> void
+Inostvor.ViewModels.Cad.CadWblockDialogState.AddToJob.get -> bool
+Inostvor.ViewModels.Cad.CadWblockDialogState.AddToJob.set -> void

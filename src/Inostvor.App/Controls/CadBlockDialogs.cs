@@ -223,9 +223,11 @@ internal static class CadBlockDialogs
         var file = new TextBox { Text = state.FilePath, MinWidth = 260 };
         var units = UnitsBox(state.Units);
         var count = new TextBlock { Text = ObjectsText(state.ObjectIds.Count) };
+        var addToJob = new CheckBox { Content = "Dodaj u otvoreni JOB (nakon zapisa pita Stroj, Materijal, Debljinu, Količinu)", IsChecked = state.AddToJob };
 
         void Collect()
         {
+            state.AddToJob = addToJob.IsChecked == true;
             state.Source = (CadWblockSource)Math.Max(source.SelectedIndex, 0);
             state.BlockName = block.SelectedItem as string ?? string.Empty;
             state.BaseX = Parse(baseX, state.BaseX);
@@ -282,6 +284,7 @@ internal static class CadBlockDialogs
         right.Children.Add(Row("Datoteka", file));
         right.Children.Add(Row(string.Empty, browse));
         right.Children.Add(Row("Jedinice", units));
+        right.Children.Add(addToJob);
         var panel = Columns(left, right);
 
         return await ShowAsync(
@@ -310,9 +313,11 @@ internal static class CadBlockDialogs
         var start = NumberBox(state.StartNumber);
         var corner = new CheckBox { Content = "Svaki part počinje u (0,0) (donji lijevi kut)", IsChecked = state.OriginAtCorner };
         var count = new TextBlock { Text = ObjectsText(state.ObjectIds.Count) };
+        var addToJob = new CheckBox { Content = "Dodaj partove u otvoreni JOB (jedna klasifikacija za sve)", IsChecked = state.AddToJob };
 
         void Collect()
         {
+            state.AddToJob = addToJob.IsChecked == true;
             state.Folder = folder.Text.Trim();
             state.BaseName = name.Text.Trim();
             state.StartNumber = (int)Math.Round(Parse(start, state.StartNumber));
@@ -340,6 +345,7 @@ internal static class CadBlockDialogs
         column.Children.Add(new TextBlock { Text = "Datoteke: naziv_0001.dxf, naziv_0002.dxf, ... Postojeće se ne prepisuju.", Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         column.Children.Add(Section("Ishodište"));
         column.Children.Add(corner);
+        column.Children.Add(addToJob);
         column.Children.Add(Section("Objekti"));
         column.Children.Add(Row(string.Empty, Horizontal(pickObjects, quick)));
         column.Children.Add(Row(string.Empty, count));
