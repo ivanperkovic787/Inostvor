@@ -196,6 +196,8 @@ public sealed partial class MainWindow : Window
         BuildCirclePlusFlyout();
         BuildLinePlusFlyout();
         BuildAlignGroupFlyout();
+        NestingPrevSheetButton.Click += (_, _) => ViewModel.Nesting.OpenPreviousSheet();
+        NestingNextSheetButton.Click += (_, _) => ViewModel.Nesting.OpenNextSheet();
 
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.

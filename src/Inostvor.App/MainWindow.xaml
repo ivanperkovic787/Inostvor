@@ -1716,13 +1716,23 @@
 
           <!-- N6.1: NATRAG FIKSIRAN LIJEVO i izvan skrolanja (odluka Ivana) — zrcalno „Generiraj G-code" desno.
                Navigacijska naredba ne smije nestati kad je traka pomaknuta udesno. -->
-          <Button Grid.Column="0" Margin="0,0,10,0"
-                  Command="{x:Bind ViewModel.Nesting.BackToGroupsCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
+          <Button Command="{x:Bind ViewModel.Nesting.BackToGroupsCommand}" ToolTipService.ToolTip="Natrag na popis grupa">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <FontIcon Glyph="&#xE72B;" FontSize="14" />
               <TextBlock Text="Natrag" />
             </StackPanel>
           </Button>
+          <Button x:Name="NestingPrevSheetButton" ToolTipService.ToolTip="Prethodni lim"
+                  IsEnabled="{x:Bind ViewModel.Nesting.CanOpenPreviousSheet, Mode=OneWay}">
+            <FontIcon Glyph="&#xE76B;" FontSize="14" />
+          </Button>
+          <TextBlock Text="{x:Bind ViewModel.Nesting.SheetPositionLabel, Mode=OneWay}" VerticalAlignment="Center" MinWidth="60" TextAlignment="Center" />
+          <Button x:Name="NestingNextSheetButton" ToolTipService.ToolTip="Sljedeći lim"
+                  IsEnabled="{x:Bind ViewModel.Nesting.CanOpenNextSheet, Mode=OneWay}">
+            <FontIcon Glyph="&#xE76C;" FontSize="14" />
+          </Button>
+          </StackPanel>
 
           <ScrollViewer Grid.Column="1"
                         HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"

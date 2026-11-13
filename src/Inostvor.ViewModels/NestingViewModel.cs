@@ -546,9 +546,88 @@ public sealed partial class NestingViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOpenSheet))]
     [NotifyPropertyChangedFor(nameof(OpenSheetTitle))]
+    [NotifyPropertyChangedFor(nameof(SheetPositionLabel))]
+    [NotifyPropertyChangedFor(nameof(CanOpenPreviousSheet))]
+    [NotifyPropertyChangedFor(nameof(CanOpenNextSheet))]
     private NestedSheet? _openSheet;
 
     public bool HasOpenSheet => OpenSheet is not null;
+
+    /// <summary>Limovi iste grupe (stroj, materijal, debljina) kao otvoreni, redom iz rasporeda — za strelice prethodni/sljedeći lim.</summary>
+    private List<NestedSheet> SiblingSheets()
+    {
+        if (OpenSheet is not { } open || _job.NestingLayout is not { } layout)
+        {
+            return [];
+        }
+
+        var stock = _job.Sheets.FirstOrDefault(s => s.Id == open.SheetStockId);
+        return
+        [
+            .. layout.Sheets.Where(s =>
+            {
+                if (s.MachineId != open.MachineId)
+                {
+                    return false;
+                }
+
+                var other = _job.Sheets.FirstOrDefault(x => x.Id == s.SheetStockId);
+                return other is not null && stock is not null
+                    && string.Equals(other.Material, stock.Material, StringComparison.Ordinal)
+                    && other.ThicknessMm.Equals(stock.ThicknessMm);
+            }),
+        ];
+    }
+
+    /// <summary>„Lim 2 / 3" za otvoreni lim u njegovoj grupi; prazno dok lim nije otvoren.</summary>
+    public string SheetPositionLabel
+    {
+        get
+        {
+            var siblings = SiblingSheets();
+            var index = OpenSheet is { } open ? siblings.FindIndex(s => s.Id == open.Id) : -1;
+            return index < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"Lim {index + 1} / {siblings.Count}");
+        }
+    }
+
+    public bool CanOpenPreviousSheet => OpenSheet is { } open && SiblingSheets().FindIndex(s => s.Id == open.Id) > 0;
+
+    public bool CanOpenNextSheet
+    {
+        get
+        {
+            var siblings = SiblingSheets();
+            return OpenSheet is { } open && siblings.FindIndex(s => s.Id == open.Id) is var i && i >= 0 && i < siblings.Count - 1;
+        }
+    }
+
+    /// <summary>Otvara prethodni lim iste grupe. <c>false</c> kad ga nema.</summary>
+    public bool OpenPreviousSheet() => OpenSiblingSheet(-1);
+
+    /// <summary>Otvara sljedeći lim iste grupe. <c>false</c> kad ga nema.</summary>
+    public bool OpenNextSheet() => OpenSiblingSheet(+1);
+
+    private bool OpenSiblingSheet(int step)
+    {
+        if (OpenSheet is not { } open)
+        {
+            return false;
+        }
+
+        var siblings = SiblingSheets();
+        var index = siblings.FindIndex(s => s.Id == open.Id);
+        var target = index + step;
+        if (index < 0 || target < 0 || target >= siblings.Count)
+        {
+            return false;
+        }
+
+        OpenSheet = siblings[target];
+        SetSelection(null);
+        RebuildStrip();
+        RebuildPlacements();
+        return true;
+    }
 
     /// <summary>
     /// Zaliha iz koje je otvoreni lim uzet. <c>null</c> za virtualni okvir ili ako je zaliha obrisana —

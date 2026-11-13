@@ -1463,3 +1463,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.LastAlignMode.get -> Inostvor.Cad.Cad
 Inostvor.ViewModels.Cad.CadViewerViewModel.StartAlignGroup(Inostvor.Cad.CadAlignMode mode) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.get -> System.Func<string!, System.Threading.Tasks.Task<bool>!>?
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.set -> void
+Inostvor.ViewModels.NestingViewModel.SheetPositionLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.CanOpenPreviousSheet.get -> bool
+Inostvor.ViewModels.NestingViewModel.CanOpenNextSheet.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenPreviousSheet() -> bool
+Inostvor.ViewModels.NestingViewModel.OpenNextSheet() -> bool
