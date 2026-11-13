@@ -211,7 +211,7 @@ public sealed partial class CadViewerViewModel
             UnsupportedNotice = prepared.UnsupportedNotice,
             WarningsText = prepared.Warnings,
             HudName = name,
-            HudStage = "CAD pregled",
+            HudStage = "CAD mode",
             HudFootprint = prepared.Footprint,
         };
         tab.CommandLog.Add("Otvoreno: " + name);

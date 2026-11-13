@@ -1176,7 +1176,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
 
         HudName = Path.GetFileName(path);
         Log("Otvoreno: " + HudName);
-        HudStage = "CAD pregled";
+        HudStage = "CAD mode";
         HudFootprint = prepared.Footprint;
 
         CursorText = string.Empty; // koordinate starog dokumenta (i njegove oznake jedinica) ne smiju preživjeti otvaranje novog
@@ -1730,9 +1730,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             _selection.Set([hit.Id]);
         }
 
-        if (_groups.Count > 0 && !ctrl && _selection.Contains(hit.Id))
+        if (Groups.Count > 0 && !ctrl && _selection.Contains(hit.Id))
         {
-            _selection.Set(_groups.Expand(_selection.Ids)); // klik na člana grupe odabire cijelu grupu
+            _selection.Set(Groups.Expand(_selection.Ids)); // klik na člana grupe odabire cijelu grupu
         }
 
         OnSelectionChanged();
@@ -1851,7 +1851,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             result = hits;
         }
 
-        _selection.Set(_groups.Count > 0 ? _groups.Expand(result) : result);
+        _selection.Set(Groups.Count > 0 ? Groups.Expand(result) : result);
         OnSelectionChanged();
         ApplySelectionTool();
     }
@@ -2089,7 +2089,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _selection.Prune(document);
-        _groups.Prune(id => document.FindEntity(id) is not null);
+        Groups.Prune(id => document.FindEntity(id) is not null);
         _built =CadSceneBuilder.Build(document);
         var tBuild = sw.Elapsed.TotalMilliseconds;
         HudFootprint = FormatFootprint(document);

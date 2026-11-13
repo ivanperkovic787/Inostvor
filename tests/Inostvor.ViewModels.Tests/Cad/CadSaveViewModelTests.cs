@@ -551,7 +551,7 @@ public sealed class CadSaveViewModelTests : IDisposable
     {
         var (vm, _, _, _, _) = Make();
 
-        vm.HudStage.ShouldBe("CAD pregled");
+        vm.HudStage.ShouldBe("CAD mode");
 
         vm.Close();
 

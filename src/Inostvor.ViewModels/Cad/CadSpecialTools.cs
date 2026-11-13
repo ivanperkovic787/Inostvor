@@ -4,7 +4,7 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.ViewModels.Cad;
 
 /// <summary>
-/// Opća naredba „odaberi objekte, pa zadaj parametre, pa primijeni" (OVERKILL, VECTORDOCTOR, BRIDGEAUTO). Prazan odabir uz Enter znači cijeli
+/// Opća naredba „odaberi objekte, pa zadaj parametre, pa primijeni" (OVERKILL, CORRECTOR, BRIDGEAUTO). Prazan odabir uz Enter znači cijeli
 /// crtež kad je to dopušteno. Svaki parametar: broj ili Enter za zadanu vrijednost u zagradi.
 /// </summary>
 internal sealed class CadParamActionTool(
@@ -224,12 +224,12 @@ internal sealed class CadBridgeTool(Func<double> width) : CadTool
 
     public override CadToolOutcome Pick(CadToolEnv env, CadEntity entity, Point2 click)
     {
-        if (CadBridges.CutAt(entity, Cp(click), width()) is not { Count: > 0 } pieces)
+        if (CadBridges.BridgeAt([.. env.Document.Entities], entity, Cp(click), width()) is not { } result || result.Add.Count == 0)
         {
-            return CadToolOutcome.Say("BRIDGE: ovdje se kontura ne može prekinuti.");
+            return CadToolOutcome.Say("BRIDGE: kliknite na otok (unutarnju konturu) ili vanjsku konturu dijela s rupom; most nije moguć na ovom mjestu.");
         }
 
-        return new CadToolOutcome(new CadToolEdit([entity.Id], [.. pieces], [], "BRIDGE"), "  BRIDGE: mostić postavljen.");
+        return new CadToolOutcome(new CadToolEdit([.. result.Remove], [.. result.Add], [], "BRIDGE"), "  BRIDGE: most postavljen.");
     }
 
     public override CadToolOutcome Finish(CadToolEnv env) => new(null, null, End: true);

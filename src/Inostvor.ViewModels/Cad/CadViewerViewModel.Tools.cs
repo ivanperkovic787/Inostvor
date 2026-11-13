@@ -327,6 +327,7 @@ public sealed partial class CadViewerViewModel
     [
         "LINE", "PLINE", "CIRCLE", "CIRCLEP", "ARC", "RECT", "RECTP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "XLINE", "RAY",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
+        "CENTERAXES", "CENTERMARK", "MECH_ZIGZAG",
     ];
 
     /// <summary>Naziv aktivne naredbe crtanja/izmjene (LINE, MOVE, …) ili <c>null</c>.</summary>
@@ -417,10 +418,10 @@ public sealed partial class CadViewerViewModel
             AfterLayerChange();
         }
 
-        if (isDim)
+        if (isDim || key is "CENTERAXES" or "CENTERMARK")
         {
             // Sloj kota nastaje pri prvoj naredbi kotiranja (cijan, zadana debljina, Continuous).
-            var dimLayer = key == "DIMCENTER" ? CadDimension.AxisLayer : CadDimension.DimensionLayer;
+            var dimLayer = key is "DIMCENTER" or "CENTERAXES" or "CENTERMARK" ? CadDimension.AxisLayer : CadDimension.DimensionLayer;
             if (_document.FindLayer(dimLayer.Name) is null)
             {
                 _document.AddLayer(dimLayer, "Sloj " + dimLayer.Name);
@@ -565,6 +566,9 @@ public sealed partial class CadViewerViewModel
             "DIMRADIUS" => new CadDimRadialTool(diameter: false),
             "DIMDIAMETER" => new CadDimRadialTool(diameter: true),
             "DIMCENTER" => new CadDimCenterTool(),
+            "CENTERAXES" => new CadCenterAxesTool(),
+            "CENTERMARK" => new CadCenterMarkTool(() => PointStyle.Size),
+            "MECH_ZIGZAG" => new CadZigzagTool(_zigzagSettings),
             "DIMANGULAR" => new CadDimAngularTool(),
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),
@@ -573,15 +577,15 @@ public sealed partial class CadViewerViewModel
             "DIMUPDATE" => new CadDimUpdateTool(() => ApplyDimStyleToSelection(ActiveDimStyleName), ActiveDimStyleName),
             "DIMSCALE" => new CadDimVarTool("DIMSCALE", () => ActiveDimStyle.OverallScale, v => SetDimVariable("DIMSCALE", v)),
             "OVERKILL" => new CadParamActionTool("OVERKILL", preselected, true, [("Tolerancija", CadOverkill.DefaultTolerance)], (items, v) => OverkillOutcome(items, v[0])),
-            "VECTORDOCTOR" => new CadParamActionTool(
-                "VECTORDOCTOR", preselected, true,
-                [("Najveći razmak krpanja", _doctorSettings.GapTolerance), ("Najveća omča (opseg)", _doctorSettings.LoopTolerance)],
-                DoctorOutcome),
+            "CORRECTOR" => new CadParamActionTool(
+                "CORRECTOR", preselected, true,
+                [("Najveći razmak krpanja", _correctorSettings.GapTolerance), ("Najveća omča (opseg)", _correctorSettings.LoopTolerance), ("Najveći prelazak/produženje", _correctorSettings.TrimTolerance)],
+                CorrectorOutcome),
             "BRIDGEAUTO" => new CadParamActionTool(
                 "BRIDGEAUTO", preselected, true,
                 [("Širina mostića", _bridgeSettings.Width), ("Broj mostića po rupi", _bridgeSettings.Count)],
                 BridgeAutoOutcome),
-            "ALIGNGROUP" => new CadAlignGroupTool(preselected, _groups.Snapshot),
+            "ALIGNGROUP" => new CadAlignGroupTool(preselected, Groups.Snapshot),
             "BOUNDARY" => new CadBoundaryTool(),
             "BRIDGE" => new CadBridgeTool(() => _bridgeSettings.Width),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
@@ -788,7 +792,7 @@ public sealed partial class CadViewerViewModel
         => DimToolLayerName(_tool?.Name) ?? _activeLayerName ?? CadDocument.DefaultLayerName;
 
     private static string? DimToolLayerName(string? name)
-        => name is "VTEXT" or "TEXT" or "MTEXT" ? CadAutoLayers.TextLayerName : name == "HATCH" ? CadAutoLayers.HatchLayerName : name == "DIMCENTER" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
+        => name is "VTEXT" or "TEXT" or "MTEXT" ? CadAutoLayers.TextLayerName : name == "HATCH" ? CadAutoLayers.HatchLayerName : name is "DIMCENTER" or "CENTERAXES" or "CENTERMARK" ? CadDimension.AxisLayerName : name is "POINT" or "DIVIDE" or "MEASURE" ? CadPointMark.PointLayerName : IsDimCreationTool(name) ? CadDimension.DimensionLayerName : null;
 
     private string? DrawLayerProblem(string? layerName)
     {

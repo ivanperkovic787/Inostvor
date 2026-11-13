@@ -2,13 +2,18 @@ using Inostvor.Cad;
 
 namespace Inostvor.ViewModels.Cad;
 
-// SPECIAL naredbe: GROUP/UNGROUP/UNGROUPALL, SELECTSIMILAR, REGION, FLATTEN, PURGE (neposredne), te OVERKILL, VECTORDOCTOR, BRIDGEAUTO
+// SPECIAL naredbe: GROUP/UNGROUP/UNGROUPALL, SELECTSIMILAR, REGION, FLATTEN, PURGE (neposredne), te OVERKILL, CORRECTOR, BRIDGEAUTO
 // (odabir + parametri, alat CadParamActionTool), ALIGNGROUP, BOUNDARY i BRIDGE (alati).
 public sealed partial class CadViewerViewModel
 {
-    private readonly CadGroups _groups = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadDocument, CadGroups> _groupsByDocument = new();
+    private readonly CadGroups _noGroups = new();
+
+    // Grupe pripadaju dokumentu (ne pregledniku): novi dokument i druga kartica nemaju tuđe grupe.
+    private CadGroups Groups => _document is null ? _noGroups : _groupsByDocument.GetValue(_document, _ => new CadGroups());
     private CadBridgeSettings _bridgeSettings = new();
-    private CadVectorDoctorSettings _doctorSettings = new();
+    private CadCorrectorSettings _correctorSettings = new();
+    private readonly CadZigzagSettings _zigzagSettings = new();
 
     /// <summary>Postavke mostića (širina, broj po rupi); pamte se između naredbi.</summary>
     public CadBridgeSettings BridgeSettings
@@ -17,15 +22,15 @@ public sealed partial class CadViewerViewModel
         set => _bridgeSettings = value ?? new CadBridgeSettings();
     }
 
-    /// <summary>Postavke VECTORDOCTOR-a (razmak krpanja, najveća omča); pamte se između naredbi.</summary>
-    public CadVectorDoctorSettings VectorDoctorSettings
+    /// <summary>Postavke CORRECTOR-a (razmak krpanja, najveća omča); pamte se između naredbi.</summary>
+    public CadCorrectorSettings CorrectorSettings
     {
-        get => _doctorSettings;
-        set => _doctorSettings = value ?? new CadVectorDoctorSettings();
+        get => _correctorSettings;
+        set => _correctorSettings = value ?? new CadCorrectorSettings();
     }
 
     /// <summary>Broj aktivnih grupa u crtežu.</summary>
-    public int GroupCount => _groups.Count;
+    public int GroupCount => Groups.Count;
 
     /// <summary>Neposredne naredbe nad odabirom (bez koraka naredbe). Bez odabira traže odabir (Enter), a PURGE radi nad cijelim crtežom.</summary>
     private bool RunSpecialCommand(string command)
@@ -42,7 +47,7 @@ public sealed partial class CadViewerViewModel
         {
             case "UNGROUPALL":
             {
-                var n = _groups.UngroupAll();
+                var n = Groups.UngroupAll();
                 Log(Inv($"Naredba: UNGROUPALL"));
                 Log(Inv($"  Raspušteno grupa: {n}"));
                 Raise(nameof(GroupCount));
@@ -58,13 +63,13 @@ public sealed partial class CadViewerViewModel
             case "GROUP":
                 return WithObjects(command, wholeIfNone: false, list =>
                 {
-                    if (_groups.Group(list.Select(e => e.Id)).Count == 0)
+                    if (Groups.Group(list.Select(e => e.Id)).Count == 0)
                     {
                         Log("GROUP: odaberite barem dva objekta.");
                         return;
                     }
 
-                    _selection.Set(_groups.Expand(list.Select(e => e.Id)));
+                    _selection.Set(Groups.Expand(list.Select(e => e.Id)));
                     OnSelectionChanged();
                     Raise(nameof(GroupCount));
                     Log(Inv($"Naredba: GROUP"));
@@ -73,7 +78,7 @@ public sealed partial class CadViewerViewModel
             case "UNGROUP":
                 return WithObjects(command, wholeIfNone: false, list =>
                 {
-                    var n = _groups.Ungroup(list.Select(e => e.Id));
+                    var n = Groups.Ungroup(list.Select(e => e.Id));
                     Raise(nameof(GroupCount));
                     Log(Inv($"Naredba: UNGROUP"));
                     Log(Inv($"  Raspušteno grupa: {n}"));
@@ -123,9 +128,11 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
-        var keys = picked.Select(e => (e.TypeName, e.Layer)).ToHashSet();
-        var similar = CadHitTester.PickAll(_document!).Where(e => keys.Contains((e.TypeName, e.Layer))).Select(e => e.Id);
-        _selection.Set(_groups.Expand(similar));
+        // Kriteriji (kao AutoCAD): vrsta objekta, sloj, boja, tip linije i debljina linije moraju se podudarati s nekim odabranim objektom.
+        var keys = picked.Select(e => (e.TypeName, e.Layer, e.Color, e.Linetype, e.Lineweight)).ToHashSet();
+        var similar = CadHitTester.PickAll(_document!)
+            .Where(e => keys.Contains((e.TypeName, e.Layer, e.Color, e.Linetype, e.Lineweight))).Select(e => e.Id);
+        _selection.Set(Groups.Expand(similar));
         OnSelectionChanged();
         Log("Naredba: SELECTSIMILAR");
         return true;
@@ -139,7 +146,7 @@ public sealed partial class CadViewerViewModel
         foreach (var group in outcome.Groups.Where(g => g.Result.Closed))
         {
             remove.AddRange(group.SourceIds);
-            add.Add(group.Result with { Id = 0 });
+            add.Add(new CadPolyline(0, _activeLayerName ?? CadDocument.DefaultLayerName, group.Result.Vertices, true));
         }
 
         Log("Naredba: REGION");
@@ -187,16 +194,16 @@ public sealed partial class CadViewerViewModel
         return new CadToolOutcome(new CadToolEdit(r.Remove, r.Add, [], "OVERKILL"), "  " + text, End: true);
     }
 
-    private CadToolOutcome DoctorOutcome(IReadOnlyList<CadEntity> items, double[] values)
+    private CadToolOutcome CorrectorOutcome(IReadOnlyList<CadEntity> items, double[] values)
     {
-        _doctorSettings = new CadVectorDoctorSettings(values[0], values[1]);
-        var r = CadVectorDoctor.Repair(items, _doctorSettings);
+        _correctorSettings = new CadCorrectorSettings(values[0], values[1], TrimTolerance: values[2]);
+        var r = CadCorrector.Repair(items, _correctorSettings);
         if (!r.HasChanges)
         {
-            return new CadToolOutcome(null, "VECTORDOCTOR: nema što popraviti.", End: true);
+            return new CadToolOutcome(null, "CORRECTOR: nema što popraviti.", End: true);
         }
 
-        return new CadToolOutcome(new CadToolEdit(r.Remove, r.Add, [], "VECTORDOCTOR"), "  VECTORDOCTOR: " + r.Summary(), End: true);
+        return new CadToolOutcome(new CadToolEdit(r.Remove, r.Add, [], "CORRECTOR"), "  CORRECTOR: " + r.Summary(), End: true);
     }
 
     private CadToolOutcome BridgeAutoOutcome(IReadOnlyList<CadEntity> items, double[] values)

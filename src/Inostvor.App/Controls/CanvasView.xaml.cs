@@ -155,6 +155,25 @@ public sealed partial class CanvasView : UserControl
             view.Canvas.Invalidate();
         }));
 
+    /// <summary>Boja podloge kao 0xRRGGBB; negativno = zadana podloga aplikacije. CAD mode ju postavlja iz Opcija (zadano crna).</summary>
+    public int BackgroundRgb
+    {
+        get => (int)GetValue(BackgroundRgbProperty);
+        set => SetValue(BackgroundRgbProperty, value);
+    }
+
+    public static readonly DependencyProperty BackgroundRgbProperty = DependencyProperty.Register(
+        nameof(BackgroundRgb), typeof(int), typeof(CanvasView),
+        new PropertyMetadata(-1, (d, e) =>
+        {
+            var view = (CanvasView)d;
+            var rgb = (int)e.NewValue;
+            view._renderer.BackgroundOverride = rgb < 0
+                ? null
+                : new SkiaSharp.SKColor((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+            view.Canvas.Invalidate();
+        }));
+
     /// <summary>
     /// Zatraži uklapanje scene (Zoom Extents) na SLJEDEĆEM crtanju. Koristi Single Part kad postaje
     /// vidljiv iz skrivenog stanja (scena je postavljena dok je canvas bio 0×0, pa fit treba pri prvoj

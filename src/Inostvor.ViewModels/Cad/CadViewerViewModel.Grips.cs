@@ -141,7 +141,8 @@ public sealed partial class CadViewerViewModel
         }
 
         Log("> " + input);
-        if (!CadInquiry.TryParsePoint(input, drag.Start, out var point))
+        var gripBase = CadGrips.GripPosition(drag.Original, drag.Index) is { } gp ? new Point2(gp.X, gp.Y) : drag.Start;
+        if (!CadInquiry.TryParsePoint(input, gripBase, out var point))
         {
             Log("Neispravna točka. Unesite X,Y, @dX,dY ili @duljina<kut.");
             return false;
@@ -180,7 +181,11 @@ public sealed partial class CadViewerViewModel
         }
 
         _gripHot = null;
-        if (CadGrips.Stretch(drag.Original, drag.Index, new CadPoint(target.X, target.Y)) is { } stretched
+        var targetPoint = new CadPoint(target.X, target.Y);
+        var result = exact && CadGrips.PlaceByGrip(drag.Original, drag.Index, targetPoint) is { } placed
+            ? placed
+            : CadGrips.Stretch(drag.Original, drag.Index, targetPoint);
+        if (result is { } stretched
             && _document.FindEntity(drag.EntityId) is not null)
         {
             CommitToolEdit(new CadToolEdit([], [], [stretched], "Grip"), selectAdded: false);

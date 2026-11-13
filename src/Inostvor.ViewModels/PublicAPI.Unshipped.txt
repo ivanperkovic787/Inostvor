@@ -1345,8 +1345,8 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.WblockDialogRequested -> System.Event
 Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectRequested -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.BridgeSettings.get -> Inostvor.Cad.CadBridgeSettings!
 Inostvor.ViewModels.Cad.CadViewerViewModel.BridgeSettings.set -> void
-Inostvor.ViewModels.Cad.CadViewerViewModel.VectorDoctorSettings.get -> Inostvor.Cad.CadVectorDoctorSettings!
-Inostvor.ViewModels.Cad.CadViewerViewModel.VectorDoctorSettings.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.CorrectorSettings.get -> Inostvor.Cad.CadCorrectorSettings!
+Inostvor.ViewModels.Cad.CadViewerViewModel.CorrectorSettings.set -> void
 Inostvor.ViewModels.Cad.CadViewerViewModel.GroupCount.get -> int
 Inostvor.ViewModels.Cad.CadViewerViewModel.BlockDialog.get -> Inostvor.ViewModels.Cad.CadBlockDialogState!
 Inostvor.ViewModels.Cad.CadViewerViewModel.InsertDialog.get -> Inostvor.ViewModels.Cad.CadInsertDialogState!

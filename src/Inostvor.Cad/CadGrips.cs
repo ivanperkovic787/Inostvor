@@ -32,6 +32,32 @@ public static class CadGrips
         return grips[index].Apply(target);
     }
 
+    /// <summary>Položaj grypa <paramref name="index"/> ili <c>null</c> kad grip ne postoji.</summary>
+    public static CadPoint? GripPosition(CadEntity entity, int index)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var grips = Build(entity);
+        return index >= 0 && index < grips.Count ? grips[index].Position : null;
+    }
+
+    /// <summary>
+    /// Točno postavljanje upisanom točkom (X,Y · @dX,dY): Vector Text se cijeli pomiče tako da odabrani grip padne točno na zadanu točku
+    /// (umjesto mjerila/rastezanja). Za ostale entitete <c>null</c> (vrijedi običan <see cref="Stretch"/>).
+    /// </summary>
+    public static CadEntity? PlaceByGrip(CadEntity entity, int index, CadPoint target)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity is not CadVectorTextObject text || GripPosition(entity, index) is not { } grip
+            || !double.IsFinite(target.X) || !double.IsFinite(target.Y))
+        {
+            return null;
+        }
+
+        var dx = target.X - grip.X;
+        var dy = target.Y - grip.Y;
+        return text.Map(p => new CadPoint(p.X + dx, p.Y + dy));
+    }
+
     private sealed record Grip(CadPoint Position, Func<CadPoint, CadEntity?> Apply);
 
     private static List<Grip> Build(CadEntity entity) => entity switch

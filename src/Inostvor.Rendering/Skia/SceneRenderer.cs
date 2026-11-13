@@ -290,8 +290,66 @@ public sealed class SceneRenderer : IDisposable
     private SKColor _lineBatchColor;
     private float _lineBatchWidth;
 
+    // Pri vrlo velikom zumu krajevi duzine su desetci milijuna piksela: float i Skiin rasterizator tada gube ili brisu liniju.
+    // Takve duzine se prije crtanja izrezu na vidljivo podrucje (Liang-Barsky, double).
+    private static bool ClipHugeSegment(ref SKPoint a, ref SKPoint b, SKRect view)
+    {
+        const float huge = 1e6f;
+        if (MathF.Abs(a.X) < huge && MathF.Abs(a.Y) < huge && MathF.Abs(b.X) < huge && MathF.Abs(b.Y) < huge)
+        {
+            return true;
+        }
+
+        double x0 = a.X, y0 = a.Y, dx = (double)b.X - a.X, dy = (double)b.Y - a.Y;
+        double xmin = view.Left - 64, xmax = view.Right + 64, ymin = view.Top - 64, ymax = view.Bottom + 64;
+        double t0 = 0, t1 = 1;
+        double[] p = [-dx, dx, -dy, dy];
+        double[] q = [x0 - xmin, xmax - x0, y0 - ymin, ymax - y0];
+        for (var i = 0; i < 4; i++)
+        {
+            if (p[i] == 0)
+            {
+                if (q[i] < 0)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            var t = q[i] / p[i];
+            if (p[i] < 0)
+            {
+                if (t > t1)
+                {
+                    return false;
+                }
+
+                t0 = Math.Max(t0, t);
+            }
+            else
+            {
+                if (t < t0)
+                {
+                    return false;
+                }
+
+                t1 = Math.Min(t1, t);
+            }
+        }
+
+        a = new SKPoint((float)(x0 + (t0 * dx)), (float)(y0 + (t0 * dy)));
+        b = new SKPoint((float)(x0 + (t1 * dx)), (float)(y0 + (t1 * dy)));
+        return true;
+    }
+
     private void AddBatchLine(SKCanvas canvas, SKPaint paint, SKColor color, float width, SKPoint a, SKPoint b)
     {
+        if (!ClipHugeSegment(ref a, ref b, canvas.LocalClipBounds))
+        {
+            return;
+        }
+
         if (_lineBatchCount > 0
             && (!ReferenceEquals(_lineBatchPaint, paint) || _lineBatchColor != color || _lineBatchWidth != width))
         {

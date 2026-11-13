@@ -176,6 +176,7 @@ public sealed partial class MainWindow : Window
         MenuFlyoutItem[] toolMenuItems =
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuSpline, CadMenuPoint,
+            CadMenuDonut, CadMenuCenterAxes, CadMenuCenterMark, CadMenuZigzag,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuStretch, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuExtend,
             CadMenuFillet, CadMenuChamfer, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,
@@ -191,6 +192,7 @@ public sealed partial class MainWindow : Window
         BuildRectPlusFlyout();
         CadMenuCirclePlus.Click += (_, _) => CadViewer.RunCommandByName("CIRCLEP");
         BuildCirclePlusFlyout();
+        BuildLinePlusFlyout();
 
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.
@@ -252,7 +254,7 @@ public sealed partial class MainWindow : Window
         CadSpUngroup.Click += (_, _) => CadViewer.RunCommandByName("UNGROUP");
         CadSpAlignGroup.Click += (_, _) => CadViewer.RunCommandByName("ALIGNGROUP");
         CadSpOverkill.Click += (_, _) => CadViewer.RunCommandByName("OVERKILL");
-        CadSpVectorDoctor.Click += (_, _) => CadViewer.RunCommandByName("VECTORDOCTOR");
+        CadSpCorrector.Click += (_, _) => CadViewer.RunCommandByName("CORRECTOR");
         CadSpBridgeAuto.Click += (_, _) => CadViewer.RunCommandByName("BRIDGEAUTO");
         CadSpBridge.Click += (_, _) => CadViewer.RunCommandByName("BRIDGE");
         CadViewer.QuickSelectRequested += (_, _) => OpenQuickSelectDialog(null);
@@ -421,6 +423,18 @@ public sealed partial class MainWindow : Window
         // Nakon promjene sloja fokus se vraća u naredbeni redak (inače tipkanje ostaje u izborniku slojeva).
         CadLayerMakeCurrentButton.Click += (_, _) => ReturnFocusToCadCommand();
         CadLayerPrevButton.Click += (_, _) => ReturnFocusToCadCommand();
+
+        // VTEXT: tekst je upisan u kartici, a naredba traži točku. Kad pokazivač dođe na crtež, fokus iz kartice prelazi u naredbeni redak
+        // da se koordinate mogu upisati (kartica se ponovno aktivira klikom u nju).
+        CadCanvas.PointerEntered += (_, _) =>
+        {
+            if (ViewModel.IsCadMode && CadViewer.IsVectorTextActive && CadViewer.ActiveToolName == "VTEXT" && CadCommandInput.IsEnabled
+                && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is Microsoft.UI.Xaml.Controls.TextBox focusedBox
+                && !ReferenceEquals(focusedBox, CadCommandInput) && CadVectorTextCard.Visibility == Visibility.Visible)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+        };
 
         // Tipkanje na crtežu ide u naredbeni redak (kao u AutoCAD-u): prvi znak prebacuje fokus i ostaje upisan.
         CadCanvas.CharacterReceived += (_, e) =>
@@ -1204,13 +1218,65 @@ public sealed partial class MainWindow : Window
             IsTabStop = false,
         };
         ToolTipService.SetToolTip(button, "CIRCLEP — kružnica+: središte i polumjer, 2 točke, 3 točke ili Ttr; automatske osi (sloj AXIS) s produžetkom i središnjim otvorom.");
-        var flyout = new Flyout { Content = button, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
         button.Click += (_, _) =>
         {
             flyout.Hide();
             CadViewer.RunCommandByName("CIRCLEP");
         };
+        panel.Children.Add(button);
+        panel.Children.Add(MakeFlyoutTool(
+            flyout, "CENTERAXES",
+            "CENTERAXES (CAX) — osi na postojećoj kružnici/luku: klik na objekt, pa pomak pokazivača određuje duljinu (sloj AXIS).",
+            "<Path Data=\"M1,10 H19 M10,1 V19\" Stroke=\"#C040C0\" StrokeThickness=\"1.1\" StrokeDashArray=\"4 2\" />"
+            + "<Ellipse Width=\"8\" Height=\"8\" Canvas.Left=\"6\" Canvas.Top=\"6\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.2\" />"));
+        panel.Children.Add(MakeFlyoutTool(
+            flyout, "CENTERMARK",
+            "CENTERMARK (CMK) — mali križić u središtu kružnice/luka; veličina = veličina točke iz Opcija (sloj AXIS).",
+            "<Path Data=\"M6,10 H14 M10,6 V14\" Stroke=\"#C040C0\" StrokeThickness=\"1.4\" />"
+            + "<Ellipse Width=\"15\" Height=\"15\" Canvas.Left=\"2.5\" Canvas.Top=\"2.5\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.2\" />"));
+        panel.Children.Add(MakeFlyoutTool(
+            flyout, "DONUT",
+            "DONUT — prsten: unutarnji i vanjski promjer, pa središta.",
+            "<Ellipse Width=\"15\" Height=\"15\" Canvas.Left=\"2.5\" Canvas.Top=\"2.5\" Stroke=\"#F28C28\" StrokeThickness=\"4.5\" />"));
         CadCircleMoreButton.Flyout = flyout;
+    }
+
+    /// <summary>Gumb unutar flyouta trokutića: ikona (Canvas 20×20) koja pokreće naredbu i zatvara flyout.</summary>
+    private Button MakeFlyoutTool(Flyout flyout, string command, string tooltip, string canvasContent)
+    {
+        var xaml = "<Viewbox xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Width=\"20\" Height=\"20\"><Canvas Width=\"20\" Height=\"20\">"
+            + canvasContent + "</Canvas></Viewbox>";
+        var button = new Button
+        {
+            Content = (UIElement)Microsoft.UI.Xaml.Markup.XamlReader.Load(xaml),
+            Width = 38,
+            Height = 34,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            MinWidth = 0,
+            IsTabStop = false,
+        };
+        ToolTipService.SetToolTip(button, tooltip);
+        button.Click += (_, _) =>
+        {
+            flyout.Hide();
+            StartCadTool(command);
+        };
+        return button;
+    }
+
+    /// <summary>Izbornik trokutića uz LINE: MECH_ZIGZAG (linija prekida).</summary>
+    private void BuildLinePlusFlyout()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
+        panel.Children.Add(MakeFlyoutTool(
+            flyout, "MECH_ZIGZAG",
+            "MECH_ZIGZAG (ZZ) — linija prekida: dvije točke, cik-cak ili val na sredini, produžetak s obje strane. Opcije: Type, Size, Extension.",
+            "<Path Data=\"M1,10 H6 L8,4 L12,16 L14,10 H19\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.4\" StrokeLineJoin=\"Round\" />"));
+        CadLineMoreButton.Flyout = flyout;
     }
 
     /// <summary>CIRCLE+ (CIRCLEP): prozor s načinom zadavanja i postavkama osi; „U redu” pokreće naredbu.</summary>

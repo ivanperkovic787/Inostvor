@@ -83,11 +83,11 @@ public sealed class CadSpecialCoresTests
     }
 
     [Fact]
-    public void VectorDoctor_JoinsChainWithTinyGaps_IntoClosedContour()
+    public void Corrector_JoinsChainWithTinyGaps_IntoClosedContour()
     {
-        var r = CadVectorDoctor.Repair(
+        var r = CadCorrector.Repair(
             [Line(1, 0, 0, 10, 0), Line(2, 10.01, 0, 10, 10), Line(3, 10, 10.01, 0, 10), Line(4, 0, 10, 0, 0.01)],
-            new CadVectorDoctorSettings(GapTolerance: 0.05));
+            new CadCorrectorSettings(GapTolerance: 0.05));
 
         r.Joined.ShouldBe(4);
         r.Add.Count.ShouldBe(1);
@@ -95,27 +95,27 @@ public sealed class CadSpecialCoresTests
     }
 
     [Fact]
-    public void VectorDoctor_ClosesNearlyClosedPolyline()
+    public void Corrector_ClosesNearlyClosedPolyline()
     {
         var open = new CadPolyline(1, "0", [new CadVertex(0, 0, 0), new CadVertex(10, 0, 0), new CadVertex(10, 10, 0), new CadVertex(0, 10, 0), new CadVertex(0, 0.01, 0)], false);
 
-        var r = CadVectorDoctor.Repair([open]);
+        var r = CadCorrector.Repair([open]);
 
         r.Closed.ShouldBe(1);
         ((CadPolyline)r.Add[0]).Closed.ShouldBeTrue();
     }
 
     [Fact]
-    public void VectorDoctor_RemovesDegenerateLine()
+    public void Corrector_RemovesDegenerateLine()
     {
-        var r = CadVectorDoctor.Repair([Line(1, 3, 3, 3, 3)]);
+        var r = CadCorrector.Repair([Line(1, 3, 3, 3, 3)]);
 
         r.Remove.ShouldBe([1]);
         r.Degenerate.ShouldBe(1);
     }
 
     [Fact]
-    public void Bridges_Auto_CutsHoleIntoPiecesWithGaps()
+    public void Bridges_Auto_TwoBridgesSplitRingIntoTwoClosedRegions()
     {
         var outer = Rect(1, 0, 0, 100, 100);
         var hole = new CadCircle(2, "0", new CadPoint(50, 50), 20);
@@ -123,43 +123,58 @@ public sealed class CadSpecialCoresTests
         var r = CadBridges.Apply([outer, hole], new CadBridgeSettings(Width: 2, Count: 2));
 
         r.HolesBridged.ShouldBe(1);
-        r.Remove.ShouldBe([2]);
+        r.Remove.OrderBy(x => x).ShouldBe([1, 2]);
         r.Add.Count.ShouldBe(2);
-        r.Add.ShouldAllBe(p => !p.Closed);
-        var total = 2 * Math.PI * 20;
-        r.Add.Sum(p => PolyLength(p)).ShouldBe(total - 4, 0.05);
+        r.Add.ShouldAllBe(p => p.Closed);
+
+        // povrsina = kvadrat - krug - dva mosta (2 x 30 x 2)
+        var area = r.Add.Sum(p => Math.Abs(CadHatchFill.Area(CadHatchFill.RingOf(p)!)));
+        area.ShouldBe(10000 - (Math.PI * 400) - 120, 5);
     }
 
     [Fact]
-    public void Bridges_ManualCut_ClosedContourBecomesOneOpenPiece()
+    public void Bridges_Manual_OneBridgeMakesOneClosedContour()
     {
-        var pieces = CadBridges.CutAt(Rect(1, 0, 0, 10, 10), new CadPoint(5, 0), 2);
+        var outer = Rect(1, 0, 0, 100, 100);
+        var hole = new CadCircle(2, "0", new CadPoint(50, 50), 20);
 
-        pieces.ShouldNotBeNull();
-        pieces!.Count.ShouldBe(1);
-        pieces[0].Closed.ShouldBeFalse();
-        PolyLength(pieces[0]).ShouldBe(38, 1e-6);
+        var r = CadBridges.BridgeAt([outer, hole], hole, new CadPoint(50, 70), 2);
+
+        r.ShouldNotBeNull();
+        r!.Remove.OrderBy(x => x).ShouldBe([1, 2]);
+        r.Add.Count.ShouldBe(1);
+        r.Add[0].Closed.ShouldBeTrue();
+        Math.Abs(CadHatchFill.Area(CadHatchFill.RingOf(r.Add[0])!)).ShouldBe(10000 - (Math.PI * 400) - 60, 5);
     }
 
-    private static double PolyLength(CadPolyline p)
+    [Fact]
+    public void Corrector_TrimsOvershootOfFreeEnd_ButNotRealCross()
     {
-        var sum = 0.0;
-        for (var i = 0; i + 1 < p.Vertices.Count; i++)
-        {
-            var a = p.Vertices[i];
-            var b = p.Vertices[i + 1];
-            var chord = Math.Sqrt(((b.X - a.X) * (b.X - a.X)) + ((b.Y - a.Y) * (b.Y - a.Y)));
-            if (Math.Abs(a.Bulge) < 1e-12)
-            {
-                sum += chord;
-            }
-            else
-            {
-                var theta = 4 * Math.Atan(a.Bulge);
-                sum += chord / (2 * Math.Abs(Math.Sin(theta / 2))) * Math.Abs(theta);
-            }
-        }
+        var r = CadCorrector.Repair([Line(1, 0, 5, 10.05, 5), Line(2, 10, 0, 10, 10)]);
 
-        return sum;
+        r.Trimmed.ShouldBe(1);
+        r.Remove.ShouldBe([1]);
+        var line = r.Add.OfType<CadLine>().Single();
+        line.End.X.ShouldBe(10, 1e-9);
+
+        // pravi križ: obje strane nastavljaju, prelazak je velik pa se ništa ne dira
+        CadCorrector.Repair([Line(1, 0, 5, 12, 5), Line(2, 10, 0, 10, 10)]).HasChanges.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Corrector_ExtendsShortLineToIntersection()
+    {
+        var r = CadCorrector.Repair([Line(1, 0, 5, 9.95, 5), Line(2, 10, 0, 10, 10)]);
+
+        r.Extended.ShouldBe(1);
+        r.Add.OfType<CadLine>().Single().End.X.ShouldBe(10, 1e-9);
+    }
+
+    [Fact]
+    public void Overkill_RemovesShortLineLyingOnRectangleSide()
+    {
+        var r = CadOverkill.Process([Rect(1, 0, 0, 10, 10), Line(2, 2, 0, 4, 0)]);
+
+        r.Remove.ShouldBe([2]);
     }
 }

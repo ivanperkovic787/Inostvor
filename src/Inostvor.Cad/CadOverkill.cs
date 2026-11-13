@@ -41,6 +41,21 @@ public static class CadOverkill
             }
         }
 
+        // 1b) dužine koje leže u cijelosti na ravnom segmentu polilinije (npr. kratka linija preko stranice pravokutnika)
+        var polylines = kept.OfType<CadPolyline>().ToList();
+        if (polylines.Count > 0)
+        {
+            foreach (var line in kept.OfType<CadLine>().ToList())
+            {
+                if (polylines.Any(p => string.Equals(p.Layer, line.Layer, StringComparison.Ordinal) && LieOnPolyline(line, p, tol)))
+                {
+                    remove.Add(line.Id);
+                    _ = kept.Remove(line);
+                    duplicates++;
+                }
+            }
+        }
+
         // 2) kolinearne dužine koje se preklapaju ili dodiruju → jedna dužina
         var lines = kept.OfType<CadLine>().ToList();
         var used = new HashSet<int>();
@@ -125,6 +140,48 @@ public static class CadOverkill
             default:
                 return false;
         }
+    }
+
+    private static bool LieOnPolyline(CadLine line, CadPolyline poly, double tol)
+    {
+        var n = poly.Vertices.Count;
+        var count = poly.Closed ? n : n - 1;
+        for (var i = 0; i < count; i++)
+        {
+            var v0 = poly.Vertices[i];
+            var v1 = poly.Vertices[(i + 1) % n];
+            if (Math.Abs(v0.Bulge) > 1e-12)
+            {
+                continue;
+            }
+
+            var dx = v1.X - v0.X;
+            var dy = v1.Y - v0.Y;
+            var len = Math.Sqrt((dx * dx) + (dy * dy));
+            if (len < tol)
+            {
+                continue;
+            }
+
+            var ok = true;
+            foreach (var p in new[] { line.Start, line.End })
+            {
+                var t = (((p.X - v0.X) * dx) + ((p.Y - v0.Y) * dy)) / len;
+                var d = Math.Abs((dx * (v0.Y - p.Y)) - (dy * (v0.X - p.X))) / len;
+                if (d > tol || t < -tol || t > len + tol)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+
+            if (ok)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Near(CadPoint a, CadPoint b, double tol) => Math.Abs(a.X - b.X) <= tol && Math.Abs(a.Y - b.Y) <= tol;

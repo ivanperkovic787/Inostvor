@@ -11,9 +11,10 @@ public sealed record CadBridgeResult(IReadOnlyList<int> Remove, IReadOnlyList<Ca
 }
 
 /// <summary>
-/// Mostići: rez zatvorene konture se prekida na zadanim mjestima, pa komad unutar nje (npr. unutrašnjost slova O, A, D, B) ostaje vezan
-/// za lim. Isto služi za CAD i CAM (rezultat su obične otvorene polilinije s lukovima). Automatski: mostići jednako raspoređeni po
-/// opsegu svake rupe dijela. Ručno: <see cref="CutAt"/> na mjestu klika.
+/// Mostići (stencil): otok unutar slova (npr. sredina slova O, A, D, B) ostaje vezan za lim pravim mostom od materijala. Most čine dvije
+/// paralelne dužine od vanjske konture do konture otoka; dijelovi obiju kontura između tih dužina otpadaju, pa nastaju zatvorene konture
+/// (jedna za svaki razmak između mostova) spremne za rez. Isto služi za CAD i CAM. Automatski: <see cref="Apply"/> (mostići jednako
+/// raspoređeni po opsegu svakog otoka). Ručno: <see cref="BridgeAt"/> na mjestu klika.
 /// </summary>
 public static class CadBridges
 {
@@ -21,7 +22,7 @@ public static class CadBridges
 
     private sealed record PathData(List<Seg> Segs, bool Closed, double Length, string Layer);
 
-    /// <summary>Mostići na svim rupama dijelova među zadanim objektima. Objekti moraju imati jedinstvene Id-eve.</summary>
+    /// <summary>Mostići na svim rupama (otocima) dijelova među zadanim objektima. Objekti moraju imati jedinstvene Id-eve.</summary>
     public static CadBridgeResult Apply(IReadOnlyList<CadEntity> entities, CadBridgeSettings settings)
     {
         ArgumentNullException.ThrowIfNull(entities);
@@ -38,68 +39,311 @@ public static class CadBridges
         var split = CadPartSplitter.Split(entities);
         foreach (var part in split.Parts)
         {
+            var regions = new List<CadEntity> { part.Outer };
+            var any = false;
             foreach (var hole in part.Holes)
             {
-                var path = PathOf(hole);
-                if (path is null || path.Length < settings.MinPerimeter || settings.Width * settings.Count >= path.Length)
+                var inner = PathOf(hole);
+                if (inner is null || inner.Length < settings.MinPerimeter || settings.Width * settings.Count >= inner.Length)
                 {
                     skipped++;
                     continue;
                 }
 
-                var pieces = new List<CadPolyline>();
-                for (var k = 0; k < settings.Count; k++)
-                {
-                    var from = ((k + 0.5) * path.Length / settings.Count) + (settings.Width / 2);
-                    var to = ((k + 1.5) * path.Length / settings.Count) - (settings.Width / 2);
-                    if (SubWrapped(path, from, to) is { } piece)
-                    {
-                        pieces.Add(piece);
-                    }
-                }
-
-                if (pieces.Count == 0)
+                var probe = PointAtLength(inner, 0);
+                var regionIndex = regions.FindIndex(r => CadHatchFill.RingOf(r) is { } ring && CadHatchFill.Contains(ring, probe));
+                if (regionIndex < 0 || PathOf(regions[regionIndex]) is not { } outer)
                 {
                     skipped++;
                     continue;
                 }
 
+                var positions = Enumerable.Range(0, settings.Count).Select(k => (k + 0.5) * inner.Length / settings.Count).ToList();
+                if (BridgeIsland(outer, inner, positions, settings.Width) is not { Count: > 0 } created)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                regions.RemoveAt(regionIndex);
+                regions.AddRange(created);
                 remove.Add(hole.Id);
-                add.AddRange(pieces);
                 bridged++;
+                any = true;
+            }
+
+            if (any)
+            {
+                remove.Add(part.Outer.Id);
+                add.AddRange(regions.OfType<CadPolyline>());
             }
         }
 
         return new CadBridgeResult(remove, add, bridged, skipped);
     }
 
-    /// <summary>Ručni mostić: prekida konturu širine <paramref name="width"/> oko točke konture najbliže <paramref name="near"/>. <c>null</c> kad nije moguće.</summary>
-    public static IReadOnlyList<CadPolyline>? CutAt(CadEntity entity, CadPoint near, double width)
+    /// <summary>
+    /// Ručni mostić: na otok najbliži točki <paramref name="near"/> (klik na otok ili na vanjsku konturu njegovog dijela). Dio se traži među
+    /// <paramref name="all"/> objektima crteža. <c>null</c> kad klik ne pripada dijelu s rupom ili most nije moguć.
+    /// </summary>
+    public static CadBridgeResult? BridgeAt(IReadOnlyList<CadEntity> all, CadEntity clicked, CadPoint near, double width)
     {
-        ArgumentNullException.ThrowIfNull(entity);
-        if (!(width > 0) || PathOf(entity) is not { } path || width >= path.Length)
+        ArgumentNullException.ThrowIfNull(all);
+        ArgumentNullException.ThrowIfNull(clicked);
+        if (!(width > 0))
         {
             return null;
         }
 
-        var d = DistanceAlong(path, near);
-        if (path.Closed)
+        var split = CadPartSplitter.Split(all);
+        CadEntity? hole = null;
+        CadPart? owner = null;
+        var best = double.MaxValue;
+        foreach (var part in split.Parts)
         {
-            return SubWrapped(path, d + (width / 2), d - (width / 2) + path.Length) is { } one ? [one] : null;
+            if (part.Outer.Id != clicked.Id && !part.Holes.Any(h => h.Id == clicked.Id))
+            {
+                continue;
+            }
+
+            foreach (var h in part.Holes)
+            {
+                if (part.Outer.Id != clicked.Id && h.Id != clicked.Id)
+                {
+                    continue;
+                }
+
+                if (PathOf(h) is not { } hp)
+                {
+                    continue;
+                }
+
+                var q = PointAtLength(hp, DistanceAlong(hp, near));
+                var d = ((q.X - near.X) * (q.X - near.X)) + ((q.Y - near.Y) * (q.Y - near.Y));
+                if (d < best)
+                {
+                    best = d;
+                    hole = h;
+                    owner = part;
+                }
+            }
         }
 
-        var pieces = new List<CadPolyline>();
-        if (d - (width / 2) > 1e-9 && Sub(path, 0, d - (width / 2)) is { } a)
+        if (hole is null || owner is null || PathOf(hole) is not { } inner || PathOf(owner.Outer) is not { } outer || width >= inner.Length)
         {
-            pieces.Add(a);
+            return null;
         }
 
-        if (d + (width / 2) < path.Length - 1e-9 && Sub(path, d + (width / 2), path.Length) is { } b)
+        if (BridgeIsland(outer, inner, [DistanceAlong(inner, near)], width) is not { Count: > 0 } created)
         {
-            pieces.Add(b);
+            return null;
         }
 
-        return pieces.Count == 0 ? null : pieces;
+        return new CadBridgeResult([owner.Outer.Id, hole.Id], created.OfType<CadPolyline>().ToList(), 1, 0);
+    }
+
+    /// <summary>Mostovi na zadanim položajima (udaljenosti duž otoka): zatvorene konture koje ostaju nakon uklanjanja materijala mosta; <c>null</c> kad nije moguće.</summary>
+    private static List<CadEntity>? BridgeIsland(PathData outer, PathData inner, List<double> positions, double width)
+    {
+        if (!outer.Closed || !inner.Closed || positions.Count == 0)
+        {
+            return null;
+        }
+
+        var half = width / 2;
+        var layer = outer.Layer;
+        var lines = new List<CadLine>();
+        var cutsInner = new List<(double From, double To)>();
+        var cutsOuter = new List<(double From, double To)>();
+        foreach (var s in positions)
+        {
+            var m = PointAtLength(inner, s);
+            var nearest = PointAtLength(outer, DistanceAlong(outer, m));
+            var dx = nearest.X - m.X;
+            var dy = nearest.Y - m.Y;
+            var len = Math.Sqrt((dx * dx) + (dy * dy));
+            if (len < 1e-9)
+            {
+                return null;
+            }
+
+            dx /= len;
+            dy /= len;
+            var nx = -dy;
+            var ny = dx;
+            var sIn = new double[2];
+            var sOut = new double[2];
+            for (var side = 0; side < 2; side++)
+            {
+                var sign = side == 0 ? -1.0 : 1.0;
+                var o = new CadPoint(m.X + (sign * nx * half), m.Y + (sign * ny * half));
+                var hitsIn = RayHits(inner, o, dx, dy);
+                if (hitsIn.Count == 0)
+                {
+                    return null;
+                }
+
+                var hi = hitsIn.OrderBy(h => Math.Abs(h.T)).First();
+                var hitsOut = RayHits(outer, o, dx, dy).Where(h => h.T > hi.T + 1e-9).OrderBy(h => h.T).ToList();
+                if (hitsOut.Count == 0)
+                {
+                    return null;
+                }
+
+                var ho = hitsOut[0];
+                lines.Add(new CadLine(0, layer, new CadPoint(o.X + (hi.T * dx), o.Y + (hi.T * dy)), new CadPoint(o.X + (ho.T * dx), o.Y + (ho.T * dy))));
+                sIn[side] = hi.S;
+                sOut[side] = ho.S;
+            }
+
+            cutsInner.Add(Interval(sIn[0], sIn[1], inner.Length));
+            cutsOuter.Add(Interval(sOut[0], sOut[1], outer.Length));
+        }
+
+        var items = new List<CadEntity>();
+        items.AddRange(PiecesOutside(outer, cutsOuter));
+        items.AddRange(PiecesOutside(inner, cutsInner));
+        items.AddRange(lines);
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        // privremeni jedinstveni Id-evi za spajanje; rezultat su zatvorene konture
+        var numbered = new List<CadEntity>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            numbered.Add(items[i] switch
+            {
+                CadLine l => l with { Id = 1_000_001 + i },
+                CadPolyline p => p with { Id = 1_000_001 + i },
+                var other => other,
+            });
+        }
+
+        var joined = CadJoin.Join(numbered);
+        if (joined.Groups.Count == 0 || joined.Groups.Sum(g => g.SourceIds.Count) != numbered.Count || joined.Groups.Any(g => !g.Result.Closed))
+        {
+            return null;
+        }
+
+        return [.. joined.Groups.Select(g => (CadEntity)new CadPolyline(0, layer, g.Result.Vertices, true))];
+    }
+
+    private static (double From, double To) Interval(double a, double b, double length)
+    {
+        var lo = Math.Min(a, b);
+        var hi = Math.Max(a, b);
+        return hi - lo > length / 2 ? (hi, lo + length) : (lo, hi);
+    }
+
+    /// <summary>Dijelovi zatvorene konture izvan zadanih izrezanih razmaka (otvorene polilinije).</summary>
+    private static IEnumerable<CadPolyline> PiecesOutside(PathData path, List<(double From, double To)> cuts)
+    {
+        var sorted = cuts.OrderBy(c => c.From).ToList();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var start = sorted[i].To;
+            var end = i + 1 < sorted.Count ? sorted[i + 1].From : sorted[0].From + path.Length;
+            if (start >= path.Length)
+            {
+                start -= path.Length;
+                end -= path.Length;
+            }
+
+            if (end - start <= 1e-9)
+            {
+                continue;
+            }
+
+            if (SubWrapped(path, start, end) is { } piece)
+            {
+                yield return piece;
+            }
+        }
+    }
+
+    private static CadPoint PointAtLength(PathData path, double s)
+    {
+        var pos = 0.0;
+        for (var i = 0; i < path.Segs.Count; i++)
+        {
+            var seg = path.Segs[i];
+            if (s <= pos + seg.Length || i == path.Segs.Count - 1)
+            {
+                return PointAt(seg, Math.Clamp((s - pos) / seg.Length, 0, 1));
+            }
+
+            pos += seg.Length;
+        }
+
+        return path.Segs[0].P0;
+    }
+
+    /// <summary>Sjecišta pravca (ishodište, jedinični smjer) s konturom: parametar duž pravca i udaljenost duž konture.</summary>
+    private static List<(double T, double S)> RayHits(PathData path, CadPoint o, double dx, double dy)
+    {
+        var hits = new List<(double T, double S)>();
+        var pos = 0.0;
+        foreach (var seg in path.Segs)
+        {
+            if (Math.Abs(seg.Bulge) < 1e-12)
+            {
+                var sx = seg.P1.X - seg.P0.X;
+                var sy = seg.P1.Y - seg.P0.Y;
+                var den = (dx * sy) - (dy * sx);
+                if (Math.Abs(den) > 1e-12)
+                {
+                    var wx = seg.P0.X - o.X;
+                    var wy = seg.P0.Y - o.Y;
+                    var t = ((wx * sy) - (wy * sx)) / den;
+                    var u = ((wx * dy) - (wy * dx)) / den;
+                    if (u >= -1e-9 && u <= 1 + 1e-9)
+                    {
+                        hits.Add((t, pos + (Math.Clamp(u, 0, 1) * seg.Length)));
+                    }
+                }
+            }
+            else
+            {
+                var (center, radius, start, theta) = Arc(seg);
+                var fx = o.X - center.X;
+                var fy = o.Y - center.Y;
+                var b = 2 * ((fx * dx) + (fy * dy));
+                var c = (fx * fx) + (fy * fy) - (radius * radius);
+                var disc = (b * b) - (4 * c);
+                if (disc >= 0)
+                {
+                    var root = Math.Sqrt(disc);
+                    foreach (var t in new[] { (-b - root) / 2, (-b + root) / 2 })
+                    {
+                        var qx = o.X + (t * dx);
+                        var qy = o.Y + (t * dy);
+                        var angle = Math.Atan2(qy - center.Y, qx - center.X);
+                        var delta = theta > 0 ? angle - start : start - angle;
+                        while (delta < 0)
+                        {
+                            delta += 2 * Math.PI;
+                        }
+
+                        while (delta >= 2 * Math.PI)
+                        {
+                            delta -= 2 * Math.PI;
+                        }
+
+                        var span = Math.Abs(theta);
+                        if (delta <= span + 1e-9)
+                        {
+                            hits.Add((t, pos + (Math.Min(delta / span, 1) * seg.Length)));
+                        }
+                    }
+                }
+            }
+
+            pos += seg.Length;
+        }
+
+        return hits;
     }
 
     private static PathData? PathOf(CadEntity entity)

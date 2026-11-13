@@ -156,16 +156,7 @@
         </StackPanel>
       </Button>
       <AppBarSeparator />
-      <!-- Nesting N1: ulaz u Nesting mode. NE traži odabranu poziciju — nesting je operacija nad CIJELIM
-           poslom. Stoji neposredno prije „Single Part mode" (odluka korisnika); položaj je privremen do 10.7. -->
-      <Button Command="{x:Bind ViewModel.EnterNestingModeCommand}"
-              ToolTipService.ToolTip="Otvori Nesting mode — pozicije grupirane po stroju, materijalu i debljini.">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE80A;" FontSize="14" />
-          <TextBlock Text="Nesting mode" />
-        </StackPanel>
-      </Button>
-      <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. -->
+      <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. Redoslijed: Single Part, Nesting, CAD. -->
       <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}"
               ToolTipService.ToolTip="Otvori Single Part mode. Ako je označena točno jedna pozicija — otvara odmah nju; inače ponudi izbor otvorenih pozicija. (Brzi put: desni klik na poziciju → Single Part.)">
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -173,13 +164,21 @@
           <TextBlock Text="Single Part mode" />
         </StackPanel>
       </Button>
+      <!-- Nesting N1: ulaz u Nesting mode. NE traži odabranu poziciju — nesting je operacija nad CIJELIM poslom. -->
+      <Button Command="{x:Bind ViewModel.EnterNestingModeCommand}"
+              ToolTipService.ToolTip="Otvori Nesting mode — pozicije grupirane po stroju, materijalu i debljini.">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <FontIcon Glyph="&#xE80A;" FontSize="14" />
+          <TextBlock Text="Nesting mode" />
+        </StackPanel>
+      </Button>
       <!-- C1 izrez 2: CAD pregled (samo citanje). Ne dira JOB. Naredba se spaja iz code-behinda (vidi napomenu
            uz Single Part Undo/Redo: x:Bind komandi unutar ovih Gridova je ranije rusio CanvasView.Attach). -->
       <Button x:Name="EnterCadButton"
-              ToolTipService.ToolTip="Otvori CAD pregled — DXF crtez bez ikakve veze s poslom.">
+              ToolTipService.ToolTip="Otvori CAD mode — crtanje i uređivanje DXF crteža bez veze s poslom.">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE70F;" FontSize="14" />
-          <TextBlock Text="CAD pregled" />
+          <TextBlock Text="CAD mode" />
         </StackPanel>
       </Button>
       <AppBarSeparator />
@@ -353,6 +352,10 @@
             <MenuFlyoutItem x:Name="CadMenuEllipse" Tag="ELLIPSE" Text="ELLIPSE — elipsa" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSpline" Tag="SPLINE" Text="SPLINE — krivulja kroz točke" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuPoint" Tag="POINT" Text="POINT — točka" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDonut" Tag="DONUT" Text="DONUT — prsten" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuCenterAxes" Tag="CENTERAXES" Text="CENTERAXES — osi na kružnici/luku" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuCenterMark" Tag="CENTERMARK" Text="CENTERMARK — križić središta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuZigzag" Tag="MECH_ZIGZAG" Text="MECH_ZIGZAG — linija prekida" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Kote">
             <MenuFlyoutItem x:Name="CadMenuDimLinear" Tag="DIMLINEAR" Text="DIMLINEAR — linearna" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -736,11 +739,19 @@
             <StackPanel x:Name="CadGroupColumns">
             <Border x:Name="CadDrawFrame" HorizontalAlignment="Left" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="1">
             <StackPanel x:Name="CadPanelDraw" Spacing="2">
+              <Grid Width="38" Height="34">
               <ToggleButton IsTabStop="False" x:Name="CadToolLine" Tag="LINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="LINE — linija: niz segmenata (Enter = završi, C = zatvori, U = poništi zadnji segment, Esc = prekini; nacrtano ostaje).">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M3,17 L17,3" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="0.9" Canvas.Top="14.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
               </ToggleButton>
+              <Button x:Name="CadLineMoreButton" IsTabStop="False" Width="12" Height="12" MinHeight="0" MinWidth="0" Padding="0"
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1" Background="Transparent" BorderThickness="0"
+                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                      ToolTipService.ToolTip="Još naredbi: MECH_ZIGZAG (linija prekida).">
+                <Path Data="M7,0 L7,7 L0,7 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.8" Width="7" Height="7" Stretch="Fill" />
+              </Button>
+              </Grid>
               <ToggleButton IsTabStop="False" x:Name="CadToolPline" Tag="PLINE" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="PLINE — polilinija: niz točaka kao jedan objekt (Enter ili Esc zadržavaju nacrtano, C = zatvori, U = poništi točku).">
@@ -923,9 +934,9 @@
               <Button IsTabStop="False" x:Name="CadSpOverkill" Content="OVK" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="OVERKILL (OK) — briše duplikate i spaja preklapajuće dužine." />
-              <Button IsTabStop="False" x:Name="CadSpVectorDoctor" Content="VDR" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+              <Button IsTabStop="False" x:Name="CadSpCorrector" Content="COR" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                      ToolTipService.ToolTip="VECTORDOCTOR (VDR) — automatsko krpanje mikrogrešaka: zatvara gotovo zatvorene konture, spaja lance, uklanja omče i degenerirane objekte." />
+                      ToolTipService.ToolTip="CORRECTOR (COR) — automatsko krpanje mikrogrešaka: zatvara gotovo zatvorene konture, spaja lance, uklanja omče i degenerirane objekte." />
               <Button IsTabStop="False" x:Name="CadSpBridgeAuto" Content="MOS" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="BRIDGEAUTO (BRA) — automatski mostići na rupama (unutrašnjost slova O, A, D, B...). Širina i broj po rupi." />
@@ -1022,7 +1033,7 @@
             <StackPanel x:Name="CadTabPanel" Orientation="Horizontal" />
           </ScrollViewer>
           <controls:CanvasView Grid.Row="1" x:Name="CadCanvas"
-                               Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" />
+                               Context="{x:Bind CadViewer}" ShowReference="False" ShowOrigin="True" ShowViewButtons="False" DecimateSubPixel="True" BackgroundRgb="0" />
           <TextBlock x:Name="CadEmptyHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                      TextAlignment="Center" FontSize="15" LineHeight="24" Foreground="#FFB0B0B0"
                      Text="Nema otvorenog crteža.&#x0A;Datoteka &gt; Novi crtež ili Otvori DWG/DXF.&#x0A;Ili kliknite + gore lijevo za novi crtež." />

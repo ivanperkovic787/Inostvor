@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Inostvor.App": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "INOSTVOR_TRACE ": "1"
+      }
+    }
+  }
+}
