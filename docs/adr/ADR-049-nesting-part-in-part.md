@@ -1,6 +1,7 @@
 # ADR-049: Nesting part-in-part (komad u rupi drugog komada)
 
-Status: PROPOSED (čeka odobrenje; nije implementirano)
+Status: ACCEPTED (smjer i specifikacija; Ivan, 2026-11-13). **Implementacija odgođena do nakon javnog demoa** — odobrenje
+ADR-a nije nalog za pokretanje inkremenata. Nije implementirano.
 Datum: 2026-11-13
 Zamjenjuje/mijenja: odluku N3.1 (NFP čita samo vanjski prsten kao popunjen)
 
@@ -30,10 +31,16 @@ Pravila:
 4. **Redoslijed rezanja**: unutarnji komad (u rupi) reže se **prije** komada koji ga okružuje, inače pada ili se pomiče.
    `NestingPlacementOrder` dobiva pravilo: komad čija je referentna točka u rupi drugog komada ide ispred njega. Ciklusa nema
    (rupa je strogo unutar komada).
-5. **Zadano isključeno** (postavka lima/profila „Dopusti komad u rupi"), jer mijenja rezultat postojećih rasporeda i redoslijed
-   rezanja. Uključuje ga operater.
-6. **Ograničenje debljine rupe**: ignoriraju se rupe manje od zadanog minimuma (npr. 20 mm gabarita), da raspoređivač ne troši
-   vrijeme na beznačajne šupljine.
+5. **Zadano isključeno** za nove limove (postavka „Dopusti komad u rupi" u postavkama nestinga). Postojeći projekti i
+   uobičajeni rezultati nestinga ne smiju promijeniti ponašanje; opciju uključuje operater.
+6. **Minimalna veličina rupe**: postavka u **Nesting Profile**, u mm, početno **20 mm**. Ne zakucava se u kod (optimum ovisi
+   o tehnologiji rezanja i veličini komada). 20 mm je **minimalna uporabiva širina prostora za smještaj** (najmanja dimenzija
+   slobodnog prostora u rupi nakon razmaka), a ne dimenzija vanjskog gabarita rupe. Ovo je samo brzi prefiltar; stvarnu
+   mogućnost smještaja potvrđuju geometrijska provjera i `PlacedMetal.Overlaps`.
+7. **Više komada u istoj rupi: DA**, ako fizički stanu uz propisani razmak i bez preklapanja (svaki sljedeći se provjerava
+   prema stijenkama rupe i prema već smještenim komadima u njoj).
+8. **Bez rekurzije u prvoj verziji**: komad smješten u rupu drugog komada ne postaje nova „rupa-lim" za daljnje automatsko
+   gniježđenje. Rupe komada koji je već u rupi se ne koriste kao inner-fit zone.
 
 ## Posljedice
 
@@ -60,8 +67,15 @@ Pravila:
 4. Redoslijed rezanja: unutarnji prije vanjskog + testovi.
 5. UI: kvačica „Komad u rupi" uz marginu/razmak lima; zapis u parametre lima (migracija SheetNestingParameters).
 
-## Otvorena pitanja za Ivana
+## Odluke (Ivan, 2026-11-13)
 
-- Smije li se u rupu stati više komada (da), i smije li komad u rupi imati vlastite komade u rupama (rekurzivno)?
-- Zadano isključeno je u redu, ili uključeno za nove limove?
-- Minimalna veličina rupe (predloženo 20 mm gabarita) — treba li biti postavka?
+| Pitanje | Odluka |
+|---|---|
+| Više komada u jednoj rupi | DA |
+| Rekurzivno gniježđenje rupa | NE, prva verzija |
+| Zadano stanje | ISKLJUČENO za nove limove |
+| Minimalna veličina rupe | 20 mm (minimalna uporabiva širina prostora) |
+| Gdje se mijenja | Nesting Profile (mm) |
+| Redoslijed rezanja | unutarnji komadi prije vanjskog; `PlacedMetal.Overlaps` ostaje autoritativna provjera |
+
+Prioritet: napredni nesting u rupama čeka nakon javnog demoa. Pri implementaciji vrijedi plan iz prethodnog odjeljka.
