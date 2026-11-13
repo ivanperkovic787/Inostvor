@@ -1963,6 +1963,19 @@
                   <TextBlock Text="Popuni" />
                 </StackPanel>
               </Button>
+
+              <!-- ADR-049: komad u rupi. Zadano ISKLJUCENO (profil posla). Gumb smjesta preostale komade u rupe vec
+                   postavljenih komada; unutarnji se reze prije vanjskog. Jedan korak povijesti. -->
+              <CheckBox Content="Komad u rupi" MinWidth="0" Padding="6,0,0,0"
+                        IsChecked="{x:Bind ViewModel.Nesting.PartInHoleEnabled, Mode=TwoWay}"
+                        ToolTipService.ToolTip="Dopusti smjestaj preostalih komada u rupe postavljenih komada (uz razmak lima i minimalnu velicinu prostora, zadano 20 mm)" />
+              <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}"
+                      ToolTipService.ToolTip="Smjesti preostale komade iz trake u rupe postavljenih komada. Unutarnji komadi reze se prije komada u cijoj su rupi.">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE7C9;" FontSize="14" />
+                  <TextBlock Text="Popuni rupe" />
+                </StackPanel>
+              </Button>
             </StackPanel>
           </ScrollViewer>
 

@@ -79,3 +79,20 @@ Pravila:
 | Redoslijed rezanja | unutarnji komadi prije vanjskog; `PlacedMetal.Overlaps` ostaje autoritativna provjera |
 
 Prioritet: napredni nesting u rupama čeka nakon javnog demoa. Pri implementaciji vrijedi plan iz prethodnog odjeljka.
+
+## Implementacija v1 (2026-11-13) — odstupanje od plana
+
+Prvi isporučeni korak je **zasebna naredba „Popuni rupe"**, ne izmjena automatskog raspoređivača. Razlozi: NFP raspoređivač
+(`NfpSheetArrangeStrategy`) je optimiziran i zaključan nizom mjerenja (N5.7), a part-in-part se tako može isporučiti bez
+diranja njegovih kandidata, kljuca ni cachea.
+
+- `PartInHoleFiller` (Core): domaćini su komadi već na limu; za svaku rupu čiji je najmanji gabarit umanjen za razmak
+  s obje strane ≥ minimalne veličine generira kandidate rešetkom (donji lijevi prvi) i potvrđuje ih ISKLJUČIVO s
+  `PlacedMetal.Overlaps` + `MinimumDistance ≥ PartSpacingMm` prema svim komadima lima. Deterministična gornja granica broja
+  provjera (20 000). Najmanja rupa prva; veći komadi prvi.
+- Redoslijed rezanja: smješteni komad ide neposredno PRIJE domaćina u `NestedSheet.Placements`.
+- Postavke u `NestingProfile.Settings` (bez promjene oblika profila): `nesting.partInHole` (zadano isključeno) i
+  `nesting.partInHole.minMm` (zadano 20). Promjena je vlastiti korak povijesti.
+- UI: kvačica „Komad u rupi" i gumb „Popuni rupe" uz Popuni; naredba je dostupna tek kad je kvačica uključena. Uređivanje
+  minimalne veličine u sučelju nije napravljeno (vrijednost je u profilu).
+- Nije napravljeno: inner-fit NFP unutar automatskog Presloži/Popuni, rekurzija (namjerno, odluka 8).

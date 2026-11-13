@@ -375,6 +375,9 @@ public sealed partial class NestingViewModel : ObservableObject
             {
                 ArrangeStatus = "";
             }
+
+            OnPropertyChanged(nameof(PartInHoleEnabled));   // ADR-049: profil se mogao vratiti Undo-om
+            PlaceInHolesCommand.NotifyCanExecuteChanged();
         };
 
         // N5.11 M4: zajednički „Prekini" prati obje generirane naredbe za prekid.
@@ -3860,6 +3863,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M5: preostale količine su se možda promijenile.
         OnPropertyChanged(nameof(CanArrangeAll));
         ArrangeAllCommand.NotifyCanExecuteChanged();
+        PlaceInHolesCommand.NotifyCanExecuteChanged();   // ADR-049
 
         // N6.1 §13: raspored se mogao promijeniti (Popuni, Undo, novi lim) — traka limova grupe prati.
         RebuildSheetTabs();

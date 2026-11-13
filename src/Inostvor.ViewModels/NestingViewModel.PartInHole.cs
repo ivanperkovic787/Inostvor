@@ -1,0 +1,118 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Project;
+using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.ViewModels;
+
+/// <summary>
+/// ADR-049: smještaj preostalih komada u rupe već postavljenih komada na OTVORENOM limu.
+///
+/// <para>Opcija je zadano ISKLJUČENA (profil posla, <see cref="PartInHoleSettings"/>) i naredba radi samo kad je uključena.
+/// Rezultat je JEDAN korak povijesti; smješteni komadi stoje u redoslijedu rezanja PRIJE komada u čijoj su rupi.
+/// Valjanost odlučuje <see cref="PlacedMetal.Overlaps"/> (pravi oblik) uz razmak lima — vidi <see cref="PartInHoleFiller"/>.</para>
+/// </summary>
+public sealed partial class NestingViewModel
+{
+    /// <summary>Uključena je opcija „komad u rupi" (zadano isključeno). Promjena je vlastiti korak povijesti.</summary>
+    public bool PartInHoleEnabled
+    {
+        get => PartInHoleSettings.IsEnabled(_job.NestingProfile);
+        set
+        {
+            if (PartInHoleSettings.IsEnabled(_job.NestingProfile) == value)
+            {
+                return;
+            }
+
+            _job.SetNestingProfile(
+                PartInHoleSettings.WithEnabled(_job.NestingProfile, value),
+                value ? "Uključi komad u rupi" : "Isključi komad u rupi");
+            OnPropertyChanged();
+            PlaceInHolesCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Minimalna uporabiva širina prostora u rupi [mm], iz profila posla (zadano 20).</summary>
+    public double PartInHoleMinSizeMm => PartInHoleSettings.MinSizeMm(_job.NestingProfile);
+
+    /// <summary>Naredba je dostupna kad je opcija uključena, lim otvoren i nema rasporeda u tijeku.</summary>
+    public bool CanPlaceInHoles()
+        => PartInHoleEnabled && !IsArranging && OpenSheet is not null && _job.NestingLayout is not null
+        && OpenSheetParts.Any(p => p.Placed < p.Required);
+
+    /// <summary>
+    /// Smjesti preostale komade (iz trake lima) u rupe postavljenih komada. Nema promjene i nema koraka povijesti kad
+    /// ništa ne stane; poruka uvijek kaže što se dogodilo.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPlaceInHoles))]
+    private void PlaceInHoles()
+    {
+        if (OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var remaining = OpenSheetParts.Where(p => p.Placed < p.Required).ToList();
+        if (remaining.Count == 0)
+        {
+            ArrangeStatus = "Nema preostalih komada za smještaj u rupe.";
+            return;
+        }
+
+        // Konture domaćina (komadi na limu) i kandidata (preostale pozicije).
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>>();
+        foreach (var placement in sheet.Placements)
+        {
+            if (items.TryGetValue(placement.PartId, out var host))
+            {
+                contours[placement.PartId] = host.PreviewScene.Contours;
+            }
+        }
+
+        var candidates = remaining
+            .Where(p => p.Item.HasGeometry)
+            .Select(p => new PartInHoleCandidate(p.Item.Part.Id, p.Item.PreviewScene.Contours, p.Required - p.Placed))
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            ArrangeStatus = "Preostale pozicije nemaju geometriju za smještaj.";
+            return;
+        }
+
+        List<double> rotations = _job.NestingProfile.AllowedRotations.Count > 0
+            ? _job.NestingProfile.AllowedRotations.Select(r => (double)r).ToList()
+            : [0.0];
+
+        Aabb? usable = OpenSheetBounds is { } plate
+            ? new Aabb(
+                plate.MinX + sheet.EdgeMarginMm,
+                plate.MinY + sheet.EdgeMarginMm,
+                plate.MaxX - sheet.EdgeMarginMm,
+                plate.MaxY - sheet.EdgeMarginMm)
+            : null;
+
+        var result = PartInHoleFiller.Fill(sheet, contours, candidates, rotations, PartInHoleMinSizeMm, usable);
+        if (result.PlacedTotal == 0)
+        {
+            ArrangeStatus = result.BudgetExhausted
+                ? "Pretraga rupa je prekinuta na granici broja provjera; ništa nije smješteno."
+                : "Nijedan preostali komad ne stane u rupe postavljenih komada (uz razmak i minimalnu veličinu).";
+            return;
+        }
+
+        ReplaceSheet(
+            layout,
+            sheet with { Placements = result.Placements },
+            countsChanged: true,
+            description: FormattableString.Invariant($"Komadi u rupama ({result.PlacedTotal})"));
+
+        ArrangeStatus = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Smješteno u rupe: {result.PlacedTotal}. Unutarnji komadi režu se prije komada u čijoj su rupi.")
+            + (result.BudgetExhausted ? " Pretraga je stala na granici broja provjera; moguće je da je dio ostao." : string.Empty);
+    }
+}

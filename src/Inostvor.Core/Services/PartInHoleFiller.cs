@@ -1,0 +1,398 @@
+using System.Globalization;
+using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Project;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Core.Services;
+
+/// <summary>
+/// ADR-049: postavke „komad u rupi" u <see cref="NestingProfile.Settings"/> (bez promjene oblika profila, pa stari projekti
+/// ostaju identični). Zadano ISKLJUČENO; minimalna uporabiva širina prostora zadano 20 mm.
+/// </summary>
+public static class PartInHoleSettings
+{
+    internal const string EnabledKey = "nesting.partInHole";
+
+    internal const string MinSizeKey = "nesting.partInHole.minMm";
+
+    private const double DefaultMinSize = 20.0;
+
+    /// <summary>Je li smještaj komada u rupe uključen. Bez ključa = isključeno.</summary>
+    public static bool IsEnabled(NestingProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.Settings.TryGetValue(EnabledKey, out var value) && value == "1";
+    }
+
+    /// <summary>Minimalna uporabiva širina prostora za smještaj [mm]; neispravna ili nepostojeća vrijednost daje 20.</summary>
+    public static double MinSizeMm(NestingProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.Settings.TryGetValue(MinSizeKey, out var text)
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && double.IsFinite(value) && value > 0.0
+            ? value
+            : DefaultMinSize;
+    }
+
+    /// <summary>Kopija profila s uključenom/isključenom opcijom.</summary>
+    public static NestingProfile WithEnabled(NestingProfile profile, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return With(profile, EnabledKey, enabled ? "1" : "0");
+    }
+
+    /// <summary>Kopija profila s novom minimalnom veličinom [mm]; vrijednost mora biti konačna i veća od nule.</summary>
+    public static NestingProfile WithMinSizeMm(NestingProfile profile, double minMm)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!double.IsFinite(minMm) || minMm <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minMm), minMm, "Minimalna veličina rupe mora biti veća od nule.");
+        }
+
+        return With(profile, MinSizeKey, minMm.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    private static NestingProfile With(NestingProfile profile, string key, string value)
+    {
+        var settings = new Dictionary<string, string>(profile.Settings, StringComparer.Ordinal) { [key] = value };
+        return profile with { Settings = settings };
+    }
+}
+
+/// <summary>Pozicija koja se smije smjestiti u rupe: geometrija i broj preostalih komada.</summary>
+public sealed class PartInHoleCandidate(Guid partId, IReadOnlyList<Contour> contours, int remaining)
+{
+    public Guid PartId { get; } = partId;
+
+    public IReadOnlyList<Contour> Contours { get; } = contours ?? throw new ArgumentNullException(nameof(contours));
+
+    public int Remaining { get; } = remaining;
+}
+
+/// <summary>Ishod <see cref="PartInHoleFiller"/>: novi redoslijed rezanja lima i koliko je čega smješteno.</summary>
+public sealed class PartInHoleResult
+{
+    internal PartInHoleResult(
+        IReadOnlyList<Placement> placements,
+        int placedTotal,
+        IReadOnlyDictionary<Guid, int> placedByPart,
+        bool budgetExhausted)
+    {
+        Placements = placements;
+        PlacedTotal = placedTotal;
+        PlacedByPart = placedByPart;
+        BudgetExhausted = budgetExhausted;
+    }
+
+    /// <summary>Cijeli novi redoslijed rezanja lima: svaki smješteni komad stoji PRIJE komada u čijoj je rupi.</summary>
+    public IReadOnlyList<Placement> Placements { get; }
+
+    /// <summary>Koliko je novih komada smješteno u rupe.</summary>
+    public int PlacedTotal { get; }
+
+    /// <summary>Smješteno po poziciji (<see cref="Placement.PartId"/>).</summary>
+    public IReadOnlyDictionary<Guid, int> PlacedByPart { get; }
+
+    /// <summary>Pretraga je stala na granici broja provjera (rezultat je valjan, ali možda nepotpun).</summary>
+    public bool BudgetExhausted { get; }
+}
+
+/// <summary>
+/// ADR-049: smješta preostale komade u rupe već postavljenih komada.
+///
+/// <para><b>Valjanost</b> svakog kandidata odlučuje isključivo <see cref="PlacedMetal.Overlaps"/> (pravi oblik, even-odd preko
+/// obrisa i rupa) uz razmak <see cref="NestedSheet.PartSpacingMm"/> prema SVIM komadima lima
+/// (<see cref="PlacedMetal.MinimumDistance"/>). Rešetka položaja je samo generator kandidata.</para>
+///
+/// <para><b>Pravila prve verzije:</b> više komada u istoj rupi je dopušteno (svaki novi se provjerava prema već smještenima);
+/// bez rekurzije — domaćini su isključivo komadi koji su već bili na limu, rupe novosmještenih komada se ne koriste;
+/// rupa je kandidat samo ako je njezin najmanji gabarit umanjen za razmak s obje strane ≥ minimalne veličine;
+/// REDOSLIJED REZANJA: smješteni komad ide PRIJE domaćina (unutarnje se reže prije vanjskog).</para>
+/// </summary>
+public static class PartInHoleFiller
+{
+    /// <summary>Gornja granica provjera kandidata po pozivu — pretraga je deterministična, bez mjerenja vremena.</summary>
+    private const int MaxEvaluations = 20_000;
+
+    private const int MaxStepsPerAxis = 40;
+
+    private const double Eps = 1e-6;
+
+    /// <param name="sheet">Lim s postavljenim komadima (redoslijed rezanja je <see cref="NestedSheet.Placements"/>).</param>
+    /// <param name="contoursByPart">Konture svake pozicije koja se pojavljuje na limu (domaćini).</param>
+    /// <param name="candidates">Pozicije koje se smiju smjestiti, s preostalim brojem komada.</param>
+    /// <param name="rotations">Dopuštene rotacije [°], po preferenciji.</param>
+    /// <param name="minHoleMm">Minimalna uporabiva širina prostora za smještaj [mm] (nakon razmaka).</param>
+    /// <param name="usable">Korisna ploha lima; <c>null</c> = bez dodatne provjere izlaska.</param>
+    public static PartInHoleResult Fill(
+        NestedSheet sheet,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart,
+        IReadOnlyList<PartInHoleCandidate> candidates,
+        IReadOnlyList<double> rotations,
+        double minHoleMm,
+        Aabb? usable)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(contoursByPart);
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(rotations);
+
+        var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var inserted = new Dictionary<Guid, List<Placement>>();
+        var placedByPart = new Dictionary<Guid, int>();
+        var metals = new List<PlacedMetal>(sheet.Placements.Count + 8);
+        var holes = new List<(Guid HostId, Aabb Box)>();
+
+        foreach (var host in sheet.Placements)
+        {
+            if (!contoursByPart.TryGetValue(host.PartId, out var contours))
+            {
+                continue;
+            }
+
+            metals.Add(PlacedMetal.From(host, contours));
+            var transform = new PlacementTransform(host);
+            foreach (var contour in contours)
+            {
+                if (contour.Kind != ContourKind.Hole || contour.Polyline.Count == 0)
+                {
+                    continue;
+                }
+
+                var box = BoxOf(transform.Apply(contour));
+                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                {
+                    holes.Add((host.Id, box));
+                }
+            }
+        }
+
+        // Najmanja rupa prva (tijesnije uklapanje); izjednačenje zadržava redoslijed rezanja domaćina.
+        var orderedHoles = holes.Select((h, i) => (h.HostId, h.Box, Index: i))
+            .OrderBy(h => h.Box.Width * h.Box.Height)
+            .ThenBy(h => h.Index)
+            .ToList();
+
+        // Veći komadi prvi (FFD po gabaritu), svaki komad zasebno.
+        var units = new List<PartInHoleCandidate>();
+        foreach (var candidate in candidates.OrderByDescending(c => AreaAtZero(c.Contours)))
+        {
+            for (var i = 0; i < candidate.Remaining; i++)
+            {
+                units.Add(candidate);
+            }
+        }
+
+        var evaluations = 0;
+        var exhausted = false;
+        var total = 0;
+
+        foreach (var unit in units)
+        {
+            if (exhausted)
+            {
+                break;
+            }
+
+            foreach (var hole in orderedHoles)
+            {
+                var found = TryPlaceInHole(
+                    sheet, unit, hole.Box, rotations, spacing, usable, metals, ref evaluations, out var hitBudget);
+                exhausted |= hitBudget;
+                if (found is null)
+                {
+                    if (exhausted)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (!inserted.TryGetValue(hole.HostId, out var list))
+                {
+                    inserted[hole.HostId] = list = [];
+                }
+
+                list.Add(found.Value.Placement);
+                metals.Add(found.Value.Metal);
+                placedByPart[unit.PartId] = placedByPart.GetValueOrDefault(unit.PartId) + 1;
+                total++;
+                break;
+            }
+        }
+
+        var ordered = new List<Placement>(sheet.Placements.Count + total);
+        foreach (var existing in sheet.Placements)
+        {
+            if (inserted.TryGetValue(existing.Id, out var before))
+            {
+                ordered.AddRange(before);
+            }
+
+            ordered.Add(existing);
+        }
+
+        return new PartInHoleResult(ordered, total, placedByPart, exhausted);
+    }
+
+    private static (Placement Placement, PlacedMetal Metal)? TryPlaceInHole(
+        NestedSheet sheet,
+        PartInHoleCandidate unit,
+        Aabb hole,
+        IReadOnlyList<double> rotations,
+        double spacing,
+        Aabb? usable,
+        List<PlacedMetal> metals,
+        ref int evaluations,
+        out bool hitBudget)
+    {
+        hitBudget = false;
+        var ax0 = hole.MinX + spacing;
+        var ay0 = hole.MinY + spacing;
+        var ax1 = hole.MaxX - spacing;
+        var ay1 = hole.MaxY - spacing;
+
+        (Placement Placement, PlacedMetal Metal)? best = null;
+
+        foreach (var rotation in rotations)
+        {
+            var probe = new Placement { PartId = unit.PartId, SheetId = sheet.Id, RotationDegrees = rotation };
+            if (PlacementOrientation.Bounds(probe, unit.Contours) is not { } box)
+            {
+                continue;
+            }
+
+            if (box.Width > (ax1 - ax0) + Eps || box.Height > (ay1 - ay0) + Eps)
+            {
+                continue;
+            }
+
+            // Prvi valjani po (Y, X) za ovu rotaciju; između rotacija pobjeđuje manji (Y, X), izjednačenje raniji kut.
+            var found = FirstValid(probe, unit, box, (ax0, ay0, ax1, ay1), spacing, usable, metals, ref evaluations, out var budget);
+            if (found is { } hit && (best is null || Smaller(hit.Placement.BoundingBox, best.Value.Placement.BoundingBox)))
+            {
+                best = hit;
+            }
+
+            if (budget)
+            {
+                hitBudget = true;
+                return best;
+            }
+        }
+
+        return best;
+    }
+
+    private static (Placement Placement, PlacedMetal Metal)? FirstValid(
+        Placement probe,
+        PartInHoleCandidate unit,
+        Aabb box,
+        (double X0, double Y0, double X1, double Y1) area,
+        double spacing,
+        Aabb? usable,
+        List<PlacedMetal> metals,
+        ref int evaluations,
+        out bool hitBudget)
+    {
+        hitBudget = false;
+        foreach (var y in Steps(area.Y0, area.Y1 - box.Height, box.Height))
+        {
+            foreach (var x in Steps(area.X0, area.X1 - box.Width, box.Width))
+            {
+                if (++evaluations > MaxEvaluations)
+                {
+                    hitBudget = true;
+                    return null;
+                }
+
+                var placement = PlacementOrientation.MoveTo(probe, unit.Contours, new Point2(x, y));
+                var metal = PlacedMetal.From(placement, unit.Contours);
+                if (IsValid(metal, usable, spacing, metals))
+                {
+                    return (placement, metal);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsValid(PlacedMetal candidate, Aabb? usable, double spacing, List<PlacedMetal> metals)
+    {
+        if (usable is { } plot && !plot.Contains(candidate.Bounds))
+        {
+            return false;
+        }
+
+        foreach (var other in metals)
+        {
+            if (candidate.Overlaps(other))
+            {
+                return false;
+            }
+
+            if (spacing > 0.0 && candidate.MinimumDistance(other, spacing) < spacing - Eps)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Položaji lijevog/donjeg ruba: od <paramref name="from"/> do <paramref name="to"/>, uvijek uključujući krajeve.</summary>
+    private static IEnumerable<double> Steps(double from, double to, double size)
+    {
+        if (to < from - Eps)
+        {
+            yield break;
+        }
+
+        to = Math.Max(to, from);
+        var span = to - from;
+        var step = Math.Max(1.0, size / 6.0);
+        var count = Math.Min(MaxStepsPerAxis, Math.Max(1, (int)Math.Ceiling(span / step)));
+        for (var i = 0; i < count; i++)
+        {
+            yield return from + (span * i / count);
+        }
+
+        yield return to;
+    }
+
+    private static bool Smaller(Aabb a, Aabb b)
+    {
+        if (Math.Abs(a.MinY - b.MinY) > Eps)
+        {
+            return a.MinY < b.MinY;
+        }
+
+        return a.MinX < b.MinX - Eps;
+    }
+
+    private static double AreaAtZero(IReadOnlyList<Contour> contours)
+    {
+        Aabb? box = null;
+        foreach (var contour in contours)
+        {
+            box = box is null ? BoxOf(contour) : box.Value.Union(BoxOf(contour));
+        }
+
+        return box is { } b ? b.Width * b.Height : 0.0;
+    }
+
+    private static Aabb BoxOf(Contour contour)
+    {
+        var box = contour.Polyline[0].Bounds;
+        for (var i = 1; i < contour.Polyline.Count; i++)
+        {
+            box = box.Union(contour.Polyline[i].Bounds);
+        }
+
+        return box;
+    }
+}

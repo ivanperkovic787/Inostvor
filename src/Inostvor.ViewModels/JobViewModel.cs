@@ -673,6 +673,29 @@ public sealed partial class JobViewModel : ObservableObject
     }
 
     /// <summary>
+    /// ADR-049: zamijeni profil posla (npr. uključi „komad u rupi"). Isti obrazac kao <see cref="SetArrangeStrategy"/>:
+    /// vlastiti korak povijesti, signal za prljavi projekt; ista vrijednost ne stvara korak.
+    /// </summary>
+    /// <returns><c>true</c> ako se profil promijenio.</returns>
+    internal bool SetNestingProfile(NestingProfile updated, string description)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        ArgumentNullException.ThrowIfNull(description);
+
+        var same = updated.Settings.Count == NestingProfile.Settings.Count
+            && updated.Settings.All(kv => NestingProfile.Settings.TryGetValue(kv.Key, out var v) && string.Equals(v, kv.Value, StringComparison.Ordinal));
+        if (same)
+        {
+            return false;
+        }
+
+        NestingProfile = updated;
+        NestingProfileChanged?.Invoke(this, EventArgs.Empty);
+        NotifyEditedWithoutReprocess(description);
+        return true;
+    }
+
+    /// <summary>
     /// N5.4 4.4e: profil posla je izmijenjen korisnikovom gestom. Sluša ga <c>MainViewModel</c> da označi
     /// projekt prljavim — isti razlog i obrazac kao <see cref="NestingLayoutChanged"/>. <c>LoadDocument</c>
     /// ga ne okida (učitavanje nije izmjena).

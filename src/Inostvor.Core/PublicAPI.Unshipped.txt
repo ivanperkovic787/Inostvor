@@ -397,6 +397,23 @@ Inostvor.Core.Services.JobWarningsContributor.JobWarningsContributor() -> void
 Inostvor.Core.Services.ManufacturingReportBuilder
 Inostvor.Core.Services.ManufacturingReportBuilder.Build(Inostvor.Core.Abstractions.ReportContext! context) -> Inostvor.Core.Abstractions.ManufacturingReport!
 Inostvor.Core.Services.ManufacturingReportBuilder.ManufacturingReportBuilder(System.Collections.Generic.IEnumerable<Inostvor.Core.Abstractions.IReportContributor!>! contributors) -> void
+Inostvor.Core.Services.PartInHoleCandidate
+Inostvor.Core.Services.PartInHoleCandidate.Contours.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Services.PartInHoleCandidate.PartId.get -> System.Guid
+Inostvor.Core.Services.PartInHoleCandidate.PartInHoleCandidate(System.Guid partId, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, int remaining) -> void
+Inostvor.Core.Services.PartInHoleCandidate.Remaining.get -> int
+Inostvor.Core.Services.PartInHoleFiller
+static Inostvor.Core.Services.PartInHoleFiller.Fill(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PartInHoleCandidate!>! candidates, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable) -> Inostvor.Core.Services.PartInHoleResult!
+Inostvor.Core.Services.PartInHoleResult
+Inostvor.Core.Services.PartInHoleResult.BudgetExhausted.get -> bool
+Inostvor.Core.Services.PartInHoleResult.PlacedByPart.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, int>!
+Inostvor.Core.Services.PartInHoleResult.PlacedTotal.get -> int
+Inostvor.Core.Services.PartInHoleResult.Placements.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
+Inostvor.Core.Services.PartInHoleSettings
+static Inostvor.Core.Services.PartInHoleSettings.IsEnabled(Inostvor.Core.Model.Project.NestingProfile! profile) -> bool
+static Inostvor.Core.Services.PartInHoleSettings.MinSizeMm(Inostvor.Core.Model.Project.NestingProfile! profile) -> double
+static Inostvor.Core.Services.PartInHoleSettings.WithEnabled(Inostvor.Core.Model.Project.NestingProfile! profile, bool enabled) -> Inostvor.Core.Model.Project.NestingProfile!
+static Inostvor.Core.Services.PartInHoleSettings.WithMinSizeMm(Inostvor.Core.Model.Project.NestingProfile! profile, double minMm) -> Inostvor.Core.Model.Project.NestingProfile!
 Inostvor.Core.Services.SheetMetalArea
 static Inostvor.Core.Services.SheetMetalArea.Net(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> double
 static Inostvor.Core.Services.SheetMetalArea.Utilization(double metalAreaMm2, double sheetWidthMm, double sheetHeightMm) -> double
