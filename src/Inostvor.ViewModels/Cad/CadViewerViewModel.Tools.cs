@@ -327,7 +327,7 @@ public sealed partial class CadViewerViewModel
     [
         "LINE", "PLINE", "CIRCLE", "CIRCLEP", "ARC", "RECT", "RECTP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "HATCH", "XLINE", "RAY",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
-        "CENTERAXES", "CENTERMARK", "MECH_ZIGZAG",
+        "CENTERAXES", "CENTERMARK", "MECH_ZIGZAG", "MECH_DIM_FIT", "MECH_SURF_TEXT", "MECH_BALLOON", "MECH_BOM",
     ];
 
     /// <summary>Naziv aktivne naredbe crtanja/izmjene (LINE, MOVE, …) ili <c>null</c>.</summary>
@@ -569,6 +569,10 @@ public sealed partial class CadViewerViewModel
             "CENTERAXES" => new CadCenterAxesTool(),
             "CENTERMARK" => new CadCenterMarkTool(() => PointStyle.Size),
             "MECH_ZIGZAG" => new CadZigzagTool(_zigzagSettings),
+            "MECH_DIM_FIT" => new CadDimFitTool(),
+            "MECH_SURF_TEXT" => new CadSurfaceTextTool(),
+            "MECH_BALLOON" => new CadBalloonTool(),
+            "MECH_BOM" => new CadBomTool(),
             "DIMANGULAR" => new CadDimAngularTool(),
             "DIMARC" => new CadDimArcTool(),
             "DIMORDINATE" => new CadDimOrdinateTool(),

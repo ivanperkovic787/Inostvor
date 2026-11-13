@@ -178,7 +178,7 @@ public sealed partial class MainWindow : Window
         MenuFlyoutItem[] toolMenuItems =
         [
             CadMenuLine, CadMenuPline, CadMenuCircle, CadMenuArc, CadMenuRect, CadMenuPolygon, CadMenuEllipse, CadMenuSpline, CadMenuPoint,
-            CadMenuDonut, CadMenuCenterAxes, CadMenuCenterMark, CadMenuZigzag, CadMenuTemplate,
+            CadMenuDonut, CadMenuCenterAxes, CadMenuCenterMark, CadMenuZigzag, CadMenuTemplate, CadMenuDimFit, CadMenuSurfText, CadMenuBalloon, CadMenuBom,
             CadMenuMove, CadMenuCopy, CadMenuRotate, CadMenuScale, CadMenuStretch, CadMenuZoom, CadMenuMirror, CadMenuOffset, CadMenuTrim, CadMenuExtend,
             CadMenuFillet, CadMenuChamfer, CadMenuMatchProp,
             CadMenuDimLinear, CadMenuDimAligned, CadMenuDimContinue, CadMenuDimBaseline, CadMenuDimRadius, CadMenuDimDiameter,

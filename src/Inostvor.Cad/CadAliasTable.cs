@@ -19,7 +19,7 @@ public sealed class CadAliasTable
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
         "PROPERTIES", "MATCHPROP", "PLOT",
-        "GROUP", "UNGROUP", "UNGROUPALL", "ALIGNGROUP", "OVERKILL", "BOUNDARY", "REGION", "FLATTEN", "PURGE", "SELECTSIMILAR", "CORRECTOR", "BRIDGEAUTO", "BRIDGE", "CENTERAXES", "CENTERMARK", "MECH_ZIGZAG", "TEMPLATE",
+        "GROUP", "UNGROUP", "UNGROUPALL", "ALIGNGROUP", "OVERKILL", "BOUNDARY", "REGION", "FLATTEN", "PURGE", "SELECTSIMILAR", "CORRECTOR", "BRIDGEAUTO", "BRIDGE", "CENTERAXES", "CENTERMARK", "MECH_ZIGZAG", "TEMPLATE", "MECH_DIM_FIT", "MECH_SURF_TEXT", "MECH_BALLOON", "MECH_BOM",
     ];
 
     /// <summary>Zadani aliasi (acad.pgp) za naredbe koje postoje.</summary>
@@ -77,6 +77,10 @@ public sealed class CadAliasTable
         ["CAX"] = "CENTERAXES",
         ["CMK"] = "CENTERMARK",
         ["ZZ"] = "MECH_ZIGZAG",
+        ["FIT"] = "MECH_DIM_FIT",
+        ["SRF"] = "MECH_SURF_TEXT",
+        ["BAL"] = "MECH_BALLOON",
+        ["BOM"] = "MECH_BOM",
         ["TPL"] = "TEMPLATE",
         ["BRA"] = "BRIDGEAUTO",
         ["BRG"] = "BRIDGE",

@@ -355,6 +355,10 @@
             <MenuFlyoutItem x:Name="CadMenuCenterAxes" Tag="CENTERAXES" Text="CENTERAXES — osi na kružnici/luku" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuCenterMark" Tag="CENTERMARK" Text="CENTERMARK — križić središta" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuZigzag" Tag="MECH_ZIGZAG" Text="MECH_ZIGZAG — linija prekida" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuDimFit" Tag="MECH_DIM_FIT" Text="MECH_DIM_FIT (FIT) — tolerancija ISO 286" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuSurfText" Tag="MECH_SURF_TEXT" Text="MECH_SURF_TEXT (SRF) — hrapavost" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuBalloon" Tag="MECH_BALLOON" Text="MECH_BALLOON (BAL) — balon pozicije" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuBom" Tag="MECH_BOM" Text="MECH_BOM (BOM) — sastavnica" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuTemplate" Tag="TEMPLATE" Text="TEMPLATE (TPL) — oblik iz kataloga" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Kote">
