@@ -14,6 +14,31 @@ public sealed partial class CadViewerViewModel
     private CadBridgeSettings _bridgeSettings = new();
     private CadCorrectorSettings _correctorSettings = new();
     private readonly CadZigzagSettings _zigzagSettings = new();
+    private CadAlignMode? _alignPreset;
+
+    /// <summary>Zadnje birano poravnanje (za ikonu na vrhu seta ALIGNGROUP).</summary>
+    public CadAlignMode LastAlignMode { get; private set; } = CadAlignMode.Left;
+
+    /// <summary>ALIGNGROUP s unaprijed odabranim poravnanjem (iz dijaloga): odabir objekata, sidro, pa se odmah poravnava.</summary>
+    public bool StartAlignGroup(CadAlignMode mode)
+    {
+        LastAlignMode = mode;
+        _alignPreset = mode;
+        var started = StartTool("ALIGNGROUP");
+        if (!started)
+        {
+            _alignPreset = null;
+        }
+
+        return started;
+    }
+
+    private CadAlignMode? TakeAlignPreset()
+    {
+        var preset = _alignPreset;
+        _alignPreset = null;
+        return preset;
+    }
 
     /// <summary>Postavke mostića (širina, broj po rupi); pamte se između naredbi.</summary>
     public CadBridgeSettings BridgeSettings

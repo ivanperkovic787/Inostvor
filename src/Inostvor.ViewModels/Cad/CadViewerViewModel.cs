@@ -1257,7 +1257,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             }
 
             var saved = await SaveCoreAsync(document, version, path, CadSaveMode.SaveAs).ConfigureAwait(true);
-            if (saved && AddSavesToJob)
+            if (saved && await WantsAddToJobAsync(path).ConfigureAwait(true))
             {
                 RaiseFilesWritten([path]);
             }
@@ -1269,6 +1269,15 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             IsSaving = false;
         }
     }
+
+    /// <summary>
+    /// Upit nakon uspješnog spremanja: dodati li datoteku u tekući JOB (aplikacija prikazuje dijalog; dodavanje vodi kroz uobičajenu
+    /// klasifikaciju Stroj/Materijal/Debljina/Količina). <c>null</c> = nikad ne pita.
+    /// </summary>
+    public Func<string, Task<bool>>? AddToJobPrompt { get; set; }
+
+    private async Task<bool> WantsAddToJobAsync(string path)
+        => AddSavesToJob || (AddToJobPrompt is { } prompt && await prompt(path).ConfigureAwait(true));
 
     /// <summary>Ekstenzije koje saver zna zapisati, odvojene s ';' (npr. ".dxf;.dwg"); saver bez <see cref="ICadSaveFormats"/> zapisuje samo DXF.</summary>
     private string SaveExtensions() => _saver is ICadSaveFormats formats ? string.Join(';', formats.SaveExtensions) : ".dxf";
@@ -1304,7 +1313,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         try
         {
             var saved = await SaveCoreAsync(document, version, target, mode).ConfigureAwait(true);
-            if (saved && AddSavesToJob)
+            if (saved && await WantsAddToJobAsync(target).ConfigureAwait(true))
             {
                 RaiseFilesWritten([target]);
             }

@@ -262,6 +262,8 @@ internal sealed class UiColorsPage : IOptionsPage
     private readonly ComboBox _preset = new() { MinWidth = 220 };
     private readonly TextBox _hex = new() { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9 };
     private readonly Border _swatch = new() { Width = 28, Height = 28, CornerRadius = new CornerRadius(4) };
+    private readonly TextBox _bgHex = new() { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9 };
+    private readonly Border _bgSwatch = new() { Width = 28, Height = 28, CornerRadius = new CornerRadius(4) };
 
     public UiColorsPage()
     {
@@ -307,6 +309,38 @@ internal sealed class UiColorsPage : IOptionsPage
             Opacity = 0.75,
         });
         root.Children.Add(row);
+
+        _bgHex.Text = Services.CadUiColors.CurrentBackgroundHex;
+        _bgHex.TextChanged += (_, _) =>
+        {
+            if (Services.CadUiColors.TryParse(_bgHex.Text, out var bg))
+            {
+                _bgSwatch.Background = new SolidColorBrush(bg);
+            }
+        };
+        if (Services.CadUiColors.TryParse(_bgHex.Text, out var bgCurrent))
+        {
+            _bgSwatch.Background = new SolidColorBrush(bgCurrent);
+        }
+
+        var bgRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        bgRow.Children.Add(_bgHex);
+        bgRow.Children.Add(_bgSwatch);
+        foreach (var (name, hex) in new[] { ("Crna", "#FF000000"), ("Tamno siva", "#FF1E1E1E"), ("Bijela", "#FFFFFFFF") })
+        {
+            var quick = new Button { Content = name, Padding = new Thickness(8, 2, 8, 2) };
+            quick.Click += (_, _) => _bgHex.Text = hex;
+            bgRow.Children.Add(quick);
+        }
+
+        root.Children.Add(new TextBlock { Text = "Pozadina CAD zaslona", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) });
+        root.Children.Add(new TextBlock
+        {
+            Text = "Boja pozadine prostora za crtanje u CAD modeu (zadano crna). #RRGGBB ili #AARRGGBB; primjenjuje se odmah po „U redu“.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        root.Children.Add(bgRow);
         Content = root;
     }
 
@@ -314,9 +348,11 @@ internal sealed class UiColorsPage : IOptionsPage
 
     public UIElement Content { get; }
 
-    public string? Validate() => Services.CadUiColors.TryParse(_hex.Text, out _) ? null : "Boja mora biti u obliku #RRGGBB ili #AARRGGBB.";
+    public string? Validate() => Services.CadUiColors.TryParse(_hex.Text, out _) && Services.CadUiColors.TryParse(_bgHex.Text, out _)
+        ? null
+        : "Boja mora biti u obliku #RRGGBB ili #AARRGGBB.";
 
-    public void Apply() => Services.CadUiColors.SaveAndApply(_hex.Text.Trim());
+    public void Apply() => Services.CadUiColors.SaveAndApply(_hex.Text.Trim(), _bgHex.Text.Trim());
 
     private static int IndexOf(string hex)
     {

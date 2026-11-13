@@ -1459,3 +1459,7 @@ Inostvor.ViewModels.Cad.CadPartExportDialogState.AddToJob.get -> bool
 Inostvor.ViewModels.Cad.CadPartExportDialogState.AddToJob.set -> void
 Inostvor.ViewModels.Cad.CadWblockDialogState.AddToJob.get -> bool
 Inostvor.ViewModels.Cad.CadWblockDialogState.AddToJob.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.LastAlignMode.get -> Inostvor.Cad.CadAlignMode
+Inostvor.ViewModels.Cad.CadViewerViewModel.StartAlignGroup(Inostvor.Cad.CadAlignMode mode) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.get -> System.Func<string!, System.Threading.Tasks.Task<bool>!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.set -> void

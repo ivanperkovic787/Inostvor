@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
 
         InitializeComponent();
         Inostvor.App.Services.CadUiColors.LoadAndApply(); // akcentna boja ikona iz korisničkih postavki (zadano narančasta)
+        CadCanvas.BackgroundRgb = Inostvor.App.Services.CadUiColors.BackgroundRgb;
+        Inostvor.App.Services.CadUiColors.BackgroundChanged += rgb => CadCanvas.BackgroundRgb = rgb;
 
         // Klik na CAD gumb (traka, paleta crtanja/izmjene/kota) ne smije oteti fokus naredbenom retku.
         if (Content is FrameworkElement root)
@@ -193,6 +195,7 @@ public sealed partial class MainWindow : Window
         CadMenuCirclePlus.Click += (_, _) => CadViewer.RunCommandByName("CIRCLEP");
         BuildCirclePlusFlyout();
         BuildLinePlusFlyout();
+        BuildAlignGroupFlyout();
 
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.
@@ -226,6 +229,9 @@ public sealed partial class MainWindow : Window
                 case "CIRCLEP":
                     OpenCirclePlusDialog();
                     break;
+                case "ALIGNGROUP":
+                    OpenAlignGroupDialog();
+                    break;
             }
         };
         CadMenuPlot.Click += (_, _) => CadViewer.RunCommandByName("PLOT");
@@ -237,7 +243,19 @@ public sealed partial class MainWindow : Window
         CadViewer.WblockDialogRequested += (_, _) => OpenWblockDialog();
         CadViewer.PartExportDialogRequested += (_, _) => OpenPartExportDialog();
         // CAD → JOB: zapisane datoteke (Spremi uz uključenu opciju, WBLOCK, WB+) postaju pozicije tekućeg posla.
-        CadMenuAddToJob.Click += (_, _) => CadViewer.AddSavesToJob = CadMenuAddToJob.IsChecked;
+        CadViewer.AddToJobPrompt = async path =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = ((FrameworkElement)Content).XamlRoot,
+                Title = "Dodaj u JOB",
+                Content = $"Datoteka je spremljena:\n{path}\n\nDodati je kao poziciju u tekući JOB? Slijedi odabir stroja, materijala, debljine i količine.",
+                PrimaryButtonText = "Dodaj u JOB",
+                CloseButtonText = "Samo spremi",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        };
         CadViewer.FilesWritten += async (_, paths) =>
         {
             try
@@ -1298,6 +1316,54 @@ public sealed partial class MainWindow : Window
         {
             await ShowDialogFailureAsync("CIRCLEP", ex);
         }
+    }
+
+    /// <summary>ALIGNGROUP: prozor s poravnanjima; odabir pokreće naredbu s unaprijed zadanim poravnanjem.</summary>
+    private async void OpenAlignGroupDialog()
+    {
+        try
+        {
+            await Controls.AlignGroupDialog.ShowAsync(((FrameworkElement)Content).XamlRoot, CadViewer);
+            if (CadViewer.IsToolActive)
+            {
+                CadCommandInput.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                ReturnFocusToCadCommand();
+            }
+        }
+        catch (Exception ex)
+        {
+            await ShowDialogFailureAsync("ALIGNGROUP", ex);
+        }
+    }
+
+    /// <summary>Flyout trokutića uz ALG: sva poravnanja s ikonama, zadnje birano na vrhu; klik odmah pokreće naredbu.</summary>
+    private void BuildAlignGroupFlyout()
+    {
+        var panel = new StackPanel { Spacing = 2 };
+        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.RightEdgeAlignedBottom };
+        flyout.Opening += (_, _) =>
+        {
+            panel.Children.Clear();
+            var ordered = Controls.AlignGroupDialog.AllModes.OrderBy(m => m.Mode == CadViewer.LastAlignMode ? 0 : 1).ToList();
+            foreach (var (mode, label) in ordered)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(Controls.AlignGroupDialog.IconOf(mode));
+                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+                var captured = mode;
+                button.Click += (_, _) =>
+                {
+                    flyout.Hide();
+                    CadViewer.StartAlignGroup(captured);
+                };
+                panel.Children.Add(button);
+            }
+        };
+        CadSpAlignMore.Flyout = flyout;
     }
 
     /// <summary>RECT+ (RECTP): prozor s dimenzijama, obradom kutova, osima i hvatištem; „U redu” pokreće naredbu umetanja.</summary>

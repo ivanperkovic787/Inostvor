@@ -49,6 +49,7 @@ internal static class CadUiColors
         }
 
         ApplyAccent(hex);
+        LoadBackground();
     }
 
     public static string CurrentAccentHex
@@ -93,10 +94,48 @@ internal static class CadUiColors
     }
 
     /// <summary>Sprema boju u datoteku postavki (obični JSON) i primjenjuje je.</summary>
-    public static void SaveAndApply(string hex)
+    public static void SaveAndApply(string hex) => SaveAndApply(hex, CurrentBackgroundHex);
+
+    /// <summary>Zadana pozadina CAD zaslona: crna.</summary>
+    public const string DefaultBackgroundHex = "#FF000000";
+
+    private static string _backgroundHex = DefaultBackgroundHex;
+
+    /// <summary>Javlja novu boju pozadine CAD zaslona (0xRRGGBB).</summary>
+    public static event Action<int>? BackgroundChanged;
+
+    public static string CurrentBackgroundHex => _backgroundHex;
+
+    /// <summary>Pozadina CAD zaslona kao 0xRRGGBB.</summary>
+    public static int BackgroundRgb => TryParse(_backgroundHex, out var c) ? (c.R << 16) | (c.G << 8) | c.B : 0;
+
+    /// <summary>Učitava spremljenu pozadinu CAD-a (zadano crna).</summary>
+    public static void LoadBackground()
+    {
+        try
+        {
+            if (File.Exists(Path))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(Path));
+                if (document.RootElement.TryGetProperty("background", out var value) && value.GetString() is { } text && TryParse(text, out _))
+                {
+                    _backgroundHex = text;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _backgroundHex = DefaultBackgroundHex;
+        }
+    }
+
+    /// <summary>Sprema akcent i pozadinu CAD-a i primjenjuje ih.</summary>
+    public static void SaveAndApply(string accentHex, string backgroundHex)
     {
         Directory.CreateDirectory(CadUserSettings.Directory);
-        File.WriteAllText(Path, JsonSerializer.Serialize(new Dictionary<string, string> { ["accent"] = hex }));
-        ApplyAccent(hex);
+        File.WriteAllText(Path, JsonSerializer.Serialize(new Dictionary<string, string> { ["accent"] = accentHex, ["background"] = backgroundHex }));
+        ApplyAccent(accentHex);
+        _backgroundHex = backgroundHex;
+        BackgroundChanged?.Invoke(BackgroundRgb);
     }
 }

@@ -585,7 +585,7 @@ public sealed partial class CadViewerViewModel
                 "BRIDGEAUTO", preselected, true,
                 [("Širina mostića", _bridgeSettings.Width), ("Broj mostića po rupi", _bridgeSettings.Count)],
                 BridgeAutoOutcome),
-            "ALIGNGROUP" => new CadAlignGroupTool(preselected, Groups.Snapshot),
+            "ALIGNGROUP" => new CadAlignGroupTool(preselected, Groups.Snapshot, TakeAlignPreset()),
             "BOUNDARY" => new CadBoundaryTool(),
             "BRIDGE" => new CadBridgeTool(() => _bridgeSettings.Width),
             "DIMLFAC" => new CadDimVarTool("DIMLFAC", () => ActiveDimStyle.LinearScale, v => SetDimVariable("DIMLFAC", v)),
@@ -712,7 +712,7 @@ public sealed partial class CadViewerViewModel
                 _lastToolName = command;
                 ShowProperties();
                 return true;
-            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "RECTP" or "CIRCLEP" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
+            case "OSNAP" or "LAYER" or "OPTIONS" or "UNITS" or "RECTP" or "CIRCLEP" or "ALIGNGROUP" or "HATCH" when command != "HATCH" || SelectedHatches().Length == 0:
                 _lastToolName = command;
                 ResetInquiry();
                 UiCommandRequested?.Invoke(this, command);

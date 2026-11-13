@@ -319,7 +319,6 @@
             <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DWG/DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
-            <ToggleMenuFlyoutItem x:Name="CadMenuAddToJob" Text="Nakon spremanja dodaj u JOB" />
             <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="CadMenuPlot" Text="Ispis… (PLOT)" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
             <MenuFlyoutSeparator />
@@ -928,9 +927,17 @@
               <Button IsTabStop="False" x:Name="CadSpUngroup" Content="UGR" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="UNGROUP (UG) — raspušta grupe odabranih objekata. UNGROUPALL (UGA) raspušta sve." />
-              <Button IsTabStop="False" x:Name="CadSpAlignGroup" Content="ALG" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
-                      IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
-                      ToolTipService.ToolTip="ALIGNGROUP (AG) — poravnava odabrane objekte/grupe prema sidru (L/R/T/B/CX/CY/C)." />
+              <Grid Width="38" Height="34">
+                <Button IsTabStop="False" x:Name="CadSpAlignGroup" Content="ALG" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="ALIGNGROUP (AG) — otvara prozor poravnanja (lijevo, desno, gore, dolje, središte)." />
+                <Button x:Name="CadSpAlignMore" IsTabStop="False" Width="12" Height="12" MinHeight="0" MinWidth="0" Padding="0"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1" Background="Transparent" BorderThickness="0"
+                        IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
+                        ToolTipService.ToolTip="Brzi izbor poravnanja (zadnje birano je na vrhu).">
+                  <Path Data="M7,0 L7,7 L0,7 Z" Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.8" Width="7" Height="7" Stretch="Fill" />
+                </Button>
+              </Grid>
               <Button IsTabStop="False" x:Name="CadSpOverkill" Content="OVK" FontSize="10" Padding="0" Width="38" Height="34" MinHeight="0" MinWidth="0"
                       IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}"
                       ToolTipService.ToolTip="OVERKILL (OK) — briše duplikate i spaja preklapajuće dužine." />

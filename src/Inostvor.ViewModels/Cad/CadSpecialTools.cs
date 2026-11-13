@@ -90,7 +90,7 @@ internal sealed class CadParamActionTool(
 }
 
 /// <summary>ALIGNGROUP: odabrane objekte (grupe kao cjelinu) poravnava prema sidru: strane L/R/T/B, središta CX/CY ili C. Sidro je klik na objekt ili Enter = zadnji odabrani.</summary>
-internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Func<IReadOnlyList<IReadOnlyCollection<int>>> groups) : CadSelectTool(preselected)
+internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Func<IReadOnlyList<IReadOnlyCollection<int>>> groups, CadAlignMode? preset = null) : CadSelectTool(preselected)
 {
     private CadEntity? _anchor;
 
@@ -119,7 +119,7 @@ internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Fu
 
         _anchor = entity;
         CurrentPhase = Phase.Second;
-        return CadToolOutcome.Say(Inv($"  Sidro: {entity.TypeName} #{entity.Id}"));
+        return preset is { } chosen ? Apply(chosen) : CadToolOutcome.Say(Inv($"  Sidro: {entity.TypeName} #{entity.Id}"));
     }
 
     public override CadToolOutcome Finish(CadToolEnv env)
@@ -131,7 +131,7 @@ internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Fu
             case Phase.First:
                 _anchor = Items[^1];
                 CurrentPhase = Phase.Second;
-                return CadToolOutcome.Say(Inv($"  Sidro: {_anchor.TypeName} #{_anchor.Id} (zadnji odabrani)"));
+                return preset is { } chosenLast ? Apply(chosenLast) : CadToolOutcome.Say(Inv($"  Sidro: {_anchor.TypeName} #{_anchor.Id} (zadnji odabrani)"));
             default:
                 return Apply(CadAlignMode.Center);
         }
