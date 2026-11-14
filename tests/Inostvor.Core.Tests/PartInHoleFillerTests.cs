@@ -130,6 +130,8 @@ public sealed class PartInHoleFillerTests
         result.Placements.Count.ShouldBe(2);
         result.Placements[0].Id.ShouldBe(small.Id);
         result.Placements[1].Id.ShouldBe(host.Id);
+        result.MovedIds.ShouldBe([small.Id]);
+        result.HostIds.ShouldBe([host.Id]);
         new Aabb(125 - 1e-6, 125 - 1e-6, 175 + 1e-6, 175 + 1e-6).Contains(result.Placements[0].BoundingBox).ShouldBeTrue();
     }
 

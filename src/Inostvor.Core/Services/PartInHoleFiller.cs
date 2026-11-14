@@ -78,13 +78,23 @@ public sealed class PartInHoleResult
         IReadOnlyList<Placement> placements,
         int placedTotal,
         IReadOnlyDictionary<Guid, int> placedByPart,
-        bool budgetExhausted)
+        bool budgetExhausted,
+        IReadOnlyCollection<Guid>? movedIds = null,
+        IReadOnlyCollection<Guid>? hostIds = null)
     {
         Placements = placements;
         PlacedTotal = placedTotal;
         PlacedByPart = placedByPart;
         BudgetExhausted = budgetExhausted;
+        MovedIds = movedIds ?? [];
+        HostIds = hostIds ?? [];
     }
+
+    /// <summary>Relocate: <see cref="Placement.Id"/> komada koji su premješteni u rupe.</summary>
+    public IReadOnlyCollection<Guid> MovedIds { get; }
+
+    /// <summary>Relocate: <see cref="Placement.Id"/> domaćina čije su rupe dobile komade.</summary>
+    public IReadOnlyCollection<Guid> HostIds { get; }
 
     /// <summary>Cijeli novi redoslijed rezanja lima: svaki smješteni komad stoji PRIJE komada u čijoj je rupi.</summary>
     public IReadOnlyList<Placement> Placements { get; }
@@ -369,7 +379,7 @@ public static class PartInHoleFiller
             ordered.Add(existing);
         }
 
-        return new PartInHoleResult(ordered, relocated.Count, placedByPart, exhausted);
+        return new PartInHoleResult(ordered, relocated.Count, placedByPart, exhausted, [.. relocated.Keys], [.. inserted.Keys]);
     }
 
     private static (Placement Placement, PlacedMetal Metal)? TryPlaceInHole(

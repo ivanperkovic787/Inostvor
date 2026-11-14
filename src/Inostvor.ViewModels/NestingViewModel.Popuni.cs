@@ -192,6 +192,7 @@ public sealed partial class NestingViewModel
         var generacija = ++_generacija;
         _prekidZatrazen = false;
         _popuniLim = 0;
+        Volatile.Write(ref _uRupamaPopuna, 0);
         IsArranging = true;
         _faza = FazaRasporeda.Trazenje;
         ArrangeStatus = "Popunjavanje u tijeku…";
@@ -255,21 +256,14 @@ public sealed partial class NestingViewModel
 
         // 5. Commit: JEDNA dodjela rasporeda, JEDAN korak povijesti.
         var raspored = plan.Raspored ?? new NestingLayout();
-        var uRupama = 0;
-        NestedSheet URupe(NestedSheet s)
-        {
-            var moved = RelocateIntoHoles(s, null, out var n);
-            uRupama += n;
-            return moved;
-        }
-
-        var popunjeni = rezultat.FilledSheets.ToDictionary(s => s.Id, URupe);
+        var uRupama = Volatile.Read(ref _uRupamaPopuna);   // dvoprolazno premještanje je već u rezultatu planera
+        var popunjeni = rezultat.FilledSheets.ToDictionary(s => s.Id);
         _job.NestingLayout = raspored with
         {
             Sheets =
             [
                 .. raspored.Sheets.Select(s => popunjeni.TryGetValue(s.Id, out var f) ? f : s),
-                .. rezultat.NewSheets.Select(URupe),
+                .. rezultat.NewSheets,
             ],
         };
         _job.NotifyEditedWithoutReprocess("Popuni");
@@ -329,6 +323,8 @@ public sealed partial class NestingViewModel
         NestingProfile Profil);
 
     /// <summary>Ishod pozadinskog rada: rezultat planera ili dio bez valjane NFP geometrije (D5). Nikad oboje.</summary>
+    private int _uRupamaPopuna;
+
     private sealed record RadPopune(FillOperationResult? Rezultat, Guid? NevaljaniDio);
 
     private (FillGroupOutcome Rani, PlanPopune? Plan) PripremiPopunu(NestingGroupViewModel group)
@@ -469,10 +465,120 @@ public sealed partial class NestingViewModel
             if (plan.Strategija is INfpSheetFillStrategy nfp)
             {
                 var napredak = _dispatcher is null ? null : new NapredakPopune(this, generacija);
-                return nfp.Fill(ulaz, Izvor(razmak), napredak, token);
+                var izvor = Izvor(razmak);
+                var prvi = nfp.Fill(ulaz, izvor, napredak, token);
+                return PartInHoleSettings.IsEnabled(plan.Profil)
+                    ? DvoprolaznoURupe(lim, ploha, nfp, izvor, prvi, token)
+                    : prvi;
             }
 
             return plan.Strategija.Fill(ulaz);
+        }
+
+        // ADR-049: „Komad u rupi" — prolaz 1 je običan NFP Popuni. Zatim se komadi premještaju u rupe domaćina, domaćini i
+        // unutarnji komadi se ZAKLJUČAJU (Fixed), a svi ostali (i dosad nesmješteni) se NFP-om slažu oko njih u oslobođeni
+        // prostor. Ponavlja se dok premještaja ima (najviše 3×). Rezultat se prihvaća samo ako ne smješta MANJE komada.
+        SheetFillResult DvoprolaznoURupe(
+            NestedSheet lim,
+            Aabb ploha,
+            INfpSheetFillStrategy nfp,
+            INfpProvider izvor,
+            SheetFillResult prvi,
+            CancellationToken token)
+        {
+            var minMm = PartInHoleSettings.MinSizeMm(plan.Profil);
+            var razmak = Math.Max(0.0, lim.PartSpacingMm);
+            var fiksni = new List<Placement>();
+            var slobodni = prvi.Placements.ToList();
+            var ostalo = prvi.Remaining;
+            var premjesteno = 0;
+
+            for (var krug = 0; krug < 3; krug++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (fiksni.Count + slobodni.Count < 2)
+                {
+                    break;
+                }
+
+                var trenutniLim = lim with { Placements = [.. fiksni, .. slobodni] };
+                var rel = PartInHoleFiller.Relocate(trenutniLim, plan.Konture, plan.Kutovi, minMm, ploha);
+                if (rel.PlacedTotal == 0)
+                {
+                    break;
+                }
+
+                var zamrznuti = fiksni.Select(f => f.Id).Concat(rel.MovedIds).Concat(rel.HostIds).ToHashSet();
+                var noviFiksni = rel.Placements.Where(p => zamrznuti.Contains(p.Id)).ToList();
+                var kandidati = rel.Placements
+                    .Where(p => !zamrznuti.Contains(p.Id))
+                    .Select(p => p with { Position = new Point2(-1.0e6, -1.0e6) })
+                    .Concat(ostalo.SelectMany(r => Enumerable.Range(0, r.Quantity).Select(_ => new Placement
+                    {
+                        PartId = r.PartId,
+                        SheetId = lim.Id,
+                        Position = new Point2(-1.0e6, -1.0e6),
+                    })))
+                    .ToList();
+
+                var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+                var moguce = true;
+                foreach (var k in kandidati)
+                {
+                    foreach (var kut in plan.Kutovi)
+                    {
+                        okviri[new SheetArrangeOrientationKey(k.Id, kut)] = plan.Gabariti[(k.PartId, kut)];
+                    }
+                }
+
+                foreach (var f in noviFiksni)
+                {
+                    if (!plan.Gabariti.TryGetValue((f.PartId, f.RotationDegrees), out var okvir))
+                    {
+                        moguce = false;
+                        break;
+                    }
+
+                    okviri[new SheetArrangeOrientationKey(f.Id, f.RotationDegrees)] = okvir;
+                }
+
+                if (!moguce)
+                {
+                    break;
+                }
+
+                var drugi = nfp.Fill(
+                    new SheetArrangeInput
+                    {
+                        UsableSheetBounds = ploha,
+                        SpacingBetweenPartsMm = razmak,
+                        AllowedRotationsDegrees = plan.Kutovi,
+                        Placements = kandidati,
+                        OrientedBounds = okviri,
+                        Fixed = noviFiksni,
+                    },
+                    izvor,
+                    null,
+                    token);
+
+                if (noviFiksni.Count + drugi.Placements.Count < fiksni.Count + slobodni.Count)
+                {
+                    break;   // slabiji rezultat — zadrži prethodno stanje
+                }
+
+                fiksni = noviFiksni;
+                slobodni = [.. drugi.Placements];
+                ostalo = drugi.Remaining;
+                premjesteno += rel.PlacedTotal;
+            }
+
+            if (premjesteno == 0)
+            {
+                return prvi;
+            }
+
+            Interlocked.Add(ref _uRupamaPopuna, premjesteno);
+            return SheetFillResult.Create([.. fiksni, .. slobodni], ostalo);
         }
 
         bool StaneSam(NestedSheet lim, Guid partId)

@@ -1916,12 +1916,13 @@
                         ToolTipService.ToolTip="Redoslijed rezanja komada na limu" />
               <Button Command="{x:Bind ViewModel.Nesting.ApplyCutOrderCommand}"
                       Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}"
-                      ToolTipService.ToolTip="Presloži redoslijed rezanja prema odabranoj strategiji">
+                      ToolTipService.ToolTip="Primijeni odabrani REDOSLIJED REZANJA na komade lima. Ne mijenja položaje komada.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE8CB;" FontSize="14" />
-                  <TextBlock Text="Presloži" />
+                  <TextBlock Text="Primijeni redoslijed" />
                 </StackPanel>
               </Button>
+              <AppBarSeparator />
 
               <!-- N5.2b: automatski raspored otvorenog lima. Ista akcijska grupa kao Presloži — obje su
                    eksplicitne naredbe nad otvorenim limom koje mijenjaju jedan aspekt rasporeda. Nije
@@ -1937,7 +1938,7 @@
                         Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}"
                         ToolTipService.ToolTip="Način automatskog rasporeda - sprema se u posao" />
               <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}"
-                      ToolTipService.ToolTip="Presloži nezaključane komade na otvorenom limu - zaključani ostaju na mjestu">
+                      ToolTipService.ToolTip="PRESLOŽI POLOŽAJE nezaključanih komada na ovom limu (nesting). Zaključani ostaju na mjestu.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE80A;" FontSize="14" />
                   <TextBlock Text="Presloži lim" />
@@ -1947,7 +1948,7 @@
               <!-- N5.11 M5: globalna operacija nad limom — preostale količine iz trake + svi nezaključani, oko
                    zaključanih. Ne ovisi o odabiru, pa je u traci, ne u paleti komada. -->
               <Button Command="{x:Bind ViewModel.Nesting.ArrangeAllCommand}"
-                      ToolTipService.ToolTip="Rasporedi preostale količine iz trake zajedno sa svim nezaključanim komadima - zaključani ostaju na mjestu">
+                      ToolTipService.ToolTip="Rasporedi PREOSTALE količine iz trake zajedno sa svim nezaključanim komadima na OVOM limu - zaključani ostaju na mjestu">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE8B3;" FontSize="14" />
                   <TextBlock Text="Rasporedi sve" />
@@ -1957,7 +1958,7 @@
               <!-- N6.1 §13: POPUNI grupu otvorenog lima - preostale kolicine na prazne pa nove limove, sve zalihe grupe
                    redom (O1, od prve zalihe, ne od ovog lima). Prekini i poruka su zajednicki s Presloži lim. -->
               <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}"
-                      ToolTipService.ToolTip="Popuni: preostale komade grupe rasporedi na prazne pa na nove limove, zalihe redom kojim su upisane">
+                      ToolTipService.ToolTip="POPUNI: preostale komade CIJELE grupe rasporedi na prazne pa na nove limove (zalihe redom kojim su upisane). Radi samo dok su limovi grupe prazni.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE8A9;" FontSize="14" />
                   <TextBlock Text="Popuni" />
@@ -1966,14 +1967,15 @@
 
               <!-- ADR-049: komad u rupi. Zadano ISKLJUCENO (profil posla). Gumb smjesta preostale komade u rupe vec
                    postavljenih komada; unutarnji se reze prije vanjskog. Jedan korak povijesti. -->
+              <AppBarSeparator />
               <CheckBox Content="Komad u rupi" MinWidth="0" Padding="6,0,0,0"
                         IsChecked="{x:Bind ViewModel.Nesting.PartInHoleEnabled, Mode=TwoWay}"
-                        ToolTipService.ToolTip="Dopusti smjestaj preostalih komada u rupe postavljenih komada (uz razmak lima i minimalnu velicinu prostora, zadano 20 mm)" />
+                        ToolTipService.ToolTip="Kad je uključeno, Presloži lim / Rasporedi sve / Popuni AUTOMATSKI slažu komade u rupe drugih komada (uz razmak lima i minimalni prostor, zadano 20 mm). Isključi i presloži za običan raspored." />
               <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}"
-                      ToolTipService.ToolTip="Smjesti preostale komade iz trake u rupe postavljenih komada. Unutarnji komadi reze se prije komada u cijoj su rupi.">
+                      ToolTipService.ToolTip="Samo dodaj PREOSTALE komade iz trake u prazne rupe, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <FontIcon Glyph="&#xE7C9;" FontSize="14" />
-                  <TextBlock Text="Popuni rupe" />
+                  <TextBlock Text="Dopuni rupe" />
                 </StackPanel>
               </Button>
             </StackPanel>
