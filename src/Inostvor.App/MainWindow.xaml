@@ -1771,32 +1771,51 @@
               <!-- A2.2: koordinate DONJEG LIJEVOG KUTA odabranog komada. Ostaju na traci jer su POLJA — pokazuju
                    stvarno stanje i prate svaku promjenu rasporeda; u izborniku koji se zatvara nakon klika ne bi
                    imala gdje stajati. -->
+              <!-- Premještanje odabrane pozicije (točka težišta/donjeg lijevog kuta) na upisane X/Y: jedan mali
+                   prozorčić umjesto triju elemenata na traci. -->
               <AppBarSeparator />
-              <TextBlock Text="X" VerticalAlignment="Center" FontSize="12"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-              <TextBox Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                       IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
-                       KeyDown="OnPositionKeyDown"
-                       Width="70" VerticalAlignment="Center" />
-              <TextBlock Text="Y" VerticalAlignment="Center" FontSize="12"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-              <TextBox Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                       IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
-                       KeyDown="OnPositionKeyDown"
-                       Width="70" VerticalAlignment="Center" />
-              <Button Command="{x:Bind ViewModel.Nesting.ApplyPositionCommand}"
-                      ToolTipService.ToolTip="Premjesti odabrani komad na upisane koordinate (Enter)">
-                <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+              <Button IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+                      ToolTipService.ToolTip="Premjesti odabranu poziciju na zadane koordinate">
+                <Viewbox Width="18" Height="18">
+                  <Canvas Width="18" Height="18">
+                    <Ellipse Canvas.Left="1.5" Canvas.Top="7.5" Width="9" Height="9"
+                             Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2.4" />
+                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6"
+                          Data="M8,10 L16,2 M10.5,2 L16,2 L16,7.5" />
+                  </Canvas>
+                </Viewbox>
+                <Button.Flyout>
+                  <Flyout Placement="Bottom">
+                    <StackPanel Spacing="8" MinWidth="200">
+                      <TextBlock Text="Premjesti poziciju na" FontWeight="SemiBold" />
+                      <TextBox Header="X (mm)"
+                               Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               KeyDown="OnPositionKeyDown" />
+                      <TextBox Header="Y (mm)"
+                               Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               KeyDown="OnPositionKeyDown" />
+                      <Button Content="Primijeni" HorizontalAlignment="Stretch"
+                              Style="{StaticResource AccentButtonStyle}"
+                              Command="{x:Bind ViewModel.Nesting.ApplyPositionCommand}" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
               </Button>
 
               <!-- C: NUL-TOČKA LIMA — točka koju stroj vidi kao X0 Y0. Raspored, putanja i sve koordinate u
                    sučelju ostaju u koordinatama lima; mijenja se samo ono što izlazi u G-kod. -->
               <AppBarSeparator />
-              <TextBlock Text="Nul-točka" VerticalAlignment="Center" FontSize="12"
-                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
               <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
-                              ToolTipService.ToolTip="Postavi nul-točku lima (X0 Y0 za stroj)">
-                <TextBlock Text="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}" FontSize="12" />
+                              ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}">
+                <!-- Ikona nul-točke: osi X (desno) i Y (gore) iz ishodišta, strelice na krajevima. -->
+                <Viewbox Width="18" Height="18">
+                  <Canvas Width="18" Height="18">
+                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6"
+                          Data="M3,3 L3,15 L15,15 M3,3 L1,6 M3,3 L5,6 M15,15 L12,13 M15,15 L12,17" />
+                    <Ellipse Canvas.Left="1.2" Canvas.Top="13.2" Width="3.6" Height="3.6"
+                             Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                  </Canvas>
+                </Viewbox>
                 <DropDownButton.Flyout>
                   <!-- RASTER 3×3, isti vizualni jezik kao Single Part (◉ = aktivno sidro, ○ = ostala).
                        Tekstualni popis od devet redaka nije pokazivao GDJE je nula, a devet imena („Sredina
@@ -1806,6 +1825,8 @@
                        Obični `Flyout`, ne `MenuFlyout`: MenuFlyout prima samo stavke izbornika, a ovo je mreža. -->
                   <Flyout Placement="Bottom">
                     <StackPanel MinWidth="130">
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}" FontSize="12" Margin="2,0,2,6"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                       <Grid HorizontalAlignment="Left">
                         <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

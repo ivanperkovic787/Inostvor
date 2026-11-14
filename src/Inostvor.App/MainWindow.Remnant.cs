@@ -1,15 +1,25 @@
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
 
 namespace Inostvor.App;
 
-/// <summary>Dijalog „Ostatak": scenarij zadnjeg reza i pravila (razmak, minimalne širine, zaobljenje kuta).</summary>
+/// <summary>
+/// Prozor „Ostatak": scenarij zadnjeg reza (s piktogramima) i pravila (razmak, minimalne širine, zaobljenje kuta).
+/// Zaseban prozor, ne modalni dijalog: može se micati i lim ostaje vidljiv dok se bira.
+/// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>Redoslijed u dijalogu → scenarij.</summary>
+    private Window? _remnantWindow;
+
+    /// <summary>Redoslijed u prozoru → scenarij.</summary>
     private static readonly (RemnantMode Mode, string Text)[] RemnantChoices =
     [
         (RemnantMode.None, "Bez ostatka"),
@@ -21,13 +31,128 @@ public sealed partial class MainWindow
         (RemnantMode.Stepped, "Stepenasta crta — zaobilazi najistureniji komad"),
     ];
 
+    /// <summary>
+    /// Piktogram lima 96 × 72: komadi (crveno), ostatak (zeleno) i podebljane crte reza (narančasto).
+    /// Lim je (4,4)–(92,68); komadi lijevo dolje; crte na x = 64 i y = 24.
+    /// </summary>
+    private static Canvas RemnantPictogram(RemnantMode mode)
+    {
+        var canvas = new Canvas { Width = 96, Height = 72 };
+        var sheet = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x4A, 0x4A, 0x4A));
+        var remnant = new SolidColorBrush(ColorHelper.FromArgb(0xB0, 0x3C, 0xB3, 0x71));
+        var parts = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xA8, 0x4A, 0x4A));
+        var cut = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0xFF, 0xA7, 0x3B));
+
+        void Rect(double x1, double y1, double x2, double y2, Brush fill)
+            => Add(new Rectangle { Width = x2 - x1, Height = y2 - y1, Fill = fill }, x1, y1);
+
+        void Add(UIElement e, double x, double y)
+        {
+            Canvas.SetLeft(e, x);
+            Canvas.SetTop(e, y);
+            canvas.Children.Add(e);
+        }
+
+        void Poly(Brush? fill, Brush? stroke, double thickness, params (double X, double Y)[] pts)
+        {
+            var points = new PointCollection();
+            foreach (var (x, y) in pts)
+            {
+                points.Add(new Point(x, y));
+            }
+
+            if (fill is not null)
+            {
+                canvas.Children.Add(new Polygon { Points = points, Fill = fill });
+            }
+            else
+            {
+                canvas.Children.Add(new Polyline { Points = points, Stroke = stroke, StrokeThickness = thickness });
+            }
+        }
+
+        Rect(4, 4, 92, 68, sheet);
+
+        switch (mode)
+        {
+            case RemnantMode.Vertical:
+                Rect(64, 4, 92, 68, remnant);
+                break;
+            case RemnantMode.Horizontal:
+                Rect(4, 4, 92, 24, remnant);
+                break;
+            case RemnantMode.LShape:
+                Poly(remnant, null, 0, (4, 4), (92, 4), (92, 68), (64, 68), (64, 24), (4, 24));
+                break;
+            case RemnantMode.TwoTopFull:
+                Rect(4, 4, 92, 24, remnant);
+                Rect(64, 24, 92, 68, remnant);
+                break;
+            case RemnantMode.TwoRightFull:
+                Rect(64, 4, 92, 68, remnant);
+                Rect(4, 4, 64, 24, remnant);
+                break;
+            case RemnantMode.Stepped:
+                Poly(remnant, null, 0, (4, 4), (92, 4), (92, 68), (64, 68), (64, 40), (38, 40), (38, 26), (4, 26));
+                break;
+            default:
+                break;
+        }
+
+        // komadi
+        if (mode == RemnantMode.Stepped)
+        {
+            Rect(4, 32, 34, 68, parts);
+            Rect(35, 46, 60, 68, parts);
+        }
+        else
+        {
+            Rect(4, 30, 58, 68, parts);
+        }
+
+        // podebljane crte reza
+        switch (mode)
+        {
+            case RemnantMode.Vertical:
+                Poly(null, cut, 3, (64, 4), (64, 68));
+                break;
+            case RemnantMode.Horizontal:
+                Poly(null, cut, 3, (4, 24), (92, 24));
+                break;
+            case RemnantMode.LShape:
+                Poly(null, cut, 3, (4, 24), (64, 24), (64, 68));
+                break;
+            case RemnantMode.TwoTopFull:
+                Poly(null, cut, 3, (4, 24), (92, 24));
+                Poly(null, cut, 3, (64, 24), (64, 68));
+                break;
+            case RemnantMode.TwoRightFull:
+                Poly(null, cut, 3, (64, 4), (64, 68));
+                Poly(null, cut, 3, (4, 24), (64, 24));
+                break;
+            case RemnantMode.Stepped:
+                Poly(null, cut, 3, (4, 26), (38, 26), (38, 40), (64, 40), (64, 68));
+                break;
+            default:
+                break;
+        }
+
+        return canvas;
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Design", "CA1031:Do not catch general exception types",
-        Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se logira.")]
-    private async void OnRemnantClick(object sender, RoutedEventArgs e)
+        Justification = "void iz događaja: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private void OnRemnantClick(object sender, RoutedEventArgs e)
     {
         try
         {
+            if (_remnantWindow is not null)
+            {
+                _remnantWindow.Activate();
+                return;
+            }
+
             var nesting = ViewModel.Nesting;
             if (!nesting.CanEditRemnant)
             {
@@ -37,78 +162,106 @@ public sealed partial class MainWindow
             var current = nesting.GetRemnantOptions();
             var currentMode = nesting.GetRemnantMode();
 
-            var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MinWidth = 330 };
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MinWidth = 380 };
             foreach (var (choiceMode, choiceText) in RemnantChoices)
             {
-                list.Items.Add(new ListViewItem { Tag = choiceMode, Content = choiceText });
+                list.Items.Add(new ListViewItem
+                {
+                    Tag = choiceMode,
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 12,
+                        Children =
+                        {
+                            RemnantPictogram(choiceMode),
+                            new TextBlock { Text = choiceText, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 240, TextWrapping = TextWrapping.Wrap },
+                        },
+                    },
+                });
             }
 
             list.SelectedIndex = Math.Max(0, Array.FindIndex(RemnantChoices, c => c.Mode == currentMode));
 
-            NumberBox Field(string header, double value, string tip) => new()
+            NumberBox Field(string header, double value) => new()
             {
                 Header = header,
                 Value = value,
                 Minimum = 0,
                 SmallChange = 5,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
-                Width = 150,
-                PlaceholderText = tip,
+                Width = 230,
             };
 
-            var offset = Field("Razmak crte od komada (mm)", current.OffsetMm, "npr. 10");
-            var minWidth = Field("Min. širina korisnog ostatka (mm)", current.MinWidthMm, "npr. 100");
-            var minX = Field("Min. širina trake X (mm)", current.MinStripXMm, "npr. 100");
-            var minY = Field("Min. širina trake Y (mm)", current.MinStripYMm, "npr. 100");
-            var radius = Field("Zaobljenje kuta, radijus (mm, 0 = bez)", current.CornerRadiusMm, "0");
+            var offset = Field("Razmak crte od komada (mm)", current.OffsetMm);
+            var minWidth = Field("Min. širina korisnog ostatka (mm)", current.MinWidthMm);
+            var minX = Field("Min. širina trake X (mm)", current.MinStripXMm);
+            var minY = Field("Min. širina trake Y (mm)", current.MinStripYMm);
+            var radius = Field("Zaobljenje kuta, radijus (mm, 0 = bez)", current.CornerRadiusMm);
+
+            static double V(NumberBox b) => double.IsFinite(b.Value) ? Math.Max(0.0, b.Value) : 0.0;
+
+            void Apply()
+            {
+                var mode = list.SelectedItem is ListViewItem { Tag: RemnantMode m } ? m : RemnantMode.None;
+                nesting.ApplyRemnantSettings(
+                    mode,
+                    new RemnantOptions
+                    {
+                        OffsetMm = V(offset),
+                        MinWidthMm = V(minWidth),
+                        MinStripXMm = V(minX),
+                        MinStripYMm = V(minY),
+                        CornerRadiusMm = V(radius),
+                    });
+            }
+
+            var apply = new Button { Content = "Primijeni", HorizontalAlignment = HorizontalAlignment.Stretch };
+            apply.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            apply.Click += (_, _) => Apply();
+
+            var window = new Window { Title = "Ostatak" };
+            var close = new Button { Content = "Zatvori", HorizontalAlignment = HorizontalAlignment.Stretch };
+            close.Click += (_, _) => window.Close();
 
             var fields = new StackPanel
             {
                 Spacing = 8,
-                Children = { offset, minWidth, minX, minY, radius },
+                Children = { offset, minWidth, minX, minY, radius, apply, close },
             };
-            var content = new StackPanel
+            window.Content = new Grid
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 24,
+                Padding = new Thickness(16),
+                ColumnSpacing = 24,
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Auto },
+                },
                 Children = { list, fields },
             };
+            Grid.SetColumn(list, 0);
+            Grid.SetColumn(fields, 1);
 
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Content.XamlRoot,
-                Title = "Ostatak",
-                PrimaryButtonText = "Primijeni",
-                CloseButtonText = "Odustani",
-                DefaultButton = ContentDialogButton.Primary,
-                Content = content,
-            };
+            window.Closed += (_, _) => _remnantWindow = null;
+            _remnantWindow = window;
 
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32(760, 640));
+            if (window.AppWindow.Presenter is OverlappedPresenter presenter)
             {
-                return;
+                presenter.IsAlwaysOnTop = true;
+                presenter.IsMaximizable = false;
+                presenter.IsMinimizable = false;
             }
 
-            static double V(NumberBox b) => double.IsFinite(b.Value) ? Math.Max(0.0, b.Value) : 0.0;
-
-            var mode = list.SelectedItem is ListViewItem { Tag: RemnantMode m } ? m : RemnantMode.None;
-            nesting.ApplyRemnantSettings(
-                mode,
-                new RemnantOptions
-                {
-                    OffsetMm = V(offset),
-                    MinWidthMm = V(minWidth),
-                    MinStripXMm = V(minX),
-                    MinStripYMm = V(minY),
-                    CornerRadiusMm = V(radius),
-                });
+            window.Activate();
         }
         catch (Exception ex)
         {
             Microsoft.Extensions.Logging.LoggerExtensions.LogError(
                 App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MainWindow>>(),
                 ex,
-                "Dijalog Ostatak nije uspio.");
+                "Prozor Ostatak nije uspio.");
         }
     }
 }
