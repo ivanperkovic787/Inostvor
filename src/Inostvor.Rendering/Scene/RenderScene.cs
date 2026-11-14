@@ -232,6 +232,7 @@ public sealed class RenderScene
         ShowLineweights = source.ShowLineweights;
         KeepSelectedStyle = source.KeepSelectedStyle;
         CutBounds = source.CutBounds;
+        RemnantLine = source.RemnantLine;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
     }
@@ -279,6 +280,12 @@ public sealed class RenderScene
     /// drži kadar. Scena ga samo prenosi i ne zna kako je izračunat.
     /// </summary>
     public Aabb? CutBounds { get; init; }
+
+    /// <summary>
+    /// Linija zadnjeg reza za koristan ostatak lima (lomljena crta od ruba do ruba, koordinate lima), ili <c>null</c>
+    /// kad ostatka nema. Samo prikaz — scena je ne računa.
+    /// </summary>
+    public IReadOnlyList<Point2>? RemnantLine { get; init; }
 
     /// <summary>
     /// Nesting N2b-2: ispuna po GRUPAMA, svaka sa svojom bojom — jedna grupa po postavljenoj poziciji na limu.
@@ -444,6 +451,7 @@ public sealed class RenderScene
             && _selectedContourIds.SetEquals(other._selectedContourIds)
             && Equals(Sheet, other.Sheet)
             && Equals(CutBounds, other.CutBounds)
+            && (RemnantLine is null ? other.RemnantLine is null : other.RemnantLine is not null && RemnantLine.SequenceEqual(other.RemnantLine))
             && ReferenceEquals(FillGroups, other.FillGroups)
             && ReferenceEquals(ContourFillPolygons, other.ContourFillPolygons)
             && ReferenceEquals(LayerColors, other.LayerColors)

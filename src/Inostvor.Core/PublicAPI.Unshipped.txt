@@ -1162,6 +1162,7 @@ Inostvor.Core.Services.MaterialDensityPreset.Label.get -> string!
 Inostvor.Core.Services.MaterialDensities
 static Inostvor.Core.Services.MaterialDensities.Presets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.MaterialDensityPreset!>!
 Inostvor.Core.Services.RemnantGeometry
+static Inostvor.Core.Services.RemnantGeometry.CutLine(Inostvor.Core.Model.Project.RemnantMode mode, double width, double height, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! boxes, double offsetMm) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
 static Inostvor.Core.Services.RemnantGeometry.Area(Inostvor.Core.Model.Project.RemnantMode mode, double width, double height, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! boxes, double offsetMm) -> double
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.init -> void

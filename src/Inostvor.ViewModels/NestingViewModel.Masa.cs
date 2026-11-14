@@ -40,6 +40,23 @@ public sealed partial class NestingViewModel
         }
     }
 
+    /// <summary>Linija zadnjeg reza za koristan ostatak otvorenog lima (od ruba do ruba) ili <c>null</c> kad ostatka nema.</summary>
+    public IReadOnlyList<Inostvor.Kernel.Primitives.Point2>? OpenSheetRemnantLine
+    {
+        get
+        {
+            if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
+            {
+                return null;
+            }
+
+            var line = RemnantGeometry.CutLine(
+                open.RemnantMode, sheet.Width, sheet.Height,
+                [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], open.RemnantOffsetMm);
+            return line.Count >= 2 ? line : null;
+        }
+    }
+
     /// <summary>
     /// Mase otvorenog lima, npr. „Pozicije 12,4 kg · Ostatak 5,0 kg · Otpad 3,3 kg · Lim 20,7 kg".
     /// Ostatak se ispisuje samo kad postoji. Prazno bez lima ili komada.

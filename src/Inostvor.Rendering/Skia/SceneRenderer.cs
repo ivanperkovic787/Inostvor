@@ -58,6 +58,19 @@ public sealed class SceneRenderer : IDisposable
 
     private readonly SKPaint _cutBoundsText = new() { IsAntialias = true, Color = CutBoundsColor };
 
+    /// <summary>Linija zadnjeg reza za koristan ostatak: puna narančasta crta (stvarni rez, za razliku od crtkanog gabarita).</summary>
+    private static readonly SKColor RemnantColor = new(0xFF, 0xA7, 0x3B);
+
+    private readonly SKPaint _remnantStroke = new()
+    {
+        IsAntialias = true,
+        Style = SKPaintStyle.Stroke,
+        StrokeWidth = 2.0f,
+        Color = RemnantColor,
+    };
+
+    private readonly SKPaint _remnantText = new() { IsAntialias = true, Color = RemnantColor };
+
     /// <summary>N2b-2: naglašen vanjski obris postavljenog komada (odabran / s problemom).</summary>
     private readonly SKPaint _groupOutline = new()
     {
@@ -613,6 +626,11 @@ public sealed class SceneRenderer : IDisposable
         if (_layers.HasFlag(ViewportLayers.Toolpath) && scene.CutBounds is { } cut)
         {
             DrawCutBounds(canvas, camera, cut);
+        }
+
+        if (scene.RemnantLine is { Count: >= 2 } remnant)
+        {
+            DrawRemnantLine(canvas, camera, remnant);
         }
 
         // ADR-023 Faza B: preview markeri (pierce/start + smjer) — samo kad putanja postoji.
@@ -1713,6 +1731,29 @@ public sealed class SceneRenderer : IDisposable
         var label = FormattableString.Invariant($"rez {cut.Width:0} × {cut.Height:0} mm");
         canvas.DrawText(
             label, (float)topLeft.X + 2f, (float)bottomRight.Y + 20f, SKTextAlign.Left, _dimFont, _cutBoundsText);
+    }
+
+    /// <summary>Zadnji rez za koristan ostatak (lomljena crta od ruba do ruba lima) s natpisom „ostatak".</summary>
+    private void DrawRemnantLine(SKCanvas canvas, Camera2D camera, IReadOnlyList<Point2> line)
+    {
+        using var path = new SKPath();
+        for (var i = 0; i < line.Count; i++)
+        {
+            var p = camera.WorldToScreen(line[i]);
+            if (i == 0)
+            {
+                path.MoveTo((float)p.X, (float)p.Y);
+            }
+            else
+            {
+                path.LineTo((float)p.X, (float)p.Y);
+            }
+        }
+
+        canvas.DrawPath(path, _remnantStroke);
+
+        var start = camera.WorldToScreen(line[0]);
+        canvas.DrawText("ostatak", (float)start.X + 4f, (float)start.Y - 6f, SKTextAlign.Left, _dimFont, _remnantText);
     }
 
     private void DrawFill(SKCanvas canvas, Camera2D camera, RenderScene scene)
