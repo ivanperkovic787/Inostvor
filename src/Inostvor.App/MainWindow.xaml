@@ -1883,7 +1883,18 @@
                                  FontSize="11" TextWrapping="Wrap"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                       <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetUtilizationLabel, Mode=OneWay}" FontSize="12"
-                                 ToolTipService.ToolTip="Neto: metal komada bez rupa / površina lima. Gabarit: okviri komada / površina lima." />
+                                 ToolTipService.ToolTip="Neto: metal komada bez rupa / površina lima. Gabarit: okvir reza / površina lima." />
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetUtilizationWithoutRemnantLabel, Mode=OneWay}" FontSize="12" />
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetMassLabel, Mode=OneWay}" FontSize="12"
+                                 ToolTipService.ToolTip="Masa = površina × debljina × gustoća materijala. Otpad = lim − pozicije − ostatak." />
+                      <ComboBox Header="Koristan ostatak (zadnji rez)" HorizontalAlignment="Stretch"
+                                SelectedIndex="{x:Bind ViewModel.Nesting.SheetRemnantModeIndex, Mode=TwoWay}">
+                        <ComboBoxItem Content="Bez ostatka" />
+                        <ComboBoxItem Content="Okomita crta (desno)" />
+                        <ComboBoxItem Content="Vodoravna crta (gore)" />
+                        <ComboBoxItem Content="L-crta (desno i gore)" />
+                        <ComboBoxItem Content="Stepenasta (zaobilazi komade)" />
+                      </ComboBox>
                       <Border Height="1" Margin="0,2"
                               Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                       <TextBlock Text="Margina od ruba (mm)" FontSize="12" />

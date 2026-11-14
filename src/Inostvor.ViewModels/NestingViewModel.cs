@@ -2681,8 +2681,14 @@ public sealed partial class NestingViewModel : ObservableObject
             }
 
             var net = SheetMetalArea.Utilization(OpenSheetMetalAreaMm2, sheet.Width, sheet.Height);
-            var gross = SheetMetalArea.Utilization(
-                OpenSheetPlacements.Sum(p => p.Placement.BoundingBox.Width * p.Placement.BoundingBox.Height), sheet.Width, sheet.Height);
+
+            // Gabarit = okvir reza (kao zeleni okvir na platnu); bez putanje: okvir svih postavljenih komada.
+            var okvir = SheetCutBounds ?? new Aabb(
+                OpenSheetPlacements.Min(p => p.Placement.BoundingBox.MinX),
+                OpenSheetPlacements.Min(p => p.Placement.BoundingBox.MinY),
+                OpenSheetPlacements.Max(p => p.Placement.BoundingBox.MaxX),
+                OpenSheetPlacements.Max(p => p.Placement.BoundingBox.MaxY));
+            var gross = SheetMetalArea.Utilization(okvir.Width * okvir.Height, sheet.Width, sheet.Height);
             return string.Create(CultureInfo.InvariantCulture, $"Iskoristivost {net * 100.0:0.0} % (gabarit {gross * 100.0:0.0} %)");
         }
     }
@@ -3286,6 +3292,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
         _layoutViolationCount = violations;
         OnPropertyChanged(nameof(OpenSheetUtilizationLabel));
+        OnPropertyChanged(nameof(OpenSheetMassLabel));
+        OnPropertyChanged(nameof(OpenSheetUtilizationWithoutRemnantLabel));
+        OnPropertyChanged(nameof(SheetRemnantModeIndex));
 
         // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
         // za rasporedom ni za klasifikacijom.

@@ -866,6 +866,13 @@ Inostvor.ViewModels.NestingViewModel.RefreshStrategySelection() -> void
 Inostvor.ViewModels.NestingViewModel.PlaceInHolesCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.OpenSheetMetalAreaMm2.get -> double
 Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.OpenSheetMassLabel.get -> string!
+Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.set -> void
+Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantAreaMm2.get -> double
+Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationWithoutRemnantLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetRemnantModeIndex.get -> int
+Inostvor.ViewModels.NestingViewModel.SheetRemnantModeIndex.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!

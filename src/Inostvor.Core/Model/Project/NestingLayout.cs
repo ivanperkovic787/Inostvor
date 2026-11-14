@@ -127,6 +127,31 @@ public sealed record NestedSheet
 
     /// <summary>N6.0: izvor <see cref="PartSpacingMm"/>.</summary>
     public NestingValueSource PartSpacingSource { get; init; } = NestingValueSource.Fallback;
+
+    /// <summary>Scenarij linije korisnog ostatka (zadnji rez od ruba do ruba lima). Zadano: nema ostatka.</summary>
+    public RemnantMode RemnantMode { get; init; } = RemnantMode.None;
+
+    /// <summary>Odmak linije ostatka od gabarita komada. [mm]</summary>
+    public double RemnantOffsetMm { get; init; } = 10.0;
+}
+
+/// <summary>Oblik linije zadnjeg reza kojim se odvaja koristan ostatak lima.</summary>
+public enum RemnantMode
+{
+    /// <summary>Bez ostatka.</summary>
+    None = 0,
+
+    /// <summary>Okomita crta: ostatak je desni dio lima.</summary>
+    Vertical = 1,
+
+    /// <summary>Vodoravna crta: ostatak je gornji dio lima.</summary>
+    Horizontal = 2,
+
+    /// <summary>L-crta: ostatak je desni i gornji pojas.</summary>
+    LShape = 3,
+
+    /// <summary>Stepenasta crta koja zaobilazi najistureniji komad.</summary>
+    Stepped = 4,
 }
 
 /// <summary>

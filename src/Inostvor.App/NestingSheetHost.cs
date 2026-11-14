@@ -275,6 +275,16 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             HudStage += "\n" + iskoristivost;
         }
 
+        if (_nesting.OpenSheetUtilizationWithoutRemnantLabel is { Length: > 0 } bezOstatka)
+        {
+            HudStage += "\n" + bezOstatka;
+        }
+
+        if (_nesting.OpenSheetMassLabel is { Length: > 0 } mase)
+        {
+            HudStage += "\n" + mase;
+        }
+
         // Lim leži u ishodištu: (0,0) je njegov donji lijevi kut, kao i u `Placement.Position`.
         //
         // KAMERA SE NE DIRA: `SetScene` bi uklopio pogled, a scena se mijenja na svaki pomak miša — granice
