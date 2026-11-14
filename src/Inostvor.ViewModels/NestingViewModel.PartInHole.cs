@@ -44,6 +44,44 @@ public sealed partial class NestingViewModel
         OnPropertyChanged(nameof(SelectedArrangeStrategyId));
         OnPropertyChanged(nameof(SelectedCutOrderStrategyId));
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+        RaiseStrategyFlags();
+    }
+
+    partial void OnSelectedCutOrderStrategyIdChanged(string value) => RaiseStrategyFlags();
+
+    private static bool IsId(string? current, string id) => string.Equals(current, id, StringComparison.Ordinal);
+
+    /// <summary>Prekidači redoslijeda rezanja (pritisnut = odabrano).</summary>
+    public bool CutOrderIsManual => IsId(SelectedCutOrderStrategyId, "manual");
+
+    /// <inheritdoc cref="CutOrderIsManual"/>
+    public bool CutOrderIsRowByRow => IsId(SelectedCutOrderStrategyId, "row-by-row");
+
+    /// <inheritdoc cref="CutOrderIsManual"/>
+    public bool CutOrderIsZigZag => IsId(SelectedCutOrderStrategyId, "zig-zag");
+
+    /// <inheritdoc cref="CutOrderIsManual"/>
+    public bool CutOrderIsNearest => IsId(SelectedCutOrderStrategyId, "nearest-neighbor");
+
+    /// <summary>Prekidači načina rasporeda (pritisnut = odabrano).</summary>
+    public bool ArrangeIsRows => IsId(SelectedArrangeStrategyId, "inostvor.arrange.rows");
+
+    /// <inheritdoc cref="ArrangeIsRows"/>
+    public bool ArrangeIsNfp => IsId(SelectedArrangeStrategyId, "inostvor.arrange.nfp");
+
+    /// <summary>Odabrani redoslijed razlikuje se od primijenjenog (strelice zelene).</summary>
+    public bool CutOrderChangePending
+        => !IsId(SelectedCutOrderStrategyId, AppliedCutOrderStrategyId);
+
+    private void RaiseStrategyFlags()
+    {
+        OnPropertyChanged(nameof(CutOrderIsManual));
+        OnPropertyChanged(nameof(CutOrderIsRowByRow));
+        OnPropertyChanged(nameof(CutOrderIsZigZag));
+        OnPropertyChanged(nameof(CutOrderIsNearest));
+        OnPropertyChanged(nameof(ArrangeIsRows));
+        OnPropertyChanged(nameof(ArrangeIsNfp));
+        OnPropertyChanged(nameof(CutOrderChangePending));
     }
 
     /// <summary>Minimalna uporabiva širina prostora u rupi [mm], iz profila posla (zadano 20).</summary>

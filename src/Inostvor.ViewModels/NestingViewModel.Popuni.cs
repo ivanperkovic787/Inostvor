@@ -146,6 +146,7 @@ public sealed partial class NestingViewModel
         }
 
         OnPropertyChanged(nameof(HasOpenGroupSheets));
+        OnPropertyChanged(nameof(CanResetOpenGroup));
         FillOpenGroupCommand.NotifyCanExecuteChanged();
         FillCommand.NotifyCanExecuteChanged();   // N6.1: Popuni ovisi i o tome jesu li limovi grupe prazni
     }

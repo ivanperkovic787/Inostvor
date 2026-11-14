@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -889,26 +889,6 @@ public sealed partial class MainWindow : Window
     public string AnchorGlyph(Inostvor.Core.Services.OriginAnchor? selected, string anchor)
         => string.Equals(selected?.ToString(), anchor, StringComparison.Ordinal) ? "◉" : "○";
 
-    /// <summary>Prekidači strategija: pritisnut je onaj čiji je id odabran (x:Bind funkcija, kao <see cref="AnchorGlyph"/>).</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Performance", "CA1822:Mark members as static",
-        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
-    public bool StrategyIs(string? selected, string id)
-        => string.Equals(selected, id, StringComparison.Ordinal);
-
-    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ApplyActiveBrush
-        = new(Microsoft.UI.Colors.LimeGreen);
-
-    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ApplyIdleBrush
-        = new(Microsoft.UI.Colors.Gray);
-
-    /// <summary>Strelice „primijeni redoslijed": zelene kad se odabir razlikuje od primijenjenog, inače sive.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Performance", "CA1822:Mark members as static",
-        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
-    public Microsoft.UI.Xaml.Media.Brush ApplyBrush(string? selected, string? applied)
-        => string.Equals(selected, applied, StringComparison.Ordinal) ? ApplyIdleBrush : ApplyActiveBrush;
-
     private void OnCutOrderStrategyClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string id })
@@ -918,11 +898,46 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void OnResetGroupNestingClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var upozorenje = ViewModel.Nesting.ResetGroupNestingWarning();
+            if (upozorenje is null)
+            {
+                return;
+            }
+
+            var potvrda = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>()
+                .ConfirmAsync("Poništi nesting grupe", upozorenje).ConfigureAwait(true);
+
+            if (potvrda)
+            {
+                ViewModel.Nesting.ResetGroupNesting();
+            }
+        }
+        catch (Exception ex)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogError(
+                App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MainWindow>>(),
+                ex,
+                "Poništavanje nestinga grupe nije uspjelo.");
+        }
+    }
+
     private void OnArrangeStrategyClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string id })
         {
-            ViewModel.Nesting.SelectedArrangeStrategyId = id;
+            ViewModel.Nesting.SelectedArrangeStrategyId = id switch
+            {
+                "rows" => "inostvor.arrange.rows",
+                "nfp" => "inostvor.arrange.nfp",
+                _ => id,
+            };
             ViewModel.Nesting.RefreshStrategySelection();
         }
     }

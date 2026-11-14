@@ -1,4 +1,4 @@
-<Window
+﻿<Window
     x:Class="Inostvor.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -1924,28 +1924,28 @@
               <StackPanel Orientation="Horizontal" Spacing="2"
                           Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}">
                 <ToggleButton Tag="manual" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedCutOrderStrategyId, 'manual'), Mode=OneWay}"
+                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsManual, Mode=OneWay}"
                               ToolTipService.ToolTip="Redoslijed rezanja: ručni (ostaje kakav jest)">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
                     <Path Data="M3,2 L3,12.5 L6,9.8 L8.2,14 L10.2,13 L8,8.8 L12,8.8 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" />
                   </Canvas></Viewbox>
                 </ToggleButton>
                 <ToggleButton Tag="row-by-row" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedCutOrderStrategyId, 'row-by-row'), Mode=OneWay}"
+                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsRowByRow, Mode=OneWay}"
                               ToolTipService.ToolTip="Redoslijed rezanja: red po red">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
                     <Path Data="M2,3 H13 M11,1.2 L13.2,3 L11,4.8 M2,8 H13 M11,6.2 L13.2,8 L11,9.8 M2,13 H13 M11,11.2 L13.2,13 L11,14.8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                   </Canvas></Viewbox>
                 </ToggleButton>
                 <ToggleButton Tag="zig-zag" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedCutOrderStrategyId, 'zig-zag'), Mode=OneWay}"
+                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsZigZag, Mode=OneWay}"
                               ToolTipService.ToolTip="Redoslijed rezanja: cik-cak">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
                     <Path Data="M2,3 H14 L2,8 H14 L2,13 H14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" />
                   </Canvas></Viewbox>
                 </ToggleButton>
                 <ToggleButton Tag="nearest-neighbor" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedCutOrderStrategyId, 'nearest-neighbor'), Mode=OneWay}"
+                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsNearest, Mode=OneWay}"
                               ToolTipService.ToolTip="Redoslijed rezanja: najbliža pozicija">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
                     <Path Data="M3.4,12 L8,4.8 L12.6,10" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeDashArray="2 1.2" />
@@ -1956,8 +1956,11 @@
                 </ToggleButton>
                 <Button Command="{x:Bind ViewModel.Nesting.ApplyCutOrderCommand}" Width="38" Height="34" Padding="0"
                         ToolTipService.ToolTip="Primijeni odabrani REDOSLIJED REZANJA na komade lima (zeleno = odabir se razlikuje od trenutnog). Ne mijenja položaje komada.">
-                  <FontIcon Glyph="&#xE8CB;" FontSize="16"
-                            Foreground="{x:Bind ApplyBrush(ViewModel.Nesting.SelectedCutOrderStrategyId, ViewModel.Nesting.AppliedCutOrderStrategyId), Mode=OneWay}" />
+                  <Grid>
+                    <FontIcon Glyph="&#xE8CB;" FontSize="16" Foreground="Gray" />
+                    <FontIcon Glyph="&#xE8CB;" FontSize="16" Foreground="LimeGreen"
+                              Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.CutOrderChangePending), Mode=OneWay}" />
+                  </Grid>
                 </Button>
               </StackPanel>
               <AppBarSeparator />
@@ -1970,20 +1973,16 @@
                    rasporeda zaključan, jer je plan već uzeo strategiju. -->
               <!-- NAČIN RASPOREDA: dva prekidača, pritisnut je točno jedan. Odabir se odmah sprema u posao. -->
               <StackPanel Orientation="Horizontal" Spacing="2"
-                          IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}"
                           Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}">
-                <ToggleButton Tag="inostvor.arrange.rows" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedArrangeStrategyId, 'inostvor.arrange.rows'), Mode=OneWay}"
+                <ToggleButton Tag="rows" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
+                              IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsRows, Mode=OneWay}"
                               ToolTipService.ToolTip="Raspored: po redovima (brzo, pravokutni gabariti)">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Rectangle Canvas.Left="1.5" Canvas.Top="2" Width="5.5" Height="5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                    <Rectangle Canvas.Left="9" Canvas.Top="2" Width="5.5" Height="5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                    <Rectangle Canvas.Left="1.5" Canvas.Top="9" Width="5.5" Height="5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                    <Rectangle Canvas.Left="9" Canvas.Top="9" Width="5.5" Height="5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
+                    <Path Data="M1.5,2 H7 V7 H1.5 Z M9,2 H14.5 V7 H9 Z M1.5,9 H7 V14 H1.5 Z M9,9 H14.5 V14 H9 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
                   </Canvas></Viewbox>
                 </ToggleButton>
-                <ToggleButton Tag="inostvor.arrange.nfp" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind StrategyIs(ViewModel.Nesting.SelectedArrangeStrategyId, 'inostvor.arrange.nfp'), Mode=OneWay}"
+                <ToggleButton Tag="nfp" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
+                              IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsNfp, Mode=OneWay}"
                               ToolTipService.ToolTip="Raspored: po obrisu (NFP) - komadi se uklapaju jedan u drugi">
                   <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
                     <Path Data="M1.5,1.5 H9 V6 H5.5 V9.5 H1.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
@@ -2008,6 +2007,14 @@
               <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}"
                       ToolTipService.ToolTip="POPUNI: preostale komade CIJELE grupe rasporedi na prazne pa na nove limove (zalihe redom kojim su upisane). Radi samo dok su limovi grupe prazni.">
                 <FontIcon Glyph="&#xE8A9;" FontSize="16" />
+              </Button>
+
+              <!-- PONIŠTI NESTING GRUPE: ukloni sve nestane limove grupe ovog lima (zalihe ostaju, komadi postaju
+                   neraspoređeni) pa proces kreće ispočetka. Traži potvrdu; Undo vraća. -->
+              <Button Click="OnResetGroupNestingClick"
+                      IsEnabled="{x:Bind ViewModel.Nesting.CanResetOpenGroup, Mode=OneWay}"
+                      ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
+                <FontIcon Glyph="&#xE777;" FontSize="16" />
               </Button>
 
               <!-- ADR-049: komad u rupi. Zadano ISKLJUCENO (profil posla). Gumb smjesta preostale komade u rupe vec

@@ -442,6 +442,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.4 4.4e: izbor raspoređivača živi u profilu posla — Undo i otvaranje projekta ga mijenjaju
         // kroz LoadDocument, pa se birač mora osvježiti ovdje, na istom signalu kao sve ostalo.
         OnPropertyChanged(nameof(SelectedArrangeStrategyId));
+        RaiseStrategyFlags();
 
         // Indeks Part.Id → PartItemViewModel: grupiranje radi nad domenskim `Part`-om (čista Core logika),
         // a prikaz treba ŽIVI VM (naziv, količina, pregled). Bez indeksa bi ovo bilo O(n²) po poziciji.
@@ -1324,6 +1325,7 @@ public sealed partial class NestingViewModel : ObservableObject
     partial void OnIsArrangingChanged(bool value)
     {
         OnPropertyChanged(nameof(CanChangeArrangeStrategy));
+        OnPropertyChanged(nameof(CanResetOpenGroup));
 
         // N5.11 M4: dvije operacije rasporeda se međusobno isključuju — dok jedna traje, druga nije dostupna.
         OnPropertyChanged(nameof(CanArrangeOpenSheet));
@@ -2342,6 +2344,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         NotifyOrderChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+        RaiseStrategyFlags();
     }
 
     /// <summary>
@@ -2992,6 +2995,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         NotifyOrderChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+        RaiseStrategyFlags();
     }
 
     /// <summary>Položaji odabranih komada u <c>Placements</c>, uzlazno. Prazno ako odabir nije na ovom limu.</summary>
@@ -3287,6 +3291,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // N4c: naredba traži barem dva komada; oznaka strategije prati stanje lima.
         ApplyCutOrderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+        RaiseStrategyFlags();
 
         // A2.2: gabarit se upravo preračunao, pa i prikazane koordinate moraju. Bez ovoga bi polja nakon
         // rotacije ili povlačenja pokazivala mjesto na kojem komad više nije.
@@ -3929,6 +3934,7 @@ public sealed partial class NestingViewModel : ObservableObject
         RecomputeSheetGCodeReadiness();   // N4: zatvaranje gasi i naredbu, inače bi ostala omogućena bez lima
         SheetToolpath = null;             // N4b: nema lima, nema putanje
         SheetCutBounds = null;            // B: ni gabarita reza
+        OnPropertyChanged(nameof(CanResetOpenGroup));
     }
 
     /// <summary>

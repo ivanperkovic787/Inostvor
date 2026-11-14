@@ -1482,3 +1482,14 @@ Inostvor.ViewModels.NestingViewModel.CanOpenPreviousSheet.get -> bool
 Inostvor.ViewModels.NestingViewModel.CanOpenNextSheet.get -> bool
 Inostvor.ViewModels.NestingViewModel.OpenPreviousSheet() -> bool
 Inostvor.ViewModels.NestingViewModel.OpenNextSheet() -> bool
+Inostvor.ViewModels.NestingViewModel.CutOrderIsManual.get -> bool
+Inostvor.ViewModels.NestingViewModel.CutOrderIsRowByRow.get -> bool
+Inostvor.ViewModels.NestingViewModel.CutOrderIsZigZag.get -> bool
+Inostvor.ViewModels.NestingViewModel.CutOrderIsNearest.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeIsRows.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeIsNfp.get -> bool
+Inostvor.ViewModels.NestingViewModel.CutOrderChangePending.get -> bool
+Inostvor.ViewModels.NestingViewModel.CanResetGroupNesting() -> bool
+Inostvor.ViewModels.NestingViewModel.CanResetOpenGroup.get -> bool
+Inostvor.ViewModels.NestingViewModel.ResetGroupNestingWarning() -> string?
+Inostvor.ViewModels.NestingViewModel.ResetGroupNesting() -> bool
