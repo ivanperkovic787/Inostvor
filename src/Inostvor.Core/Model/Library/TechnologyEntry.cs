@@ -52,6 +52,12 @@ public sealed record TechnologyEntry : IIdentifiable
     /// <summary>N6.0: zadani razmak između komada za ovaj materijal i debljinu. [mm] <c>null</c> = nije zadano.</summary>
     public double? PartSpacingMm { get; init; }
 
+    /// <summary>
+    /// Gustoća materijala. [kg/m³] <c>null</c> = nije zadano: mase se tada NE računaju (bez pogađanja po nazivu).
+    /// Kao margina i razmak, nije u <see cref="TechnologySettings"/> — ne ulazi u otisak dijela.
+    /// </summary>
+    public double? DensityKgPerM3 { get; init; }
+
     public IReadOnlyDictionary<string, string> Extra { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 }

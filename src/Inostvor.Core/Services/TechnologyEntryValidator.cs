@@ -53,6 +53,11 @@ public static class TechnologyEntryValidator
             NonNegative("Razmak komada (mm)", razmak, errors);
         }
 
+        if (entry.DensityKgPerM3 is { } gustoca)
+        {
+            Positive("Gustoća (kg/m³)", gustoca, errors);
+        }
+
         return errors.Count == 0 ? ValidationResult.Valid : new ValidationResult { Errors = errors };
     }
 

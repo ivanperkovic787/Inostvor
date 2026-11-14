@@ -46,6 +46,7 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         _defaultPostProcessorId = entry.DefaultPostProcessorId;
         _edgeMarginMm = entry.EdgeMarginMm ?? double.NaN;
         _partSpacingMm = entry.PartSpacingMm ?? double.NaN;
+        _densityKgPerM3 = entry.DensityKgPerM3 ?? double.NaN;
 
         _process = s.Process;
         _kerfWidth = s.KerfWidth;
@@ -103,6 +104,10 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     /// <summary>N6.0 (D2): zadani razmak komada za nove limove; <c>NaN</c> = nije zadano.</summary>
     [ObservableProperty]
     private double _partSpacingMm;
+
+    /// <summary>Gustoća materijala [kg/m³] za izračun masa; <c>NaN</c> = nije zadano (mase se ne računaju).</summary>
+    [ObservableProperty]
+    private double _densityKgPerM3;
 
     [ObservableProperty]
     private CutProcess _process;
@@ -260,6 +265,7 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         DefaultPostProcessorId = DefaultPostProcessorId,
         EdgeMarginMm = double.IsNaN(EdgeMarginMm) ? null : EdgeMarginMm,
         PartSpacingMm = double.IsNaN(PartSpacingMm) ? null : PartSpacingMm,
+        DensityKgPerM3 = double.IsNaN(DensityKgPerM3) ? null : DensityKgPerM3,
         Settings = _original.Settings with
         {
             Process = Process,

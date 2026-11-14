@@ -37,6 +37,15 @@ public sealed partial class TechnologyLibraryView : UserControl
     public Visibility BoolToVisibilityInverse(bool value)
         => value ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>Klik na uobičajeni materijal upisuje njegovu gustoću u polje (korisnik je i dalje može izmijeniti).</summary>
+    private void OnDensityPresetClick(object sender, ItemClickEventArgs e)
+    {
+        if (ViewModel.Editor is { } editor && e.ClickedItem is Inostvor.Core.Services.MaterialDensityPreset preset)
+        {
+            editor.DensityKgPerM3 = preset.KgPerM3;
+        }
+    }
+
     // Enum ComboBoxevi: SelectedItem je OneWay (VM → UI); natrag pišemo SAMO na korisničku promjenu.
     // TwoWay na value-type enum zna upisati null pri swapu Editor-a → NullReferenceException (WinUI x:Bind).
     private void OnProcessSelectionChanged(object sender, SelectionChangedEventArgs e)
