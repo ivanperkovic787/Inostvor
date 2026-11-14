@@ -321,7 +321,8 @@ public sealed partial class NestingViewModel
         IReadOnlyList<double> Kutovi,
         ISheetFillStrategy Strategija,
         IReadOnlyList<TechnologyEntry> Tehnologije,
-        NestingProfile Profil);
+        NestingProfile Profil,
+        NestedSheet? Nasljedi = null);
 
     /// <summary>Ishod pozadinskog rada: rezultat planera ili dio bez valjane NFP geometrije (D5). Nikad oboje.</summary>
     private int _uRupamaPopuna;
@@ -382,7 +383,7 @@ public sealed partial class NestingViewModel
         var strategija = (ISheetFillStrategy)_arrange!.Resolve(ArrangeStrategyIdOf(profil));
         return (
             FillGroupOutcome.NothingToFill,
-            new PlanPopune(key, raspored, zaliha, preostalo, trazeno, konture, gabariti, kutovi, strategija, _job.Technologies, profil));
+            new PlanPopune(key, raspored, zaliha, preostalo, trazeno, konture, gabariti, kutovi, strategija, _job.Technologies, profil, _nasljedniLim));
     }
 
     // ---- Rad (pozadinska dretva) -------------------------------------------------------------------------
@@ -587,12 +588,23 @@ public sealed partial class NestingViewModel
             && SheetFit.FitsAlone(ploha, plan.Kutovi.Select(kut => plan.Gabariti[(partId, kut)]));
 
         NestedSheet Predlozak(SheetStock zaliha)
-            => SheetNestingDefaults.Apply(
+        {
+            var osnova = SheetNestingDefaults.Apply(
                 new NestedSheet { SheetStockId = zaliha.Id, MachineId = plan.Grupa.MachineId },
                 plan.Tehnologije,
                 plan.Grupa.Material,
                 plan.Grupa.ThicknessMm,
                 plan.Profil);
+            return plan.Nasljedi is { } n
+                ? osnova with
+                {
+                    EdgeMarginMm = n.EdgeMarginMm,
+                    EdgeMarginSource = n.EdgeMarginSource,
+                    PartSpacingMm = n.PartSpacingMm,
+                    PartSpacingSource = n.PartSpacingSource,
+                }
+                : osnova;
+        }
 
         try
         {

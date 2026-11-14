@@ -10,6 +10,9 @@ namespace Inostvor.ViewModels;
 /// </summary>
 public sealed partial class NestingViewModel
 {
+    /// <summary>Lim čiju marginu i razmak nasljeđuju novi limovi tijekom Presloži grupu (inače <c>null</c>).</summary>
+    private NestedSheet? _nasljedniLim;
+
     /// <summary>Nestani limovi grupe otvorenog lima (svi formati zalihe grupe).</summary>
     private List<NestedSheet> OpenGroupLayoutSheets()
     {
@@ -63,20 +66,39 @@ public sealed partial class NestingViewModel
         SheetArrangeOperationOutcome neuspjeh, CancellationToken cancellationToken)
     {
         if (OpenSheetGroupKey is not { } key
+            || OpenSheet is not { } otvoren
             || _job.NestingLayout is not { } prije
-            || OpenGroupLayoutSheets().Any(s => s.Placements.Any(p => p.LockedByUser))
-            || !ResetGroupNesting())
+            || OpenGroupLayoutSheets().Any(s => s.Placements.Any(p => p.LockedByUser)))
         {
             return neuspjeh;
         }
 
+        // Limovi ostaju (margina/razmak i izvor svakog lima se čuvaju, lim ostaje otvoren) — prazne se samo komadi.
+        var ids = OpenGroupLayoutSheets().Select(s => s.Id).ToHashSet();
+        _job.NestingLayout = prije with
+        {
+            Sheets = [.. prije.Sheets.Select(s => ids.Contains(s.Id) ? s with { Placements = [] } : s)],
+        };
+        _job.NotifyEditedWithoutReprocess("Presloži grupu");
+        Refresh();
+
         var grupa = Groups.FirstOrDefault(g => g.Key == key);
-        var ishod = grupa is null
-            ? FillGroupOutcome.Unavailable
-            : await FillGroupAsync(grupa, cancellationToken).ConfigureAwait(true);
+        FillGroupOutcome ishod;
+        _nasljedniLim = otvoren;   // novi (preljevni) limovi nasljeđuju marginu i razmak otvorenog lima
+        try
+        {
+            ishod = grupa is null
+                ? FillGroupOutcome.Unavailable
+                : await FillGroupAsync(grupa, cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            _nasljedniLim = null;
+        }
 
         if (ishod is FillGroupOutcome.AllPlaced or FillGroupOutcome.Partial)
         {
+            OpenSheetById(otvoren.Id);
             return SheetArrangeOperationOutcome.Success;
         }
 
