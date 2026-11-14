@@ -1,4 +1,5 @@
 using System.Globalization;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels;
@@ -51,6 +52,41 @@ public sealed partial class NestingViewModel
         }
 
         return tekst + "\nMože se vratiti s Undo.";
+    }
+
+    /// <summary>
+    /// Presloži lim nije uspio složiti sve na jedan lim: cijela grupa se slaže ispočetka (poništi + Popuni), pa višak
+    /// prelazi na idući lim iste zalihe ili novi. Ne radi se kad grupa ima zaključanih komada; ako Popuni ne uspije,
+    /// vraća se prethodni raspored.
+    /// </summary>
+    private async Task<SheetArrangeOperationOutcome> PreslozGrupuUmjestoLimaAsync(
+        SheetArrangeOperationOutcome neuspjeh, CancellationToken cancellationToken)
+    {
+        if (OpenSheetGroupKey is not { } key
+            || _job.NestingLayout is not { } prije
+            || OpenGroupLayoutSheets().Any(s => s.Placements.Any(p => p.LockedByUser))
+            || !ResetGroupNesting())
+        {
+            return neuspjeh;
+        }
+
+        var grupa = Groups.FirstOrDefault(g => g.Key == key);
+        var ishod = grupa is null
+            ? FillGroupOutcome.Unavailable
+            : await FillGroupAsync(grupa, cancellationToken).ConfigureAwait(true);
+
+        if (ishod is FillGroupOutcome.AllPlaced or FillGroupOutcome.Partial)
+        {
+            return SheetArrangeOperationOutcome.Success;
+        }
+
+        // Nije uspjelo: vrati stari raspored (poruka Popuni ostaje).
+        var poruka = ArrangeStatus;
+        _job.NestingLayout = prije;
+        _job.NotifyEditedWithoutReprocess("Vrati nesting grupe");
+        Refresh();
+        ArrangeStatus = string.IsNullOrEmpty(poruka) ? "Komadi pojedinačno stanu, ali ne svi zajedno na ovaj lim." : poruka;
+        return neuspjeh;
     }
 
     /// <summary>Uklanja sve nestane limove grupe otvorenog lima. Jedan korak povijesti.</summary>

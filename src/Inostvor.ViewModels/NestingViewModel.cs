@@ -1598,6 +1598,15 @@ public sealed partial class NestingViewModel : ObservableObject
         // 5. Commit.
         var ishod = PredajRaspored(plan, rad.Rezultat!);
 
+        // „Presloži lim": svi komadi ne staju na ovaj lim (npr. nakon veće margine) → komplet grupe se slaže
+        // ispočetka (poništi + Popuni), pa višak ide na idući lim.
+        if (ishod == SheetArrangeOperationOutcome.CannotArrangeAll
+            && opseg is OpsegRasporeda.Lim or OpsegRasporeda.Sve
+            && !cancellationToken.IsCancellationRequested)
+        {
+            ishod = await PreslozGrupuUmjestoLimaAsync(ishod, cancellationToken).ConfigureAwait(true);
+        }
+
         // Uspješno preslagivanje gasi „POTREBNO PRESLAGIVANJE". Prije toga upozorenje ne smije nestati samo zato
         // što je prikazano. Preslagivanje je prošlo i preko gatea, pa se spremnost lima preračuna.
         // NoChange = lim je već valjano presložen (raspoređivač nema što mijenjati): i to je „korisnik je preslagao".
