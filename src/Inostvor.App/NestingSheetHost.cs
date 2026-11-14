@@ -269,6 +269,12 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
                 : FormattableString.Invariant(
                     $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru{razmakTekst}");
 
+        // Iskoristivost otvorenog lima i na platnu (isti tekst kao u Svojstvima lima).
+        if (_nesting.OpenSheetUtilizationLabel is { Length: > 0 } iskoristivost)
+        {
+            HudStage += "\n" + iskoristivost;
+        }
+
         // Lim leži u ishodištu: (0,0) je njegov donji lijevi kut, kao i u `Placement.Position`.
         //
         // KAMERA SE NE DIRA: `SetScene` bi uklopio pogled, a scena se mijenja na svaki pomak miša — granice
