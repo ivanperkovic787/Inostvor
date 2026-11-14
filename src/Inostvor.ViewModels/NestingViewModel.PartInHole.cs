@@ -35,6 +35,17 @@ public sealed partial class NestingViewModel
         }
     }
 
+    /// <summary>
+    /// Ponovno objavi odabrane strategije (rasporeda i redoslijeda). Prekidači u traci se ponovno usklade i kad je
+    /// klik pokušao otpustiti već odabranu strategiju (točno jedna ostaje pritisnuta).
+    /// </summary>
+    public void RefreshStrategySelection()
+    {
+        OnPropertyChanged(nameof(SelectedArrangeStrategyId));
+        OnPropertyChanged(nameof(SelectedCutOrderStrategyId));
+        OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+    }
+
     /// <summary>Minimalna uporabiva širina prostora u rupi [mm], iz profila posla (zadano 20).</summary>
     public double PartInHoleMinSizeMm => PartInHoleSettings.MinSizeMm(_job.NestingProfile);
 

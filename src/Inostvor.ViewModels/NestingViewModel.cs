@@ -1700,7 +1700,102 @@ public sealed partial class NestingViewModel : ObservableObject
         // S pozadinske dretve UI se dira SAMO kroz dispatcher; bez njega (headless) faza i napredak se ne javljaju.
         _dispatcher?.Enqueue(() => UdjiUTrazenje(generacija));
         var napredak = _dispatcher is null ? null : new NapredakRasporeda(this, generacija);
-        return RadRasporeda.Gotov(strategija.Arrange(plan.Ulaz, izvor, napredak, cancellationToken));
+        Volatile.Write(ref _uRupamaRaspored, 0);
+        var prvi = strategija.Arrange(plan.Ulaz, izvor, napredak, cancellationToken);
+
+        // NoChange = komadi su već točno gdje bi ih prolaz 1 stavio; „Komad u rupi" ih svejedno smije premjestiti.
+        var osnova = prvi.Outcome == SheetArrangeOutcome.NoChange && plan.URupe
+            ? SheetArrangeResult.Success(plan.Ulaz.Placements)
+            : prvi;
+        return RadRasporeda.Gotov(
+            plan.URupe && osnova.Outcome == SheetArrangeOutcome.Success
+                ? DvoprolaznoURupe(strategija, plan, izvor, osnova, prvi, cancellationToken)
+                : prvi);
+    }
+
+    private int _uRupamaRaspored;
+
+    /// <summary>
+    /// ADR-049 („Komad u rupi"), POZADINSKA DRETVA: prolaz 1 je običan raspored. Zatim se komadi premještaju u rupe,
+    /// domaćini i unutarnji komadi se ZAKLJUČAJU (<see cref="SheetArrangeInput.Fixed"/>), a ostali kandidati se NFP-om
+    /// slažu oko njih u oslobođeni prostor. Ponavlja se dok premještaja ima (najviše 3×). Zaključani komadi lima i
+    /// komadi izvan odabira se nikad ne miču. Ako drugi prolaz ne uspije, ostaje prethodni valjani rezultat.
+    /// </summary>
+    private SheetArrangeResult DvoprolaznoURupe(
+        INfpSheetArrangeStrategy strategija,
+        PlanRasporeda plan,
+        INfpProvider izvor,
+        SheetArrangeResult prvi,
+        SheetArrangeResult original,
+        CancellationToken token)
+    {
+        var kandidatIds = plan.Ulaz.Placements.Select(p => p.Id).ToHashSet();
+        var fiksniIds = plan.Ulaz.Fixed.Select(p => p.Id).ToHashSet();
+        var rotacije = plan.Ulaz.AllowedRotationsDegrees;
+
+        var trenutni = prvi;                      // posljednji VALJANI rezultat (samo kandidati)
+        var zamrznuti = new HashSet<Guid>();      // domaćini + unutarnji komadi (podskup kandidata)
+        var premjesteno = 0;
+
+        for (var krug = 0; krug < 3; krug++)
+        {
+            token.ThrowIfCancellationRequested();
+
+            var lim = plan.Lim with { Placements = [.. plan.Ulaz.Fixed, .. trenutni.Placements] };
+            var rel = PartInHoleFiller.Relocate(
+                lim, plan.Konture, rotacije, plan.URupeMinMm, plan.Ulaz.UsableSheetBounds, fiksniIds.Concat(zamrznuti).ToList());
+            if (rel.PlacedTotal == 0)
+            {
+                break;
+            }
+
+            var noviZamrznuti = zamrznuti.Concat(rel.MovedIds).Concat(rel.HostIds).Where(kandidatIds.Contains).ToHashSet();
+            var fiksniSada = rel.Placements.Where(p => fiksniIds.Contains(p.Id) || noviZamrznuti.Contains(p.Id)).ToList();
+            var slobodni = rel.Placements
+                .Where(p => kandidatIds.Contains(p.Id) && !noviZamrznuti.Contains(p.Id))
+                .Select(p => p with { Position = new Point2(-1.0e6, -1.0e6) })
+                .ToList();
+
+            // Zaključani u ugovoru moraju imati gabarit pod SVOJIM kutom.
+            if (fiksniSada.Any(f => !plan.Ulaz.OrientedBounds.ContainsKey(new SheetArrangeOrientationKey(f.Id, f.RotationDegrees))))
+            {
+                break;
+            }
+
+            SheetArrangeResult drugi;
+            if (slobodni.Count == 0)
+            {
+                drugi = SheetArrangeResult.Success([]);
+            }
+            else
+            {
+                drugi = strategija.Arrange(
+                    plan.Ulaz with { Placements = slobodni, Fixed = fiksniSada },
+                    izvor,
+                    null,
+                    token);
+                if (drugi.Outcome != SheetArrangeOutcome.Success)
+                {
+                    break;   // zadrži prethodni valjani rezultat
+                }
+            }
+
+            trenutni = SheetArrangeResult.Success(
+            [
+                .. fiksniSada.Where(p => kandidatIds.Contains(p.Id)),
+                .. drugi.Placements,
+            ]);
+            zamrznuti = noviZamrznuti;
+            premjesteno += rel.PlacedTotal;
+        }
+
+        if (premjesteno == 0)
+        {
+            return original;
+        }
+
+        Interlocked.Add(ref _uRupamaRaspored, premjesteno);
+        return trenutni;
     }
 
     /// <summary>N5.10: napredak pretrage (komad k / N) ide na UI dretvu; primjenjuje se samo za tekuću generaciju i fazu.</summary>
@@ -1794,7 +1889,9 @@ public sealed partial class NestingViewModel : ObservableObject
         IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> Konture,
         IReadOnlyList<NfpVariantKey> DodatneVarijante,
         OpsegRasporeda Opseg,
-        IReadOnlyList<Placement> Novi);
+        IReadOnlyList<Placement> Novi,
+        bool URupe = false,
+        double URupeMinMm = 20.0);
 
     /// <summary>Naziv dijela komada (novog ili već na limu) za poruku operateru; <c>null</c> ako se ne može razriješiti.</summary>
     private string? NazivPozicije(PlanRasporeda plan, Guid? placementId)
@@ -1968,7 +2065,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
         return (
             SheetArrangeOperationOutcome.NoChange,
-            new PlanRasporeda(sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg, novi));
+            new PlanRasporeda(
+                sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg, novi,
+                PartInHoleSettings.IsEnabled(profile), PartInHoleSettings.MinSizeMm(profile)));
     }
 
     /// <summary>
@@ -2142,7 +2241,22 @@ public sealed partial class NestingViewModel : ObservableObject
                 .. plan.Novi.Select(n => rezultat[n.Id]),
             ],
         };
-        novaPloca = RelocateIntoHoles(novaPloca, OpenSheet?.Id == sheet.Id ? OpenSheetBounds : null, out var uRupama);
+        int uRupama;
+        if (plan.Strategija is INfpSheetArrangeStrategy)
+        {
+            // NFP put je komade u rupe već smjestio dvoprolazno (DvoprolaznoURupe) — bez dodatnog premještanja.
+            uRupama = Volatile.Read(ref _uRupamaRaspored);
+        }
+        else
+        {
+            novaPloca = RelocateIntoHoles(novaPloca, OpenSheet?.Id == sheet.Id ? OpenSheetBounds : null, out uRupama);
+        }
+
+        if (plan.URupe && uRupama > 0)
+        {
+            // Unutarnji komad se reže prije komada u čijoj je rupi.
+            novaPloca = novaPloca with { Placements = [.. PartInHoleFiller.InnerBeforeHost(novaPloca, plan.Konture)] };
+        }
         ReplaceSheet(
             layout,
             novaPloca,

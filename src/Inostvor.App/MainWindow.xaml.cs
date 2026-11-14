@@ -889,6 +889,44 @@ public sealed partial class MainWindow : Window
     public string AnchorGlyph(Inostvor.Core.Services.OriginAnchor? selected, string anchor)
         => string.Equals(selected?.ToString(), anchor, StringComparison.Ordinal) ? "◉" : "○";
 
+    /// <summary>Prekidači strategija: pritisnut je onaj čiji je id odabran (x:Bind funkcija, kao <see cref="AnchorGlyph"/>).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public bool StrategyIs(string? selected, string id)
+        => string.Equals(selected, id, StringComparison.Ordinal);
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ApplyActiveBrush
+        = new(Microsoft.UI.Colors.LimeGreen);
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ApplyIdleBrush
+        = new(Microsoft.UI.Colors.Gray);
+
+    /// <summary>Strelice „primijeni redoslijed": zelene kad se odabir razlikuje od primijenjenog, inače sive.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public Microsoft.UI.Xaml.Media.Brush ApplyBrush(string? selected, string? applied)
+        => string.Equals(selected, applied, StringComparison.Ordinal) ? ApplyIdleBrush : ApplyActiveBrush;
+
+    private void OnCutOrderStrategyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id })
+        {
+            ViewModel.Nesting.SelectedCutOrderStrategyId = id;
+            ViewModel.Nesting.RefreshStrategySelection();
+        }
+    }
+
+    private void OnArrangeStrategyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id })
+        {
+            ViewModel.Nesting.SelectedArrangeStrategyId = id;
+            ViewModel.Nesting.RefreshStrategySelection();
+        }
+    }
+
     /// <summary>
     /// Desni KLIK na limu (bez povlačenja — pan je i dalje na desnom POVLAČENJU). Izbornik se otvara samo kad
     /// je pogođen komad: <c>PrepareContextMenu</c> to javi i usput pripremi selekciju, a ako nije pogođeno

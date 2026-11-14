@@ -862,6 +862,7 @@ Inostvor.ViewModels.NestingViewModel.CanPlaceInHoles() -> bool
 Inostvor.ViewModels.NestingViewModel.PartInHoleEnabled.get -> bool
 Inostvor.ViewModels.NestingViewModel.PartInHoleEnabled.set -> void
 Inostvor.ViewModels.NestingViewModel.PartInHoleMinSizeMm.get -> double
+Inostvor.ViewModels.NestingViewModel.RefreshStrategySelection() -> void
 Inostvor.ViewModels.NestingViewModel.PlaceInHolesCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.OpenSheetMetalAreaMm2.get -> double
 Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationLabel.get -> string!

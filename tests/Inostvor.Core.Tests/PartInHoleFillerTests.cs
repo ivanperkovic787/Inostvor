@@ -148,6 +148,30 @@ public sealed class PartInHoleFillerTests
     }
 
     [Fact]
+    public void Relocate_does_not_move_immovable_parts()
+    {
+        var (sheet, _, small, _, contours) = RelocScene();
+
+        var result = PartInHoleFiller.Relocate(sheet, contours, [0.0], 20.0, new Aabb(10, 10, 490, 490), [small.Id]);
+
+        result.PlacedTotal.ShouldBe(0);
+        result.Placements.Single(p => p.Id == small.Id).Position.ShouldBe(small.Position);
+    }
+
+    [Fact]
+    public void InnerBeforeHost_puts_a_part_lying_in_a_hole_before_its_host()
+    {
+        var (sheet, _, small, host, contours) = RelocScene();
+        var inside = small with { Position = new Point2(125, 125), BoundingBox = new Aabb(125, 125, 145, 145) };
+        var ordered = PartInHoleFiller.InnerBeforeHost(sheet with { Placements = [host, inside] }, contours);
+
+        ordered.Select(p => p.Id).ShouldBe([inside.Id, host.Id]);
+
+        // Komad izvan rupe ne mijenja poredak.
+        PartInHoleFiller.InnerBeforeHost(sheet, contours).Select(p => p.Id).ShouldBe([host.Id, small.Id]);
+    }
+
+    [Fact]
     public void Relocate_does_nothing_when_the_hole_is_below_the_minimum()
     {
         var (sheet, _, _, _, contours) = RelocScene();

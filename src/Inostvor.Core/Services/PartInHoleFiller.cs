@@ -263,7 +263,8 @@ public static class PartInHoleFiller
         IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart,
         IReadOnlyList<double> rotations,
         double minHoleMm,
-        Aabb? usable)
+        Aabb? usable,
+        IReadOnlyCollection<Guid>? immovableIds = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(contoursByPart);
@@ -302,11 +303,12 @@ public static class PartInHoleFiller
         var orderedHoles = holes.OrderBy(h => h.Box.Width * h.Box.Height).ThenBy(h => h.Index).ToList();
         var candidates = sheet.Placements
             .Where(p => !p.LockedByUser
+                && (immovableIds is null || !immovableIds.Contains(p.Id))
                 && p.Mirror == MirrorMode.None
                 && metalOf.ContainsKey(p.Id)
                 && !hostsWithHoles.Contains(p.Id)
-                && !holes.Any(h => h.HostId != p.Id && h.Box.Contains(p.BoundingBox)))
-            .OrderByDescending(p => p.BoundingBox.Width * p.BoundingBox.Height)
+                && !holes.Any(h => h.HostId != p.Id && h.Box.Contains(metalOf[p.Id].Bounds)))
+            .OrderByDescending(p => metalOf[p.Id].Bounds.Width * metalOf[p.Id].Bounds.Height)
             .ToList();
 
         var relocated = new Dictionary<Guid, Placement>();
@@ -380,6 +382,108 @@ public static class PartInHoleFiller
         }
 
         return new PartInHoleResult(ordered, relocated.Count, placedByPart, exhausted, [.. relocated.Keys], [.. inserted.Keys]);
+    }
+
+    /// <summary>
+    /// Redoslijed rezanja: svaki komad koji leži u rupi drugog komada ide PRIJE tog komada (najmanja obuhvatna rupa je
+    /// domaćin; unutarnji među sobom i ostali zadržavaju zatečeni poredak). Bez komada u rupama vraća isti poredak.
+    /// </summary>
+    public static IReadOnlyList<Placement> InnerBeforeHost(
+        NestedSheet sheet,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(contoursByPart);
+
+        var holes = new List<(Guid HostId, Aabb Box)>();
+        foreach (var host in sheet.Placements)
+        {
+            if (!contoursByPart.TryGetValue(host.PartId, out var contours))
+            {
+                continue;
+            }
+
+            var transform = new PlacementTransform(host);
+            foreach (var contour in contours)
+            {
+                if (contour.Kind == ContourKind.Hole && contour.Polyline.Count > 0)
+                {
+                    holes.Add((host.Id, BoxOf(transform.Apply(contour))));
+                }
+            }
+        }
+
+        var innerOf = new Dictionary<Guid, List<Placement>>();
+        var isInner = new HashSet<Guid>();
+        foreach (var piece in sheet.Placements)
+        {
+            // Gabarit iz geometrije, ne iz zapisanog BoundingBox-a (izvedeni podatak može biti zastario).
+            if (!contoursByPart.TryGetValue(piece.PartId, out var pieceContours))
+            {
+                continue;
+            }
+
+            var pieceBox = PlacedMetal.From(piece, pieceContours).Bounds;
+            var best = holes
+                .Where(h => h.HostId != piece.Id && h.Box.Contains(pieceBox))
+                .OrderBy(h => h.Box.Width * h.Box.Height)
+                .Select(h => ((Guid HostId, Aabb Box)?)h)
+                .FirstOrDefault();
+            if (best is null)
+            {
+                continue;
+            }
+
+            if (!innerOf.TryGetValue(best.Value.HostId, out var list))
+            {
+                innerOf[best.Value.HostId] = list = [];
+            }
+
+            list.Add(piece);
+            isInner.Add(piece.Id);
+        }
+
+        if (innerOf.Count == 0)
+        {
+            return sheet.Placements;
+        }
+
+        var ordered = new List<Placement>(sheet.Placements.Count);
+        var emitted = new HashSet<Guid>();
+
+        void Emit(Placement p)
+        {
+            if (!emitted.Add(p.Id))
+            {
+                return;
+            }
+
+            if (innerOf.TryGetValue(p.Id, out var inner))
+            {
+                foreach (var i in inner)
+                {
+                    Emit(i);
+                }
+            }
+
+            ordered.Add(p);
+        }
+
+        foreach (var p in sheet.Placements)
+        {
+            if (!isInner.Contains(p.Id))
+            {
+                Emit(p);
+            }
+        }
+
+        // Ciklus (komad čiji je domaćin njegov unutarnji) ne postoji u geometriji, ali ništa ne smije nestati.
+        foreach (var p in sheet.Placements)
+        {
+            Emit(p);
+        }
+
+        return ordered;
     }
 
     private static (Placement Placement, PlacedMetal Metal)? TryPlaceInHole(
