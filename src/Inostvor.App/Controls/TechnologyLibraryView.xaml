@@ -218,6 +218,10 @@
           <StackPanel Orientation="Horizontal" Spacing="6">
             <NumberBox Width="160" Value="{x:Bind ViewModel.Editor.DensityKgPerM3, Mode=TwoWay}" Minimum="0" SmallChange="10"
                        PlaceholderText="nije zadano" />
+            <Button Command="{x:Bind ViewModel.ApplyDensityToMaterialCommand}"
+                    ToolTipService.ToolTip="Primijeni ovu gustoću na SVE tehnologije istog materijala (sprema odmah)">
+              <FontIcon Glyph="&#xE762;" FontSize="14" />
+            </Button>
             <Button ToolTipService.ToolTip="Tablica uobičajenih gustoća">
               <FontIcon Glyph="&#xE71D;" FontSize="14" />
               <Button.Flyout>

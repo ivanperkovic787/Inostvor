@@ -92,6 +92,7 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
         }
 
         RaiseSaveGateChanged();
+        ApplyDensityToMaterialCommand.NotifyCanExecuteChanged();
     }
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -99,6 +100,11 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
         if (e.PropertyName is nameof(TechnologyEditorViewModel.IsValid) or nameof(TechnologyEditorViewModel.ValidationMessage))
         {
             RaiseSaveGateChanged();
+        }
+
+        if (e.PropertyName is nameof(TechnologyEditorViewModel.DensityKgPerM3))
+        {
+            ApplyDensityToMaterialCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -138,6 +144,42 @@ public sealed partial class TechnologyLibraryViewModel : ObservableObject
         _repository.Save(entry);
         Refresh();
         SelectedEntry = Entries.FirstOrDefault(e => e.Id == entry.Id);
+    }
+
+    private bool CanApplyDensityToMaterial()
+        => Editor is { } e && double.IsFinite(e.DensityKgPerM3) && e.DensityKgPerM3 > 0.0;
+
+    /// <summary>
+    /// Upisuje gustoću iz editora u SVE tehnologije istog materijala odjednom (spremljeno odmah; ostala polja svake
+    /// tehnologije ostaju kakva jesu). Trenutna tehnologija ostaje otvorena, a njezine ostale nespremljene izmjene
+    /// se spremaju tek tipkom Spremi.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanApplyDensityToMaterial))]
+    private void ApplyDensityToMaterial()
+    {
+        if (Editor is not { } editor || !CanApplyDensityToMaterial())
+        {
+            return;
+        }
+
+        var gustoca = editor.DensityKgPerM3;
+        var materijal = editor.Material;
+        var trenutni = editor.Id;
+        foreach (var entry in _repository.GetAll())
+        {
+            if (string.Equals(entry.Material, materijal, StringComparison.OrdinalIgnoreCase)
+                && entry.DensityKgPerM3 != gustoca)
+            {
+                _repository.Save(entry with { DensityKgPerM3 = gustoca });
+            }
+        }
+
+        Refresh();
+        if (Entries.FirstOrDefault(e => e.Id == trenutni) is { } ponovno)
+        {
+            // Otvaranje iznova učitava spremljeno stanje trenutne tehnologije (isto kao nakon Spremi).
+            SelectedEntry = ponovno;
+        }
     }
 
     [RelayCommand]
