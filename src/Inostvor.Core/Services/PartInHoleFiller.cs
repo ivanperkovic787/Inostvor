@@ -199,7 +199,7 @@ public static class PartInHoleFiller
             foreach (var hole in orderedHoles)
             {
                 var found = TryPlaceInHole(
-                    sheet, unit, hole.Box, rotations, spacing, usable, metals, ref evaluations, out var hitBudget);
+                    sheet, unit, hole.Box, rotations, spacing, usable, metals, MaxEvaluations, ref evaluations, out var hitBudget);
                 exhausted |= hitBudget;
                 if (found is null)
                 {
@@ -238,6 +238,131 @@ public static class PartInHoleFiller
         return new PartInHoleResult(ordered, total, placedByPart, exhausted);
     }
 
+    /// <summary>
+    /// Premješta VEĆ postavljene komade u rupe drugih komada (automatski dio „Komad u rupi"). Premještaju se samo komadi koji
+    /// nisu zaključani, nisu zrcaljeni, sami nemaju uporabivu rupu i već nisu u rupi. Najveći prvi; komad zadržava svoj
+    /// <see cref="Placement.Id"/>. Ishod: <see cref="PartInHoleResult.PlacedTotal"/> = broj premještenih komada.
+    /// </summary>
+    public static PartInHoleResult Relocate(
+        NestedSheet sheet,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart,
+        IReadOnlyList<double> rotations,
+        double minHoleMm,
+        Aabb? usable)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(contoursByPart);
+        ArgumentNullException.ThrowIfNull(rotations);
+
+        var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var metalOf = new Dictionary<Guid, PlacedMetal>();
+        var holes = new List<(Guid HostId, Aabb Box, int Index)>();
+        var hostsWithHoles = new HashSet<Guid>();
+
+        foreach (var host in sheet.Placements)
+        {
+            if (!contoursByPart.TryGetValue(host.PartId, out var contours))
+            {
+                continue;
+            }
+
+            metalOf[host.Id] = PlacedMetal.From(host, contours);
+            var transform = new PlacementTransform(host);
+            foreach (var contour in contours)
+            {
+                if (contour.Kind != ContourKind.Hole || contour.Polyline.Count == 0)
+                {
+                    continue;
+                }
+
+                var box = BoxOf(transform.Apply(contour));
+                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                {
+                    holes.Add((host.Id, box, holes.Count));
+                    hostsWithHoles.Add(host.Id);
+                }
+            }
+        }
+
+        var orderedHoles = holes.OrderBy(h => h.Box.Width * h.Box.Height).ThenBy(h => h.Index).ToList();
+        var candidates = sheet.Placements
+            .Where(p => !p.LockedByUser
+                && p.Mirror == MirrorMode.None
+                && metalOf.ContainsKey(p.Id)
+                && !hostsWithHoles.Contains(p.Id)
+                && !holes.Any(h => h.HostId != p.Id && h.Box.Contains(p.BoundingBox)))
+            .OrderByDescending(p => p.BoundingBox.Width * p.BoundingBox.Height)
+            .ToList();
+
+        var relocated = new Dictionary<Guid, Placement>();
+        var inserted = new Dictionary<Guid, List<Placement>>();
+        var placedByPart = new Dictionary<Guid, int>();
+        var evaluations = 0;
+        var exhausted = false;
+
+        foreach (var candidate in candidates)
+        {
+            if (exhausted)
+            {
+                break;
+            }
+
+            var unit = new PartInHoleCandidate(candidate.PartId, contoursByPart[candidate.PartId], 1);
+            var others = metalOf.Where(kv => kv.Key != candidate.Id).Select(kv => kv.Value).ToList();
+
+            foreach (var hole in orderedHoles)
+            {
+                if (hole.HostId == candidate.Id)
+                {
+                    continue;
+                }
+
+                var found = TryPlaceInHole(
+                    sheet, unit, hole.Box, rotations, spacing, usable, others, MaxEvaluations, ref evaluations, out var hitBudget);
+                exhausted |= hitBudget;
+                if (found is null)
+                {
+                    if (exhausted)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                var moved = found.Value.Placement with { Id = candidate.Id };
+                relocated[candidate.Id] = moved;
+                metalOf[candidate.Id] = PlacedMetal.From(moved, unit.Contours);
+                if (!inserted.TryGetValue(hole.HostId, out var list))
+                {
+                    inserted[hole.HostId] = list = [];
+                }
+
+                list.Add(moved);
+                placedByPart[candidate.PartId] = placedByPart.GetValueOrDefault(candidate.PartId) + 1;
+                break;
+            }
+        }
+
+        var ordered = new List<Placement>(sheet.Placements.Count);
+        foreach (var existing in sheet.Placements)
+        {
+            if (relocated.ContainsKey(existing.Id))
+            {
+                continue;
+            }
+
+            if (inserted.TryGetValue(existing.Id, out var before))
+            {
+                ordered.AddRange(before);
+            }
+
+            ordered.Add(existing);
+        }
+
+        return new PartInHoleResult(ordered, relocated.Count, placedByPart, exhausted);
+    }
+
     private static (Placement Placement, PlacedMetal Metal)? TryPlaceInHole(
         NestedSheet sheet,
         PartInHoleCandidate unit,
@@ -246,6 +371,7 @@ public static class PartInHoleFiller
         double spacing,
         Aabb? usable,
         List<PlacedMetal> metals,
+        int limit,
         ref int evaluations,
         out bool hitBudget)
     {
@@ -271,7 +397,7 @@ public static class PartInHoleFiller
             }
 
             // Prvi valjani po (Y, X) za ovu rotaciju; između rotacija pobjeđuje manji (Y, X), izjednačenje raniji kut.
-            var found = FirstValid(probe, unit, box, (ax0, ay0, ax1, ay1), spacing, usable, metals, ref evaluations, out var budget);
+            var found = FirstValid(probe, unit, box, (ax0, ay0, ax1, ay1), spacing, usable, metals, limit, ref evaluations, out var budget);
             if (found is { } hit && (best is null || Smaller(hit.Placement.BoundingBox, best.Value.Placement.BoundingBox)))
             {
                 best = hit;
@@ -295,6 +421,7 @@ public static class PartInHoleFiller
         double spacing,
         Aabb? usable,
         List<PlacedMetal> metals,
+        int limit,
         ref int evaluations,
         out bool hitBudget)
     {
@@ -303,7 +430,7 @@ public static class PartInHoleFiller
         {
             foreach (var x in Steps(area.X0, area.X1 - box.Width, box.Width))
             {
-                if (++evaluations > MaxEvaluations)
+                if (++evaluations > limit)
                 {
                     hitBudget = true;
                     return null;

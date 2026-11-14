@@ -38,6 +38,48 @@ public sealed partial class NestingViewModel
     /// <summary>Minimalna uporabiva širina prostora u rupi [mm], iz profila posla (zadano 20).</summary>
     public double PartInHoleMinSizeMm => PartInHoleSettings.MinSizeMm(_job.NestingProfile);
 
+    /// <summary>
+    /// Kad je „Komad u rupi" uključen, premješta komade lima u rupe drugih komada (poslije Presloži/Rasporedi/Popuni).
+    /// Isključeno ili ništa ne stane → isti lim, <paramref name="moved"/> = 0.
+    /// </summary>
+    private NestedSheet RelocateIntoHoles(NestedSheet sheet, Aabb? plate, out int moved)
+    {
+        moved = 0;
+        if (!PartInHoleEnabled || sheet.Placements.Count < 2)
+        {
+            return sheet;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>>();
+        foreach (var placement in sheet.Placements)
+        {
+            if (items.TryGetValue(placement.PartId, out var item) && item.HasGeometry)
+            {
+                contours[placement.PartId] = item.PreviewScene.Contours;
+            }
+        }
+
+        List<double> rotations = _job.NestingProfile.AllowedRotations.Count > 0
+            ? _job.NestingProfile.AllowedRotations.Select(r => (double)r).ToList()
+            : [0.0];
+        Aabb? usable = plate is { } p
+            ? new Aabb(p.MinX + sheet.EdgeMarginMm, p.MinY + sheet.EdgeMarginMm, p.MaxX - sheet.EdgeMarginMm, p.MaxY - sheet.EdgeMarginMm)
+            : null;
+
+        var result = PartInHoleFiller.Relocate(sheet, contours, rotations, PartInHoleMinSizeMm, usable);
+        if (result.PlacedTotal == 0)
+        {
+            return sheet;
+        }
+
+        moved = result.PlacedTotal;
+        return sheet with { Placements = result.Placements };
+    }
+
+    private static string RelocatedSuffix(int moved)
+        => moved > 0 ? string.Create(CultureInfo.InvariantCulture, $" U rupe je premješteno: {moved}.") : string.Empty;
+
     /// <summary>Naredba je dostupna kad je opcija uključena, lim otvoren i nema rasporeda u tijeku.</summary>
     public bool CanPlaceInHoles()
         => PartInHoleEnabled && !IsArranging && OpenSheet is not null && _job.NestingLayout is not null

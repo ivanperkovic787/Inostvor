@@ -403,6 +403,7 @@ Inostvor.Core.Services.PartInHoleCandidate.PartId.get -> System.Guid
 Inostvor.Core.Services.PartInHoleCandidate.PartInHoleCandidate(System.Guid partId, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, int remaining) -> void
 Inostvor.Core.Services.PartInHoleCandidate.Remaining.get -> int
 Inostvor.Core.Services.PartInHoleFiller
+static Inostvor.Core.Services.PartInHoleFiller.Relocate(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable) -> Inostvor.Core.Services.PartInHoleResult!
 static Inostvor.Core.Services.PartInHoleFiller.Fill(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PartInHoleCandidate!>! candidates, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable) -> Inostvor.Core.Services.PartInHoleResult!
 Inostvor.Core.Services.PartInHoleResult
 Inostvor.Core.Services.PartInHoleResult.BudgetExhausted.get -> bool

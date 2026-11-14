@@ -102,6 +102,59 @@ public sealed class PartInHoleFillerTests
         result.Placements.Count.ShouldBe(1);
     }
 
+    private static (NestedSheet Sheet, Guid SmallPart, Placement Small, Placement Host, Dictionary<Guid, IReadOnlyList<Contour>> Contours) RelocScene(bool lockSmall = false)
+    {
+        var (sheet, host, hostPart, hostContours) = Scene(60);
+        var smallPart = Guid.NewGuid();
+        var small = new Placement
+        {
+            PartId = smallPart,
+            SheetId = sheet.Id,
+            Position = new Point2(300, 300),
+            BoundingBox = new Aabb(300, 300, 320, 320),
+            LockedByUser = lockSmall,
+        };
+        IReadOnlyList<Contour> smallContours = [Square(1, 0, 0, 20, ContourKind.Outer)];
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>> { [hostPart] = hostContours, [smallPart] = smallContours };
+        return (sheet with { Placements = [host, small] }, smallPart, small, host, contours);
+    }
+
+    [Fact]
+    public void Relocate_moves_a_free_part_into_the_hole_and_cuts_it_before_the_host()
+    {
+        var (sheet, _, small, host, contours) = RelocScene();
+
+        var result = PartInHoleFiller.Relocate(sheet, contours, [0.0, 90.0], 20.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(1);
+        result.Placements.Count.ShouldBe(2);
+        result.Placements[0].Id.ShouldBe(small.Id);
+        result.Placements[1].Id.ShouldBe(host.Id);
+        new Aabb(125 - 1e-6, 125 - 1e-6, 175 + 1e-6, 175 + 1e-6).Contains(result.Placements[0].BoundingBox).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Relocate_leaves_locked_parts_alone()
+    {
+        var (sheet, _, small, _, contours) = RelocScene(lockSmall: true);
+
+        var result = PartInHoleFiller.Relocate(sheet, contours, [0.0], 20.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(0);
+        result.Placements.Select(p => p.Id).ShouldBe(sheet.Placements.Select(p => p.Id));
+        result.Placements.Single(p => p.Id == small.Id).Position.ShouldBe(small.Position);
+    }
+
+    [Fact]
+    public void Relocate_does_nothing_when_the_hole_is_below_the_minimum()
+    {
+        var (sheet, _, _, _, contours) = RelocScene();
+
+        var result = PartInHoleFiller.Relocate(sheet, contours, [0.0], 80.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(0);
+    }
+
     [Fact]
     public void Settings_default_to_off_and_twenty_millimetres_and_round_trip()
     {

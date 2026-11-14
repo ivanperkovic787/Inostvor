@@ -2134,16 +2134,18 @@ public sealed partial class NestingViewModel : ObservableObject
         // mjesto u listi (redoslijed rezanja) se ne mijenja. Bez zaključanih je to isto što i cijela lista rezultata.
         // M5: novi komadi idu na KRAJ liste, u poretku u kojem su nastali.
         var rezultat = result.Placements.ToDictionary(p => p.Id);
+        var novaPloca = sheet with
+        {
+            Placements =
+            [
+                .. sheet.Placements.Select(p => rezultat.TryGetValue(p.Id, out var r) ? r : p),
+                .. plan.Novi.Select(n => rezultat[n.Id]),
+            ],
+        };
+        novaPloca = RelocateIntoHoles(novaPloca, OpenSheet?.Id == sheet.Id ? OpenSheetBounds : null, out var uRupama);
         ReplaceSheet(
             layout,
-            sheet with
-            {
-                Placements =
-                [
-                    .. sheet.Placements.Select(p => rezultat.TryGetValue(p.Id, out var r) ? r : p),
-                    .. plan.Novi.Select(n => rezultat[n.Id]),
-                ],
-            },
+            novaPloca,
             countsChanged: plan.Novi.Count > 0,
             description: plan.Opseg switch
             {
@@ -2156,7 +2158,8 @@ public sealed partial class NestingViewModel : ObservableObject
         if (plan.Opseg == OpsegRasporeda.Sve)
         {
             ArrangeStatus = FormattableString.Invariant(
-                $"Raspoređeno sve: {result.Placements.Count} komada, od toga {plan.Novi.Count} novih, {naMjestu} zaključanih na mjestu.");
+                $"Raspoređeno sve: {result.Placements.Count} komada, od toga {plan.Novi.Count} novih, {naMjestu} zaključanih na mjestu.")
+                + RelocatedSuffix(uRupama);
             return SheetArrangeOperationOutcome.Success;
         }
 
@@ -2167,6 +2170,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 ? FormattableString.Invariant($"Lim je automatski raspoređen ({result.Placements.Count} komada).")
                 : FormattableString.Invariant(
                     $"Lim je automatski raspoređen ({result.Placements.Count} komada, {naMjestu} zaključanih na mjestu).");
+        ArrangeStatus += RelocatedSuffix(uRupama);
         return SheetArrangeOperationOutcome.Success;
     }
 

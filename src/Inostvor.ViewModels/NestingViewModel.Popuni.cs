@@ -255,13 +255,21 @@ public sealed partial class NestingViewModel
 
         // 5. Commit: JEDNA dodjela rasporeda, JEDAN korak povijesti.
         var raspored = plan.Raspored ?? new NestingLayout();
-        var popunjeni = rezultat.FilledSheets.ToDictionary(s => s.Id);
+        var uRupama = 0;
+        NestedSheet URupe(NestedSheet s)
+        {
+            var moved = RelocateIntoHoles(s, null, out var n);
+            uRupama += n;
+            return moved;
+        }
+
+        var popunjeni = rezultat.FilledSheets.ToDictionary(s => s.Id, URupe);
         _job.NestingLayout = raspored with
         {
             Sheets =
             [
                 .. raspored.Sheets.Select(s => popunjeni.TryGetValue(s.Id, out var f) ? f : s),
-                .. rezultat.NewSheets,
+                .. rezultat.NewSheets.Select(URupe),
             ],
         };
         _job.NotifyEditedWithoutReprocess("Popuni");
@@ -275,7 +283,7 @@ public sealed partial class NestingViewModel
             OpenSheetById(prvi.Id);
         }
 
-        ArrangeStatus = PorukaPopune(rezultat);
+        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama);
         return rezultat.Outcome == FillOperationOutcome.AllPlaced ? FillGroupOutcome.AllPlaced : FillGroupOutcome.Partial;
     }
 
