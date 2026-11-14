@@ -3294,7 +3294,7 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(OpenSheetUtilizationLabel));
         OnPropertyChanged(nameof(OpenSheetMassLabel));
         OnPropertyChanged(nameof(OpenSheetUtilizationWithoutRemnantLabel));
-        OnPropertyChanged(nameof(SheetRemnantModeIndex));
+        OnPropertyChanged(nameof(CanEditRemnant));
 
         // N4: gate se preračunava na ISTOM mjestu gdje i ostalo izvedeno stanje lima — tako ne može zaostati
         // za rasporedom ni za klasifikacijom.

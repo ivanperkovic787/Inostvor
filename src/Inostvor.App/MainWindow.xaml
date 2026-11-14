@@ -1887,14 +1887,6 @@
                       <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetUtilizationWithoutRemnantLabel, Mode=OneWay}" FontSize="12" />
                       <TextBlock Text="{x:Bind ViewModel.Nesting.OpenSheetMassLabel, Mode=OneWay}" FontSize="12"
                                  ToolTipService.ToolTip="Masa = površina × debljina × gustoća materijala. Otpad = lim − pozicije − ostatak." />
-                      <ComboBox Header="Koristan ostatak (zadnji rez)" HorizontalAlignment="Stretch"
-                                SelectedIndex="{x:Bind ViewModel.Nesting.SheetRemnantModeIndex, Mode=TwoWay}">
-                        <ComboBoxItem Content="Bez ostatka" />
-                        <ComboBoxItem Content="Okomita crta (desno)" />
-                        <ComboBoxItem Content="Vodoravna crta (gore)" />
-                        <ComboBoxItem Content="L-crta (desno i gore)" />
-                        <ComboBoxItem Content="Stepenasta (zaobilazi komade)" />
-                      </ComboBox>
                       <Border Height="1" Margin="0,2"
                               Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                       <TextBlock Text="Margina od ruba (mm)" FontSize="12" />
@@ -2026,6 +2018,13 @@
                       IsEnabled="{x:Bind ViewModel.Nesting.CanResetOpenGroup, Mode=OneWay}"
                       ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
                 <FontIcon Glyph="&#xE777;" FontSize="16" />
+              </Button>
+
+              <!-- OSTATAK (zadnji rez): dijalog sa scenarijima i pravilima (razmak, minimalne širine, zaobljenje kuta). -->
+              <Button Click="OnRemnantClick"
+                      IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}"
+                      ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
+                <FontIcon Glyph="&#xE7A8;" FontSize="16" />
               </Button>
 
               <!-- ADR-049: komad u rupi. Zadano ISKLJUCENO (profil posla). Gumb smjesta preostale komade u rupe vec

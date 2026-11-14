@@ -628,9 +628,12 @@ public sealed class SceneRenderer : IDisposable
             DrawCutBounds(canvas, camera, cut);
         }
 
-        if (scene.RemnantLine is { Count: >= 2 } remnant)
+        if (scene.RemnantLines is { Count: > 0 } remnants)
         {
-            DrawRemnantLine(canvas, camera, remnant);
+            foreach (var remnant in remnants.Where(l => l.Count >= 2))
+            {
+                DrawRemnantLine(canvas, camera, remnant);
+            }
         }
 
         // ADR-023 Faza B: preview markeri (pierce/start + smjer) — samo kad putanja postoji.

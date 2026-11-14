@@ -299,7 +299,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             // Korak B: gabarit STVARNOG REZA. Host ga ne računa — dolazi gotov iz ViewModela, izveden iz iste
             // putanje koja se crta, pa se okvir i putanja ne mogu razići.
             CutBounds = _nesting.SheetCutBounds,
-            RemnantLine = _nesting.OpenSheetRemnantLine,
+            RemnantLines = _nesting.OpenSheetRemnantLines,
             SelectionRect = _nesting.SelectionBand is { } band
                 ? new SceneSelectionRect(band.Bounds, band.IsCrossing)
                 : null,

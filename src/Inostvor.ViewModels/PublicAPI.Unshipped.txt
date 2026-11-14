@@ -870,10 +870,12 @@ Inostvor.ViewModels.NestingViewModel.OpenSheetMassLabel.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.get -> double
 Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.set -> void
 Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantAreaMm2.get -> double
-Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantLine.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?
+Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantLines.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>?
 Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationWithoutRemnantLabel.get -> string!
-Inostvor.ViewModels.NestingViewModel.SheetRemnantModeIndex.get -> int
-Inostvor.ViewModels.NestingViewModel.SheetRemnantModeIndex.set -> void
+Inostvor.ViewModels.NestingViewModel.GetRemnantMode() -> Inostvor.Core.Model.Project.RemnantMode
+Inostvor.ViewModels.NestingViewModel.GetRemnantOptions() -> Inostvor.Core.Services.RemnantOptions!
+Inostvor.ViewModels.NestingViewModel.CanEditRemnant.get -> bool
+Inostvor.ViewModels.NestingViewModel.ApplyRemnantSettings(Inostvor.Core.Model.Project.RemnantMode mode, Inostvor.Core.Services.RemnantOptions! options) -> void
 Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!

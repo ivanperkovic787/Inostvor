@@ -29,32 +29,80 @@ public sealed partial class NestingViewModel
     {
         get
         {
-            if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
-            {
-                return 0.0;
-            }
-
-            return RemnantGeometry.Area(
-                open.RemnantMode, sheet.Width, sheet.Height,
-                [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], open.RemnantOffsetMm);
+            return OpenSheetRemnantPlan().AreaMm2;
         }
     }
 
-    /// <summary>Linija zadnjeg reza za koristan ostatak otvorenog lima (od ruba do ruba) ili <c>null</c> kad ostatka nema.</summary>
-    public IReadOnlyList<Inostvor.Kernel.Primitives.Point2>? OpenSheetRemnantLine
+    /// <summary>Postavke ostatka iz otvorenog lima kao pravila za izračun.</summary>
+    private static RemnantOptions RemnantOptionsOf(NestedSheet s) => new()
+    {
+        OffsetMm = s.RemnantOffsetMm,
+        MinWidthMm = s.RemnantMinWidthMm,
+        MinStripXMm = s.RemnantMinStripXMm,
+        MinStripYMm = s.RemnantMinStripYMm,
+        CornerRadiusMm = s.RemnantCornerRadiusMm,
+    };
+
+    private RemnantPlan OpenSheetRemnantPlan()
+    {
+        if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        return RemnantGeometry.Plan(
+            open.RemnantMode, sheet.Width, sheet.Height,
+            [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], RemnantOptionsOf(open));
+    }
+
+    /// <summary>Linije zadnjih rezova za koristan ostatak otvorenog lima (od ruba do ruba) ili <c>null</c> kad ostatka nema.</summary>
+    public IReadOnlyList<IReadOnlyList<Inostvor.Kernel.Primitives.Point2>>? OpenSheetRemnantLines
     {
         get
         {
-            if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
-            {
-                return null;
-            }
-
-            var line = RemnantGeometry.CutLine(
-                open.RemnantMode, sheet.Width, sheet.Height,
-                [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], open.RemnantOffsetMm);
-            return line.Count >= 2 ? line : null;
+            var plan = OpenSheetRemnantPlan();
+            return plan.CutLines.Count > 0 ? plan.CutLines : null;
         }
+    }
+
+    /// <summary>Trenutni scenarij ostatka otvorenog lima (za dijalog).</summary>
+    public RemnantMode GetRemnantMode() => OpenSheet?.RemnantMode ?? RemnantMode.None;
+
+    /// <summary>Trenutna pravila ostatka otvorenog lima (za dijalog).</summary>
+    public RemnantOptions GetRemnantOptions() => OpenSheet is { } s ? RemnantOptionsOf(s) : new RemnantOptions();
+
+    /// <summary>Ostatak se uređuje kad je lim otvoren i ništa se ne raspoređuje.</summary>
+    public bool CanEditRemnant => OpenSheet is not null && !IsArranging;
+
+    /// <summary>Primijeni scenarij i pravila ostatka na otvoreni lim. Jedan korak povijesti; bez promjene nema koraka.</summary>
+    public void ApplyRemnantSettings(RemnantMode mode, RemnantOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!CanEditRemnant || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        static double NonNegative(double v) => double.IsFinite(v) ? Math.Max(0.0, v) : 0.0;
+
+        var updated = sheet with
+        {
+            RemnantMode = mode,
+            RemnantOffsetMm = NonNegative(options.OffsetMm),
+            RemnantMinWidthMm = NonNegative(options.MinWidthMm),
+            RemnantMinStripXMm = NonNegative(options.MinStripXMm),
+            RemnantMinStripYMm = NonNegative(options.MinStripYMm),
+            RemnantCornerRadiusMm = NonNegative(options.CornerRadiusMm),
+        };
+
+        if (updated == sheet)
+        {
+            return;
+        }
+
+        ReplaceSheet(layout, updated, countsChanged: false, description: "Koristan ostatak lima");
+        OnPropertyChanged(nameof(OpenSheetMassLabel));
+        OnPropertyChanged(nameof(OpenSheetUtilizationWithoutRemnantLabel));
     }
 
     /// <summary>
@@ -105,23 +153,4 @@ public sealed partial class NestingViewModel
         }
     }
 
-    /// <summary>Indeks scenarija ostatka (0 = bez, 1 = okomita, 2 = vodoravna, 3 = L, 4 = stepenasta) za birač u Svojstvima lima.</summary>
-    public int SheetRemnantModeIndex
-    {
-        get => OpenSheet is { } s ? (int)s.RemnantMode : 0;
-        set
-        {
-            if (value < 0 || value > (int)RemnantMode.Stepped
-                || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout
-                || (int)sheet.RemnantMode == value)
-            {
-                return;
-            }
-
-            ReplaceSheet(layout, sheet with { RemnantMode = (RemnantMode)value }, countsChanged: false, description: "Koristan ostatak lima");
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(OpenSheetMassLabel));
-            OnPropertyChanged(nameof(OpenSheetUtilizationWithoutRemnantLabel));
-        }
-    }
 }

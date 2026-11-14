@@ -1148,6 +1148,16 @@ Inostvor.Core.Model.Project.RemnantMode.Vertical = 1 -> Inostvor.Core.Model.Proj
 Inostvor.Core.Model.Project.RemnantMode.Horizontal = 2 -> Inostvor.Core.Model.Project.RemnantMode
 Inostvor.Core.Model.Project.RemnantMode.LShape = 3 -> Inostvor.Core.Model.Project.RemnantMode
 Inostvor.Core.Model.Project.RemnantMode.Stepped = 4 -> Inostvor.Core.Model.Project.RemnantMode
+Inostvor.Core.Model.Project.RemnantMode.TwoTopFull = 5 -> Inostvor.Core.Model.Project.RemnantMode
+Inostvor.Core.Model.Project.RemnantMode.TwoRightFull = 6 -> Inostvor.Core.Model.Project.RemnantMode
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinWidthMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinWidthMm.init -> void
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinStripXMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinStripXMm.init -> void
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinStripYMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.RemnantMinStripYMm.init -> void
+Inostvor.Core.Model.Project.NestedSheet.RemnantCornerRadiusMm.get -> double
+Inostvor.Core.Model.Project.NestedSheet.RemnantCornerRadiusMm.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RemnantMode.get -> Inostvor.Core.Model.Project.RemnantMode
 Inostvor.Core.Model.Project.NestedSheet.RemnantMode.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RemnantOffsetMm.get -> double
@@ -1162,8 +1172,27 @@ Inostvor.Core.Services.MaterialDensityPreset.Label.get -> string!
 Inostvor.Core.Services.MaterialDensities
 static Inostvor.Core.Services.MaterialDensities.Presets.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.MaterialDensityPreset!>!
 Inostvor.Core.Services.RemnantGeometry
-static Inostvor.Core.Services.RemnantGeometry.CutLine(Inostvor.Core.Model.Project.RemnantMode mode, double width, double height, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! boxes, double offsetMm) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
-static Inostvor.Core.Services.RemnantGeometry.Area(Inostvor.Core.Model.Project.RemnantMode mode, double width, double height, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! boxes, double offsetMm) -> double
+static Inostvor.Core.Services.RemnantGeometry.Plan(Inostvor.Core.Model.Project.RemnantMode mode, double width, double height, System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Aabb>! boxes, Inostvor.Core.Services.RemnantOptions! options) -> Inostvor.Core.Services.RemnantPlan!
+static Inostvor.Core.Services.RemnantGeometry.Fillet(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! line, double radius) -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!
+Inostvor.Core.Services.RemnantOptions
+Inostvor.Core.Services.RemnantOptions.RemnantOptions() -> void
+Inostvor.Core.Services.RemnantOptions.OffsetMm.get -> double
+Inostvor.Core.Services.RemnantOptions.OffsetMm.init -> void
+Inostvor.Core.Services.RemnantOptions.MinWidthMm.get -> double
+Inostvor.Core.Services.RemnantOptions.MinWidthMm.init -> void
+Inostvor.Core.Services.RemnantOptions.MinStripXMm.get -> double
+Inostvor.Core.Services.RemnantOptions.MinStripXMm.init -> void
+Inostvor.Core.Services.RemnantOptions.MinStripYMm.get -> double
+Inostvor.Core.Services.RemnantOptions.MinStripYMm.init -> void
+Inostvor.Core.Services.RemnantOptions.CornerRadiusMm.get -> double
+Inostvor.Core.Services.RemnantOptions.CornerRadiusMm.init -> void
+Inostvor.Core.Services.RemnantPlan
+Inostvor.Core.Services.RemnantPlan.RemnantPlan() -> void
+Inostvor.Core.Services.RemnantPlan.AreaMm2.get -> double
+Inostvor.Core.Services.RemnantPlan.AreaMm2.init -> void
+Inostvor.Core.Services.RemnantPlan.CutLines.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>!
+Inostvor.Core.Services.RemnantPlan.CutLines.init -> void
+static Inostvor.Core.Services.RemnantPlan.Empty.get -> Inostvor.Core.Services.RemnantPlan!
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.init -> void
 Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.get -> double?

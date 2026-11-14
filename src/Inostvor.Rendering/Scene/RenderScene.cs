@@ -232,7 +232,7 @@ public sealed class RenderScene
         ShowLineweights = source.ShowLineweights;
         KeepSelectedStyle = source.KeepSelectedStyle;
         CutBounds = source.CutBounds;
-        RemnantLine = source.RemnantLine;
+        RemnantLines = source.RemnantLines;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
     }
@@ -282,10 +282,10 @@ public sealed class RenderScene
     public Aabb? CutBounds { get; init; }
 
     /// <summary>
-    /// Linija zadnjeg reza za koristan ostatak lima (lomljena crta od ruba do ruba, koordinate lima), ili <c>null</c>
-    /// kad ostatka nema. Samo prikaz — scena je ne računa.
+    /// Linije zadnjih rezova za koristan ostatak lima (lomljene crte od ruba do ruba, koordinate lima), ili <c>null</c>
+    /// kad ostatka nema. Samo prikaz — scena ih ne računa.
     /// </summary>
-    public IReadOnlyList<Point2>? RemnantLine { get; init; }
+    public IReadOnlyList<IReadOnlyList<Point2>>? RemnantLines { get; init; }
 
     /// <summary>
     /// Nesting N2b-2: ispuna po GRUPAMA, svaka sa svojom bojom — jedna grupa po postavljenoj poziciji na limu.
@@ -451,7 +451,11 @@ public sealed class RenderScene
             && _selectedContourIds.SetEquals(other._selectedContourIds)
             && Equals(Sheet, other.Sheet)
             && Equals(CutBounds, other.CutBounds)
-            && (RemnantLine is null ? other.RemnantLine is null : other.RemnantLine is not null && RemnantLine.SequenceEqual(other.RemnantLine))
+            && (RemnantLines is null
+                ? other.RemnantLines is null
+                : other.RemnantLines is not null
+                    && RemnantLines.Count == other.RemnantLines.Count
+                    && RemnantLines.Zip(other.RemnantLines, (a, b) => a.SequenceEqual(b)).All(x => x))
             && ReferenceEquals(FillGroups, other.FillGroups)
             && ReferenceEquals(ContourFillPolygons, other.ContourFillPolygons)
             && ReferenceEquals(LayerColors, other.LayerColors)

@@ -133,6 +133,18 @@ public sealed record NestedSheet
 
     /// <summary>Odmak linije ostatka od gabarita komada. [mm]</summary>
     public double RemnantOffsetMm { get; init; } = 10.0;
+
+    /// <summary>Najmanja širina korisnog ostatka. [mm]</summary>
+    public double RemnantMinWidthMm { get; init; } = 100.0;
+
+    /// <summary>Najmanja širina okomite trake ostatka (X). [mm]</summary>
+    public double RemnantMinStripXMm { get; init; } = 100.0;
+
+    /// <summary>Najmanja visina vodoravne trake ostatka (Y). [mm]</summary>
+    public double RemnantMinStripYMm { get; init; } = 100.0;
+
+    /// <summary>Radijus zaobljenja kuta dviju linija reza ostatka (0 = bez). [mm]</summary>
+    public double RemnantCornerRadiusMm { get; init; }
 }
 
 /// <summary>Oblik linije zadnjeg reza kojim se odvaja koristan ostatak lima.</summary>
@@ -152,6 +164,12 @@ public enum RemnantMode
 
     /// <summary>Stepenasta crta koja zaobilazi najistureniji komad.</summary>
     Stepped = 4,
+
+    /// <summary>Dva ostatka: gornji preko cijele širine lima i desni ispod njega.</summary>
+    TwoTopFull = 5,
+
+    /// <summary>Dva ostatka: desni preko cijele visine lima i gornji lijevo od njega.</summary>
+    TwoRightFull = 6,
 }
 
 /// <summary>
