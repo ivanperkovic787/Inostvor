@@ -1506,4 +1506,4 @@ Inostvor.ViewModels.NestingViewModel.ResetGroupNesting() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.set -> void
 Inostvor.ViewModels.NestingViewModel.PositionHint.get -> string!
-Inostvor.ViewModels.NestingViewModel.SetRemnantManualLine(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b) -> void
+Inostvor.ViewModels.NestingViewModel.SetRemnantManualPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! points) -> void

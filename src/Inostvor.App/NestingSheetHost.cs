@@ -21,7 +21,7 @@ namespace Inostvor.App;
 /// kontura ubačena u scenu, pa se crtao linijom kao i rez — a lim je podloga. Zbog toga i `Bounds` scene
 /// uključuje lim, pa Zoom Extents radi i kad na limu još ništa ne stoji.
 /// </summary>
-public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
+public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanvasHoverHandler
 {
     /// <summary>Problem (sudar ili izvan lima) — crven OBRIS. Ispuna ostaje boja pozicije.</summary>
     private static readonly SKColor ProblemOutline = new(0xF4, 0x47, 0x47);
@@ -290,11 +290,12 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
                 : FormattableString.Invariant(
                     $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru{razmakTekst}");
 
-        if (_remnantPick != 0)
+        if (IsPickingRemnant)
         {
-            HudStage = (_remnantPick == 1
-                ? "OSTATAK: klikni PRVU točku linije reza"
-                : "OSTATAK: klikni DRUGU točku linije reza") + "\n\n" + HudStage;
+            HudStage = (_remnantPoints.Count == 0
+                ? "OSTATAK: klikni PRVU točku linije reza (možeš dodati više točaka — krivudava linija)"
+                : FormattableString.Invariant($"OSTATAK: točaka {_remnantPoints.Count} — klikni sljedeću točku")
+                    + "\nDesni klik ili ESC = kraj; višak izvan lima se odreže") + "\n\n" + HudStage;
         }
 
         // Iskoristivost otvorenog lima i na platnu (isti tekst kao u Svojstvima lima). Prazan red ispred: jedna
@@ -342,7 +343,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             // Korak B: gabarit STVARNOG REZA. Host ga ne računa — dolazi gotov iz ViewModela, izveden iz iste
             // putanje koja se crta, pa se okvir i putanja ne mogu razići.
             CutBounds = _nesting.SheetCutBounds,
-            RemnantLines = _nesting.OpenSheetRemnantLines,
+            RemnantLines = IsPickingRemnant && _remnantPoints.Count > 0 ? [RemnantPreview()] : _nesting.OpenSheetRemnantLines,
             EmphasizeEmptyTravel = _flashEmptyTravel,
             SelectionRect = _nesting.SelectionBand is { } band
                 ? new SceneSelectionRect(band.Bounds, band.IsCrossing)
@@ -391,44 +392,88 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// </summary>
     private const double SelectionBandThresholdPixels = 3.0;
 
-    // Prostoručna linija ostatka: 0 = nije aktivno, 1 = čeka prvu točku, 2 = čeka drugu.
-    private int _remnantPick;
-    private Point2 _remnantFirst;
+    // Prostoručna polilinija ostatka: unos točaka klikom; desni klik ili ESC završava.
+    private readonly List<Point2> _remnantPoints = [];
+    private Point2? _hover;
     private bool _pickCapture;
 
-    /// <summary>Počinje unos linije reza ostatka: dva klika na limu (kao LINE); linija se automatski reže na rubovima lima.</summary>
+    /// <summary>Unos linije reza ostatka je u tijeku.</summary>
+    public bool IsPickingRemnant { get; private set; }
+
+    /// <summary>Počinje unos linije reza ostatka: niz klikova na limu; desni klik ili ESC završava, a višak se reže na rubovima lima.</summary>
     public void BeginRemnantLinePick()
     {
-        _remnantPick = 1;
+        IsPickingRemnant = true;
+        _remnantPoints.Clear();
         Rebuild();
     }
 
-    /// <summary>Prekida unos linije ostatka.</summary>
+    /// <summary>Prekida unos linije ostatka bez primjene.</summary>
     public void CancelRemnantLinePick()
     {
-        if (_remnantPick != 0)
+        if (IsPickingRemnant)
         {
-            _remnantPick = 0;
+            IsPickingRemnant = false;
+            _remnantPoints.Clear();
+            Rebuild();
+        }
+    }
+
+    /// <summary>Završava unos (desni klik / ESC): s barem dvije točke postavlja polilinija, inače prekida.</summary>
+    public void FinishRemnantLinePick()
+    {
+        if (!IsPickingRemnant)
+        {
+            return;
+        }
+
+        IsPickingRemnant = false;
+        var points = _remnantPoints.ToList();
+        _remnantPoints.Clear();
+        if (points.Count >= 2)
+        {
+            _nesting.SetRemnantManualPath(points);
+        }
+
+        Rebuild();
+    }
+
+    /// <summary>Pretpregled: unesene točke + točka ispod miša (crta prati pokazivač).</summary>
+    private List<Point2> RemnantPreview()
+    {
+        var points = new List<Point2>(_remnantPoints);
+        if (_hover is { } h && (points.Count == 0 || h.DistanceTo(points[^1]) > 1e-6))
+        {
+            points.Add(h);
+        }
+
+        if (points.Count < 2)
+        {
+            points.AddRange(points.ToList());   // jedna točka → nulta dužina, da crtač ima valjanu liniju
+        }
+
+        return points;
+    }
+
+    public void PointerHovered(Point2? world)
+    {
+        _hover = world;
+        if (IsPickingRemnant && _remnantPoints.Count > 0)
+        {
             Rebuild();
         }
     }
 
     public bool PointerPressed(Point2 world)
     {
-        if (_remnantPick == 1)
+        if (IsPickingRemnant)
         {
-            _remnantFirst = world;
-            _remnantPick = 2;
-            _pickCapture = true;
-            Rebuild();
-            return true;
-        }
+            if (_remnantPoints.Count == 0 || world.DistanceTo(_remnantPoints[^1]) > 1e-6)
+            {
+                _remnantPoints.Add(world);
+            }
 
-        if (_remnantPick == 2)
-        {
-            _remnantPick = 0;
             _pickCapture = true;
-            _nesting.SetRemnantManualLine(_remnantFirst, world);
             Rebuild();
             return true;
         }

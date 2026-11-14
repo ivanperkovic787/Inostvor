@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         (RemnantMode.TwoTopFull, "Dva ostatka — gore preko cijele širine + desno"),
         (RemnantMode.TwoRightFull, "Dva ostatka — desno preko cijele visine + gore"),
         (RemnantMode.Stepped, "Stepenasta crta — zaobilazi najistureniji komad"),
-        (RemnantMode.Manual, "Slobodna linija — klikni dvije točke na limu (kao LINE), reže se na rubovima lima"),
+        (RemnantMode.Manual, "Slobodna linija — klikaj točke na limu (polilinija, kao PLINE); desni klik ili ESC = kraj, višak izvan lima se odreže"),
     ];
 
     /// <summary>
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
                 Poly(remnant, null, 0, (4, 4), (92, 4), (92, 68), (64, 68), (64, 40), (38, 40), (38, 26), (4, 26));
                 break;
             case RemnantMode.Manual:
-                Poly(remnant, null, 0, (4, 4), (92, 4), (92, 40), (4, 22));
+                Poly(remnant, null, 0, (4, 4), (92, 4), (92, 40), (60, 26), (40, 38), (4, 22));
                 break;
             default:
                 break;
@@ -143,13 +143,25 @@ public sealed partial class MainWindow
                 Poly(null, cut, 3, (4, 26), (38, 26), (38, 40), (64, 40), (64, 68));
                 break;
             case RemnantMode.Manual:
-                Poly(null, cut, 3, (4, 22), (92, 40));
+                Poly(null, cut, 3, (4, 22), (40, 38), (60, 26), (92, 40));
                 break;
             default:
                 break;
         }
 
         return canvas;
+    }
+
+#pragma warning disable SYSLIB1054 // LibraryImport traži unsafe blokove u projektu; ovdje je samo jedan jednostavan poziv
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+#pragma warning restore SYSLIB1054
+
+    private static void SetOwner(nint child, nint owner)
+    {
+        const int GwlpHwndParent = -8;   // za top-level prozor to postavlja VLASNIKA (ne roditelja)
+        _ = SetWindowLongPtr(child, GwlpHwndParent, owner);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -231,13 +243,12 @@ public sealed partial class MainWindow
                     MinStripYMm = V(minY),
                     CornerRadiusMm = V(radius),
                     IncludeCutInGCode = include.IsChecked == true,
-                    ManualA = stored.ManualA,
-                    ManualB = stored.ManualB,
+                    ManualPath = stored.ManualPath,
                 };
 
                 if (mode == RemnantMode.Manual)
                 {
-                    // Spremi pravila, pa čekaj dva klika na limu; linija se postavlja tek nakon drugog klika.
+                    // Spremi pravila, pa čekaj klikove na limu; linija se postavlja tek na desni klik ili ESC.
                     nesting.ApplyRemnantSettings(nesting.GetRemnantMode(), options);
                     NestingSheetHost.BeginRemnantLinePick();
                     return;
@@ -314,6 +325,10 @@ public sealed partial class MainWindow
                 presenter.IsMaximizable = false;
                 presenter.IsMinimizable = false;
             }
+
+            // VLASNIK = glavni prozor (Win32 owner): prozor Ostatak je uvijek iznad INOSTVOR-a, ali se skriva i vraća s njim
+            // (minimiziranje, drugi program u prvom planu) i ne lebdi iznad drugih programa.
+            SetOwner(WinRT.Interop.WindowNative.GetWindowHandle(window), WinRT.Interop.WindowNative.GetWindowHandle(this));
 
             window.Activate();
         }

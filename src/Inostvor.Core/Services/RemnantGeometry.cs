@@ -21,11 +21,8 @@ public sealed class RemnantOptions
     /// <summary>Radijus zaobljenja oštrog kuta dviju linija reza (0 = bez zaobljenja). [mm]</summary>
     public double CornerRadiusMm { get; init; }
 
-    /// <summary>Prostoručna linija: prva točka (koordinate lima). Samo za <see cref="RemnantMode.Manual"/>.</summary>
-    public Point2? ManualA { get; init; }
-
-    /// <summary>Prostoručna linija: druga točka.</summary>
-    public Point2? ManualB { get; init; }
+    /// <summary>Prostoručna polilinija (točke redom, koordinate lima). Samo za <see cref="RemnantMode.Manual"/>.</summary>
+    public IReadOnlyList<Point2>? ManualPath { get; init; }
 
     /// <summary>Ulazi li rez ostatka u G-code.</summary>
     public bool IncludeCutInGCode { get; init; } = true;
@@ -50,98 +47,212 @@ public sealed class RemnantPlan
 public static class RemnantGeometry
 {
     /// <summary>
-    /// Prostoručna linija kroz dvije točke, rezana na rubovima lima (automatski trim). Ostatak je strana linije koja je
-    /// DALJE od ishodišta (donji lijevi kut lima); ako linija prolazi kroz ishodište, strana s gornjim desnim kutom.
+    /// Prostoručna polilinija (više dužina za redom, krivudavi rez). Prva i zadnja dužina produžuju se preko ruba lima, cijela
+    /// crta se odreže na pravokutnik lima (automatski trim), a ostatak je strana DALJE od ishodišta (donji lijevi kut lima);
+    /// ako crta prolazi kroz ishodište, strana s gornjim desnim kutom. Crta koja izlazi iz lima i ponovno ulazi daje više
+    /// odvojenih rezova, svaki s vlastitim ostatkom. Površina samosijecajuće crte je približna.
     /// </summary>
     private static RemnantPlan ManualPlan(double width, double height, RemnantOptions options)
     {
-        if (options.ManualA is not { } a || options.ManualB is not { } b)
+        if (options.ManualPath is not { Count: >= 2 } raw)
         {
             return RemnantPlan.Empty;
         }
 
-        double dx = b.X - a.X, dy = b.Y - a.Y;
-        if (Math.Sqrt((dx * dx) + (dy * dy)) < 1e-6)
+        // Uklanjanje uzastopnih duplikata.
+        var pts = new List<Point2> { raw[0] };
+        for (var i = 1; i < raw.Count; i++)
         {
-            return RemnantPlan.Empty;
-        }
-
-        // Liang–Barsky nad BESKONAČNIM pravcem: t ∈ (−∞, ∞) ∩ lim.
-        var t0 = double.NegativeInfinity;
-        var t1 = double.PositiveInfinity;
-        bool Clip(double p, double q)
-        {
-            if (Math.Abs(p) < 1e-12)
+            if (raw[i].DistanceTo(pts[^1]) > 1e-6)
             {
-                return q >= 0.0;
+                pts.Add(raw[i]);
+            }
+        }
+
+        if (pts.Count < 2)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        // Produženje krajeva daleko izvan lima (trim ih vraća na rub).
+        var far = 4.0 * (width + height);
+        Point2 Extend(Point2 tip, Point2 towards)
+        {
+            var d = tip.DistanceTo(towards);
+            return new Point2(tip.X + ((tip.X - towards.X) / d * far), tip.Y + ((tip.Y - towards.Y) / d * far));
+        }
+
+        var path = new List<Point2>(pts.Count + 2) { Extend(pts[0], pts[1]) };
+        path.AddRange(pts);
+        path.Add(Extend(pts[^1], pts[^2]));
+
+        // Liang–Barsky po dužini: dio dužine unutar lima kao [t0, t1] ⊂ [0, 1].
+        static bool ClipSegment(Point2 a, Point2 b, double w, double h, out double t0, out double t1)
+        {
+            double lo = 0.0, hi = 1.0;
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            bool Clip(double p, double q, ref double l, ref double u)
+            {
+                if (Math.Abs(p) < 1e-12)
+                {
+                    return q >= 0.0;
+                }
+
+                var t = q / p;
+                if (p < 0.0)
+                {
+                    if (t > u)
+                    {
+                        return false;
+                    }
+
+                    l = Math.Max(l, t);
+                }
+                else
+                {
+                    if (t < l)
+                    {
+                        return false;
+                    }
+
+                    u = Math.Min(u, t);
+                }
+
+                return true;
             }
 
-            var t = q / p;
-            if (p < 0.0)
+            var ok = Clip(-dx, a.X, ref lo, ref hi) && Clip(dx, w - a.X, ref lo, ref hi)
+                && Clip(-dy, a.Y, ref lo, ref hi) && Clip(dy, h - a.Y, ref lo, ref hi);
+            t0 = lo;
+            t1 = hi;
+            return ok && hi - lo > 1e-12;
+        }
+
+        var runs = new List<List<Point2>>();
+        List<Point2>? current = null;
+        var previousEndsInside = false;
+        for (var i = 0; i + 1 < path.Count; i++)
+        {
+            var a = path[i];
+            var b = path[i + 1];
+            if (!ClipSegment(a, b, width, height, out var t0, out var t1))
             {
-                t0 = Math.Max(t0, t);
+                current = null;
+                previousEndsInside = false;
+                continue;
+            }
+
+            var c0 = new Point2(a.X + (t0 * (b.X - a.X)), a.Y + (t0 * (b.Y - a.Y)));
+            var c1 = new Point2(a.X + (t1 * (b.X - a.X)), a.Y + (t1 * (b.Y - a.Y)));
+            if (current is null || !previousEndsInside || t0 > 1e-9)
+            {
+                current = [c0];
+                runs.Add(current);
+            }
+
+            current.Add(c1);
+            previousEndsInside = t1 >= 1.0 - 1e-9;
+        }
+
+        var perimeter = 2.0 * (width + height);
+        double S(Point2 p)
+        {
+            const double Eps = 1e-6;
+            if (Math.Abs(p.Y) < Eps)
+            {
+                return p.X;
+            }
+
+            if (Math.Abs(p.X - width) < Eps)
+            {
+                return width + p.Y;
+            }
+
+            if (Math.Abs(p.Y - height) < Eps)
+            {
+                return width + height + (width - p.X);
+            }
+
+            return (2.0 * width) + height + (height - p.Y);
+        }
+
+        bool OnEdge(Point2 p)
+            => Math.Abs(p.X) < 1e-6 || Math.Abs(p.X - width) < 1e-6 || Math.Abs(p.Y) < 1e-6 || Math.Abs(p.Y - height) < 1e-6;
+
+        double Mod(double v)
+        {
+            var r = v % perimeter;
+            return r < 0.0 ? r + perimeter : r;
+        }
+
+        var corners = new (double S, Point2 P)[]
+        {
+            (width, new Point2(width, 0)),
+            (width + height, new Point2(width, height)),
+            ((2.0 * width) + height, new Point2(0, height)),
+            (perimeter, new Point2(0, 0)),   // s = 0 ≡ opseg
+        };
+
+        var area = 0.0;
+        var lines = new List<IReadOnlyList<Point2>>();
+        foreach (var run in runs)
+        {
+            if (run.Count < 2 || run[0].DistanceTo(run[^1]) < 1e-6)
+            {
+                continue;
+            }
+
+            var start = run[0];
+            var end = run[^1];
+            lines.Add(run);
+            if (!OnEdge(start) || !OnEdge(end))
+            {
+                continue;
+            }
+
+            double sStart = Mod(S(start)), sEnd = Mod(S(end));
+            bool Ccw(double s) => Mod(s - sEnd) <= Mod(sStart - sEnd) + 1e-9;   // s leži na luku end → start (CCW)
+
+            // Ishodište (s = 0) je na liniji ako joj je jedan kraj u kutu: tada ostatak ima gornji desni kut.
+            var originOnLine = sStart < 1e-6 || sEnd < 1e-6 || sStart > perimeter - 1e-6 || sEnd > perimeter - 1e-6;
+            var remnantIsCcw = originOnLine ? Ccw(width + height) : !Ccw(0.0);
+
+            var polygon = new List<Point2>(run);
+            if (remnantIsCcw)
+            {
+                foreach (var (cs, cp) in corners.OrderBy(c => Mod(c.S - sEnd)))
+                {
+                    if (Mod(cs - sEnd) > 1e-9 && Mod(cs - sEnd) < Mod(sStart - sEnd) - 1e-9)
+                    {
+                        polygon.Add(cp);
+                    }
+                }
             }
             else
             {
-                t1 = Math.Min(t1, t);
+                // CW: od kraja ka početku u smjeru padajućeg s.
+                foreach (var (cs, cp) in corners.OrderBy(c => Mod(sEnd - c.S)))
+                {
+                    if (Mod(sEnd - cs) > 1e-9 && Mod(sEnd - cs) < Mod(sEnd - sStart) - 1e-9)
+                    {
+                        polygon.Add(cp);
+                    }
+                }
             }
 
-            return true;
-        }
-
-        if (!Clip(-dx, a.X) || !Clip(dx, width - a.X) || !Clip(-dy, a.Y) || !Clip(dy, height - a.Y) || t0 >= t1)
-        {
-            return RemnantPlan.Empty;
-        }
-
-        var p0 = new Point2(a.X + (t0 * dx), a.Y + (t0 * dy));
-        var p1 = new Point2(a.X + (t1 * dx), a.Y + (t1 * dy));
-        if (p0.DistanceTo(p1) < 1e-6)
-        {
-            return RemnantPlan.Empty;
-        }
-
-        // Strana: predznak vektorskog produkta d × (P − A). Ishodište daje „stranu lima s komadima".
-        double Side(double x, double y) => (dx * (y - a.Y)) - (dy * (x - a.X));
-        var origin = Side(0.0, 0.0);
-        var sign = Math.Abs(origin) > 1e-9 ? -Math.Sign(origin) : Math.Sign(Side(width, height));
-        if (sign == 0)
-        {
-            return RemnantPlan.Empty;
-        }
-
-        // Sutherland–Hodgman: pravokutnik lima presječen poluravninom ostatka.
-        var poly = new List<Point2> { new(0, 0), new(width, 0), new(width, height), new(0, height) };
-        var clipped = new List<Point2>();
-        for (var i = 0; i < poly.Count; i++)
-        {
-            var cur = poly[i];
-            var nxt = poly[(i + 1) % poly.Count];
-            var fc = sign * Side(cur.X, cur.Y);
-            var fn = sign * Side(nxt.X, nxt.Y);
-            if (fc >= 0.0)
+            var twice = 0.0;
+            for (var i = 0; i < polygon.Count; i++)
             {
-                clipped.Add(cur);
+                var c = polygon[i];
+                var n = polygon[(i + 1) % polygon.Count];
+                twice += (c.X * n.Y) - (n.X * c.Y);
             }
 
-            if ((fc >= 0.0) != (fn >= 0.0))
-            {
-                var k = fc / (fc - fn);
-                clipped.Add(new Point2(cur.X + (k * (nxt.X - cur.X)), cur.Y + (k * (nxt.Y - cur.Y))));
-            }
+            area += Math.Abs(twice) / 2.0;
         }
 
-        var area = 0.0;
-        for (var i = 0; i < clipped.Count; i++)
-        {
-            var c = clipped[i];
-            var n = clipped[(i + 1) % clipped.Count];
-            area += (c.X * n.Y) - (n.X * c.Y);
-        }
-
-        area = Math.Abs(area) / 2.0;
-        return area > 0.0
-            ? new RemnantPlan { AreaMm2 = area, CutLines = [[p0, p1]] }
+        return lines.Count > 0 && area > 0.0
+            ? new RemnantPlan { AreaMm2 = area, CutLines = lines }
             : RemnantPlan.Empty;
     }
 

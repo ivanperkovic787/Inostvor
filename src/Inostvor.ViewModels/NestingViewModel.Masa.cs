@@ -42,8 +42,7 @@ public sealed partial class NestingViewModel
         MinStripXMm = s.RemnantMinStripXMm,
         MinStripYMm = s.RemnantMinStripYMm,
         CornerRadiusMm = s.RemnantCornerRadiusMm,
-        ManualA = s.RemnantLineA,
-        ManualB = s.RemnantLineB,
+        ManualPath = s.RemnantPath,
         IncludeCutInGCode = s.RemnantCutInGCode,
     };
 
@@ -98,8 +97,7 @@ public sealed partial class NestingViewModel
             RemnantMinStripXMm = NonNegative(options.MinStripXMm),
             RemnantMinStripYMm = NonNegative(options.MinStripYMm),
             RemnantCornerRadiusMm = NonNegative(options.CornerRadiusMm),
-            RemnantLineA = options.ManualA,
-            RemnantLineB = options.ManualB,
+            RemnantPath = options.ManualPath,
             RemnantCutInGCode = options.IncludeCutInGCode,
         };
 
@@ -117,9 +115,13 @@ public sealed partial class NestingViewModel
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Prostoručna linija reza (dvije točke, koordinate lima): postavlja scenarij <see cref="RemnantMode.Manual"/>.</summary>
-    public void SetRemnantManualLine(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b)
+    /// <summary>
+    /// Prostoručna polilinija reza (točke redom, koordinate lima): postavlja scenarij <see cref="RemnantMode.Manual"/>.
+    /// Krajevi se produžuju do ruba lima, višak izvan lima se odreže.
+    /// </summary>
+    public void SetRemnantManualPath(IReadOnlyList<Inostvor.Kernel.Primitives.Point2> points)
     {
+        ArgumentNullException.ThrowIfNull(points);
         var current = GetRemnantOptions();
         ApplyRemnantSettings(
             RemnantMode.Manual,
@@ -131,8 +133,7 @@ public sealed partial class NestingViewModel
                 MinStripYMm = current.MinStripYMm,
                 CornerRadiusMm = current.CornerRadiusMm,
                 IncludeCutInGCode = current.IncludeCutInGCode,
-                ManualA = a,
-                ManualB = b,
+                ManualPath = [.. points],
             });
     }
 

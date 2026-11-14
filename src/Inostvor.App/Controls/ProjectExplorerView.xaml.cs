@@ -23,6 +23,13 @@ public sealed partial class ProjectExplorerView : UserControl
 
     public ProjectExplorerViewModel ViewModel { get; }
 
+    /// <summary>Okvir „Dodavanje pozicija" vidljiv je samo kad odabrani čvor ima komande.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public Microsoft.UI.Xaml.Visibility HasCommands(IReadOnlyList<ExplorerCommand>? commands)
+        => commands is { Count: > 0 } ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
     private void OnItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
         if (args.InvokedItem is not IExplorerNode node)

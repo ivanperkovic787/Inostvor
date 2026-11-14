@@ -131,7 +131,7 @@ public sealed partial class NestingViewModel
 
     /// <summary>Naredba je dostupna kad je opcija uključena, lim otvoren i nema rasporeda u tijeku.</summary>
     public bool CanPlaceInHoles()
-        => PartInHoleEnabled && !IsArranging && OpenSheet is not null && _job.NestingLayout is not null
+        => !IsArranging && OpenSheet is not null && _job.NestingLayout is not null
         && OpenSheetParts.Any(p => p.Placed < p.Required);
 
     /// <summary>

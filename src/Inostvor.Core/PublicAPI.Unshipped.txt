@@ -1294,15 +1294,11 @@ static Inostvor.Core.Model.Project.CacheKey.ComputeInputHash(System.Collections.
 const Inostvor.Core.Model.Import.ImportWarningCodes.RegionImported = "REGION_IMPORTED" -> string!
 const Inostvor.Core.Model.Import.ImportWarningCodes.RegionUnsupported = "REGION_UNSUPPORTED" -> string!
 Inostvor.Core.Model.Project.RemnantMode.Manual = 7 -> Inostvor.Core.Model.Project.RemnantMode
-Inostvor.Core.Model.Project.NestedSheet.RemnantLineA.get -> Inostvor.Kernel.Primitives.Point2?
-Inostvor.Core.Model.Project.NestedSheet.RemnantLineA.init -> void
-Inostvor.Core.Model.Project.NestedSheet.RemnantLineB.get -> Inostvor.Kernel.Primitives.Point2?
-Inostvor.Core.Model.Project.NestedSheet.RemnantLineB.init -> void
+Inostvor.Core.Model.Project.NestedSheet.RemnantPath.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?
+Inostvor.Core.Model.Project.NestedSheet.RemnantPath.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RemnantCutInGCode.get -> bool
 Inostvor.Core.Model.Project.NestedSheet.RemnantCutInGCode.init -> void
-Inostvor.Core.Services.RemnantOptions.ManualA.get -> Inostvor.Kernel.Primitives.Point2?
-Inostvor.Core.Services.RemnantOptions.ManualA.init -> void
-Inostvor.Core.Services.RemnantOptions.ManualB.get -> Inostvor.Kernel.Primitives.Point2?
-Inostvor.Core.Services.RemnantOptions.ManualB.init -> void
+Inostvor.Core.Services.RemnantOptions.ManualPath.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?
+Inostvor.Core.Services.RemnantOptions.ManualPath.init -> void
 Inostvor.Core.Services.RemnantOptions.IncludeCutInGCode.get -> bool
 Inostvor.Core.Services.RemnantOptions.IncludeCutInGCode.init -> void

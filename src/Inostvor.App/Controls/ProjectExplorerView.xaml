@@ -23,6 +23,7 @@
 
     <!-- Toolbar: komande odabranog čvora (ADR-013 rev.2 §11.5) -->
     <Border Grid.Row="0" Margin="8,8,8,0" Padding="8,4,8,8" CornerRadius="6" BorderThickness="1"
+            Visibility="{x:Bind HasCommands(ViewModel.SelectedNode.Commands), Mode=OneWay}"
             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
     <StackPanel Spacing="4">
     <TextBlock Text="Dodavanje pozicija" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -46,7 +47,7 @@
               </StackPanel>
             </Button>
             <!-- Komanda s podizbornikom (npr. „Dodaj oblik" → kategorije → oblici) -->
-            <DropDownButton Padding="6,2" Width="132" Height="48"
+            <DropDownButton Padding="6,2" Width="132" Height="48" HorizontalContentAlignment="Center"
                     Visibility="{x:Bind HasItems, Converter={StaticResource BoolToVis}}"
                     Loaded="OnCommandMenuLoaded"
                     ToolTipService.ToolTip="{x:Bind Title}">

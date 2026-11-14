@@ -2009,10 +2009,10 @@
                 <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Margin="4,6,2,6" />
                 <Border Background="Transparent" ToolTipService.ToolTip="Dopuni rupe: samo dodaj PREOSTALE komade iz trake u prazne rupe već postavljenih komada, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
                   <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}" Width="38" Height="34" Padding="0">
-                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                    <Viewbox Width="21" Height="21"><Canvas Width="19" Height="19">
                       <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
                       <Rectangle Canvas.Left="5.2" Canvas.Top="6" Width="5.6" Height="4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
-                      <Path Data="M13.7,11.4 V16 M11.4,13.7 H16" Stroke="#FFA73B" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                      <Path Data="M16.6,14.6 V18.6 M14.6,16.6 H18.6" Stroke="#FFA73B" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Canvas></Viewbox>
                   </Button>
                 </Border>

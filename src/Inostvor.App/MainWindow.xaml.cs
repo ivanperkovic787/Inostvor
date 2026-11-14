@@ -1148,6 +1148,12 @@ public sealed partial class MainWindow : Window
 
     private void OnSheetContextMenuRequested(object? sender, Controls.CanvasContextMenuEventArgs e)
     {
+        if (NestingSheetHost.IsPickingRemnant)
+        {
+            NestingSheetHost.FinishRemnantLinePick();   // desni klik = kraj unosa linije ostatka
+            return;
+        }
+
         if (!ViewModel.Nesting.PrepareContextMenu(e.World))
         {
             return;
@@ -2269,6 +2275,13 @@ public sealed partial class MainWindow : Window
 
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        if (e.Key == Windows.System.VirtualKey.Escape && NestingSheetHost.IsPickingRemnant)
+        {
+            NestingSheetHost.FinishRemnantLinePick();   // ESC = kraj unosa linije ostatka
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Windows.System.VirtualKey.F2 && ViewModel.IsCadMode)
         {
             // CAD ima vlastiti naredbeni redak (ne JOB konzolu): F2 pokazuje više linija povijesti ili ih vraća na tri.
