@@ -116,6 +116,11 @@ public static class PartInHoleFiller
     /// <summary>Gornja granica provjera kandidata po pozivu — pretraga je deterministična, bez mjerenja vremena.</summary>
     private const int MaxEvaluations = 20_000;
 
+    /// <summary>Relocate: proračun po komadu (da jedan neuspješan komad ne potroši sve) i ukupni strop.</summary>
+    private const int RelocatePerPartLimit = 6_000;
+
+    private const int RelocateTotalLimit = 150_000;
+
     private const int MaxStepsPerAxis = 40;
 
     private const double Eps = 1e-6;
@@ -308,6 +313,7 @@ public static class PartInHoleFiller
             }
 
             var unit = new PartInHoleCandidate(candidate.PartId, contoursByPart[candidate.PartId], 1);
+            var perCandidate = 0;
             var others = metalOf.Where(kv => kv.Key != candidate.Id).Select(kv => kv.Value).ToList();
 
             foreach (var hole in orderedHoles)
@@ -318,12 +324,12 @@ public static class PartInHoleFiller
                 }
 
                 var found = TryPlaceInHole(
-                    sheet, unit, hole.Box, rotations, spacing, usable, others, MaxEvaluations, ref evaluations, out var hitBudget);
-                exhausted |= hitBudget;
+                    sheet, unit, hole.Box, rotations, spacing, usable, others, RelocatePerPartLimit, ref perCandidate, out var hitBudget);
                 if (found is null)
                 {
-                    if (exhausted)
+                    if (hitBudget)
                     {
+                        // Ovom komadu je proračun potrošen; ostali komadi imaju vlastiti.
                         break;
                     }
 
@@ -342,6 +348,9 @@ public static class PartInHoleFiller
                 placedByPart[candidate.PartId] = placedByPart.GetValueOrDefault(candidate.PartId) + 1;
                 break;
             }
+
+            evaluations += perCandidate;
+            exhausted |= evaluations > RelocateTotalLimit;
         }
 
         var ordered = new List<Placement>(sheet.Placements.Count);
@@ -455,8 +464,17 @@ public static class PartInHoleFiller
             return false;
         }
 
+        var cb = candidate.Bounds;
         foreach (var other in metals)
         {
+            // Brzo odbacivanje: gabariti dalji od razmaka ne mogu ni sjeći ni biti preblizu.
+            var ob = other.Bounds;
+            if (ob.MinX > cb.MaxX + spacing || ob.MaxX < cb.MinX - spacing
+                || ob.MinY > cb.MaxY + spacing || ob.MaxY < cb.MinY - spacing)
+            {
+                continue;
+            }
+
             if (candidate.Overlaps(other))
             {
                 return false;
