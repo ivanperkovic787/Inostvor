@@ -2269,6 +2269,14 @@ public sealed partial class MainWindow : Window
 
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        if (e.Key == Windows.System.VirtualKey.F2 && ViewModel.IsCadMode)
+        {
+            // CAD ima vlastiti naredbeni redak (ne JOB konzolu): F2 pokazuje više linija povijesti ili ih vraća na tri.
+            CadViewer.CommandLineExpanded = !CadViewer.CommandLineExpanded;
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Windows.System.VirtualKey.F2)
         {
             _consoleExpanded = !_consoleExpanded;

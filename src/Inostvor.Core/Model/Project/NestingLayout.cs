@@ -145,6 +145,15 @@ public sealed record NestedSheet
 
     /// <summary>Radijus zaobljenja kuta dviju linija reza ostatka (0 = bez). [mm]</summary>
     public double RemnantCornerRadiusMm { get; init; }
+
+    /// <summary>Prostoručna linija reza (<see cref="RemnantMode.Manual"/>): prva točka, koordinate lima. [mm]</summary>
+    public Point2? RemnantLineA { get; init; }
+
+    /// <summary>Prostoručna linija reza: druga točka, koordinate lima. [mm]</summary>
+    public Point2? RemnantLineB { get; init; }
+
+    /// <summary>Ulazi li rez ostatka (zadnji rez, od ruba do ruba) u G-code. Zadano da.</summary>
+    public bool RemnantCutInGCode { get; init; } = true;
 }
 
 /// <summary>Oblik linije zadnjeg reza kojim se odvaja koristan ostatak lima.</summary>
@@ -170,6 +179,9 @@ public enum RemnantMode
 
     /// <summary>Dva ostatka: desni preko cijele visine lima i gornji lijevo od njega.</summary>
     TwoRightFull = 6,
+
+    /// <summary>Prostoručna linija: korisnik zadaje dvije točke, linija se reže na rubovima lima.</summary>
+    Manual = 7,
 }
 
 /// <summary>

@@ -494,7 +494,25 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// Naredbeni redak u stilu AutoCAD-a, SAMO ZA ČITANJE: zadnje tri linije povijesti naredbi (naredba, upit, rezultat).
     /// Nije ulaz za tipkanje i nije dio dokumenta, povijesti ni spremanja.
     /// </summary>
-    public string CommandLineText => string.Join('\n', _commandLog.Skip(Math.Max(0, _commandLog.Count - CommandLinesShown)));
+    public string CommandLineText => string.Join('\n', _commandLog.Skip(Math.Max(0, _commandLog.Count - (_commandLineExpanded ? CommandLinesExpanded : CommandLinesShown))));
+
+    private const int CommandLinesExpanded = 18;
+    private bool _commandLineExpanded;
+
+    /// <summary>F2 (kao u AutoCAD-u): naredbeni redak se razvuče na više linija povijesti ili vrati na tri.</summary>
+    public bool CommandLineExpanded
+    {
+        get => _commandLineExpanded;
+        set
+        {
+            if (_commandLineExpanded != value)
+            {
+                _commandLineExpanded = value;
+                Raise(nameof(CommandLineText));
+                Raise(nameof(CommandLineExpanded));
+            }
+        }
+    }
 
     private void Log(string line)
     {

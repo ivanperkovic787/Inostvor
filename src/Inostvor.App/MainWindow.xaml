@@ -66,74 +66,19 @@
           <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#F59E0B" />
         </ScrollViewer.Resources>
         <StackPanel Orientation="Horizontal" Spacing="4">
-      <Button Command="{x:Bind ViewModel.NewProjectCommand}" ToolTipService.ToolTip="Novi prazan projekt">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE8A5;" FontSize="14" />
-          <TextBlock Text="Novi projekt" />
-        </StackPanel>
-      </Button>
-      <AppBarSeparator />
-      <Button Command="{x:Bind ViewModel.OpenDxfCommand}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Viewbox Width="16" Height="16">
-              <Canvas Width="20" Height="20">
-                <Path Data="M3,12 V3 H17 V17 H8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                <Path Data="M3,17 L10.5,9.5 M10.5,14 V9.5 H6" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.8"
-                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-              </Canvas>
-            </Viewbox>
-          <TextBlock Text="Otvori crtež (DXF/DWG)" />
-        </StackPanel>
-      </Button>
-      <Button Command="{x:Bind ViewModel.OpenProjectFileCommand}" ToolTipService.ToolTip="Otvori projekt (.ino)">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-          <TextBlock Text="Otvori projekt" />
-        </StackPanel>
-      </Button>
-      <Button Command="{x:Bind ViewModel.SaveProjectCommand}" ToolTipService.ToolTip="Spremi projekt (.ino)">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE74E;" FontSize="14" />
-          <TextBlock Text="Spremi" />
-        </StackPanel>
-      </Button>
-      <Button Command="{x:Bind ViewModel.SaveProjectAsCommand}" ToolTipService.ToolTip="Spremi projekt pod drugim imenom (.ino); original ostaje netaknut">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE792;" FontSize="14" />
-          <TextBlock Text="Spremi kao" />
-        </StackPanel>
-      </Button>
-      <AppBarSeparator />
-      <!-- Nalazi 10.1 + 10.4 — jedan uzrok, dvije posljedice: G-code komanda je bila modelirana kao DATOTEČNA
-           operacija nad projektom, a ne kao korak rada nad ODABRANIM dijelom. Odatle i imenica u nazivu, i
-           tooltip o „aktivnom stroju" (projektni koncept), i glif identičan onome za „Spremi".
-
-           Tooltip je bio i činjenično NETOČAN: od 10.8 stroj dolazi s `Part.Machine`, ne iz `ActiveMachine`.
-           Sada opisuje stvarni opseg — `ToolpathPart()`, dakle odabrani dio.
-
-           Jezik je poravnat sa Single Partom (SinglePartPanelView: „Izvezi G-kod" / „Pregledaj G-kod") —
-           ista operacija više ne govori dva jezika na dva mjesta.
-
-           Tekst je STATIČAN: ime dijela u nazivu ili tooltipu tražilo bi novo izvedeno stanje koje netko mora
-           notificirati na svaku promjenu selekcije, a mijenjalo bi i širinu gumba pri svakom kliku po stablu.
-           Položaj u traci se NE mijenja — preseljenje u desni panel je 10.7 (traka kao cjelina). -->
-      <Button Command="{x:Bind ViewModel.ExportGCodeCommand}" ToolTipService.ToolTip="Izvezi G-kod za odabrani dio">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE898;" FontSize="14" />
-          <TextBlock Text="Izvezi G-kod" />
-        </StackPanel>
-      </Button>
-
-      <!-- Nalaz 10.6: pregled G-koda u vanjskom editoru. ISTI gate kao izvoz (CanExportGCode) — pregled
-           zrcali izvoz, pa se ne može vidjeti program koji se ne smije izvesti.
-           10.1: tooltip je već bio točan i kratak, pa ostaje doslovno nepromijenjen. -->
-      <Button Command="{x:Bind ViewModel.PreviewGCodeCommand}"
-              ToolTipService.ToolTip="Otvori G-kod u vanjskom editoru (ne mijenja projekt)">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE890;" FontSize="14" />
-          <TextBlock Text="Pregledaj G-kod" />
-        </StackPanel>
-      </Button>
+      <!-- JOB izbornik: datoteke i G-kod (ranije traka od sedam gumba). Ikone se rasporeduju naknadno. -->
+      <MenuBar VerticalAlignment="Center">
+        <MenuBarItem Title="JOB">
+          <MenuFlyoutItem Text="Novi projekt" Command="{x:Bind ViewModel.NewProjectCommand}" />
+          <MenuFlyoutItem Text="Otvori crtež (DXF/DWG)…" Command="{x:Bind ViewModel.OpenDxfCommand}" />
+          <MenuFlyoutItem Text="Otvori projekt (.ino)…" Command="{x:Bind ViewModel.OpenProjectFileCommand}" />
+          <MenuFlyoutItem Text="Spremi" Command="{x:Bind ViewModel.SaveProjectCommand}" />
+          <MenuFlyoutItem Text="Spremi kao…" Command="{x:Bind ViewModel.SaveProjectAsCommand}" />
+          <MenuFlyoutSeparator />
+          <MenuFlyoutItem Text="Izvezi G-kod (odabrani dio)" Command="{x:Bind ViewModel.ExportGCodeCommand}" />
+          <MenuFlyoutItem Text="Pregledaj G-kod (vanjski editor)" Command="{x:Bind ViewModel.PreviewGCodeCommand}" />
+        </MenuBarItem>
+      </MenuBar>
 
       <!-- Nalaz 7.3b + 10.7: veza „zasivljen gumb ↔ razlog" ostaje vidljiva preko znaka upozorenja ODMAH uz
            gumb, a sam tekst je odseljen u desni stupac. Opacity (ne Visibility) — prostor je REZERVIRAN, pa
@@ -158,27 +103,51 @@
       <AppBarSeparator />
       <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. Redoslijed: Single Part, Nesting, CAD. -->
       <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}"
-              ToolTipService.ToolTip="Otvori Single Part mode. Ako je označena točno jedna pozicija — otvara odmah nju; inače ponudi izbor otvorenih pozicija. (Brzi put: desni klik na poziciju → Single Part.)">
+              ToolTipService.ToolTip="Otvori Single Part. Ako je označena točno jedna pozicija — otvara odmah nju; inače ponudi izbor otvorenih pozicija. (Brzi put: desni klik na poziciju → Single Part.)">
+        <Button.Resources>
+          <SolidColorBrush x:Key="ButtonBackground" Color="#B5483E" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#C45A50" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#9C3C33" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+        </Button.Resources>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE7C4;" FontSize="14" />
-          <TextBlock Text="Single Part mode" />
+          <TextBlock Text="Single Part" />
         </StackPanel>
       </Button>
       <!-- Nesting N1: ulaz u Nesting mode. NE traži odabranu poziciju — nesting je operacija nad CIJELIM poslom. -->
       <Button Command="{x:Bind ViewModel.EnterNestingModeCommand}"
-              ToolTipService.ToolTip="Otvori Nesting mode — pozicije grupirane po stroju, materijalu i debljini.">
+              ToolTipService.ToolTip="Otvori Nesting — pozicije grupirane po stroju, materijalu i debljini.">
+        <Button.Resources>
+          <SolidColorBrush x:Key="ButtonBackground" Color="#F2F2F2" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#DCDCDC" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#202020" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#202020" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#202020" />
+        </Button.Resources>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE80A;" FontSize="14" />
-          <TextBlock Text="Nesting mode" />
+          <TextBlock Text="Nesting" />
         </StackPanel>
       </Button>
       <!-- C1 izrez 2: CAD pregled (samo citanje). Ne dira JOB. Naredba se spaja iz code-behinda (vidi napomenu
            uz Single Part Undo/Redo: x:Bind komandi unutar ovih Gridova je ranije rusio CanvasView.Attach). -->
       <Button x:Name="EnterCadButton"
-              ToolTipService.ToolTip="Otvori CAD mode — crtanje i uređivanje DXF crteža bez veze s poslom.">
+              ToolTipService.ToolTip="Otvori CAD — crtanje i uređivanje DXF crteža bez veze s poslom.">
+        <Button.Resources>
+          <SolidColorBrush x:Key="ButtonBackground" Color="#3568B8" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#4378CC" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#2A5497" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+        </Button.Resources>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE70F;" FontSize="14" />
-          <TextBlock Text="CAD mode" />
+          <TextBlock Text="CAD" />
         </StackPanel>
       </Button>
       <AppBarSeparator />
@@ -1774,17 +1743,19 @@
               <!-- Premještanje odabrane pozicije (točka težišta/donjeg lijevog kuta) na upisane X/Y: jedan mali
                    prozorčić umjesto triju elemenata na traci. -->
               <AppBarSeparator />
-              <Button IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
+              <Button IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
                       ToolTipService.ToolTip="Premjesti odabranu poziciju na zadane koordinate">
                 <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M10,2 V18 M2,10 H18 M10,2 L7.5,4.5 M10,2 L12.5,4.5 M10,18 L7.5,15.5 M10,18 L12.5,15.5 M2,10 L4.5,7.5 M2,10 L4.5,12.5 M18,10 L15.5,7.5 M18,10 L15.5,12.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
                 <Button.Flyout>
                   <Flyout Placement="Bottom">
                     <StackPanel Spacing="8" MinWidth="200">
                       <TextBlock Text="Premjesti poziciju na" FontWeight="SemiBold" />
-                      <TextBox Header="X (mm)"
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.PositionHint, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <TextBox Header="X (mm)" IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
                                Text="{x:Bind ViewModel.Nesting.PositionXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                KeyDown="OnPositionKeyDown" />
-                      <TextBox Header="Y (mm)"
+                      <TextBox Header="Y (mm)" IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
                                Text="{x:Bind ViewModel.Nesting.PositionYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                KeyDown="OnPositionKeyDown" />
                       <Button Content="Primijeni" HorizontalAlignment="Stretch"
@@ -1883,7 +1854,10 @@
               <!-- SVOJSTVA TRENUTNOG LIMA (zahtjev Ivana): iskoristivost, margina i razmak vrijede SAMO za lim koji je
                    otvoren, ne za ostale limove iste vrste. Dok je lim otvoren nema desnog panela, pa su svojstva
                    u kartici uz gumb s ikonom. -->
-              <Button IsEnabled="{x:Bind ViewModel.Nesting.CanEditSheetSpacing, Mode=OneWay}"
+              <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="Lim" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <Button IsEnabled="{x:Bind ViewModel.Nesting.CanEditSheetSpacing, Mode=OneWay}"
                       ToolTipService.ToolTip="Svojstva OVOG lima: margina od ruba, razmak komada, iskoristivost. Ne vrijedi za ostale limove.">
                 <FontIcon Glyph="&#xE713;" FontSize="16" />
                 <Button.Flyout>
@@ -1931,6 +1905,13 @@
                   </Flyout>
                 </Button.Flyout>
               </Button>
+                  <Border Background="Transparent" ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
+                  <Button Click="OnRemnantClick" IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE7A8;" FontSize="16" />
+                  </Button>
+                </Border>
+                </StackPanel>
+              </Border>
 
               <!-- Redoslijed rezanja: najviše jedna strategija pritisnuta. Klik = odmah primijeni (uz potvrdu);
                    ponovni klik na pritisnutu = povratak na ručni redoslijed (ništa se ne mijenja). -->
@@ -2029,21 +2010,16 @@
                 <Border Background="Transparent" ToolTipService.ToolTip="Dopuni rupe: samo dodaj PREOSTALE komade iz trake u prazne rupe već postavljenih komada, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
                   <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}" Width="38" Height="34" Padding="0">
                     <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                      <Ellipse Canvas.Left="0.8" Canvas.Top="0.8" Width="12" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                      <Rectangle Canvas.Left="4.4" Canvas.Top="4.8" Width="4.8" Height="3.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
-                      <Path Data="M12.5,9.5 V15.5 M9.5,12.5 H15.5" Stroke="#FFA73B" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                      <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
+                      <Rectangle Canvas.Left="5.2" Canvas.Top="6" Width="5.6" Height="4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
+                      <Path Data="M13.7,11.4 V16 M11.4,13.7 H16" Stroke="#FFA73B" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Canvas></Viewbox>
                   </Button>
                 </Border>
                 </StackPanel>
               </Border>
 
-                <Border Background="Transparent" ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
-                  <Button Click="OnRemnantClick" IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}" Width="38" Height="34" Padding="0">
-                    <FontIcon Glyph="&#xE7A8;" FontSize="16" />
-                  </Button>
-                </Border>
-            </StackPanel>
+              </StackPanel>
           </ScrollViewer>
 
           <!-- N4: G-kod za CIJELI lim. FIKSIRAN DESNO i izvan skrolanja — primarna akcija ne smije ovisiti o
@@ -2053,13 +2029,13 @@
             <Border Background="Transparent"
                     ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
               <Button Click="OnResetGroupNestingClick" IsEnabled="{x:Bind ViewModel.Nesting.CanResetOpenGroup, Mode=OneWay}"
-                      Width="38" Height="34" Padding="0">
-                <Viewbox Width="20" Height="20"><Canvas Width="16" Height="16">
-                  <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" />
-                  <Rectangle Canvas.Left="3" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
-                  <Ellipse Canvas.Left="7.6" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
-                  <Path Data="M3,12 L4.6,8.4 L6.2,12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" StrokeLineJoin="Round" />
-                  <Path Data="M1.5,2.5 L14.5,13.5 M14.5,2.5 L1.5,13.5" Stroke="#E53935" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                      Width="52" Height="44" Padding="0">
+                <Viewbox Width="34" Height="34"><Canvas Width="16" Height="16">
+                  <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                  <Rectangle Canvas.Left="3" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                  <Ellipse Canvas.Left="7.6" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                  <Path Data="M3,12 L4.6,8.4 L6.2,12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" StrokeLineJoin="Round" />
+                  <Path Data="M1.5,2.5 L14.5,13.5 M14.5,2.5 L1.5,13.5" Stroke="#E53935" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                 </Canvas></Viewbox>
               </Button>
             </Border>

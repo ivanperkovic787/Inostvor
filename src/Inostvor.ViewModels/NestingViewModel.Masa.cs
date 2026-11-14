@@ -1,4 +1,5 @@
 using System.Globalization;
+using Inostvor.Core.Abstractions;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Services;
 
@@ -41,11 +42,15 @@ public sealed partial class NestingViewModel
         MinStripXMm = s.RemnantMinStripXMm,
         MinStripYMm = s.RemnantMinStripYMm,
         CornerRadiusMm = s.RemnantCornerRadiusMm,
+        ManualA = s.RemnantLineA,
+        ManualB = s.RemnantLineB,
+        IncludeCutInGCode = s.RemnantCutInGCode,
     };
 
     private RemnantPlan OpenSheetRemnantPlan()
     {
-        if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet || OpenSheetPlacements.Count == 0)
+        if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet
+            || (OpenSheetPlacements.Count == 0 && open.RemnantMode != RemnantMode.Manual))
         {
             return RemnantPlan.Empty;
         }
@@ -93,6 +98,9 @@ public sealed partial class NestingViewModel
             RemnantMinStripXMm = NonNegative(options.MinStripXMm),
             RemnantMinStripYMm = NonNegative(options.MinStripYMm),
             RemnantCornerRadiusMm = NonNegative(options.CornerRadiusMm),
+            RemnantLineA = options.ManualA,
+            RemnantLineB = options.ManualB,
+            RemnantCutInGCode = options.IncludeCutInGCode,
         };
 
         if (updated == sheet)
@@ -103,6 +111,97 @@ public sealed partial class NestingViewModel
         ReplaceSheet(layout, updated, countsChanged: false, description: "Koristan ostatak lima");
         OnPropertyChanged(nameof(OpenSheetMassLabel));
         OnPropertyChanged(nameof(OpenSheetUtilizationWithoutRemnantLabel));
+
+        // Rez ostatka je zadnja operacija programa: putanja (vrijeme, duljina, G-code) se preračuna.
+        RebuildSheetToolpath();
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Prostoručna linija reza (dvije točke, koordinate lima): postavlja scenarij <see cref="RemnantMode.Manual"/>.</summary>
+    public void SetRemnantManualLine(Inostvor.Kernel.Primitives.Point2 a, Inostvor.Kernel.Primitives.Point2 b)
+    {
+        var current = GetRemnantOptions();
+        ApplyRemnantSettings(
+            RemnantMode.Manual,
+            new RemnantOptions
+            {
+                OffsetMm = current.OffsetMm,
+                MinWidthMm = current.MinWidthMm,
+                MinStripXMm = current.MinStripXMm,
+                MinStripYMm = current.MinStripYMm,
+                CornerRadiusMm = current.CornerRadiusMm,
+                IncludeCutInGCode = current.IncludeCutInGCode,
+                ManualA = a,
+                ManualB = b,
+            });
+    }
+
+    /// <summary>
+    /// Zadnji rez: linija(e) ostatka, od ruba do ruba, kao POSLJEDNJA operacija programa lima — ulazi u G-code, vrijeme,
+    /// duljinu reza i simulaciju. Samo kad je ostatak odabran i rez uključen (<see cref="NestedSheet.RemnantCutInGCode"/>).
+    /// Operacija nosi <c>PlacementId = Guid.Empty</c> (nije komad); post je obrađuje kao i svaku drugu.
+    /// </summary>
+    private SheetProgram WithRemnantCut(SheetProgram program)
+    {
+        if (OpenSheet is not { RemnantMode: not RemnantMode.None, RemnantCutInGCode: true }
+            || program.Operations.Count == 0)
+        {
+            return program;
+        }
+
+        var plan = OpenSheetRemnantPlan();
+        if (plan.CutLines.Count == 0)
+        {
+            return program;
+        }
+
+        var technology = program.Operations[0].Toolpath.Technology;
+        var sequences = new List<Inostvor.Core.Model.Toolpath.CutSequence>();
+        foreach (var line in plan.CutLines)
+        {
+            var moves = new List<Inostvor.Core.Model.Toolpath.CutMove>();
+            for (var i = 0; i + 1 < line.Count; i++)
+            {
+                if (line[i].DistanceTo(line[i + 1]) < 1e-6)
+                {
+                    continue;
+                }
+
+                moves.Add(new Inostvor.Core.Model.Toolpath.CutMove(
+                    new Inostvor.Kernel.Primitives.LineSeg(line[i], line[i + 1]),
+                    Inostvor.Core.Model.Toolpath.MoveKind.Cut,
+                    technology.FeedRate));
+            }
+
+            if (moves.Count > 0)
+            {
+                sequences.Add(new Inostvor.Core.Model.Toolpath.CutSequence(-1, line[0], moves));
+            }
+        }
+
+        if (sequences.Count == 0)
+        {
+            return program;
+        }
+
+        var rapids = SheetToolpathBuilder.ChainRapids(sequences);
+        var cutLength = sequences.Sum(q => q.CutLength);
+        var cutTime = sequences.Sum(q => q.Moves.Sum(m => m.Duration));
+        var rapidLength = rapids.Sum(r => r.Length);
+        var rapidTime = technology.RapidRate > 0.0 ? rapidLength / technology.RapidRate * 60.0 : 0.0;
+        var statistics = new Inostvor.Core.Model.Toolpath.ToolpathStatistics(
+            cutLength, rapidLength, cutTime, rapidTime, sequences.Sum(q => q.PierceTime), sequences.Count);
+
+        var operations = new List<ISheetOperation>(program.Operations)
+        {
+            new PlacementOperation
+            {
+                PlacementId = Guid.Empty,
+                Toolpath = new Inostvor.Core.Model.Toolpath.ToolpathProgram(sequences, rapids, technology, statistics),
+            },
+        };
+
+        return program with { Operations = operations, Statistics = SheetToolpathBuilder.Aggregate(operations) };
     }
 
     /// <summary>

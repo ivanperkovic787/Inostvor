@@ -20,6 +20,15 @@ public sealed class RemnantOptions
 
     /// <summary>Radijus zaobljenja oštrog kuta dviju linija reza (0 = bez zaobljenja). [mm]</summary>
     public double CornerRadiusMm { get; init; }
+
+    /// <summary>Prostoručna linija: prva točka (koordinate lima). Samo za <see cref="RemnantMode.Manual"/>.</summary>
+    public Point2? ManualA { get; init; }
+
+    /// <summary>Prostoručna linija: druga točka.</summary>
+    public Point2? ManualB { get; init; }
+
+    /// <summary>Ulazi li rez ostatka u G-code.</summary>
+    public bool IncludeCutInGCode { get; init; } = true;
 }
 
 /// <summary>Izračunani ostatak: površina i linije zadnjih rezova (lomljene crte od ruba do ruba, koordinate lima).</summary>
@@ -40,12 +49,118 @@ public sealed class RemnantPlan
 /// </summary>
 public static class RemnantGeometry
 {
+    /// <summary>
+    /// Prostoručna linija kroz dvije točke, rezana na rubovima lima (automatski trim). Ostatak je strana linije koja je
+    /// DALJE od ishodišta (donji lijevi kut lima); ako linija prolazi kroz ishodište, strana s gornjim desnim kutom.
+    /// </summary>
+    private static RemnantPlan ManualPlan(double width, double height, RemnantOptions options)
+    {
+        if (options.ManualA is not { } a || options.ManualB is not { } b)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        if (Math.Sqrt((dx * dx) + (dy * dy)) < 1e-6)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        // Liang–Barsky nad BESKONAČNIM pravcem: t ∈ (−∞, ∞) ∩ lim.
+        var t0 = double.NegativeInfinity;
+        var t1 = double.PositiveInfinity;
+        bool Clip(double p, double q)
+        {
+            if (Math.Abs(p) < 1e-12)
+            {
+                return q >= 0.0;
+            }
+
+            var t = q / p;
+            if (p < 0.0)
+            {
+                t0 = Math.Max(t0, t);
+            }
+            else
+            {
+                t1 = Math.Min(t1, t);
+            }
+
+            return true;
+        }
+
+        if (!Clip(-dx, a.X) || !Clip(dx, width - a.X) || !Clip(-dy, a.Y) || !Clip(dy, height - a.Y) || t0 >= t1)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        var p0 = new Point2(a.X + (t0 * dx), a.Y + (t0 * dy));
+        var p1 = new Point2(a.X + (t1 * dx), a.Y + (t1 * dy));
+        if (p0.DistanceTo(p1) < 1e-6)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        // Strana: predznak vektorskog produkta d × (P − A). Ishodište daje „stranu lima s komadima".
+        double Side(double x, double y) => (dx * (y - a.Y)) - (dy * (x - a.X));
+        var origin = Side(0.0, 0.0);
+        var sign = Math.Abs(origin) > 1e-9 ? -Math.Sign(origin) : Math.Sign(Side(width, height));
+        if (sign == 0)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        // Sutherland–Hodgman: pravokutnik lima presječen poluravninom ostatka.
+        var poly = new List<Point2> { new(0, 0), new(width, 0), new(width, height), new(0, height) };
+        var clipped = new List<Point2>();
+        for (var i = 0; i < poly.Count; i++)
+        {
+            var cur = poly[i];
+            var nxt = poly[(i + 1) % poly.Count];
+            var fc = sign * Side(cur.X, cur.Y);
+            var fn = sign * Side(nxt.X, nxt.Y);
+            if (fc >= 0.0)
+            {
+                clipped.Add(cur);
+            }
+
+            if ((fc >= 0.0) != (fn >= 0.0))
+            {
+                var k = fc / (fc - fn);
+                clipped.Add(new Point2(cur.X + (k * (nxt.X - cur.X)), cur.Y + (k * (nxt.Y - cur.Y))));
+            }
+        }
+
+        var area = 0.0;
+        for (var i = 0; i < clipped.Count; i++)
+        {
+            var c = clipped[i];
+            var n = clipped[(i + 1) % clipped.Count];
+            area += (c.X * n.Y) - (n.X * c.Y);
+        }
+
+        area = Math.Abs(area) / 2.0;
+        return area > 0.0
+            ? new RemnantPlan { AreaMm2 = area, CutLines = [[p0, p1]] }
+            : RemnantPlan.Empty;
+    }
+
     public static RemnantPlan Plan(
         RemnantMode mode, double width, double height, IReadOnlyList<Aabb> boxes, RemnantOptions options)
     {
         ArgumentNullException.ThrowIfNull(boxes);
         ArgumentNullException.ThrowIfNull(options);
-        if (mode == RemnantMode.None || boxes.Count == 0 || width <= 0.0 || height <= 0.0)
+        if (mode == RemnantMode.None || width <= 0.0 || height <= 0.0)
+        {
+            return RemnantPlan.Empty;
+        }
+
+        if (mode == RemnantMode.Manual)
+        {
+            return ManualPlan(width, height, options);
+        }
+
+        if (boxes.Count == 0)
         {
             return RemnantPlan.Empty;
         }

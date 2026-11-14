@@ -18,6 +18,7 @@ namespace Inostvor.App;
 public sealed partial class MainWindow
 {
     private Window? _remnantWindow;
+    private bool _remnantCloseHooked;
 
     /// <summary>Redoslijed u prozoru → scenarij.</summary>
     private static readonly (RemnantMode Mode, string Text)[] RemnantChoices =
@@ -29,6 +30,7 @@ public sealed partial class MainWindow
         (RemnantMode.TwoTopFull, "Dva ostatka — gore preko cijele širine + desno"),
         (RemnantMode.TwoRightFull, "Dva ostatka — desno preko cijele visine + gore"),
         (RemnantMode.Stepped, "Stepenasta crta — zaobilazi najistureniji komad"),
+        (RemnantMode.Manual, "Slobodna linija — klikni dvije točke na limu (kao LINE), reže se na rubovima lima"),
     ];
 
     /// <summary>
@@ -95,12 +97,19 @@ public sealed partial class MainWindow
             case RemnantMode.Stepped:
                 Poly(remnant, null, 0, (4, 4), (92, 4), (92, 68), (64, 68), (64, 40), (38, 40), (38, 26), (4, 26));
                 break;
+            case RemnantMode.Manual:
+                Poly(remnant, null, 0, (4, 4), (92, 4), (92, 40), (4, 22));
+                break;
             default:
                 break;
         }
 
         // komadi
-        if (mode == RemnantMode.Stepped)
+        if (mode == RemnantMode.Manual)
+        {
+            Rect(4, 44, 58, 68, parts);
+        }
+        else if (mode == RemnantMode.Stepped)
         {
             Rect(4, 32, 34, 68, parts);
             Rect(35, 46, 60, 68, parts);
@@ -132,6 +141,9 @@ public sealed partial class MainWindow
                 break;
             case RemnantMode.Stepped:
                 Poly(null, cut, 3, (4, 26), (38, 26), (38, 40), (64, 40), (64, 68));
+                break;
+            case RemnantMode.Manual:
+                Poly(null, cut, 3, (4, 22), (92, 40));
                 break;
             default:
                 break;
@@ -201,19 +213,38 @@ public sealed partial class MainWindow
 
             static double V(NumberBox b) => double.IsFinite(b.Value) ? Math.Max(0.0, b.Value) : 0.0;
 
+            var include = new CheckBox
+            {
+                Content = "Rez ostatka uključi u G-code",
+                IsChecked = current.IncludeCutInGCode,
+            };
+
             void Apply()
             {
                 var mode = list.SelectedItem is ListViewItem { Tag: RemnantMode m } ? m : RemnantMode.None;
-                nesting.ApplyRemnantSettings(
-                    mode,
-                    new RemnantOptions
-                    {
-                        OffsetMm = V(offset),
-                        MinWidthMm = V(minWidth),
-                        MinStripXMm = V(minX),
-                        MinStripYMm = V(minY),
-                        CornerRadiusMm = V(radius),
-                    });
+                var stored = nesting.GetRemnantOptions();
+                var options = new RemnantOptions
+                {
+                    OffsetMm = V(offset),
+                    MinWidthMm = V(minWidth),
+                    MinStripXMm = V(minX),
+                    MinStripYMm = V(minY),
+                    CornerRadiusMm = V(radius),
+                    IncludeCutInGCode = include.IsChecked == true,
+                    ManualA = stored.ManualA,
+                    ManualB = stored.ManualB,
+                };
+
+                if (mode == RemnantMode.Manual)
+                {
+                    // Spremi pravila, pa čekaj dva klika na limu; linija se postavlja tek nakon drugog klika.
+                    nesting.ApplyRemnantSettings(nesting.GetRemnantMode(), options);
+                    NestingSheetHost.BeginRemnantLinePick();
+                    return;
+                }
+
+                NestingSheetHost.CancelRemnantLinePick();
+                nesting.ApplyRemnantSettings(mode, options);
             }
 
             var apply = new Button { Content = "Primijeni", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -227,7 +258,7 @@ public sealed partial class MainWindow
             var fields = new StackPanel
             {
                 Spacing = 8,
-                Children = { offset, minWidth, minX, minY, radius, apply, close },
+                Children = { offset, minWidth, minX, minY, radius, include, apply, close },
             };
             var body = new Grid
             {
@@ -252,7 +283,16 @@ public sealed partial class MainWindow
                 HorizontalScrollMode = ScrollMode.Enabled,
             };
 
-            window.Closed += (_, _) => _remnantWindow = null;
+            window.Closed += (_, _) =>
+            {
+                _remnantWindow = null;
+                NestingSheetHost.CancelRemnantLinePick();
+            };
+            if (!_remnantCloseHooked)
+            {
+                _remnantCloseHooked = true;
+                Closed += (_, _) => _remnantWindow?.Close();   // zatvaranjem INOSTVOR-a zatvara se i prozor Ostatak
+            }
             _remnantWindow = window;
 
             // AppWindow.Resize/Move rade u FIZIČKIM pikselima, a sadržaj je u DIP-ovima: veličina se množi s mjerilom
@@ -269,7 +309,8 @@ public sealed partial class MainWindow
             window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
             if (window.AppWindow.Presenter is OverlappedPresenter presenter)
             {
-                presenter.IsAlwaysOnTop = true;
+                // NE „uvijek na vrhu": prozor je prije lebdio iznad svih programa (i kad je INOSTVOR u pozadini).
+                presenter.IsAlwaysOnTop = false;
                 presenter.IsMaximizable = false;
                 presenter.IsMinimizable = false;
             }

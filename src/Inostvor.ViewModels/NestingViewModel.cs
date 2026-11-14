@@ -971,7 +971,7 @@ public sealed partial class NestingViewModel : ObservableObject
             return null;
         }
 
-        return PostProcessorResolver.Resolve(_postCatalog, machine)?.Generate(programs[0]);
+        return PostProcessorResolver.Resolve(_postCatalog, machine)?.Generate(WithRemnantCut(programs[0]));
     }
 
     /// <summary>
@@ -1015,8 +1015,9 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
-        SheetToolpath = programs.Count == 1 ? SheetToolpathBuilder.Flatten(programs[0]) : null;
-        SheetCutBounds = SheetToolpathBuilder.CutBounds(SheetToolpath);
+        // Gabarit reza se mjeri BEZ reza ostatka (on ide od ruba do ruba i svaki bi gabarit razvukao na cijeli lim).
+        SheetCutBounds = programs.Count == 1 ? SheetToolpathBuilder.CutBounds(SheetToolpathBuilder.Flatten(programs[0])) : null;
+        SheetToolpath = programs.Count == 1 ? SheetToolpathBuilder.Flatten(WithRemnantCut(programs[0])) : null;
     }
 
     /// <summary>Rezultati obrade svih pozicija posla — ulaz za composer (bira po <c>PartId</c>).</summary>
@@ -2864,6 +2865,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     public bool CanApplyPosition => _selected.Count == 1 && OpenSheet is not null;
 
+    /// <summary>Uputa u prozorčiću „Premjesti poziciju" dok nije odabrana točno jedna pozicija; inače prazno.</summary>
+    public string PositionHint => CanApplyPosition ? string.Empty : "Odaberi jednu poziciju na limu, pa upiši koordinate.";
+
     /// <summary>A2.2: premjesti odabrani komad tako da mu kut gabarita padne na upisane koordinate.</summary>
     [RelayCommand(CanExecute = nameof(CanApplyPosition))]
     private void ApplyPosition()
@@ -3063,6 +3067,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
         OnPropertyChanged(nameof(CanApplyPosition));
+        OnPropertyChanged(nameof(PositionHint));
         ApplyPositionCommand.NotifyCanExecuteChanged();
         RefreshPositionText();
 

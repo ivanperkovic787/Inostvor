@@ -20,7 +20,10 @@ internal abstract class CadDimTool : CadTool
         => new(0, env.Layer, kind, env.DimStyle, p1, p2, p3, p4);
 
     protected static CadToolOutcome Place(CadDimension dim, string name, bool end, bool continueGroup = false, string? message = null)
-        => new(new CadToolEdit([], [dim], [], "Kota: " + name, continueGroup), message, end);
+        => new(
+            new CadToolEdit([], [dim], [], "Kota: " + name, continueGroup),
+            message ?? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"  Izmjereno: {dim.Measurement:0.###}"),
+            end);
 
     protected static Point2 ToPoint(CadPoint p) => new(p.X, p.Y);
 
@@ -136,7 +139,9 @@ internal sealed class CadDimLinearTool(bool aligned) : CadDimTool
 
                 _p2 = p;
                 _stage = Stage.Location;
-                return CadToolOutcome.Nothing;
+                return CadToolOutcome.Say(string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"  Razmak točaka: {Distance(ToPoint(_p1), ToPoint(_p2)):0.###}"));
             default:
                 return Place(AutoLinked(env, Build(env, p)), Name, end: true);
         }

@@ -22,8 +22,11 @@
     </Grid.RowDefinitions>
 
     <!-- Toolbar: komande odabranog čvora (ADR-013 rev.2 §11.5) -->
+    <Border Grid.Row="0" Margin="8,8,8,0" Padding="8,4,8,8" CornerRadius="6" BorderThickness="1"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+    <StackPanel Spacing="4">
+    <TextBlock Text="Dodavanje pozicija" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     <ItemsControl
-        Grid.Row="0" Margin="8,8,8,0"
         ItemsSource="{x:Bind ViewModel.SelectedNode.Commands, Mode=OneWay}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
@@ -34,28 +37,30 @@
         <DataTemplate x:DataType="expl:ExplorerCommand">
           <Grid>
             <!-- Obična komanda -->
-            <Button Command="{x:Bind Command}" Padding="6,2"
+            <Button Command="{x:Bind Command}" Padding="6,2" Width="132" Height="48"
                     Visibility="{x:Bind IsLeaf, Converter={StaticResource BoolToVis}}"
                     ToolTipService.ToolTip="{x:Bind Title}">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" />
-                <TextBlock Text="{x:Bind Title}" FontSize="12" />
+                <TextBlock Text="{x:Bind Title}" FontSize="12" TextWrapping="Wrap" MaxLines="2" TextAlignment="Left" MaxWidth="92" />
               </StackPanel>
             </Button>
             <!-- Komanda s podizbornikom (npr. „Dodaj oblik" → kategorije → oblici) -->
-            <DropDownButton Padding="6,2"
+            <DropDownButton Padding="6,2" Width="132" Height="48"
                     Visibility="{x:Bind HasItems, Converter={StaticResource BoolToVis}}"
                     Loaded="OnCommandMenuLoaded"
                     ToolTipService.ToolTip="{x:Bind Title}">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" />
-                <TextBlock Text="{x:Bind Title}" FontSize="12" />
+                <TextBlock Text="{x:Bind Title}" FontSize="12" TextWrapping="Wrap" MaxLines="2" TextAlignment="Left" MaxWidth="92" />
               </StackPanel>
             </DropDownButton>
           </Grid>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    </StackPanel>
+    </Border>
 
     <!-- Stablo projekta (Solution Explorer stil) -->
     <TreeView

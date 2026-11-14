@@ -290,6 +290,13 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
                 : FormattableString.Invariant(
                     $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru{razmakTekst}");
 
+        if (_remnantPick != 0)
+        {
+            HudStage = (_remnantPick == 1
+                ? "OSTATAK: klikni PRVU točku linije reza"
+                : "OSTATAK: klikni DRUGU točku linije reza") + "\n\n" + HudStage;
+        }
+
         // Iskoristivost otvorenog lima i na platnu (isti tekst kao u Svojstvima lima). Prazan red ispred: jedna
         // linija malo odmaknuta od broja komada, da se jasnije čita.
         if (_nesting.OpenSheetUtilizationLabel is { Length: > 0 } iskoristivost)
@@ -384,17 +391,72 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
     /// </summary>
     private const double SelectionBandThresholdPixels = 3.0;
 
+    // Prostoručna linija ostatka: 0 = nije aktivno, 1 = čeka prvu točku, 2 = čeka drugu.
+    private int _remnantPick;
+    private Point2 _remnantFirst;
+    private bool _pickCapture;
+
+    /// <summary>Počinje unos linije reza ostatka: dva klika na limu (kao LINE); linija se automatski reže na rubovima lima.</summary>
+    public void BeginRemnantLinePick()
+    {
+        _remnantPick = 1;
+        Rebuild();
+    }
+
+    /// <summary>Prekida unos linije ostatka.</summary>
+    public void CancelRemnantLinePick()
+    {
+        if (_remnantPick != 0)
+        {
+            _remnantPick = 0;
+            Rebuild();
+        }
+    }
+
     public bool PointerPressed(Point2 world)
     {
+        if (_remnantPick == 1)
+        {
+            _remnantFirst = world;
+            _remnantPick = 2;
+            _pickCapture = true;
+            Rebuild();
+            return true;
+        }
+
+        if (_remnantPick == 2)
+        {
+            _remnantPick = 0;
+            _pickCapture = true;
+            _nesting.SetRemnantManualLine(_remnantFirst, world);
+            Rebuild();
+            return true;
+        }
+
         var scale = Viewport.Camera.Scale;
         var tolerance = scale > 0 ? SheetEdgeTolerancePixels / scale : 0.0;
         var threshold = scale > 0 ? SelectionBandThresholdPixels / scale : 0.0;
         return _nesting.BeginDrag(world, tolerance, threshold);
     }
 
-    public void PointerMoved(Point2 world) => _nesting.DragTo(world);
+    public void PointerMoved(Point2 world)
+    {
+        if (!_pickCapture)
+        {
+            _nesting.DragTo(world);
+        }
+    }
 
-    public void PointerReleased(Point2 world) => _nesting.EndDrag(world);
+    public void PointerReleased(Point2 world)
+    {
+        if (_pickCapture)
+        {
+            _pickCapture = false;
+            return;
+        }
+
+        _nesting.EndDrag(world);
+    }
 
     public void DeleteRequested() => _nesting.RemoveSelectedPlacement();
 
