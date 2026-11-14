@@ -140,6 +140,12 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     private static readonly SKColor BetweenPartsRapidColor = new(0x4F, 0xC3, 0xF7); // cijan
 
+    private readonly SKPaint _emptyTravelFlashStroke = new()
+    {
+        IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 4.5f, Color = new SKColor(0xB3, 0xE9, 0xFF),
+        PathEffect = SKPathEffect.CreateDash([12f, 6f], 0f),
+    };
+
     private readonly SKPaint _betweenPartsRapidStroke = new()
     {
         // Deblja (2.0) i s DULJIM crticama (12/6 umjesto 6/4): razlikuje se i po boji i po ritmu, pa se vidi
@@ -618,7 +624,8 @@ public sealed class SceneRenderer : IDisposable
         if (_layers.HasFlag(ViewportLayers.Toolpath) && toolpath is not null)
         {
             DrawToolpath(canvas, camera, toolpath,
-                _layers.HasFlag(ViewportLayers.Leads), _layers.HasFlag(ViewportLayers.Rules));
+                _layers.HasFlag(ViewportLayers.Leads), _layers.HasFlag(ViewportLayers.Rules),
+                scene.EmphasizeEmptyTravel);
         }
 
         // Korak B: gabarit stvarnog reza. Gejtan je sa `Toolpath` sloj jer JEST svojstvo putanje — tko ugasi
@@ -1938,7 +1945,7 @@ public sealed class SceneRenderer : IDisposable
     /// <paramref name="drawRules"/> uključen (ADR-040 A-6), rezni segmenti s <see cref="CutMove.Rule"/>
     /// dobivaju diskretan jantarni halo ISPOD crvene — renderer SAMO čita tag, nikad ne rekalkulira pravilo.
     /// </summary>
-    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads, bool drawRules)
+    private void DrawToolpath(SKCanvas canvas, Camera2D camera, ToolpathProgram toolpath, bool drawLeads, bool drawRules, bool emphasizeEmptyTravel)
     {
         // N4c: olovka se bira po ZNAČENJU poteza (RapidKind), ne po položaju u listi. Prije je vodeći hod bio
         // „indeks 0" — pretpostavka koja je vrijedila samo dok je program opisivao jedan dio. Sada program
@@ -1953,6 +1960,13 @@ public sealed class SceneRenderer : IDisposable
                 RapidKind.BetweenParts => _betweenPartsRapidStroke,
                 _ => _rapidStroke,
             };
+
+            // Bljesak praznog hoda: prijelazi između komada nakratko deblji i svjetliji (nakon preračuna putanje).
+            if (emphasizeEmptyTravel && rapidMove.Kind == RapidKind.BetweenParts)
+            {
+                canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, _emptyTravelFlashStroke);
+                continue;
+            }
 
             canvas.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, paint);
         }
@@ -2167,6 +2181,7 @@ public sealed class SceneRenderer : IDisposable
         _rapidStroke.Dispose();
         _firstRapidStroke.Dispose();
         _betweenPartsRapidStroke.Dispose();
+        _emptyTravelFlashStroke.Dispose();
         _toolpathStroke.Dispose();
         _ruleHalo.Dispose();
         _torchFill.Dispose();

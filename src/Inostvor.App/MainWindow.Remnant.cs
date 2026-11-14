@@ -229,7 +229,7 @@ public sealed partial class MainWindow
                 Spacing = 8,
                 Children = { offset, minWidth, minX, minY, radius, apply, close },
             };
-            window.Content = new Grid
+            var body = new Grid
             {
                 Padding = new Thickness(16),
                 ColumnSpacing = 24,
@@ -243,10 +243,30 @@ public sealed partial class MainWindow
             Grid.SetColumn(list, 0);
             Grid.SetColumn(fields, 1);
 
+            // Sadržaj u ScrollVieweru: na malom prozoru ili velikom DPI-ju ništa nije odrezano, nego se klizi.
+            window.Content = new ScrollViewer
+            {
+                Content = body,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollMode = ScrollMode.Enabled,
+            };
+
             window.Closed += (_, _) => _remnantWindow = null;
             _remnantWindow = window;
 
-            window.AppWindow.Resize(new Windows.Graphics.SizeInt32(760, 640));
+            // AppWindow.Resize/Move rade u FIZIČKIM pikselima, a sadržaj je u DIP-ovima: veličina se množi s mjerilom
+            // zaslona (inače je na 125-175 % prozor premalen i desni stupac je odrezan), pa se prozor smješta
+            // iznad glavnog i drži unutar radne površine zaslona (prije je znao pobjeći izvan programa).
+            var scale = (Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0;
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+            var width = Math.Min((int)(760 * scale), area.Width - 40);
+            var height = Math.Min((int)(660 * scale), area.Height - 40);
+            var x = AppWindow.Position.X + (AppWindow.Size.Width - width) / 2;
+            var y = AppWindow.Position.Y + (AppWindow.Size.Height - height) / 2;
+            x = Math.Clamp(x, area.X, Math.Max(area.X, area.X + area.Width - width));
+            y = Math.Clamp(y, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
+            window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
             if (window.AppWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.IsAlwaysOnTop = true;

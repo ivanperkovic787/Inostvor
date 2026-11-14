@@ -1776,14 +1776,7 @@
               <AppBarSeparator />
               <Button IsEnabled="{x:Bind ViewModel.Nesting.CanApplyPosition, Mode=OneWay}"
                       ToolTipService.ToolTip="Premjesti odabranu poziciju na zadane koordinate">
-                <Viewbox Width="18" Height="18">
-                  <Canvas Width="18" Height="18">
-                    <Ellipse Canvas.Left="1.5" Canvas.Top="7.5" Width="9" Height="9"
-                             Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2.4" />
-                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6"
-                          Data="M8,10 L16,2 M10.5,2 L16,2 L16,7.5" />
-                  </Canvas>
-                </Viewbox>
+                <Viewbox Width="20" Height="20"><Canvas Width="20" Height="20"><Path Data="M10,2 V18 M2,10 H18 M10,2 L7.5,4.5 M10,2 L12.5,4.5 M10,18 L7.5,15.5 M10,18 L12.5,15.5 M2,10 L4.5,7.5 M2,10 L4.5,12.5 M18,10 L15.5,7.5 M18,10 L15.5,12.5" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Ellipse Width="4.2" Height="4.2" Canvas.Left="7.9" Canvas.Top="7.9" Fill="{StaticResource CadAccentBrush}" Stroke="#CC202020" StrokeThickness="0.7" /></Canvas></Viewbox>
                 <Button.Flyout>
                   <Flyout Placement="Bottom">
                     <StackPanel Spacing="8" MinWidth="200">
@@ -1939,150 +1932,148 @@
                 </Button.Flyout>
               </Button>
 
-              <!-- N4c: strategija redoslijeda rezanja KOMADA. Odabir sam ništa ne mijenja — red se prekraja tek
-                   naredbom, jer je raspored operaterov rad i ne smije nestati jednim promašenim klikom. -->
+              <!-- Redoslijed rezanja: najviše jedna strategija pritisnuta. Klik = odmah primijeni (uz potvrdu);
+                   ponovni klik na pritisnutu = povratak na ručni redoslijed (ništa se ne mijenja). -->
               <AppBarSeparator />
-              <!-- REDOSLIJED REZANJA: skup prekidača, uvijek je pritisnut točno jedan (pritisak jednog otpušta ostale).
-                   Odabir ništa ne mijenja dok se ne pritisne strelica — ona je zelena samo kad odabir
-                   razlikuje od onoga što lim ima, inače je siva. -->
-              <StackPanel Orientation="Horizontal" Spacing="2"
-                          Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}">
-                <ToggleButton Tag="manual" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsManual, Mode=OneWay}"
-                              ToolTipService.ToolTip="Redoslijed rezanja: ručni (ostaje kakav jest)">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M3,2 L3,12.5 L6,9.8 L8.2,14 L10.2,13 L8,8.8 L12,8.8 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-                <ToggleButton Tag="row-by-row" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsRowByRow, Mode=OneWay}"
-                              ToolTipService.ToolTip="Redoslijed rezanja: red po red">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M2,3 H13 M11,1.2 L13.2,3 L11,4.8 M2,8 H13 M11,6.2 L13.2,8 L11,9.8 M2,13 H13 M11,11.2 L13.2,13 L11,14.8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-                <ToggleButton Tag="zig-zag" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsZigZag, Mode=OneWay}"
-                              ToolTipService.ToolTip="Redoslijed rezanja: cik-cak">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M2,3 H14 L2,8 H14 L2,13 H14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-                <ToggleButton Tag="nearest-neighbor" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsNearest, Mode=OneWay}"
-                              ToolTipService.ToolTip="Redoslijed rezanja: najbliža pozicija">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M3.4,12 L8,4.8 L12.6,10" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeDashArray="2 1.2" />
-                    <Ellipse Canvas.Left="1.4" Canvas.Top="10" Width="4" Height="4" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                    <Ellipse Canvas.Left="6" Canvas.Top="2.8" Width="4" Height="4" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                    <Ellipse Canvas.Left="10.6" Canvas.Top="8" Width="4" Height="4" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-                <Button Command="{x:Bind ViewModel.Nesting.ApplyCutOrderCommand}" Width="38" Height="34" Padding="0"
-                        ToolTipService.ToolTip="Primijeni odabrani REDOSLIJED REZANJA na komade lima (zeleno = odabir se razlikuje od trenutnog). Ne mijenja položaje komada.">
-                  <Grid>
-                    <FontIcon Glyph="&#xE8CB;" FontSize="16" Foreground="Gray" />
-                    <FontIcon Glyph="&#xE8CB;" FontSize="16" Foreground="LimeGreen"
-                              Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.CutOrderChangePending), Mode=OneWay}" />
-                  </Grid>
-                </Button>
-              </StackPanel>
-              <AppBarSeparator />
+              <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0"
+                      Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="Rezanje" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="Transparent" ToolTipService.ToolTip="Redoslijed rezanja: red po red (primijeni na komade ovog lima, traži potvrdu)">
+                  <ToggleButton Tag="row-by-row" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
+                                IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsRowByRow, Mode=OneWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Path Data="M2,3 H13 M2,8 H13 M2,13 H13" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" />
+                      <Path Data="M11,1.2 L13.2,3 L11,4.8 M11,6.2 L13.2,8 L11,9.8 M11,11.2 L13.2,13 L11,14.8" Stroke="#FFA73B" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="Redoslijed rezanja: cik-cak (primijeni na komade ovog lima, traži potvrdu)">
+                  <ToggleButton Tag="zig-zag" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
+                                IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsZigZag, Mode=OneWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Path Data="M2,13 H13 L2,8 H13 L2,3 H12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" />
+                      <Path Data="M10.6,1.2 L13,3 L10.6,4.8" Stroke="#FFA73B" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="Redoslijed rezanja: najbliža pozicija (primijeni na komade ovog lima, traži potvrdu). Isključeno = ručni redoslijed, ostaje kakav jest.">
+                  <ToggleButton Tag="nearest-neighbor" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
+                                IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsNearest, Mode=OneWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Path Data="M3.4,12 L8,4.8 L12.6,10" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeDashArray="2 1.2" />
+                      <Ellipse Canvas.Left="1.4" Canvas.Top="10" Width="4" Height="4" Fill="#FFA73B" />
+                      <Ellipse Canvas.Left="6" Canvas.Top="2.8" Width="4" Height="4" Fill="#FFA73B" />
+                      <Ellipse Canvas.Left="10.6" Canvas.Top="8" Width="4" Height="4" Fill="#FFA73B" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                </StackPanel>
+              </Border>
 
-              <!-- N5.2b: automatski raspored otvorenog lima. Ista akcijska grupa kao Presloži — obje su
-                   eksplicitne naredbe nad otvorenim limom koje mijenjaju jedan aspekt rasporeda. Nije
-                   primarna akcija, pa ne ide desno uz izvoz G-koda. -->
-              <!-- N5.4 4.4e: izbor raspoređivača. Sprema se u PROFIL POSLA (vlastiti korak povijesti), za
-                   razliku od birača redoslijeda rezanja iznad. Vidljiv samo kad postoji izbor; tijekom
-                   rasporeda zaključan, jer je plan već uzeo strategiju. -->
-              <!-- NAČIN RASPOREDA: dva prekidača, pritisnut je točno jedan. Odabir se odmah sprema u posao. -->
-              <StackPanel Orientation="Horizontal" Spacing="2"
-                          Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}">
-                <ToggleButton Tag="rows" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsRows, Mode=OneWay}"
-                              ToolTipService.ToolTip="Raspored: po redovima (brzo, pravokutni gabariti)">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M1.5,2 H7 V7 H1.5 Z M9,2 H14.5 V7 H9 Z M1.5,9 H7 V14 H1.5 Z M9,9 H14.5 V14 H9 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-                <ToggleButton Tag="nfp" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0"
-                              IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsNfp, Mode=OneWay}"
-                              ToolTipService.ToolTip="Raspored: po obrisu (NFP) - komadi se uklapaju jedan u drugi">
-                  <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                    <Path Data="M1.5,1.5 H9 V6 H5.5 V9.5 H1.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
-                    <Path Data="M14.5,14.5 H7 V10 H10.5 V6.5 H14.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
-                  </Canvas></Viewbox>
-                </ToggleButton>
-              </StackPanel>
-              <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}"
-                      ToolTipService.ToolTip="PRESLOŽI POLOŽAJE nezaključanih komada na ovom limu (nesting). Zaključani ostaju na mjestu.">
-                <FontIcon Glyph="&#xE80A;" FontSize="16" />
-              </Button>
+              <!-- Raspored: način slaganja (redovi / NFP) + „Komad u rupi" uz njega — bitno za početak. -->
+              <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0"
+                      Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="Raspored" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="Transparent" ToolTipService.ToolTip="Raspored: po redovima (brzo, pravokutni gabariti)">
+                  <ToggleButton Tag="rows" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}"
+                                IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsRows, Mode=OneWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Path Data="M1.5,2 H7 V7 H1.5 Z M9,2 H14.5 V7 H9 Z M1.5,9 H7 V14 H1.5 Z M9,9 H14.5 V14 H9 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="Raspored: po obrisu (NFP) - komadi se uklapaju jedan u drugi">
+                  <ToggleButton Tag="nfp" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}"
+                                IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsNfp, Mode=OneWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Path Data="M1.5,1.5 H9 V6 H5.5 V9.5 H1.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
+                      <Path Data="M14.5,14.5 H7 V10 H10.5 V6.5 H14.5 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" StrokeLineJoin="Round" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Margin="4,6,2,6" />
+                <Border Background="Transparent" ToolTipService.ToolTip="Komad u rupi (pritisnuto = uključeno): Presloži lim / Rasporedi sve / Popuni AUTOMATSKI slažu komade u rupe drugih komada (uz razmak lima i minimalni prostor, zadano 20 mm). Otpusti i presloži za običan raspored.">
+                  <ToggleButton Width="38" Height="34" Padding="0"
+                                IsChecked="{x:Bind ViewModel.Nesting.PartInHoleEnabled, Mode=TwoWay}">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
+                      <Rectangle Canvas.Left="5.2" Canvas.Top="6" Width="5.6" Height="4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
+                    </Canvas></Viewbox>
+                  </ToggleButton>
+                </Border>
+                </StackPanel>
+              </Border>
 
-              <!-- N5.11 M5: globalna operacija nad limom — preostale količine iz trake + svi nezaključani, oko
-                   zaključanih. Ne ovisi o odabiru, pa je u traci, ne u paleti komada. -->
-              <Button Command="{x:Bind ViewModel.Nesting.ArrangeAllCommand}"
-                      ToolTipService.ToolTip="Rasporedi PREOSTALE količine iz trake zajedno sa svim nezaključanim komadima na OVOM limu - zaključani ostaju na mjestu">
-                <FontIcon Glyph="&#xE8B3;" FontSize="16" />
-              </Button>
+              <!-- Slaganje: naredbe nad limom/grupom; desno od njih dodatno ubacivanje u rupe. -->
+              <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="Slaganje" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="Transparent" ToolTipService.ToolTip="POPUNI: preostale komade CIJELE grupe rasporedi na prazne pa na nove limove (zalihe redom kojim su upisane). Radi samo dok su limovi grupe prazni.">
+                  <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE8A9;" FontSize="16" />
+                  </Button>
+                </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="Rasporedi PREOSTALE količine iz trake zajedno sa svim nezaključanim komadima na OVOM limu - zaključani ostaju na mjestu">
+                  <Button Command="{x:Bind ViewModel.Nesting.ArrangeAllCommand}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE8B3;" FontSize="16" />
+                  </Button>
+                </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="PRESLOŽI POLOŽAJE nezaključanih komada na ovom limu (nesting). Zaključani ostaju na mjestu.">
+                  <Button Command="{x:Bind ViewModel.Nesting.AutoArrangeCommand}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE80A;" FontSize="16" />
+                  </Button>
+                </Border>
+                <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Margin="4,6,2,6" />
+                <Border Background="Transparent" ToolTipService.ToolTip="Dopuni rupe: samo dodaj PREOSTALE komade iz trake u prazne rupe već postavljenih komada, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
+                  <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}" Width="38" Height="34" Padding="0">
+                    <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
+                      <Ellipse Canvas.Left="0.8" Canvas.Top="0.8" Width="12" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
+                      <Rectangle Canvas.Left="4.4" Canvas.Top="4.8" Width="4.8" Height="3.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
+                      <Path Data="M12.5,9.5 V15.5 M9.5,12.5 H15.5" Stroke="#FFA73B" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Canvas></Viewbox>
+                  </Button>
+                </Border>
+                </StackPanel>
+              </Border>
 
-              <!-- N6.1 §13: POPUNI grupu otvorenog lima - preostale kolicine na prazne pa nove limove, sve zalihe grupe
-                   redom (O1, od prve zalihe, ne od ovog lima). Prekini i poruka su zajednicki s Presloži lim. -->
-              <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}"
-                      ToolTipService.ToolTip="POPUNI: preostale komade CIJELE grupe rasporedi na prazne pa na nove limove (zalihe redom kojim su upisane). Radi samo dok su limovi grupe prazni.">
-                <FontIcon Glyph="&#xE8A9;" FontSize="16" />
-              </Button>
-
-              <!-- PONIŠTI NESTING GRUPE: ukloni sve nestane limove grupe ovog lima (zalihe ostaju, komadi postaju
-                   neraspoređeni) pa proces kreće ispočetka. Traži potvrdu; Undo vraća. -->
-              <Button Click="OnResetGroupNestingClick"
-                      IsEnabled="{x:Bind ViewModel.Nesting.CanResetOpenGroup, Mode=OneWay}"
-                      ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
-                <FontIcon Glyph="&#xE777;" FontSize="16" />
-              </Button>
-
-              <!-- OSTATAK (zadnji rez): dijalog sa scenarijima i pravilima (razmak, minimalne širine, zaobljenje kuta). -->
-              <Button Click="OnRemnantClick"
-                      IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}"
-                      ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
-                <FontIcon Glyph="&#xE7A8;" FontSize="16" />
-              </Button>
-
-              <!-- ADR-049: komad u rupi. Zadano ISKLJUCENO (profil posla). Gumb smjesta preostale komade u rupe vec
-                   postavljenih komada; unutarnji se reze prije vanjskog. Jedan korak povijesti. -->
-              <AppBarSeparator />
-              <!-- Prekidač: pritisnuto = uključeno. Ikona: prsten s rupom i komadom u njoj. -->
-              <ToggleButton Width="38" Height="34" Padding="0"
-                            IsChecked="{x:Bind ViewModel.Nesting.PartInHoleEnabled, Mode=TwoWay}"
-                            ToolTipService.ToolTip="Komad u rupi (pritisnuto = uključeno): Presloži lim / Rasporedi sve / Popuni AUTOMATSKI slažu komade u rupe drugih komada (uz razmak lima i minimalni prostor, zadano 20 mm). Otpusti i presloži za običan raspored.">
-                <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                  <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                  <Ellipse Canvas.Left="3.6" Canvas.Top="3.6" Width="8.8" Height="8.8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" StrokeDashArray="2 1.2" />
-                  <Ellipse Canvas.Left="6" Canvas.Top="6" Width="4" Height="4" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                </Canvas></Viewbox>
-              </ToggleButton>
-              <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}" Width="38" Height="34" Padding="0"
-                      ToolTipService.ToolTip="Dopuni rupe: samo dodaj PREOSTALE komade iz trake u prazne rupe, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
-                <Viewbox Width="18" Height="18"><Canvas Width="16" Height="16">
-                  <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />
-                  <Path Data="M8,4.6 V11.4 M4.6,8 H11.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                </Canvas></Viewbox>
-              </Button>
+                <Border Background="Transparent" ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
+                  <Button Click="OnRemnantClick" IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE7A8;" FontSize="16" />
+                  </Button>
+                </Border>
             </StackPanel>
           </ScrollViewer>
 
           <!-- N4: G-kod za CIJELI lim. FIKSIRAN DESNO i izvan skrolanja — primarna akcija ne smije ovisiti o
-               širini prozora. Gate je sve-ili-ništa (SheetGCodeReadinessEvaluator), pa je gumb ili omogućen ili
-               nosi konkretan razlog u tooltipu — nikad „nije moguće" bez objašnjenja. -->
-          <Button Grid.Column="2" Margin="10,0,0,0"
-                  Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
-                  ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}"
-                  Style="{ThemeResource AccentButtonStyle}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <FontIcon Glyph="&#xE7B8;" FontSize="14" />
-              <TextBlock Text="Generiraj G-code" />
-            </StackPanel>
-          </Button>
+               širini prozora. Uz njega, lijevo, PONIŠTI NESTING (ukloni nestane limove grupe; traži potvrdu, Undo vraća).
+               Tooltip je na omotaču jer onemogućen gumb ne prikazuje vlastiti. -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="10,0,0,0">
+            <Border Background="Transparent"
+                    ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
+              <Button Click="OnResetGroupNestingClick" IsEnabled="{x:Bind ViewModel.Nesting.CanResetOpenGroup, Mode=OneWay}"
+                      Width="38" Height="34" Padding="0">
+                <Viewbox Width="20" Height="20"><Canvas Width="16" Height="16">
+                  <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" />
+                  <Rectangle Canvas.Left="3" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
+                  <Ellipse Canvas.Left="7.6" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" />
+                  <Path Data="M3,12 L4.6,8.4 L6.2,12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="0.9" StrokeLineJoin="Round" />
+                  <Path Data="M1.5,2.5 L14.5,13.5 M14.5,2.5 L1.5,13.5" Stroke="#E53935" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Canvas></Viewbox>
+              </Button>
+            </Border>
+            <Border Background="Transparent"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}">
+              <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
+                      Style="{ThemeResource AccentButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE7B8;" FontSize="14" />
+                  <TextBlock Text="G-code" />
+                </StackPanel>
+              </Button>
+            </Border>
+          </StackPanel>
         </Grid>
 
         <!-- ShowReference: do sada je bio False, pa se na limu nije vidjela ni nul-točka ni njegov okvir —

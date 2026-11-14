@@ -53,6 +53,11 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
 
     private readonly NestingViewModel _nesting;
 
+    // Bljesak praznog hoda: putanja je preračunata (nova instanca) → prijelazi među komadima nakratko jače svijetle.
+    private ToolpathProgram? _seenToolpath;
+    private bool _flashEmptyTravel;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _flashTimer;
+
     public NestingSheetHost(NestingViewModel nesting)
     {
         ArgumentNullException.ThrowIfNull(nesting);
@@ -152,8 +157,24 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             HudName = string.Empty;
             HudFootprint = string.Empty;
             HudStage = string.Empty;
+            _seenToolpath = null;
+            Simulation.SetProgram(null);
             Viewport.SetScene(RenderScene.Empty);
             return;
+        }
+
+        // Nova putanja (preračun nakon rasporeda, redoslijeda, pomaka) → isti program ide i u simulaciju (Play,
+        // Stop, klizač, brzina) i u bljesak praznog hoda. Instanca se uspoređuje referencom: putanja je zamrznuta
+        // tijekom povlačenja komada, pa Rebuild na svaki pomak miša ne resetira simulaciju.
+        var toolpath = _nesting.SheetToolpath;
+        if (!ReferenceEquals(toolpath, _seenToolpath))
+        {
+            _seenToolpath = toolpath;
+            Simulation.SetProgram(toolpath);
+            if (toolpath is not null && toolpath.Rapids.Any(r => r.Kind == RapidKind.BetweenParts))
+            {
+                StartEmptyTravelFlash();
+            }
         }
 
         HudName = _nesting.OpenSheetTitle;
@@ -269,10 +290,11 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
                 : FormattableString.Invariant(
                     $"{_nesting.OpenSheetPlacements.Count} kom na limu · {problems} za provjeru{razmakTekst}");
 
-        // Iskoristivost otvorenog lima i na platnu (isti tekst kao u Svojstvima lima).
+        // Iskoristivost otvorenog lima i na platnu (isti tekst kao u Svojstvima lima). Prazan red ispred: jedna
+        // linija malo odmaknuta od broja komada, da se jasnije čita.
         if (_nesting.OpenSheetUtilizationLabel is { Length: > 0 } iskoristivost)
         {
-            HudStage += "\n" + iskoristivost;
+            HudStage += "\n\n" + iskoristivost;
         }
 
         if (_nesting.OpenSheetUtilizationWithoutRemnantLabel is { Length: > 0 } bezOstatka)
@@ -283,6 +305,20 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
         if (_nesting.OpenSheetMassLabel is { Length: > 0 } mase)
         {
             HudStage += "\n" + mase;
+        }
+
+        // Podaci o rezanju TEKUĆEG lima (kao u Single Partu), odvojeni praznim redom. Prazan hod = prijelazi među
+        // komadima (plava crtkana linija) — jedino što operater može skratiti redoslijedom rezanja.
+        if (toolpath is not null)
+        {
+            var stat = toolpath.Statistics;
+            var total = TimeSpan.FromSeconds(Math.Round(stat.TotalTimeSeconds));
+            var between = toolpath.Rapids.Where(r => r.Kind == RapidKind.BetweenParts).Sum(r => r.Length);
+            HudStage += FormattableString.Invariant(
+                $"\n\nProcijenjeno vrijeme: {(int)total.TotalMinutes}:{total.Seconds:00}")
+                + FormattableString.Invariant($"\nBroj probijanja: {stat.PierceCount}")
+                + FormattableString.Invariant($"\nDuljina reza: {stat.CutLength:0.#} mm")
+                + FormattableString.Invariant($"\nPrazan hod: {between:0.#} mm (svi brzi hodovi {stat.RapidLength:0.#} mm)");
         }
 
         // Lim leži u ishodištu: (0,0) je njegov donji lijevi kut, kao i u `Placement.Position`.
@@ -300,10 +336,37 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler
             // putanje koja se crta, pa se okvir i putanja ne mogu razići.
             CutBounds = _nesting.SheetCutBounds,
             RemnantLines = _nesting.OpenSheetRemnantLines,
+            EmphasizeEmptyTravel = _flashEmptyTravel,
             SelectionRect = _nesting.SelectionBand is { } band
                 ? new SceneSelectionRect(band.Bounds, band.IsCrossing)
                 : null,
         });
+    }
+
+    /// <summary>Uključi bljesak praznog hoda na ~1 s, pa ga ugasi i ponovno iscrtaj scenu.</summary>
+    private void StartEmptyTravelFlash()
+    {
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        if (queue is null)
+        {
+            return;
+        }
+
+        _flashEmptyTravel = true;
+        if (_flashTimer is null)
+        {
+            _flashTimer = queue.CreateTimer();
+            _flashTimer.IsRepeating = false;
+            _flashTimer.Interval = TimeSpan.FromMilliseconds(1000);
+            _flashTimer.Tick += (_, _) =>
+            {
+                _flashEmptyTravel = false;
+                Rebuild();
+            };
+        }
+
+        _flashTimer.Stop();
+        _flashTimer.Start();
     }
 
     // ---- ICanvasPointerHandler: geste lijeve tipke u svjetskim koordinatama (N2b-2) ----------------------

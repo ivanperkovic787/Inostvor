@@ -233,6 +233,7 @@ public sealed class RenderScene
         KeepSelectedStyle = source.KeepSelectedStyle;
         CutBounds = source.CutBounds;
         RemnantLines = source.RemnantLines;
+        EmphasizeEmptyTravel = source.EmphasizeEmptyTravel;
         FillGroups = source.FillGroups;
         _excludedContours.UnionWith(source._excludedContours);
     }
@@ -286,6 +287,9 @@ public sealed class RenderScene
     /// kad ostatka nema. Samo prikaz — scena ih ne računa.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<Point2>>? RemnantLines { get; init; }
+
+    /// <summary>Kratki bljesak praznog hoda (prijelazi među komadima, plava crtkana linija) nakon preračuna putanje.</summary>
+    public bool EmphasizeEmptyTravel { get; init; }
 
     /// <summary>
     /// Nesting N2b-2: ispuna po GRUPAMA, svaka sa svojom bojom — jedna grupa po postavljenoj poziciji na limu.
@@ -451,6 +455,7 @@ public sealed class RenderScene
             && _selectedContourIds.SetEquals(other._selectedContourIds)
             && Equals(Sheet, other.Sheet)
             && Equals(CutBounds, other.CutBounds)
+            && EmphasizeEmptyTravel == other.EmphasizeEmptyTravel
             && (RemnantLines is null
                 ? other.RemnantLines is null
                 : other.RemnantLines is not null

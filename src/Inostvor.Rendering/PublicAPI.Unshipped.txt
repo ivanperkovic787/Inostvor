@@ -161,3 +161,5 @@ Inostvor.Rendering.Scene.LinetypePatternLibrary
 static Inostvor.Rendering.Scene.LinetypePatternLibrary.Patterns.get -> System.Collections.Generic.IReadOnlyDictionary<string!, float[]!>!
 static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.get -> System.Action<string!>?
 static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.set -> void
+Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.get -> bool
+Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.init -> void

@@ -889,12 +889,57 @@ public sealed partial class MainWindow : Window
     public string AnchorGlyph(Inostvor.Core.Services.OriginAnchor? selected, string anchor)
         => string.Equals(selected?.ToString(), anchor, StringComparison.Ordinal) ? "◉" : "○";
 
-    private void OnCutOrderStrategyClick(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Redoslijed rezanja: ponovni klik na pritisnutu strategiju = povratak na ručni (ništa se ne mijenja).
+    /// Klik na drugu = primjena na komade otvorenog lima, UZ POTVRDU (raspored je operaterov rad; Undo vraća).
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void OnCutOrderStrategyClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string id })
+        var nesting = ViewModel.Nesting;
+        try
         {
-            ViewModel.Nesting.SelectedCutOrderStrategyId = id;
-            ViewModel.Nesting.RefreshStrategySelection();
+            if (sender is not FrameworkElement { Tag: string id })
+            {
+                return;
+            }
+
+            if (string.Equals(nesting.SelectedCutOrderStrategyId, id, StringComparison.Ordinal))
+            {
+                nesting.SelectedCutOrderStrategyId = "manual";
+                return;
+            }
+
+            if (!nesting.ApplyCutOrderCommand.CanExecute(null))
+            {
+                return;
+            }
+
+            var name = nesting.CutOrderStrategies.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.Ordinal))?.DisplayName ?? id;
+            var potvrda = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>()
+                .ConfirmAsync(
+                    "Redoslijed rezanja",
+                    $"Redoslijed rezanja komada na ovom limu bit će preslagan strategijom „{name}“. Položaji komada se ne mijenjaju. Undo vraća prijašnji redoslijed.\n\nNastaviti?")
+                .ConfigureAwait(true);
+
+            if (potvrda)
+            {
+                nesting.SelectedCutOrderStrategyId = id;
+                nesting.ApplyCutOrderStrategy(id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogError(
+                App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MainWindow>>(),
+                ex,
+                "Primjena redoslijeda rezanja nije uspjela.");
+        }
+        finally
+        {
+            nesting.RefreshStrategySelection();
         }
     }
 
