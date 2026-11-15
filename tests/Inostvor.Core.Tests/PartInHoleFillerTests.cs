@@ -102,6 +102,72 @@ public sealed class PartInHoleFillerTests
         result.Placements.Count.ShouldBe(1);
     }
 
+    /// <summary>Lim 500×500 s jednim punim komadom 100×100 (bez rupa) na (100,100); kandidat 20×20.</summary>
+    private static PartInHoleResult RunGaps(bool includeGaps, double candidateSize, int count, out Placement host, out Guid candidatePart)
+    {
+        var hostPart = Guid.NewGuid();
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0 };
+        host = new Placement
+        {
+            PartId = hostPart,
+            SheetId = sheet.Id,
+            Position = new Point2(100, 100),
+            BoundingBox = new Aabb(100, 100, 200, 200),
+        };
+        candidatePart = Guid.NewGuid();
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>> { [hostPart] = [Square(1, 0, 0, 100, ContourKind.Outer)] };
+        return PartInHoleFiller.Fill(
+            sheet with { Placements = [host] },
+            contours,
+            [new PartInHoleCandidate(candidatePart, [Square(1, 0, 0, candidateSize, ContourKind.Outer)], count)],
+            [0.0],
+            20.0,
+            new Aabb(10, 10, 490, 490),
+            includeGaps);
+    }
+
+    [Fact]
+    public void Gaps_are_ignored_unless_requested()
+    {
+        var result = RunGaps(includeGaps: false, 20, 2, out _, out _);
+
+        result.PlacedTotal.ShouldBe(0);
+        result.GapPlaced.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Parts_go_into_free_gaps_between_parts_without_overlap_and_are_cut_last()
+    {
+        var result = RunGaps(includeGaps: true, 20, 3, out var host, out var part);
+
+        result.PlacedTotal.ShouldBe(3);
+        result.GapPlaced.ShouldBe(3);
+        result.Placements.Count.ShouldBe(4);
+        result.Placements[0].Id.ShouldBe(host.Id);   // domaćin prvi, komadi u prazninama na kraju
+        result.Placements.Skip(1).ShouldAllBe(p => p.PartId == part);
+
+        var all = new List<PlacedMetal> { PlacedMetal.From(host, [Square(1, 0, 0, 100, ContourKind.Outer)]) };
+        var small = new[] { Square(1, 0, 0, 20, ContourKind.Outer) };
+        all.AddRange(result.Placements.Skip(1).Select(p => PlacedMetal.From(p, small)));
+        for (var i = 0; i < all.Count; i++)
+        {
+            new Aabb(10 - 1e-6, 10 - 1e-6, 490 + 1e-6, 490 + 1e-6).Contains(all[i].Bounds).ShouldBeTrue();
+            for (var j = i + 1; j < all.Count; j++)
+            {
+                all[i].Overlaps(all[j]).ShouldBeFalse();
+                all[i].MinimumDistance(all[j], 5.0).ShouldBeGreaterThanOrEqualTo(5.0 - 1e-6);
+            }
+        }
+    }
+
+    [Fact]
+    public void Part_that_does_not_fit_anywhere_is_not_placed_even_with_gaps()
+    {
+        var result = RunGaps(includeGaps: true, 600, 1, out _, out _);
+
+        result.PlacedTotal.ShouldBe(0);
+    }
+
     private static (NestedSheet Sheet, Guid SmallPart, Placement Small, Placement Host, Dictionary<Guid, IReadOnlyList<Contour>> Contours) RelocScene(bool lockSmall = false)
     {
         var (sheet, host, hostPart, hostContours) = Scene(60);

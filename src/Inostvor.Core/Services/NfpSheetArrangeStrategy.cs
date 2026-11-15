@@ -237,6 +237,27 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         bool preskoci,
         CancellationToken cancellationToken)
     {
+        var stats = new NfpArrangeStats();
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            return PretraziJezgra(input, nfp, progress, preskoci, stats, cancellationToken);
+        }
+        finally
+        {
+            stats.TotalTicks = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            NfpArrangeStats.Add(stats);
+        }
+    }
+
+    private Slaganje PretraziJezgra(
+        SheetArrangeInput input,
+        INfpProvider nfp,
+        IProgress<SheetArrangeProgress>? progress,
+        bool preskoci,
+        NfpArrangeStats stats,
+        CancellationToken cancellationToken)
+    {
         var usable = input.UsableSheetBounds;
         var smjesteni = new Dictionary<Guid, (Point2 Polozaj, double Kut, Aabb Okvir)>(input.Placements.Count);
 
@@ -291,6 +312,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 // N5.11 M3: kandidat zadržava svoje zrcaljenje — NFP mora biti nad ISTIM obrisom koji gabarit opisuje.
                 var pomicni = new NfpVariantKey(placement.PartId, kut) { Mirror = placement.Mirror };
                 // Skupni dohvat (izvor na zahtjev nedostajuće računa paralelno); poredak = poredak postavljenih.
+                var nfpStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 var regije = nfp.GetForbiddenTranslations(kljucevi, pomicni, cancellationToken);
                 var nfpovi = new List<Nfp>(postavljeni.Count);
                 for (var i = 0; i < postavljeni.Count; i++)
@@ -298,8 +320,12 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                     nfpovi.Add(Nfp.Pomaknut(regije[i], postavljeni[i].Polozaj));
                 }
 
+                stats.NfpTicks += System.Diagnostics.Stopwatch.GetTimestamp() - nfpStart;
+                stats.Evaluations++;
+                stats.Nfps += nfpovi.Count;
+                stats.Vertices += nfpovi.Sum(n => (long)n.Tocke.Count);
 
-                if (NajboljiKandidat(ifp, nfpovi) is not { } t)
+                if (NajboljiKandidat(ifp, nfpovi, stats) is not { } t)
                 {
                     continue;
                 }
@@ -353,18 +379,32 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     }
 
     /// <summary>Prvi valjani kandidat po (Y, X); <c>null</c> kad nema nijednog.</summary>
-    private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi)
+    private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
     {
-        foreach (var t in Kandidati(ifp, nfpovi))
-        {
-            if (Valjan(t, ifp, nfpovi))
-            {
-                // Rub plohe je tvrda granica: kandidat prihvaćen uz ε vraća se u IFP.
-                return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
-            }
-        }
+        var generateStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        var kandidati = Kandidati(ifp, nfpovi);
+        var checkStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        stats.GenerateTicks += checkStart - generateStart;
+        stats.Candidates += kandidati.Count;
 
-        return null;
+        try
+        {
+            foreach (var t in kandidati)
+            {
+                stats.Checked++;
+                if (Valjan(t, ifp, nfpovi))
+                {
+                    // Rub plohe je tvrda granica: kandidat prihvaćen uz ε vraća se u IFP.
+                    return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            stats.CheckTicks += System.Diagnostics.Stopwatch.GetTimestamp() - checkStart;
+        }
     }
 
     private List<Point2> Kandidati(Aabb ifp, List<Nfp> nfpovi)

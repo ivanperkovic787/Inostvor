@@ -32,7 +32,37 @@ public sealed class FileSaveService : IFileSaveService
     public async Task<string?> PickSavePathAsync(string suggestedFileName, string extension)
     {
         var file = await PickAsync(suggestedFileName, extension);
-        return file?.Path;
+        if (file is null)
+        {
+            return null;
+        }
+
+        await DeleteEmptyPlaceholderAsync(file);
+        return file.Path;
+    }
+
+    /// <summary>
+    /// FileSavePicker stvara PRAZNU datoteku (0 B) čim se odabere ime. Ako se spremanje poslije odbije ili otkaže, ta bi prazna
+    /// datoteka ostala i izgledala bi kao pokvaren crtež. Pozivatelj spremanje ionako obavlja sam (atomski, i na nepostojeće odredište),
+    /// pa se prazan rezervirani zapis odmah briše; postojeća datoteka sa sadržajem se ne dira.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "čišćenje je usputno: neuspjeh brisanja ne smije spriječiti spremanje; odredište se i dalje može prepisati.")]
+    private static async Task DeleteEmptyPlaceholderAsync(StorageFile file)
+    {
+        try
+        {
+            var properties = await file.GetBasicPropertiesAsync();
+            if (properties.Size == 0)
+            {
+                await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+            }
+        }
+        catch (Exception)
+        {
+            // ostaje prazna datoteka kao i do sada; spremanje je i dalje valjano
+        }
     }
 
     private async Task<StorageFile?> PickAsync(string suggestedFileName, string extension)

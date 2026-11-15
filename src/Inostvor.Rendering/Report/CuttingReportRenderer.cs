@@ -30,15 +30,63 @@ public static class CuttingReportRenderer
             Producer = "Inostvor",
         });
 
-        using var typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
-        using var bold = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
-        using var fontNormal = new SKFont(typeface, 9f);
-        using var fontBold = new SKFont(bold, 9f);
-        using var fontTitle = new SKFont(bold, 16f);
-        using var fontSmall = new SKFont(typeface, 7.5f);
-        using var fontLabel = new SKFont(bold, 8f);
-        var fonts = new Fonts(fontNormal, fontBold, fontTitle, fontSmall, fontLabel);
+        using var fontSet = new FontSet();
+        DrawSheetPages(document, report, fontSet.Fonts);
+        document.Close();
+    }
 
+    /// <summary>
+    /// Izvještaj cijelog JOB-a: prva stranica(e) = rekapitulacija (jesu li SVE pozicije složene, po stroju/materijalu/debljini,
+    /// popis pozicija), a zatim stranice svakog lima redom.
+    /// </summary>
+    public static void WritePdf(Stream stream, JobReport job)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(job);
+        using var document = SKDocument.CreatePdf(stream, new SKDocumentPdfMetadata
+        {
+            Title = $"Izvještaj rezanja — {job.JobName} — rekapitulacija",
+            Producer = "Inostvor",
+        });
+
+        using var fontSet = new FontSet();
+        DrawRecap(document, job, fontSet.Fonts);
+        foreach (var sheet in job.Sheets)
+        {
+            DrawSheetPages(document, sheet, fontSet.Fonts);
+        }
+
+        document.Close();
+    }
+
+    private sealed class FontSet : IDisposable
+    {
+        private readonly SKTypeface _regular = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
+        private readonly SKTypeface _bold = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
+        private readonly SKFont[] _fonts;
+
+        public FontSet()
+        {
+            _fonts = [new SKFont(_regular, 9f), new SKFont(_bold, 9f), new SKFont(_bold, 16f), new SKFont(_regular, 7.5f), new SKFont(_bold, 8f)];
+            Fonts = new Fonts(_fonts[0], _fonts[1], _fonts[2], _fonts[3], _fonts[4]);
+        }
+
+        public Fonts Fonts { get; }
+
+        public void Dispose()
+        {
+            foreach (var font in _fonts)
+            {
+                font.Dispose();
+            }
+
+            _regular.Dispose();
+            _bold.Dispose();
+        }
+    }
+
+    private static void DrawSheetPages(SKDocument document, CuttingReport report, Fonts fonts)
+    {
         var canvas = document.BeginPage(PageWidth, PageHeight);
         canvas.Clear(SKColors.White);
         var y = DrawHeader(canvas, report, fonts);
@@ -77,8 +125,160 @@ public static class CuttingReportRenderer
 
             y = Margin + 22f;
         }
+    }
 
-        document.Close();
+    private static void DrawRecap(SKDocument document, JobReport job, Fonts f)
+    {
+        const float RowHeight = 14f;
+        var canvas = document.BeginPage(PageWidth, PageHeight);
+        canvas.Clear(SKColors.White);
+        var y = DrawHeaderCore(
+            canvas, f, "REKAPITULACIJA JOB-a", job.JobName,
+            $"Limova: {job.Sheets.Count.ToString(Inv)}   ·   Pozicija: {job.Positions.Count.ToString(Inv)}", job.PrintedAt, job.LogoImage);
+
+        // Odgovor na glavno pitanje: je li sve složeno.
+        var ok = job.AllPlaced;
+        var required = job.Positions.Sum(p => p.Required);
+        var placed = job.Positions.Sum(p => Math.Min(p.Placed, p.Required));
+        using (var fill = new SKPaint { Style = SKPaintStyle.Fill, Color = ok ? new SKColor(222, 241, 224) : new SKColor(251, 224, 224) })
+        using (var frame = Stroke(ok ? new SKColor(60, 140, 70) : new SKColor(190, 40, 40), 1f))
+        using (var text = Text(ok ? new SKColor(25, 95, 40) : new SKColor(160, 25, 25)))
+        {
+            var box = new SKRect(Margin, y, PageWidth - Margin, y + 36f);
+            canvas.DrawRect(box, fill);
+            canvas.DrawRect(box, frame);
+            canvas.DrawText(
+                ok
+                    ? "SVE POZICIJE JOB-a SU SLOŽENE NA LIMOVE — nijedna ne ostaje nerezana."
+                    : $"NISU SLOŽENE SVE POZICIJE — nedostaje {job.MissingPieces.ToString(Inv)} kom. (crveno u popisu pozicija).",
+                Margin + 8f, y + 15f, SKTextAlign.Left, f.Bold, text);
+            canvas.DrawText(
+                $"Složeno {placed.ToString(Inv)} od {required.ToString(Inv)} traženih komada na {job.Sheets.Count.ToString(Inv)} limova.",
+                Margin + 8f, y + 29f, SKTextAlign.Left, f.Normal, text);
+        }
+
+        y += 46f;
+        y = DrawGroupsTable(canvas, job, f, y);
+
+        // Popis pozicija, lomi se na nove stranice.
+        var index = 0;
+        var first = true;
+        while (true)
+        {
+            y = DrawPositionsHeader(canvas, f, y + (first ? 8f : 0f));
+            first = false;
+            while (index < job.Positions.Count && y + RowHeight <= PageHeight - Margin - 12f)
+            {
+                DrawPositionRow(canvas, f, job.Positions[index], y, index % 2 == 1);
+                y += RowHeight;
+                index++;
+            }
+
+            DrawRecapFooter(canvas, job, f);
+            document.EndPage();
+            if (index >= job.Positions.Count)
+            {
+                break;
+            }
+
+            canvas = document.BeginPage(PageWidth, PageHeight);
+            canvas.Clear(SKColors.White);
+            using (var paint = Text(SKColors.Black))
+            {
+                canvas.DrawText($"{job.JobName} — rekapitulacija — nastavak popisa pozicija", Margin, Margin + 10f, SKTextAlign.Left, f.Bold, paint);
+            }
+
+            y = Margin + 22f;
+        }
+    }
+
+    private static float DrawGroupsTable(SKCanvas canvas, JobReport job, Fonts f, float y)
+    {
+        float[] x = [Margin, Margin + 110f, Margin + 215f, Margin + 252f, Margin + 295f, Margin + 360f, Margin + 439f, Margin + 539f];
+        using var bg = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(225, 230, 238) };
+        using var black = Text(SKColors.Black);
+        canvas.DrawRect(Margin, y, Content, 15f, bg);
+        canvas.DrawText("Stroj", x[0] + 3f, y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Materijal", x[1], y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Deb.", x[2], y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Limova", x[3], y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Komada", x[4], y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Vrijeme", x[5] + 70f, y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Masa poz.", x[6] + 70f, y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Masa limova", x[7], y + 11f, SKTextAlign.Right, f.Bold, black);
+        y += 15f;
+
+        var i = 0;
+        foreach (var g in job.Groups)
+        {
+            if (i % 2 == 1)
+            {
+                using var shade = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(246, 248, 251) };
+                canvas.DrawRect(Margin, y, Content, 14f, shade);
+            }
+
+            var complete = g.PlacedPieces >= g.RequiredPieces;
+            using var pieces = Text(complete ? SKColors.Black : new SKColor(180, 30, 30));
+            canvas.DrawText(Clip(g.Machine, f.Normal, x[1] - x[0] - 6f), x[0] + 3f, y + 10.5f, SKTextAlign.Left, f.Normal, black);
+            canvas.DrawText(Clip(g.Material, f.Normal, x[2] - x[1] - 6f), x[1], y + 10.5f, SKTextAlign.Left, f.Normal, black);
+            canvas.DrawText(N(g.ThicknessMm), x[2], y + 10.5f, SKTextAlign.Left, f.Normal, black);
+            canvas.DrawText(g.SheetCount.ToString(Inv), x[3], y + 10.5f, SKTextAlign.Left, f.Normal, black);
+            canvas.DrawText($"{g.PlacedPieces.ToString(Inv)}/{g.RequiredPieces.ToString(Inv)}", x[4], y + 10.5f, SKTextAlign.Left, f.Bold, pieces);
+            canvas.DrawText(Duration(g.TimeSeconds), x[5] + 70f, y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            canvas.DrawText(Kg(g.PartsMassKg), x[6] + 70f, y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            canvas.DrawText(Kg(g.SheetsMassKg), x[7], y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            y += 14f;
+            i++;
+        }
+
+        return y;
+    }
+
+    private static readonly float[] PositionX = [Margin, Margin + 140f, Margin + 262f, Margin + 260f, Margin + 305f, Margin + 428f];
+
+    private static float DrawPositionsHeader(SKCanvas canvas, Fonts f, float y)
+    {
+        using var bg = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(225, 230, 238) };
+        canvas.DrawRect(Margin, y, Content, 15f, bg);
+        using var black = Text(SKColors.Black);
+        canvas.DrawText("Pozicija", PositionX[0] + 3f, y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Stroj · materijal · deb.", PositionX[1], y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Traženo", PositionX[3] + 40f, y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Složeno", PositionX[4] + 40f, y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Stanje", PositionX[4] + 48f, y + 11f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText("Limovi", PositionX[5], y + 11f, SKTextAlign.Left, f.Bold, black);
+        return y + 15f;
+    }
+
+    private static void DrawPositionRow(SKCanvas canvas, Fonts f, JobReportPosition p, float y, bool shade)
+    {
+        if (shade)
+        {
+            using var bg = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(246, 248, 251) };
+            canvas.DrawRect(Margin, y, Content, 14f, bg);
+        }
+
+        var missing = Math.Max(0, p.Required - p.Placed);
+        using var black = Text(SKColors.Black);
+        using var status = Text(missing > 0 ? new SKColor(180, 30, 30) : new SKColor(25, 110, 45));
+        canvas.DrawText(Clip(p.Name, f.Normal, PositionX[1] - PositionX[0] - 6f), PositionX[0] + 3f, y + 10.5f, SKTextAlign.Left, f.Normal, black);
+        var context = string.Join(" · ", new[] { p.Machine, p.Material, p.ThicknessMm > 0.0 ? N(p.ThicknessMm) : string.Empty }.Where(s => s.Length > 0));
+        canvas.DrawText(
+            Clip(context, f.Normal, PositionX[2] - PositionX[1] - 6f),
+            PositionX[1], y + 10.5f, SKTextAlign.Left, f.Normal, black);
+        canvas.DrawText(p.Required.ToString(Inv), PositionX[3] + 40f, y + 10.5f, SKTextAlign.Right, f.Normal, black);
+        canvas.DrawText(p.Placed.ToString(Inv), PositionX[4] + 40f, y + 10.5f, SKTextAlign.Right, f.Normal, status);
+        canvas.DrawText(
+            missing > 0 ? $"NEDOSTAJE {missing.ToString(Inv)}" : "OK", PositionX[4] + 48f, y + 10.5f, SKTextAlign.Left, f.Bold, status);
+        canvas.DrawText(Clip(p.SheetsText, f.Small, Margin + Content - PositionX[5]), PositionX[5], y + 10.5f, SKTextAlign.Left, f.Small, black);
+    }
+
+    private static void DrawRecapFooter(SKCanvas canvas, JobReport job, Fonts f)
+    {
+        using var grey = Text(new SKColor(120, 120, 120));
+        canvas.DrawText(
+            $"INOSTVOR · {job.JobName} · rekapitulacija · ispis {job.PrintedAt.ToString("dd.MM.yyyy HH:mm:ss", Inv)}",
+            Margin, PageHeight - 14f, SKTextAlign.Left, f.Small, grey);
     }
 
     private sealed record Fonts(SKFont Normal, SKFont Bold, SKFont Title, SKFont Small, SKFont Label);
@@ -103,13 +303,18 @@ public static class CuttingReportRenderer
     private static string Kg(double? v) => v is { } m ? N(m, "0.0") + " kg" : "—";
 
     private static float DrawHeader(SKCanvas canvas, CuttingReport r, Fonts f)
+        => DrawHeaderCore(
+            canvas, f, "IZVJEŠTAJ REZANJA", r.JobName,
+            $"{r.SheetLabel}   ·   Broj ponavljanja: {r.RepeatCount.ToString(Inv)}", r.PrintedAt, r.LogoImage);
+
+    private static float DrawHeaderCore(SKCanvas canvas, Fonts f, string title, string jobName, string subtitle, DateTime printedAt, byte[]? logoImage)
     {
         const float LogoW = 110f;
         const float LogoH = 52f;
         using var frame = Stroke(new SKColor(120, 120, 120), 0.8f);
         var logo = new SKRect(Margin, Margin, Margin + LogoW, Margin + LogoH);
         canvas.DrawRect(logo, frame);
-        if (r.LogoImage is { Length: > 0 } bytes && SKImage.FromEncodedData(bytes) is { } image)
+        if (logoImage is { Length: > 0 } bytes && SKImage.FromEncodedData(bytes) is { } image)
         {
             using (image)
             {
@@ -124,12 +329,11 @@ public static class CuttingReportRenderer
 
         var x = Margin + LogoW + 14f;
         using var black = Text(SKColors.Black);
-        canvas.DrawText("IZVJEŠTAJ REZANJA", x, Margin + 17f, SKTextAlign.Left, f.Title, black);
-        canvas.DrawText($"JOB: {r.JobName}", x, Margin + 34f, SKTextAlign.Left, f.Bold, black);
-        canvas.DrawText(
-            $"{r.SheetLabel}   ·   Broj ponavljanja: {r.RepeatCount.ToString(Inv)}", x, Margin + 48f, SKTextAlign.Left, f.Normal, black);
+        canvas.DrawText(title, x, Margin + 17f, SKTextAlign.Left, f.Title, black);
+        canvas.DrawText($"JOB: {jobName}", x, Margin + 34f, SKTextAlign.Left, f.Bold, black);
+        canvas.DrawText(subtitle, x, Margin + 48f, SKTextAlign.Left, f.Normal, black);
 
-        var printed = r.PrintedAt.ToString("dd.MM.yyyy HH:mm:ss", Inv);
+        var printed = printedAt.ToString("dd.MM.yyyy HH:mm:ss", Inv);
         canvas.DrawText("Ispis:", PageWidth - Margin, Margin + 34f, SKTextAlign.Right, f.Small, black);
         canvas.DrawText(printed, PageWidth - Margin, Margin + 47f, SKTextAlign.Right, f.Bold, black);
 

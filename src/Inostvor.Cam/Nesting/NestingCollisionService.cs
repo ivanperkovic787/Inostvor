@@ -72,7 +72,10 @@ internal sealed class NestingCollisionService : INestingCollisionService
 
         Interlocked.Increment(ref _cacheMisses);
         cancellationToken.ThrowIfCancellationRequested();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var region = Compute(stationary, moving, cancellationToken);
+        Inostvor.Core.Services.NfpArrangeStats.AddPair(
+            System.Diagnostics.Stopwatch.GetTimestamp() - started, stationary.Outline.Count + moving.Outline.Count, stationary.Key, moving.Key);
         _cache[key] = region;
         return region;
     }

@@ -80,7 +80,8 @@ public sealed class PartInHoleResult
         IReadOnlyDictionary<Guid, int> placedByPart,
         bool budgetExhausted,
         IReadOnlyCollection<Guid>? movedIds = null,
-        IReadOnlyCollection<Guid>? hostIds = null)
+        IReadOnlyCollection<Guid>? hostIds = null,
+        int gapPlaced = 0)
     {
         Placements = placements;
         PlacedTotal = placedTotal;
@@ -88,7 +89,11 @@ public sealed class PartInHoleResult
         BudgetExhausted = budgetExhausted;
         MovedIds = movedIds ?? [];
         HostIds = hostIds ?? [];
+        GapPlaced = gapPlaced;
     }
+
+    /// <summary>Koliko je od <see cref="PlacedTotal"/> smješteno u slobodne praznine između komada (ne u rupe).</summary>
+    public int GapPlaced { get; }
 
     /// <summary>Relocate: <see cref="Placement.Id"/> komada koji su premješteni u rupe.</summary>
     public IReadOnlyCollection<Guid> MovedIds { get; }
@@ -133,6 +138,11 @@ public static class PartInHoleFiller
 
     private const int MaxStepsPerAxis = 40;
 
+    /// <summary>Praznine: gornja granica provjera po komadu i ukupno po pozivu (deterministično, bez mjerenja vremena).</summary>
+    private const int GapEvaluationsPerUnit = 30_000;
+
+    private const int GapEvaluationsTotal = 400_000;
+
     private const double Eps = 1e-6;
 
     /// <param name="sheet">Lim s postavljenim komadima (redoslijed rezanja je <see cref="NestedSheet.Placements"/>).</param>
@@ -141,13 +151,19 @@ public static class PartInHoleFiller
     /// <param name="rotations">Dopuštene rotacije [°], po preferenciji.</param>
     /// <param name="minHoleMm">Minimalna uporabiva širina prostora za smještaj [mm] (nakon razmaka).</param>
     /// <param name="usable">Korisna ploha lima; <c>null</c> = bez dodatne provjere izlaska.</param>
+    /// <param name="includeGaps">
+    /// Uz rupe traži i slobodne praznine između postavljenih komada (i uz rub lima). Komad koji ne stane u rupu pokušava se
+    /// smjestiti u prazninu; rezultat je i dalje valjan samo ako ne siječe nijedan komad i drži razmak. Zahtijeva <paramref name="usable"/>.
+    /// Komadi u prazninama režu se NA KRAJU (nemaju domaćina).
+    /// </param>
     public static PartInHoleResult Fill(
         NestedSheet sheet,
         IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart,
         IReadOnlyList<PartInHoleCandidate> candidates,
         IReadOnlyList<double> rotations,
         double minHoleMm,
-        Aabb? usable)
+        Aabb? usable,
+        bool includeGaps = false)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(contoursByPart);
@@ -201,8 +217,12 @@ public static class PartInHoleFiller
         }
 
         var evaluations = 0;
+        var gapEvaluations = 0;
         var exhausted = false;
         var total = 0;
+        var gapTotal = 0;
+        var appended = new List<Placement>();
+        var noGapFor = new HashSet<Guid>();   // pozicija koja nigdje ne stane ne stane ni sljedeći put (komadi se samo dodaju)
 
         foreach (var unit in units)
         {
@@ -211,6 +231,7 @@ public static class PartInHoleFiller
                 break;
             }
 
+            var placed = false;
             foreach (var hole in orderedHoles)
             {
                 var found = TryPlaceInHole(
@@ -235,8 +256,28 @@ public static class PartInHoleFiller
                 metals.Add(found.Value.Metal);
                 placedByPart[unit.PartId] = placedByPart.GetValueOrDefault(unit.PartId) + 1;
                 total++;
+                placed = true;
                 break;
             }
+
+            if (placed || exhausted || !includeGaps || usable is not { } plate || noGapFor.Contains(unit.PartId))
+            {
+                continue;
+            }
+
+            var gap = TryPlaceInGap(sheet, unit, rotations, spacing, plate, metals, ref gapEvaluations, out var gapBudget);
+            exhausted |= gapBudget && gapEvaluations >= GapEvaluationsTotal;
+            if (gap is null)
+            {
+                noGapFor.Add(unit.PartId);
+                continue;
+            }
+
+            appended.Add(gap.Value.Placement);
+            metals.Add(gap.Value.Metal);
+            placedByPart[unit.PartId] = placedByPart.GetValueOrDefault(unit.PartId) + 1;
+            total++;
+            gapTotal++;
         }
 
         var ordered = new List<Placement>(sheet.Placements.Count + total);
@@ -250,7 +291,8 @@ public static class PartInHoleFiller
             ordered.Add(existing);
         }
 
-        return new PartInHoleResult(ordered, total, placedByPart, exhausted);
+        ordered.AddRange(appended);
+        return new PartInHoleResult(ordered, total, placedByPart, exhausted, gapPlaced: gapTotal);
     }
 
     /// <summary>
@@ -484,6 +526,111 @@ public static class PartInHoleFiller
         }
 
         return ordered;
+    }
+
+    /// <summary>
+    /// Praznine: kandidatski položaji su lijevi/donji rub lima i položaji uz rubove postavljenih komada (desno/iznad s razmakom te
+    /// lijevo/ispod s razmakom i veličinom komada), pa se prazan prostor između komada nalazi i kad je puno manji od koraka rešetke.
+    /// Redoslijed je (Y, X) kao i kod rupa; valjanost opet odlučuje <see cref="IsValid"/> (pravi oblik + razmak prema SVIM komadima).
+    /// </summary>
+    private static (Placement Placement, PlacedMetal Metal)? TryPlaceInGap(
+        NestedSheet sheet,
+        PartInHoleCandidate unit,
+        IReadOnlyList<double> rotations,
+        double spacing,
+        Aabb plate,
+        List<PlacedMetal> metals,
+        ref int totalEvaluations,
+        out bool hitBudget)
+    {
+        hitBudget = false;
+        var unitEvaluations = 0;
+        (Placement Placement, PlacedMetal Metal)? best = null;
+
+        foreach (var rotation in rotations)
+        {
+            var probe = new Placement { PartId = unit.PartId, SheetId = sheet.Id, RotationDegrees = rotation };
+            if (PlacementOrientation.Bounds(probe, unit.Contours) is not { } box)
+            {
+                continue;
+            }
+
+            var maxX = plate.MaxX - box.Width;
+            var maxY = plate.MaxY - box.Height;
+            if (maxX < plate.MinX - Eps || maxY < plate.MinY - Eps)
+            {
+                continue;
+            }
+
+            var xs = AxisCandidates(plate.MinX, maxX, spacing, box.Width, metals, horizontal: true);
+            var ys = AxisCandidates(plate.MinY, maxY, spacing, box.Height, metals, horizontal: false);
+
+            (Placement Placement, PlacedMetal Metal)? found = null;
+            foreach (var y in ys)
+            {
+                foreach (var x in xs)
+                {
+                    if (unitEvaluations >= GapEvaluationsPerUnit || totalEvaluations >= GapEvaluationsTotal)
+                    {
+                        hitBudget = true;
+                        return best;
+                    }
+
+                    unitEvaluations++;
+                    totalEvaluations++;
+                    var placement = PlacementOrientation.MoveTo(probe, unit.Contours, new Point2(x, y));
+                    var metal = PlacedMetal.From(placement, unit.Contours);
+                    if (IsValid(metal, plate, spacing, metals))
+                    {
+                        found = (placement, metal);
+                        break;
+                    }
+                }
+
+                if (found is not null)
+                {
+                    break;
+                }
+            }
+
+            if (found is { } hit && (best is null || Smaller(hit.Placement.BoundingBox, best.Value.Placement.BoundingBox)))
+            {
+                best = hit;
+            }
+        }
+
+        return best;
+    }
+
+    private static List<double> AxisCandidates(
+        double min, double max, double spacing, double size, List<PlacedMetal> metals, bool horizontal)
+    {
+        var raw = new List<double>(metals.Count * 2 + 2) { min, max };
+        foreach (var metal in metals)
+        {
+            var lo = horizontal ? metal.Bounds.MinX : metal.Bounds.MinY;
+            var hi = horizontal ? metal.Bounds.MaxX : metal.Bounds.MaxY;
+            raw.Add(hi + spacing);
+            raw.Add(lo - spacing - size);
+        }
+
+        raw.Sort();
+        var result = new List<double>(raw.Count);
+        foreach (var value in raw)
+        {
+            if (value < min - Eps || value > max + Eps)
+            {
+                continue;
+            }
+
+            var clamped = Math.Clamp(value, min, Math.Max(min, max));
+            if (result.Count == 0 || clamped - result[^1] > Eps)
+            {
+                result.Add(clamped);
+            }
+        }
+
+        return result;
     }
 
     private static (Placement Placement, PlacedMetal Metal)? TryPlaceInHole(

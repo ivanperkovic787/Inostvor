@@ -1273,7 +1273,19 @@ internal static class CadBlockDialogs
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
                 picker.FileTypeChoices.Add("AutoCAD DWG", [".dwg"]);
                 picker.FileTypeChoices.Add("AutoCAD DXF", [".dxf"]);
-                return (await picker.PickSaveFileAsync())?.Path;
+                var picked = await picker.PickSaveFileAsync();
+                if (picked is null)
+                {
+                    return null;
+                }
+
+                // Picker stvara PRAZNU datoteku (0 B); ako se spremanje poslije odbije, ostala bi kao „pokvaren" crtež. Prazna se briše.
+                if ((await picked.GetBasicPropertiesAsync()).Size == 0)
+                {
+                    await picked.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete);
+                }
+
+                return picked.Path;
             }
 
             var open = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };

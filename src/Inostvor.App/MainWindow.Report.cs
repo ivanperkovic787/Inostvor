@@ -7,7 +7,10 @@ using Windows.Storage.Pickers;
 
 namespace Inostvor.App;
 
-/// <summary>A4 izvještaj rezanja otvorenog lima: broj ponavljanja, spremanje u PDF i ispis.</summary>
+/// <summary>
+/// Izvještaj rezanja (A4 PDF): jedan lim ILI cijeli JOB (rekapitulacija — jesu li sve pozicije složene — pa svi limovi po stroju,
+/// materijalu i debljini). Jedna naredba: izbor opsega, broj ponavljanja otvorenog lima, spremanje u PDF ili ispis.
+/// </summary>
 public sealed partial class MainWindow
 {
     private bool _reportOpen;
@@ -25,6 +28,22 @@ public sealed partial class MainWindow
         }
 
         return null;
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // ostaje; nije vrijedno prekidati prijavu prave greške
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // ostaje; nije vrijedno prekidati prijavu prave greške
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -46,22 +65,38 @@ public sealed partial class MainWindow
                 return;
             }
 
+            var scope = new RadioButtons
+            {
+                Header = "Opseg izvještaja",
+                SelectedIndex = 0,
+                Items =
+                {
+                    "Cijeli JOB — rekapitulacija (jesu li sve pozicije složene) + svi limovi po stroju, materijalu i debljini",
+                    "Samo otvoreni lim",
+                },
+            };
             var repeat = new NumberBox
             {
-                Header = "Broj ponavljanja lima",
+                Header = "Broj ponavljanja otvorenog lima",
                 Value = nesting.OpenSheetRepeatCount,
                 Minimum = 1,
                 SmallChange = 1,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
                 Width = 220,
             };
-            var info = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Opacity = 0.7, Text = "A4 izvještaj otvorenog lima: skica, pozicije, vrijeme, mase." };
+            var info = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 420,
+                Opacity = 0.7,
+                Text = "Broj ponavljanja se zapisuje u lim (vrijeme i mase u izvještaju množe se njime). Svaki lim ima svoj broj ponavljanja; ovdje se postavlja onom koji je otvoren.",
+            };
 
             var dialog = new ContentDialog
             {
                 XamlRoot = Content.XamlRoot,
                 Title = "Izvještaj rezanja",
-                Content = new StackPanel { Spacing = 12, Children = { info, repeat } },
+                Content = new StackPanel { Spacing = 12, Children = { scope, repeat, info } },
                 PrimaryButtonText = "Spremi PDF",
                 SecondaryButtonText = "Ispiši",
                 CloseButtonText = "Zatvori",
@@ -77,20 +112,33 @@ public sealed partial class MainWindow
             var count = double.IsFinite(repeat.Value) ? (int)Math.Max(1, Math.Round(repeat.Value)) : 1;
             nesting.SetOpenSheetRepeatCount(count);
 
-            // Izvještaj se gradi TEK sada (vrijeme ispisa = trenutak klika; broj ponavljanja već je upisan u lim).
-            var report = nesting.BuildCuttingReport(ViewModel.ProjectDisplayName, DateTime.Now, LoadReportLogo());
-            if (report is null)
+            // Izvještaj se gradi TEK sada (vrijeme ispisa = trenutak klika; broj ponavljanja već je upisan u lim). Gradnja radi na UI dretvi
+            // jer privremeno otvara limove; crtanje u PDF ide u pozadinu.
+            var now = DateTime.Now;
+            var logo = LoadReportLogo();
+            Action<Stream> write;
+            string suggested;
+            if (scope.SelectedIndex == 0)
             {
-                return;
+                var job = nesting.BuildJobReport(ViewModel.ProjectDisplayName, now, logo);
+                write = stream => CuttingReportRenderer.WritePdf(stream, job);
+                suggested = string.Create(CultureInfo.InvariantCulture, $"{ViewModel.ProjectDisplayName} - izvjestaj JOB");
+            }
+            else
+            {
+                var report = nesting.BuildCuttingReport(ViewModel.ProjectDisplayName, now, logo);
+                if (report is null)
+                {
+                    return;
+                }
+
+                write = stream => CuttingReportRenderer.WritePdf(stream, report);
+                suggested = string.Create(CultureInfo.InvariantCulture, $"{ViewModel.ProjectDisplayName} - {report.SheetLabel}");
             }
 
             if (result == ContentDialogResult.Primary)
             {
-                var picker = new FileSavePicker
-                {
-                    SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-                    SuggestedFileName = string.Create(CultureInfo.InvariantCulture, $"{ViewModel.ProjectDisplayName} - {report.SheetLabel}"),
-                };
+                var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = suggested };
                 picker.FileTypeChoices.Add("PDF", new List<string> { ".pdf" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                 var file = await picker.PickSaveFileAsync();
@@ -102,8 +150,24 @@ public sealed partial class MainWindow
                 var path = file.Path;
                 await Task.Run(() =>
                 {
-                    using var stream = File.Create(path);
-                    CuttingReportRenderer.WritePdf(stream, report);
+                    // Picker je već stvorio praznu datoteku: ako crtanje ne uspije, ne ostavlja se prazan PDF od 0 KB.
+                    var written = false;
+                    try
+                    {
+                        using (var stream = File.Create(path))
+                        {
+                            write(stream);
+                        }
+
+                        written = true;
+                    }
+                    finally
+                    {
+                        if (!written)
+                        {
+                            DeleteQuietly(path);
+                        }
+                    }
                 });
             }
             else
@@ -113,7 +177,7 @@ public sealed partial class MainWindow
                 await Task.Run(() =>
                 {
                     using var stream = File.Create(temp);
-                    CuttingReportRenderer.WritePdf(stream, report);
+                    write(stream);
                 });
                 _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(temp) { UseShellExecute = true });
             }

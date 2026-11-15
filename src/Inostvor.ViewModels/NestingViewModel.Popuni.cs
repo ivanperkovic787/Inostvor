@@ -190,6 +190,8 @@ public sealed partial class NestingViewModel
                 "Razriješen je NFP raspoređivač, a producent NFP skupa nije registriran (nedosljedna DI konfiguracija).");
         }
 
+        NfpArrangeStats.Reset();
+        var ukupnoVrijeme = System.Diagnostics.Stopwatch.StartNew();
         var generacija = ++_generacija;
         _prekidZatrazen = false;
         _popuniLim = 0;
@@ -278,7 +280,9 @@ public sealed partial class NestingViewModel
             OpenSheetById(prvi.Id);
         }
 
-        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama);
+        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
+            + " " + NfpArrangeStats.Total.Describe()
+            + string.Create(CultureInfo.InvariantCulture, $" Cijela operacija: {ukupnoVrijeme.ElapsedMilliseconds} ms (komad u rupi: {(PartInHoleSettings.IsEnabled(plan.Profil) ? "UKLJUČEN" : "isključen")}).");
         return rezultat.Outcome == FillOperationOutcome.AllPlaced ? FillGroupOutcome.AllPlaced : FillGroupOutcome.Partial;
     }
 
@@ -504,7 +508,9 @@ public sealed partial class NestingViewModel
                 }
 
                 var trenutniLim = lim with { Placements = [.. fiksni, .. slobodni] };
+                var relocateStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 var rel = PartInHoleFiller.Relocate(trenutniLim, plan.Konture, plan.Kutovi, minMm, ploha);
+                NfpArrangeStats.AddRelocate(System.Diagnostics.Stopwatch.GetTimestamp() - relocateStart);
                 if (rel.PlacedTotal == 0)
                 {
                     break;

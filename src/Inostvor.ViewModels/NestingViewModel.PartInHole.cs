@@ -186,12 +186,13 @@ public sealed partial class NestingViewModel
                 plate.MaxY - sheet.EdgeMarginMm)
             : null;
 
-        var result = PartInHoleFiller.Fill(sheet, contours, candidates, rotations, PartInHoleMinSizeMm, usable);
+        // Rupe postavljenih komada I slobodne praznine između komada (i uz rub lima).
+        var result = PartInHoleFiller.Fill(sheet, contours, candidates, rotations, PartInHoleMinSizeMm, usable, includeGaps: true);
         if (result.PlacedTotal == 0)
         {
             ArrangeStatus = result.BudgetExhausted
-                ? "Pretraga rupa je prekinuta na granici broja provjera; ništa nije smješteno."
-                : "Nijedan preostali komad ne stane u rupe postavljenih komada (uz razmak i minimalnu veličinu).";
+                ? "Pretraga rupa i praznina je prekinuta na granici broja provjera; ništa nije smješteno."
+                : "Nijedan preostali komad ne stane ni u rupe ni u praznine između komada (uz razmak lima).";
             return;
         }
 
@@ -199,11 +200,12 @@ public sealed partial class NestingViewModel
             layout,
             sheet with { Placements = result.Placements },
             countsChanged: true,
-            description: FormattableString.Invariant($"Komadi u rupama ({result.PlacedTotal})"));
+            description: FormattableString.Invariant($"Komadi u rupama i prazninama ({result.PlacedTotal})"));
 
+        var inHoles = result.PlacedTotal - result.GapPlaced;
         ArrangeStatus = string.Create(
             CultureInfo.InvariantCulture,
-            $"Smješteno u rupe: {result.PlacedTotal}. Unutarnji komadi režu se prije komada u čijoj su rupi.")
+            $"Smješteno: {result.PlacedTotal} (u rupe: {inHoles}, u praznine: {result.GapPlaced}). Komadi u rupama režu se prije komada u čijoj su rupi, komadi u prazninama na kraju.")
             + (result.BudgetExhausted ? " Pretraga je stala na granici broja provjera; moguće je da je dio ostao." : string.Empty);
     }
 }

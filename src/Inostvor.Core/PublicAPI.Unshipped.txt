@@ -407,7 +407,14 @@ Inostvor.Core.Services.PartInHoleResult.MovedIds.get -> System.Collections.Gener
 Inostvor.Core.Services.PartInHoleResult.HostIds.get -> System.Collections.Generic.IReadOnlyCollection<System.Guid>!
 static Inostvor.Core.Services.PartInHoleFiller.Relocate(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable, System.Collections.Generic.IReadOnlyCollection<System.Guid>? immovableIds = null) -> Inostvor.Core.Services.PartInHoleResult!
 static Inostvor.Core.Services.PartInHoleFiller.InnerBeforeHost(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
-static Inostvor.Core.Services.PartInHoleFiller.Fill(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PartInHoleCandidate!>! candidates, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable) -> Inostvor.Core.Services.PartInHoleResult!
+static Inostvor.Core.Services.PartInHoleFiller.Fill(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyDictionary<System.Guid, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!>! contoursByPart, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PartInHoleCandidate!>! candidates, System.Collections.Generic.IReadOnlyList<double>! rotations, double minHoleMm, Inostvor.Kernel.Primitives.Aabb? usable, bool includeGaps = false) -> Inostvor.Core.Services.PartInHoleResult!
+Inostvor.Core.Services.PartInHoleResult.GapPlaced.get -> int
+Inostvor.Core.Services.NfpArrangeStats
+Inostvor.Core.Services.NfpArrangeStats.Describe() -> string!
+static Inostvor.Core.Services.NfpArrangeStats.Total.get -> Inostvor.Core.Services.NfpArrangeStats!
+static Inostvor.Core.Services.NfpArrangeStats.Reset() -> void
+static Inostvor.Core.Services.NfpArrangeStats.AddPair(long ticks, int inputVertices, Inostvor.Core.Abstractions.NestingGeometryKey stationary, Inostvor.Core.Abstractions.NestingGeometryKey moving) -> void
+static Inostvor.Core.Services.NfpArrangeStats.AddRelocate(long ticks) -> void
 Inostvor.Core.Services.PartInHoleResult
 Inostvor.Core.Services.PartInHoleResult.BudgetExhausted.get -> bool
 Inostvor.Core.Services.PartInHoleResult.PlacedByPart.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, int>!

@@ -14,6 +14,53 @@ public sealed record CuttingReportPart(
     double? MassKg,
     IReadOnlyList<Contour> Contours);
 
+/// <summary>Jedna pozicija JOB-a u rekapitulaciji: koliko je traženo, koliko složeno na limove i na kojim limovima.</summary>
+public sealed record JobReportPosition(
+    string Name,
+    string Machine,
+    string Material,
+    double ThicknessMm,
+    int Required,
+    int Placed,
+    string SheetsText);
+
+/// <summary>Zbroj po proizvodnoj grupi (stroj + materijal + debljina). Vrijeme i mase uključuju broj ponavljanja svakog lima.</summary>
+public sealed record JobReportGroup(
+    string Machine,
+    string Material,
+    double ThicknessMm,
+    int SheetCount,
+    int RequiredPieces,
+    int PlacedPieces,
+    double? TimeSeconds,
+    double? PartsMassKg,
+    double? SheetsMassKg);
+
+/// <summary>
+/// Izvještaj cijelog JOB-a: rekapitulacija (jesu li sve pozicije složene) + izvještaji limova po stroju, materijalu i debljini.
+/// <see cref="AllPlaced"/> je jedini izvor odgovora „hoće li išta ostati nerezano".
+/// </summary>
+public sealed record JobReport
+{
+    public string JobName { get; init; } = "";
+
+    public DateTime PrintedAt { get; init; }
+
+    public byte[]? LogoImage { get; init; }
+
+    public IReadOnlyList<JobReportGroup> Groups { get; init; } = [];
+
+    public IReadOnlyList<JobReportPosition> Positions { get; init; } = [];
+
+    public IReadOnlyList<CuttingReport> Sheets { get; init; } = [];
+
+    /// <summary>Svaka pozicija ima složeno barem koliko je tražena.</summary>
+    public bool AllPlaced => Positions.All(p => p.Placed >= p.Required);
+
+    /// <summary>Komadi koji nisu složeni ni na jedan lim.</summary>
+    public int MissingPieces => Positions.Sum(p => Math.Max(0, p.Required - p.Placed));
+}
+
 /// <summary>
 /// Podaci A4 izvještaja rezanja JEDNOG lima. Gradi ih ViewModel (jedan izvor istine), a <see cref="CuttingReportRenderer"/> ih samo crta.
 /// Mase su <c>null</c> kad gustoća materijala nije zadana (mase se ne računaju).

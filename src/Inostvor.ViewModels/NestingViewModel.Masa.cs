@@ -240,6 +240,128 @@ public sealed partial class NestingViewModel
     }
 
     /// <summary>
+    /// Izvještaj cijelog JOB-a: izvještaj SVAKOG lima rasporeda (poredano po stroju, materijalu, debljini) i rekapitulacija pozicija —
+    /// traženo / složeno, na kojim limovima, i što (ako išta) ostaje nerezano. Neklasificirane pozicije i pozicije bez geometrije
+    /// ulaze u popis kao nesložene. Lim se za izradu privremeno otvara, pa se na kraju vraća otvoren onaj koji je bio otvoren.
+    /// </summary>
+    public Inostvor.Rendering.Report.JobReport BuildJobReport(string jobName, DateTime printedAt, byte[]? logo = null)
+    {
+        ArgumentNullException.ThrowIfNull(jobName);
+        var layoutSheets = _job.NestingLayout?.Sheets ?? [];
+        var originalId = OpenSheet?.Id;
+
+        var built = new List<(ManufacturingGroupKey Key, NestedSheet Sheet, Inostvor.Rendering.Report.CuttingReport Report)>();
+        foreach (var sheet in layoutSheets.Where(s => s.Placements.Count > 0))
+        {
+            if (!OpenSheetById(sheet.Id))
+            {
+                continue;
+            }
+
+            if (OpenSheetGroupKey is { } key && BuildCuttingReport(jobName, printedAt, logo) is { } report)
+            {
+                built.Add((key, sheet, report));
+            }
+        }
+
+        if (originalId is { } restore)
+        {
+            OpenSheetById(restore);
+        }
+
+        var ordered = built
+            .OrderBy(b => b.Report.Machine, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(b => b.Report.Material, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(b => b.Report.ThicknessMm)
+            .ToList();
+
+        var positions = new List<Inostvor.Rendering.Report.JobReportPosition>();
+        var groups = new List<Inostvor.Rendering.Report.JobReportGroup>();
+        foreach (var group in Groups)
+        {
+            var key = group.Key;
+            var stockIds = _job.Sheets
+                .Where(s => string.Equals(s.Material.Trim(), key.Material, StringComparison.Ordinal) && s.ThicknessMm.Equals(key.ThicknessMm))
+                .Select(s => s.Id)
+                .ToHashSet();
+            var groupSheets = layoutSheets.Where(s => s.MachineId == key.MachineId && stockIds.Contains(s.SheetStockId)).ToList();
+            var machine = group.Parts.Select(p => p.Item.MachineName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "—";
+
+            var required = 0;
+            var placed = 0;
+            foreach (var part in group.Parts)
+            {
+                var need = part.Item.Part.Quantity;
+                if (need <= 0)
+                {
+                    continue;
+                }
+
+                var perSheet = new List<string>();
+                var total = 0;
+                foreach (var entry in ordered.Where(b => b.Key == key))
+                {
+                    var count = entry.Sheet.Placements.Count(p => p.PartId == part.Item.Part.Id);
+                    if (count == 0)
+                    {
+                        continue;
+                    }
+
+                    total += count;
+                    var repeat = Math.Max(1, entry.Sheet.RepeatCount);
+                    var text = string.Create(CultureInfo.InvariantCulture, $"{entry.Report.SheetLabel}: {count}");
+                    if (repeat > 1)
+                    {
+                        text += string.Create(CultureInfo.InvariantCulture, $" (×{repeat})");
+                    }
+
+                    perSheet.Add(text);
+                }
+
+                required += need;
+                placed += total;
+                positions.Add(new Inostvor.Rendering.Report.JobReportPosition(
+                    part.Item.Part.Name, machine, key.Material, key.ThicknessMm, need, total,
+                    perSheet.Count == 0 ? "—" : string.Join(" · ", perSheet)));
+            }
+
+            var groupReports = ordered.Where(b => b.Key == key).Select(b => b.Report).ToList();
+            double? time = groupReports.Count > 0 && groupReports.All(r => r.TotalTimeSeconds is not null)
+                ? groupReports.Sum(r => r.TotalTimeSeconds!.Value * r.RepeatCount)
+                : null;
+            double? partsMass = groupReports.Count > 0 && groupReports.All(r => r.PartsMassKg is not null)
+                ? groupReports.Sum(r => r.PartsMassKg!.Value * r.RepeatCount)
+                : null;
+            double? sheetsMass = groupReports.Count > 0 && groupReports.All(r => r.SheetMassKg is not null)
+                ? groupReports.Sum(r => r.SheetMassKg!.Value * r.RepeatCount)
+                : null;
+            groups.Add(new Inostvor.Rendering.Report.JobReportGroup(
+                machine, key.Material, key.ThicknessMm, groupSheets.Count, required, placed, time, partsMass, sheetsMass));
+        }
+
+        foreach (var part in Unclassified)
+        {
+            if (part.Item.Part.Quantity > 0)
+            {
+                positions.Add(new Inostvor.Rendering.Report.JobReportPosition(
+                    part.Item.Part.Name,
+                    string.IsNullOrEmpty(part.Reason) ? "nije klasificirano" : "nije klasificirano: " + part.Reason,
+                    string.Empty, 0.0, part.Item.Part.Quantity, 0, "—"));
+            }
+        }
+
+        return new Inostvor.Rendering.Report.JobReport
+        {
+            JobName = jobName,
+            PrintedAt = printedAt,
+            LogoImage = logo,
+            Groups = groups,
+            Positions = positions,
+            Sheets = [.. ordered.Select(b => b.Report)],
+        };
+    }
+
+    /// <summary>
     /// Zadnji rez: linija(e) ostatka, od ruba do ruba, kao POSLJEDNJA operacija programa lima — ulazi u G-code, vrijeme,
     /// duljinu reza i simulaciju. Samo kad je ostatak odabran i rez uključen (<see cref="NestedSheet.RemnantCutInGCode"/>).
     /// Operacija nosi <c>PlacementId = Guid.Empty</c> (nije komad); post je obrađuje kao i svaku drugu.
