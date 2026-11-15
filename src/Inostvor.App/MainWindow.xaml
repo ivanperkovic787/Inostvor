@@ -1910,6 +1910,11 @@
                     <FontIcon Glyph="&#xE7A8;" FontSize="16" />
                   </Button>
                 </Border>
+                <Border Background="Transparent" ToolTipService.ToolTip="IZVJEŠTAJ: A4 izvještaj rezanja otvorenog lima (skica, pozicije, vrijeme, mase) — spremi PDF ili ispiši.">
+                  <Button Click="OnReportClick" IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}" Width="38" Height="34" Padding="0">
+                    <FontIcon Glyph="&#xE9F9;" FontSize="16" />
+                  </Button>
+                </Border>
                 </StackPanel>
               </Border>
 

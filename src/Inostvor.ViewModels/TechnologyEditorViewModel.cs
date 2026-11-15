@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Inostvor.Core.Model.Library;
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
 
@@ -47,6 +48,13 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         _edgeMarginMm = entry.EdgeMarginMm ?? double.NaN;
         _partSpacingMm = entry.PartSpacingMm ?? double.NaN;
         _densityKgPerM3 = entry.DensityKgPerM3 ?? double.NaN;
+        _remnantModeIndex = entry.DefaultRemnantMode is { } rm && rm != RemnantMode.Manual ? (int)rm + 1 : 0;
+        _remnantOffsetMm = entry.RemnantOffsetMm ?? double.NaN;
+        _remnantMinWidthMm = entry.RemnantMinWidthMm ?? double.NaN;
+        _remnantMinStripXMm = entry.RemnantMinStripXMm ?? double.NaN;
+        _remnantMinStripYMm = entry.RemnantMinStripYMm ?? double.NaN;
+        _remnantCornerRadiusMm = entry.RemnantCornerRadiusMm ?? double.NaN;
+        _remnantCutInGCode = entry.RemnantCutInGCode ?? true;
 
         _process = s.Process;
         _kerfWidth = s.KerfWidth;
@@ -108,6 +116,37 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
     /// <summary>Gustoća materijala [kg/m³] za izračun masa; <c>NaN</c> = nije zadano (mase se ne računaju).</summary>
     [ObservableProperty]
     private double _densityKgPerM3;
+
+    /// <summary>
+    /// Zadani ostatak za nove limove: 0 = nije zadano, n &gt; 0 = <see cref="RemnantMode"/> (n − 1), redom None…TwoRightFull
+    /// (slobodna linija se ne zadaje u tehnologiji).
+    /// </summary>
+    [ObservableProperty]
+    private int _remnantModeIndex;
+
+    /// <summary>Zadani razmak linije ostatka od komada [mm]; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _remnantOffsetMm;
+
+    /// <summary>Zadana najmanja širina korisnog ostatka [mm]; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _remnantMinWidthMm;
+
+    /// <summary>Zadana najmanja širina trake ostatka X [mm]; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _remnantMinStripXMm;
+
+    /// <summary>Zadana najmanja visina trake ostatka Y [mm]; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _remnantMinStripYMm;
+
+    /// <summary>Zadani radijus zaobljenja kuta ostatka [mm]; <c>NaN</c> = nije zadano.</summary>
+    [ObservableProperty]
+    private double _remnantCornerRadiusMm;
+
+    /// <summary>Ulazi li rez ostatka u G-code po zadanom (vrijedi kad je scenarij ostatka zadan).</summary>
+    [ObservableProperty]
+    private bool _remnantCutInGCode;
 
     [ObservableProperty]
     private CutProcess _process;
@@ -266,6 +305,13 @@ public sealed partial class TechnologyEditorViewModel : ObservableObject
         EdgeMarginMm = double.IsNaN(EdgeMarginMm) ? null : EdgeMarginMm,
         PartSpacingMm = double.IsNaN(PartSpacingMm) ? null : PartSpacingMm,
         DensityKgPerM3 = double.IsNaN(DensityKgPerM3) ? null : DensityKgPerM3,
+        DefaultRemnantMode = RemnantModeIndex > 0 ? (RemnantMode)(RemnantModeIndex - 1) : null,
+        RemnantOffsetMm = double.IsNaN(RemnantOffsetMm) ? null : RemnantOffsetMm,
+        RemnantMinWidthMm = double.IsNaN(RemnantMinWidthMm) ? null : RemnantMinWidthMm,
+        RemnantMinStripXMm = double.IsNaN(RemnantMinStripXMm) ? null : RemnantMinStripXMm,
+        RemnantMinStripYMm = double.IsNaN(RemnantMinStripYMm) ? null : RemnantMinStripYMm,
+        RemnantCornerRadiusMm = double.IsNaN(RemnantCornerRadiusMm) ? null : RemnantCornerRadiusMm,
+        RemnantCutInGCode = RemnantModeIndex > 0 ? RemnantCutInGCode : null,
         Settings = _original.Settings with
         {
             Process = Process,

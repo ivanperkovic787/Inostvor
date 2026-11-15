@@ -1197,6 +1197,20 @@ Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.init -> void
 Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.PartSpacingMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultRemnantMode.get -> Inostvor.Core.Model.Project.RemnantMode?
+Inostvor.Core.Model.Library.TechnologyEntry.DefaultRemnantMode.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantOffsetMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantOffsetMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinWidthMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinWidthMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinStripXMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinStripXMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinStripYMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantMinStripYMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantCornerRadiusMm.get -> double?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantCornerRadiusMm.init -> void
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantCutInGCode.get -> bool?
+Inostvor.Core.Model.Library.TechnologyEntry.RemnantCutInGCode.init -> void
 Inostvor.Core.Services.SheetNestingDefaults
 static Inostvor.Core.Services.SheetNestingDefaults.Apply(Inostvor.Core.Model.Project.NestedSheet! sheet, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>! technologies, string! material, double thicknessMm, Inostvor.Core.Model.Project.NestingProfile! profile) -> Inostvor.Core.Model.Project.NestedSheet!
 Inostvor.Core.Abstractions.RemainingPart
@@ -1296,6 +1310,8 @@ const Inostvor.Core.Model.Import.ImportWarningCodes.RegionUnsupported = "REGION_
 Inostvor.Core.Model.Project.RemnantMode.Manual = 7 -> Inostvor.Core.Model.Project.RemnantMode
 Inostvor.Core.Model.Project.NestedSheet.RemnantPath.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?
 Inostvor.Core.Model.Project.NestedSheet.RemnantPath.init -> void
+Inostvor.Core.Model.Project.NestedSheet.RepeatCount.get -> int
+Inostvor.Core.Model.Project.NestedSheet.RepeatCount.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RemnantCutInGCode.get -> bool
 Inostvor.Core.Model.Project.NestedSheet.RemnantCutInGCode.init -> void
 Inostvor.Core.Services.RemnantOptions.ManualPath.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?

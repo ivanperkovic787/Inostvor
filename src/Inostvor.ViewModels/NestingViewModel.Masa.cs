@@ -137,6 +137,108 @@ public sealed partial class NestingViewModel
             });
     }
 
+    /// <summary>Broj ponavljanja otvorenog lima za izvještaj (zadano 1).</summary>
+    public int OpenSheetRepeatCount => Math.Max(1, OpenSheet?.RepeatCount ?? 1);
+
+    /// <summary>Postavi broj ponavljanja otvorenog lima (najmanje 1). Jedan korak povijesti; bez promjene nema koraka.</summary>
+    public void SetOpenSheetRepeatCount(int count)
+    {
+        if (OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var value = Math.Clamp(count, 1, 100000);
+        if (value == sheet.RepeatCount)
+        {
+            return;
+        }
+
+        ReplaceSheet(layout, sheet with { RepeatCount = value }, countsChanged: false, description: "Broj ponavljanja lima");
+        OnPropertyChanged(nameof(OpenSheetRepeatCount));
+    }
+
+    /// <summary>
+    /// Podaci za A4 izvještaj rezanja OTVORENOG lima (<c>null</c> bez lima ili bez komada). <paramref name="jobName"/> i
+    /// <paramref name="printedAt"/> dolaze od pozivatelja (naziv posla i trenutak ispisa).
+    /// </summary>
+    public Inostvor.Rendering.Report.CuttingReport? BuildCuttingReport(string jobName, DateTime printedAt, byte[]? logo = null)
+    {
+        ArgumentNullException.ThrowIfNull(jobName);
+        if (OpenSheet is not { } sheet || OpenSheetBounds is not { } bounds || OpenSheetGroupKey is not { } key
+            || OpenSheetPlacements.Count == 0)
+        {
+            return null;
+        }
+
+        var density = DensityKgPerM3For(key.Material, key.ThicknessMm);
+        double? Mass(double areaMm2) => density is { } d ? MassKg(areaMm2, key.ThicknessMm, d) : null;
+
+        var parts = new List<Inostvor.Rendering.Report.CuttingReportPart>();
+        foreach (var placed in OpenSheetPlacements.OrderBy(p => p.CutOrder))
+        {
+            var transform = new PlacementTransform(placed.Placement);
+            var contours = placed.Item.PreviewScene.Contours.Select(transform.Apply).ToList();
+            var area = SheetMetalArea.Net(placed.Item.PreviewScene.Contours);
+            var box = PlacementOrientation.Bounds(placed.Placement, placed.Item.PreviewScene.Contours) ?? placed.Placement.BoundingBox;
+            parts.Add(new Inostvor.Rendering.Report.CuttingReportPart(
+                placed.CutOrder, placed.Item.Part.Name, box.Width, box.Height, area, Mass(area), contours));
+        }
+
+        var siblings = SiblingSheets();
+        var position = siblings.FindIndex(s => s.Id == sheet.Id);
+        var label = siblings.Count > 1 && position >= 0
+            ? string.Create(CultureInfo.InvariantCulture, $"Lim {position + 1} od {siblings.Count}")
+            : "Lim 1";
+
+        var metal = OpenSheetMetalAreaMm2;
+        var sheetArea = bounds.Width * bounds.Height;
+        var remnantArea = OpenSheetRemnantAreaMm2;
+        var partsMass = Mass(metal);
+        var sheetMass = Mass(sheetArea);
+        double? remnantMass = null;
+        if (density is not null)
+        {
+            remnantMass = remnantArea > 0.0 ? Mass(remnantArea) : 0.0;
+        }
+        double? scrap = partsMass is { } pm && sheetMass is { } sm ? Math.Max(0.0, sm - pm - (remnantMass ?? 0.0)) : null;
+        var usable = sheetArea - remnantArea;
+
+        var program = SheetToolpath;
+        var between = program?.Rapids.Where(r => r.Kind == Inostvor.Core.Model.Toolpath.RapidKind.BetweenParts).Sum(r => r.Length) ?? 0.0;
+        var matching = TechnologyProfileLookup.Find(_job.Technologies, key.Material, key.ThicknessMm);
+        var technology = matching.Count > 0 ? matching[0] : null;
+
+        return new Inostvor.Rendering.Report.CuttingReport
+        {
+            JobName = jobName,
+            SheetLabel = label,
+            RepeatCount = Math.Max(1, sheet.RepeatCount),
+            SheetWidthMm = bounds.Width,
+            SheetHeightMm = bounds.Height,
+            Material = key.Material,
+            ThicknessMm = key.ThicknessMm,
+            Machine = OpenSheetPlacements.Select(p => p.Item.MachineName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "—",
+            Technology = technology?.Name ?? "",
+            PrintedAt = printedAt,
+            Parts = parts,
+            RemnantLines = OpenSheetRemnantLines ?? [],
+            TotalTimeSeconds = program?.Statistics.TotalTimeSeconds,
+            PierceCount = program?.Statistics.PierceCount ?? 0,
+            CutLengthMm = program?.Statistics.CutLength ?? 0.0,
+            RapidLengthMm = program?.Statistics.RapidLength ?? 0.0,
+            EmptyTravelMm = between,
+            PartsMassKg = partsMass,
+            RemnantMassKg = remnantMass,
+            ScrapMassKg = scrap,
+            SheetMassKg = sheetMass,
+            UtilizationPercent = sheetArea > 0.0 ? Math.Clamp(metal / sheetArea, 0.0, 1.0) * 100.0 : 0.0,
+            UtilizationWithoutRemnantPercent = remnantArea > 0.0 && usable > 0.0 ? Math.Clamp(metal / usable, 0.0, 1.0) * 100.0 : null,
+            RemnantAreaMm2 = remnantArea,
+            LogoImage = logo,
+        };
+    }
+
     /// <summary>
     /// Zadnji rez: linija(e) ostatka, od ruba do ruba, kao POSLJEDNJA operacija programa lima — ulazi u G-code, vrijeme,
     /// duljinu reza i simulaciju. Samo kad je ostatak odabran i rez uključen (<see cref="NestedSheet.RemnantCutInGCode"/>).

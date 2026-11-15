@@ -869,6 +869,20 @@ Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.OpenSheetMassLabel.get -> string!
 Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.get -> double
 Inostvor.ViewModels.TechnologyEditorViewModel.DensityKgPerM3.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantModeIndex.get -> int
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantModeIndex.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantOffsetMm.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantOffsetMm.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinWidthMm.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinWidthMm.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinStripXMm.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinStripXMm.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinStripYMm.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantMinStripYMm.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantCornerRadiusMm.get -> double
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantCornerRadiusMm.set -> void
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantCutInGCode.get -> bool
+Inostvor.ViewModels.TechnologyEditorViewModel.RemnantCutInGCode.set -> void
 Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantAreaMm2.get -> double
 Inostvor.ViewModels.NestingViewModel.OpenSheetRemnantLines.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>?
 Inostvor.ViewModels.NestingViewModel.OpenSheetUtilizationWithoutRemnantLabel.get -> string!
@@ -1506,4 +1520,7 @@ Inostvor.ViewModels.NestingViewModel.ResetGroupNesting() -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.set -> void
 Inostvor.ViewModels.NestingViewModel.PositionHint.get -> string!
+Inostvor.ViewModels.NestingViewModel.OpenSheetRepeatCount.get -> int
+Inostvor.ViewModels.NestingViewModel.SetOpenSheetRepeatCount(int count) -> void
+Inostvor.ViewModels.NestingViewModel.BuildCuttingReport(string! jobName, System.DateTime printedAt, byte[]? logo = null) -> Inostvor.Rendering.Report.CuttingReport?
 Inostvor.ViewModels.NestingViewModel.SetRemnantManualPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! points) -> void

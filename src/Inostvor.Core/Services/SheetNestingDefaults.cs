@@ -34,12 +34,29 @@ public static class SheetNestingDefaults
             ? (s, NestingValueSource.Technology)
             : (Math.Max(0.0, profile.SpacingBetweenParts), NestingValueSource.Fallback);
 
-        return sheet with
+        var result = sheet with
         {
             EdgeMarginMm = margina,
             EdgeMarginSource = izvorMargine,
             PartSpacingMm = razmak,
             PartSpacingSource = izvorRazmaka,
+        };
+
+        // Zadani ostatak iz tehnologije (lim ga može promijeniti; vrijednosti koje tehnologija ne zadaje ostaju kakve jesu).
+        if (tehnologija is null)
+        {
+            return result;
+        }
+
+        return result with
+        {
+            RemnantMode = tehnologija.DefaultRemnantMode is { } rm && rm != RemnantMode.Manual ? rm : result.RemnantMode,
+            RemnantOffsetMm = tehnologija.RemnantOffsetMm ?? result.RemnantOffsetMm,
+            RemnantMinWidthMm = tehnologija.RemnantMinWidthMm ?? result.RemnantMinWidthMm,
+            RemnantMinStripXMm = tehnologija.RemnantMinStripXMm ?? result.RemnantMinStripXMm,
+            RemnantMinStripYMm = tehnologija.RemnantMinStripYMm ?? result.RemnantMinStripYMm,
+            RemnantCornerRadiusMm = tehnologija.RemnantCornerRadiusMm ?? result.RemnantCornerRadiusMm,
+            RemnantCutInGCode = tehnologija.RemnantCutInGCode ?? result.RemnantCutInGCode,
         };
     }
 }

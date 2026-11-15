@@ -108,15 +108,26 @@ internal sealed class AcadSharpImporter : IDxfImporter
         };
 
         // Notifikacije stižu sinkrono, unutar Read.
-        var doc = DwgReader.Read(filePath, configuration, (_, e) =>
+        void Notify(object? sender, NotificationEventArgs e)
         {
             if (e.NotificationType == NotificationType.Error)
             {
                 errors.Add(e.Message);
             }
-        });
+        }
 
-        return (doc, errors);
+        try
+        {
+            return (DwgReader.Read(filePath, configuration, Notify), errors);
+        }
+        catch (EndOfStreamException)
+        {
+            // Pojedini DWG-ovi (npr. zapisani u CAD modu) s ovom konfiguracijom bacaju „read past the end of the stream", a s
+            // zadanom se čitaju bez greške (isto čitanje kojim ih Save As provjerava). Ponovi sa zadanom konfiguracijom;
+            // doista oštećena datoteka baca i ovdje, pa greška ostaje.
+            errors.Clear();
+            return (DwgReader.Read(filePath, new DwgReaderConfiguration(), Notify), errors);
+        }
     }
 
     /// <summary>Tvrdi vremenski limit (isti obrazac kao netDxf adapter): aplikacija se nikad ne zamrzava.</summary>

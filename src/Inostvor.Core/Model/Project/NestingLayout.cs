@@ -154,6 +154,9 @@ public sealed record NestedSheet
 
     /// <summary>Ulazi li rez ostatka (zadnji rez, od ruba do ruba) u G-code. Zadano da.</summary>
     public bool RemnantCutInGCode { get; init; } = true;
+
+    /// <summary>Broj ponavljanja ovog lima (koliko se puta isti program reže). Samo za izvještaj; zadano 1.</summary>
+    public int RepeatCount { get; init; } = 1;
 }
 
 /// <summary>Oblik linije zadnjeg reza kojim se odvaja koristan ostatak lima.</summary>

@@ -1,3 +1,4 @@
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 
 namespace Inostvor.Core.Model.Library;
@@ -51,6 +52,30 @@ public sealed record TechnologyEntry : IIdentifiable
 
     /// <summary>N6.0: zadani razmak između komada za ovaj materijal i debljinu. [mm] <c>null</c> = nije zadano.</summary>
     public double? PartSpacingMm { get; init; }
+
+    /// <summary>
+    /// Zadani scenarij korisnog ostatka za nove limove ovog materijala i debljine. <c>null</c> = nije zadano (bez ostatka).
+    /// <see cref="RemnantMode.Manual"/> se ne zadaje u tehnologiji. Kao margina i razmak, nije u <see cref="TechnologySettings"/>.
+    /// </summary>
+    public RemnantMode? DefaultRemnantMode { get; init; }
+
+    /// <summary>Zadani razmak linije ostatka od komada. [mm] <c>null</c> = nije zadano.</summary>
+    public double? RemnantOffsetMm { get; init; }
+
+    /// <summary>Zadana najmanja širina korisnog ostatka. [mm] <c>null</c> = nije zadano.</summary>
+    public double? RemnantMinWidthMm { get; init; }
+
+    /// <summary>Zadana najmanja širina trake ostatka X. [mm] <c>null</c> = nije zadano.</summary>
+    public double? RemnantMinStripXMm { get; init; }
+
+    /// <summary>Zadana najmanja visina trake ostatka Y. [mm] <c>null</c> = nije zadano.</summary>
+    public double? RemnantMinStripYMm { get; init; }
+
+    /// <summary>Zadani radijus zaobljenja kuta linija ostatka. [mm] <c>null</c> = nije zadano.</summary>
+    public double? RemnantCornerRadiusMm { get; init; }
+
+    /// <summary>Ulazi li rez ostatka u G-code po zadanom. <c>null</c> = nije zadano (da).</summary>
+    public bool? RemnantCutInGCode { get; init; }
 
     /// <summary>
     /// Gustoća materijala. [kg/m³] <c>null</c> = nije zadano: mase se tada NE računaju (bez pogađanja po nazivu).

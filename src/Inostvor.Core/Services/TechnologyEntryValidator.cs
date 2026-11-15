@@ -53,6 +53,39 @@ public static class TechnologyEntryValidator
             NonNegative("Razmak komada (mm)", razmak, errors);
         }
 
+        if (entry.DefaultRemnantMode is { } ostatak)
+        {
+            if (!Enum.IsDefined(ostatak) || ostatak == Inostvor.Core.Model.Project.RemnantMode.Manual)
+            {
+                errors.Add("Zadani ostatak: nepoznat scenarij (slobodna linija se ne zadaje u tehnologiji).");
+            }
+        }
+
+        if (entry.RemnantOffsetMm is { } o)
+        {
+            NonNegative("Ostatak: razmak crte (mm)", o, errors);
+        }
+
+        if (entry.RemnantMinWidthMm is { } w)
+        {
+            NonNegative("Ostatak: min. širina (mm)", w, errors);
+        }
+
+        if (entry.RemnantMinStripXMm is { } sx)
+        {
+            NonNegative("Ostatak: min. traka X (mm)", sx, errors);
+        }
+
+        if (entry.RemnantMinStripYMm is { } sy)
+        {
+            NonNegative("Ostatak: min. traka Y (mm)", sy, errors);
+        }
+
+        if (entry.RemnantCornerRadiusMm is { } r)
+        {
+            NonNegative("Ostatak: radijus zaobljenja (mm)", r, errors);
+        }
+
         if (entry.DensityKgPerM3 is { } gustoca)
         {
             Positive("Gustoća (kg/m³)", gustoca, errors);

@@ -208,6 +208,60 @@
           </StackPanel>
         </Grid>
 
+        <!-- Zadani korisni ostatak lima (prozor Ostatak na limu može ga promijeniti). Prazno = nije zadano. -->
+        <TextBlock Text="OSTATAK LIMA (zadano za nove limove)" Margin="0,6,0,0"
+                   Style="{ThemeResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.Editor.RemnantModeIndex, Mode=TwoWay}">
+          <ComboBoxItem Content="nije zadano" />
+          <ComboBoxItem Content="Bez ostatka" />
+          <ComboBoxItem Content="Okomita crta — ostatak desno" />
+          <ComboBoxItem Content="Vodoravna crta — ostatak gore" />
+          <ComboBoxItem Content="L-crta — jedan ostatak desno i gore" />
+          <ComboBoxItem Content="Stepenasta crta — zaobilazi najistureniji komad" />
+          <ComboBoxItem Content="Dva ostatka — gore preko cijele širine + desno" />
+          <ComboBoxItem Content="Dva ostatka — desno preko cijele visine + gore" />
+        </ComboBox>
+        <Grid ColumnSpacing="12" RowSpacing="6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+            <TextBlock Text="Razmak crte od komada (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.RemnantOffsetMm, Mode=TwoWay}" Minimum="0" SmallChange="1"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+            <TextBlock Text="Min. širina ostatka (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.RemnantMinWidthMm, Mode=TwoWay}" Minimum="0" SmallChange="5"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+            <TextBlock Text="Min. širina trake X (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.RemnantMinStripXMm, Mode=TwoWay}" Minimum="0" SmallChange="5"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+            <TextBlock Text="Min. širina trake Y (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.RemnantMinStripYMm, Mode=TwoWay}" Minimum="0" SmallChange="5"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+            <TextBlock Text="Zaobljenje kuta, radijus (mm)" Style="{ThemeResource CaptionTextBlockStyle}" />
+            <NumberBox Value="{x:Bind ViewModel.Editor.RemnantCornerRadiusMm, Mode=TwoWay}" Minimum="0" SmallChange="1"
+                       PlaceholderText="nije zadano" />
+          </StackPanel>
+          <CheckBox Grid.Row="2" Grid.Column="1" VerticalAlignment="Bottom"
+                    Content="Rez ostatka uključi u G-code"
+                    IsChecked="{x:Bind ViewModel.Editor.RemnantCutInGCode, Mode=TwoWay}" />
+        </Grid>
+
         <!-- Gustoća za izračun masa (kg). Prazno = nije zadano → mase se ne ispisuju. Tablica uobičajenih materijala
              je iza gumba uz polje. -->
         <TextBlock Text="MATERIJAL" Margin="0,6,0,0"

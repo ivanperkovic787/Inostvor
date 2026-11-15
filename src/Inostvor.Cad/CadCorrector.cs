@@ -134,7 +134,9 @@ public static class CadCorrector
         var synthetic = new Dictionary<int, CadLine>();
         if (s.TrimTolerance > 0)
         {
-            TrimExtendLines(survivors, pt, s.TrimTolerance, remove, synthetic, out trimmed, out extended);
+            // Slobodni kraj koji se spaja do `gap` mora se moći i odrezati/produžiti do `gap`: inače prelazak veći od zadane
+            // tolerancije prelaska ostaje, a razmak se zatvara špicom (nalaz: razmak 1 mm, prelazak 0,2 mm nije popravljen).
+            TrimExtendLines(survivors, pt, Math.Max(s.TrimTolerance, gap), remove, synthetic, out trimmed, out extended);
         }
 
         // spajanje lanaca kojima se krajevi gotovo dodiruju (samo izvorni objekti s Id-em, ne tek nastale zamjene)
