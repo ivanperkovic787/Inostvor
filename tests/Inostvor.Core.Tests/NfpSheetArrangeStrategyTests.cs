@@ -264,6 +264,27 @@ public sealed class NfpSheetArrangeStrategyTests
     }
 
     /// <summary>
+    /// Generiranje kandidata po TRAKAMA (staje na prvoj traci s valjanim) daje točno isti raspored kao generiranje svih kandidata:
+    /// isti ulaz i skup, uz više kutova i više komada (kandidati se protežu kroz nekoliko traka).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void KandidatiPoTrakama_NeMijenjajuRezultat(bool predfiltar)
+    {
+        var dijelovi = new Dictionary<Guid, (double, double)> { [P] = (100.0, 60.0), [Q] = (40.0, 90.0) };
+        var s = Pripremi(new Aabb(0.0, 0.0, 400.0, 300.0), dijelovi,
+            [(Id(1), P), (Id(2), Q), (Id(3), P), (Id(4), Q), (Id(5), P), (Id(6), Q), (Id(7), P), (Id(8), Q), (Id(9), P), (Id(10), Q), (Id(11), P), (Id(12), Q)],
+            [0.0, 90.0]);
+
+        var poTrakama = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: true) { UseBands = true }.Arrange(s.Ulaz, s.Skup);
+        var svi = new NfpSheetArrangeStrategy(predfiltar, edgeFilter: true) { UseBands = false }.Arrange(s.Ulaz, s.Skup);
+
+        poTrakama.Outcome.ShouldBe(svi.Outcome);
+        Mapa(poTrakama).ShouldBe(Mapa(svi), ignoreOrder: true);
+    }
+
+    /// <summary>
     /// N5.7 P1b: filtar bridova u NFP × NFP samo preskače bridove izvan preklapanja okvira para — isti ulaz i
     /// skup → isti raspored s filtrom i bez njega, i uz uključen i uz isključen predfiltar.
     /// </summary>

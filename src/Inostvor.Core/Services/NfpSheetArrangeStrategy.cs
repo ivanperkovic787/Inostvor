@@ -378,8 +378,164 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         return new Aabb(minX, minY, Math.Max(minX, maxX), Math.Max(minY, maxY));
     }
 
+    /// <summary>
+    /// Kandidati se generiraju po vodoravnim TRAKAMA od dna prema gore i staje se na prvoj traci s valjanim kandidatom (egzaktno isti
+    /// rezultat kao generiranje svih: najmanji (Y, X) leži u prvoj traci koja ima valjanog). <c>false</c> = stari put (SAMO za testove).
+    /// </summary>
+    internal bool UseBands { get; init; } = true;
+
     /// <summary>Prvi valjani kandidat po (Y, X); <c>null</c> kad nema nijednog.</summary>
     private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
+        => UseBands ? NajboljiKandidatPoTrakama(ifp, nfpovi, stats) : NajboljiKandidatSvi(ifp, nfpovi, stats);
+
+    private Point2? NajboljiKandidatPoTrakama(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
+    {
+        var rubTocke = new List<Point2>
+        {
+            new(ifp.MinX, ifp.MinY),
+            new(ifp.MaxX, ifp.MinY),
+            new(ifp.MaxX, ifp.MaxY),
+            new(ifp.MinX, ifp.MaxY),
+        };
+        var rubIfp = Bridovi(rubTocke);
+
+        // Kandidati izvan [MinY − ε, MaxY + ε] nisu valjani (Valjan: ifp.Contains uz ε) — granice s rezervom od nekoliko ćelija rešetke.
+        var donja = Kvant(ifp.MinY - Epsilon) - 2;
+        var gornja = Kvant(ifp.MaxY + Epsilon) + 2;
+        var korak = Math.Max((ifp.MaxY - ifp.MinY) / 16.0, 5.0);
+        var visina = korak;
+        var kLo = donja;
+
+        while (kLo < gornja)
+        {
+            var kHi = Math.Min(gornja, kLo + Math.Max(1, (long)Math.Round(visina / Grid)));
+
+            var generateStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            var kandidati = KandidatiTraka(ifp, nfpovi, rubTocke, rubIfp, kLo, kHi);
+            var checkStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            stats.GenerateTicks += checkStart - generateStart;
+            stats.Candidates += kandidati.Count;
+
+            try
+            {
+                foreach (var t in kandidati)
+                {
+                    stats.Checked++;
+                    if (Valjan(t, ifp, nfpovi))
+                    {
+                        return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
+                    }
+                }
+            }
+            finally
+            {
+                stats.CheckTicks += System.Diagnostics.Stopwatch.GetTimestamp() - checkStart;
+            }
+
+            kLo = kHi;
+            visina *= 2.0;   // geometrijski rast: ukupan posao ostaje istog reda kao jedno generiranje
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Kandidati s Kvant(Y) u [<paramref name="kLo"/>, <paramref name="kHi"/>) — ISTI podskup, istim redoslijedom nailaska, kao
+    /// <see cref="Kandidati"/>; samo se bridovi i parovi koji ne mogu dati točku u traci preskaču (točka presjeka leži unutar Y-raspona oba brida).
+    /// </summary>
+    private List<Point2> KandidatiTraka(Aabb ifp, List<Nfp> nfpovi, List<Point2> rubTocke, List<LineSeg> rubIfp, long kLo, long kHi)
+    {
+        var yLo = (kLo * Grid) - PrefilterMargin - (2 * Grid);
+        var yHi = (kHi * Grid) + PrefilterMargin + (2 * Grid);
+
+        bool UTraci(double y)
+        {
+            var k = Kvant(y);
+            return k >= kLo && k < kHi;
+        }
+
+        bool BridUTraci(LineSeg b)
+            => Math.Max(b.StartPoint.Y, b.EndPoint.Y) >= yLo && Math.Min(b.StartPoint.Y, b.EndPoint.Y) <= yHi;
+
+        bool OkvirUTraci(Aabb o) => o.MaxY >= yLo && o.MinY <= yHi;
+
+        var sirovi = new List<Point2>();
+        foreach (var p in rubTocke)
+        {
+            if (UTraci(p.Y))
+            {
+                sirovi.Add(p);
+            }
+        }
+
+        var rubTraka = rubIfp.Where(BridUTraci).ToList();
+
+        foreach (var nfp in nfpovi)
+        {
+            foreach (var p in nfp.Tocke)
+            {
+                if (UTraci(p.Y))
+                {
+                    sirovi.Add(p);
+                }
+            }
+
+            if (OkvirUTraci(nfp.Okvir) && (!_prefilter || nfp.Okvir.Intersects(ifp, PrefilterMargin)))
+            {
+                var bridovi = nfp.Bridovi.Where(BridUTraci).ToList();
+                foreach (var p in Presjeci(bridovi, rubTraka))
+                {
+                    if (UTraci(p.Y))
+                    {
+                        sirovi.Add(p);
+                    }
+                }
+            }
+        }
+
+        for (var i = 0; i < nfpovi.Count; i++)
+        {
+            if (!OkvirUTraci(nfpovi[i].Okvir))
+            {
+                continue;
+            }
+
+            for (var j = i + 1; j < nfpovi.Count; j++)
+            {
+                if (!OkvirUTraci(nfpovi[j].Okvir)
+                    || (_prefilter && !nfpovi[i].Okvir.Intersects(nfpovi[j].Okvir, PrefilterMargin)))
+                {
+                    continue;
+                }
+
+                var preklapanje = Preklapanje(nfpovi[i].Okvir, nfpovi[j].Okvir);
+                if (!OkvirUTraci(preklapanje))
+                {
+                    continue;
+                }
+
+                var bi = nfpovi[i].Bridovi.Where(BridUTraci);
+                var bj = nfpovi[j].Bridovi.Where(BridUTraci);
+                if (_edgeFilter)
+                {
+                    bi = bi.Where(b => OkvirBrida(b).Intersects(preklapanje, PrefilterMargin));
+                    bj = bj.Where(b => OkvirBrida(b).Intersects(preklapanje, PrefilterMargin));
+                }
+
+                foreach (var p in Presjeci([.. bi], [.. bj]))
+                {
+                    if (UTraci(p.Y))
+                    {
+                        sirovi.Add(p);
+                    }
+                }
+            }
+        }
+
+        return Dedup(sirovi);
+    }
+
+    private Point2? NajboljiKandidatSvi(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
     {
         var generateStart = System.Diagnostics.Stopwatch.GetTimestamp();
         var kandidati = Kandidati(ifp, nfpovi);
