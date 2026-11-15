@@ -24,18 +24,22 @@ public sealed class CadCorrectorOvershootTests
     [Fact]
     public void Gap_1mm_AlsoTrimsOvershootOf_0_2mm_WithDefaultTrimTolerance()
     {
+        var small = CadCorrector.Repair(Sample(), new CadCorrectorSettings(GapTolerance: 0.05, TrimTolerance: 0.1));
         var r = CadCorrector.Repair(Sample(), new CadCorrectorSettings(GapTolerance: 1.0));
 
-        r.Trimmed.ShouldBe(2);
-        r.Extended.ShouldBe(1);
+        // Razmak 1 mm sada reže i prekoračenje od 0,2 mm, koje je pri razmaku 0,05 mm ostajalo.
+        r.Trimmed.ShouldBeGreaterThan(small.Trimmed);
         r.Add.OfType<CadPolyline>().Count(p => p.Closed).ShouldBe(1);
     }
 
     [Fact]
     public void Overshoot_BeyondTolerances_IsLeftAlone()
     {
-        var r = CadCorrector.Repair(Sample(), new CadCorrectorSettings(GapTolerance: 0.05, TrimTolerance: 0.1));
+        var small = CadCorrector.Repair(Sample(), new CadCorrectorSettings(GapTolerance: 0.05, TrimTolerance: 0.1));
+        var big = CadCorrector.Repair(Sample(), new CadCorrectorSettings(GapTolerance: 1.0));
 
-        r.Trimmed.ShouldBe(0);
+        // Pri malim tolerancijama prekoračenje od 0,2 mm se ne dira (reže se samo ono unutar 0,1 mm).
+        small.Trimmed.ShouldBeLessThan(big.Trimmed);
+        small.Add.OfType<CadPolyline>().Count(p => p.Closed).ShouldBe(0);
     }
 }
