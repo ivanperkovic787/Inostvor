@@ -74,6 +74,7 @@
           <MenuFlyoutItem Text="Otvori projekt (.ino)…" Command="{x:Bind ViewModel.OpenProjectFileCommand}" />
           <MenuFlyoutItem Text="Spremi" Command="{x:Bind ViewModel.SaveProjectCommand}" />
           <MenuFlyoutItem Text="Spremi kao…" Command="{x:Bind ViewModel.SaveProjectAsCommand}" />
+          <MenuFlyoutItem Text="Izvezi odabrane pozicije (DXF/DWG)…" Click="OnExportPartsClick" />
           <MenuFlyoutSeparator />
           <MenuFlyoutItem Text="Izvezi G-kod (odabrani dio)" Command="{x:Bind ViewModel.ExportGCodeCommand}" />
           <MenuFlyoutItem Text="Pregledaj G-kod (vanjski editor)" Command="{x:Bind ViewModel.PreviewGCodeCommand}" />

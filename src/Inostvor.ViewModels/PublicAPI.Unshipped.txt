@@ -344,6 +344,8 @@ Inostvor.ViewModels.MainViewModel.PauseIntervalMinutes.get -> double
 Inostvor.ViewModels.MainViewModel.PauseIntervalMinutes.set -> void
 Inostvor.ViewModels.MainViewModel.CanExcludeAllOpenContours.get -> bool
 Inostvor.ViewModels.MainViewModel.CanExportGapReport.get -> bool
+Inostvor.ViewModels.MainViewModel.CanExportSelectedParts.get -> bool
+Inostvor.ViewModels.MainViewModel.BuildSelectedPartDrawings() -> System.Collections.Generic.IReadOnlyList<(string! Name, Inostvor.Cad.CadDocument! Document)>!
 Inostvor.ViewModels.MainViewModel.ExcludeAllOpenContoursLabel.get -> string!
 Inostvor.ViewModels.MainViewModel.ExcludeAllOpenContoursCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.PartItemViewModel.ExcludeContours(System.Collections.Generic.IReadOnlyCollection<int>! contourIds) -> void
@@ -1521,6 +1523,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.set -> void
 Inostvor.ViewModels.NestingViewModel.PositionHint.get -> string!
 Inostvor.ViewModels.NestingViewModel.OpenSheetRepeatCount.get -> int
+Inostvor.ViewModels.NestingViewModel.BuildJobReport(string! jobName, System.DateTime printedAt, byte[]? logo = null) -> Inostvor.Rendering.Report.JobReport!
 Inostvor.ViewModels.NestingViewModel.SetOpenSheetRepeatCount(int count) -> void
 Inostvor.ViewModels.NestingViewModel.BuildCuttingReport(string! jobName, System.DateTime printedAt, byte[]? logo = null) -> Inostvor.Rendering.Report.CuttingReport?
 Inostvor.ViewModels.NestingViewModel.SetRemnantManualPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! points) -> void
