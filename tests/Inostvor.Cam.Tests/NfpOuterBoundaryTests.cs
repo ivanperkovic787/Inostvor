@@ -31,15 +31,154 @@ public sealed class NfpOuterBoundaryTests
         Assert.Equal(expected, ring.Select(p => (p.X, p.Y)).ToArray());
     }
 
+    private static (long, long)[] RingOf(List<(long X, long Y)> ring) => ring.Select(p => (p.X, p.Y)).ToArray();
+
     [Fact]
-    public void KolinearnoPreklapanje_Odustaje()
+    public void Kolinearno_DjelomicnoPreklapanjeIstogSmjera_Uspijeva()
     {
-        // Donji bridovi (0,0)-(10,0) i (5,0)-(15,0) leže na istom pravcu i preklapaju se.
-        var cycles = Cycles(Square(0, 0, 10_000, 10_000), Square(5_000, 0, 15_000, 10_000));
+        // Donji bridovi (0,0)-(10,0) i (5,0)-(15,0) leže na istom pravcu i preklapaju se na [5,10].
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Square(5_000, 0, 15_000, 10_000)), out var ring);
 
-        var status = NfpOuterBoundary.TryTrace(cycles, out _);
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(new (long, long)[] { (0, 0), (15_000, 0), (15_000, 10_000), (0, 10_000) }, RingOf(ring));
+    }
 
-        Assert.Equal(OuterTraceStatus.CollinearOverlap, status);
+    [Fact]
+    public void Kolinearno_PotpunoPokrivenBrid_Uspijeva()
+    {
+        // Donji brid manjeg kvadrata [2,8] leži cijeli unutar donjeg brida većeg [0,10].
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Square(2_000, 0, 8_000, 5_000)), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(SquareRing, RingOf(ring));
+    }
+
+    [Fact]
+    public void Kolinearno_SuprotniSmjeroviPoCijelomBridu_Uspijeva()
+    {
+        // Zajednički brid x=10 prolazi u suprotnim smjerovima (neto 0) — izbacuje se, ostaje pravokutnik.
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Square(10_000, 0, 20_000, 10_000)), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(new (long, long)[] { (0, 0), (20_000, 0), (20_000, 10_000), (0, 10_000) }, RingOf(ring));
+    }
+
+    [Fact]
+    public void Kolinearno_SuprotniSmjeroviDjelomicno_Uspijeva()
+    {
+        // Lijevi brid desnog pravokutnika preklapa desni brid kvadrata na [3,8] u suprotnom smjeru.
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Square(10_000, 3_000, 20_000, 8_000)), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        (long, long)[] expected =
+        [
+            (0, 0), (10_000, 0), (10_000, 3_000), (20_000, 3_000), (20_000, 8_000), (10_000, 8_000), (10_000, 10_000), (0, 10_000),
+        ];
+        Assert.Equal(expected, RingOf(ring));
+    }
+
+    [Fact]
+    public void Kolinearno_IdenticniLanciIstogSmjera_Uspijeva()
+    {
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Square(0, 0, 10_000, 10_000)), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(SquareRing, RingOf(ring));
+    }
+
+    [Fact]
+    public void Kolinearno_SviBridoviSePonistavaju_Odustaje()
+    {
+        // Isti kvadrat u oba smjera: namotaj je posvuda 0, nema obrisa.
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), Enumerable.Reverse(Square(0, 0, 10_000, 10_000)).ToArray()), out _);
+
+        Assert.Equal(OuterTraceStatus.Empty, status);
+    }
+
+    private static List<(long X, long Y)[]> GridCycles(int seed, bool randomOrientation)
+    {
+        var rng = new Random(seed);
+        var cycles = new List<(long X, long Y)[]>();
+        for (var k = 0; k < 3; k++)
+        {
+            var x0 = rng.Next(0, 4) * 1_000L;
+            var y0 = rng.Next(0, 4) * 1_000L;
+            var w = rng.Next(2, 5) * 1_000L;
+            var h = rng.Next(2, 5) * 1_000L;
+            var sq = Square(x0, y0, x0 + w, y0 + h);
+            cycles.Add(randomOrientation && rng.Next(2) == 0 ? Enumerable.Reverse(sq).ToArray() : sq);
+        }
+
+        return cycles;
+    }
+
+    public static TheoryData<int> GridSeeds()
+    {
+        var data = new TheoryData<int>();
+        for (var i = 1; i <= 40; i++)
+        {
+            data.Add(i);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(GridSeeds))]
+    public void SlucajniPravokutniciNaResetki_AkoJeOk_PodudaraSeSaClipperom(int seed)
+        => AssertSameAsUnion(GridCycles(seed, randomOrientation: true), out _);
+
+    [Fact]
+    public void SlucajniPravokutniciNaResetki_VecinomUspije()
+    {
+        var ok = 0;
+        for (var seed = 1; seed <= 40; seed++)
+        {
+            AssertSameAsUnion(GridCycles(seed, randomOrientation: false), out var traced);
+            if (traced)
+            {
+                ok++;
+            }
+        }
+
+        Assert.True(ok * 2 >= 40, $"praćenje je uspjelo samo za {ok} od 40 rešetkastih slučajeva");
+    }
+
+    [Fact]
+    public void RazlikaVrhova_RedundantanKolinearniVrh()
+    {
+        Point2[] a = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
+        Point2[] b = [new(0, 0), new(5, 0), new(10, 0), new(10, 10), new(0, 10)];
+
+        var d = ClipperAdapter.VertexDifference(a, b);
+
+        Assert.Equal(1, d.RefOnly);
+        Assert.Equal(1, d.RefRedundant);
+        Assert.Equal(0, d.TraceOnly);
+        Assert.Equal(0, d.TraceSelfX);
+        Assert.Equal(0, d.RefSelfX);
+    }
+
+    [Fact]
+    public void RazlikaVrhova_StvarnaRazlikaSeBroji()
+    {
+        Point2[] a = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)];
+        Point2[] b = [new(0, 0), new(5, -1), new(10, 0), new(10, 10), new(0, 10)];
+
+        var d = ClipperAdapter.VertexDifference(a, b);
+
+        Assert.Equal(1, d.RefOnly);
+        Assert.Equal(0, d.RefRedundant);
+        Assert.Equal(1.0, d.RefMaxOffMm, 6);
+    }
+
+    [Fact]
+    public void Samopresjecanje_LeptirMasnaImaJednoSjeciste()
+    {
+        Point2[] bowTie = [new(0, 0), new(10, 10), new(10, 0), new(0, 10)];
+
+        Assert.Equal(1, ClipperAdapter.CountSelfIntersections(bowTie));
+        Assert.Equal(0, ClipperAdapter.CountSelfIntersections([new(0, 0), new(10, 0), new(10, 10), new(0, 10)]));
     }
 
     private static readonly (long, long)[] SquareRing = [(0, 0), (10_000, 0), (10_000, 10_000), (0, 10_000)];

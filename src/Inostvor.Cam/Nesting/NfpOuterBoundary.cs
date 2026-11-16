@@ -32,7 +32,9 @@ internal enum OuterTraceStatus
 /// U (b) i (c) čvor (cjelobrojna točka) ima ZRAKE: svaki segment s krajem u čvoru daje jednu zraku, svaki segment koji čvorom PROLAZI kroz
 /// unutrašnjost daje dvije; bira se prva zraka gledano CCW od smjera natrag (nekoliko segmenata u istoj točki je time pokriveno).</para>
 ///
-/// <para><b>Odustaje</b> (vraća status ≠ <see cref="OuterTraceStatus.Ok"/>, pozivatelj koristi Clipper) pri: kolinearnom preklapanju, tri segmenta u
+/// <para>Kolinearna preklapanja se rješavaju ponovnim pokušajem nakon <c>MergeCollinear</c> (elementarni komadi s predznačenim brojačem; neto 0 se izbacuje).</para>
+        ///
+        /// <para><b>Odustaje</b> (vraća status ≠ <see cref="OuterTraceStatus.Ok"/>, pozivatelj koristi Clipper) pri: preostaloj nejednoznačnosti, tri segmenta u
 /// istoj nerazriješenoj točki (pravo sjecište + još jedan događaj), zrakama istog smjera u čvoru, slijepom čvoru, prekoračenju koraka, više
 /// komponenti (neki lanac ima točku izvan dobivenog obrisa — tada bi Clipper možda izabrao drugu komponentu), obrisu koji dvaput prolazi istom
 /// točkom (dodir u točki — Clipper bi ga razdvojio na prstenove), degeneriranom rezultatu ili koordinatama izvan raspona.</para>
@@ -42,7 +44,16 @@ internal static class NfpOuterBoundary
     internal static OuterTraceStatus TryTrace(List<(long X, long Y)[]> cycles, out List<(long X, long Y)> ring)
     {
         ArgumentNullException.ThrowIfNull(cycles);
-        return new Tracer().Run(cycles, out ring);
+
+        // Brzi put: bez pretprocesiranja. Kolinearno preklapanje (ili zrake istog smjera) se rješava jednim ponovnim pokušajem sa spajanjem
+        // kolinearnih segmenata — taj korak je egzaktan (vidi MergeCollinear), pa ne mijenja rezultat, samo ga čini jednoznačnim.
+        var status = new Tracer().Run(cycles, out ring, merge: false);
+        if (status is OuterTraceStatus.CollinearOverlap or OuterTraceStatus.DirectionTie)
+        {
+            status = new Tracer().Run(cycles, out ring, merge: true);
+        }
+
+        return status;
     }
 
     private sealed class Tracer
@@ -69,7 +80,128 @@ internal static class NfpOuterBoundary
         private int _stampId;
         private readonly List<int> _cand = [];
 
-        internal OuterTraceStatus Run(List<(long X, long Y)[]> cycles, out List<(long X, long Y)> ring)
+        private static long Gcd(long a, long b)
+        {
+            while (b != 0)
+            {
+                (a, b) = (b, a % b);
+            }
+
+            return a;
+        }
+
+        /// <summary>
+        /// Spaja kolinearne segmente koji leže na istom pravcu u ELEMENTARNE komade s predznačenim brojačem (+1 u smjeru pravca, −1 obrnuto).
+        /// Komad s neto brojačem 0 (npr. dva brida istog položaja suprotnih smjerova) odvaja područja ISTOG namotaja, pa njegovo uklanjanje ne mijenja
+        /// funkciju namotaja ni uniju NonZero; komadi s neto ≠ 0 (preklapanja istog smjera: neto 2, 3…) ostaju kao jedan segment. Susjedni komadi
+        /// s neto ≠ 0 se spajaju u jedan segment. Sve je egzaktna cjelobrojna aritmetika (primitivni smjer pravca + pomak pravca kao ključ).
+        /// </summary>
+        private void MergeCollinear()
+        {
+            var groups = new Dictionary<(long Dx, long Dy, long C), List<int>>();
+            for (var s = 0; s < _n; s++)
+            {
+                var dx = _x1[s] - _x0[s];
+                var dy = _y1[s] - _y0[s];
+                var g = Gcd(Math.Abs(dx), Math.Abs(dy));
+                dx /= g;
+                dy /= g;
+                if (dx < 0 || (dx == 0 && dy < 0))
+                {
+                    dx = -dx;
+                    dy = -dy;
+                }
+
+                var key = (dx, dy, (dx * _y0[s]) - (dy * _x0[s]));
+                if (!groups.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    groups[key] = list;
+                }
+
+                list.Add(s);
+            }
+
+            var nx0 = new long[_n];
+            var ny0 = new long[_n];
+            var nx1 = new long[_n];
+            var ny1 = new long[_n];
+            var m = 0;
+            var ev = new List<(long S, long X, long Y, int D)>();
+            foreach (var (key, list) in groups)
+            {
+                if (list.Count == 1)
+                {
+                    var s = list[0];
+                    nx0[m] = _x0[s];
+                    ny0[m] = _y0[s];
+                    nx1[m] = _x1[s];
+                    ny1[m] = _y1[s];
+                    m++;
+                    continue;
+                }
+
+                ev.Clear();
+                foreach (var s in list)
+                {
+                    var sp = (key.Dx * _x0[s]) + (key.Dy * _y0[s]);
+                    var sq = (key.Dx * _x1[s]) + (key.Dy * _y1[s]);
+                    if (sp < sq)
+                    {
+                        ev.Add((sp, _x0[s], _y0[s], 1));
+                        ev.Add((sq, _x1[s], _y1[s], -1));
+                    }
+                    else
+                    {
+                        ev.Add((sq, _x1[s], _y1[s], -1));
+                        ev.Add((sp, _x0[s], _y0[s], 1));
+                    }
+                }
+
+                ev.Sort((a, b) => a.S.CompareTo(b.S));
+                long cur = 0, ox = 0, oy = 0;
+                var open = false;
+                var i = 0;
+                while (i < ev.Count)
+                {
+                    var pos = ev[i].S;
+                    var px = ev[i].X;
+                    var py = ev[i].Y;
+                    while (i < ev.Count && ev[i].S == pos)
+                    {
+                        cur += ev[i].D;
+                        i++;
+                    }
+
+                    if (cur != 0)
+                    {
+                        if (!open)
+                        {
+                            open = true;
+                            ox = px;
+                            oy = py;
+                        }
+                    }
+                    else if (open)
+                    {
+                        nx0[m] = ox;
+                        ny0[m] = oy;
+                        nx1[m] = px;
+                        ny1[m] = py;
+                        m++;
+                        open = false;
+                    }
+                }
+            }
+
+            _x0 = nx0;
+            _y0 = ny0;
+            _x1 = nx1;
+            _y1 = ny1;
+            _n = m;
+        }
+
+        internal OuterTraceStatus Run(List<(long X, long Y)[]> cycles, out List<(long X, long Y)> ring, bool merge)
         {
             ring = [];
 
@@ -115,6 +247,11 @@ internal static class NfpOuterBoundary
                     _y1[_n] = q.Y;
                     _n++;
                 }
+            }
+
+            if (merge)
+            {
+                MergeCollinear();
             }
 
             if (_n < 3)
