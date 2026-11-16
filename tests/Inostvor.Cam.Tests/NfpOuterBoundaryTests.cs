@@ -42,16 +42,84 @@ public sealed class NfpOuterBoundaryTests
         Assert.Equal(OuterTraceStatus.CollinearOverlap, status);
     }
 
+    private static readonly (long, long)[] SquareRing = [(0, 0), (10_000, 0), (10_000, 10_000), (0, 10_000)];
+
     [Fact]
-    public void TSpoj_Odustaje()
+    public void TSpoj_TrokutUnutra_Uspijeva()
     {
-        // Vrh trokuta (5,0) leži u unutrašnjosti donjeg brida kvadrata.
+        // Vrh trokuta (5,0) leži u unutrašnjosti donjeg brida kvadrata; trokut je unutra.
         (long X, long Y)[] triangle = [(5_000, 0), (9_000, 6_000), (2_000, 6_000)];
-        var cycles = Cycles(Square(0, 0, 10_000, 10_000), triangle);
 
-        var status = NfpOuterBoundary.TryTrace(cycles, out _);
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), triangle), out var ring);
 
-        Assert.Equal(OuterTraceStatus.TJunction, status);
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(SquareRing, ring.Select(p => (p.X, p.Y)).ToArray());
+    }
+
+    [Fact]
+    public void TSpoj_DvaTrokutaSZajednickimVrhom_Uspijeva()
+    {
+        (long X, long Y)[] t1 = [(5_000, 0), (9_000, 6_000), (2_000, 6_000)];
+        (long X, long Y)[] t2 = [(5_000, 0), (5_500, 2_000), (4_000, 1_500)];
+
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), t1, t2), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        Assert.Equal(SquareRing, ring.Select(p => (p.X, p.Y)).ToArray());
+    }
+
+    [Fact]
+    public void TSpoj_TrokutVani_DodirUTocki_Odustaje()
+    {
+        // Trokut visi izvan kvadrata i dodiruje ga u jednoj točki: obris prolazi istom točkom dvaput.
+        (long X, long Y)[] triangle = [(5_000, 0), (2_000, -5_000), (8_000, -5_000)];
+
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), triangle), out _);
+
+        Assert.Equal(OuterTraceStatus.Pinch, status);
+    }
+
+    private static readonly (long X, long Y)[][] ShapeSet =
+    [
+        Square(0, 0, 10_000, 10_000),
+        [(0, 0), (8_000, 0), (3_000, 7_000)],
+        [(0, 0), (20_000, 0), (20_000, 5_000), (5_000, 5_000), (5_000, 20_000), (0, 20_000)],
+        [(0, 0), (30_000, 0), (30_000, 20_000), (22_000, 20_000), (22_000, 6_000), (8_000, 6_000), (8_000, 20_000), (0, 20_000)],
+        [(5_000, 0), (10_000, 0), (10_000, 5_000), (15_000, 5_000), (15_000, 10_000), (10_000, 10_000), (10_000, 15_000), (5_000, 15_000), (5_000, 10_000), (0, 10_000), (0, 5_000), (5_000, 5_000)],
+        [(0, 0), (40_000, 0), (40_000, 10_000), (35_000, 10_000), (35_000, 4_000), (30_000, 4_000), (30_000, 10_000), (25_000, 10_000), (25_000, 4_000), (20_000, 4_000), (20_000, 10_000), (15_000, 10_000), (15_000, 4_000), (10_000, 4_000), (10_000, 10_000), (5_000, 10_000), (5_000, 4_000), (0, 4_000)],
+    ];
+
+    public static TheoryData<int, int> ShapePairs()
+    {
+        var data = new TheoryData<int, int>();
+        for (var i = 0; i < 6; i++)
+        {
+            for (var j = 0; j < 6; j++)
+            {
+                data.Add(i, j);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ShapePairs))]
+    public void ParoviOblika_AkoJeOk_PodudaraSeSaClipperom(int moving, int stationary)
+    {
+        var a = ShapeSet[stationary];
+        var b = ShapeSet[moving];
+        var ax = a.Select(p => p.X).ToArray();
+        var ay = a.Select(p => p.Y).ToArray();
+        var bx = b.Select(p => -p.X).ToArray();
+        var by = b.Select(p => -p.Y).ToArray();
+        if (!NfpConvolution.TryNormalize(ax, ay, out var nax, out var nay) || !NfpConvolution.TryNormalize(bx, by, out var nbx, out var nby)
+            || !NfpConvolution.TryCycles(nax, nay, nbx, nby, out var cycles, out _))
+        {
+            return;
+        }
+
+        AssertSameAsUnion(cycles, out _);
     }
 
     [Fact]

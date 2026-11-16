@@ -6,7 +6,7 @@ internal enum OuterTraceStatus
     Ok = 0,
     Empty = 1,
     CollinearOverlap = 2,
-    TJunction = 3,
+    TJunction = 3,   // ne vraća se od koraka 1 (T-spojevi se obrađuju); ostaje radi stabilnosti indeksa
     TriplePoint = 4,
     DirectionTie = 5,
     DeadEnd = 6,
@@ -26,13 +26,16 @@ internal enum OuterTraceStatus
 /// SAMO vanjski obris, i Blokovi i konvolucijski put već odbacuju sve ostalo.</para>
 ///
 /// <para><b>Algoritam.</b> Kreće u leksikografski najmanjem vrhu (x pa y), orijentacija CCW (vanjska strana s desne). Po segmentu traži
-/// najbliže sjecište (prostorna mreža, egzaktna cjelobrojna aritmetika u <see cref="Int128"/> za usporedbe razlomaka); na sjecištu skreće u
-/// DESNO na presječni segment, u vrhu bira prvi brid kad se gleda CCW od smjera natrag. Sjecišta se zaokružuju na µm (kao Clipper).</para>
+/// najbliži događaj (prostorna mreža, egzaktna cjelobrojna aritmetika u <see cref="Int128"/> za usporedbe razlomaka). Događaji:
+/// (a) pravo sjecište dva segmenta — skreće se u DESNO na presječni segment (sjecišta se zaokružuju na µm kao u Clippera);
+/// (b) T-spoj: vrh drugog segmenta leži u unutrašnjosti trenutnog; (c) kraj segmenta (vrh).
+/// U (b) i (c) čvor (cjelobrojna točka) ima ZRAKE: svaki segment s krajem u čvoru daje jednu zraku, svaki segment koji čvorom PROLAZI kroz
+/// unutrašnjost daje dvije; bira se prva zraka gledano CCW od smjera natrag (nekoliko segmenata u istoj točki je time pokriveno).</para>
 ///
-/// <para><b>Odustaje</b> (vraća status ≠ <see cref="OuterTraceStatus.Ok"/>, pozivatelj koristi Clipper) pri: kolinearnom preklapanju, T-spoju
-/// (vrh jednog segmenta u unutrašnjosti drugog), tri segmenta u istoj točki, bridovima istog smjera u vrhu, slijepom vrhu, prekoračenju koraka,
-/// više komponenti (neki lanac ima točku izvan dobivenog obrisa — tada bi Clipper možda izabrao drugu komponentu), degeneriranom rezultatu ili
-/// koordinatama izvan raspona.</para>
+/// <para><b>Odustaje</b> (vraća status ≠ <see cref="OuterTraceStatus.Ok"/>, pozivatelj koristi Clipper) pri: kolinearnom preklapanju, tri segmenta u
+/// istoj nerazriješenoj točki (pravo sjecište + još jedan događaj), zrakama istog smjera u čvoru, slijepom čvoru, prekoračenju koraka, više
+/// komponenti (neki lanac ima točku izvan dobivenog obrisa — tada bi Clipper možda izabrao drugu komponentu), obrisu koji dvaput prolazi istom
+/// točkom (dodir u točki — Clipper bi ga razdvojio na prstenove), degeneriranom rezultatu ili koordinatama izvan raspona.</para>
 /// </summary>
 internal static class NfpOuterBoundary
 {
@@ -46,6 +49,16 @@ internal static class NfpOuterBoundary
     {
         private const long MaxCoordinate = 40_000_000L;   // 40 m u µm
         private const double Eps = 1e-7;                   // u jedinicama ćelije
+
+        private struct RayPick
+        {
+            internal int Seg;
+            internal int Dir;
+            internal long Vx;
+            internal long Vy;
+            internal int Rank;
+            internal bool Have;
+        }
 
         private long[] _x0 = [], _y0 = [], _x1 = [], _y1 = [];
         private int _n;
@@ -159,7 +172,7 @@ internal static class NfpOuterBoundary
             _stamp = new int[_n];
 
             // Početni brid: u najmanjem vrhu vanjska strana je zapadno; "smjer natrag" r = (−1, 0).
-            var st = ChooseEdge(vminX, vminY, -1, 0, -1, 0, out var seg, out var dir);
+            var st = ChooseRay(vminX, vminY, -1, 0, -1, 0, out var seg, out var dir);
             if (st != OuterTraceStatus.Ok)
             {
                 return st;
@@ -168,28 +181,28 @@ internal static class NfpOuterBoundary
             var startSeg = seg;
             var startDir = dir;
             var pts = new List<(long X, long Y)>(512) { (vminX, vminY) };
-            var tn = dir > 0 ? 0L : 1L;
-            var td = 1L;
+            StartParam(seg, dir, vminX, vminY, out var tn, out var td);
             var prev = -1;
+            var ignoreEqual = true;
             var closed = false;
             var maxSteps = (6 * _n) + 64;
 
             for (var step = 0; step < maxSteps; step++)
             {
-                st = FindEvent(seg, dir, tn, td, prev, out var evSeg, out var evU, out var evDen, out var evT);
+                st = FindEvent(seg, dir, tn, td, prev, ignoreEqual, out var evSeg, out var evU, out var evDen, out var evT, out var evKind);
                 if (st != OuterTraceStatus.Ok)
                 {
                     return st;
                 }
 
-                if (evSeg < 0)
+                if (evKind == 0)
                 {
                     // Kraj segmenta: vrh.
                     var vx = dir > 0 ? _x1[seg] : _x0[seg];
                     var vy = dir > 0 ? _y1[seg] : _y0[seg];
                     var rx = dir > 0 ? _x0[seg] - _x1[seg] : _x1[seg] - _x0[seg];
                     var ry = dir > 0 ? _y0[seg] - _y1[seg] : _y1[seg] - _y0[seg];
-                    st = ChooseEdge(vx, vy, rx, ry, seg, -dir, out var ns, out var nd);
+                    st = ChooseRay(vx, vy, rx, ry, seg, -dir, out var ns, out var nd);
                     if (st != OuterTraceStatus.Ok)
                     {
                         return st;
@@ -204,9 +217,29 @@ internal static class NfpOuterBoundary
                     pts.Add((vx, vy));
                     seg = ns;
                     dir = nd;
-                    tn = dir > 0 ? 0L : 1L;
-                    td = 1L;
+                    StartParam(seg, dir, vx, vy, out tn, out td);
                     prev = -1;
+                    ignoreEqual = true;
+                }
+                else if (evKind == 2)
+                {
+                    // T-spoj: vrh drugog segmenta leži u unutrašnjosti trenutnog. Čvor = taj vrh.
+                    var qx = evU == 0 ? _x0[evSeg] : _x1[evSeg];
+                    var qy = evU == 0 ? _y0[evSeg] : _y1[evSeg];
+                    var rx = -dir * (_x1[seg] - _x0[seg]);
+                    var ry = -dir * (_y1[seg] - _y0[seg]);
+                    st = ChooseRay(qx, qy, rx, ry, seg, -dir, out var ns, out var nd);
+                    if (st != OuterTraceStatus.Ok)
+                    {
+                        return st;
+                    }
+
+                    pts.Add((qx, qy));
+                    seg = ns;
+                    dir = nd;
+                    StartParam(seg, dir, qx, qy, out tn, out td);
+                    prev = -1;
+                    ignoreEqual = true;
                 }
                 else
                 {
@@ -223,6 +256,7 @@ internal static class NfpOuterBoundary
                     dir = ndir;
                     tn = evU;
                     td = evDen;
+                    ignoreEqual = false;
                 }
             }
 
@@ -271,6 +305,48 @@ internal static class NfpOuterBoundary
         }
 
         private int ClampCell(int v) => v < 0 ? 0 : (v >= _g ? _g - 1 : v);
+
+        /// <summary>Položaj točke (qx, qy) na segmentu <paramref name="c"/> kao razlomak t u [0, 1] (točka MORA ležati na segmentu).</summary>
+        private void StartParam(int c, int dir, long qx, long qy, out long tn, out long td)
+        {
+            _ = dir;
+            if (_x0[c] == qx && _y0[c] == qy)
+            {
+                tn = 0;
+                td = 1;
+                return;
+            }
+
+            if (_x1[c] == qx && _y1[c] == qy)
+            {
+                tn = 1;
+                td = 1;
+                return;
+            }
+
+            var ex = _x1[c] - _x0[c];
+            var ey = _y1[c] - _y0[c];
+            long num, den;
+            if (ex != 0)
+            {
+                num = qx - _x0[c];
+                den = ex;
+            }
+            else
+            {
+                num = qy - _y0[c];
+                den = ey;
+            }
+
+            if (den < 0)
+            {
+                num = -num;
+                den = -den;
+            }
+
+            tn = num;
+            td = den;
+        }
 
         /// <summary>Prolazi ćelijama kroz koje segment prolazi (konzervativno, s Eps rubom). Način: 0 = broji, 1 = puni, 2 = skuplja kandidate (bez duplikata).</summary>
         private void RasterVisit(int s, int mode, int[]? cursor)
@@ -343,107 +419,141 @@ internal static class NfpOuterBoundary
             return (cy * _g) + cx;
         }
 
+        /// <summary>Je li (vx, vy) STROGO u unutrašnjosti segmenta c (kolinearno, unutar okvira, nije kraj).</summary>
+        private bool IsInterior(int c, long vx, long vy)
+        {
+            var ex = _x1[c] - _x0[c];
+            var ey = _y1[c] - _y0[c];
+            if (((ex * (vy - _y0[c])) - (ey * (vx - _x0[c]))) != 0)
+            {
+                return false;
+            }
+
+            if (vx < Math.Min(_x0[c], _x1[c]) || vx > Math.Max(_x0[c], _x1[c]) || vy < Math.Min(_y0[c], _y1[c]) || vy > Math.Max(_y0[c], _y1[c]))
+            {
+                return false;
+            }
+
+            return !((vx == _x0[c] && vy == _y0[c]) || (vx == _x1[c] && vy == _y1[c]));
+        }
+
+        private static OuterTraceStatus Offer(ref RayPick pick, int c, int dirc, long wx, long wy, long rx, long ry, int exSeg, int exDir)
+        {
+            if (c == exSeg && dirc == exDir)
+            {
+                return OuterTraceStatus.Ok;   // zraka kojom se stiglo
+            }
+
+            var cr = (rx * wy) - (ry * wx);
+            var dt = (rx * wx) + (ry * wy);
+            int rank;
+            if (cr > 0)
+            {
+                rank = 0;
+            }
+            else if (cr == 0)
+            {
+                if (dt > 0)
+                {
+                    return OuterTraceStatus.DirectionTie;   // zraka u smjeru natrag: preklapanje
+                }
+
+                rank = 1;
+            }
+            else
+            {
+                rank = 2;
+            }
+
+            if (!pick.Have || rank < pick.Rank)
+            {
+                pick = new RayPick { Seg = c, Dir = dirc, Vx = wx, Vy = wy, Rank = rank, Have = true };
+                return OuterTraceStatus.Ok;
+            }
+
+            if (rank == pick.Rank)
+            {
+                var cc = (pick.Vx * wy) - (pick.Vy * wx);
+                if (rank == 1 || cc == 0)
+                {
+                    return OuterTraceStatus.DirectionTie;   // dvije zrake istog smjera: preklapanje
+                }
+
+                if (cc < 0)
+                {
+                    pick = new RayPick { Seg = c, Dir = dirc, Vx = wx, Vy = wy, Rank = rank, Have = true };
+                }
+            }
+
+            return OuterTraceStatus.Ok;
+        }
+
         /// <summary>
-        /// Prvi brid u vrhu (vx, vy) gledano CCW od smjera natrag (rx, ry). Isključen je brid (exSeg, exDir) kojim se stiglo. Bridovi istog smjera
-        /// (preklapanje) ili jednaki kutovi → odustajanje.
+        /// Prva zraka u čvoru (vx, vy) gledano CCW od smjera natrag (rx, ry). Zrake čvora: segment s krajem u čvoru daje jednu, segment koji čvorom
+        /// prolazi kroz unutrašnjost daje dvije. Isključena je zraka (exSeg, exDir) kojom se stiglo.
         /// </summary>
-        private OuterTraceStatus ChooseEdge(long vx, long vy, long rx, long ry, int exSeg, int exDir, out int bestSeg, out int bestDir)
+        private OuterTraceStatus ChooseRay(long vx, long vy, long rx, long ry, int exSeg, int exDir, out int bestSeg, out int bestDir)
         {
             bestSeg = -1;
             bestDir = 0;
-            long bvx = 0, bvy = 0;
-            var bRank = 0;
+            var pick = new RayPick();
             var cell = CellOf(vx, vy);
             for (var k = _cellStart[cell]; k < _cellStart[cell + 1]; k++)
             {
                 var c = _items[k];
-                for (var end = 0; end < 2; end++)
+                var ex = _x1[c] - _x0[c];
+                var ey = _y1[c] - _y0[c];
+                OuterTraceStatus st;
+                if (_x0[c] == vx && _y0[c] == vy)
                 {
-                    int dirc;
-                    long wx, wy;
-                    if (end == 0 && _x0[c] == vx && _y0[c] == vy)
+                    st = Offer(ref pick, c, 1, ex, ey, rx, ry, exSeg, exDir);
+                }
+                else if (_x1[c] == vx && _y1[c] == vy)
+                {
+                    st = Offer(ref pick, c, -1, -ex, -ey, rx, ry, exSeg, exDir);
+                }
+                else if (IsInterior(c, vx, vy))
+                {
+                    st = Offer(ref pick, c, 1, ex, ey, rx, ry, exSeg, exDir);
+                    if (st == OuterTraceStatus.Ok)
                     {
-                        dirc = 1;
-                        wx = _x1[c] - _x0[c];
-                        wy = _y1[c] - _y0[c];
+                        st = Offer(ref pick, c, -1, -ex, -ey, rx, ry, exSeg, exDir);
                     }
-                    else if (end == 1 && _x1[c] == vx && _y1[c] == vy)
-                    {
-                        dirc = -1;
-                        wx = _x0[c] - _x1[c];
-                        wy = _y0[c] - _y1[c];
-                    }
-                    else
-                    {
-                        continue;
-                    }
+                }
+                else
+                {
+                    continue;
+                }
 
-                    if (c == exSeg && dirc == exDir)
-                    {
-                        continue;
-                    }
-
-                    var cr = (rx * wy) - (ry * wx);
-                    var dt = (rx * wx) + (ry * wy);
-                    int rank;
-                    if (cr > 0)
-                    {
-                        rank = 0;
-                    }
-                    else if (cr == 0)
-                    {
-                        if (dt > 0)
-                        {
-                            return OuterTraceStatus.DirectionTie;   // brid u smjeru natrag: preklapanje
-                        }
-
-                        rank = 1;
-                    }
-                    else
-                    {
-                        rank = 2;
-                    }
-
-                    if (bestSeg < 0 || rank < bRank)
-                    {
-                        bestSeg = c;
-                        bestDir = dirc;
-                        bvx = wx;
-                        bvy = wy;
-                        bRank = rank;
-                    }
-                    else if (rank == bRank)
-                    {
-                        var cc = (bvx * wy) - (bvy * wx);
-                        if (rank == 1 || cc == 0)
-                        {
-                            return OuterTraceStatus.DirectionTie;
-                        }
-
-                        if (cc < 0)
-                        {
-                            bestSeg = c;
-                            bestDir = dirc;
-                            bvx = wx;
-                            bvy = wy;
-                        }
-                    }
+                if (st != OuterTraceStatus.Ok)
+                {
+                    return st;
                 }
             }
 
-            return bestSeg < 0 ? OuterTraceStatus.DeadEnd : OuterTraceStatus.Ok;
+            if (!pick.Have)
+            {
+                return OuterTraceStatus.DeadEnd;
+            }
+
+            bestSeg = pick.Seg;
+            bestDir = pick.Dir;
+            return OuterTraceStatus.Ok;
         }
 
         /// <summary>
-        /// Najbliže pravo sjecište ispred položaja (tn/td) na segmentu <paramref name="s"/> u smjeru <paramref name="dir"/>. <paramref name="evSeg"/> = −1 kad
-        /// ga nema (slijedi vrh). t i u dijele nazivnik <paramref name="evDen"/>.
+        /// Najbliži događaj ispred položaja (tn/td) na segmentu <paramref name="s"/> u smjeru <paramref name="dir"/>. <paramref name="kind"/>:
+        /// 0 = nema (slijedi kraj segmenta), 1 = pravo sjecište, 2 = T-spoj (vrh evSeg u unutrašnjosti s). t i u dijele nazivnik evDen.
         /// </summary>
-        private OuterTraceStatus FindEvent(int s, int dir, long tn, long td, int prev, out int evSeg, out long evU, out long evDen, out long evT)
+        private OuterTraceStatus FindEvent(
+            int s, int dir, long tn, long td, int prev, bool ignoreEqual,
+            out int evSeg, out long evU, out long evDen, out long evT, out int kind)
         {
             evSeg = -1;
             evU = 0;
             evDen = 1;
             evT = 0;
+            kind = 0;
 
             _cand.Clear();
             _stampId++;
@@ -493,25 +603,21 @@ internal static class NfpOuterBoundary
 
                 var tEnd = tnum == 0 || tnum == den;
                 var uEnd = unum == 0 || unum == den;
-                if (tEnd && uEnd)
+                if (tEnd)
                 {
-                    continue;   // zajednički vrh — rješava se u vrhu
+                    continue;   // naš kraj: zajednički vrh ili vrh u unutrašnjosti c — rješava se u čvoru pri dolasku/odlasku
                 }
 
-                if (tEnd || uEnd)
-                {
-                    return OuterTraceStatus.TJunction;
-                }
-
+                var evk = uEnd ? 2 : 1;
                 var cmp = CmpFrac(tnum, den, tn, td);
                 if (cmp == 0)
                 {
-                    if (c != prev)
+                    if (ignoreEqual || (evk == 1 && c == prev))
                     {
-                        return OuterTraceStatus.TriplePoint;
+                        continue;   // događaj u točki u kojoj već jesmo
                     }
 
-                    continue;
+                    return OuterTraceStatus.TriplePoint;
                 }
 
                 var ahead = dir > 0 ? cmp > 0 : cmp < 0;
@@ -520,18 +626,24 @@ internal static class NfpOuterBoundary
                     continue;
                 }
 
-                if (evSeg < 0)
+                if (kind == 0)
                 {
                     evSeg = c;
                     evT = tnum;
                     evU = unum;
                     evDen = den;
+                    kind = evk;
                 }
                 else
                 {
                     var cb = CmpFrac(tnum, den, evT, evDen);
                     if (cb == 0)
                     {
+                        if (kind == 2 && evk == 2)
+                        {
+                            continue;   // više segmenata s krajem u istoj točki: isti čvor
+                        }
+
                         return OuterTraceStatus.TriplePoint;
                     }
 
@@ -541,6 +653,7 @@ internal static class NfpOuterBoundary
                         evT = tnum;
                         evU = unum;
                         evDen = den;
+                        kind = evk;
                     }
                 }
             }
