@@ -52,6 +52,43 @@ public sealed class NfpArrangeStats
             _pairTicks = 0;
             _pairInputVertices = 0;
             _pairMaxTicks = 0;
+            _shN = _shClipTicks = _shClipAlloc = 0;
+            _shConvTicks = _shConvAlloc = _shConvOk = _shConvBad = _shConvSeg = 0;
+            _shConvMax = 0;
+            _tValjan = _tRejIfp = _tRejNfp = _tNfpTests = _tPip = _tBlizu = _tSame = _tRaw = _tDedup = _tBands = _tSrcV = _tSrcR = _tSrcP = 0;
+            AllEvals.Clear();
+            _tSegPairs = _tPairsTested = _tkV = _tkI = _tkP = _tkD = 0;
+        }
+    }
+
+    private static string DescribeProfile()
+    {
+        lock (Gate)
+        {
+            if (!ProfileEnabled || AllEvals.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var evals = AllEvals.OrderByDescending(e => e.GenTicks + e.CheckTicks).ToList();
+            var totalTicks = (double)evals.Sum(e => e.GenTicks + e.CheckTicks);
+            var top10 = Math.Max(1, evals.Count / 10);
+            var topShare = evals.Take(top10).Sum(e => e.GenTicks + e.CheckTicks) / Math.Max(1.0, totalTicks);
+            var median = evals[evals.Count / 2];
+            var slowest = string.Join("; ", evals.Take(5).Select(e => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Ms(e.GenTicks):0}+{Ms(e.CheckTicks):0} ms (kand. {e.Candidates}, prov. {e.Checked}, NFP {e.Nfps}, traka {e.Bands})")));
+            double v = Math.Max(1, _tValjan);
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $" [Kandidati] pretraga {evals.Count}: generiranje {Ms(evals.Sum(e => e.GenTicks)):0} ms, provjera {Ms(evals.Sum(e => e.CheckTicks)):0} ms; "
+                + $"medijan {Ms(median.GenTicks + median.CheckTicks):0} ms, najsporijih 10 % = {topShare * 100:0} % vremena; najsporije (gen+prov): {slowest}. "
+                + $"Izvori sirovih kandidata: rub IFP {_tSrcR}, vrhovi NFP {_tSrcV}, presjeci {_tSrcP}; sirovih {_tRaw} → nakon dedup {_tDedup} ({(1 - (_tDedup / (double)Math.Max(1, _tRaw))) * 100:0.0} % duplikata); traka {_tBands}. "
+                + $"Generiranje po dijelovima: vrhovi NFP {Ms(_tkV):0} ms, NFP×rub IFP {Ms(_tkI):0} ms, NFP×NFP {Ms(_tkP):0} ms, dedup+sort {Ms(_tkD):0} ms; "
+                + $"parova NFP-ova obrađeno {_tPairsTested}, parova bridova testirano {_tSegPairs}. "
+                + $"Provjere {_tValjan}: odbijeno izvan IFP {_tRejIfp}, odbijeno NFP-om {_tRejNfp} ({_tRejNfp / v * 100:0.0} %), valjanih {_tValjan - _tRejIfp - _tRejNfp}; "
+                + $"NFP testova {_tNfpTests} (prosj. {_tNfpTests / v:0.0} po provjeri), PIP poziva {_tPip}, ε-rub poziva {_tBlizu}; "
+                + $"isti blokator kao prethodni odbijeni kandidat: {_tSame} ({_tSame / (double)Math.Max(1, _tRejNfp) * 100:0.0} % odbijenih).");
         }
     }
 
@@ -113,10 +150,109 @@ public sealed class NfpArrangeStats
         }
     }
 
+    private static long _shN, _shClipTicks, _shClipAlloc;
+    private static long _shConvTicks, _shConvAlloc, _shConvOk, _shConvBad, _shConvSeg;
+    private static double _shConvMax;
+
+    /// <summary>Dijagnostika (<c>INOSTVOR_NFP_SHADOW=1</c>): zabilježi usporedbu Clipper / konvolucija za isti par.</summary>
+    public static void AddShadow(NfpShadowSample s)
+    {
+        lock (Gate)
+        {
+            _shN++;
+            _shClipTicks += s.ClipperTicks;
+            _shClipAlloc += s.ClipperAlloc;
+            _shConvTicks += s.ConvTicks;
+            _shConvAlloc += s.ConvAlloc;
+            if (s.ConvOk)
+            {
+                _shConvOk++;
+                _shConvSeg += s.ConvSegments;
+                _shConvMax = Math.Max(_shConvMax, s.ConvDiffMm2);
+            }
+
+            if (s.ConvMismatch)
+            {
+                _shConvBad++;
+            }
+        }
+    }
+
+    private static string DescribeShadow()
+    {
+        lock (Gate)
+        {
+            if (_shN == 0)
+            {
+                return string.Empty;
+            }
+
+            double n = _shN;
+            var clip = Ms(_shClipTicks);
+            var conv = Ms(_shConvTicks);
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $" [Shadow] parova {_shN}. Clipper {clip:0} ms, {_shClipAlloc / n / 1024:0} KB/par. "
+                + $"Konvolucija {conv:0} ms (×{clip / Math.Max(conv, 1e-9):0.0}), {_shConvAlloc / n / 1024:0} KB/par, uspjelo {_shConvOk}/{_shN}, neslaganja {_shConvBad}, max razlika {_shConvMax:0.0000} mm², prosj. segmenata {(_shConvOk > 0 ? _shConvSeg / (double)_shConvOk : 0):0}.");
+        }
+    }
+
+    /// <summary>Dijagnostika faze kandidata (<c>INOSTVOR_NFP_PROFILE=1</c>): samo brojači, ne utječe na rezultat.</summary>
+    internal static bool ProfileEnabled { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_PROFILE") == "1";
+
+    internal readonly record struct EvalRecord(long GenTicks, long CheckTicks, long Candidates, long Checked, int Nfps, int Bands, long Raw);
+
+    internal long ProfValjan;
+    internal long ProfRejIfp;
+    internal long ProfRejNfp;
+    internal long ProfNfpTests;
+    internal long ProfPip;
+    internal long ProfBlizu;
+    internal long ProfSameBlocker;
+    internal long ProfRaw;
+    internal long ProfDedup;
+    internal long ProfBands;
+    internal long ProfSrcVertices;
+    internal long ProfSrcRub;
+    internal long ProfSrcPairs;
+    internal long ProfSegPairs;
+    internal long ProfPairsTested;
+    internal long ProfTicksVertices;
+    internal long ProfTicksIfpEdges;
+    internal long ProfTicksPairs;
+    internal long ProfTicksDedup;
+    private static long _tSegPairs, _tPairsTested, _tkV, _tkI, _tkP, _tkD;
+    internal int ProfLastBlocker = -1;
+    internal List<EvalRecord> ProfEvals { get; } = [];
+
+    private static readonly List<EvalRecord> AllEvals = [];
+    private static long _tValjan, _tRejIfp, _tRejNfp, _tNfpTests, _tPip, _tBlizu, _tSame, _tRaw, _tDedup, _tBands, _tSrcV, _tSrcR, _tSrcP;
+
     internal static void Add(NfpArrangeStats s)
     {
         lock (Gate)
         {
+            _tValjan += s.ProfValjan;
+            _tRejIfp += s.ProfRejIfp;
+            _tRejNfp += s.ProfRejNfp;
+            _tNfpTests += s.ProfNfpTests;
+            _tPip += s.ProfPip;
+            _tBlizu += s.ProfBlizu;
+            _tSame += s.ProfSameBlocker;
+            _tRaw += s.ProfRaw;
+            _tDedup += s.ProfDedup;
+            _tBands += s.ProfBands;
+            _tSrcV += s.ProfSrcVertices;
+            _tSrcR += s.ProfSrcRub;
+            _tSrcP += s.ProfSrcPairs;
+            AllEvals.AddRange(s.ProfEvals);
+            _tSegPairs += s.ProfSegPairs;
+            _tPairsTested += s.ProfPairsTested;
+            _tkV += s.ProfTicksVertices;
+            _tkI += s.ProfTicksIfpEdges;
+            _tkP += s.ProfTicksPairs;
+            _tkD += s.ProfTicksDedup;
+
             _total.Searches++;
             _total.TotalTicks += s.TotalTicks;
             _total.NfpTicks += s.NfpTicks;
@@ -196,6 +332,29 @@ public sealed class NfpArrangeStats
             + $"Izračunato parova: {pairs} (CPU {Ms(pairTicks):0} ms, prosj. {perPair:0.0} ms, najdulji {Ms(pairMax):0} ms, prosj. ulaznih vrhova {inVerts:0}). "
             + $"Analiza parova: različitih oblika {geometries}, kutova {rotations}, varijanti nepomičnih {stationaryVariants} / pomičnih {movingVariants}, parova s već izračunatim obrnutim parom {reflectable}. "
             + $"Premještanje u rupe: {rounds} krugova, {Ms(relocateTicks):0} ms. "
-            + $"Komad×kut: {Evaluations}; NFP-ova {Nfps}, prosj. vrhova {avgVertices:0}; kandidata {Candidates}, provjereno {Checked}.");
+            + $"Komad×kut: {Evaluations}; NFP-ova {Nfps}, prosj. vrhova {avgVertices:0}; kandidata {Candidates}, provjereno {Checked}.")
+            + DescribeShadow() + DescribeProfile();
     }
+}
+
+/// <summary>Dijagnostika: jedan usporedni uzorak (isti NFP par izračunat Clipperom i konvolucijom).</summary>
+public sealed class NfpShadowSample(
+    long clipperTicks, long clipperAlloc,
+    long convTicks, long convAlloc, bool convOk, bool convMismatch, double convDiffMm2, int convSegments)
+{
+    public long ClipperTicks { get; } = clipperTicks;
+
+    public long ClipperAlloc { get; } = clipperAlloc;
+
+    public long ConvTicks { get; } = convTicks;
+
+    public long ConvAlloc { get; } = convAlloc;
+
+    public bool ConvOk { get; } = convOk;
+
+    public bool ConvMismatch { get; } = convMismatch;
+
+    public double ConvDiffMm2 { get; } = convDiffMm2;
+
+    public int ConvSegments { get; } = convSegments;
 }

@@ -325,7 +325,22 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 stats.Nfps += nfpovi.Count;
                 stats.Vertices += nfpovi.Sum(n => (long)n.Tocke.Count);
 
-                if (NajboljiKandidat(ifp, nfpovi, stats) is not { } t)
+                var profGen = stats.GenerateTicks;
+                var profCheck = stats.CheckTicks;
+                var profCand = stats.Candidates;
+                var profChecked = stats.Checked;
+                var profBands = stats.ProfBands;
+                var profRaw = stats.ProfRaw;
+                stats.ProfLastBlocker = -1;
+                var najboljiKandidat = NajboljiKandidat(ifp, nfpovi, stats);
+                if (NfpArrangeStats.ProfileEnabled)
+                {
+                    stats.ProfEvals.Add(new NfpArrangeStats.EvalRecord(
+                        stats.GenerateTicks - profGen, stats.CheckTicks - profCheck, stats.Candidates - profCand, stats.Checked - profChecked,
+                        nfpovi.Count, (int)(stats.ProfBands - profBands), stats.ProfRaw - profRaw));
+                }
+
+                if (najboljiKandidat is not { } t)
                 {
                     continue;
                 }
@@ -411,17 +426,22 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
             var kHi = Math.Min(gornja, kLo + Math.Max(1, (long)Math.Round(visina / Grid)));
 
             var generateStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            var kandidati = KandidatiTraka(ifp, nfpovi, rubTocke, rubIfp, kLo, kHi);
+            var prof = NfpArrangeStats.ProfileEnabled ? stats : null;
+            var kandidati = KandidatiTraka(ifp, nfpovi, rubTocke, rubIfp, kLo, kHi, prof);
             var checkStart = System.Diagnostics.Stopwatch.GetTimestamp();
             stats.GenerateTicks += checkStart - generateStart;
             stats.Candidates += kandidati.Count;
+            if (prof is not null)
+            {
+                prof.ProfBands++;
+            }
 
             try
             {
                 foreach (var t in kandidati)
                 {
                     stats.Checked++;
-                    if (Valjan(t, ifp, nfpovi))
+                    if (Valjan(t, ifp, nfpovi, prof))
                     {
                         return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
                     }
@@ -443,7 +463,8 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     /// Kandidati s Kvant(Y) u [<paramref name="kLo"/>, <paramref name="kHi"/>) — ISTI podskup, istim redoslijedom nailaska, kao
     /// <see cref="Kandidati"/>; samo se bridovi i parovi koji ne mogu dati točku u traci preskaču (točka presjeka leži unutar Y-raspona oba brida).
     /// </summary>
-    private List<Point2> KandidatiTraka(Aabb ifp, List<Nfp> nfpovi, List<Point2> rubTocke, List<LineSeg> rubIfp, long kLo, long kHi)
+    private List<Point2> KandidatiTraka(
+        Aabb ifp, List<Nfp> nfpovi, List<Point2> rubTocke, List<LineSeg> rubIfp, long kLo, long kHi, NfpArrangeStats? prof = null)
     {
         var yLo = (kLo * Grid) - PrefilterMargin - (2 * Grid);
         var yHi = (kHi * Grid) + PrefilterMargin + (2 * Grid);
@@ -469,7 +490,14 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         }
 
         var rubTraka = rubIfp.Where(BridUTraci).ToList();
+        if (prof is not null)
+        {
+            prof.ProfSrcRub += sirovi.Count;
+        }
 
+        var tVrhovi = 0L;
+        var tRub = 0L;
+        var t0 = prof is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         foreach (var nfp in nfpovi)
         {
             foreach (var p in nfp.Tocke)
@@ -477,19 +505,46 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 if (UTraci(p.Y))
                 {
                     sirovi.Add(p);
+                    if (prof is not null)
+                    {
+                        prof.ProfSrcVertices++;
+                    }
                 }
+            }
+
+            if (prof is not null)
+            {
+                var n = System.Diagnostics.Stopwatch.GetTimestamp();
+                tVrhovi += n - t0;
+                t0 = n;
             }
 
             if (OkvirUTraci(nfp.Okvir) && (!_prefilter || nfp.Okvir.Intersects(ifp, PrefilterMargin)))
             {
                 var bridovi = nfp.Bridovi.Where(BridUTraci).ToList();
+                if (prof is not null)
+                {
+                    prof.ProfSegPairs += (long)bridovi.Count * rubTraka.Count;
+                }
+
                 foreach (var p in Presjeci(bridovi, rubTraka))
                 {
                     if (UTraci(p.Y))
                     {
                         sirovi.Add(p);
+                        if (prof is not null)
+                        {
+                            prof.ProfSrcPairs++;
+                        }
                     }
                 }
+            }
+
+            if (prof is not null)
+            {
+                var n = System.Diagnostics.Stopwatch.GetTimestamp();
+                tRub += n - t0;
+                t0 = n;
             }
         }
 
@@ -522,17 +577,42 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                     bj = bj.Where(b => OkvirBrida(b).Intersects(preklapanje, PrefilterMargin));
                 }
 
-                foreach (var p in Presjeci([.. bi], [.. bj]))
+                var listaI = bi.ToList();
+                var listaJ = bj.ToList();
+                if (prof is not null)
+                {
+                    prof.ProfPairsTested++;
+                    prof.ProfSegPairs += (long)listaI.Count * listaJ.Count;
+                }
+
+                foreach (var p in Presjeci(listaI, listaJ))
                 {
                     if (UTraci(p.Y))
                     {
                         sirovi.Add(p);
+                        if (prof is not null)
+                        {
+                            prof.ProfSrcPairs++;
+                        }
                     }
                 }
             }
         }
 
-        return Dedup(sirovi);
+        var tParovi = prof is not null ? System.Diagnostics.Stopwatch.GetTimestamp() - t0 : 0L;
+        var tDedup0 = prof is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        var dedupirani = Dedup(sirovi);
+        if (prof is not null)
+        {
+            prof.ProfRaw += sirovi.Count;
+            prof.ProfDedup += dedupirani.Count;
+            prof.ProfTicksVertices += tVrhovi;
+            prof.ProfTicksIfpEdges += tRub;
+            prof.ProfTicksPairs += tParovi;
+            prof.ProfTicksDedup += System.Diagnostics.Stopwatch.GetTimestamp() - tDedup0;
+        }
+
+        return dedupirani;
     }
 
     private Point2? NajboljiKandidatSvi(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
@@ -615,24 +695,64 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         return Dedup(sirovi);
     }
 
-    private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi)
+    private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats? prof = null)
     {
+        if (prof is not null)
+        {
+            prof.ProfValjan++;
+        }
+
         if (!ifp.Contains(t, Epsilon))
         {
+            if (prof is not null)
+            {
+                prof.ProfRejIfp++;
+            }
+
             return false;
         }
 
-        foreach (var nfp in nfpovi)
+        for (var i = 0; i < nfpovi.Count; i++)
         {
+            var nfp = nfpovi[i];
+            if (prof is not null)
+            {
+                prof.ProfNfpTests++;
+            }
+
             if (_prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
             {
                 continue;   // izvan okvira ne može biti unutar poligona — egzaktan preskok
             }
 
-            // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
-            if (Unutra(nfp, t) && !BlizuRuba(nfp, t))
+            if (prof is not null)
             {
-                return false;
+                prof.ProfPip++;
+            }
+
+            // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
+            if (Unutra(nfp, t))
+            {
+                if (prof is not null)
+                {
+                    prof.ProfBlizu++;
+                }
+
+                if (!BlizuRuba(nfp, t))
+                {
+                    if (prof is not null)
+                    {
+                        prof.ProfRejNfp++;
+                        if (prof.ProfLastBlocker == i)
+                        {
+                            prof.ProfSameBlocker++;
+                        }
+
+                        prof.ProfLastBlocker = i;
+                    }
+
+                    return false;
+                }
             }
         }
 
@@ -698,7 +818,59 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         return najmanja;
     }
 
-    private static List<Point2> Presjeci(List<LineSeg> a, List<LineSeg> b)
+    /// <summary>
+    /// Presjeci svih parova bridova — ISTI skup i ISTI redoslijed kao <see cref="PresjeciReferentno"/>. <c>TryIntersect</c> prihvaća presjek
+    /// najviše <see cref="Tolerance.Geometric"/> izvan svakog od segmenata, pa par čiji su okviri međusobno udaljeni više od
+    /// 2·Geometric (+ pričuva za zaokruživanje) NE MOŽE dati točku i preskače se bez poziva. Egzaktan preskok, ne aproksimacija.
+    /// </summary>
+    internal static List<Point2> Presjeci(List<LineSeg> a, List<LineSeg> b)
+    {
+        var rezultat = new List<Point2>();
+        if (a.Count == 0 || b.Count == 0)
+        {
+            return rezultat;
+        }
+
+        var margina = (2.0 * Tolerance.Geometric) + 1e-6;
+        var bMinX = new double[b.Count];
+        var bMaxX = new double[b.Count];
+        var bMinY = new double[b.Count];
+        var bMaxY = new double[b.Count];
+        for (var j = 0; j < b.Count; j++)
+        {
+            var p = b[j].StartPoint;
+            var q = b[j].EndPoint;
+            bMinX[j] = Math.Min(p.X, q.X) - margina;
+            bMaxX[j] = Math.Max(p.X, q.X) + margina;
+            bMinY[j] = Math.Min(p.Y, q.Y) - margina;
+            bMaxY[j] = Math.Max(p.Y, q.Y) + margina;
+        }
+
+        foreach (var sa in a)
+        {
+            var aMinX = Math.Min(sa.StartPoint.X, sa.EndPoint.X);
+            var aMaxX = Math.Max(sa.StartPoint.X, sa.EndPoint.X);
+            var aMinY = Math.Min(sa.StartPoint.Y, sa.EndPoint.Y);
+            var aMaxY = Math.Max(sa.StartPoint.Y, sa.EndPoint.Y);
+            for (var j = 0; j < b.Count; j++)
+            {
+                if (aMaxX < bMinX[j] || aMinX > bMaxX[j] || aMaxY < bMinY[j] || aMinY > bMaxY[j])
+                {
+                    continue;
+                }
+
+                if (LineLineIntersection.TryIntersect(sa, b[j], out var tocka))
+                {
+                    rezultat.Add(tocka);
+                }
+            }
+        }
+
+        return rezultat;
+    }
+
+    /// <summary>Izvorna naivna verzija — ostaje SAMO kao referenca za test jednakosti.</summary>
+    internal static List<Point2> PresjeciReferentno(List<LineSeg> a, List<LineSeg> b)
     {
         var rezultat = new List<Point2>();
         foreach (var sa in a)

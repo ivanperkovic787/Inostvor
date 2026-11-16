@@ -415,6 +415,17 @@ static Inostvor.Core.Services.NfpArrangeStats.Total.get -> Inostvor.Core.Service
 static Inostvor.Core.Services.NfpArrangeStats.Reset() -> void
 static Inostvor.Core.Services.NfpArrangeStats.AddPair(long ticks, int inputVertices, Inostvor.Core.Abstractions.NestingGeometryKey stationary, Inostvor.Core.Abstractions.NestingGeometryKey moving) -> void
 static Inostvor.Core.Services.NfpArrangeStats.AddRelocate(long ticks) -> void
+static Inostvor.Core.Services.NfpArrangeStats.AddShadow(Inostvor.Core.Services.NfpShadowSample! s) -> void
+Inostvor.Core.Services.NfpShadowSample
+Inostvor.Core.Services.NfpShadowSample.NfpShadowSample(long clipperTicks, long clipperAlloc, long convTicks, long convAlloc, bool convOk, bool convMismatch, double convDiffMm2, int convSegments) -> void
+Inostvor.Core.Services.NfpShadowSample.ClipperTicks.get -> long
+Inostvor.Core.Services.NfpShadowSample.ClipperAlloc.get -> long
+Inostvor.Core.Services.NfpShadowSample.ConvTicks.get -> long
+Inostvor.Core.Services.NfpShadowSample.ConvAlloc.get -> long
+Inostvor.Core.Services.NfpShadowSample.ConvOk.get -> bool
+Inostvor.Core.Services.NfpShadowSample.ConvMismatch.get -> bool
+Inostvor.Core.Services.NfpShadowSample.ConvDiffMm2.get -> double
+Inostvor.Core.Services.NfpShadowSample.ConvSegments.get -> int
 Inostvor.Core.Services.PartInHoleResult
 Inostvor.Core.Services.PartInHoleResult.BudgetExhausted.get -> bool
 Inostvor.Core.Services.PartInHoleResult.PlacedByPart.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, int>!

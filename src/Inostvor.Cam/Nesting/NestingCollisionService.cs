@@ -72,10 +72,18 @@ internal sealed class NestingCollisionService : INestingCollisionService
 
         Interlocked.Increment(ref _cacheMisses);
         cancellationToken.ThrowIfCancellationRequested();
+        var shadow = NfpShadow.Enabled;
+        var allocBefore = shadow ? GC.GetAllocatedBytesForCurrentThread() : 0L;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var region = Compute(stationary, moving, cancellationToken);
+        var ticks = System.Diagnostics.Stopwatch.GetTimestamp() - started;
         Inostvor.Core.Services.NfpArrangeStats.AddPair(
-            System.Diagnostics.Stopwatch.GetTimestamp() - started, stationary.Outline.Count + moving.Outline.Count, stationary.Key, moving.Key);
+            ticks, stationary.Outline.Count + moving.Outline.Count, stationary.Key, moving.Key);
+        if (shadow)
+        {
+            NfpShadow.Compare(stationary, moving, region.Outline, ticks, GC.GetAllocatedBytesForCurrentThread() - allocBefore);
+        }
+
         _cache[key] = region;
         return region;
     }
@@ -85,6 +93,27 @@ internal sealed class NestingCollisionService : INestingCollisionService
         // N5.5 C1 (docs/design/N5-5-ODLUKA-C1.md): ista Minkowski-difference unija kao
         // `ClipperAdapter.MinkowskiDiff`, unija po blokovima. Izbor vanjskog prstena (Outer) je nepromijenjen;
         // mikro-listići i otoci blok-unije se zanemaruju kao i dosad sve osim vanjskog prstena.
+        if (NfpShadow.UseConvolution)
+        {
+            // EKSPERIMENT (samo uz INOSTVOR_NFP_CONV=1): konvolucija, uz povrat na Clipper kad vrati null. Zadano je isključeno.
+            var a0 = GC.GetAllocatedBytesForCurrentThread();
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var conv = ClipperAdapter.MinkowskiDiffConvolutionOuter(moving.Outline, stationary.Outline, out var segs);
+            var convTicks = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            Inostvor.Core.Services.NfpArrangeStats.AddShadow(new Inostvor.Core.Services.NfpShadowSample(
+                0, 0, convTicks, GC.GetAllocatedBytesForCurrentThread() - a0, conv is not null, false, 0, segs));
+            if (conv is not null)
+            {
+                return new NfpRegion
+                {
+                    Stationary = stationary.Key,
+                    Moving = moving.Key,
+                    Outline = conv,
+                    Bounds = Aabb.FromPoints(conv),
+                };
+            }
+        }
+
         var rings = ClipperAdapter.MinkowskiDiffBlocks(moving.Outline, stationary.Outline, cancellationToken);
         if (rings.Count == 0)
         {

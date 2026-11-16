@@ -1,0 +1,41 @@
+using System.Diagnostics;
+using Inostvor.Cam.Offset;
+using Inostvor.Core.Abstractions;
+using Inostvor.Core.Services;
+using Inostvor.Kernel.Primitives;
+
+namespace Inostvor.Cam.Nesting;
+
+/// <summary>
+/// Eksperimentalni NFP konvolucijom — SVE iza env varijabli, zadano isključeno:
+/// <c>INOSTVOR_NFP_CONV=1</c> računa NFP konvolucijom (povrat na Clipper kad vrati null);
+/// <c>INOSTVOR_NFP_SHADOW=1</c> uz svaki Clipperov par računa i konvoluciju i mjeri vrijeme/alokacije/geometrijsku razliku (rezultat se NE koristi).
+/// </summary>
+internal static class NfpShadow
+{
+    /// <summary>Najveća dopuštena površina simetrične razlike [mm²] za „geometrijski jednako" (rešetka 1 µm).</summary>
+    private const double MismatchMm2 = 0.01;
+
+    /// <summary>Relativni prag: razlika ispod 1e-5 površine NFP-a je šum rešetke/mikro-listića Clipperove blok-unije.</summary>
+    private const double MismatchRelative = 1e-5;
+
+    internal static bool Enabled { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_SHADOW") == "1";
+
+    /// <summary><c>INOSTVOR_NFP_CONV=1</c> — NFP računa konvolucija (povrat na Clipper kad vrati null). Zadano isključeno.</summary>
+    internal static bool UseConvolution { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV") == "1";
+
+    internal static void Compare(
+        NestingPolygon stationary, NestingPolygon moving, IReadOnlyList<Point2> reference, long clipperTicks, long clipperAlloc)
+    {
+        var a0 = GC.GetAllocatedBytesForCurrentThread();
+        var t0 = Stopwatch.GetTimestamp();
+        var conv = ClipperAdapter.MinkowskiDiffConvolutionOuter(moving.Outline, stationary.Outline, out var segments);
+        var convTicks = Stopwatch.GetTimestamp() - t0;
+        var convAlloc = GC.GetAllocatedBytesForCurrentThread() - a0;
+        var convDiff = conv is null ? 0.0 : ClipperAdapter.SymmetricDifferenceAreaMm2(conv, reference);
+
+        var limit = Math.Max(MismatchMm2, MismatchRelative * ClipperAdapter.RingAreaMm2(reference));
+        NfpArrangeStats.AddShadow(new NfpShadowSample(
+            clipperTicks, clipperAlloc, convTicks, convAlloc, conv is not null, convDiff > limit, convDiff, segments));
+    }
+}

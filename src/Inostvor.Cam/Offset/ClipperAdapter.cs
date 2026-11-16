@@ -14,7 +14,7 @@ using Inostvor.Kernel.Primitives;
 
 namespace Inostvor.Cam.Offset;
 
-internal static class ClipperAdapter
+internal static partial class ClipperAdapter
 {
     /// <summary>µm po mm (ADR-001).</summary>
     public const double Scale = 1000.0;
