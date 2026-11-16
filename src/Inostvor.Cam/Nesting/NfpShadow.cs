@@ -24,6 +24,9 @@ internal static class NfpShadow
     /// <summary><c>INOSTVOR_NFP_CONV=1</c> — NFP računa konvolucija (povrat na Clipper kad vrati null). Zadano isključeno.</summary>
     internal static bool UseConvolution { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV") == "1";
 
+    /// <summary><c>INOSTVOR_NFP_PROFILE=1</c> — mjerenje faza NFP-a i obrnutih parova. Zadano isključeno.</summary>
+    internal static bool Profile { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_PROFILE") == "1";
+
     internal static void Compare(
         NestingPolygon stationary, NestingPolygon moving, IReadOnlyList<Point2> reference, long clipperTicks, long clipperAlloc)
     {

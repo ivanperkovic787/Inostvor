@@ -60,6 +60,8 @@ internal static partial class ClipperAdapter
         IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path, out int segments)
     {
         segments = 0;
+        var prof = NfpShadow.Profile;   // INOSTVOR_NFP_PROFILE: samo mjerenje faza, ne mijenja rezultat
+        var t0 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         if (!TryScaled(path, out var ax, out var ay) || !TryScaled(pattern, out var px, out var py))
         {
             return null;
@@ -73,11 +75,13 @@ internal static partial class ClipperAdapter
             by[i] = -py[i];   // točkasta refleksija čuva CCW
         }
 
+        var t1 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         if (!NfpConvolution.TryCycles(ax, ay, bx, by, out var cycles, out segments))
         {
             return null;
         }
 
+        var t2 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         var paths = new Paths64(cycles.Count);
         foreach (var cycle in cycles)
         {
@@ -90,7 +94,18 @@ internal static partial class ClipperAdapter
             paths.Add(c);
         }
 
-        return OuterOf(Clipper.Union(paths, FillRule.NonZero));
+        var t3 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        var union = Clipper.Union(paths, FillRule.NonZero);
+        var t4 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        var outer = OuterOf(union);
+        if (prof)
+        {
+            var t5 = System.Diagnostics.Stopwatch.GetTimestamp();
+            Inostvor.Core.Services.NfpArrangeStats.AddConvPhases(
+                t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, ax.Length + px.Length, segments, outer?.Count ?? 0);
+        }
+
+        return outer;
     }
 
     /// <summary>Površina simetrične razlike dvaju prstenova [mm²] — mjera GEOMETRIJSKE jednakosti (0 = isti oblik).</summary>

@@ -73,6 +73,19 @@ internal sealed class NestingCollisionService : INestingCollisionService
         Interlocked.Increment(ref _cacheMisses);
         cancellationToken.ThrowIfCancellationRequested();
         var shadow = NfpShadow.Enabled;
+
+        // Egzaktna refleksija: NFP(B,A) = −NFP(A,B) (A ⊕ (−B) = −(B ⊕ (−A))). Ako je OBRNUTI par već u kešu, ovaj se dobiva
+        // točkastom refleksijom njegovog obrisa — bez novog izračuna. Orijentacija (CCW) se čuva, redoslijed vrhova ostaje.
+        // Isključeno u SHADOW načinu (tamo treba izravni izračun kao referencu). Sam sebi obrnut par (A,A) računa se izravno.
+        if (!shadow && !stationary.Key.Equals(moving.Key) && _cache.TryGetValue((moving.Key, stationary.Key), out var reverse))
+        {
+            var r0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var reflected = Reflect(reverse, stationary.Key, moving.Key);
+            Inostvor.Core.Services.NfpArrangeStats.AddReflected(System.Diagnostics.Stopwatch.GetTimestamp() - r0);
+            _cache[key] = reflected;
+            return reflected;
+        }
+
         var allocBefore = shadow ? GC.GetAllocatedBytesForCurrentThread() : 0L;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var region = Compute(stationary, moving, cancellationToken);
@@ -86,6 +99,24 @@ internal sealed class NestingCollisionService : INestingCollisionService
 
         _cache[key] = region;
         return region;
+    }
+
+    /// <summary>Točkasta refleksija obrisa kroz ishodište (x,y → −x,−y); CCW ostaje CCW. <c>0 − v</c> izbjegava −0.</summary>
+    internal static NfpRegion Reflect(NfpRegion region, NestingGeometryKey stationary, NestingGeometryKey moving)
+    {
+        var outline = new List<Point2>(region.Outline.Count);
+        foreach (var p in region.Outline)
+        {
+            outline.Add(new Point2(0.0 - p.X, 0.0 - p.Y));
+        }
+
+        return new NfpRegion
+        {
+            Stationary = stationary,
+            Moving = moving,
+            Outline = outline,
+            Bounds = Aabb.FromPoints(outline),
+        };
     }
 
     private static NfpRegion Compute(NestingPolygon stationary, NestingPolygon moving, CancellationToken cancellationToken)

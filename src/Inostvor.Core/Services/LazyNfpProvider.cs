@@ -138,9 +138,17 @@ internal sealed class LazyNfpProvider : INfpProvider
 
             // 3. Izračun nedostajućih — paralelno. Token se provjerava prije pokretanja svakog para; započeti se dovrše.
             var izracunati = new NfpRegion[nedostaju.Count];
+            var profil = NfpArrangeStats.ProfileEnabled;
+            var serijaStart = profil ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+            long zbrojTicks = 0;
+            long najduziTicks = 0;
             if (nedostaju.Count == 1)
             {
                 izracunati[0] = _collision.GetForbiddenTranslations(nepomicni[0], pomicni, cancellationToken);
+                if (profil)
+                {
+                    zbrojTicks = najduziTicks = System.Diagnostics.Stopwatch.GetTimestamp() - serijaStart;
+                }
             }
             else
             {
@@ -150,7 +158,22 @@ internal sealed class LazyNfpProvider : INfpProvider
                         0,
                         nedostaju.Count,
                         new ParallelOptions { CancellationToken = cancellationToken },
-                        j => izracunati[j] = _collision.GetForbiddenTranslations(nepomicni[j], pomicni, cancellationToken));
+                        j =>
+                        {
+                            var p0 = profil ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+                            izracunati[j] = _collision.GetForbiddenTranslations(nepomicni[j], pomicni, cancellationToken);
+                            if (profil)
+                            {
+                                var d = System.Diagnostics.Stopwatch.GetTimestamp() - p0;
+                                Interlocked.Add(ref zbrojTicks, d);
+                                long stari;
+                                do
+                                {
+                                    stari = Interlocked.Read(ref najduziTicks);
+                                }
+                                while (d > stari && Interlocked.CompareExchange(ref najduziTicks, d, stari) != stari);
+                            }
+                        });
                 }
                 catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
                 {
@@ -161,6 +184,12 @@ internal sealed class LazyNfpProvider : INfpProvider
                 {
                     ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]);
                 }
+            }
+
+            if (profil)
+            {
+                NfpArrangeStats.AddBatch(
+                    nedostaju.Count, System.Diagnostics.Stopwatch.GetTimestamp() - serijaStart, zbrojTicks, najduziTicks, Environment.ProcessorCount);
             }
 
             // 4. Zapis i popuna u POREDKU zahtjeva — deterministički, na dretvi pozivatelja.
@@ -179,6 +208,118 @@ internal sealed class LazyNfpProvider : INfpProvider
         }
 
         return rezultat;
+    }
+
+    /// <summary>
+    /// Predračun (samo paralelni izvor): SVI nedostajući parovi (nepomični × pomični) za sve kutove jednog komada u JEDNOJ
+    /// paralelnoj seriji, najveći prvi. Skup izračunatih parova je isti kao da je pretraga tražila kut po kut; samo nema
+    /// čekanja na najsporiji par po kutu. Rezultat se zapisuje kasnije kroz uobičajeni dohvat (isti keš) — raspored je nepromijenjen.
+    /// </summary>
+    internal void Prefetch(IReadOnlyList<NfpVariantKey> stationary, IReadOnlyList<NfpVariantKey> movings, CancellationToken cancellationToken)
+    {
+        if (!_paralelno)
+        {
+            return;
+        }
+
+        var parovi = new List<(NfpVariantKey S, NfpVariantKey M, NestingPolygon PS, NestingPolygon PM)>();
+        var vidjeni = new HashSet<(NfpVariantKey, NfpVariantKey)>();
+        var odgodjeni = new List<(NfpVariantKey S, NfpVariantKey M, NestingPolygon PS, NestingPolygon PM)>();
+        foreach (var m in movings)
+        {
+            if (!_resolution.Polygons.TryGetValue(m, out var pm))
+            {
+                return;   // greška ugovora se prijavljuje običnim putem
+            }
+
+            foreach (var s in stationary)
+            {
+                if (_dohvaceni.ContainsKey((s, m)) || !vidjeni.Add((s, m)))
+                {
+                    continue;
+                }
+
+                if (!_resolution.Polygons.TryGetValue(s, out var ps))
+                {
+                    return;
+                }
+
+                // Obrnuti par već u ovoj seriji: izravno se računa samo prvi, drugi se izvodi refleksijom NAKON serije
+                // (inače bi o utrci dretvi ovisilo koji je izravan — a to mora biti deterministički).
+                if (!s.Equals(m) && vidjeni.Contains((m, s)))
+                {
+                    odgodjeni.Add((s, m, ps, pm));
+                    continue;
+                }
+
+                parovi.Add((s, m, ps, pm));
+            }
+        }
+
+        if (parovi.Count + odgodjeni.Count < 2)
+        {
+            return;   // nema se što skupiti; običan put
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var redoslijed = Enumerable.Range(0, parovi.Count)
+            .OrderByDescending(i => (long)parovi[i].PS.Outline.Count * parovi[i].PM.Outline.Count)
+            .ToArray();
+        var izracunati = new NfpRegion[parovi.Count];
+        var profil = NfpArrangeStats.ProfileEnabled;
+        var start = profil ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        long zbroj = 0;
+        long najduzi = 0;
+        try
+        {
+            Parallel.For(
+                0,
+                redoslijed.Length,
+                new ParallelOptions { CancellationToken = cancellationToken },
+                k =>
+                {
+                    var j = redoslijed[k];
+                    var p0 = profil ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+                    izracunati[j] = _collision.GetForbiddenTranslations(parovi[j].PS, parovi[j].PM, cancellationToken);
+                    if (profil)
+                    {
+                        var d = System.Diagnostics.Stopwatch.GetTimestamp() - p0;
+                        Interlocked.Add(ref zbroj, d);
+                        long stari;
+                        do
+                        {
+                            stari = Interlocked.Read(ref najduzi);
+                        }
+                        while (d > stari && Interlocked.CompareExchange(ref najduzi, d, stari) != stari);
+                    }
+                });
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.Count == 1)
+        {
+            ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]);
+        }
+
+        if (profil)
+        {
+            NfpArrangeStats.AddBatch(
+                parovi.Count, System.Diagnostics.Stopwatch.GetTimestamp() - start, zbroj, najduzi, Environment.ProcessorCount);
+        }
+
+        for (var j = 0; j < parovi.Count; j++)
+        {
+            _dohvaceni.Add((parovi[j].S, parovi[j].M), izracunati[j]);
+        }
+
+        // Odgođeni obrnuti parovi: servis ih sada nalazi kao reflekciju već izračunatog para.
+        foreach (var (s, m, ps, pm) in odgodjeni)
+        {
+            _dohvaceni.Add((s, m), _collision.GetForbiddenTranslations(ps, pm, cancellationToken));
+        }
     }
 
     private static InvalidOperationException NemaVarijante(NfpVariantKey stationary, NfpVariantKey moving)

@@ -49,6 +49,9 @@ namespace Inostvor.Core.Services;
 /// </summary>
 public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpSheetFillStrategy
 {
+    /// <summary>Koliko sljedećih komada (FFD) ulazi u istu paralelnu seriju parova (samo brzina; skup parova ostaje isti).</summary>
+    private const int PrefetchKomada = 0;
+
     /// <summary>Stabilan id (ADR-006).</summary>
     public const string StrategyId = "inostvor.arrange.nfp";
 
@@ -290,14 +293,41 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         // Ključevi postavljenih, u istom poretku — za skupni dohvat parova jednog koraka.
         var kljucevi = postavljeni.Select(q => q.Kljuc).ToList();
 
-        foreach (var placement in NestingPlacementOrder.Ffd(input))
+        var redoslijedKomada = NestingPlacementOrder.Ffd(input).ToList();
+        for (var indeksKomada = 0; indeksKomada < redoslijedKomada.Count; indeksKomada++)
         {
+            var placement = redoslijedKomada[indeksKomada];
             if (neStaju.Contains(placement.Id))
             {
                 continue;   // samo u Fill: komad koji ne stane sam ide u preostale bez pokušaja
             }
 
             (Point2 Polozaj, double Kut, Aabb Sirovi)? najbolji = null;
+
+            if (nfp is LazyNfpProvider lazy)
+            {
+                // Isti skup parova kao u petlji niže, ali u jednoj paralelnoj seriji preko svih kutova.
+                // Uz trenutni komad i sljedećih nekoliko: oni će tražiti ISTE parove prema već postavljenima (skup postavljenih samo raste).
+                var pomicniSvi = new List<NfpVariantKey>();
+                for (var sljedeci = indeksKomada; sljedeci < redoslijedKomada.Count && sljedeci <= indeksKomada + PrefetchKomada; sljedeci++)
+                {
+                    var pl = redoslijedKomada[sljedeci];
+                    if (neStaju.Contains(pl.Id))
+                    {
+                        continue;
+                    }
+
+                    foreach (var kutP in input.AllowedRotationsDegrees)
+                    {
+                        if (Ifp(usable, NestingPlacementOrder.Bounds(input, pl.Id, kutP)) is not null)
+                        {
+                            pomicniSvi.Add(new NfpVariantKey(pl.PartId, kutP) { Mirror = pl.Mirror });
+                        }
+                    }
+                }
+
+                lazy.Prefetch(kljucevi, pomicniSvi, cancellationToken);
+            }
 
             foreach (var kut in input.AllowedRotationsDegrees)   // poredak preferencije
             {
