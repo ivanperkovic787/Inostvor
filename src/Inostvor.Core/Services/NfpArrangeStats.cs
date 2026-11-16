@@ -186,6 +186,7 @@ public sealed class NfpArrangeStats
     [
         "Ok", "prazno", "kolinearno preklapanje", "T-spoj", "tri segmenta u točki", "bridovi istog smjera", "slijepi vrh",
         "limit koraka", "druga komponenta", "degeneriran obris", "izvan raspona", "dodir obrisa u točki",
+        "dodir područja nultog namotaja",
     ];
 
     /// <summary>Dijagnostika (<c>INOSTVOR_NFP_PROFILE=1</c>): ishod praćenja vanjskog obrisa za jedan par (status = <c>OuterTraceStatus</c>) i trajanje.</summary>
@@ -237,6 +238,41 @@ public sealed class NfpArrangeStats
         }
     }
 
+    private static long _vdN, _vdRefOnly, _vdRefRed, _vdTraceOnly, _vdTraceRed, _vdRefReal, _vdTraceReal, _vdTraceSelfX, _vdRefSelfX;
+    private static double _vdRefMax, _vdTraceMax, _vdRefRealMax, _vdTraceRealMax;
+
+    /// <summary>
+    /// Dijagnostika (<c>INOSTVOR_NFP_VERIFY=1</c>): razlika u vrhovima praćenja i Clippera. „Redundantan" = vrh leži (≤ 1,5 µm) na granici drugog
+    /// prstena (ne mijenja oblik); „stvaran" = udaljeniji od toga. Samopresjecanja: 0 = jednostavan zatvoren prsten.
+    /// </summary>
+    public static void AddVertexDiff(
+        int refOnly, int refRedundant, double refMaxOffMm, int traceOnly, int traceRedundant, double traceMaxOffMm, int traceSelfX, int refSelfX)
+    {
+        lock (Gate)
+        {
+            _vdN++;
+            _vdRefOnly += refOnly;
+            _vdRefRed += refRedundant;
+            _vdTraceOnly += traceOnly;
+            _vdTraceRed += traceRedundant;
+            _vdTraceSelfX += traceSelfX;
+            _vdRefSelfX += refSelfX;
+            _vdRefMax = Math.Max(_vdRefMax, refMaxOffMm);
+            _vdTraceMax = Math.Max(_vdTraceMax, traceMaxOffMm);
+            if (refOnly > refRedundant)
+            {
+                _vdRefReal += refOnly - refRedundant;
+                _vdRefRealMax = Math.Max(_vdRefRealMax, refMaxOffMm);
+            }
+
+            if (traceOnly > traceRedundant)
+            {
+                _vdTraceReal += traceOnly - traceRedundant;
+                _vdTraceRealMax = Math.Max(_vdTraceRealMax, traceMaxOffMm);
+            }
+        }
+    }
+
     private static string DescribeTrace()
     {
         lock (Gate)
@@ -263,6 +299,13 @@ public sealed class NfpArrangeStats
                 text += string.Create(
                     CultureInfo.InvariantCulture,
                     $" Provjera prema Clipper.Union: uspoređeno {_tvN}, max razlika {_tvMax:0.0000} mm² (relativno {_tvMaxRel:0.0e+0}, {_tvMaxRound:0.00} od trake širine 1 µm uz opseg; 1,0 = najgori slučaj zaokruživanja), iznad praga {_tvBad}, ispod 1e-3 mm²/1e-7 {_tvTight}, isti broj vrhova {_tvSameVertices}, prosj. vrhova praćenje {_tvSumTrace / (double)_tvN:0.0} / Clipper {_tvSumRef / (double)_tvN:0.0}.");
+            }
+
+            if (_vdN > 0)
+            {
+                text += string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" [Vrhovi] parova {_vdN}: samo u Clipperu {_vdRefOnly} (redundantnih na granici praćenja ≤1,5 µm: {_vdRefRed}, stvarnih: {_vdRefReal}, max otklon stvarnih {_vdRefRealMax:0.0000} mm, max otklon svih {_vdRefMax:0.0000} mm); samo u praćenju {_vdTraceOnly} (redundantnih: {_vdTraceRed}, stvarnih: {_vdTraceReal}, max otklon stvarnih {_vdTraceRealMax:0.0000} mm); samopresjecanja praćenje {_vdTraceSelfX} / Clipper {_vdRefSelfX} (0 = jednostavan zatvoren prsten).");
             }
 
             return text;

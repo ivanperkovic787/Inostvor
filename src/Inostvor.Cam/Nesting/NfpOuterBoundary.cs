@@ -15,6 +15,7 @@ internal enum OuterTraceStatus
     Degenerate = 9,
     Range = 10,
     Pinch = 11,
+    ZeroWinding = 12,   // čvor obrisa dodiruje područje namotaja 0 (ili nekonzistentan čvor): Clipper bi mogao razdvojiti komponente
 }
 
 /// <summary>
@@ -79,6 +80,8 @@ internal static class NfpOuterBoundary
         private int[] _cellStart = [], _items = [], _stamp = [];
         private int _stampId;
         private readonly List<int> _cand = [];
+        private int[] _net = [];   // neto brojač namotaja segmenta u smjeru (x0,y0)→(x1,y1)
+        private readonly List<(int Seg, int Dir, long Wx, long Wy)> _rays = [];
 
         private static long Gcd(long a, long b)
         {
@@ -122,10 +125,12 @@ internal static class NfpOuterBoundary
                 list.Add(s);
             }
 
-            var nx0 = new long[_n];
-            var ny0 = new long[_n];
-            var nx1 = new long[_n];
-            var ny1 = new long[_n];
+            var cap = 2 * _n;
+            var nx0 = new long[cap];
+            var ny0 = new long[cap];
+            var nx1 = new long[cap];
+            var ny1 = new long[cap];
+            var nnet = new int[cap];
             var m = 0;
             var ev = new List<(long S, long X, long Y, int D)>();
             foreach (var (key, list) in groups)
@@ -137,6 +142,7 @@ internal static class NfpOuterBoundary
                     ny0[m] = _y0[s];
                     nx1[m] = _x1[s];
                     ny1[m] = _y1[s];
+                    nnet[m] = _net[s];
                     m++;
                     continue;
                 }
@@ -159,7 +165,7 @@ internal static class NfpOuterBoundary
                 }
 
                 ev.Sort((a, b) => a.S.CompareTo(b.S));
-                long cur = 0, ox = 0, oy = 0;
+                long cur = 0, curOpen = 0, ox = 0, oy = 0;
                 var open = false;
                 var i = 0;
                 while (i < ev.Count)
@@ -173,23 +179,24 @@ internal static class NfpOuterBoundary
                         i++;
                     }
 
-                    if (cur != 0)
-                    {
-                        if (!open)
-                        {
-                            open = true;
-                            ox = px;
-                            oy = py;
-                        }
-                    }
-                    else if (open)
+                    // Komad se zatvara kad se neto brojač promijeni (točan brojač po komadu trebaju provjeri namotaja u čvorovima).
+                    if (open && cur != curOpen)
                     {
                         nx0[m] = ox;
                         ny0[m] = oy;
                         nx1[m] = px;
                         ny1[m] = py;
+                        nnet[m] = (int)curOpen;
                         m++;
                         open = false;
+                    }
+
+                    if (!open && cur != 0)
+                    {
+                        open = true;
+                        ox = px;
+                        oy = py;
+                        curOpen = cur;
                     }
                 }
             }
@@ -198,6 +205,7 @@ internal static class NfpOuterBoundary
             _y0 = ny0;
             _x1 = nx1;
             _y1 = ny1;
+            _net = nnet;
             _n = m;
         }
 
@@ -220,6 +228,7 @@ internal static class NfpOuterBoundary
             _y0 = new long[total];
             _x1 = new long[total];
             _y1 = new long[total];
+            _net = new int[total];
             foreach (var c in cycles)
             {
                 if (c.Length < 3)
@@ -245,6 +254,7 @@ internal static class NfpOuterBoundary
                     _y0[_n] = p.Y;
                     _x1[_n] = q.X;
                     _y1[_n] = q.Y;
+                    _net[_n] = 1;
                     _n++;
                 }
             }
@@ -345,6 +355,13 @@ internal static class NfpOuterBoundary
                         return st;
                     }
 
+                    CollectRays(vx, vy);
+                    var sst = SectorsNonZero(ns, nd, seg, -dir);
+                    if (sst != OuterTraceStatus.Ok)
+                    {
+                        return sst;
+                    }
+
                     if (vx == vminX && vy == vminY && ns == startSeg && nd == startDir)
                     {
                         closed = true;
@@ -371,6 +388,13 @@ internal static class NfpOuterBoundary
                         return st;
                     }
 
+                    CollectRays(qx, qy);
+                    var sst = SectorsNonZero(ns, nd, seg, -dir);
+                    if (sst != OuterTraceStatus.Ok)
+                    {
+                        return sst;
+                    }
+
                     pts.Add((qx, qy));
                     seg = ns;
                     dir = nd;
@@ -385,6 +409,13 @@ internal static class NfpOuterBoundary
                     long ex = _x1[evSeg] - _x0[evSeg], ey = _y1[evSeg] - _y0[evSeg];
                     var turn = (dir * dx * ey) - (dir * dy * ex);   // Cross(D, e)
                     var ndir = turn < 0 ? 1 : -1;
+                    CrossingRays(seg, evSeg);
+                    var cst = SectorsNonZero(evSeg, ndir, seg, -dir);
+                    if (cst != OuterTraceStatus.Ok)
+                    {
+                        return cst;
+                    }
+
                     pts.Add((
                         _x0[seg] + RoundDiv((Int128)evT * dx, evDen),
                         _y0[seg] + RoundDiv((Int128)evT * dy, evDen)));
@@ -420,6 +451,124 @@ internal static class NfpOuterBoundary
 
             ring = pts;
             return OuterTraceStatus.Ok;
+        }
+
+        /// <summary>Zrake u cjelobrojnom čvoru (isti odabir kao u <see cref="ChooseRay"/>): kraj segmenta = jedna zraka, prolaz kroz unutrašnjost = dvije.</summary>
+        private void CollectRays(long vx, long vy)
+        {
+            _rays.Clear();
+            var cell = CellOf(vx, vy);
+            for (var k = _cellStart[cell]; k < _cellStart[cell + 1]; k++)
+            {
+                var c = _items[k];
+                var ex = _x1[c] - _x0[c];
+                var ey = _y1[c] - _y0[c];
+                if (_x0[c] == vx && _y0[c] == vy)
+                {
+                    _rays.Add((c, 1, ex, ey));
+                }
+                else if (_x1[c] == vx && _y1[c] == vy)
+                {
+                    _rays.Add((c, -1, -ex, -ey));
+                }
+                else if (IsInterior(c, vx, vy))
+                {
+                    _rays.Add((c, 1, ex, ey));
+                    _rays.Add((c, -1, -ex, -ey));
+                }
+            }
+        }
+
+        /// <summary>Zrake u presjecištu dvaju segmenata (egzaktna točka presjeka; zaokruženi vrh obrisa nije na segmentima).</summary>
+        private void CrossingRays(int a, int b)
+        {
+            _rays.Clear();
+            long ax = _x1[a] - _x0[a], ay = _y1[a] - _y0[a], bx = _x1[b] - _x0[b], by = _y1[b] - _y0[b];
+            _rays.Add((a, 1, ax, ay));
+            _rays.Add((a, -1, -ax, -ay));
+            _rays.Add((b, 1, bx, by));
+            _rays.Add((b, -1, -bx, -by));
+        }
+
+        private static int AngleCompare(long ox, long oy, (int Seg, int Dir, long Wx, long Wy) a, (int Seg, int Dir, long Wx, long Wy) b)
+        {
+            static int Half(long ox, long oy, long wx, long wy)
+            {
+                var cr = (ox * wy) - (oy * wx);
+                var dt = (ox * wx) + (oy * wy);
+                return cr > 0 || (cr == 0 && dt > 0) ? 0 : 1;
+            }
+
+            var ha = Half(ox, oy, a.Wx, a.Wy);
+            var hb = Half(ox, oy, b.Wx, b.Wy);
+            if (ha != hb)
+            {
+                return ha.CompareTo(hb);
+            }
+
+            var cross = (a.Wx * b.Wy) - (a.Wy * b.Wx);
+            return cross > 0 ? -1 : (cross < 0 ? 1 : 0);
+        }
+
+        /// <summary>
+        /// Provjera namotaja oko čvora obrisa (zrake u <c>_rays</c>). Polazeći od izlazne zrake (vanjsko = namotaj 0 s njezine desne strane) i krećući
+        /// CCW kroz zrake, namotaj svakog UNUTARNJEG kuta (između susjednih zraka do dolazne zrake) mora biti ≠ 0, a nakon dolazne zrake opet 0.
+        /// Kut s namotajem 0 unutar obrisa znači da se u čvoru dodiruju dijelovi koje Clipper (NonZero) razdvaja u zasebne prstenove, pa se ne
+        /// smijemo oslanjati na „vanjska granica neograničene stranice". Neka nekonzistentnost (npr. zraka dolaska nije posljednja) također odustaje.
+        /// </summary>
+        private OuterTraceStatus SectorsNonZero(int oSeg, int oDir, int rSeg, int rDir)
+        {
+            var oi = -1;
+            for (var i = 0; i < _rays.Count; i++)
+            {
+                if (_rays[i].Seg == oSeg && _rays[i].Dir == oDir)
+                {
+                    oi = i;
+                    break;
+                }
+            }
+
+            if (oi < 0)
+            {
+                return OuterTraceStatus.ZeroWinding;
+            }
+
+            var o = _rays[oi];
+            _rays.RemoveAt(oi);
+            if (_rays.Count == 0)
+            {
+                return OuterTraceStatus.ZeroWinding;
+            }
+
+            _rays.Sort((a, b) => AngleCompare(o.Wx, o.Wy, a, b));
+
+            // Zrake istog smjera = kolinearno preklapanje (redoslijed im nije određen): rješava se spajanjem kolinearnih segmenata.
+            for (var i = 0; i < _rays.Count; i++)
+            {
+                var sameAsOut = (o.Wx * _rays[i].Wy) - (o.Wy * _rays[i].Wx) == 0 && ((o.Wx * _rays[i].Wx) + (o.Wy * _rays[i].Wy)) > 0;
+                if (sameAsOut || (i > 0 && AngleCompare(o.Wx, o.Wy, _rays[i - 1], _rays[i]) == 0))
+                {
+                    return OuterTraceStatus.DirectionTie;
+                }
+            }
+
+            long w = (long)_net[oSeg] * oDir;
+            for (var i = 0; i < _rays.Count; i++)
+            {
+                if (w == 0)
+                {
+                    return OuterTraceStatus.ZeroWinding;   // unutarnji kut s namotajem 0
+                }
+
+                var ray = _rays[i];
+                w += (long)_net[ray.Seg] * ray.Dir;
+                if (i == _rays.Count - 1)
+                {
+                    return ray.Seg == rSeg && ray.Dir == rDir && w == 0 ? OuterTraceStatus.Ok : OuterTraceStatus.ZeroWinding;
+                }
+            }
+
+            return OuterTraceStatus.ZeroWinding;
         }
 
         private static long RoundDiv(Int128 num, long den)

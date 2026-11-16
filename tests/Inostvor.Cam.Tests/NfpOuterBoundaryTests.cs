@@ -215,7 +215,32 @@ public sealed class NfpOuterBoundaryTests
 
         var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 10_000, 10_000), triangle), out _);
 
-        Assert.Equal(OuterTraceStatus.Pinch, status);
+        Assert.Equal(OuterTraceStatus.ZeroWinding, status);
+    }
+
+    [Fact]
+    public void PreklapanjeUKutu_IstaOrijentacija_Uspijeva()
+    {
+        // Dva CCW kvadrata se preklapaju dijagonalno: namotaj u presjeku je 2, obris je stepenasti osmerokut.
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 4_000, 4_000), Square(2_000, 2_000, 6_000, 6_000)), out var ring);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        (long, long)[] expected =
+        [
+            (0, 0), (4_000, 0), (4_000, 2_000), (6_000, 2_000), (6_000, 6_000), (2_000, 6_000), (2_000, 4_000), (0, 4_000),
+        ];
+        Assert.Equal(expected, RingOf(ring));
+    }
+
+    [Fact]
+    public void PreklapanjeUKutu_SuprotnaOrijentacija_OdustajeJerPresjekImaNamotajNula()
+    {
+        // CCW i CW kvadrat: presjek ima namotaj 0 i dodiruje obris u dvije točke — Clipper bi dobio dva L-oblika i uzeo veći.
+        (long X, long Y)[] cw = [.. Enumerable.Reverse(Square(2_000, 2_000, 6_000, 6_000))];
+
+        var status = NfpOuterBoundary.TryTrace(Cycles(Square(0, 0, 4_000, 4_000), cw), out _);
+
+        Assert.Equal(OuterTraceStatus.ZeroWinding, status);
     }
 
     private static readonly (long X, long Y)[][] ShapeSet =

@@ -419,6 +419,7 @@ static Inostvor.Core.Services.NfpArrangeStats.AddConvPhases(long scaleTicks, lon
 static Inostvor.Core.Services.NfpArrangeStats.AddReflected(long ticks) -> void
 static Inostvor.Core.Services.NfpArrangeStats.AddTrace(int status, long ticks) -> void
 static Inostvor.Core.Services.NfpArrangeStats.AddTraceVerify(double diffMm2, double areaMm2, double perimeterMm, int traceVertices, int referenceVertices) -> void
+static Inostvor.Core.Services.NfpArrangeStats.AddVertexDiff(int refOnly, int refRedundant, double refMaxOffMm, int traceOnly, int traceRedundant, double traceMaxOffMm, int traceSelfX, int refSelfX) -> void
 static Inostvor.Core.Services.NfpArrangeStats.AddShadow(Inostvor.Core.Services.NfpShadowSample! s) -> void
 Inostvor.Core.Services.NfpShadowSample
 Inostvor.Core.Services.NfpShadowSample.NfpShadowSample(long clipperTicks, long clipperAlloc, long convTicks, long convAlloc, bool convOk, bool convMismatch, double convDiffMm2, int convSegments) -> void

@@ -94,6 +94,9 @@ internal static partial class ClipperAdapter
             {
                 Inostvor.Core.Services.NfpArrangeStats.AddTraceVerify(
                     SymmetricDifferenceAreaMm2(traced, outer), RingAreaMm2(outer), RingPerimeterMm(outer), traced.Count, outer.Count);
+                var vd = VertexDifference(traced, outer);
+                Inostvor.Core.Services.NfpArrangeStats.AddVertexDiff(
+                    vd.RefOnly, vd.RefRedundant, vd.RefMaxOffMm, vd.TraceOnly, vd.TraceRedundant, vd.TraceMaxOffMm, vd.TraceSelfX, vd.RefSelfX);
             }
         }
         else
@@ -216,6 +219,108 @@ internal static partial class ClipperAdapter
     /// </summary>
     internal static double RoundingLimitMm2(IReadOnlyList<Point2> ring)
         => Math.Max(0.01, Math.Max(1e-5 * RingAreaMm2(ring), 2.5e-4 * RingPerimeterMm(ring)));
+
+    /// <summary>
+    /// Dijagnostika razlike u vrhovima dvaju prstenova istog NFP-a. Vrh koji postoji samo u jednom prstenu je REDUNDANTAN ako leži (≤ 1,5 µm) na
+    /// granici drugog prstena — tada ne mijenja oblik; inače je STVARNA razlika (navodi se najveći otklon). Dodatno: broj samopresjecanja svakog
+    /// prstena (topologija — jednostavan zatvoren prsten ima 0).
+    /// </summary>
+    internal static (int RefOnly, int RefRedundant, double RefMaxOffMm, int TraceOnly, int TraceRedundant, double TraceMaxOffMm, int TraceSelfX, int RefSelfX)
+        VertexDifference(IReadOnlyList<Point2> trace, IReadOnlyList<Point2> reference)
+    {
+        const double OnEdgeMm = 0.0015;
+        var traceSet = new HashSet<(long, long)>(trace.Select(Key));
+        var refSet = new HashSet<(long, long)>(reference.Select(Key));
+        var (refOnly, refRed, refMax) = OnlyIn(reference, traceSet, trace, OnEdgeMm);
+        var (traceOnly, traceRed, traceMax) = OnlyIn(trace, refSet, reference, OnEdgeMm);
+        return (refOnly, refRed, refMax, traceOnly, traceRed, traceMax, CountSelfIntersections(trace), CountSelfIntersections(reference));
+    }
+
+    private static (long, long) Key(Point2 p) => ((long)Math.Round(p.X * Scale), (long)Math.Round(p.Y * Scale));
+
+    private static (int Only, int Redundant, double MaxOff) OnlyIn(
+        IReadOnlyList<Point2> ring, HashSet<(long, long)> otherSet, IReadOnlyList<Point2> other, double onEdgeMm)
+    {
+        var only = 0;
+        var redundant = 0;
+        var maxOff = 0.0;
+        foreach (var p in ring)
+        {
+            if (otherSet.Contains(Key(p)))
+            {
+                continue;
+            }
+
+            only++;
+            var best = double.MaxValue;
+            for (var i = 0; i < other.Count; i++)
+            {
+                var a = other[i];
+                var b = other[(i + 1) % other.Count];
+                best = Math.Min(best, PointSegmentDistance(p, a, b));
+            }
+
+            if (best <= onEdgeMm)
+            {
+                redundant++;
+            }
+
+            maxOff = Math.Max(maxOff, best);
+        }
+
+        return (only, redundant, maxOff);
+    }
+
+    private static double PointSegmentDistance(Point2 p, Point2 a, Point2 b)
+    {
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var len2 = (dx * dx) + (dy * dy);
+        var t = len2 > 0 ? Math.Clamp((((p.X - a.X) * dx) + ((p.Y - a.Y) * dy)) / len2, 0.0, 1.0) : 0.0;
+        var qx = a.X + (t * dx);
+        var qy = a.Y + (t * dy);
+        return Math.Sqrt(((p.X - qx) * (p.X - qx)) + ((p.Y - qy) * (p.Y - qy)));
+    }
+
+    /// <summary>Broj parova nesusjednih bridova koji se PRAVO sijeku (egzaktno na µm rešetki).</summary>
+    internal static int CountSelfIntersections(IReadOnlyList<Point2> ring)
+    {
+        var n = ring.Count;
+        var px = new long[n];
+        var py = new long[n];
+        for (var i = 0; i < n; i++)
+        {
+            (px[i], py[i]) = Key(ring[i]);
+        }
+
+        var count = 0;
+        for (var i = 0; i < n; i++)
+        {
+            var i2 = (i + 1) % n;
+            for (var j = i + 2; j < n; j++)
+            {
+                var j2 = (j + 1) % n;
+                if (j2 == i)
+                {
+                    continue;
+                }
+
+                var d1 = Orient(px[i], py[i], px[i2], py[i2], px[j], py[j]);
+                var d2 = Orient(px[i], py[i], px[i2], py[i2], px[j2], py[j2]);
+                var d3 = Orient(px[j], py[j], px[j2], py[j2], px[i], py[i]);
+                var d4 = Orient(px[j], py[j], px[j2], py[j2], px[i2], py[i2]);
+                if (d1 * d2 < 0 && d3 * d4 < 0)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static int Orient(long ax, long ay, long bx, long by, long cx, long cy)
+        => Math.Sign(((bx - ax) * (cy - ay)) - ((by - ay) * (cx - ax)));
 
     /// <summary>Površina prstena [mm²] (apsolutna).</summary>
     internal static double RingAreaMm2(IReadOnlyList<Point2> ring)
