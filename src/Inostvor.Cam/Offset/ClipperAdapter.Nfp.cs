@@ -57,7 +57,7 @@ internal static partial class ClipperAdapter
     /// tada koristi Clipperov put.
     /// </summary>
     internal static List<Point2>? MinkowskiDiffConvolutionOuter(
-        IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path, out int segments)
+        IReadOnlyList<Point2> pattern, IReadOnlyList<Point2> path, out int segments, bool allowTrace = true)
     {
         segments = 0;
         var prof = NfpShadow.Profile;   // INOSTVOR_NFP_PROFILE: samo mjerenje faza, ne mijenja rezultat
@@ -82,6 +82,60 @@ internal static partial class ClipperAdapter
         }
 
         var t2 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        List<Point2>? outer;
+        long unionTicks = 0;
+        if (NfpShadow.Verify)
+        {
+            // Provjera (INOSTVOR_NFP_VERIFY=1): praćenje se računa i usporedi s Clipperom, a KORISTI SE Clipperov rezultat.
+            var traced = TraceOuter(cycles, out var verifyStatus);
+            outer = OuterByUnion(cycles);
+            Inostvor.Core.Services.NfpArrangeStats.AddTrace((int)verifyStatus, 0);
+            if (traced is not null && outer is not null)
+            {
+                Inostvor.Core.Services.NfpArrangeStats.AddTraceVerify(
+                    SymmetricDifferenceAreaMm2(traced, outer), RingAreaMm2(outer), RingPerimeterMm(outer), traced.Count, outer.Count);
+            }
+        }
+        else
+        {
+            var tt0 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+            List<Point2>? traced = null;
+            var status = OuterTraceStatus.Ok;
+            if (allowTrace)
+            {
+                traced = TraceOuter(cycles, out status);
+            }
+
+            if (prof && allowTrace)
+            {
+                Inostvor.Core.Services.NfpArrangeStats.AddTrace((int)status, System.Diagnostics.Stopwatch.GetTimestamp() - tt0);
+            }
+
+            if (traced is not null)
+            {
+                outer = traced;
+            }
+            else
+            {
+                // Povrat na Clipper.Union (referentni algoritam).
+                var u0 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+                outer = OuterByUnion(cycles);
+                unionTicks = prof ? System.Diagnostics.Stopwatch.GetTimestamp() - u0 : 0L;
+            }
+        }
+
+        if (prof)
+        {
+            Inostvor.Core.Services.NfpArrangeStats.AddConvPhases(
+                t1 - t0, t2 - t1, 0, unionTicks, 0, ax.Length + px.Length, segments, outer?.Count ?? 0);
+        }
+
+        return outer;
+    }
+
+    /// <summary>Referentni put: <c>Clipper.Union</c> (NonZero) svih lanaca konvolucije + prsten najveće površine.</summary>
+    internal static List<Point2>? OuterByUnion(List<(long X, long Y)[]> cycles)
+    {
         var paths = new Paths64(cycles.Count);
         foreach (var cycle in cycles)
         {
@@ -94,18 +148,25 @@ internal static partial class ClipperAdapter
             paths.Add(c);
         }
 
-        var t3 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
-        var union = Clipper.Union(paths, FillRule.NonZero);
-        var t4 = prof ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
-        var outer = OuterOf(union);
-        if (prof)
+        return OuterOf(Clipper.Union(paths, FillRule.NonZero));
+    }
+
+    /// <summary>Vlastito praćenje vanjskog obrisa (bez Clippera); <c>null</c> kad odustane — status kaže zašto.</summary>
+    internal static List<Point2>? TraceOuter(List<(long X, long Y)[]> cycles, out OuterTraceStatus status)
+    {
+        status = NfpOuterBoundary.TryTrace(cycles, out var ring);
+        if (status != OuterTraceStatus.Ok)
         {
-            var t5 = System.Diagnostics.Stopwatch.GetTimestamp();
-            Inostvor.Core.Services.NfpArrangeStats.AddConvPhases(
-                t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, ax.Length + px.Length, segments, outer?.Count ?? 0);
+            return null;
         }
 
-        return outer;
+        var result = new List<Point2>(ring.Count);
+        foreach (var (x, y) in ring)
+        {
+            result.Add(new Point2(x / Scale, y / Scale));
+        }
+
+        return result;
     }
 
     /// <summary>Površina simetrične razlike dvaju prstenova [mm²] — mjera GEOMETRIJSKE jednakosti (0 = isti oblik).</summary>
@@ -120,6 +181,41 @@ internal static partial class ClipperAdapter
 
         return area / (Scale * Scale);
     }
+
+    /// <summary>Dijagnostika: najveći dijelovi simetrične razlike dvaju prstenova (površina i okvir u mm).</summary>
+    internal static string DescribeDifference(IReadOnlyList<Point2> a, IReadOnlyList<Point2> b)
+    {
+        var xor = Clipper.Xor([ToPath(a)], [ToPath(b)], FillRule.NonZero);
+        var parts = xor
+            .Select(p => (Area: Math.Abs(Clipper.Area(p)) / (Scale * Scale), Box: Clipper.GetBounds(p)))
+            .OrderByDescending(x => x.Area)
+            .Take(5)
+            .Select(x => FormattableString.Invariant(
+                $"A={x.Area:0.0000} mm² okvir ({x.Box.left / Scale:0.000}; {x.Box.top / Scale:0.000})–({x.Box.right / Scale:0.000}; {x.Box.bottom / Scale:0.000}) = {(x.Box.right - x.Box.left) / Scale:0.000}×{(x.Box.bottom - x.Box.top) / Scale:0.000} mm"));
+        return FormattableString.Invariant($"{xor.Count} dijelova: ") + string.Join(" | ", parts);
+    }
+
+    /// <summary>Opseg prstena [mm].</summary>
+    internal static double RingPerimeterMm(IReadOnlyList<Point2> ring)
+    {
+        var sum = 0.0;
+        for (var i = 0; i < ring.Count; i++)
+        {
+            var p = ring[i];
+            var q = ring[(i + 1) % ring.Count];
+            sum += Math.Sqrt(((q.X - p.X) * (q.X - p.X)) + ((q.Y - p.Y) * (q.Y - p.Y)));
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Granica „geometrijski jednako" za dva prstena istog NFP-a na rešetki od 1 µm: svaki vrh se zaokružuje na µm, pa razlika po bridu raste s
+    /// duljinom ruba — zato je granica TRAKA širine 0,25 µm uz cijeli opseg (opažena razlika Clippera i praćenja ≈ 0,16 najgoreg slučaja od 1 µm),
+    /// ne samo udio površine. Podnožje 0,01 mm² i 1e-5 površine kao dosad.
+    /// </summary>
+    internal static double RoundingLimitMm2(IReadOnlyList<Point2> ring)
+        => Math.Max(0.01, Math.Max(1e-5 * RingAreaMm2(ring), 2.5e-4 * RingPerimeterMm(ring)));
 
     /// <summary>Površina prstena [mm²] (apsolutna).</summary>
     internal static double RingAreaMm2(IReadOnlyList<Point2> ring)

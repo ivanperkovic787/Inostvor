@@ -40,9 +40,18 @@ public sealed class NfpConvolutionParityTests
         var conv = ClipperAdapter.MinkowskiDiffConvolutionOuter(pattern, path, out _);
         Assert.NotNull(conv);
         var d = ClipperAdapter.SymmetricDifferenceAreaMm2(conv, reference);
-        Assert.True(
-            d < Math.Max(Tol, 1e-5 * ClipperAdapter.RingAreaMm2(reference)),
-            FormattableString.Invariant($"konvolucija se razlikuje od Clippera: razlika {d:0.0000} mm², Clipper {ClipperAdapter.RingAreaMm2(reference):0.00}, konvolucija {ClipperAdapter.RingAreaMm2(conv):0.00}"));
+        var limit = Math.Max(Tol, ClipperAdapter.RoundingLimitMm2(reference));
+        if (d >= limit)
+        {
+            // Dijagnostika: isti lanci, ali unija bez praćenja obrisa — odakle razlika?
+            var union = ClipperAdapter.MinkowskiDiffConvolutionOuter(pattern, path, out _, allowTrace: false);
+            var extra = union is null
+                ? "unija null"
+                : FormattableString.Invariant(
+                    $"praćenje↔unija {ClipperAdapter.SymmetricDifferenceAreaMm2(conv, union):0.0000} mm² ({ClipperAdapter.DescribeDifference(conv, union)}); unija↔Blokovi {ClipperAdapter.SymmetricDifferenceAreaMm2(union, reference):0.0000} mm²; vrhova praćenje {conv.Count}, unija {union.Count}, Blokovi {reference.Count}");
+            Assert.Fail(
+                FormattableString.Invariant($"konvolucija se razlikuje od Clippera: razlika {d:0.0000} mm², Clipper {ClipperAdapter.RingAreaMm2(reference):0.00}, konvolucija {ClipperAdapter.RingAreaMm2(conv):0.00}. {extra}"));
+        }
     }
 
     public static TheoryData<string, int, int> Shapes()

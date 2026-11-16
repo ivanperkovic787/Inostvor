@@ -27,6 +27,12 @@ internal static class NfpShadow
     /// <summary><c>INOSTVOR_NFP_PROFILE=1</c> — mjerenje faza NFP-a i obrnutih parova. Zadano isključeno.</summary>
     internal static bool Profile { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_PROFILE") == "1";
 
+    /// <summary>
+    /// <c>INOSTVOR_NFP_VERIFY=1</c> (uz <c>INOSTVOR_NFP_CONV=1</c>) — samo PROVJERA: praćenje obrisa se računa i uspoređuje s Clipper.Union (simetrična
+    /// razlika, broj vrhova), a u rasporedu se koristi Clipperov rezultat. Zadano isključeno.
+    /// </summary>
+    internal static bool Verify { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_VERIFY") == "1";
+
     internal static void Compare(
         NestingPolygon stationary, NestingPolygon moving, IReadOnlyList<Point2> reference, long clipperTicks, long clipperAlloc)
     {

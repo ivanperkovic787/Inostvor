@@ -64,6 +64,10 @@ public sealed class NfpArrangeStats
             _bN = _bPairs = _bWall = _bSum = _bCrit = _bIdeal = 0;
             _cvN = _cvScale = _cvCycles = _cvBuild = _cvUnion = _cvOuter = _cvIn = _cvSeg = _cvOut = 0;
             _rfN = _rfTicks = 0;
+            _trN = _trOk = _trTicks = 0;
+            Array.Clear(TraceFail);
+            _tvN = _tvBad = _tvSameVertices = _tvSumTrace = _tvSumRef = _tvTight = 0;
+            _tvMax = _tvMaxRel = _tvMaxRound = 0;
             Array.Clear(BatchHist);
         }
     }
@@ -172,6 +176,98 @@ public sealed class NfpArrangeStats
 
     private static long _cvN, _cvScale, _cvCycles, _cvBuild, _cvUnion, _cvOuter, _cvIn, _cvSeg, _cvOut;
     private static long _rfN, _rfTicks;
+    private static long _trN, _trOk, _trTicks;
+    private static readonly long[] TraceFail = new long[16];
+    private static long _tvN, _tvBad, _tvSameVertices, _tvSumTrace, _tvSumRef, _tvTight;
+    private static double _tvMax, _tvMaxRel, _tvMaxRound;
+
+    // Redoslijed = Inostvor.Cam.Nesting.OuterTraceStatus.
+    private static readonly string[] TraceNames =
+    [
+        "Ok", "prazno", "kolinearno preklapanje", "T-spoj", "tri segmenta u točki", "bridovi istog smjera", "slijepi vrh",
+        "limit koraka", "druga komponenta", "degeneriran obris", "izvan raspona", "dodir obrisa u točki",
+    ];
+
+    /// <summary>Dijagnostika (<c>INOSTVOR_NFP_PROFILE=1</c>): ishod praćenja vanjskog obrisa za jedan par (status = <c>OuterTraceStatus</c>) i trajanje.</summary>
+    public static void AddTrace(int status, long ticks)
+    {
+        lock (Gate)
+        {
+            _trN++;
+            _trTicks += ticks;
+            if (status == 0)
+            {
+                _trOk++;
+            }
+            else if (status > 0 && status < TraceFail.Length)
+            {
+                TraceFail[status]++;
+            }
+        }
+    }
+
+    /// <summary>Dijagnostika (<c>INOSTVOR_NFP_VERIFY=1</c>): usporedba praćenja i Clipper.Union za isti par.</summary>
+    public static void AddTraceVerify(double diffMm2, double areaMm2, double perimeterMm, int traceVertices, int referenceVertices)
+    {
+        lock (Gate)
+        {
+            _tvN++;
+
+            // Granica zaokruživanja na µm: traka 0,25 µm uz cijeli opseg (najgori slučaj je 1 µm), uz podnožje 0,01 mm² i 1e-5 površine.
+            var limit = Math.Max(0.01, Math.Max(1e-5 * areaMm2, 2.5e-4 * perimeterMm));
+            if (diffMm2 > limit)
+            {
+                _tvBad++;
+            }
+
+            if (diffMm2 <= Math.Max(1e-3, 1e-7 * areaMm2))
+            {
+                _tvTight++;
+            }
+
+            _tvMax = Math.Max(_tvMax, diffMm2);
+            _tvMaxRel = Math.Max(_tvMaxRel, areaMm2 > 0 ? diffMm2 / areaMm2 : 0.0);
+            _tvMaxRound = Math.Max(_tvMaxRound, perimeterMm > 0 ? diffMm2 / (1e-3 * perimeterMm) : 0.0);
+            _tvSumTrace += traceVertices;
+            _tvSumRef += referenceVertices;
+            if (traceVertices == referenceVertices)
+            {
+                _tvSameVertices++;
+            }
+        }
+    }
+
+    private static string DescribeTrace()
+    {
+        lock (Gate)
+        {
+            if (_trN == 0 && _tvN == 0)
+            {
+                return string.Empty;
+            }
+
+            var fails = new List<string>();
+            for (var i = 1; i < TraceFail.Length; i++)
+            {
+                if (TraceFail[i] > 0)
+                {
+                    fails.Add(string.Create(CultureInfo.InvariantCulture, $"{(i < TraceNames.Length ? TraceNames[i] : "status " + i)} {TraceFail[i]}"));
+                }
+            }
+
+            var text = string.Create(
+                CultureInfo.InvariantCulture,
+                $" [Obris] praćenje: pokušaja {_trN}, uspjelo {_trOk} ({_trOk / (double)Math.Max(1, _trN) * 100:0.0} %), vrijeme {Ms(_trTicks):0} ms (prosj. {Ms(_trTicks) / Math.Max(1, _trN):0.000} ms/par); odustalo: {(fails.Count > 0 ? string.Join(", ", fails) : "ništa")}.");
+            if (_tvN > 0)
+            {
+                text += string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" Provjera prema Clipper.Union: uspoređeno {_tvN}, max razlika {_tvMax:0.0000} mm² (relativno {_tvMaxRel:0.0e+0}, {_tvMaxRound:0.00} od trake širine 1 µm uz opseg; 1,0 = najgori slučaj zaokruživanja), iznad praga {_tvBad}, ispod 1e-3 mm²/1e-7 {_tvTight}, isti broj vrhova {_tvSameVertices}, prosj. vrhova praćenje {_tvSumTrace / (double)_tvN:0.0} / Clipper {_tvSumRef / (double)_tvN:0.0}.");
+            }
+
+            return text;
+        }
+    }
 
     /// <summary>Dijagnostika (<c>INOSTVOR_NFP_PROFILE=1</c>): faze jednog konvolucijskog NFP-a.</summary>
     public static void AddConvPhases(
@@ -424,7 +520,7 @@ public sealed class NfpArrangeStats
             + $"Analiza parova: različitih oblika {geometries}, kutova {rotations}, varijanti nepomičnih {stationaryVariants} / pomičnih {movingVariants}, parova s već izračunatim obrnutim parom {reflectable}, izravnih parova s istim (oblik, oblik, relativni kut) kao već izračunat {rotEquivalent}. "
             + $"Premještanje u rupe: {rounds} krugova, {Ms(relocateTicks):0} ms. "
             + $"Komad×kut: {Evaluations}; NFP-ova {Nfps}, prosj. vrhova {avgVertices:0}; kandidata {Candidates}, provjereno {Checked}.")
-            + DescribeShadow() + DescribeConv() + DescribeProfile();
+            + DescribeShadow() + DescribeConv() + DescribeTrace() + DescribeProfile();
     }
 }
 
