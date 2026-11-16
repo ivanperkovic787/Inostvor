@@ -937,7 +937,40 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     }
 
     /// <summary>Deduplikacija na rešetki, pa (Y, X) uzlazno — poredak koji daje bottom-left izbor.</summary>
-    private static List<Point2> Dedup(List<Point2> tocke)
+    internal static List<Point2> Dedup(List<Point2> tocke)
+    {
+        // Ključ rešetke računa se JEDNOM po točki (ne pri svakoj usporedbi sortiranja). Prvi nailazak zadržava svoju točku;
+        // ključevi nakon dedupa su jedinstveni, pa je poredak (Y, X) jednoznačan — isti skup i isti redoslijed kao DedupReferentno.
+        var vidjeno = new HashSet<(long Y, long X)>(tocke.Count);
+        var kljucevi = new List<(long Y, long X, Point2 P)>(tocke.Count);
+        foreach (var p in tocke)
+        {
+            var y = Kvant(p.Y);
+            var x = Kvant(p.X);
+            if (vidjeno.Add((y, x)))
+            {
+                kljucevi.Add((y, x, p));
+            }
+        }
+
+        var polje = kljucevi.ToArray();
+        Array.Sort(polje, static (a, b) =>
+        {
+            var y = a.Y.CompareTo(b.Y);
+            return y != 0 ? y : a.X.CompareTo(b.X);
+        });
+
+        var rezultat = new List<Point2>(polje.Length);
+        foreach (var k in polje)
+        {
+            rezultat.Add(k.P);
+        }
+
+        return rezultat;
+    }
+
+    /// <summary>Izvorna verzija — ostaje SAMO kao referenca za test jednakosti.</summary>
+    internal static List<Point2> DedupReferentno(List<Point2> tocke)
     {
         var vidjeno = new HashSet<(long X, long Y)>();
         var rezultat = new List<Point2>(tocke.Count);
