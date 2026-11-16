@@ -452,6 +452,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         var korak = Math.Max((ifp.MaxY - ifp.MinY) / 16.0, 5.0);
         var visina = korak;
         var kLo = donja;
+        var blokator = -1;   // NFP koji je odbio prethodni kandidat — preživljava trake iste orijentacije
 
         while (kLo < gornja)
         {
@@ -473,7 +474,7 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 foreach (var t in kandidati)
                 {
                     stats.Checked++;
-                    if (Valjan(t, ifp, nfpovi, prof))
+                    if (Valjan(t, ifp, nfpovi, ref blokator, prof))
                     {
                         return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
                     }
@@ -655,12 +656,13 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         stats.GenerateTicks += checkStart - generateStart;
         stats.Candidates += kandidati.Count;
 
+        var blokator = -1;
         try
         {
             foreach (var t in kandidati)
             {
                 stats.Checked++;
-                if (Valjan(t, ifp, nfpovi))
+                if (Valjan(t, ifp, nfpovi, ref blokator))
                 {
                     // Rub plohe je tvrda granica: kandidat prihvaćen uz ε vraća se u IFP.
                     return new Point2(Math.Clamp(t.X, ifp.MinX, ifp.MaxX), Math.Clamp(t.Y, ifp.MinY, ifp.MaxY));
@@ -727,7 +729,12 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         return Dedup(sirovi);
     }
 
-    private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats? prof = null)
+    /// <summary>
+    /// Kandidat je valjan SAMO ako ga nijedan NFP ne odbija (I preko svih NFP-ova) — redoslijed testova ne utječe na ishod.
+    /// <paramref name="blokator"/> je indeks NFP-a koji je odbio prethodni kandidat ISTE orijentacije: prvo se testira on
+    /// (susjedni kandidati po (Y, X) najčešće padaju na isti NFP). Egzaktno, ništa se ne preskače.
+    /// </summary>
+    private bool Valjan(Point2 t, Aabb ifp, List<Nfp> nfpovi, ref int blokator, NfpArrangeStats? prof = null)
     {
         if (prof is not null)
         {
@@ -744,51 +751,68 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
             return false;
         }
 
+        if ((uint)blokator < (uint)nfpovi.Count && Odbija(nfpovi[blokator], t, prof))
+        {
+            if (prof is not null)
+            {
+                prof.ProfRejNfp++;
+                prof.ProfSameBlocker++;
+            }
+
+            return false;
+        }
+
         for (var i = 0; i < nfpovi.Count; i++)
         {
-            var nfp = nfpovi[i];
-            if (prof is not null)
+            if (i == blokator)
             {
-                prof.ProfNfpTests++;
+                continue;   // već testiran
             }
 
-            if (_prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
+            if (Odbija(nfpovi[i], t, prof))
             {
-                continue;   // izvan okvira ne može biti unutar poligona — egzaktan preskok
-            }
-
-            if (prof is not null)
-            {
-                prof.ProfPip++;
-            }
-
-            // Unutrašnjost, ne granica: udaljenost = ε je dopušten kontakt.
-            if (Unutra(nfp, t))
-            {
+                blokator = i;
                 if (prof is not null)
                 {
-                    prof.ProfBlizu++;
+                    prof.ProfRejNfp++;
                 }
 
-                if (!BlizuRuba(nfp, t))
-                {
-                    if (prof is not null)
-                    {
-                        prof.ProfRejNfp++;
-                        if (prof.ProfLastBlocker == i)
-                        {
-                            prof.ProfSameBlocker++;
-                        }
-
-                        prof.ProfLastBlocker = i;
-                    }
-
-                    return false;
-                }
+                return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Odbija li NFP točku: unutrašnjost, ne granica — udaljenost ≤ ε od ruba je dopušten kontakt.</summary>
+    private bool Odbija(Nfp nfp, Point2 t, NfpArrangeStats? prof)
+    {
+        if (prof is not null)
+        {
+            prof.ProfNfpTests++;
+        }
+
+        if (_prefilter && !nfp.Okvir.Contains(t, PrefilterMargin))
+        {
+            return false;   // izvan okvira ne može biti unutar poligona — egzaktan preskok
+        }
+
+        if (prof is not null)
+        {
+            prof.ProfPip++;
+        }
+
+        if (!Unutra(nfp, t))
+        {
+            return false;
+        }
+
+        if (prof is not null)
+        {
+            prof.ProfBlizu++;
+        }
+
+        return !BlizuRuba(nfp, t);
     }
 
     private bool Unutra(Nfp nfp, Point2 t)
