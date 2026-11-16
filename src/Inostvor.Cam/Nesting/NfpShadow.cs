@@ -22,7 +22,15 @@ internal static class NfpShadow
     internal static bool Enabled { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_SHADOW") == "1";
 
     /// <summary><c>INOSTVOR_NFP_CONV=1</c> — NFP računa konvolucija (povrat na Clipper kad vrati null). Zadano isključeno.</summary>
-    internal static bool UseConvolution { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV") == "1";
+    internal static bool UseConvolution => ConvolutionOverride ?? ConvolutionFromEnvironment;
+
+    private static readonly bool ConvolutionFromEnvironment = Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV") == "1";
+
+    /// <summary>
+    /// SAMO ZA TESTOVE (usporedba cijelog rasporeda, <c>NfpLayoutEquivalenceTests</c>): prisilno uključuje/isključuje konvoluciju neovisno o env varijabli;
+    /// <c>null</c> = prema <c>INOSTVOR_NFP_CONV</c>. Globalno stanje — testovi koji ga mijenjaju moraju raditi sami (kolekcija bez paralelizma).
+    /// </summary>
+    internal static bool? ConvolutionOverride { get; set; }
 
     /// <summary><c>INOSTVOR_NFP_PROFILE=1</c> — mjerenje faza NFP-a i obrnutih parova. Zadano isključeno.</summary>
     internal static bool Profile { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_PROFILE") == "1";
