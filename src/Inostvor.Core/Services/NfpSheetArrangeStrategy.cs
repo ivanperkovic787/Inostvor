@@ -244,7 +244,9 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            return PretraziJezgra(input, nfp, progress, preskoci, stats, cancellationToken);
+            var slaganje = PretraziJezgra(input, nfp, progress, preskoci, stats, cancellationToken);
+            NfpLayoutDump.Write(input, slaganje.Smjesteni, preskoci);
+            return slaganje;
         }
         finally
         {
