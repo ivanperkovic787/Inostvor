@@ -902,6 +902,12 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
             bMaxY[j] = Math.Max(p.Y, q.Y) + margina;
         }
 
+        if (b.Count >= MrezaPragB && (long)a.Count * b.Count >= MrezaPragPar)
+        {
+            PresjeciMreza(a, b, bMinX, bMaxX, bMinY, bMaxY, rezultat);
+            return rezultat;
+        }
+
         foreach (var sa in a)
         {
             var aMinX = Math.Min(sa.StartPoint.X, sa.EndPoint.X);
@@ -923,6 +929,120 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         }
 
         return rezultat;
+    }
+
+    private const int MrezaPragB = 32;
+
+    private const long MrezaPragPar = 4096;
+
+    /// <summary>
+    /// Isti skup i ISTI redoslijed kao naivna petlja: segmenti od <paramref name="b"/> ulaze u 2D rešetku, za svaki segment od
+    /// <paramref name="a"/> skupe se kandidati iz njegovih ćelija, prođu ISTI test okvira, sortiraju se uzlazno po indeksu j i tek tada
+    /// idu u <c>TryIntersect</c>. Rešetka samo izbacuje parove čiji se okviri ne dodiruju — egzaktan preskok, ne aproksimacija.
+    /// </summary>
+    private static void PresjeciMreza(
+        List<LineSeg> a, List<LineSeg> b, double[] bMinX, double[] bMaxX, double[] bMinY, double[] bMaxY, List<Point2> rezultat)
+    {
+        var minX = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        var minY = double.PositiveInfinity;
+        var maxY = double.NegativeInfinity;
+        for (var j = 0; j < b.Count; j++)
+        {
+            minX = Math.Min(minX, bMinX[j]);
+            maxX = Math.Max(maxX, bMaxX[j]);
+            minY = Math.Min(minY, bMinY[j]);
+            maxY = Math.Max(maxY, bMaxY[j]);
+        }
+
+        var n = Math.Clamp((int)Math.Sqrt(b.Count), 2, 128);
+        var sirinaX = Math.Max((maxX - minX) / n, 1e-9);
+        var sirinaY = Math.Max((maxY - minY) / n, 1e-9);
+
+        int Ix(double x) => Math.Clamp((int)((x - minX) / sirinaX), 0, n - 1);
+        int Iy(double y) => Math.Clamp((int)((y - minY) / sirinaY), 0, n - 1);
+
+        // CSR: brojanje, pa punjenje (bez lista po ćeliji).
+        var pocetak = new int[(n * n) + 1];
+        for (var j = 0; j < b.Count; j++)
+        {
+            for (var iy = Iy(bMinY[j]); iy <= Iy(bMaxY[j]); iy++)
+            {
+                for (var ix = Ix(bMinX[j]); ix <= Ix(bMaxX[j]); ix++)
+                {
+                    pocetak[(iy * n) + ix + 1]++;
+                }
+            }
+        }
+
+        for (var c = 0; c < n * n; c++)
+        {
+            pocetak[c + 1] += pocetak[c];
+        }
+
+        var sadrzaj = new int[pocetak[n * n]];
+        var popunjeno = new int[n * n];
+        for (var j = 0; j < b.Count; j++)
+        {
+            for (var iy = Iy(bMinY[j]); iy <= Iy(bMaxY[j]); iy++)
+            {
+                for (var ix = Ix(bMinX[j]); ix <= Ix(bMaxX[j]); ix++)
+                {
+                    var c = (iy * n) + ix;
+                    sadrzaj[pocetak[c] + popunjeno[c]++] = j;
+                }
+            }
+        }
+
+        var oznaka = new int[b.Count];
+        var kandidati = new int[b.Count];
+        var trenutna = 0;
+        foreach (var sa in a)
+        {
+            var aMinX = Math.Min(sa.StartPoint.X, sa.EndPoint.X);
+            var aMaxX = Math.Max(sa.StartPoint.X, sa.EndPoint.X);
+            var aMinY = Math.Min(sa.StartPoint.Y, sa.EndPoint.Y);
+            var aMaxY = Math.Max(sa.StartPoint.Y, sa.EndPoint.Y);
+            if (aMaxX < minX || aMinX > maxX || aMaxY < minY || aMinY > maxY)
+            {
+                continue;   // izvan svih okvira od b
+            }
+
+            trenutna++;
+            var broj = 0;
+            for (var iy = Iy(aMinY); iy <= Iy(aMaxY); iy++)
+            {
+                for (var ix = Ix(aMinX); ix <= Ix(aMaxX); ix++)
+                {
+                    var c = (iy * n) + ix;
+                    for (var k = pocetak[c]; k < pocetak[c + 1]; k++)
+                    {
+                        var j = sadrzaj[k];
+                        if (oznaka[j] == trenutna)
+                        {
+                            continue;
+                        }
+
+                        oznaka[j] = trenutna;
+                        if (aMaxX < bMinX[j] || aMinX > bMaxX[j] || aMaxY < bMinY[j] || aMinY > bMaxY[j])
+                        {
+                            continue;
+                        }
+
+                        kandidati[broj++] = j;
+                    }
+                }
+            }
+
+            Array.Sort(kandidati, 0, broj);
+            for (var k = 0; k < broj; k++)
+            {
+                if (LineLineIntersection.TryIntersect(sa, b[kandidati[k]], out var tocka))
+                {
+                    rezultat.Add(tocka);
+                }
+            }
+        }
     }
 
     /// <summary>Izvorna naivna verzija — ostaje SAMO kao referenca za test jednakosti.</summary>

@@ -48,6 +48,45 @@ public sealed class PresjeciParityTests
     }
 
     [Fact]
+    public void RubniSlucajevi_Mreza_IstiKaoNaivno()
+    {
+        var rnd = new Random(7);
+
+        // Svi segmenti b na jednoj vodoravnoj liniji (nulta visina okvira), a a su dugi i uglavnom ih sijeku.
+        var b = new List<LineSeg>();
+        for (var i = 0; i < 60; i++)
+        {
+            b.Add(new LineSeg(new Point2(i * 3.0, 5.0), new Point2((i * 3.0) + 2.0, 5.0)));
+        }
+
+        var a = new List<LineSeg>();
+        for (var i = 0; i < 80; i++)
+        {
+            a.Add(new LineSeg(new Point2(rnd.NextDouble() * 180.0, -50.0), new Point2(rnd.NextDouble() * 180.0, 60.0)));
+        }
+
+        AssertIsto(NfpSheetArrangeStrategy.PresjeciReferentno(a, b), NfpSheetArrangeStrategy.Presjeci(a, b));
+
+        // Veliki ulaz s vrlo dugim i vrlo kratkim segmentima zajedno.
+        var velikiA = Random(rnd, 400, 1000, false);
+        var velikiB = Random(rnd, 500, 1000, true);
+        AssertIsto(NfpSheetArrangeStrategy.PresjeciReferentno(velikiA, velikiB), NfpSheetArrangeStrategy.Presjeci(velikiA, velikiB));
+
+        // Obrnuti redoslijed argumenata (a i b zamijene uloge).
+        AssertIsto(NfpSheetArrangeStrategy.PresjeciReferentno(velikiB, velikiA), NfpSheetArrangeStrategy.Presjeci(velikiB, velikiA));
+    }
+
+    private static void AssertIsto(List<Point2> expected, List<Point2> actual)
+    {
+        Assert.Equal(expected.Count, actual.Count);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.Equal(expected[i].X, actual[i].X);
+            Assert.Equal(expected[i].Y, actual[i].Y);
+        }
+    }
+
+    [Fact]
     public void DodirUnutarTolerancije_Zadrzan()
     {
         // b završava u Geometric/2 od a: TryIntersect ga prihvaća, pa ga mora prihvatiti i preskakanje po okvirima.
