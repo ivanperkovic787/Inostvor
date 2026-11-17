@@ -255,8 +255,9 @@ internal static class PostSequenceEngine
                 RapidZ(b, state, dialect, values[0].Number!.Value);
                 // JEDNA interpolirana niska: spajanje dviju s + daje string, a Invariant trazi
                 // FormattableString. Ista zamka vec je jednom prosla kroz ManufacturingReportBuilder.
+                var machinePoint = state.ToMachine(context.PiercePoint);
                 b.Line(FormattableString.Invariant(
-                    $"{dialect.RapidCode} X{b.Number(Machine(dialect, context.PiercePoint.X - state.WorkOrigin.X))} Y{b.Number(Machine(dialect, context.PiercePoint.Y - state.WorkOrigin.Y))}"));
+                    $"{dialect.RapidCode} X{b.Number(Machine(dialect, machinePoint.X))} Y{b.Number(Machine(dialect, machinePoint.Y))}"));
                 state.LastMotionCode = dialect.RapidCode;
                 break;
 

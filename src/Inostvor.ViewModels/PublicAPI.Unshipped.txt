@@ -794,6 +794,9 @@ Inostvor.ViewModels.NestingViewModel.PositionYText.set -> void
 Inostvor.ViewModels.NestingViewModel.CanApplyPosition.get -> bool
 Inostvor.ViewModels.NestingViewModel.ApplyPositionCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SheetWorkOrigin.get -> Inostvor.Kernel.Primitives.Point2?
+Inostvor.ViewModels.NestingViewModel.SheetWorkRotationDegrees.get -> int
+Inostvor.ViewModels.NestingViewModel.WorkRotationChoices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.NestingViewModel.SetWorkRotation(int degrees) -> void
 Inostvor.ViewModels.NestingViewModel.WorkOriginAnchors.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.OriginAnchor>!
 Inostvor.ViewModels.NestingViewModel.WorkOriginLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.CanSetWorkOrigin.get -> bool

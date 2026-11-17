@@ -42,11 +42,33 @@ internal sealed class EmitterState
     /// </summary>
     public Point2 WorkOrigin { get; set; } = Point2.Origin;
 
+    /// <summary>
+    /// Rotacija koordinatnog sustava stroja: kut OS-ZA X stroja mjeren suprotno od kazaljke na satu od osi X lima
+    /// (0, 90, 180, 270). 0 = zadano (X udesno, Y gore). Npr. ishodište gore lijevo, X dolje, Y udesno = 270.
+    /// </summary>
+    public int WorkRotationDegrees { get; set; }
+
     /// <summary>Početak nove emisije — jedina točka na kojoj stanje nastaje.</summary>
-    public void Reset(Point2 workOrigin)
+    public void Reset(Point2 workOrigin, int workRotationDegrees = 0)
     {
         LastMotionCode = null;
         LastFeed = null;
         WorkOrigin = workOrigin;
+        WorkRotationDegrees = workRotationDegrees;
     }
+
+    /// <summary>
+    /// Točka lima → sustav stroja [mm]: <c>R(−θ)·(p − WorkOrigin)</c>. Za 0° je račun jednak starom (<c>p − WorkOrigin</c>), bez ikakve
+    /// trigonometrije; ostali kutovi su točni umnošci 90°, pa nema grešaka zaokruživanja.
+    /// </summary>
+    public (double X, double Y) ToMachine(Point2 p) => ToMachineVector(p.X - WorkOrigin.X, p.Y - WorkOrigin.Y);
+
+    /// <summary>Vektor (razlika točaka, npr. I/J luka) → sustav stroja: samo rotacija, bez pomaka ishodišta.</summary>
+    public (double X, double Y) ToMachineVector(double dx, double dy) => WorkRotationDegrees switch
+    {
+        90 => (dy, -dx),
+        180 => (-dx, -dy),
+        270 => (-dy, dx),
+        _ => (dx, dy),
+    };
 }

@@ -88,7 +88,7 @@ internal class GCodePostBase : IPostProcessor
         var warnings = new List<string>();
         CollectDialectWarnings(warnings);
         // C: jedino mjesto gdje pomak lim → stroj stupa na snagu.
-        State.Reset(sheet.WorkOrigin);
+        State.Reset(sheet.WorkOrigin, sheet.WorkRotationDegrees);
         _errors.Clear();
 
         // ADR-046 §5.4: brojač je KONTINUIRAN kroz cijeli lim — teče i preko prijelaza između komada.
@@ -235,7 +235,7 @@ internal class GCodePostBase : IPostProcessor
     {
         b.Line(FormattableString.Invariant($"{Dialect.RapidCode} Z{b.Number(U(Profile.SafeZ))}"));
         b.Line(FormattableString.Invariant(
-            $"{Dialect.RapidCode} X{b.Number(X(sequence.PiercePoint.X))} Y{b.Number(Y(sequence.PiercePoint.Y))}"));
+            $"{Dialect.RapidCode} X{b.Number(MachineX(sequence.PiercePoint))} Y{b.Number(MachineY(sequence.PiercePoint))}"));
         State.LastMotionCode = Dialect.RapidCode;
     }
 
@@ -354,8 +354,8 @@ internal class GCodePostBase : IPostProcessor
                     words.Add(code);
                 }
 
-                words.Add("X" + b.Number(X(line.EndPoint.X)));
-                words.Add("Y" + b.Number(Y(line.EndPoint.Y)));
+                words.Add("X" + b.Number(MachineX(line.EndPoint)));
+                words.Add("Y" + b.Number(MachineY(line.EndPoint)));
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));
                 State.LastMotionCode = code;
@@ -368,17 +368,17 @@ internal class GCodePostBase : IPostProcessor
                 var words = new List<string>
                 {
                     code,
-                    "X" + b.Number(X(arc.EndPoint.X)),
-                    "Y" + b.Number(Y(arc.EndPoint.Y)),
+                    "X" + b.Number(MachineX(arc.EndPoint)),
+                    "Y" + b.Number(MachineY(arc.EndPoint)),
                     // Inkrementalno: I/J su VEKTOR (razlika dviju točaka), pa nul-točka lima na njih ne
-                    // djeluje — pomak ishodišta se pokrati. Apsolutno: I/J su POLOŽAJ središta, dakle
-                    // ista koordinata kao X/Y i mora proći kroz istu pretvorbu u sustav stroja.
+                    // djeluje — pomak ishodišta se pokrati, ali ROTACIJA sustava stroja ga okreće. Apsolutno: I/J su
+                    // POLOŽAJ središta, dakle ista koordinata kao X/Y i mora proći kroz istu pretvorbu u sustav stroja.
                     "I" + b.Number(Dialect.ArcCenterMode == ArcCenterMode.Absolute
-                        ? X(arc.Center.X)
-                        : U(arc.Center.X - arc.StartPoint.X)),
+                        ? MachineX(arc.Center)
+                        : MachineVectorX(arc.Center, arc.StartPoint)),
                     "J" + b.Number(Dialect.ArcCenterMode == ArcCenterMode.Absolute
-                        ? Y(arc.Center.Y)
-                        : U(arc.Center.Y - arc.StartPoint.Y)),
+                        ? MachineY(arc.Center)
+                        : MachineVectorY(arc.Center, arc.StartPoint)),
                 };
                 AppendFeed(b, words, move.FeedRate);
                 b.Line(string.Join(' ', words));
@@ -403,15 +403,24 @@ internal class GCodePostBase : IPostProcessor
         => Dialect.Units == UnitsMode.Inches ? millimeters / 25.4 : millimeters;
 
     /// <summary>
-    /// C: APSOLUTNA X u sustavu stroja — koordinata lima umanjena za nul-točku, pa pretvorena u jedinice.
+    /// C: APSOLUTNA X u sustavu stroja — točka lima umanjena za nul-točku (i zarotirana), pa pretvorena u jedinice.
     ///
     /// Redoslijed je bitan: pomak se radi u milimetrima, a tek onda ide pretvorba. Obrnuto bi značilo
     /// oduzimanje milimetara od inča.
     /// </summary>
-    protected double X(double sheetMillimeters) => U(sheetMillimeters - State.WorkOrigin.X);
+    protected double MachineX(Point2 sheetPoint) => U(State.ToMachine(sheetPoint).X);
 
-    /// <inheritdoc cref="X"/>
-    protected double Y(double sheetMillimeters) => U(sheetMillimeters - State.WorkOrigin.Y);
+    /// <summary>
+    /// C: APSOLUTNA Y u sustavu stroja — vidi <see cref="MachineX"/>. Uz rotaciju sustava stroja (<c>WorkRotationDegrees</c>)
+    /// X i Y se vežu, pa se točka preslikava cijela, a ne koordinata po koordinata.
+    /// </summary>
+    protected double MachineY(Point2 sheetPoint) => U(State.ToMachine(sheetPoint).Y);
+
+    /// <summary>X komponenta vektora <c>to − from</c> u sustavu stroja (samo rotacija).</summary>
+    protected double MachineVectorX(Point2 to, Point2 from) => U(State.ToMachineVector(to.X - from.X, to.Y - from.Y).X);
+
+    /// <summary>Y komponenta vektora <c>to − from</c> u sustavu stroja (samo rotacija).</summary>
+    protected double MachineVectorY(Point2 to, Point2 from) => U(State.ToMachineVector(to.X - from.X, to.Y - from.Y).Y);
 
     private string Substitute(string template, int sequenceCount, double cutLength, double totalTimeSeconds)
         => template

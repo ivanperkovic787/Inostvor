@@ -11,4 +11,4 @@ namespace Inostvor.Rendering.Scene;
 /// <para>Single Part: <see cref="Bounds"/> = <c>placement.BoundingBox</c> (AABB rotiranog DIJELA na limu,
 /// ne lim), <see cref="Origin"/> = <c>placement.Position</c> (kamo part-(0,0) padne na lim — pivot rotacije).</para>
 /// </summary>
-public sealed record ReferenceFrame(Aabb Bounds, Point2 Origin);
+public sealed record ReferenceFrame(Aabb Bounds, Point2 Origin, int RotationDegrees = 0);

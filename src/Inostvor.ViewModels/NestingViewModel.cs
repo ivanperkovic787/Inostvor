@@ -2574,30 +2574,58 @@ public sealed partial class NestingViewModel : ObservableObject
             return;
         }
 
-        ApplyWorkOrigin(layout, sheet, OriginAnchorService.AnchorPoint(bounds, anchor));
+        // Nova nul-točka počinje s rotacijom 0° (X udesno, Y gore); rotaciju operater zatim bira izričito.
+        ApplyWorkOrigin(layout, sheet, OriginAnchorService.AnchorPoint(bounds, anchor), 0);
     }
 
-    /// <summary>C: vrati nul-točku u donji lijevi kut lima — ishodište u kojem je lim i nacrtan.</summary>
+    /// <summary>
+    /// Rotacija koordinatnog sustava stroja otvorenog lima: kut osi X stroja od osi X lima suprotno od kazaljke (0/90/180/270).
+    /// Zadano 0 (X udesno, Y gore). Kao i nul-točka djeluje ISKLJUČIVO pri emisiji G-koda i na crtež osi — raspored se ne mijenja.
+    /// </summary>
+    public int SheetWorkRotationDegrees => OpenSheet?.WorkRotationDegrees ?? 0;
+
+    /// <summary>Dopuštene rotacije sustava stroja (ponuda u izborniku nul-točke).</summary>
+    public IReadOnlyList<int> WorkRotationChoices { get; } = [0, 90, 180, 270];
+
+    /// <summary>
+    /// Postavi rotaciju sustava stroja, uz ZADRŽANU nul-točku. Jedan poziv = jedan korak povijesti. Vrijednost se svodi na 0/90/180/270
+    /// (npr. −90 → 270); sve drugo se ignorira.
+    /// </summary>
+    public void SetWorkRotation(int degrees)
+    {
+        if (degrees % 90 != 0
+            || OpenSheet is not { } sheet
+            || _job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        ApplyWorkOrigin(layout, sheet, sheet.WorkOrigin, ((degrees % 360) + 360) % 360);
+    }
+
+    /// <summary>C: vrati nul-točku u donji lijevi kut lima i sustav stroja u zadani položaj (X udesno, Y gore).</summary>
     [RelayCommand(CanExecute = nameof(CanSetWorkOrigin))]
     private void ResetWorkOrigin()
     {
         if (OpenSheet is { } sheet && _job.NestingLayout is { } layout)
         {
-            ApplyWorkOrigin(layout, sheet, Point2.Origin);
+            ApplyWorkOrigin(layout, sheet, Point2.Origin, 0);
         }
     }
 
-    private void ApplyWorkOrigin(NestingLayout layout, NestedSheet sheet, Point2 origin)
+    private void ApplyWorkOrigin(NestingLayout layout, NestedSheet sheet, Point2 origin, int rotationDegrees)
     {
-        if (sheet.WorkOrigin == origin)
+        if (sheet.WorkOrigin == origin && sheet.WorkRotationDegrees == rotationDegrees)
         {
-            return;   // ista točka → nema promjene, nema koraka povijesti
+            return;   // ista točka i rotacija → nema promjene, nema koraka povijesti
         }
 
         // `countsChanged: false` — broj komada se ne dira. Putanja se preračunava jer prolazi kroz
-        // `RebuildPlacements`, ali REZULTAT joj je identičan: nul-točka ne ulazi ni u jedan njezin ulaz.
-        ReplaceSheet(layout, sheet with { WorkOrigin = origin }, countsChanged: false, description: "Nul-točka lima");
+        // `RebuildPlacements`, ali REZULTAT joj je identičan: nul-točka ni rotacija ne ulaze ni u jedan njezin ulaz.
+        ReplaceSheet(
+            layout, sheet with { WorkOrigin = origin, WorkRotationDegrees = rotationDegrees }, countsChanged: false, description: "Nul-točka lima");
         OnPropertyChanged(nameof(SheetWorkOrigin));
+        OnPropertyChanged(nameof(SheetWorkRotationDegrees));
         OnPropertyChanged(nameof(WorkOriginLabel));
         OnPropertyChanged(nameof(SelectedWorkOriginAnchor));
     }
@@ -2642,9 +2670,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// sidara, iako je riječ o polaznoj vrijednosti.</para>
     /// </summary>
     public string WorkOriginLabel => SheetWorkOrigin is { } o
-        ? o == Point2.Origin
+        ? o == Point2.Origin && SheetWorkRotationDegrees == 0
             ? "Default (donji lijevi kut)"
-            : FormattableString.Invariant($"{o.X:0.#}, {o.Y:0.#}")
+            : "0,0"   // nova nula je baza: piše samo 0,0, a smjer osi X/Y vidi se na crtežu
         : "";
 
     // ---- N6.0: margina i razmak LIMA ----------------------------------------------------------------
@@ -3322,6 +3350,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // C: nul-točka se mijenja s limom (otvaranje, zatvaranje, promjena zalihe), pa prati istu obnovu.
         OnPropertyChanged(nameof(SheetWorkOrigin));
+        OnPropertyChanged(nameof(SheetWorkRotationDegrees));
         OnPropertyChanged(nameof(WorkOriginLabel));
         OnPropertyChanged(nameof(SelectedWorkOriginAnchor));
         OnPropertyChanged(nameof(CanSetWorkOrigin));

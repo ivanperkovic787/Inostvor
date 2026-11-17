@@ -889,6 +889,23 @@ public sealed partial class MainWindow : Window
     public string AnchorGlyph(Inostvor.Core.Services.OriginAnchor? selected, string anchor)
         => string.Equals(selected?.ToString(), anchor, StringComparison.Ordinal) ? "◉" : "○";
 
+    /// <summary>Rotacija sustava stroja (gumb u izborniku nul-točke): „◉ 90°" za aktivnu, „○ 90°" za ostale. Isti razlog za x:Bind funkciju kao <see cref="AnchorGlyph"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public string RotationLabel(int current, int degrees)
+        => (current == degrees ? "◉ " : "○ ") + degrees.ToString(System.Globalization.CultureInfo.InvariantCulture) + "°";
+
+    /// <summary>Rotacija sustava stroja otvorenog lima. `Tag` nosi kut u stupnjevima (0/90/180/270).</summary>
+    private void OnWorkRotationClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string text }
+            && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var degrees))
+        {
+            ViewModel.Nesting.SetWorkRotation(degrees);
+        }
+    }
+
     /// <summary>
     /// Redoslijed rezanja: ponovni klik na pritisnutu strategiju = povratak na ručni (ništa se ne mijenja).
     /// Klik na drugu = primjena na komade otvorenog lima, UZ POTVRDU (raspored je operaterov rad; Undo vraća).

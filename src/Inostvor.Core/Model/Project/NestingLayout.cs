@@ -106,6 +106,16 @@ public sealed record NestedSheet
     /// </summary>
     public Point2 WorkOrigin { get; init; } = Point2.Origin;
 
+    /// <summary>
+    /// ROTACIJA koordinatnog sustava stroja uz <see cref="WorkOrigin"/>: kut osi X stroja mjeren od osi X lima suprotno od kazaljke na satu.
+    /// Dopušteno 0, 90, 180, 270; <c>0</c> je zadano (X udesno, Y gore) i ostavlja izlaz bajt-identičan starom. Npr. ishodište gore lijevo,
+    /// X dolje, Y udesno = 270.
+    ///
+    /// <para>Kao i <see cref="WorkOrigin"/> NIJE transformacija geometrije: raspored, redoslijed i putanja ostaju u koordinatama lima, a
+    /// pri emisiji se svaka točka preslika <c>R(−θ)·(p − WorkOrigin)</c>. Promjena rotacije mijenja samo tekst programa i prikaz osi.</para>
+    /// </summary>
+    public int WorkRotationDegrees { get; init; }
+
     /// <summary>Iskorištenost lima [0..1] — udio površine pokriven dijelovima.</summary>
     public double Utilization { get; init; }
 

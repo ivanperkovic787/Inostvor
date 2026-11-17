@@ -56,6 +56,7 @@ public sealed class SheetProgramComposer : ISheetProgramComposer
                 // C: nul-točka se SAMO PRENOSI iz rasporeda. Composer je ne tumači i ne primjenjuje —
                 // operacije ostaju u koordinatama lima, a pomak radi tek post pri emisiji.
                 WorkOrigin = sheet.WorkOrigin,
+                WorkRotationDegrees = sheet.WorkRotationDegrees,
 
                 // N4b: statistika iz STVARNOG lanca po limu, ne zbroj po-operacijskih statistika.
                 //

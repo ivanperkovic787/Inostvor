@@ -1835,6 +1835,28 @@
                       <Border Height="1" Margin="2,8,2,6"
                               Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+                      <!-- ROTACIJA koordinatnog sustava stroja uz odabranu nul-točku (kut osi X stroja od osi X lima, suprotno od kazaljke).
+                           0° = zadano (X udesno, Y gore). Djeluje samo na os na crtežu i na G-kod; raspored komada se ne mijenja. -->
+                      <TextBlock Text="Rotacija osi" FontSize="12" Margin="2,0,2,4"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Tag="0" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X udesno, Y gore (zadano)"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 0), Mode=OneWay}" />
+                        <Button Tag="90" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X gore, Y ulijevo"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 90), Mode=OneWay}" />
+                        <Button Tag="180" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X ulijevo, Y dolje"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 180), Mode=OneWay}" />
+                        <Button Tag="270" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X dolje, Y udesno"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 270), Mode=OneWay}" />
+                      </StackPanel>
+
+                      <Border Height="1" Margin="2,8,2,6"
+                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
                       <!-- RESET JE OVDJE, NE U TRACI (nalaz Ivana). Kao zaseban gumb sa zavinutom strelicom
                            bio je gotovo nerazlučiv od ↶ Undo — operater ga je pritiskao misleći da poništava
                            zadnju radnju, a on vraća nul-točku. Ovdje je uz sidra kojima i pripada, s tekstom
@@ -1843,7 +1865,7 @@
                               Background="Transparent" BorderThickness="0" Padding="8,6"
                               Content="Vrati na kut lima"
                               Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
-                              ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima" />
+                              ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima i osi u zadani položaj (X udesno, Y gore)" />
                     </StackPanel>
                   </Flyout>
                 </DropDownButton.Flyout>

@@ -1586,7 +1586,7 @@ public sealed class SceneRenderer : IDisposable
         DrawOriginMarker(canvas, camera, originPoint);
     }
 
-    private void DrawOriginMarker(SKCanvas canvas, Camera2D camera, Point2 originPoint)
+    private void DrawOriginMarker(SKCanvas canvas, Camera2D camera, Point2 originPoint, int rotationDegrees = 0)
     {
         // Origin (0,0) križ: kratke osi X+ (desno) i Y+ (gore) + „0,0" label (ADR-022) da se ne izgubi.
         // U Single Partu „0,0" = nul-točka dijela na svojoj placed poziciji (reference.Origin), inače svjetska nula.
@@ -1594,6 +1594,12 @@ public sealed class SceneRenderer : IDisposable
         var ox = (float)origin.X;
         var oy = (float)origin.Y;
         const float axis = 52f;   // 2× (vidi komentar uz _originXStroke)
+        if (rotationDegrees != 0)
+        {
+            DrawRotatedOriginMarker(canvas, ox, oy, axis, rotationDegrees);
+            return;
+        }
+
         canvas.DrawLine(ox, oy, ox + axis, oy, _originXStroke);
         canvas.DrawLine(ox, oy, ox, oy - axis, _originYStroke);
         canvas.DrawCircle(ox, oy, 5f, _originDot);
@@ -1602,9 +1608,52 @@ public sealed class SceneRenderer : IDisposable
         // koji je X a koji Y — boja to govori tek onome tko konvenciju već zna. Vrh pokriva kraj linije.
         DrawAxisHead(canvas, ox + axis, oy, dx: -1f, dy: 0f, _originDot);   // X+ → desno
         DrawAxisHead(canvas, ox, oy - axis, dx: 0f, dy: 1f, _originYFill);  // Y+ → gore (zaslonski Y je obrnut)
+        DrawAxisLetter(canvas, "X", ox + axis, oy, 1f, 0f);
+        DrawAxisLetter(canvas, "Y", ox, oy - axis, 0f, -1f);
 
         // Natpis ide DESNO-DOLJE od križa, izvan obje osi: X+ je desno, Y+ gore, pa je taj kvadrant prazan.
         canvas.DrawText("0,0", ox + 10f, oy + 20f, SKTextAlign.Left, _dimFont, _dimTextPaint);
+    }
+
+    /// <summary>Slovo osi („X"/„Y") iza vrha strelice, u smjeru osi (<paramref name="dirX"/>, <paramref name="dirY"/> su zaslonski jedinični smjer).</summary>
+    private void DrawAxisLetter(SKCanvas canvas, string letter, float tipX, float tipY, float dirX, float dirY)
+    {
+        const float gap = 12f;
+        canvas.DrawText(letter, tipX + (dirX * gap), tipY + (dirY * gap) + 5f, SKTextAlign.Center, _dimFont, _dimTextPaint);
+    }
+
+    /// <summary>
+    /// Oznaka ishodišta kad je koordinatni sustav stroja ZAROTIRAN (90/180/270). Os X stroja ide u smjeru <c>(cosθ, sinθ)</c> u koordinatama lima,
+    /// os Y u <c>(−sinθ, cosθ)</c>; zaslonski Y je obrnut. Zadani sustav (0°) crta stari kod, bez ove metode.
+    /// </summary>
+    private void DrawRotatedOriginMarker(SKCanvas canvas, float ox, float oy, float axis, int rotationDegrees)
+    {
+        var (cx, cy) = rotationDegrees switch
+        {
+            90 => (0f, 1f),
+            180 => (-1f, 0f),
+            270 => (0f, -1f),
+            _ => (1f, 0f),
+        };
+
+        // Smjerovi na zaslonu (Y obrnut): X stroja = (cx, −cy), Y stroja = (sin→ −cy, cos→ cx) pa zaslonski (−cy, −cx).
+        var xsx = cx;
+        var xsy = -cy;
+        var ysx = -cy;
+        var ysy = -cx;
+
+        canvas.DrawLine(ox, oy, ox + (xsx * axis), oy + (xsy * axis), _originXStroke);
+        canvas.DrawLine(ox, oy, ox + (ysx * axis), oy + (ysy * axis), _originYStroke);
+        canvas.DrawCircle(ox, oy, 5f, _originDot);
+        DrawAxisHead(canvas, ox + (xsx * axis), oy + (xsy * axis), dx: -xsx, dy: -xsy, _originDot);
+        DrawAxisHead(canvas, ox + (ysx * axis), oy + (ysy * axis), dx: -ysx, dy: -ysy, _originYFill);
+        DrawAxisLetter(canvas, "X", ox + (xsx * axis), oy + (xsy * axis), xsx, xsy);
+        DrawAxisLetter(canvas, "Y", ox + (ysx * axis), oy + (ysy * axis), ysx, ysy);
+
+        // Natpis u kvadrantu izvan obje osi: duž X stroja prema van, a od Y stroja natrag — kao u zadanom crtežu.
+        var lx = (xsx * 10f) - (ysx * 20f);
+        var ly = (xsy * 10f) - (ysy * 20f);
+        canvas.DrawText("0,0", ox + lx, oy + ly, lx >= 0f ? SKTextAlign.Left : SKTextAlign.Right, _dimFont, _dimTextPaint);
     }
 
     /// <summary>
@@ -1640,7 +1689,7 @@ public sealed class SceneRenderer : IDisposable
         var label = FormattableString.Invariant($"{bounds.Width:0.#} × {bounds.Height:0.#} mm");
         canvas.DrawText(label, (float)topLeft.X + 2f, (float)topLeft.Y - 8f, SKTextAlign.Left, _dimFont, _dimTextPaint);
 
-        DrawOriginMarker(canvas, camera, originPoint);
+        DrawOriginMarker(canvas, camera, originPoint, reference?.RotationDegrees ?? 0);
     }
 
     /// <summary>

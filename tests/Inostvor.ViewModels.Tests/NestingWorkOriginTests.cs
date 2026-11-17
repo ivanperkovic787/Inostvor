@@ -207,6 +207,107 @@ public sealed class NestingWorkOriginTests
         nesting.WorkOriginLabel.ShouldBe("Default (donji lijevi kut)"); // vidi OtvoreniLim_NulaJeUKutu
     }
 
+    // ---- Rotacija sustava stroja ---------------------------------------------------------------------
+
+    [Fact]
+    public void Rotacija_ZadanoJeNula()
+    {
+        var nesting = WithParts(1);
+
+        nesting.SheetWorkRotationDegrees.ShouldBe(0);
+        nesting.WorkOriginLabel.ShouldBe("Default (donji lijevi kut)");   // zadano: natpis nepromijenjen
+    }
+
+    /// <summary>Zarotirani sustav ili nova nula: natpis je samo „0,0" (smjer osi vidi se na crtežu), bez koordinata i bez opisa smjera.</summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void Rotacija_PostavljaSeIZadrzavaNulu(int degrees)
+    {
+        var nesting = WithParts(1);
+        nesting.SetWorkOriginAnchor(OriginAnchor.TopLeft);
+        var nula = nesting.SheetWorkOrigin;
+
+        nesting.SetWorkRotation(degrees);
+
+        nesting.SheetWorkRotationDegrees.ShouldBe(degrees);
+        nesting.SheetWorkOrigin.ShouldBe(nula);
+        nesting.WorkOriginLabel.ShouldBe("0,0");
+    }
+
+    [Fact]
+    public void NovaNulTocka_NatpisJeSamoNulaNula()
+    {
+        var nesting = WithParts(1);
+
+        nesting.SetWorkOriginAnchor(OriginAnchor.Center);
+
+        nesting.WorkOriginLabel.ShouldBe("0,0");
+    }
+
+    /// <summary>Nova nul-točka je (0,0) s rotacijom 0°: odabir sidra poništava ranije postavljenu rotaciju.</summary>
+    [Fact]
+    public void NovaNulTocka_PoceSRotacijomNula()
+    {
+        var nesting = WithParts(1);
+        nesting.SetWorkOriginAnchor(OriginAnchor.TopLeft);
+        nesting.SetWorkRotation(270);
+
+        nesting.SetWorkOriginAnchor(OriginAnchor.Center);
+
+        nesting.SheetWorkRotationDegrees.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Rotacija_NegativniKutSeSvodiNaPozitivni_NeispravanSeIgnorira()
+    {
+        var nesting = WithParts(1);
+
+        nesting.SetWorkRotation(-90);
+        nesting.SheetWorkRotationDegrees.ShouldBe(270);
+
+        nesting.SetWorkRotation(45);   // nije umnožak 90° → ignorira se
+        nesting.SheetWorkRotationDegrees.ShouldBe(270);
+    }
+
+    /// <summary>Rotacija je stvar emisije i crteža osi: putanja, gabarit, pozicije i redoslijed ostaju doslovno isti.</summary>
+    [Fact]
+    public void Rotacija_NeDiraNistaNizvodno()
+    {
+        var nesting = WithParts(3);
+        var putanjaPrije = nesting.SheetToolpath.ShouldNotBeNull();
+        var gabaritPrije = nesting.SheetCutBounds!.Value;
+        var pozicijePrije = nesting.OpenSheet.ShouldNotBeNull().Placements
+            .Select(p => (p.Id, p.Position, p.RotationDegrees)).ToList();
+
+        nesting.SetWorkRotation(270);
+
+        var putanjaPoslije = nesting.SheetToolpath.ShouldNotBeNull();
+        putanjaPoslije.Sequences.Count.ShouldBe(putanjaPrije.Sequences.Count);
+        for (var i = 0; i < putanjaPrije.Sequences.Count; i++)
+        {
+            putanjaPoslije.Sequences[i].PiercePoint.ShouldBe(putanjaPrije.Sequences[i].PiercePoint);
+        }
+
+        nesting.SheetCutBounds!.Value.ShouldBe(gabaritPrije);
+        nesting.OpenSheet.ShouldNotBeNull().Placements
+            .Select(p => (p.Id, p.Position, p.RotationDegrees)).ShouldBe(pozicijePrije);
+    }
+
+    [Fact]
+    public void Rotacija_VracaSeKomandomVratiNaKutLima()
+    {
+        var nesting = WithParts(1);
+        nesting.SetWorkOriginAnchor(OriginAnchor.TopLeft);
+        nesting.SetWorkRotation(270);
+
+        nesting.ResetWorkOriginCommand.Execute(null);
+
+        nesting.SheetWorkRotationDegrees.ShouldBe(0);
+        nesting.SheetWorkOrigin.ShouldBe(Point2.Origin);
+    }
+
     // ---- JEZGRA: što se NE mijenja -------------------------------------------------------------------
 
     /// <summary>

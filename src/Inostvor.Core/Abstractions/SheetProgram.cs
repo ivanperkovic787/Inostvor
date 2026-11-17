@@ -58,6 +58,12 @@ public sealed record SheetProgram
     /// </summary>
     public Point2 WorkOrigin { get; init; } = Point2.Origin;
 
+    /// <summary>
+    /// SNAPSHOT rotacije koordinatnog sustava stroja (<c>NestedSheet.WorkRotationDegrees</c>: 0/90/180/270, kut osi X stroja od osi X lima
+    /// suprotno od kazaljke). Kao i <see cref="WorkOrigin"/> — SAMO ZA EMISIJU, operacije ostaju u koordinatama lima.
+    /// </summary>
+    public int WorkRotationDegrees { get; init; }
+
     public required SheetStatistics Statistics { get; init; }
 }
 

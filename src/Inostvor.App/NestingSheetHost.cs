@@ -125,7 +125,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
     /// gdje je stajao, mijenja se samo odakle se njegove koordinate broje prema stroju.
     /// </summary>
     public ReferenceFrame? Reference => _nesting.OpenSheetBounds is { } sheetBounds
-        ? new ReferenceFrame(sheetBounds, _nesting.SheetWorkOrigin ?? Point2.Origin)
+        ? new ReferenceFrame(sheetBounds, _nesting.SheetWorkOrigin ?? Point2.Origin, _nesting.SheetWorkRotationDegrees)
         : null;
 
     private string _hudName = string.Empty;

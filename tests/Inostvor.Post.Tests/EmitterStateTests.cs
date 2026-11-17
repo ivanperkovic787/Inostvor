@@ -94,6 +94,74 @@ public sealed class EmitterStateTests
         druga.ShouldBe(prva);
     }
 
+    // ---- Rotacija sustava stroja ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Rotacija 0° je zadano i NE smije promijeniti račun: <c>p − nula</c>, bez trigonometrije. Ostali kutovi su točni umnošci 90°
+    /// (<c>R(−θ)·(p − nula)</c>), pa su brojevi izvedeni po definiciji, a ne zaokruženi. Točka (30,20), nula (10,5) → d = (20,15).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 20.0, 15.0)]
+    [InlineData(90, 15.0, -20.0)]
+    [InlineData(180, -20.0, -15.0)]
+    [InlineData(270, -15.0, 20.0)]
+    public void ToMachine_Rotacije(int degrees, double expectedX, double expectedY)
+    {
+        var state = new EmitterState();
+        state.Reset(new Point2(10, 5), degrees);
+
+        var m = state.ToMachine(new Point2(30, 20));
+
+        m.X.ShouldBe(expectedX);
+        m.Y.ShouldBe(expectedY);
+    }
+
+    /// <summary>Vektor (npr. I/J luka) se samo rotira, nula ga ne pomiče.</summary>
+    [Theory]
+    [InlineData(0, 3.0, 4.0)]
+    [InlineData(90, 4.0, -3.0)]
+    [InlineData(180, -3.0, -4.0)]
+    [InlineData(270, -4.0, 3.0)]
+    public void ToMachineVector_SamoRotira(int degrees, double expectedX, double expectedY)
+    {
+        var state = new EmitterState();
+        state.Reset(new Point2(100, 100), degrees);
+
+        var v = state.ToMachineVector(3.0, 4.0);
+
+        v.X.ShouldBe(expectedX);
+        v.Y.ShouldBe(expectedY);
+    }
+
+    /// <summary>
+    /// Ishodište gore lijevo, X dolje, Y udesno (primjer Ivana) = 270°: točka koja je na limu desno od nule ima Y stroja &gt; 0, a točka
+    /// ispod nule (manji Y lima) ima X stroja &gt; 0.
+    /// </summary>
+    [Fact]
+    public void Rotacija270_IshodisteGoreLijevo_XDolje_YUdesno()
+    {
+        var state = new EmitterState();
+        state.Reset(new Point2(0, 100), 270);   // nula u gornjem lijevom kutu lima visine 100
+
+        var desno = state.ToMachine(new Point2(30, 100));   // 30 desno od nule
+        var dolje = state.ToMachine(new Point2(0, 60));     // 40 ispod nule
+
+        desno.X.ShouldBe(0.0);
+        desno.Y.ShouldBe(30.0);
+        dolje.X.ShouldBe(40.0);
+        dolje.Y.ShouldBe(0.0);
+    }
+
+    [Fact]
+    public void Reset_BezRotacije_PostavljaNulu()
+    {
+        var state = new EmitterState { WorkRotationDegrees = 90 };
+
+        state.Reset(new Point2(1, 2));
+
+        state.WorkRotationDegrees.ShouldBe(0);
+    }
+
     // ---- LastFeed ------------------------------------------------------------------------------------
 
     /// <summary>

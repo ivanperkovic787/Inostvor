@@ -928,6 +928,10 @@ static Inostvor.Core.Services.PlacementOrientation.ToggleMirror(Inostvor.Core.Mo
 static Inostvor.Core.Services.PlacementOrientation.MoveTo(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours, Inostvor.Kernel.Primitives.Point2 corner) -> Inostvor.Core.Model.Project.Placement!
 Inostvor.Core.Model.Project.NestedSheet.WorkOrigin.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Core.Model.Project.NestedSheet.WorkOrigin.init -> void
+Inostvor.Core.Model.Project.NestedSheet.WorkRotationDegrees.get -> int
+Inostvor.Core.Model.Project.NestedSheet.WorkRotationDegrees.init -> void
+Inostvor.Core.Abstractions.SheetProgram.WorkRotationDegrees.get -> int
+Inostvor.Core.Abstractions.SheetProgram.WorkRotationDegrees.init -> void
 Inostvor.Core.Abstractions.SheetProgram.WorkOrigin.get -> Inostvor.Kernel.Primitives.Point2
 Inostvor.Core.Abstractions.SheetProgram.WorkOrigin.init -> void
 static Inostvor.Core.Services.OriginAnchorService.AnchorPoint(Inostvor.Kernel.Primitives.Aabb b, Inostvor.Core.Services.OriginAnchor anchor) -> Inostvor.Kernel.Primitives.Point2
