@@ -1666,9 +1666,11 @@ public sealed class SceneRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(scene);
 
-        if (!_layers.HasFlag(ViewportLayers.Reference) || scene.SegmentCount == 0)
+        // Prazna scena BEZ zadanog okvira nema što referencirati. S okvirom (prazan lim u nestingu) se crta: ishodište i osi moraju
+        // biti vidljivi i prije prvog komada, jer operater upravo na praznom limu bira nul-točku i rotaciju.
+        if (!_layers.HasFlag(ViewportLayers.Reference) || (scene.SegmentCount == 0 && reference is null))
         {
-            return; // sloj isključen ili prazna scena — nema što referencirati
+            return;
         }
 
         // ADR-035 (2·C-3b1b): override ILI default — bez posebnog Job/Single-Part slučaja u rendereru.

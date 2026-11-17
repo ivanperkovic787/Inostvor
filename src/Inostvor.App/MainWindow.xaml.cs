@@ -896,6 +896,27 @@ public sealed partial class MainWindow : Window
     public string RotationLabel(int current, int degrees)
         => (current == degrees ? "◉ " : "○ ") + degrees.ToString(System.Globalization.CultureInfo.InvariantCulture) + "°";
 
+    /// <summary>Gumb nul-točke na traci otvara/zatvara pomičan panel nul-točke (plutajući, ne Flyout — ostaje otvoren dok se gleda lim).</summary>
+    private void OnWorkOriginToggleClick(object sender, RoutedEventArgs e)
+        => WorkOriginPanel.Visibility = WorkOriginPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnWorkOriginPanelClose(object sender, RoutedEventArgs e)
+        => WorkOriginPanel.Visibility = Visibility.Collapsed;
+
+    /// <summary>
+    /// Povlačenje panela za naslov. Granice su platno lima (ne cijeli prozor): panel ne ulazi u traku ni uz rub, uz razmak od 12 px
+    /// (zadani položaj je uz lijevi rub s istim razmakom, pa je 0 najmanji pomak).
+    /// </summary>
+    private void OnWorkOriginPanelDelta(object sender, Microsoft.UI.Xaml.Input.ManipulationDeltaRoutedEventArgs e)
+    {
+        const double margin = 12;
+        var maxX = Math.Max(0, NestingSheetCanvas.ActualWidth - WorkOriginPanel.ActualWidth - (2 * margin));
+        var maxY = Math.Max(0, NestingSheetCanvas.ActualHeight - WorkOriginPanel.ActualHeight - (2 * margin));
+        WorkOriginPanelMove.TranslateX = Math.Clamp(WorkOriginPanelMove.TranslateX + e.Delta.Translation.X, 0, maxX);
+        WorkOriginPanelMove.TranslateY = Math.Clamp(WorkOriginPanelMove.TranslateY + e.Delta.Translation.Y, 0, maxY);
+        e.Handled = true;
+    }
+
     /// <summary>Rotacija sustava stroja otvorenog lima. `Tag` nosi kut u stupnjevima (0/90/180/270).</summary>
     private void OnWorkRotationClick(object sender, RoutedEventArgs e)
     {

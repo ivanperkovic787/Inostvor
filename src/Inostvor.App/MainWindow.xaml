@@ -1770,8 +1770,9 @@
               <!-- C: NUL-TOČKA LIMA — točka koju stroj vidi kao X0 Y0. Raspored, putanja i sve koordinate u
                    sučelju ostaju u koordinatama lima; mijenja se samo ono što izlazi u G-kod. -->
               <AppBarSeparator />
-              <DropDownButton IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
-                              ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}">
+              <Button IsEnabled="{x:Bind ViewModel.Nesting.CanSetWorkOrigin, Mode=OneWay}"
+                      Click="OnWorkOriginToggleClick"
+                      ToolTipService.ToolTip="Nul-točka i osi lima">
                 <!-- Ikona nul-točke: osi X (desno) i Y (gore) iz ishodišta, strelice na krajevima. -->
                 <Viewbox Width="18" Height="18">
                   <Canvas Width="18" Height="18">
@@ -1781,95 +1782,7 @@
                              Fill="{ThemeResource AccentFillColorDefaultBrush}" />
                   </Canvas>
                 </Viewbox>
-                <DropDownButton.Flyout>
-                  <!-- RASTER 3×3, isti vizualni jezik kao Single Part (◉ = aktivno sidro, ○ = ostala).
-                       Tekstualni popis od devet redaka nije pokazivao GDJE je nula, a devet imena („Sredina
-                       lijevo"…) traži čitanje ondje gdje mreža pokazuje položaj izravno. Raster je UNUTAR
-                       flyouta — širinu trake ne dira.
-
-                       Obični `Flyout`, ne `MenuFlyout`: MenuFlyout prima samo stavke izbornika, a ovo je mreža. -->
-                  <Flyout Placement="Bottom">
-                    <StackPanel MinWidth="130">
-                      <TextBlock Text="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}" FontSize="12" Margin="2,0,2,6"
-                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <Grid HorizontalAlignment="Left">
-                        <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                      </Grid.RowDefinitions>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <Button Grid.Row="0" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="TopLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-lijevo"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopLeft'), Mode=OneWay}" />
-                      <Button Grid.Row="0" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="TopCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-sredina"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopCenter'), Mode=OneWay}" />
-                      <Button Grid.Row="0" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="TopRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-desno"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopRight'), Mode=OneWay}" />
-                      <Button Grid.Row="1" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="MiddleLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-lijevo"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleLeft'), Mode=OneWay}" />
-                      <Button Grid.Row="1" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="Center" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Središte"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'Center'), Mode=OneWay}" />
-                      <Button Grid.Row="1" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="MiddleRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-desno"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleRight'), Mode=OneWay}" />
-                      <Button Grid.Row="2" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="BottomLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-lijevo (kut lima)"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomLeft'), Mode=OneWay}" />
-                      <Button Grid.Row="2" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="BottomCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-sredina"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomCenter'), Mode=OneWay}" />
-                      <Button Grid.Row="2" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
-                              Tag="BottomRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-desno"
-                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomRight'), Mode=OneWay}" />
-                      </Grid>
-
-                      <Border Height="1" Margin="2,8,2,6"
-                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-                      <!-- ROTACIJA koordinatnog sustava stroja uz odabranu nul-točku (kut osi X stroja od osi X lima, suprotno od kazaljke).
-                           0° = zadano (X udesno, Y gore). Djeluje samo na os na crtežu i na G-kod; raspored komada se ne mijenja. -->
-                      <TextBlock Text="Rotacija osi" FontSize="12" Margin="2,0,2,4"
-                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <StackPanel Orientation="Horizontal" Spacing="2">
-                        <Button Tag="0" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
-                                ToolTipService.ToolTip="X udesno, Y gore (zadano)"
-                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 0), Mode=OneWay}" />
-                        <Button Tag="90" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
-                                ToolTipService.ToolTip="X gore, Y ulijevo"
-                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 90), Mode=OneWay}" />
-                        <Button Tag="180" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
-                                ToolTipService.ToolTip="X ulijevo, Y dolje"
-                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 180), Mode=OneWay}" />
-                        <Button Tag="270" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
-                                ToolTipService.ToolTip="X dolje, Y udesno"
-                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 270), Mode=OneWay}" />
-                      </StackPanel>
-
-                      <Border Height="1" Margin="2,8,2,6"
-                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-                      <!-- RESET JE OVDJE, NE U TRACI (nalaz Ivana). Kao zaseban gumb sa zavinutom strelicom
-                           bio je gotovo nerazlučiv od ↶ Undo — operater ga je pritiskao misleći da poništava
-                           zadnju radnju, a on vraća nul-točku. Ovdje je uz sidra kojima i pripada, s tekstom
-                           umjesto glifa, i traka gubi strelicu koja je zbunjivala. -->
-                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                              Background="Transparent" BorderThickness="0" Padding="8,6"
-                              Content="Vrati na kut lima"
-                              Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
-                              ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima i osi u zadani položaj (X udesno, Y gore)" />
-                    </StackPanel>
-                  </Flyout>
-                </DropDownButton.Flyout>
-              </DropDownButton>
+              </Button>
 
               <!-- N6.0 (D3): MARGINA I RAZMAK su svojstvo OVOG lima (ne profila posla). Gumb pokazuje vrijednosti,
                    flyout ih uređuje uz oznaku izvora (tehnologija / zadano / ručno). Promjena ne pomiče komade —
@@ -2085,6 +1998,106 @@
         <controls:CanvasView Grid.Row="1" x:Name="NestingSheetCanvas"
                              Context="{x:Bind NestingSheetHost}" ShowReference="True"
                              ContextMenuRequested="OnSheetContextMenuRequested" />
+
+        <!-- NUL-TOČKA LIMA kao POMIČAN PLUTAJUĆI PANEL (ne Flyout): ostaje otvoren dok operater gleda što odabir radi na limu, može se
+             povući za naslov, a zadano stoji uz lijevi rub platna (ispod trake, s razmakom od ruba). -->
+        <Border x:Name="WorkOriginPanel" Grid.Row="1" Visibility="Collapsed"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
+                CornerRadius="8" BorderThickness="1"
+                Background="{ThemeResource FlyoutPresenterBackground}"
+                BorderBrush="{ThemeResource FlyoutBorderThemeBrush}">
+          <Border.RenderTransform>
+            <CompositeTransform x:Name="WorkOriginPanelMove" />
+          </Border.RenderTransform>
+          <StackPanel Width="250">
+            <Grid Background="Transparent" Padding="12,6,4,6"
+                  ManipulationMode="TranslateX,TranslateY" ManipulationDelta="OnWorkOriginPanelDelta"
+                  ToolTipService.ToolTip="Povuci za pomicanje">
+              <TextBlock Text="Nul-točka lima" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Button HorizontalAlignment="Right" Content="&#x2715;" FontSize="11" Padding="8,3"
+                      Background="Transparent" BorderThickness="0" Click="OnWorkOriginPanelClose"
+                      ToolTipService.ToolTip="Zatvori" />
+            </Grid>
+            <StackPanel Margin="12,0,12,10">
+                      <TextBlock Text="{x:Bind ViewModel.Nesting.WorkOriginLabel, Mode=OneWay}" FontSize="12" Margin="2,0,2,6"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <Grid HorizontalAlignment="Left">
+                        <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                      </Grid.RowDefinitions>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Button Grid.Row="0" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-lijevo"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="0" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-sredina"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopCenter'), Mode=OneWay}" />
+                      <Button Grid.Row="0" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="TopRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Gore-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'TopRight'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="MiddleLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-lijevo"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="Center" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Središte"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'Center'), Mode=OneWay}" />
+                      <Button Grid.Row="1" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="MiddleRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Sredina-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'MiddleRight'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="0" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomLeft" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-lijevo (kut lima)"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomLeft'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="1" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomCenter" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-sredina"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomCenter'), Mode=OneWay}" />
+                      <Button Grid.Row="2" Grid.Column="2" Width="36" Height="34" Margin="2" Padding="0"
+                              Tag="BottomRight" Click="OnWorkOriginAnchorClick" ToolTipService.ToolTip="Dolje-desno"
+                              Content="{x:Bind AnchorGlyph(ViewModel.Nesting.SelectedWorkOriginAnchor, 'BottomRight'), Mode=OneWay}" />
+                      </Grid>
+
+                      <Border Height="1" Margin="2,8,2,6"
+                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                      <!-- ROTACIJA koordinatnog sustava stroja uz odabranu nul-točku (kut osi X stroja od osi X lima, suprotno od kazaljke).
+                           0° = zadano (X udesno, Y gore). Djeluje samo na os na crtežu i na G-kod; raspored komada se ne mijenja. -->
+                      <TextBlock Text="Rotacija osi" FontSize="12" Margin="2,0,2,4"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Tag="0" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X udesno, Y gore (zadano)"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 0), Mode=OneWay}" />
+                        <Button Tag="90" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X gore, Y ulijevo"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 90), Mode=OneWay}" />
+                        <Button Tag="180" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X ulijevo, Y dolje"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 180), Mode=OneWay}" />
+                        <Button Tag="270" Click="OnWorkRotationClick" Padding="6,4" MinWidth="52"
+                                ToolTipService.ToolTip="X dolje, Y udesno"
+                                Content="{x:Bind RotationLabel(ViewModel.Nesting.SheetWorkRotationDegrees, 270), Mode=OneWay}" />
+                      </StackPanel>
+
+                      <Border Height="1" Margin="2,8,2,6"
+                              Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                      <!-- RESET JE OVDJE, NE U TRACI (nalaz Ivana). Kao zaseban gumb sa zavinutom strelicom
+                           bio je gotovo nerazlučiv od ↶ Undo — operater ga je pritiskao misleći da poništava
+                           zadnju radnju, a on vraća nul-točku. Ovdje je uz sidra kojima i pripada, s tekstom
+                           umjesto glifa, i traka gubi strelicu koja je zbunjivala. -->
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              Background="Transparent" BorderThickness="0" Padding="8,6"
+                              Content="Vrati na kut lima"
+                              Command="{x:Bind ViewModel.Nesting.ResetWorkOriginCommand}"
+                              ToolTipService.ToolTip="Vrati nul-točku u donji lijevi kut lima i osi u zadani položaj (X udesno, Y gore)" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
 
         <!-- RAZLOG BLOKADE G-KODA lima: siv gumb ne prikazuje tooltip, pa je razlog bio nevidljiv. Crveno, gore desno
              ispod Extents/Selected/Kerf; prazan tekst = ništa se ne vidi. Ne hvata klikove. -->
