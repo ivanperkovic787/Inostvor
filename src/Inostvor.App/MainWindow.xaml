@@ -1785,11 +1785,14 @@
               </Button>
 
               <!-- ROTACIJA POGLEDA za 90° — samo prikaz (lim od 6000 mm postane vodoravan i zauzme ekran); raspored i G-kod se ne mijenjaju. -->
-              <Button Click="OnRotateViewClick" ToolTipService.ToolTip="Rotiraj pogled za 90° (samo prikaz)">
+              <Button Click="OnRotateViewClick" ToolTipService.ToolTip="Pogled: landscape ↔ portrait (samo prikaz)">
+                <!-- Ležeći pravokutnik (gore lijevo) i stojeći (dolje desno) povezani strelicom s dva kraja. -->
                 <Viewbox Width="18" Height="18">
                   <Canvas Width="18" Height="18">
-                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6"
-                          Data="M14,9 A5,5 0 1 1 9,4 M9,4 L12,1.5 M9,4 L12,6.5" />
+                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.4"
+                          Data="M1,1.5 H10 V6.5 H1 Z M12.5,9 H17 V17 H12.5 Z" />
+                    <Path Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="1.4"
+                          Data="M4,9 Q4,14.5 10,14.5 M4,9 L2.5,10.5 M4,9 L5.5,10.5 M10,14.5 L8.5,13 M10,14.5 L8.5,16" />
                   </Canvas>
                 </Viewbox>
               </Button>

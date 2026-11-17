@@ -431,6 +431,7 @@ public sealed partial class CanvasView : UserControl
     private Inostvor.Rendering.Scene.RenderScene? _paintedScene;
     private Inostvor.Kernel.Primitives.Point2 _paintedCenter;
     private double _paintedScale;
+    private int _paintedQuarterTurns;
     private double _paintedWidth;
     private double _paintedHeight;
     private int _paintedHighlight;
@@ -447,6 +448,7 @@ public sealed partial class CanvasView : UserControl
             if (viewport.Scene.SameBaseAs(_paintedScene)
                 && camera.Center.Equals(_paintedCenter)
                 && camera.Scale == _paintedScale
+                && camera.QuarterTurns == _paintedQuarterTurns
                 && camera.ViewportWidth == _paintedWidth
                 && camera.ViewportHeight == _paintedHeight
                 && viewport.HighlightedContourId == _paintedHighlight
@@ -560,6 +562,7 @@ public sealed partial class CanvasView : UserControl
         _paintedScene = viewport.Scene;
         _paintedCenter = viewport.Camera.Center;
         _paintedScale = viewport.Camera.Scale;
+        _paintedQuarterTurns = viewport.Camera.QuarterTurns;
         _paintedWidth = viewport.Camera.ViewportWidth;
         _paintedHeight = viewport.Camera.ViewportHeight;
         _paintedHighlight = viewport.HighlightedContourId;

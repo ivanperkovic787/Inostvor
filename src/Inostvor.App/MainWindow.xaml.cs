@@ -2679,7 +2679,8 @@ public sealed partial class MainWindow : Window
     private void OnRotateViewClick(object sender, RoutedEventArgs e)
     {
         var viewport = NestingSheetHost.Viewport;
-        viewport.Camera.SetQuarterTurns(viewport.Camera.QuarterTurns + 1);
+        // Samo uspravno ↔ ležeće: 180° pravokutnog lima izgleda isto kao 0°, pa bi svaki drugi klik djelovao kao da ništa ne radi.
+        viewport.Camera.SetQuarterTurns(viewport.Camera.QuarterTurns == 0 ? 3 : 0);   // 3 = 90° U SMJERU kazaljke na satu (kamera broji suprotno)
         viewport.ZoomExtents();
     }
 
