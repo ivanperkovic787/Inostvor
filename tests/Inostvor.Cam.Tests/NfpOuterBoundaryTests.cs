@@ -208,6 +208,74 @@ public sealed class NfpOuterBoundaryTests
     }
 
     [Fact]
+    public void TSpoj_VrhJednogITocnoKrozTuTockuPrologDrugog_UspijevaIPodudaraSeSaClipperom()
+    {
+        // Donji brid kvadrata: vrh t1 u (5000, 0) (događaj tipa 2) i brid t2 koji prolazi točno kroz (5000, 0) (događaj tipa 1) u ISTOJ točki.
+        (long X, long Y)[] t1 = [(5_000, 0), (9_000, 6_000), (2_000, 6_000)];
+        (long X, long Y)[] t2 = [(3_000, -2_000), (7_000, 2_000), (3_000, 2_000)];
+        var cycles = Cycles(Square(0, 0, 10_000, 10_000), t1, t2);
+
+        var status = NfpOuterBoundary.TryTrace(cycles, out _);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        AssertSameAsUnion(cycles, out var traced);
+        Assert.True(traced);
+    }
+
+    private static List<(long X, long Y)[]> TrostrukiPresjek(bool racionalna)
+    {
+        // Brid kvadrata A i dijagonale trokuta B i C prolaze KROZ UNUTRAŠNJOST istom točkom; ispod nje je V-urez, pa je točka na vanjskom obrisu.
+        var dy = racionalna ? 1L : 0L;
+        (long X, long Y)[] a = [(0, 0), (10_000, dy), (10_000, 10_000 + dy), (0, 10_000)];
+        (long X, long Y)[] b = [(3_000, -3_000), (7_000, 3_000 + dy), (3_000, 3_000 + dy)];
+        (long X, long Y)[] c = [(7_000, -3_000), (7_000, 3_000 + dy), (3_000, 3_000 + dy)];
+        return Cycles(a, b, c);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TrostrukiPresjekKrozUnutrasnjost_UspijevaIPodudaraSeSaClipperom(bool racionalna)
+    {
+        var cycles = TrostrukiPresjek(racionalna);
+
+        var status = NfpOuterBoundary.TryTrace(cycles, out _);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        AssertSameAsUnion(cycles, out var traced);
+        Assert.True(traced);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TrostrukiPresjekKrozUnutrasnjost_RazlicitRedoslijedLanaca_IstiObris(bool racionalna)
+    {
+        var cycles = TrostrukiPresjek(racionalna);
+        var obrnuto = new List<(long X, long Y)[]>(cycles);
+        obrnuto.Reverse();
+
+        Assert.Equal(OuterTraceStatus.Ok, NfpOuterBoundary.TryTrace(cycles, out var ring1));
+        Assert.Equal(OuterTraceStatus.Ok, NfpOuterBoundary.TryTrace(obrnuto, out var ring2));
+        Assert.Equal(ring1.Count, ring2.Count);
+        Assert.Equal(RingOf(ring1).OrderBy(p => p).ToArray(), RingOf(ring2).OrderBy(p => p).ToArray());
+    }
+
+    [Fact]
+    public void TSpoj_ObrnutRedoslijedLanaca_IstiIshod()
+    {
+        (long X, long Y)[] t1 = [(5_000, 0), (9_000, 6_000), (2_000, 6_000)];
+        (long X, long Y)[] t2 = [(3_000, -2_000), (7_000, 2_000), (3_000, 2_000)];
+        var cycles = Cycles(t2, t1, Square(0, 0, 10_000, 10_000));
+
+        var status = NfpOuterBoundary.TryTrace(cycles, out _);
+
+        Assert.Equal(OuterTraceStatus.Ok, status);
+        AssertSameAsUnion(cycles, out var traced);
+        Assert.True(traced);
+    }
+
+    [Fact]
     public void TSpoj_TrokutVani_DodirUTocki_Odustaje()
     {
         // Trokut visi izvan kvadrata i dodiruje ga u jednoj točki: obris prolazi istom točkom dvaput.

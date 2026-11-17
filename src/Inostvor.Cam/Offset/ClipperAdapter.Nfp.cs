@@ -114,6 +114,11 @@ internal static partial class ClipperAdapter
                 Inostvor.Core.Services.NfpArrangeStats.AddTrace((int)status, System.Diagnostics.Stopwatch.GetTimestamp() - tt0);
             }
 
+            if (allowTrace && status != OuterTraceStatus.Ok)
+            {
+                DumpFailedTrace(status, cycles);
+            }
+
             if (traced is not null)
             {
                 outer = traced;
@@ -152,6 +157,53 @@ internal static partial class ClipperAdapter
         }
 
         return OuterOf(Clipper.Union(paths, FillRule.NonZero));
+    }
+
+    private static readonly string? FailDumpPath =
+        Environment.GetEnvironmentVariable("INOSTVOR_NFP_DUMP_FAIL") is { Length: > 0 } failPath ? failPath : null;
+
+    private static readonly object FailDumpGate = new();
+
+    private static int _failDumped;
+
+    /// <summary>
+    /// Dijagnostika (<c>INOSTVOR_NFP_DUMP_FAIL=&lt;datoteka&gt;</c>): lanci konvolucije za koje je praćenje odustalo (do 40 po pokretanju),
+    /// <c>#</c> redak sa statusom pa po jedan redak po lancu (<c>x y;x y;…</c>, cijeli µm) — za ponavljanje slučaja u testu. Zadano isključeno.
+    /// </summary>
+    private static void DumpFailedTrace(OuterTraceStatus status, List<(long X, long Y)[]> cycles)
+    {
+        if (FailDumpPath is null || System.Threading.Volatile.Read(ref _failDumped) >= 40)
+        {
+            return;
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"# status={status} lanaca={cycles.Count}\n");
+        foreach (var cycle in cycles)
+        {
+            for (var i = 0; i < cycle.Length; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(';');
+                }
+
+                sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{cycle[i].X} {cycle[i].Y}");
+            }
+
+            sb.Append('\n');
+        }
+
+        lock (FailDumpGate)
+        {
+            if (_failDumped >= 40)
+            {
+                return;
+            }
+
+            _failDumped++;
+            System.IO.File.AppendAllText(FailDumpPath, sb.ToString());
+        }
     }
 
     /// <summary>Vlastito praćenje vanjskog obrisa (bez Clippera); <c>null</c> kad odustane — status kaže zašto.</summary>

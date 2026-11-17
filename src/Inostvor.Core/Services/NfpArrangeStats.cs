@@ -186,7 +186,7 @@ public sealed class NfpArrangeStats
     [
         "Ok", "prazno", "kolinearno preklapanje", "T-spoj", "tri segmenta u točki", "bridovi istog smjera", "slijepi vrh",
         "limit koraka", "druga komponenta", "degeneriran obris", "izvan raspona", "dodir obrisa u točki",
-        "dodir područja nultog namotaja",
+        "dodir područja nultog namotaja", "tri segmenta: prolaz u trenutnoj točki", "tri segmenta: vrh u trenutnoj točki",
     ];
 
     /// <summary>Dijagnostika (<c>INOSTVOR_NFP_PROFILE=1</c>): ishod praćenja vanjskog obrisa za jedan par (status = <c>OuterTraceStatus</c>) i trajanje.</summary>
