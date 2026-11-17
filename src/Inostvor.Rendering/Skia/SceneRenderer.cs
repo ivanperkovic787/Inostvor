@@ -1594,9 +1594,9 @@ public sealed class SceneRenderer : IDisposable
         var ox = (float)origin.X;
         var oy = (float)origin.Y;
         const float axis = 52f;   // 2× (vidi komentar uz _originXStroke)
-        if (rotationDegrees != 0)
+        if (rotationDegrees != 0 || camera.QuarterTurns != 0)
         {
-            DrawRotatedOriginMarker(canvas, ox, oy, axis, rotationDegrees);
+            DrawRotatedOriginMarker(canvas, camera, originPoint, axis, rotationDegrees);
             return;
         }
 
@@ -1626,21 +1626,29 @@ public sealed class SceneRenderer : IDisposable
     /// Oznaka ishodišta kad je koordinatni sustav stroja ZAROTIRAN (90/180/270). Os X stroja ide u smjeru <c>(cosθ, sinθ)</c> u koordinatama lima,
     /// os Y u <c>(−sinθ, cosθ)</c>; zaslonski Y je obrnut. Zadani sustav (0°) crta stari kod, bez ove metode.
     /// </summary>
-    private void DrawRotatedOriginMarker(SKCanvas canvas, float ox, float oy, float axis, int rotationDegrees)
+    private void DrawRotatedOriginMarker(SKCanvas canvas, Camera2D camera, Point2 originPoint, float axis, int rotationDegrees)
     {
         var (cx, cy) = rotationDegrees switch
         {
-            90 => (0f, 1f),
-            180 => (-1f, 0f),
-            270 => (0f, -1f),
-            _ => (1f, 0f),
+            90 => (0.0, 1.0),
+            180 => (-1.0, 0.0),
+            270 => (0.0, -1.0),
+            _ => (1.0, 0.0),
         };
 
-        // Smjerovi na zaslonu (Y obrnut): X stroja = (cx, −cy), Y stroja = (sin→ −cy, cos→ cx) pa zaslonski (−cy, −cx).
-        var xsx = cx;
-        var xsy = -cy;
-        var ysx = -cy;
-        var ysy = -cx;
+        var o = camera.WorldToScreen(originPoint);
+        var ox = (float)o.X;
+        var oy = (float)o.Y;
+
+        // Smjerovi na zaslonu: osi stroja u svijetu su X = (cx, cy), Y = (−cy, cx); kamera ih (uz moguću rotaciju pogleda) preslika
+        // na zaslon, pa se smjer čita kao razlika slika dviju točaka — bez ručnog računanja predznaka.
+        var xt = camera.WorldToScreen(new Point2(originPoint.X + cx, originPoint.Y + cy));
+        var yt = camera.WorldToScreen(new Point2(originPoint.X - cy, originPoint.Y + cx));
+        // Smjerovi su višekratnici 90°, pa se zaokružuju na -1/0/1 (otporno na pogrešku zaokruživanja).
+        var xsx = (float)Math.Round((xt.X - o.X) / camera.Scale);
+        var xsy = (float)Math.Round((xt.Y - o.Y) / camera.Scale);
+        var ysx = (float)Math.Round((yt.X - o.X) / camera.Scale);
+        var ysy = (float)Math.Round((yt.Y - o.Y) / camera.Scale);
 
         canvas.DrawLine(ox, oy, ox + (xsx * axis), oy + (xsy * axis), _originXStroke);
         canvas.DrawLine(ox, oy, ox + (ysx * axis), oy + (ysy * axis), _originYStroke);

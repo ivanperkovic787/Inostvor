@@ -2675,6 +2675,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Rotira POGLED lima za 90° (samo prikaz, G-kod i raspored se ne mijenjaju) i uklopi lim u ekran.</summary>
+    private void OnRotateViewClick(object sender, RoutedEventArgs e)
+    {
+        var viewport = NestingSheetHost.Viewport;
+        viewport.Camera.SetQuarterTurns(viewport.Camera.QuarterTurns + 1);
+        viewport.ZoomExtents();
+    }
+
     private bool IsTextInputFocused()
         => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or NumberBox;
 }

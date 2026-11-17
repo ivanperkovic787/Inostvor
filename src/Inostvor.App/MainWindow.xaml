@@ -1784,6 +1784,16 @@
                 </Viewbox>
               </Button>
 
+              <!-- ROTACIJA POGLEDA za 90° — samo prikaz (lim od 6000 mm postane vodoravan i zauzme ekran); raspored i G-kod se ne mijenjaju. -->
+              <Button Click="OnRotateViewClick" ToolTipService.ToolTip="Rotiraj pogled za 90° (samo prikaz)">
+                <Viewbox Width="18" Height="18">
+                  <Canvas Width="18" Height="18">
+                    <Path Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6"
+                          Data="M14,9 A5,5 0 1 1 9,4 M9,4 L12,1.5 M9,4 L12,6.5" />
+                  </Canvas>
+                </Viewbox>
+              </Button>
+
               <!-- N6.0 (D3): MARGINA I RAZMAK su svojstvo OVOG lima (ne profila posla). Gumb pokazuje vrijednosti,
                    flyout ih uređuje uz oznaku izvora (tehnologija / zadano / ručno). Promjena ne pomiče komade —
                    razmak odmah vrijedi za oznake razmaka, a oba za sljedeći raspored i ručni smještaj. -->

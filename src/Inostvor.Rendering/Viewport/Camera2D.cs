@@ -35,19 +35,63 @@ public sealed class Camera2D
         Version++;
     }
 
-    public Point2 WorldToScreen(Point2 world) => new(
-        ((world.X - Center.X) * Scale) + (ViewportWidth / 2.0),
-        (ViewportHeight / 2.0) - ((world.Y - Center.Y) * Scale));
+    /// <summary>
+    /// ROTACIJA POGLEDA u koracima od 90° suprotno od kazaljke na satu (0..3). Mijenja samo prikaz: svijet, raspored i G-kod
+    /// ostaju isti. 0 je zadano i daje točno istu transformaciju kao prije (bez ikakve rotacije).
+    /// </summary>
+    public int QuarterTurns { get; private set; }
 
-    public Point2 ScreenToWorld(Point2 screen) => new(
-        ((screen.X - (ViewportWidth / 2.0)) / Scale) + Center.X,
-        (((ViewportHeight / 2.0) - screen.Y) / Scale) + Center.Y);
+    /// <summary>Postavi rotaciju pogleda (modulo 4). Središte i skala ostaju, pa pozivatelj obično zove ZoomExtents.</summary>
+    public void SetQuarterTurns(int quarterTurns)
+    {
+        var q = ((quarterTurns % 4) + 4) % 4;
+        if (q != QuarterTurns)
+        {
+            QuarterTurns = q;
+            Version++;
+        }
+    }
 
-    /// <summary>Vidljivi pravokutnik svijeta (za culling).</summary>
+    // Vektor svijeta (dx,dy) → "gore-desno" pogledni vektor (rx,ry): rotacija za QuarterTurns·90° CCW, egzaktno (bez trigonometrije).
+    private (double X, double Y) Rotate(double dx, double dy) => QuarterTurns switch
+    {
+        1 => (-dy, dx),
+        2 => (-dx, -dy),
+        3 => (dy, -dx),
+        _ => (dx, dy),
+    };
+
+    // Inverz (pogledni vektor → vektor svijeta).
+    private (double X, double Y) Unrotate(double rx, double ry) => QuarterTurns switch
+    {
+        1 => (ry, -rx),
+        2 => (-rx, -ry),
+        3 => (-ry, rx),
+        _ => (rx, ry),
+    };
+
+    public Point2 WorldToScreen(Point2 world)
+    {
+        var (rx, ry) = Rotate(world.X - Center.X, world.Y - Center.Y);
+        return new Point2((rx * Scale) + (ViewportWidth / 2.0), (ViewportHeight / 2.0) - (ry * Scale));
+    }
+
+    public Point2 ScreenToWorld(Point2 screen)
+    {
+        var (dx, dy) = Unrotate((screen.X - (ViewportWidth / 2.0)) / Scale, ((ViewportHeight / 2.0) - screen.Y) / Scale);
+        return new Point2(dx + Center.X, dy + Center.Y);
+    }
+
+    /// <summary>Vidljivi pravokutnik svijeta (za culling) — omotnica viewporta, pri rotaciji od 90° širina i visina zamijene mjesta.</summary>
     public Aabb VisibleWorldBounds()
     {
         var halfW = ViewportWidth / (2.0 * Scale);
         var halfH = ViewportHeight / (2.0 * Scale);
+        if ((QuarterTurns & 1) == 1)
+        {
+            (halfW, halfH) = (halfH, halfW);
+        }
+
         return new Aabb(Center.X - halfW, Center.Y - halfH, Center.X + halfW, Center.Y + halfH);
     }
 
@@ -60,9 +104,8 @@ public sealed class Camera2D
     {
         var worldUnderCursor = ScreenToWorld(screenPoint);
         Scale = Math.Clamp(Scale * factor, MinScale, MaxScale);
-        Center = new Point2(
-            worldUnderCursor.X - ((screenPoint.X - (ViewportWidth / 2.0)) / Scale),
-            worldUnderCursor.Y - (((ViewportHeight / 2.0) - screenPoint.Y) / Scale));
+        var (dx, dy) = Unrotate((screenPoint.X - (ViewportWidth / 2.0)) / Scale, ((ViewportHeight / 2.0) - screenPoint.Y) / Scale);
+        Center = new Point2(worldUnderCursor.X - dx, worldUnderCursor.Y - dy);
         Version++;
     }
 
@@ -71,6 +114,11 @@ public sealed class Camera2D
     {
         var width = Math.Max(bounds.Width, 1e-9);
         var height = Math.Max(bounds.Height, 1e-9);
+        if ((QuarterTurns & 1) == 1)
+        {
+            (width, height) = (height, width);
+        }
+
         var scaleX = ViewportWidth / (width * (1.0 + (2.0 * margin)));
         var scaleY = ViewportHeight / (height * (1.0 + (2.0 * margin)));
         Scale = Math.Clamp(Math.Min(scaleX, scaleY), MinScale, MaxScale);
@@ -81,9 +129,8 @@ public sealed class Camera2D
     /// <summary>Pan u pikselima (drag): pomak sadržaja prati pokazivač 1:1, bez trzanja.</summary>
     public void PanScreen(double deltaXPixels, double deltaYPixels)
     {
-        Center = new Point2(
-            Center.X - (deltaXPixels / Scale),
-            Center.Y + (deltaYPixels / Scale));
+        var (dx, dy) = Unrotate(deltaXPixels / Scale, -deltaYPixels / Scale);
+        Center = new Point2(Center.X - dx, Center.Y - dy);
         Version++;
     }
 

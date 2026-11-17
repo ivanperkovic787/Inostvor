@@ -165,3 +165,5 @@ static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.get -> System.Action<st
 static Inostvor.Rendering.Skia.SceneRenderer.Diagnostics.set -> void
 Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.get -> bool
 Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.init -> void
+Inostvor.Rendering.Viewport.Camera2D.QuarterTurns.get -> int
+Inostvor.Rendering.Viewport.Camera2D.SetQuarterTurns(int quarterTurns) -> void
