@@ -7,8 +7,8 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Cam.Nesting;
 
 /// <summary>
-/// Eksperimentalni NFP konvolucijom — SVE iza env varijabli, zadano isključeno:
-/// <c>INOSTVOR_NFP_CONV=1</c> računa NFP konvolucijom (povrat na Clipper kad vrati null);
+/// NFP konvolucijom je ZADANI put (povrat na Clipper kad vrati null ili praćenje ne uspije); <c>INOSTVOR_NFP_CONV=0</c> bira samo Clipper.
+/// Dijagnostika iza env varijabli, zadano isključena:
 /// <c>INOSTVOR_NFP_SHADOW=1</c> uz svaki Clipperov par računa i konvoluciju i mjeri vrijeme/alokacije/geometrijsku razliku (rezultat se NE koristi).
 /// </summary>
 internal static class NfpShadow
@@ -21,10 +21,40 @@ internal static class NfpShadow
 
     internal static bool Enabled { get; } = Environment.GetEnvironmentVariable("INOSTVOR_NFP_SHADOW") == "1";
 
-    /// <summary><c>INOSTVOR_NFP_CONV=1</c> — NFP računa konvolucija (povrat na Clipper kad vrati null). Zadano isključeno.</summary>
+    /// <summary>
+    /// ZADANO UKLJUČENO: NFP računa konvolucija + vlastito praćenje obrisa (povrat na Clipper kad vrati null ili praćenje ne uspije).
+    /// <c>INOSTVOR_NFP_CONV=0</c> ručno bira isključivo Clipperov put.
+    /// </summary>
     internal static bool UseConvolution => ConvolutionOverride ?? ConvolutionFromEnvironment;
 
-    private static readonly bool ConvolutionFromEnvironment = Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV") == "1";
+    private static readonly bool ConvolutionFromEnvironment = ParseConvolution(Environment.GetEnvironmentVariable("INOSTVOR_NFP_CONV"));
+
+    /// <summary>Vrijednost <c>INOSTVOR_NFP_CONV</c>: samo točno „0" isključuje konvoluciju; nepostavljeno (null) i sve ostalo = uključeno.</summary>
+    internal static bool ParseConvolution(string? value) => value != "0";
+
+    private static int _convolutionAccepted;
+    private static int _convolutionFallbacks;
+
+    /// <summary>Koliko je parova (od pokretanja procesa) riješila konvolucija — mjerni podatak i oslonac testova, ne ugovor.</summary>
+    internal static int ConvolutionAccepted => Volatile.Read(ref _convolutionAccepted);
+
+    /// <summary>Koliko je parova konvolucija vratila Clipperu (null) — mjerni podatak i oslonac testova, ne ugovor.</summary>
+    internal static int ConvolutionFallbacks => Volatile.Read(ref _convolutionFallbacks);
+
+    internal static void CountConvolution(bool accepted)
+    {
+        if (accepted)
+        {
+            Interlocked.Increment(ref _convolutionAccepted);
+        }
+        else
+        {
+            Interlocked.Increment(ref _convolutionFallbacks);
+        }
+    }
+
+    /// <summary>SAMO ZA TESTOVE: konvolucija se ponaša kao da je vratila null (prisiljava povrat na Clipper). Globalno stanje — kao <see cref="ConvolutionOverride"/>.</summary>
+    internal static bool SimulateConvolutionFailure { get; set; }
 
     /// <summary>
     /// SAMO ZA TESTOVE (usporedba cijelog rasporeda, <c>NfpLayoutEquivalenceTests</c>): prisilno uključuje/isključuje konvoluciju neovisno o env varijabli;

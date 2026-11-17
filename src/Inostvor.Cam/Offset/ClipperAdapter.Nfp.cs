@@ -5,7 +5,7 @@ using Inostvor.Kernel.Primitives;
 namespace Inostvor.Cam.Offset;
 
 /// <summary>
-/// NFP konvolucijom (eksperimentalno, iza <c>INOSTVOR_NFP_CONV=1</c>) + mjerila geometrijske jednakosti. Clipper ostaje izoliran u ovoj klasi.
+/// NFP konvolucijom (zadani put; <c>INOSTVOR_NFP_CONV=0</c> ga isključuje) + mjerila geometrijske jednakosti. Clipper ostaje izoliran u ovoj klasi.
 /// </summary>
 internal static partial class ClipperAdapter
 {

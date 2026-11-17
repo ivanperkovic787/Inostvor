@@ -20,6 +20,7 @@ namespace Inostvor.Integration.Tests;
 /// svake unije retka i prije svakog spajanja u stablu; prekinut par se ne vraća djelomično i ne kešira; istodobni prekid
 /// više paralelnih parova je JEDAN <see cref="OperationCanceledException"/>, ne greška.
 /// </summary>
+[Collection(NfpGlobalFlagDefinition.Name)]
 public sealed class NfpPrekidParaCTests
 {
     private const double Razmak = 5.0;
@@ -82,26 +83,35 @@ public sealed class NfpPrekidParaCTests
     [Fact]
     public async Task KolizijskiServis_IzvorniGrunf_PrekidTijekomIzracunaPara()
     {
-        var bezA = Opcije with { SimplificationToleranceMm = 0.0 };
-        var grunf = Obris("grunf_hajduk_800x1000_greske_popravljeno_2.dxf", bezA);
-        var part5 = Obris("DXF/DXFPART5.dxf", bezA);
-        grunf.Outline.Count.ShouldBeGreaterThan(20_000, "preduvjet: izvorni (nepojednostavljeni) obris");
-        var servis = new NestingCollisionService();
-        using var cts = new CancellationTokenSource();
+        // Ovaj test mjeri prekid UNUTAR Clipperova izračuna (blok-unija); konvolucija je zadana, pa se Clipper bira izričito.
+        NfpShadow.ConvolutionOverride = false;
+        try
+        {
+            var bezA = Opcije with { SimplificationToleranceMm = 0.0 };
+            var grunf = Obris("grunf_hajduk_800x1000_greske_popravljeno_2.dxf", bezA);
+            var part5 = Obris("DXF/DXFPART5.dxf", bezA);
+            grunf.Outline.Count.ShouldBeGreaterThan(20_000, "preduvjet: izvorni (nepojednostavljeni) obris");
+            var servis = new NestingCollisionService();
+            using var cts = new CancellationTokenSource();
 
-        var zadatak = Task.Run(() => servis.GetForbiddenTranslations(part5, grunf, cts.Token), CancellationToken.None);
-        (await Task.WhenAny(zadatak, Task.Delay(TimeSpan.FromSeconds(1)))).ShouldNotBe(zadatak, "preduvjet: par traje dulje od 1 s");
-        servis.CacheMisses.ShouldBe(1, "izračun je počeo");
+            var zadatak = Task.Run(() => servis.GetForbiddenTranslations(part5, grunf, cts.Token), CancellationToken.None);
+            (await Task.WhenAny(zadatak, Task.Delay(TimeSpan.FromSeconds(1)))).ShouldNotBe(zadatak, "preduvjet: par traje dulje od 1 s");
+            servis.CacheMisses.ShouldBe(1, "izračun je počeo");
 
-        var sw = Stopwatch.StartNew();
-        cts.Cancel();
-        var stigao = await Task.WhenAny(zadatak, Task.Delay(TimeSpan.FromSeconds(60))) == zadatak;
+            var sw = Stopwatch.StartNew();
+            cts.Cancel();
+            var stigao = await Task.WhenAny(zadatak, Task.Delay(TimeSpan.FromSeconds(60))) == zadatak;
 
-        stigao.ShouldBeTrue("prekid mora biti opažen tijekom izračuna para (bez C par traje > 300 s)");
-        zadatak.IsCanceled.ShouldBe(false);
-        zadatak.Exception!.InnerException.ShouldBeAssignableTo<OperationCanceledException>();
-        servis.CachedPairs.ShouldBe(0, "prekinut par se ne kešira");
-        sw.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+            stigao.ShouldBeTrue("prekid mora biti opažen tijekom izračuna para (bez C par traje > 300 s)");
+            zadatak.IsCanceled.ShouldBe(false);
+            zadatak.Exception!.InnerException.ShouldBeAssignableTo<OperationCanceledException>();
+            servis.CachedPairs.ShouldBe(0, "prekinut par se ne kešira");
+            sw.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+        }
+        finally
+        {
+            NfpShadow.ConvolutionOverride = null;
+        }
     }
 
     // ---- LazyNfpProvider ----------------------------------------------------------------------------------------

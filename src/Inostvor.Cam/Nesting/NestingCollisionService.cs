@@ -126,15 +126,20 @@ internal sealed class NestingCollisionService : INestingCollisionService
         // mikro-listići i otoci blok-unije se zanemaruju kao i dosad sve osim vanjskog prstena.
         if (NfpShadow.UseConvolution)
         {
-            // EKSPERIMENT (samo uz INOSTVOR_NFP_CONV=1): konvolucija, uz povrat na Clipper kad vrati null. Zadano je isključeno.
+            // ZADANI put: konvolucija + vlastito praćenje, uz povrat na Clipper kad vrati null (INOSTVOR_NFP_CONV=0 ga isključuje).
             var a0 = GC.GetAllocatedBytesForCurrentThread();
             var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var conv = ClipperAdapter.MinkowskiDiffConvolutionOuter(moving.Outline, stationary.Outline, out var segs);
+            var segs = 0;
+            var conv = NfpShadow.SimulateConvolutionFailure
+                ? null
+                : ClipperAdapter.MinkowskiDiffConvolutionOuter(moving.Outline, stationary.Outline, out segs);
+            cancellationToken.ThrowIfCancellationRequested();
             var convTicks = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             Inostvor.Core.Services.NfpArrangeStats.AddShadow(new Inostvor.Core.Services.NfpShadowSample(
                 0, 0, convTicks, GC.GetAllocatedBytesForCurrentThread() - a0, conv is not null, false, 0, segs));
             if (conv is not null)
             {
+                NfpShadow.CountConvolution(accepted: true);
                 return new NfpRegion
                 {
                     Stationary = stationary.Key,
@@ -143,6 +148,8 @@ internal sealed class NestingCollisionService : INestingCollisionService
                     Bounds = Aabb.FromPoints(conv),
                 };
             }
+
+            NfpShadow.CountConvolution(accepted: false);
         }
 
         var rings = ClipperAdapter.MinkowskiDiffBlocks(moving.Outline, stationary.Outline, cancellationToken);
