@@ -1091,8 +1091,46 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     /// <summary>Deduplikacija na rešetki, pa (Y, X) uzlazno — poredak koji daje bottom-left izbor.</summary>
     internal static List<Point2> Dedup(List<Point2> tocke)
     {
-        // Ključ rešetke računa se JEDNOM po točki (ne pri svakoj usporedbi sortiranja). Prvi nailazak zadržava svoju točku;
-        // ključevi nakon dedupa su jedinstveni, pa je poredak (Y, X) jednoznačan — isti skup i isti redoslijed kao DedupReferentno.
+        // Brzi put: (Y, X) ključ rešetke pakira se u JEDAN neoznačeni 64-bitni ključ (Y u višim, X u nižim 32 bita, oba s pomakom
+        // 2^31), pa je uzlazni poredak ključa točno (Y, X) uzlazno. Prvi nailazak zadržava svoju točku; ključevi su nakon dedupa
+        // jedinstveni, pa je poredak jednoznačan — isti skup i isti redoslijed kao OpciPut/DedupReferentno, ali sortiranje ide po
+        // primitivnom ključu (bez delegata usporedbe nad 32-bajtnim n-torkama). Izvan raspona ±2^31 ćelija (ili NaN) → OpciPut.
+        const long Granica = 1L << 31;
+        var vidjenoKljuc = new HashSet<ulong>(tocke.Count);
+        var kljuceviPaket = new ulong[tocke.Count];
+        var tockePaket = new Point2[tocke.Count];
+        var broj = 0;
+        foreach (var p in tocke)
+        {
+            var yy = Kvant(p.Y);
+            var xx = Kvant(p.X);
+            if (yy <= -Granica || yy >= Granica || xx <= -Granica || xx >= Granica)
+            {
+                return DedupOpciPut(tocke);
+            }
+
+            var kljuc = ((ulong)(yy + Granica) << 32) | (ulong)(xx + Granica);
+            if (vidjenoKljuc.Add(kljuc))
+            {
+                kljuceviPaket[broj] = kljuc;
+                tockePaket[broj] = p;
+                broj++;
+            }
+        }
+
+        Array.Sort(kljuceviPaket, tockePaket, 0, broj);
+        var sortirano = new List<Point2>(broj);
+        for (var i = 0; i < broj; i++)
+        {
+            sortirano.Add(tockePaket[i]);
+        }
+
+        return sortirano;
+    }
+
+    /// <summary>Opći put (ključevi izvan 32-bitnog raspona): ista logika kao brzi put, s n-torkom (Y, X, točka) i usporedbom.</summary>
+    private static List<Point2> DedupOpciPut(List<Point2> tocke)
+    {
         var vidjeno = new HashSet<(long Y, long X)>(tocke.Count);
         var kljucevi = new List<(long Y, long X, Point2 P)>(tocke.Count);
         foreach (var p in tocke)

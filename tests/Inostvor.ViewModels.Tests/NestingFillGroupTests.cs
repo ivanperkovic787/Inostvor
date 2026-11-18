@@ -42,6 +42,24 @@ public sealed class NestingFillGroupTests
     }
 
     [Fact]
+    public async Task Commit_IzvedenoStanjeLimaSeGradiTocnoJednom_ProzorskiPrikazUskladen()
+    {
+        // F6: Refresh + otvaranje lima nekad su izvedeno stanje otvorenog lima (kolizije, razmaci, gate) gradili dvaput za isti
+        // raspored. Sada jednom — a prikaz mora ostati potpun: otvoreni lim je novi lim, komadi i traka usklađeni s rasporedom.
+        var h = Harness.Build([Zaliha(600, 600, kolicina: 0)], ("A", 100, 100, 6));
+        var promjena = 0;
+        h.Nesting.PlacementsChanged += (_, _) => promjena++;
+
+        (await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.AllPlaced);
+
+        promjena.ShouldBe(1, "obnova izvedenog stanja lima jednom po commitu");
+        var lim = h.Job.NestingLayout!.Sheets.ShouldHaveSingleItem();
+        h.Nesting.OpenSheet!.Id.ShouldBe(lim.Id);
+        h.Nesting.OpenSheetPlacements.Count.ShouldBe(6);
+        h.Nesting.OpenSheetParts.ShouldHaveSingleItem().Placed.ShouldBe(6);
+    }
+
+    [Fact]
     public async Task Djelomicno_OBaRazloga_UPoruci_UnplacedNePise()
     {
         // 300 × 300, margina 10 → ploha 280: komad 100 × 100 uz razmak 5 → 4 po limu; zaliha 1 lim.

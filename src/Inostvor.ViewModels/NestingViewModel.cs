@@ -437,7 +437,15 @@ public sealed partial class NestingViewModel : ObservableObject
     public bool HasGroups => Groups.Count > 0;
 
     /// <summary>Ponovno izgradi prikaz iz trenutnog stanja posla. Čita, ne mijenja.</summary>
-    public void Refresh()
+    public void Refresh() => RefreshCore(false);
+
+    /// <summary>
+    /// Isto kao <see cref="Refresh"/>. <paramref name="otvoriLimNakon"/> = pozivatelj ODMAH nakon ovoga otvara lim
+    /// (<see cref="OpenSheetById"/>), koji sam ponovno gradi traku i izvedeno stanje lima — pa se ovdje ta dva koraka
+    /// ne rade dvaput (inače se kolizije, razmaci i gate računaju za isti raspored dvaput). Ako pozivatelj lim ne uspije
+    /// otvoriti, dužan je sam pozvati <see cref="RebuildOpenSheetView"/>.
+    /// </summary>
+    private void RefreshCore(bool otvoriLimNakon)
     {
         // N5.4 4.4e: izbor raspoređivača živi u profilu posla — Undo i otvaranje projekta ga mijenjaju
         // kroz LoadDocument, pa se birač mora osvježiti ovdje, na istom signalu kao sve ostalo.
@@ -533,14 +541,23 @@ public sealed partial class NestingViewModel : ObservableObject
             OpenSheet = current;
 
             // Klasifikacija/količine su se možda promijenile → osvježi brojke u traci i stanje na limu.
-            RebuildStrip();
-            RebuildPlacements();
+            if (!otvoriLimNakon)
+            {
+                RebuildOpenSheetView();
+            }
         }
 
         OnPropertyChanged(nameof(HasUnclassified));
         OnPropertyChanged(nameof(HasGroups));
         OnPropertyChanged(nameof(Summary));
         NotifyRearrangeWarning();
+    }
+
+    /// <summary>Traka pozicija i izvedeno stanje otvorenog lima (kolizije, razmaci, gate, putanja) iz aktualnog rasporeda.</summary>
+    private void RebuildOpenSheetView()
+    {
+        RebuildStrip();
+        RebuildPlacements();
     }
 
     /// <summary>

@@ -578,7 +578,7 @@ public static class PartInHoleFiller
 
                     unitEvaluations++;
                     totalEvaluations++;
-                    var placement = PlacementOrientation.MoveTo(probe, unit.Contours, new Point2(x, y));
+                    var placement = MoveToKnownBounds(probe, box, new Point2(x, y));
                     var metal = PlacedMetal.From(placement, unit.Contours);
                     if (IsValid(metal, plate, spacing, metals))
                     {
@@ -706,7 +706,7 @@ public static class PartInHoleFiller
                     return null;
                 }
 
-                var placement = PlacementOrientation.MoveTo(probe, unit.Contours, new Point2(x, y));
+                var placement = MoveToKnownBounds(probe, box, new Point2(x, y));
                 var metal = PlacedMetal.From(placement, unit.Contours);
                 if (IsValid(metal, usable, spacing, metals))
                 {
@@ -716,6 +716,23 @@ public static class PartInHoleFiller
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Isto što <see cref="PlacementOrientation.MoveTo"/> (ISTE operacije istim redom, pa bit-identičan rezultat), ali s već
+    /// poznatim gabaritom probe-a (<paramref name="bounds"/> = <see cref="PlacementOrientation.Bounds"/> od <paramref name="probe"/>).
+    /// <c>MoveTo</c> bi ga za svaki pokušaj ponovno izračunao transformacijom CIJELE geometrije komada, a on je isti za sve pokušaje.
+    /// </summary>
+    private static Placement MoveToKnownBounds(Placement probe, Aabb bounds, Point2 corner)
+    {
+        var dx = corner.X - bounds.MinX;
+        var dy = corner.Y - bounds.MinY;
+
+        return probe with
+        {
+            Position = new Point2(probe.Position.X + dx, probe.Position.Y + dy),
+            BoundingBox = new Aabb(bounds.MinX + dx, bounds.MinY + dy, bounds.MaxX + dx, bounds.MaxY + dy),
+        };
     }
 
     private static bool IsValid(PlacedMetal candidate, Aabb? usable, double spacing, List<PlacedMetal> metals)

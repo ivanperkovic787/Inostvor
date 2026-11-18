@@ -271,13 +271,17 @@ public sealed partial class NestingViewModel
         };
         _job.NotifyEditedWithoutReprocess("Popuni");
 
-        Refresh();
         var prvi = rezultat.NewSheets.Count > 0 ? rezultat.NewSheets[0]
             : rezultat.FilledSheets.Count > 0 ? rezultat.FilledSheets[0]
             : null;
-        if (prvi is not null)
+
+        // Lim se otvara odmah nakon osvježavanja, a OpenSheetById sam gradi traku i izvedeno stanje lima — pa Refresh to
+        // preskače (prije se ista kolizijska/razmaci/gate obnova radila dvaput za isti raspored). Ako otvaranje ne uspije,
+        // izvedeno stanje se gradi ovdje, kao i prije.
+        RefreshCore(otvoriLimNakon: prvi is not null);
+        if (prvi is not null && !OpenSheetById(prvi.Id))
         {
-            OpenSheetById(prvi.Id);
+            RebuildOpenSheetView();
         }
 
         ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
