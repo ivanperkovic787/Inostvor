@@ -78,6 +78,7 @@ Inostvor.Rendering.Scene.RenderScene.CutBounds.get -> Inostvor.Kernel.Primitives
 Inostvor.Rendering.Scene.RenderScene.CutBounds.init -> void
 Inostvor.Rendering.Scene.RenderScene.RemnantLines.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>?
 Inostvor.Rendering.Scene.RenderScene.RemnantLines.init -> void
+const Inostvor.Rendering.Scene.DisplayTessellation.MaxRetainedEntries = 20000 -> int
 static Inostvor.Rendering.Scene.DisplayTessellation.ShouldCull(Inostvor.Core.Model.Geometry.ContourKind kind, Inostvor.Kernel.Primitives.ISegment! segment, double scale) -> bool
 Inostvor.Rendering.Scene.RenderScene.WithSelection(System.Collections.Generic.IReadOnlyCollection<int>! selectedContourIds, Inostvor.Rendering.Scene.SceneSelectionRect? selectionRect) -> Inostvor.Rendering.Scene.RenderScene!
 Inostvor.Rendering.Skia.SceneRenderer.DecimateSubPixel.get -> bool

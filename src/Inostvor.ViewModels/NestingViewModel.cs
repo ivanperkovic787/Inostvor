@@ -3218,6 +3218,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     public event EventHandler? PlacementsChanged;
 
+    /// <summary>Memoizirani metal pozicija + dijeljeni lokalni indeksi (korak 1+2); odbacivo, nije izvor istine.</summary>
+    private readonly PlacedMetalCache _metalCache = new();
+
     /// <summary>
     /// Izvedeno stanje komada na limu: gabariti, sudari i izlazak izvan lima. Računa se iz rasporeda pri
     /// svakoj promjeni — NE sprema se, jer je čista posljedica pozicija.
@@ -3231,6 +3234,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (OpenSheet is not { } sheet)
         {
+            _metalCache.Clear();
             RecomputeSheetGCodeReadiness();
             SheetToolpath = null;
             SheetCutBounds = null;        // B: gabarit reza dijeli životni vijek s putanjom
@@ -3263,9 +3267,13 @@ public sealed partial class NestingViewModel : ObservableObject
                 continue; // pozicija je u međuvremenu obrisana iz posla
             }
 
-            var metal = PlacedMetal.From(placement, item.PreviewScene.Contours);
+            // Korak 1+2: nepromijenjena pozicija zadržava isti PlacedMetal (i lokalni indeks); promjena dijela, geometrije,
+            // pomaka, rotacije ili zrcaljenja daje novi. Predmemorija nije izvor istine — vidi PlacedMetalCache.
+            var metal = _metalCache.Get(placement, item.PreviewScene.Contours);
             corrected.Add((placement with { BoundingBox = metal.Bounds }, item, metal));
         }
+
+        _metalCache.Prune();
 
         // H3: KOLIZIJA = PREKLAPANJE STVARNOG METALA (odluke H1/H2): presjek granica — dodir se računa — ili metal
         // jednog na metalu drugog; komad u rupi drugog nije kolizija. Gabarit je samo prefiltar unutar `Overlaps`.

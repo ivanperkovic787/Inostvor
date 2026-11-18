@@ -25,7 +25,13 @@ public sealed class DisplayTessellation
     /// <summary>Segment čija je dijagonala AABB-a manja od ovoga (px) ne crta se.</summary>
     public const double SubPixelCullThreshold = 0.75;
 
-    private readonly Dictionary<(int SegmentId, int Bucket), IReadOnlyList<Point2>> _arcCache = [];
+    /// <summary>
+    /// Najveći broj zapisa koje renderer zadržava preko promjene scene; veća predmemorija se odbacuje (ograničeno zadržavanje:
+    /// pomaknuti komadi svaki put dobiju nove konture, pa stari zapisi nikad više ne bi bili pogođeni).
+    /// </summary>
+    public const int MaxRetainedEntries = 20_000;
+
+    private readonly Dictionary<(int SegmentId, int Bucket), (ArcSeg Arc, IReadOnlyList<Point2> Points)> _arcCache = [];
 
     private static bool Near(Point2 a, Point2 b)
         => Math.Abs(a.X - b.X) <= 1e-6 && Math.Abs(a.Y - b.Y) <= 1e-6;
@@ -69,15 +75,21 @@ public sealed class DisplayTessellation
 
         // Zapis vrijedi samo za ISTI luk: ključ (Id, indeks) dijele sve konture umetnutog bloka (svi članovi imaju Id umetanja),
         // pa bi bez ove provjere svi lukovi bloka dobili točke prvog. Provjera: krajevi pamćenih točaka = krajevi luka.
-        if (_arcCache.TryGetValue(key, out var cached) && cached.Count > 0 && Near(cached[0], arc.PointAt(0.0)) && Near(cached[^1], arc.PointAt(1.0)))
+        //
+        // Predmemorija sad može preživjeti promjenu scene (stabilne konture komada koji se nisu pomaknuli), pa zapis pamti i LUK:
+        // ista instanca luka = isti luk; inače se uz krajeve traži i isti središte i smjer (jači uvjet od prijašnjeg).
+        if (_arcCache.TryGetValue(key, out var cached) && cached.Points.Count > 0
+            && (ReferenceEquals(cached.Arc, arc)
+                || (Near(cached.Points[0], arc.PointAt(0.0)) && Near(cached.Points[^1], arc.PointAt(1.0))
+                    && Near(cached.Arc.Center, arc.Center) && cached.Arc.IsCcw == arc.IsCcw)))
         {
-            return cached;
+            return cached.Points;
         }
 
         // Tolerancija = donja granica bucketa → prikaz nikad grublji od ciljanih 0.5 px.
         var bucketTolerance = Math.Pow(2.0, bucket);
         var points = Tessellation.TessellateArc(arc, bucketTolerance);
-        _arcCache[key] = points;
+        _arcCache[key] = (arc, points);
         return points;
     }
 

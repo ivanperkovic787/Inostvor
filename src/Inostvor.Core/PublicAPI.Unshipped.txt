@@ -1125,6 +1125,23 @@ Inostvor.Core.Services.NfpSheetArrangeStrategy.DisplayName.get -> string!
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 const Inostvor.Core.Services.NfpSheetArrangeStrategy.StrategyId = "inostvor.arrange.nfp" -> string!
 const Inostvor.Core.Model.Project.NestingProfile.ArrangeStrategySettingKey = "arrange.strategy" -> string!
+Inostvor.Core.Services.PlacedContourCache
+Inostvor.Core.Services.PlacedContourCache.Clear() -> void
+Inostvor.Core.Services.PlacedContourCache.ConstructedContourCount.get -> long
+Inostvor.Core.Services.PlacedContourCache.Count.get -> int
+Inostvor.Core.Services.PlacedContourCache.Get(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
+Inostvor.Core.Services.PlacedContourCache.PlacedContourCache() -> void
+Inostvor.Core.Services.PlacedContourCache.Prune() -> void
+Inostvor.Core.Services.PlacedMetalCache
+Inostvor.Core.Services.PlacedMetalCache.Clear() -> void
+Inostvor.Core.Services.PlacedMetalCache.Get(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Core.Services.PlacedMetal!
+Inostvor.Core.Services.PlacedMetalCache.IndexCount.get -> int
+Inostvor.Core.Services.PlacedMetalCache.MetalBuiltCount.get -> long
+Inostvor.Core.Services.PlacedMetalCache.MetalCount.get -> int
+Inostvor.Core.Services.PlacedMetalCache.PlacedMetalCache() -> void
+Inostvor.Core.Services.PlacedMetalCache.Prune() -> void
+Inostvor.Core.Services.PlacedMetalCache.TotalTreesBuilt.get -> long
+Inostvor.Core.Services.PlacedMetalCache.TreesBuiltCount.get -> long
 Inostvor.Core.Services.PlacedMetal
 Inostvor.Core.Services.PlacedMetal.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
 Inostvor.Core.Services.PlacedMetal.Overlaps(Inostvor.Core.Services.PlacedMetal! other) -> bool

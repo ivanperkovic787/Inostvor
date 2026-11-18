@@ -507,9 +507,16 @@ public sealed class SceneRenderer : IDisposable
         // Display cache prati scenu — nova scena invalidira cache (bez ručnog čišćenja).
         // Predmemorija vrijedi dok je GEOMETRIJA ista (With* kopije dijele Segments). Ključ po objektu scene bi je bacao pri svakom
         // pomaku miša tijekom naredbe (gumena linija stvara novu scenu), pa bi se svi lukovi ponovno tesselirali.
+        // Korak 1: zapisi su vezani uz instancu konture i pamte svoj luk, pa su valjani i u novoj sceni dok god konture
+        // postoje (nesting host zadržava instance nepomaknutih komada). Odbacuje se tek kad zapisa ima previše — ograničeno
+        // zadržavanje; izvor istine je uvijek geometrija luka.
         if (!ReferenceEquals(_displayOwner, scene.Segments))
         {
-            _display = new DisplayTessellation();
+            if (_display.CachedEntryCount > DisplayTessellation.MaxRetainedEntries)
+            {
+                _display = new DisplayTessellation();
+            }
+
             _displayOwner = scene.Segments;
         }
 

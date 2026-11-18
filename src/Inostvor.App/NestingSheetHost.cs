@@ -53,6 +53,9 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
 
     private readonly NestingViewModel _nesting;
 
+    /// <summary>Stabilne postavljene konture po poziciji (korak 1); vlasnik je ovaj host, odbacivo.</summary>
+    private readonly PlacedContourCache _placedContours = new();
+
     // Bljesak praznog hoda: putanja je preračunata (nova instanca) → prijelazi među komadima nakratko jače svijetle.
     private ToolpathProgram? _seenToolpath;
     private bool _flashEmptyTravel;
@@ -158,6 +161,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
             HudFootprint = string.Empty;
             HudStage = string.Empty;
             _seenToolpath = null;
+            _placedContours.Clear();
             Simulation.SetProgram(null);
             Viewport.SetScene(RenderScene.Empty);
             return;
@@ -204,8 +208,10 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
 
         foreach (var placed in _nesting.OpenSheetPlacements)
         {
-            var transform = new PlacementTransform(placed.Placement);
-            var placedContours = placed.Item.PreviewScene.Contours.Select(transform.Apply).ToList();
+            // Korak 1: nepomaknuti komadi zadržavaju ISTE instance kontura između obnova scene, pa predmemorije vezane uz
+            // instancu (indeks segmenata scene, lukovi za prikaz) ostaju valjane. Pomak/rotacija/zrcaljenje/nova geometrija
+            // dijela daju nove konture samo te pozicije — vidi PlacedContourCache.
+            var placedContours = _placedContours.Get(placed.Placement, placed.Item.PreviewScene.Contours);
             contours.AddRange(placedContours);
 
             // Izostavljanje je stanje DIJELA (Part.ExcludedContourIds) — na limu: iscrtkano, rupa ispunjena metalom.
@@ -278,6 +284,8 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
                 spacing++;
             }
         }
+
+        _placedContours.Prune();   // obrisana pozicija / zamijenjen dio ne ostaju zadržani
 
         // „za provjeru", NE „s problemom": oznaka je gabaritna i daje lažne uzbune na konkavnim oblicima
         // (odluka Ivana). Crveno znači „pogledaj mogući sudar ili izlazak", ne „greška" — i ništa ne brani.

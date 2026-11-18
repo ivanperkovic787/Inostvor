@@ -63,6 +63,35 @@ public sealed class DisplayTessellationTests
         cache.CachedEntryCount.ShouldBe(2);
     }
 
+    /// <summary>Korak 1: predmemorija preživljava promjenu scene, pa isti ključ NE smije vratiti točke DRUGOG luka.</summary>
+    [Fact]
+    public void GetArcPoints_IstiKljucDrugiLuk_NijeZastario()
+    {
+        var cache = new DisplayTessellation();
+        var prvi = new ArcSeg(new Point2(0, 0), 50, 0, Math.PI);
+        var drugi = new ArcSeg(new Point2(100, 100), 50, 0, Math.PI);
+
+        var a = cache.GetArcPoints(7, prvi, 4.0);
+        var b = cache.GetArcPoints(7, drugi, 4.0);
+
+        ReferenceEquals(a, b).ShouldBeFalse();
+        b[0].X.ShouldBe(150.0, 1e-9);   // točke pripadaju drugom luku
+    }
+
+    [Fact]
+    public void GetArcPoints_IstaInstancaLuka_ZapisSeZadrzava()
+    {
+        var cache = new DisplayTessellation();
+        var luk = Arc();
+
+        var a = cache.GetArcPoints(3, luk, 2.0);
+        var b = cache.GetArcPoints(3, luk, 2.0);
+
+        ReferenceEquals(a, b).ShouldBeTrue();
+        cache.CachedEntryCount.ShouldBe(1);
+        DisplayTessellation.MaxRetainedEntries.ShouldBeGreaterThan(0);
+    }
+
     [Fact]
     public void IsSubPixel_SitniSegmentPriOdzumiranju()
     {

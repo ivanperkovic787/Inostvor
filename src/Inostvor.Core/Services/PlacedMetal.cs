@@ -40,12 +40,29 @@ public sealed class PlacedMetal
     private readonly int _segmenata;
     private AabbTree<ISegment>? _indeks;
 
-    private PlacedMetal(List<Contour> closed, Aabb bounds)
+    // Korak 2: dijeljeni LOKALNI indeks (rotacija + zrcaljenje, bez pomaka) i pomak ove pozicije. Samo prefiltar kandidata.
+    private readonly PlacedMetalLocalIndex? _lokalni;
+    private readonly double _pomakX;
+    private readonly double _pomakY;
+    private ISegment[]? _ravni;
+
+    private PlacedMetal(List<Contour> closed, Aabb bounds, PlacedMetalLocalIndex? lokalni = null, Point2 pomak = default)
     {
         _closed = closed;
         _segmenata = closed.Sum(c => c.Polyline.Count);
         Bounds = bounds;
+
+        // Lokalni indeks vrijedi samo ako ima ISTI broj segmenata kao svjetski oblik (inače klasični indeks).
+        if (lokalni is not null && lokalni.SegmentCount == _segmenata)
+        {
+            _lokalni = lokalni;
+            _pomakX = pomak.X;
+            _pomakY = pomak.Y;
+        }
     }
+
+    /// <summary>Koristi li ovaj komad dijeljeni lokalni indeks (za testove i mjerenje).</summary>
+    internal bool KoristiLokalniIndeks => _lokalni is not null;
 
     /// <summary>Stvarni gabarit komada na limu (svi segmenti, kao <see cref="PlacementOrientation.Bounds"/>).</summary>
     public Aabb Bounds { get; }
@@ -57,6 +74,13 @@ public sealed class PlacedMetal
     /// Metal komada na limu. Kad dio nema nijedan segment, gabarit je zatečeni <c>Placement.BoundingBox</c>.
     /// </summary>
     public static PlacedMetal From(Placement placement, IReadOnlyList<Contour> contours)
+        => From(placement, contours, null);
+
+    /// <summary>
+    /// Kao <see cref="From(Placement, IReadOnlyList{Contour})"/>, uz dijeljeni lokalni indeks segmenata (rotacija + zrcaljenje
+    /// dijela, bez pomaka) koji služi samo kao PREFILTAR kandidata; konačni geometrijski testovi ostaju nad svjetskim segmentima.
+    /// </summary>
+    internal static PlacedMetal From(Placement placement, IReadOnlyList<Contour> contours, PlacedMetalLocalIndex? lokalni)
     {
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(contours);
@@ -71,7 +95,7 @@ public sealed class PlacedMetal
             }
         }
 
-        return new PlacedMetal(closed, PlacementOrientation.Bounds(placement, contours) ?? placement.BoundingBox);
+        return new PlacedMetal(closed, PlacementOrientation.Bounds(placement, contours) ?? placement.BoundingBox, lokalni, placement.Position);
     }
 
     /// <summary>Dijele li ova dva komada metal (uključujući dodir). Simetrično.</summary>
@@ -126,8 +150,8 @@ public sealed class PlacedMetal
         najbolja = limit;
         var petlja = _segmenata <= other._segmenata ? this : other;
         var drugi = ReferenceEquals(petlja, this) ? other : this;
-        var indeks = drugi.Indeks();
         var kandidati = new List<ISegment>();
+        var ids = new List<int>();
         foreach (var contour in petlja._closed)
         {
             foreach (var segment in contour.Polyline)
@@ -138,7 +162,7 @@ public sealed class PlacedMetal
                 }
 
                 kandidati.Clear();
-                indeks.Query(segment.Bounds.Inflate(najbolja), kandidati);
+                drugi.Kandidati(segment.Bounds.Inflate(najbolja), kandidati, ids);
                 foreach (var kandidat in kandidati)
                 {
                     if (SegmentDistance.Razmak(segment.Bounds, kandidat.Bounds) >= najbolja)
@@ -184,6 +208,39 @@ public sealed class PlacedMetal
         return StartOnMetal(_closed, other) || StartOnMetal(other._closed, this);
     }
 
+    /// <summary>
+    /// Kandidati (SVJETSKI segmenti ovog komada) čiji okvir može sjeći <paramref name="svjetskiUpit"/>. Samo prefiltar:
+    /// pozivatelj nad svakim kandidatom ponavlja točan test na svjetskoj geometriji.
+    ///
+    /// <para>S lokalnim indeksom upit se pomiče u lokalne koordinate (−pomak) i širi za <see cref="Tolerance.Geometric"/>.
+    /// Lokalni okvir segmenta + pomak jednak je svjetskom okviru bit-za-bit za dužine (iste operacije, <c>x + 0</c> pa
+    /// <c>+ t</c>), a za lukove (rekonstruirani iz transformiranih točaka) razlikuje se tek zaokruživanjem (~1e-10 mm);
+    /// dodatna margina od 1e-6 mm to nadvisuje, pa je rezultat NADSKUP onoga što bi dao svjetski indeks.</para>
+    /// </summary>
+    private void Kandidati(Aabb svjetskiUpit, List<ISegment> rezultat, List<int> ids)
+    {
+        if (_lokalni is null)
+        {
+            Indeks().Query(svjetskiUpit, rezultat);
+            return;
+        }
+
+        const double margina = Tolerance.Geometric;
+        var lokalniUpit = new Aabb(
+            svjetskiUpit.MinX - _pomakX - margina,
+            svjetskiUpit.MinY - _pomakY - margina,
+            svjetskiUpit.MaxX - _pomakX + margina,
+            svjetskiUpit.MaxY - _pomakY + margina);
+
+        ids.Clear();
+        _lokalni.Tree.Query(lokalniUpit, ids);
+        var ravni = _ravni ??= _closed.SelectMany(c => c.Polyline).ToArray();
+        foreach (var id in ids)
+        {
+            rezultat.Add(ravni[id]);
+        }
+    }
+
     /// <summary>Indeks segmenata zatvorenih obrisa — gradi se tek kad ga presjek granica zatraži.</summary>
     private AabbTree<ISegment> Indeks()
     {
@@ -218,7 +275,7 @@ public sealed class PlacedMetal
         var upitOdA = a._segmenata <= b._segmenata;
         var petlja = upitOdA ? a : b;
         var drugi = upitOdA ? b : a;
-        var indeks = drugi.Indeks();
+        var ids = new List<int>();
 
         foreach (var contour in petlja._closed)
         {
@@ -231,7 +288,7 @@ public sealed class PlacedMetal
                 }
 
                 kandidati.Clear();
-                indeks.Query(segment.Bounds.Inflate(2.0 * Tolerance.Geometric), kandidati);
+                drugi.Kandidati(segment.Bounds.Inflate(2.0 * Tolerance.Geometric), kandidati, ids);
                 foreach (var kandidat in kandidati)
                 {
                     // Uloge kao u staroj petlji: prvi argument je segment od `a`, drugi od `b`.
