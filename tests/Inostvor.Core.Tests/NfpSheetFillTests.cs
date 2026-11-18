@@ -98,6 +98,81 @@ public sealed class NfpSheetFillTests
         fill.Remaining.ShouldBe([new RemainingPart(veliki, 2)]);
     }
 
+    // ---- Determinizam izjednačenih dijelova (hollywood-2: različita slova istih gabarita) -------------------
+
+    /// <summary>
+    /// Različiti dijelovi s POTPUNO jednakim FFD ključem (najveća i najmanja stranica) nekad su se razlikovali po slučajnom
+    /// <c>Placement.Id</c> (svježi Guid pri svakoj operaciji), pa je raspored varirao od pokretanja do pokretanja. Tie-break je sada
+    /// stabilni <c>PartId</c>, a kopije istog dijela zadržavaju ulazni redoslijed. Ovdje 12 komada (4 dijela × 3 kopije, svi 60 × 40)
+    /// s NOVIM slučajnim Id-evima u svakom od 25 izvršavanja — raspored (po indeksu u ulazu) mora biti identičan, i valjan.
+    /// </summary>
+    [Fact]
+    public void IzjednaceniRazliciti_DijeloviRasporedPonovljivIValjan()
+    {
+        Guid[] dijelovi = [Id(501), Id(502), Id(503), Id(504)];
+        var gabariti = dijelovi.ToDictionary(d => d, _ => (60.0, 40.0));
+        var usable = new Aabb(0, 0, 400, 300);
+
+        List<(int Indeks, Guid PartId, double X, double Y, double Kut)>? prvi = null;
+        for (var pokus = 0; pokus < 25; pokus++)
+        {
+            // Redoslijed u ulazu NAMJERNO nije po PartId; Id-evi su svaki put novi i slučajni.
+            var ulazni = new (Guid Id, Guid PartId)[12];
+            for (var i = 0; i < ulazni.Length; i++)
+            {
+                ulazni[i] = (Guid.NewGuid(), dijelovi[(i * 5) % 4]);
+            }
+
+            var s = Postavi(usable, gabariti, ulazni, Kut0i90);
+            var fill = new NfpSheetArrangeStrategy().Fill(s.Ulaz, s.Izvor, null, CancellationToken.None);
+
+            // Redoslijed OBRADE: PartId uzlazno (kopije istog dijela se razlikuju samo po Id-u); raspored se uspoređuje po (PartId, položaj, kut).
+            NestingPlacementOrder.Ffd(s.Ulaz).Select(p => p.PartId).ToList().ShouldBe(
+                ulazni.Select(u => u.PartId).OrderBy(x => x).ToList());
+
+            fill.Outcome.ShouldBe(SheetFillOutcome.AllPlaced);
+            var raspored = fill.Placements
+                .Select(p => (Indeks: 0, p.PartId, X: p.Position.X, Y: p.Position.Y, Kut: p.RotationDegrees))
+                .OrderBy(r => r.PartId).ThenBy(r => r.X).ThenBy(r => r.Y).ThenBy(r => r.Kut)
+                .ToList();
+
+            // Valjanost: unutar plohe i razmak ≥ Razmak među svim parovima (pravokutnici, egzaktno).
+            var pravokutnici = raspored.Select(r =>
+            {
+                var (w, h) = Dimenzije(gabariti[r.PartId], ((r.Kut % 360.0) + 360.0) % 360.0);
+                return (X0: r.X, Y0: r.Y, X1: r.X + w, Y1: r.Y + h);
+            }).ToList();
+            foreach (var r in pravokutnici)
+            {
+                r.X0.ShouldBeGreaterThanOrEqualTo(usable.MinX - 1e-6);
+                r.Y0.ShouldBeGreaterThanOrEqualTo(usable.MinY - 1e-6);
+                r.X1.ShouldBeLessThanOrEqualTo(usable.MaxX + 1e-6);
+                r.Y1.ShouldBeLessThanOrEqualTo(usable.MaxY + 1e-6);
+            }
+
+            for (var i = 0; i < pravokutnici.Count; i++)
+            {
+                for (var j = i + 1; j < pravokutnici.Count; j++)
+                {
+                    var a = pravokutnici[i];
+                    var b = pravokutnici[j];
+                    var razmakX = Math.Max(a.X0 - b.X1, b.X0 - a.X1);
+                    var razmakY = Math.Max(a.Y0 - b.Y1, b.Y0 - a.Y1);
+                    Math.Max(razmakX, razmakY).ShouldBeGreaterThanOrEqualTo(Razmak - 1e-6, "razmak među komadima");
+                }
+            }
+
+            if (prvi is null)
+            {
+                prvi = raspored;
+            }
+            else
+            {
+                raspored.ShouldBe(prvi, $"pokušaj {pokus}: isti ulaz mora dati isti raspored");
+            }
+        }
+    }
+
     // ---- Ugovor -------------------------------------------------------------------------------------
 
     [Fact]

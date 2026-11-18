@@ -9,8 +9,15 @@ namespace Inostvor.Core.Services;
 /// orijentiranog gabarita.
 ///
 /// <para><b>FFD ključ:</b> najveća stranica ↓, najmanja stranica ↓ (obje preko SVIH dopuštenih kutova),
-/// pa <c>Placement.Id</c> — koji nije smislen poredak nego samo determinističan. Ovo je redoslijed
-/// kojim se komadi SLAŽU, ne kriterij položaja i ne izlazni redoslijed.</para>
+/// pa <c>Placement.PartId</c> (stabilan identitet dijela — nije smislen poredak nego samo ponovljiv), pa <c>Placement.Id</c>
+/// (samo među kopijama ISTOG dijela). Ovo je redoslijed kojim se komadi SLAŽU, ne kriterij položaja i ne izlazni redoslijed.</para>
+///
+/// <para><b>Zašto PartId prije Id:</b> kod Popuni/Presloži se kandidati stvaraju svježi (<c>Guid.NewGuid()</c>), pa je
+/// izjednačenje RAZLIČITIH dijelova istih gabarita (npr. slova istih dimenzija) ovisilo o slučajnom Id-u i raspored je
+/// varirao od pokretanja do pokretanja. Među kopijama istog dijela Id i dalje odlučuje (ugovor N5.2: preslikavanje
+/// Id → položaj ne ovisi o redoslijedu ulaza); kopije su geometrijski jednake, pa to mijenja najviše koja kopija stoji gdje,
+/// ne sam raspored. Promjena tie-breaka može promijeniti redoslijed obrade, a time i konačni raspored, SAMO za različite dijelove
+/// s potpuno jednakim (najveća, najmanja stranica); svi rasporedi i dalje prolaze ista geometrijska i proizvodna pravila.</para>
 ///
 /// <para>Izdvojeno iz Row raspoređivača (N5.4 4.4d) da NFP raspoređivač nema vlastitu kopiju pravila.
 /// Ponašanje Row-a je nepromijenjeno; štite ga njegovi postojeći testovi.</para>
@@ -23,6 +30,7 @@ internal static class NestingPlacementOrder
             .Select(p => (Placement: p, Max: MaxStranica(input, p.Id), Min: MinStranica(input, p.Id)))
             .OrderByDescending(k => k.Max)
             .ThenByDescending(k => k.Min)
+            .ThenBy(k => k.Placement.PartId)
             .ThenBy(k => k.Placement.Id)
             .Select(k => k.Placement)];
 

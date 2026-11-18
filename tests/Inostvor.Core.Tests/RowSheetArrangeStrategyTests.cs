@@ -616,13 +616,20 @@ public sealed class RowSheetArrangeStrategyTests
         var sheetId = Guid.NewGuid();
         var placements = new List<Placement>(komadi.Length);
         var bounds = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+        var partIdPoDiju = new Dictionary<Dio, Guid>();   // jednaki Dio = kopije ISTOG dijela (isti PartId, različiti Id)
 
         foreach (var (dio, rotacija, id) in komadi)
         {
+            if (!partIdPoDiju.TryGetValue(dio, out var partId))
+            {
+                partId = Guid.NewGuid();
+                partIdPoDiju[dio] = partId;
+            }
+
             var placement = new Placement
             {
                 Id = id ?? Guid.NewGuid(),
-                PartId = Guid.NewGuid(),
+                PartId = partId,
                 SheetId = sheetId,
                 Position = new Point2(0.0, 0.0),
                 RotationDegrees = rotacija,
