@@ -49,16 +49,50 @@ public sealed class PlacedContourCache
         }
 
         var transform = new PlacementTransform(placement);
+        var oriented = OrientedFor(placement, contours);
         var placed = new Contour[contours.Count];
         for (var i = 0; i < placed.Length; i++)
         {
             placed[i] = transform.Apply(contours[i]);
+            PlacedContourOrigins.Register(placed[i], new PlacedContourOrigin(oriented[i], placement.Position));
         }
 
         ConstructedContourCount += placed.Length;
         _entries[placement.Id] = new Entry(contours, placement.PartId, placement.Position, placement.RotationDegrees, placement.Mirror, placed);
         return placed;
     }
+
+    /// <summary>
+    /// Orijentirani indeksi kontura dijela za zadanu rotaciju i zrcaljenje (bez pomaka). Dijele se među svim pozicijama iste liste
+    /// kontura i iste orijentacije — pa pomak komada ne gradi nove indekse. Ključ je REFERENCA liste kontura, kao i za zapise.
+    /// </summary>
+    private OrientedContourIndex[] OrientedFor(Placement placement, IReadOnlyList<Contour> contours)
+    {
+        var byOrientation = _oriented.GetValue(contours, static _ => []);
+        var key = (placement.RotationDegrees, placement.Mirror);
+        if (byOrientation.TryGetValue(key, out var set))
+        {
+            return set;
+        }
+
+        if (byOrientation.Count >= MaxOrientationsPerPart)
+        {
+            byOrientation.Clear(); // rotacije proizvoljnog kuta ne smiju zadržavati neograničeno mnogo indeksa
+        }
+
+        set = new OrientedContourIndex[contours.Count];
+        for (var i = 0; i < set.Length; i++)
+        {
+            set[i] = new OrientedContourIndex(contours[i], placement);
+        }
+
+        byOrientation[key] = set;
+        return set;
+    }
+
+    private const int MaxOrientationsPerPart = 8;
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<Contour>, Dictionary<(double Rotation, MirrorMode Mirror), OrientedContourIndex[]>> _oriented = new();
 
     /// <summary>
     /// Odbaci zapise pozicija koje nisu tražene od prošlog <see cref="Prune"/> (obrisana pozicija ili dio ne ostaju zadržani).

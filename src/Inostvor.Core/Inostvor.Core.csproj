@@ -10,5 +10,7 @@
     <InternalsVisibleTo Include="Inostvor.Core.Tests" />
     <!-- N5.10: dizajn lijenog NFP izvora — usporedba s pripremljenim skupom na stvarnim DXF poslovima (mjerenje). -->
     <InternalsVisibleTo Include="Inostvor.Integration.Tests" />
+    <!-- Dokaz da prikaz scene ne vjeruje upisanom podrijetlu konture bez provjere (test upisuje NEISPRAVNO podrijetlo). -->
+    <InternalsVisibleTo Include="Inostvor.Rendering.Tests" />
   </ItemGroup>
 </Project>

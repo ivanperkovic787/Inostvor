@@ -1132,6 +1132,16 @@ Inostvor.Core.Services.PlacedContourCache.Count.get -> int
 Inostvor.Core.Services.PlacedContourCache.Get(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>!
 Inostvor.Core.Services.PlacedContourCache.PlacedContourCache() -> void
 Inostvor.Core.Services.PlacedContourCache.Prune() -> void
+Inostvor.Core.Services.OrientedContourIndex
+Inostvor.Core.Services.OrientedContourIndex.Boxes.get -> System.ReadOnlySpan<Inostvor.Kernel.Primitives.Aabb>
+Inostvor.Core.Services.OrientedContourIndex.Query(Inostvor.Kernel.Primitives.Aabb area, System.Collections.Generic.ICollection<int>! results) -> void
+Inostvor.Core.Services.OrientedContourIndex.SegmentCount.get -> int
+Inostvor.Core.Services.OrientedContourIndex.TreeBuildCount.get -> int
+Inostvor.Core.Services.PlacedContourOrigin
+Inostvor.Core.Services.PlacedContourOrigin.Local.get -> Inostvor.Core.Services.OrientedContourIndex!
+Inostvor.Core.Services.PlacedContourOrigin.Translation.get -> Inostvor.Kernel.Primitives.Point2
+Inostvor.Core.Services.PlacedContourOrigins
+static Inostvor.Core.Services.PlacedContourOrigins.TryGet(Inostvor.Core.Model.Geometry.Contour! contour, out Inostvor.Core.Services.PlacedContourOrigin? origin) -> bool
 Inostvor.Core.Services.PlacedMetalCache
 Inostvor.Core.Services.PlacedMetalCache.Clear() -> void
 Inostvor.Core.Services.PlacedMetalCache.Get(Inostvor.Core.Model.Project.Placement! placement, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.Contour!>! contours) -> Inostvor.Core.Services.PlacedMetal!

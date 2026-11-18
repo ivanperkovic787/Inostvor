@@ -166,6 +166,88 @@ public sealed class RenderScene
         }
 
         public Aabb? Bounds { get; }
+
+        // Dijeljeni orijentirani indeks (postavljene konture komada koji se pomiče): 0 = još neprovjereno, 1 = dokazano upotrebljiv, 2 = nije.
+        private int _orientedState;
+        private Inostvor.Core.Services.PlacedContourOrigin? _origin;
+        private Aabb[]? _worldBoxes;
+
+        /// <summary>
+        /// Isti rezultat kao <c>Tree.Query(visibleWorld, results)</c> (isti SKUP segmenata; redoslijed nije određen), ali iz DIJELJENOG orijentiranog
+        /// stabla izvorne konture — bez izgradnje stabla za ovu instancu. Vraća <c>false</c> (a <paramref name="results"/> ostaje netaknut) kad
+        /// sigurnost nije dokazana; pozivatelj tada koristi <see cref="Tree"/>.
+        ///
+        /// <para>DOKAZ nadskupa (po instanci, jednom): svjetski okvir svakog segmenta W_i leži unutar orijentiranog okvira B_i + pomak, prošireno za
+        /// <see cref="ProofMargin"/> (provjera nad SVIM segmentima; NaN ili nepodudaranje broja segmenata ⇒ nije dokazano). Ako W_i siječe upit Q, onda B_i
+        /// siječe Q − pomak proširen za <see cref="QueryMargin"/> (&gt; <see cref="ProofMargin"/>, razlika pokriva zaokruživanje pri računu upita), pa
+        /// upit nad orijentiranim stablom vraća svaki segment koji bi vratilo svjetsko stablo. Zatim se kandidati filtriraju ISTIM testom kao čvor
+        /// svjetskog stabla (<c>W_i.Intersects(Q)</c> nad svjetskim okvirom), pa je rezultat jednak, ne samo nadskup. Dokaz pokriva i lukove
+        /// (okvir luka ovisi o kutnoj toleranciji ⇒ razlika zaokruživanja bi se uhvatila provjerom, ne pretpostavkom).</para>
+        /// </summary>
+        public bool TryQueryOriented(Aabb visibleWorld, List<SceneSegment> results, List<int> ids)
+        {
+            if (_orientedState == 0)
+            {
+                _orientedState = ProveOriented() ? 1 : 2;
+            }
+
+            if (_orientedState != 1)
+            {
+                return false;
+            }
+
+            var t = _origin!.Translation;
+            var local = new Aabb(
+                visibleWorld.MinX - t.X - QueryMargin,
+                visibleWorld.MinY - t.Y - QueryMargin,
+                visibleWorld.MaxX - t.X + QueryMargin,
+                visibleWorld.MaxY - t.Y + QueryMargin);
+            ids.Clear();
+            _origin.Local.Query(local, ids);
+            var boxes = _worldBoxes!;
+            foreach (var id in ids)
+            {
+                if (boxes[id].Intersects(visibleWorld))
+                {
+                    results.Add(Items[id]);
+                }
+            }
+
+            return true;
+        }
+
+        private const double ProofMargin = Inostvor.Kernel.Tolerance.Geometric / 10.0;
+
+        private const double QueryMargin = Inostvor.Kernel.Tolerance.Geometric;
+
+        private bool ProveOriented()
+        {
+            if (!Inostvor.Core.Services.PlacedContourOrigins.TryGet(Contour, out var origin) || origin.Local.SegmentCount != Items.Length)
+            {
+                return false;
+            }
+
+            var local = origin.Local.Boxes;
+            var t = origin.Translation;
+            var world = new Aabb[Items.Length];
+            for (var i = 0; i < world.Length; i++)
+            {
+                var w = Items[i].Segment.Bounds;
+                var b = local[i];
+                var inside = w.MinX >= b.MinX + t.X - ProofMargin && w.MaxX <= b.MaxX + t.X + ProofMargin
+                    && w.MinY >= b.MinY + t.Y - ProofMargin && w.MaxY <= b.MaxY + t.Y + ProofMargin;
+                if (!inside)
+                {
+                    return false; // i NaN pada ovdje (usporedbe s NaN su neistinite)
+                }
+
+                world[i] = w;
+            }
+
+            _origin = origin;
+            _worldBoxes = world;
+            return true;
+        }
     }
 
     /// <summary>Unos gornjeg stabla: indeks konture + njezin redni broj u sceni (stabilan poredak kontura istog Id-a: redoslijed u <see cref="Contours"/>).</summary>
@@ -184,6 +266,8 @@ public sealed class RenderScene
         internal long[] Keys { get; set; } = [];
 
         internal List<SceneSegment> Partial { get; } = new(256);
+
+        internal List<int> Ids { get; } = new(256);
 
         public long SortTicks { get; internal set; }
 
@@ -496,9 +580,27 @@ public sealed class RenderScene
         ArgumentNullException.ThrowIfNull(results);
         var hits = new List<TopEntry>();
         _spatialIndex.Query(visibleWorld, hits);
+        List<SceneSegment>? partial = null;
+        List<int>? ids = null;
         foreach (var hit in hits)
         {
-            hit.Index.Tree.Query(visibleWorld, results);
+            // Postavljene konture komada koji se pomiče: dijeljeno orijentirano stablo (isti SKUP segmenata, dokazan u TryQueryOriented);
+            // sve ostalo i svaki slučaj bez dokaza ide starim putem (stablo konture). Redoslijed unutar konture nije određen ni u jednom putu —
+            // renderer ih sortira po (Id konture, indeks segmenta).
+            partial ??= new List<SceneSegment>(256);
+            ids ??= new List<int>(256);
+            partial.Clear();
+            if (hit.Index.TryQueryOriented(visibleWorld, partial, ids))
+            {
+                foreach (var segment in partial)
+                {
+                    results.Add(segment);
+                }
+            }
+            else
+            {
+                hit.Index.Tree.Query(visibleWorld, results);
+            }
         }
     }
 
@@ -546,7 +648,11 @@ public sealed class RenderScene
             }
 
             partial.Clear();
-            index.Tree.Query(visibleWorld, partial);
+            if (!index.TryQueryOriented(visibleWorld, partial, scratch.Ids))
+            {
+                index.Tree.Query(visibleWorld, partial);
+            }
+
             if (partial.Count > 1)
             {
                 partial.Sort(BySegmentIndex);

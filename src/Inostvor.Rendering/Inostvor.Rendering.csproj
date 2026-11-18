@@ -7,6 +7,10 @@
     <ProjectReference Include="..\Inostvor.Core\Inostvor.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Dokaz ekvivalencije upita nad dijeljenim orijentiranim indeksom s referentnim stablom (QueryVisibleOrdered je internal). -->
+    <InternalsVisibleTo Include="Inostvor.Rendering.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
 </Project>
