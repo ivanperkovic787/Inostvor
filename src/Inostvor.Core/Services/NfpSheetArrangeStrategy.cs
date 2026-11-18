@@ -331,6 +331,8 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 lazy.Prefetch(kljucevi, pomicniSvi, cancellationToken);
             }
 
+            var izduzen = FlatPreference && JeIzduzen(input, placement.Id);
+
             foreach (var kut in input.AllowedRotationsDegrees)   // poredak preferencije
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -378,7 +380,13 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 }
 
                 // Strogo manji (Y, X) — izjednačenje zadržava raniji kut u preferenciji.
-                if (najbolji is null || Manji(t, najbolji.Value.Polozaj))
+                // Iza zastavice (zadano isključeno) i SAMO za izdužene komade (omjer ≥ 3:1): niža GORNJA stranica ima prednost,
+                // pa komad leži uz X umjesto da uspravan strši; kod izjednačenja gornje stranice odlučuje isti (Y, X).
+                var bolji = najbolji is null
+                    || (izduzen
+                        ? ManjiRavno(t, sirovi, najbolji.Value.Polozaj, najbolji.Value.Sirovi)
+                        : Manji(t, najbolji.Value.Polozaj));
+                if (bolji)
                 {
                     najbolji = (t, kut, sirovi);
                 }
@@ -1133,6 +1141,50 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
         });
 
         return rezultat;
+    }
+
+    /// <summary>Najmanji omjer dulje i kraće stranice okvira da se komad smatra IZDUŽENIM (3:1, odluka Ivana — ne manje).</summary>
+    internal const double ElongatedRatio = 3.0;
+
+    /// <summary>
+    /// Izduženi komadi (≥ 3:1) preferiraju nižu gornju stranicu, pa leže uz X umjesto da uspravni strše. ZADANO UKLJUČENO
+    /// (mjereno na stvarnim poslovima 52kom i veliki: gabarit 53,9 % → 36,5 % odnosno 37,1 %, iskoristivost i broj limova isti);
+    /// <c>INOSTVOR_NFP_FLAT=0</c> ručno vraća raniji (Y, X) izbor.
+    /// </summary>
+    internal static bool FlatPreference => FlatPreferenceOverride ?? FlatFromEnvironment;
+
+    private static readonly bool FlatFromEnvironment = ParseFlat(Environment.GetEnvironmentVariable("INOSTVOR_NFP_FLAT"));
+
+    /// <summary>Vrijednost <c>INOSTVOR_NFP_FLAT</c>: samo točno „0" isključuje; nepostavljeno (null) i sve ostalo = uključeno.</summary>
+    internal static bool ParseFlat(string? value) => value != "0";
+
+    /// <summary>SAMO ZA TESTOVE: <c>null</c> = prema <c>INOSTVOR_NFP_FLAT</c>. Globalno stanje — testovi ga mijenjaju samo u kolekciji bez paralelizma.</summary>
+    internal static bool? FlatPreferenceOverride { get; set; }
+
+    /// <summary>Izduženost komada: najveći omjer dulje/kraće stranice okvira kroz dopuštene kutove ≥ <see cref="ElongatedRatio"/>.</summary>
+    internal static bool JeIzduzen(SheetArrangeInput input, Guid placementId)
+    {
+        var najveci = 0.0;
+        foreach (var kut in input.AllowedRotationsDegrees)
+        {
+            var b = NestingPlacementOrder.Bounds(input, placementId, kut);
+            var kraca = Math.Min(b.Width, b.Height);
+            var duza = Math.Max(b.Width, b.Height);
+            if (kraca > 1e-9)
+            {
+                najveci = Math.Max(najveci, duza / kraca);
+            }
+        }
+
+        return najveci >= ElongatedRatio;
+    }
+
+    /// <summary>Kao <see cref="Manji"/>, ali primarni ključ je GORNJA stranica okvira (Y + visina); izjednačenje rješava (Y, X).</summary>
+    internal static bool ManjiRavno(Point2 a, Aabb okvirA, Point2 b, Aabb okvirB)
+    {
+        var ga = Kvant(a.Y + okvirA.MaxY);
+        var gb = Kvant(b.Y + okvirB.MaxY);
+        return ga != gb ? ga < gb : Manji(a, b);
     }
 
     private static bool Manji(Point2 a, Point2 b)
