@@ -305,4 +305,77 @@ public sealed class NestingGCodeExportTests
         h.Post.Received(1).Generate(Arg.Any<SheetProgram>());
         h.Nesting.ExportSheetGCodeBlockedReason.ShouldBeEmpty();
     }
+
+    // ---- rez ostatka u G-codeu --------------------------------------------------------------------------------------
+
+    private static SheetProgram ProgramPostanDoPosta(Harness h)
+        => h.Post.ReceivedCalls()
+            .Select(c => c.GetArguments()[0])
+            .OfType<SheetProgram>()
+            .Last();
+
+    private static RemnantOptions Opcije(bool uGCode) => new()
+    {
+        OffsetMm = 10, MinWidthMm = 100, MinStripXMm = 100, MinStripYMm = 100, IncludeCutInGCode = uGCode,
+    };
+
+    [Fact]
+    public async Task Ostatak_Ukljucen_RezJeZadnjaOperacijaProgramaPostupkaPostu()
+    {
+        var h = Build();
+        PlaceAll(h.Nesting);
+        var brojKomada = h.Nesting.OpenSheetPlacements.Count;
+        var cutX = h.Nesting.OpenSheetPlacements.Max(p => p.Placement.BoundingBox.MaxX) + 10.0;
+
+        h.Nesting.ApplyRemnantSettings(RemnantMode.Vertical, Opcije(uGCode: true));
+        await h.Nesting.ExportSheetGCodeCommand.ExecuteAsync(null);
+
+        var program = ProgramPostanDoPosta(h);
+        program.Operations.Count.ShouldBe(brojKomada + 1);
+
+        var zadnja = program.Operations[^1].ShouldBeOfType<PlacementOperation>();
+        zadnja.PlacementId.ShouldBe(Guid.Empty);
+        var q = zadnja.Toolpath.Sequences.ShouldHaveSingleItem();
+        q.PiercePoint.X.ShouldBe(cutX, 1e-9);     // proboj na početku linije, na rubu lima (y = 0)
+        q.PiercePoint.Y.ShouldBe(0.0, 1e-9);
+        q.CutLength.ShouldBe(5000.0, 1e-6);       // od ruba do ruba lima
+
+        foreach (var op in program.Operations.Take(brojKomada))
+        {
+            op.ShouldBeOfType<PlacementOperation>().PlacementId.ShouldNotBe(Guid.Empty);
+        }
+    }
+
+    [Fact]
+    public async Task Ostatak_Iskljucen_ProgramJeIstiKaoBezOstatka()
+    {
+        var bez = Build();
+        PlaceAll(bez.Nesting);
+        await bez.Nesting.ExportSheetGCodeCommand.ExecuteAsync(null);
+        var referenca = ProgramPostanDoPosta(bez);
+
+        var h = Build();
+        PlaceAll(h.Nesting);
+        h.Nesting.ApplyRemnantSettings(RemnantMode.Vertical, Opcije(uGCode: false));
+        await h.Nesting.ExportSheetGCodeCommand.ExecuteAsync(null);
+        var program = ProgramPostanDoPosta(h);
+
+        program.Operations.Count.ShouldBe(referenca.Operations.Count);
+        program.Operations.Select(o => ((PlacementOperation)o).PlacementId)
+            .ShouldNotContain(Guid.Empty);
+        program.Statistics.ShouldBe(referenca.Statistics);
+    }
+
+    [Fact]
+    public async Task Ostatak_BezOstatkaUOdabiru_ProgramNijeDiran()
+    {
+        var h = Build();
+        PlaceAll(h.Nesting);
+        var brojKomada = h.Nesting.OpenSheetPlacements.Count;
+
+        h.Nesting.ApplyRemnantSettings(RemnantMode.None, Opcije(uGCode: true));
+        await h.Nesting.ExportSheetGCodeCommand.ExecuteAsync(null);
+
+        ProgramPostanDoPosta(h).Operations.Count.ShouldBe(brojKomada);
+    }
 }
