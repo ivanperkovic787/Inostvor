@@ -1152,6 +1152,12 @@ Inostvor.Core.Services.PlacedMetalCache.PlacedMetalCache() -> void
 Inostvor.Core.Services.PlacedMetalCache.Prune() -> void
 Inostvor.Core.Services.PlacedMetalCache.TotalTreesBuilt.get -> long
 Inostvor.Core.Services.PlacedMetalCache.TreesBuiltCount.get -> long
+Inostvor.Core.Services.PlacementPairCache
+Inostvor.Core.Services.PlacementPairCache.Analyze(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PlacedMetal!>! metals, double spacingLimit, double spacingThreshold) -> (bool[]! Collides, bool[]! Spacing)
+Inostvor.Core.Services.PlacementPairCache.Clear() -> void
+Inostvor.Core.Services.PlacementPairCache.LastOverlapPairsComputed.get -> int
+Inostvor.Core.Services.PlacementPairCache.LastSpacingPairsComputed.get -> int
+Inostvor.Core.Services.PlacementPairCache.PlacementPairCache() -> void
 Inostvor.Core.Services.PlacedMetal
 Inostvor.Core.Services.PlacedMetal.Bounds.get -> Inostvor.Kernel.Primitives.Aabb
 Inostvor.Core.Services.PlacedMetal.Overlaps(Inostvor.Core.Services.PlacedMetal! other) -> bool

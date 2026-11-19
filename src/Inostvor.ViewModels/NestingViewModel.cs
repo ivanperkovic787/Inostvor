@@ -3221,6 +3221,9 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <summary>Memoizirani metal pozicija + dijeljeni lokalni indeksi (korak 1+2); odbacivo, nije izvor istine.</summary>
     private readonly PlacedMetalCache _metalCache = new();
 
+    /// <summary>Preneseni rezultati kolizije/razmaka po paru — odbacivo, nije izvor istine.</summary>
+    private readonly PlacementPairCache _pairCache = new();
+
     /// <summary>
     /// Izvedeno stanje komada na limu: gabariti, sudari i izlazak izvan lima. Računa se iz rasporeda pri
     /// svakoj promjeni — NE sprema se, jer je čista posljedica pozicija.
@@ -3235,6 +3238,7 @@ public sealed partial class NestingViewModel : ObservableObject
         if (OpenSheet is not { } sheet)
         {
             _metalCache.Clear();
+            _pairCache.Clear();
             RecomputeSheetGCodeReadiness();
             SheetToolpath = null;
             SheetCutBounds = null;        // B: gabarit reza dijeli životni vijek s putanjom
@@ -3280,49 +3284,17 @@ public sealed partial class NestingViewModel : ObservableObject
         // Prije je kolizija bila gabaritna i bojila je crveno komade NFP rasporeda čiji se okviri preklapaju, a
         // metal ne (K: 20 od 40 → 0 od 40, `N5-9-H1-KOLIZIJA.md`). Par se računa jednom (i < j), označe se obje
         // strane — `Overlaps` je simetričan.
-        var collides = new bool[corrected.Count];
-        var parovi = new HashSet<(int, int)>();
-        for (var i = 0; i < corrected.Count; i++)
-        {
-            for (var j = i + 1; j < corrected.Count; j++)
-            {
-                if (corrected[i].Metal.Overlaps(corrected[j].Metal))
-                {
-                    collides[i] = true;
-                    collides[j] = true;
-                    parovi.Add((i, j));
-                }
-            }
-        }
+        // Povlačenje: ostali komadi drže ISTI PlacedMetal, pa PlacementPairCache računa samo parove s promijenjenim
+        // komadom, a rezultate nepromijenjenih parova prenosi (isti pozivi, isti redoslijed argumenata kao puna petlja).
+        var razmak = Math.Max(0.0, sheet.PartSpacingMm);   // N6.0: razmak otvorenog LIMA
+        var (collides, spacing) = _pairCache.Analyze(
+            corrected.ConvertAll(c => c.Metal),
+            razmak > SpacingToleranceMm ? razmak : 0.0,
+            razmak - SpacingToleranceMm);
 
         // S1: POVREDA RAZMAKA — samo parovi BEZ kolizije (crveno ima prednost) čiji su okviri bliži od S; točna
         // udaljenost zasićena na S. Povreda ⇔ d < S − τ (τ = 0,1 mm: NFP rasporedi sami odstupaju do 0,083 mm ispod S,
         // izmjereno u S1). S = 0 → nema provjere. Ne ulazi u HasProblem ni u spremnost G-koda.
-        var razmak = Math.Max(0.0, sheet.PartSpacingMm);   // N6.0: razmak otvorenog LIMA
-        var spacing = new bool[corrected.Count];
-        if (razmak > SpacingToleranceMm)
-        {
-            var prag = razmak - SpacingToleranceMm;
-            for (var i = 0; i < corrected.Count; i++)
-            {
-                for (var j = i + 1; j < corrected.Count; j++)
-                {
-                    var a = corrected[i].Metal;
-                    var b = corrected[j].Metal;
-                    if (parovi.Contains((i, j)) || !a.Bounds.Intersects(b.Bounds, razmak))
-                    {
-                        continue;
-                    }
-
-                    if (a.MinimumDistance(b, razmak) < prag)
-                    {
-                        spacing[i] = true;
-                        spacing[j] = true;
-                    }
-                }
-            }
-        }
-
         var margina = Math.Max(0.0, sheet.EdgeMarginMm);
         var violations = 0;
         for (var i = 0; i < corrected.Count; i++)
