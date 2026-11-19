@@ -349,11 +349,15 @@ public static class RemnantGeometry
 
                 break;
             case RemnantMode.Stepped:
-                var stepped = SteppedLine(width, height, boxes, offset);
-                if (stepped.Count >= 2)
+                var edges = SteppedEdges(width, height, boxes, offset, options);
+                var stepped = SteppedLines(width, height, edges);
+                if (stepped.Count > 0)
                 {
-                    area = SteppedArea(width, height, boxes, offset);
-                    lines.Add(Fillet(stepped, r));
+                    area = SteppedArea(width, height, edges);
+                    foreach (var run in stepped)
+                    {
+                        lines.Add(Fillet(run, r));
+                    }
                 }
 
                 break;
@@ -410,13 +414,63 @@ public static class RemnantGeometry
         return result;
     }
 
-    private static List<Point2> SteppedLine(double width, double height, IReadOnlyList<Aabb> boxes, double offset)
+    /// <summary>
+    /// Desni i gornji rub svakog komada + odmak, ograničeni na lim. Ako bi traka iza ruba bila uža od minimuma
+    /// (<see cref="RemnantOptions.MinStripXMm"/> / <see cref="RemnantOptions.MinStripYMm"/> / <see cref="RemnantOptions.MinWidthMm"/>),
+    /// rub se postavlja na rub lima: tamo nema korisnog ostatka pa se ni ne reže.
+    /// </summary>
+    private static List<(double Right, double Top)> SteppedEdges(
+        double width, double height, IReadOnlyList<Aabb> boxes, double offset, RemnantOptions options)
     {
-        var edges = boxes
-            .Select(b => (Right: Math.Clamp(b.MaxX + offset, 0.0, width), Top: Math.Clamp(b.MaxY + offset, 0.0, height)))
+        var minX = Math.Max(options.MinStripXMm, options.MinWidthMm);
+        var minY = Math.Max(options.MinStripYMm, options.MinWidthMm);
+        return boxes
+            .Select(b =>
+            {
+                var right = Math.Clamp(b.MaxX + offset, 0.0, width);
+                var top = Math.Clamp(b.MaxY + offset, 0.0, height);
+                return (Right: width - right < minX ? width : right, Top: height - top < minY ? height : top);
+            })
             .OrderBy(e => e.Right)
             .ToList();
+    }
 
+    /// <summary>
+    /// Stepenasta crta kao jedna ili više lomljenih crta. Dijelovi koji leže na rubu lima (gornji vodoravni, desni okomiti)
+    /// se izbacuju: rez uz sam rub ne odvaja ništa. Zbog toga crta može biti razdijeljena na više dijelova.
+    /// </summary>
+    private static List<List<Point2>> SteppedLines(double width, double height, List<(double Right, double Top)> edges)
+    {
+        var full = SteppedLine(edges);
+        const double Eps = 1e-9;
+        var runs = new List<List<Point2>>();
+        List<Point2>? current = null;
+        for (var i = 0; i + 1 < full.Count; i++)
+        {
+            var a = full[i];
+            var b = full[i + 1];
+            var onTop = Math.Abs(a.Y - height) < Eps && Math.Abs(b.Y - height) < Eps;
+            var onRight = Math.Abs(a.X - width) < Eps && Math.Abs(b.X - width) < Eps;
+            if (onTop || onRight)
+            {
+                current = null;
+                continue;
+            }
+
+            if (current is null)
+            {
+                current = [a];
+                runs.Add(current);
+            }
+
+            current.Add(b);
+        }
+
+        return runs;
+    }
+
+    private static List<Point2> SteppedLine(List<(double Right, double Top)> edges)
+    {
         var line = new List<Point2>();
         var x = 0.0;
         var lastTop = double.NaN;
@@ -456,13 +510,8 @@ public static class RemnantGeometry
         return line;
     }
 
-    private static double SteppedArea(double width, double height, IReadOnlyList<Aabb> boxes, double offset)
+    private static double SteppedArea(double width, double height, List<(double Right, double Top)> edges)
     {
-        var edges = boxes
-            .Select(b => (Right: Math.Clamp(b.MaxX + offset, 0.0, width), Top: Math.Clamp(b.MaxY + offset, 0.0, height)))
-            .OrderBy(e => e.Right)
-            .ToList();
-
         var area = 0.0;
         var x = 0.0;
         for (var i = 0; i < edges.Count; i++)
