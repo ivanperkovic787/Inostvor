@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     private void WireCadJobLink()
     {
         CadViewer.EditSavePrompt = AskEditSaveAsync;
+        CadViewer.DrawingNamePrompt = AskDrawingNameAsync;
         CadViewer.EditSessionOpened += (_, _) => CadCanvas.RequestFit();
         CadMenuAddToJob.Click += OnCadAddToJobClick;
     }
@@ -27,6 +28,21 @@ public sealed partial class MainWindow
         {
             ViewModel.ReportRecoveryFailure(ex);
         }
+    }
+
+    private async Task<string?> AskDrawingNameAsync(string suggested)
+    {
+        var name = new TextBox { Header = "Naziv pozicije", Text = suggested, MinWidth = 340 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Dodaj crtež u JOB",
+            Content = name,
+            PrimaryButtonText = "Dodaj",
+            CloseButtonText = "Odustani",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? name.Text : null;
     }
 
     /// <summary>Tri izbora: prepiši poziciju (povratak u JOB), spremi kao novu poziciju (povratak u JOB), spremi kao crtež u mapu (ostaje u CAD-u).</summary>

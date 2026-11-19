@@ -1556,3 +1556,5 @@ Inostvor.ViewModels.JobViewModel.AddDrawingParts(System.Collections.Generic.IRea
 Inostvor.ViewModels.MainViewModel.EditPartInCadAsync(System.Guid partId) -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.MainViewModel.EditSelectedPartInCadCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.Cad.CadViewerViewModel.EditSessionOpened -> System.EventHandler?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DrawingNamePrompt.get -> System.Func<string!, System.Threading.Tasks.Task<string?>!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.DrawingNamePrompt.set -> void

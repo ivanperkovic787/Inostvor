@@ -78,6 +78,9 @@ public sealed partial class CadViewerViewModel
     /// </summary>
     public Func<Guid, CadEditSaveChoice, string, string, Task<bool>>? EditCommitHandler { get; set; }
 
+    /// <summary>Upit za naziv crteža bez naziva pri „Dodaj crtež u JOB" (predloženi naziv → uneseni; <c>null</c> = odustao).</summary>
+    public Func<string, Task<string?>>? DrawingNamePrompt { get; set; }
+
     /// <summary>Preuzimanje privremeno izvezenog crteža kao nove JOB pozicije (postavlja MainViewModel).</summary>
     public Func<string, Task>? AddDrawingToJobHandler { get; set; }
 
@@ -366,9 +369,26 @@ public sealed partial class CadViewerViewModel
             return false;
         }
 
-        var baseName = _editSessions.TryGetValue(document, out var session)
-            ? session.PartName + " (izmjena)"
-            : Path.GetFileNameWithoutExtension(document.FilePath ?? document.SourcePath) is { Length: > 0 } title ? title : "Crtez";
+        string baseName;
+        if (_editSessions.TryGetValue(document, out var session))
+        {
+            baseName = session.PartName + " (izmjena)";
+        }
+        else if (Path.GetFileNameWithoutExtension(document.FilePath ?? document.SourcePath) is { Length: > 0 } title)
+        {
+            baseName = title;
+        }
+        else
+        {
+            // Crtež bez naziva (novi, nespremljen): korisnik ga imenuje; odustajanje prekida dodavanje.
+            var asked = DrawingNamePrompt is { } ask ? await ask("Crtez").ConfigureAwait(true) : "Crtez";
+            if (string.IsNullOrWhiteSpace(asked))
+            {
+                return false;
+            }
+
+            baseName = asked.Trim();
+        }
 
         var dir = Path.Combine(Path.GetTempPath(), "Inostvor", "cad-add", Guid.NewGuid().ToString("N"));
         var path = Path.Combine(dir, SafeFileName(baseName) + ".dxf");
