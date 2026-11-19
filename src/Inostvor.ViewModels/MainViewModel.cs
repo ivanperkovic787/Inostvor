@@ -202,10 +202,15 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// pri zatvaranju prozora i zaštite pri otvaranju drugog crteža u CAD-u. Naziv ostaje zbog postojećeg ugovora naredbe.
     /// </remarks>
     [RelayCommand]
-    private Task BackFromCadAsync()
+    private async Task BackFromCadAsync()
     {
+        // Crteži koji uređuju JOB poziciju: pitanje „spremiti promjene u JOB?" (Ne = JOB ostaje s izvornikom, crtež ostaje parkiran).
+        if (!await _cadViewer.OfferSaveEditSessionsAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         WorkspaceMode = WorkspaceMode.Job;
-        return Task.CompletedTask;
     }
 
     private bool _closeDecisionPending;
@@ -1201,6 +1206,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         ArgumentNullException.ThrowIfNull(cadViewer);
 
         _cadViewer = cadViewer;
+        _cadViewer.EditCommitHandler = CommitCadEditAsync;
+        _cadViewer.AddDrawingToJobHandler = AddCadDrawingAsync;
         _undoService = undoService;
         _importer = importer;
         _filePicker = filePicker;
@@ -1563,7 +1570,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
     /// CAD → JOB: datoteke koje je CAD upravo zapisao (Spremi, WBLOCK, WB+) postaju pozicije tekućeg posla. Isti put kao uvoz DXF-a:
     /// jedna klasifikacija (Stroj/Materijal/Debljina/Količina) za sve datoteke, validacija, dedup po sadržaju i jedan korak povijesti.
     /// </summary>
-    public async Task SendFilesToJobAsync(IReadOnlyList<string> paths)
+    public Task SendFilesToJobAsync(IReadOnlyList<string> paths)
+        => SendFilesToJobCoreAsync(paths, recordProvenance: true);
+
+    private async Task SendFilesToJobCoreAsync(IReadOnlyList<string> paths, bool recordProvenance)
     {
         ArgumentNullException.ThrowIfNull(paths);
         if (paths.Count == 0)
@@ -1595,7 +1605,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         IReadOnlyList<PartItemViewModel> items = [];
         _undoCoordinator.Transaction(() =>
         {
-            items = _job.AddDxfParts(valid);
+            items = recordProvenance ? _job.AddDxfParts(valid) : _job.AddDrawingParts(valid);
             if (items.Count > 0 && classification is not null)
             {
                 _job.ClassifyImportedParts(items, classification);

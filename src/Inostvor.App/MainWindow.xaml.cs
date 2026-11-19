@@ -272,6 +272,7 @@ public sealed partial class MainWindow : Window
                 ViewModel.ReportRecoveryFailure(ex);
             }
         };
+        WireCadJobLink();
         CadToolWblockPlus.Click += (_, _) => CadViewer.RunCommandByName("WBLOCKP");
         CadSpGroup.Click += (_, _) => CadViewer.RunCommandByName("GROUP");
         CadSpUngroup.Click += (_, _) => CadViewer.RunCommandByName("UNGROUP");

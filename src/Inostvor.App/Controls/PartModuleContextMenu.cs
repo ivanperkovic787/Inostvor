@@ -24,7 +24,9 @@ internal static class PartModuleContextMenu
         var singlePart = new MenuFlyoutItem { Text = "Single Part" };
         singlePart.Click += (_, _) => EnterSinglePart();
         flyout.Items.Add(singlePart);
-        flyout.Items.Add(new MenuFlyoutItem { Text = "Uredi", IsEnabled = false });   // uskoro (CAD)
+        var editInCad = new MenuFlyoutItem { Text = "Uredi u CAD-u" };
+        editInCad.Click += (_, _) => App.Services.GetRequiredService<MainViewModel>().EditSelectedPartInCadCommand.Execute(null);
+        flyout.Items.Add(editInCad);
         flyout.Items.Add(new MenuFlyoutItem { Text = "Nesting", IsEnabled = false });  // uskoro
 
         // Brisanje je destruktivno, pa je odvojeno crtom od modula i ide UZ POTVRDU — isti obrazac i isti

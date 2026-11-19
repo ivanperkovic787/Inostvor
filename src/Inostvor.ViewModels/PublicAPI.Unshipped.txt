@@ -1530,3 +1530,29 @@ Inostvor.ViewModels.NestingViewModel.BuildJobReport(string! jobName, System.Date
 Inostvor.ViewModels.NestingViewModel.SetOpenSheetRepeatCount(int count) -> void
 Inostvor.ViewModels.NestingViewModel.BuildCuttingReport(string! jobName, System.DateTime printedAt, byte[]? logo = null) -> Inostvor.Rendering.Report.CuttingReport?
 Inostvor.ViewModels.NestingViewModel.SetRemnantManualPath(System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>! points) -> void
+Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveChoice.Cancel = 0 -> Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveChoice.OverwritePosition = 1 -> Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveChoice.SaveAsNewPosition = 2 -> Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveChoice.SaveAsDrawing = 3 -> Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveDecision
+Inostvor.ViewModels.Cad.CadEditSaveDecision.CadEditSaveDecision(Inostvor.ViewModels.Cad.CadEditSaveChoice choice, string? newName = null) -> void
+Inostvor.ViewModels.Cad.CadEditSaveDecision.Choice.get -> Inostvor.ViewModels.Cad.CadEditSaveChoice
+Inostvor.ViewModels.Cad.CadEditSaveDecision.NewName.get -> string?
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditSavePrompt.get -> System.Func<string!, bool, string!, System.Threading.Tasks.Task<Inostvor.ViewModels.Cad.CadEditSaveDecision!>!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditSavePrompt.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditCommitHandler.get -> System.Func<System.Guid, Inostvor.ViewModels.Cad.CadEditSaveChoice, string!, string!, System.Threading.Tasks.Task<bool>!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditCommitHandler.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddDrawingToJobHandler.get -> System.Func<string!, System.Threading.Tasks.Task!>?
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddDrawingToJobHandler.set -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.HasDirtyEditSessions.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.TryActivateEditSession(System.Guid partId) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.OpenPartForEditAsync(System.Guid partId, string! partName, string? sourceDxfPath, System.Func<Inostvor.Cad.CadDocument?>? fallbackDocument, bool convertsShape) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.OfferSaveEditSessionsAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddDrawingToJobAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.JobViewModel.ReplaceOrConvertPartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int
+Inostvor.ViewModels.JobViewModel.AddPartCopyOf(Inostvor.ViewModels.PartItemViewModel! template, string! dxfPath, string! name) -> (Inostvor.ViewModels.PartItemViewModel! Item, bool IsNew)
+Inostvor.ViewModels.JobViewModel.AddDrawingParts(System.Collections.Generic.IReadOnlyList<string!>! filePaths) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>!
+Inostvor.ViewModels.MainViewModel.EditPartInCadAsync(System.Guid partId) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.MainViewModel.EditSelectedPartInCadCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.Cad.CadViewerViewModel.EditSessionOpened -> System.EventHandler?

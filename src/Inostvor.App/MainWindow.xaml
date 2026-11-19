@@ -79,6 +79,10 @@
           <MenuFlyoutItem Text="Izvezi G-kod (odabrani dio)" Command="{x:Bind ViewModel.ExportGCodeCommand}" />
           <MenuFlyoutItem Text="Pregledaj G-kod (vanjski editor)" Command="{x:Bind ViewModel.PreviewGCodeCommand}" />
         </MenuBarItem>
+        <!-- Uredi: geometrija odabrane pozicije u CAD-u (privremena kopija; JOB se mijenja tek izričitim spremanjem u JOB). -->
+        <MenuBarItem Title="Uredi">
+          <MenuFlyoutItem Text="Uredi u CAD-u" Command="{x:Bind ViewModel.EditSelectedPartInCadCommand}" />
+        </MenuBarItem>
       </MenuBar>
 
       <!-- Nalaz 7.3b + 10.7: veza „zasivljen gumb ↔ razlog" ostaje vidljiva preko znaka upozorenja ODMAH uz
@@ -289,6 +293,7 @@
             <MenuFlyoutItem x:Name="CadMenuOpen" Text="Otvori DWG/DXF…" IsEnabled="{x:Bind CadViewer.IsNotLoading, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSave" Text="Spremi" IsEnabled="{x:Bind CadViewer.CanSave, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuSaveAs" Text="Spremi kao…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
+            <MenuFlyoutItem x:Name="CadMenuAddToJob" Text="Dodaj crtež u JOB…" IsEnabled="{x:Bind CadViewer.CanSaveAs, Mode=OneWay}" />
             <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="CadMenuPlot" Text="Ispis… (PLOT)" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
             <MenuFlyoutSeparator />

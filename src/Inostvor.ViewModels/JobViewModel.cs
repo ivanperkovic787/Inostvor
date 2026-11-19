@@ -201,6 +201,23 @@ public sealed partial class JobViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Kao <see cref="AddDxfParts"/>, ali BEZ podrijetla: za crteže koje je CAD upravo izvezao u privremenu datoteku
+    /// („Dodaj crtež u JOB"). Privremena putanja nije izvorna datoteka (G3: izvor nepoznat), pa se ne bilježi.
+    /// </summary>
+    public IReadOnlyList<PartItemViewModel> AddDrawingParts(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        var items = new List<PartItemViewModel>(filePaths.Count);
+        foreach (var path in filePaths)
+        {
+            items.Add(AddDxfPartCore(path, recordProvenance: false));
+        }
+
+        Reprocess();
+        return items;
+    }
+
+    /// <summary>
     /// ADR-033 korak 4: primijeni klasifikaciju uvoza (Stroj / Materijal / Debljina / Količina) na SVE navedene
     /// dijelove — JEDAN Reprocess na kraju. To je batch default; per-part korekcija ostaje u Properties.
     /// </summary>
@@ -374,6 +391,52 @@ public sealed partial class JobViewModel : ObservableObject
     /// </summary>
     /// <returns>Broj obrisanih oznaka izostavljenih kontura.</returns>
     public int ReplacePartGeometry(PartItemViewModel item, string fileName, ReadOnlySpan<byte> dxfContent)
+        => ReplacePartGeometryCore(item, fileName, dxfContent, allowShapeConversion: false);
+
+    /// <summary>
+    /// Kao <see cref="ReplacePartGeometry"/>, ali dopušta i parametarsku (Shape) poziciju: ona postaje DXF pozicija
+    /// (parametri oblika se gube, ostalo — <c>Part.Id</c>, klasifikacija, tehnologija, količina — ostaje). Koristi ga „Uredi u CAD-u".
+    /// </summary>
+    /// <returns>Broj obrisanih oznaka izostavljenih kontura.</returns>
+    public int ReplaceOrConvertPartGeometry(PartItemViewModel item, string fileName, ReadOnlySpan<byte> dxfContent)
+        => ReplacePartGeometryCore(item, fileName, dxfContent, allowShapeConversion: true);
+
+    /// <summary>
+    /// „Spremi kao novu poziciju" iz CAD-a: dodaje DXF kao novu poziciju i JEDNOM reobradom preuzima klasifikaciju
+    /// predloška (stroj, materijal, debljina, tehnologija, količina, boja). Podrijetlo se ne bilježi (datoteka je privremena).
+    /// Isti sadržaj kao postojeća pozicija: dedup po Sha256 vraća tu poziciju i <c>IsNew == false</c>.
+    /// </summary>
+    public (PartItemViewModel Item, bool IsNew) AddPartCopyOf(PartItemViewModel template, string dxfPath, string name)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dxfPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        var before = Parts.Count;
+        var item = AddDxfPartCore(dxfPath, recordProvenance: false);
+        if (Parts.Count == before)
+        {
+            return (item, false);
+        }
+
+        var source = template.Part;
+        item.ReplacePartRecord(item.Part with
+        {
+            Name = name,
+            Machine = source.Machine,
+            Material = source.Material,
+            ThicknessMm = source.ThicknessMm,
+            Quantity = source.Quantity,
+            TechnologyId = source.TechnologyId,
+            Technology = source.Technology,
+            TechnologyProvenance = source.TechnologyProvenance,
+            Color = source.Color,
+        });
+        Reprocess();
+        return (item, true);
+    }
+
+    private int ReplacePartGeometryCore(PartItemViewModel item, string fileName, ReadOnlySpan<byte> dxfContent, bool allowShapeConversion)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -382,7 +445,7 @@ public sealed partial class JobViewModel : ObservableObject
             throw new ArgumentException("Pozicija ne pripada ovom poslu.", nameof(item));
         }
 
-        if (item.Part.Source.Kind != PartSourceKind.Dxf)
+        if (item.Part.Source.Kind != PartSourceKind.Dxf && !allowShapeConversion)
         {
             throw new InvalidOperationException("Geometrija se može zamijeniti samo poziciji iz DXF-a.");
         }

@@ -191,7 +191,6 @@ public sealed partial class NestingViewModel
         }
 
         NfpArrangeStats.Reset();
-        var ukupnoVrijeme = System.Diagnostics.Stopwatch.StartNew();
         var generacija = ++_generacija;
         _prekidZatrazen = false;
         _popuniLim = 0;
@@ -284,9 +283,7 @@ public sealed partial class NestingViewModel
             RebuildOpenSheetView();
         }
 
-        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
-            + " " + NfpArrangeStats.Total.Describe()
-            + string.Create(CultureInfo.InvariantCulture, $" Cijela operacija: {ukupnoVrijeme.ElapsedMilliseconds} ms (komad u rupi: {(PartInHoleSettings.IsEnabled(plan.Profil) ? "UKLJUČEN" : "isključen")}).");
+        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama);
         return rezultat.Outcome == FillOperationOutcome.AllPlaced ? FillGroupOutcome.AllPlaced : FillGroupOutcome.Partial;
     }
 

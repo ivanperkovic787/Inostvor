@@ -1256,6 +1256,16 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     /// </summary>
     public async Task<bool> SaveAsAsync()
     {
+        if (CanSaveAs && _document is { } active && _editSessions.TryGetValue(active, out var session))
+        {
+            return await SaveEditSessionAsync(active, session).ConfigureAwait(true);
+        }
+
+        return await SaveAsCoreAsync(offerAddToJob: true).ConfigureAwait(true);
+    }
+
+    private async Task<bool> SaveAsCoreAsync(bool offerAddToJob)
+    {
         if (!CanSaveAs)
         {
             return false;
@@ -1275,7 +1285,7 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
             }
 
             var saved = await SaveCoreAsync(document, version, path, CadSaveMode.SaveAs).ConfigureAwait(true);
-            if (saved && await WantsAddToJobAsync(path).ConfigureAwait(true))
+            if (saved && offerAddToJob && await WantsAddToJobAsync(path).ConfigureAwait(true))
             {
                 RaiseFilesWritten([path]);
             }
@@ -1309,6 +1319,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
         }
 
         var document = _document!;
+        if (_editSessions.TryGetValue(document, out var editSession))
+        {
+            return await SaveEditSessionAsync(document, editSession).ConfigureAwait(true);
+        }
+
         var target = document.FilePath;
         var mode = CadSaveMode.Save;
         if (target is null)
@@ -1523,9 +1538,9 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
     private async Task<bool> ConfirmDiscardActiveAsync()
     {
         var document = _document;
-        if (document is null || (!document.IsDirty && !document.ViewChanged))
+        if (document is null || (!document.IsDirty && (!document.ViewChanged || _editSessions.ContainsKey(document))))
         {
-            return true;
+            return true; // crtež koji uređuje poziciju: sama promjena pogleda nije izmjena pozicije
         }
 
         // Bez usluge poruka korisnik se ne može pitati, pa se dirty dokument ne smije odbaciti.
@@ -1549,6 +1564,11 @@ public sealed partial class CadViewerViewModel : ICanvasHost, ICanvasPointerHand
                     return true; // svjesno odbacivanje
                 case UnsavedChangesChoice.Save:
                     var saved = await SaveAsync().ConfigureAwait(true);
+                    if (saved && ReferenceEquals(_lastCommittedEditDocument, document))
+                    {
+                        return true; // izmjena je primijenjena na JOB poziciju, a privremeni crtež je zatvoren
+                    }
+
                     return saved && ReferenceEquals(_document, document) && !document.IsDirty && !document.ViewChanged;
                 default:
                     return false; // Odustani

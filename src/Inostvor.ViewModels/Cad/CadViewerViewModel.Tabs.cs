@@ -332,6 +332,7 @@ public sealed partial class CadViewerViewModel
     private void RemoveTab(CadDrawingTab tab)
     {
         var index = _tabs.IndexOf(tab);
+        ForgetEditSession(tab.Document);
         if (!ReferenceEquals(tab, _activeTab))
         {
             tab.Detach();
@@ -369,6 +370,11 @@ public sealed partial class CadViewerViewModel
         }
         else
         {
+            if (!ReferenceEquals(_activeTab.Document, document))
+            {
+                ForgetEditSession(_activeTab.Document); // zamijenjen dokument više ne uređuje poziciju
+            }
+
             _activeTab.Rebind(document);
         }
 
@@ -379,6 +385,7 @@ public sealed partial class CadViewerViewModel
     {
         foreach (var tab in _tabs)
         {
+            ForgetEditSession(tab.Document);
             tab.Detach();
         }
 
