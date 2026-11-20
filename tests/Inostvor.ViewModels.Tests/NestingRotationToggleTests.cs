@@ -34,25 +34,25 @@ public sealed class NestingRotationToggleTests
     }
 
     [Fact]
-    public void Zadano_su_dopustene_0_i_90()
+    public void Zadano_su_dopustene_0_90_i_180()
     {
         var (_, n) = Build();
 
         n.Rotation0.ShouldBeTrue();
         n.Rotation90.ShouldBeTrue();
-        n.Rotation180.ShouldBeFalse();
+        n.Rotation180.ShouldBeTrue();
         n.Rotation270.ShouldBeFalse();
     }
 
     [Fact]
-    public void Ukljucivanje_180_mijenja_profil_sortirano()
+    public void Ukljucivanje_270_mijenja_profil_sortirano()
     {
         var (job, n) = Build();
 
-        n.Rotation180 = true;
+        n.Rotation270 = true;
 
-        n.Rotation180.ShouldBeTrue();
-        job.NestingProfile.AllowedRotations.ShouldBe([0, 90, 180]);
+        n.Rotation270.ShouldBeTrue();
+        job.NestingProfile.AllowedRotations.ShouldBe([0, 90, 180, 270]);
     }
 
     [Fact]
@@ -60,6 +60,7 @@ public sealed class NestingRotationToggleTests
     {
         var (job, n) = Build();
         n.Rotation90 = false;
+        n.Rotation180 = false;
 
         n.Rotation0 = false;
 

@@ -1731,19 +1731,40 @@ public sealed partial class NestingViewModel : ObservableObject
         _dispatcher?.Enqueue(() => UdjiUTrazenje(generacija));
         var napredak = _dispatcher is null ? null : new NapredakRasporeda(this, generacija);
         Volatile.Write(ref _uRupamaRaspored, 0);
+        Volatile.Write(ref _rasporedRelocateTicks, 0);
+        var mjerac = System.Diagnostics.Stopwatch.StartNew();
         var prvi = strategija.Arrange(plan.Ulaz, izvor, napredak, cancellationToken);
 
         // NoChange = komadi su već točno gdje bi ih prolaz 1 stavio; „Komad u rupi" ih svejedno smije premjestiti.
         var osnova = prvi.Outcome == SheetArrangeOutcome.NoChange && plan.URupe
             ? SheetArrangeResult.Success(plan.Ulaz.Placements)
             : prvi;
-        return RadRasporeda.Gotov(
-            plan.URupe && osnova.Outcome == SheetArrangeOutcome.Success
-                ? DvoprolaznoURupe(strategija, plan, izvor, osnova, prvi, cancellationToken)
-                : prvi);
+        var gotov = plan.URupe && osnova.Outcome == SheetArrangeOutcome.Success
+            ? DvoprolaznoURupe(strategija, plan, izvor, osnova, prvi, cancellationToken)
+            : prvi;
+        Volatile.Write(ref _rasporedTicks, mjerac.ElapsedTicks);
+        return RadRasporeda.Gotov(gotov);
     }
 
     private int _uRupamaRaspored;
+
+    /// <summary>Trajanje NFP rasporeda i koraka „premjesti u rupe" (Stopwatch ticks) — za prikaz u poruci statusa.</summary>
+    private long _rasporedTicks;
+
+    private long _rasporedRelocateTicks;
+
+    private string TrajanjeRasporedaSuffix()
+    {
+        var ukupno = Volatile.Read(ref _rasporedTicks);
+        if (ukupno <= 0)
+        {
+            return string.Empty;
+        }
+
+        var f = (double)System.Diagnostics.Stopwatch.Frequency;
+        return FormattableString.Invariant(
+            $" Trajanje: {ukupno / f:0.0} s (premještanje u rupe: {Volatile.Read(ref _rasporedRelocateTicks) / f:0.0} s).");
+    }
 
     /// <summary>
     /// ADR-049 („Komad u rupi"), POZADINSKA DRETVA: prolaz 1 je običan raspored. Zatim se komadi premještaju u rupe,
@@ -1772,8 +1793,10 @@ public sealed partial class NestingViewModel : ObservableObject
             token.ThrowIfCancellationRequested();
 
             var lim = plan.Lim with { Placements = [.. plan.Ulaz.Fixed, .. trenutni.Placements] };
+            var relStart = System.Diagnostics.Stopwatch.GetTimestamp();
             var rel = PartInHoleFiller.Relocate(
                 lim, plan.Konture, CapHoleRotations(rotacije), plan.URupeMinMm, plan.Ulaz.UsableSheetBounds, fiksniIds.Concat(zamrznuti).ToList());
+            Interlocked.Add(ref _rasporedRelocateTicks, System.Diagnostics.Stopwatch.GetTimestamp() - relStart);
             if (rel.PlacedTotal == 0)
             {
                 break;
@@ -2303,7 +2326,7 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             ArrangeStatus = FormattableString.Invariant(
                 $"Raspoređeno sve: {result.Placements.Count} komada, od toga {plan.Novi.Count} novih, {naMjestu} zaključanih na mjestu.")
-                + RelocatedSuffix(uRupama);
+                + RelocatedSuffix(uRupama) + (plan.Strategija is INfpSheetArrangeStrategy ? TrajanjeRasporedaSuffix() : string.Empty);
             return SheetArrangeOperationOutcome.Success;
         }
 
@@ -2314,7 +2337,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 ? FormattableString.Invariant($"Lim je automatski raspoređen ({result.Placements.Count} komada).")
                 : FormattableString.Invariant(
                     $"Lim je automatski raspoređen ({result.Placements.Count} komada, {naMjestu} zaključanih na mjestu).");
-        ArrangeStatus += RelocatedSuffix(uRupama);
+        ArrangeStatus += RelocatedSuffix(uRupama) + (plan.Strategija is INfpSheetArrangeStrategy ? TrajanjeRasporedaSuffix() : string.Empty);
         return SheetArrangeOperationOutcome.Success;
     }
 

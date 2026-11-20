@@ -22,8 +22,11 @@ public sealed record NestingProfile
     /// <summary>Razmak između dijelova. [mm]</summary>
     public double SpacingBetweenParts { get; init; } = 5.0;
 
-    /// <summary>Dopuštene rotacije u stupnjevima (V1 Shelf: 0 i 90).</summary>
-    public IReadOnlyList<int> AllowedRotations { get; init; } = [0, 90];
+    /// <summary>
+    /// Dopuštene rotacije u stupnjevima, poredak = preferencija. Zadano 0, 90 i 180 (mjereno na stvarnim poslovima: 270° ne
+    /// poboljšava iskoristivost, a usporava). Shelf koristi samo 90.
+    /// </summary>
+    public IReadOnlyList<int> AllowedRotations { get; init; } = [0, 90, 180];
 
     /// <summary>
     /// N5.4 4.4e: ključ u <see cref="Settings"/> kojim se bira raspoređivač otvorenog lima
