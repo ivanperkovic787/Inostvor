@@ -149,6 +149,54 @@ public sealed partial class NestingViewModel
         return chosen.Count >= 2 ? chosen : allowed.Take(2).ToList();
     }
 
+    /// <summary>
+    /// DIJAGNOSTIKA, samo uz <c>INOSTVOR_POCKET_REPORT=1</c>: nakon rasporeda/popune mjeri koliko bi se komada dodatno uklopilo u
+    /// rupe i udubine (<see cref="PartInHoleFiller.MeasureMissed"/>) i dodaje izvješće u <c>%TEMP%\inostvor-pocket-report.txt</c>.
+    /// Ne mijenja raspored; radi na pozadinskoj dretvi.
+    /// </summary>
+    private void WritePocketReport(NestedSheet sheet, Aabb? plate)
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("INOSTVOR_POCKET_REPORT"), "1", StringComparison.Ordinal)
+            || sheet.Placements.Count < 2)
+        {
+            return;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>>();
+        var names = new Dictionary<Guid, string>();
+        foreach (var placement in sheet.Placements)
+        {
+            if (items.TryGetValue(placement.PartId, out var item) && item.HasGeometry)
+            {
+                contours[placement.PartId] = item.PreviewScene.Contours;
+                names[placement.PartId] = item.Part.Name;
+            }
+        }
+
+        var rotations = HoleRotations();
+        var minMm = PartInHoleMinSizeMm;
+        Aabb? usable = plate is { } p
+            ? new Aabb(p.MinX + sheet.EdgeMarginMm, p.MinY + sheet.EdgeMarginMm, p.MaxX - sheet.EdgeMarginMm, p.MaxY - sheet.EdgeMarginMm)
+            : null;
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "inostvor-pocket-report.txt");
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var text = PartInHoleFiller.MeasureMissed(
+                    sheet, contours, rotations, minMm, usable, id => names.TryGetValue(id, out var n) ? n : id.ToString("N")[..6]);
+                System.IO.File.AppendAllText(
+                    path, FormattableString.Invariant($"[{DateTime.Now:HH:mm:ss}]{Environment.NewLine}{text}{Environment.NewLine}"));
+            }
+            catch (Exception ex)
+            {
+                System.IO.File.AppendAllText(path, "Greška mjerenja: " + ex.Message + Environment.NewLine);
+            }
+        });
+    }
+
     private static string RelocatedSuffix(int moved)
         => moved > 0 ? string.Create(CultureInfo.InvariantCulture, $" U rupe je premješteno: {moved}.") : string.Empty;
 

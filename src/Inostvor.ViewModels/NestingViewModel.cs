@@ -2321,6 +2321,8 @@ public sealed partial class NestingViewModel : ObservableObject
                 _ => "Automatski raspored lima",
             });
 
+        WritePocketReport(novaPloca, OpenSheet?.Id == sheet.Id ? OpenSheetBounds : null);
+
         var naMjestu = sheet.Placements.Count + plan.Novi.Count - kandidati.Count;
         if (plan.Opseg == OpsegRasporeda.Sve)
         {

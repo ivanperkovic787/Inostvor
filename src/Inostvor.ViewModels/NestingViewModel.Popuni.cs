@@ -285,6 +285,11 @@ public sealed partial class NestingViewModel
             RebuildOpenSheetView();
         }
 
+        if (prvi is not null)
+        {
+            WritePocketReport(prvi, OpenSheet?.Id == prvi.Id ? OpenSheetBounds : null);
+        }
+
         var premjestanjeS = Volatile.Read(ref _relocateTicksPopuna) / (double)System.Diagnostics.Stopwatch.Frequency;
         ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
             + string.Create(

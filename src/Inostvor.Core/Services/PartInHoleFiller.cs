@@ -852,6 +852,193 @@ public static class PartInHoleFiller
     /// NFP slagač je ne vidi (prati samo vanjski obris zabranjenog područja), pa je ovdje obrađuje isti točni test preklapanja kao i
     /// rupe: komad je valjan samo ako ne siječe nijedan postavljeni komad i drži razmak, pa je slobodan prostor unutar okvira udubina.
     /// </summary>
+    /// <summary>Proračun po paru (komad, područje) u mjerenju: velikodušan, ali ograničen da mjerenje ne traje beskonačno.</summary>
+    private const int MeasurePerPairLimit = 20_000;
+
+    private const int MeasureTotalLimit = 2_000_000;
+
+    /// <summary>
+    /// DIJAGNOSTIKA (ne mijenja raspored): nad gotovim rasporedom mjeri koliko bi se komada moglo dodatno uklopiti u rupe i
+    /// udubine drugih komada uz zadani razmak. Razlikuje (A) geometrijski slobodnu površinu područja, (B) površinu komada koji
+    /// STVARNO stanu (točna provjera preklapanja i razmaka, pohlepno, najveći prvi, bez ograničenja proračuna Relocate) i
+    /// (C) površinu koja je već iskorištena. Ne koristi se u proizvodnji.
+    /// </summary>
+    public static string MeasureMissed(
+        NestedSheet sheet,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Contour>> contoursByPart,
+        IReadOnlyList<double> rotations,
+        double minHoleMm,
+        Aabb? usable,
+        Func<Guid, string>? nameOf = null)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(contoursByPart);
+        ArgumentNullException.ThrowIfNull(rotations);
+
+        string Name(Guid partId) => nameOf?.Invoke(partId) ?? partId.ToString("N")[..6];
+        var inv = CultureInfo.InvariantCulture;
+        var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var metalOf = new Dictionary<Guid, PlacedMetal>();
+        var areaOf = new Dictionary<Guid, double>();
+        var regions = new List<(Guid HostId, Guid PartId, Aabb Box, bool Pocket, double Area)>();
+        var hostsWithHoles = new HashSet<Guid>();
+
+        foreach (var host in sheet.Placements)
+        {
+            if (!contoursByPart.TryGetValue(host.PartId, out var contours))
+            {
+                continue;
+            }
+
+            metalOf[host.Id] = PlacedMetal.From(host, contours);
+            areaOf[host.Id] = OuterArea(contours);
+            var transform = new PlacementTransform(host);
+            foreach (var contour in contours)
+            {
+                if (contour.Kind != ContourKind.Hole || contour.Polyline.Count == 0)
+                {
+                    continue;
+                }
+
+                var moved = transform.Apply(contour);
+                var box = BoxOf(moved);
+                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                {
+                    regions.Add((host.Id, host.PartId, box, false, Math.Abs(PolygonArea(moved))));
+                    hostsWithHoles.Add(host.Id);
+                }
+            }
+
+            foreach (var region in FreeRegions(transform, contours, spacing, minHoleMm))
+            {
+                if (region.Pocket)
+                {
+                    regions.Add((host.Id, host.PartId, region.Box, true, region.FreeArea));
+                }
+            }
+        }
+
+        var used = new double[regions.Count];
+        var insideSome = new HashSet<Guid>();
+        for (var i = 0; i < regions.Count; i++)
+        {
+            foreach (var p in sheet.Placements)
+            {
+                if (p.Id == regions[i].HostId || !metalOf.TryGetValue(p.Id, out var m))
+                {
+                    continue;
+                }
+
+                if (regions[i].Box.Contains(m.Bounds))
+                {
+                    used[i] += areaOf[p.Id];
+                    insideSome.Add(p.Id);
+                }
+            }
+        }
+
+        var totalPieceArea = areaOf.Values.Sum();
+        var geomTotal = regions.Sum(r => r.Area);
+        var occupied = used.Sum();
+
+        // Pohlepno: najveći komadi prvi, u područja po istom redoslijedu kao u Relocate (prave rupe, pa udubine; manja prva).
+        var order = Enumerable.Range(0, regions.Count)
+            .OrderBy(i => regions[i].Pocket)
+            .ThenBy(i => regions[i].Box.Width * regions[i].Box.Height)
+            .ToList();
+        var candidates = sheet.Placements
+            .Where(p => !p.LockedByUser && p.Mirror == MirrorMode.None && metalOf.ContainsKey(p.Id)
+                && !hostsWithHoles.Contains(p.Id) && !insideSome.Contains(p.Id))
+            .OrderByDescending(p => areaOf[p.Id])
+            .ToList();
+
+        var movedPieces = new List<(Placement Piece, int Region)>();
+        var movedHosts = new HashSet<Guid>();
+        var evaluations = 0;
+        var budgetPairs = 0;
+        var capped = false;
+        var neverFits = 0;
+        foreach (var candidate in candidates)
+        {
+            if (evaluations >= MeasureTotalLimit)
+            {
+                capped = true;
+                break;
+            }
+
+            var unit = new PartInHoleCandidate(candidate.PartId, contoursByPart[candidate.PartId], 1);
+            var others = metalOf.Where(kv => kv.Key != candidate.Id).Select(kv => kv.Value).ToList();
+            var fitted = false;
+            foreach (var i in order)
+            {
+                var region = regions[i];
+                if (region.HostId == candidate.Id
+                    || (region.Pocket && movedHosts.Contains(region.HostId))
+                    || areaOf[candidate.Id] > region.Area - used[i])
+                {
+                    continue;
+                }
+
+                var pair = 0;
+                var found = TryPlaceInHole(
+                    sheet, unit, region.Box, rotations, spacing, usable, others, MeasurePerPairLimit, ref pair, out var hit);
+                evaluations += pair;
+                if (hit)
+                {
+                    budgetPairs++;
+                }
+
+                if (found is null)
+                {
+                    continue;
+                }
+
+                used[i] += areaOf[candidate.Id];
+                metalOf[candidate.Id] = found.Value.Metal;
+                movedPieces.Add((candidate, i));
+                movedHosts.Add(candidate.Id);
+                fitted = true;
+                break;
+            }
+
+            if (!fitted)
+            {
+                neverFits++;
+            }
+        }
+
+        var movedArea = movedPieces.Sum(m => areaOf[m.Piece.Id]);
+        var minX = metalOf.Values.Min(m => m.Bounds.MinX);
+        var maxX = metalOf.Values.Max(m => m.Bounds.MaxX);
+        var minY = metalOf.Values.Min(m => m.Bounds.MinY);
+        var maxY = metalOf.Values.Max(m => m.Bounds.MaxY);
+        var width = usable is { } u ? u.Width : maxX - minX;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(string.Create(inv, $"=== Mjerenje zatvorenih udubina i rupa (razmak {spacing:0.##} mm, min. prostor {minHoleMm:0.##} mm) ==="));
+        sb.AppendLine(string.Create(inv, $"Komada na limu: {sheet.Placements.Count}; zbroj površina komada: {totalPieceArea / 100.0:0} cm2; zauzeti raspon Y: {maxY - minY:0} mm, širina plohe: {width:0} mm."));
+        sb.AppendLine(string.Create(inv, $"Područja (prave rupe + udubine): {regions.Count} (rupa {regions.Count(r => !r.Pocket)}, udubina {regions.Count(r => r.Pocket)})."));
+        sb.AppendLine(string.Create(inv, $"A) geometrijski slobodna površina područja: {geomTotal / 100.0:0} cm2; već iskorišteno (C): {occupied / 100.0:0} cm2 ({(geomTotal > 0 ? occupied / geomTotal * 100.0 : 0):0.#} %)."));
+        sb.AppendLine(string.Create(inv, $"B) komadi koji bi dodatno STVARNO stali uz razmak: {movedPieces.Count} komada, {movedArea / 100.0:0} cm2 = {(totalPieceArea > 0 ? movedArea / totalPieceArea * 100.0 : 0):0.#} % svih komada; iskoristivost B/(A-C) = {(geomTotal - occupied > 0 ? movedArea / (geomTotal - occupied) * 100.0 : 0):0.#} %."));
+        sb.AppendLine(string.Create(inv, $"Gornja procjena skraćenja lima (B / širina): {(width > 0 ? movedArea / width : 0):0} mm od ukupno {maxY - minY:0} mm."));
+        sb.AppendLine(string.Create(inv, $"Kandidata za premještaj (izvan područja): {candidates.Count}; nigdje ne staje: {neverFits}. Provjera: {evaluations}; parova na granici proračuna: {budgetPairs}{(capped ? "; PREKINUTO na ukupnoj granici" : string.Empty)}."));
+        sb.AppendLine("--- Propušteni komadi (komad -> područje) ---");
+        foreach (var m in movedPieces.OrderByDescending(m => areaOf[m.Piece.Id]).Take(40))
+        {
+            var r = regions[m.Region];
+            sb.AppendLine(string.Create(inv, $"  {Name(m.Piece.PartId)} ({areaOf[m.Piece.Id] / 100.0:0.#} cm2) -> {(r.Pocket ? "udubina" : "rupa")} u {Name(r.PartId)} (površina {r.Area / 100.0:0.#} cm2)"));
+        }
+
+        sb.AppendLine("--- Najveća područja po preostaloj geometrijskoj površini ---");
+        foreach (var i in Enumerable.Range(0, regions.Count).OrderByDescending(i => regions[i].Area - used[i]).Take(15))
+        {
+            var r = regions[i];
+            var fits = movedPieces.Count(m => m.Region == i);
+            sb.AppendLine(string.Create(inv, $"  {(r.Pocket ? "udubina" : "rupa")} u {Name(r.PartId)}: površina {r.Area / 100.0:0.#} cm2, preostalo {(r.Area - used[i]) / 100.0:0.#} cm2, okvir {r.Box.Width:0}x{r.Box.Height:0} mm, dodatno stalo: {fits}"));
+        }
+
+        return sb.ToString();
+    }
+
     private readonly record struct Region(Aabb Box, bool Pocket, double FreeArea);
 
     private static IEnumerable<Region> FreeRegions(
