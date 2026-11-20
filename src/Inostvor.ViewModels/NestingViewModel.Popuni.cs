@@ -195,6 +195,8 @@ public sealed partial class NestingViewModel
         _prekidZatrazen = false;
         _popuniLim = 0;
         Volatile.Write(ref _uRupamaPopuna, 0);
+        Volatile.Write(ref _relocateTicksPopuna, 0);
+        var ukupnoMjerac = System.Diagnostics.Stopwatch.StartNew();
         IsArranging = true;
         _faza = FazaRasporeda.Trazenje;
         ArrangeStatus = "Popunjavanje u tijeku…";
@@ -283,7 +285,11 @@ public sealed partial class NestingViewModel
             RebuildOpenSheetView();
         }
 
-        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama);
+        var premjestanjeS = Volatile.Read(ref _relocateTicksPopuna) / (double)System.Diagnostics.Stopwatch.Frequency;
+        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
+            + string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $" Trajanje: {ukupnoMjerac.Elapsed.TotalSeconds:0.0} s (premještanje u rupe: {premjestanjeS:0.0} s).");
         return rezultat.Outcome == FillOperationOutcome.AllPlaced ? FillGroupOutcome.AllPlaced : FillGroupOutcome.Partial;
     }
 
@@ -331,6 +337,9 @@ public sealed partial class NestingViewModel
 
     /// <summary>Ishod pozadinskog rada: rezultat planera ili dio bez valjane NFP geometrije (D5). Nikad oboje.</summary>
     private int _uRupamaPopuna;
+
+    /// <summary>Ukupno trajanje (Stopwatch ticks) koraka „premjesti u rupe" u tekućem Popuni — za prikaz u poruci statusa.</summary>
+    private long _relocateTicksPopuna;
 
     private sealed record RadPopune(FillOperationResult? Rezultat, Guid? NevaljaniDio);
 
@@ -510,8 +519,10 @@ public sealed partial class NestingViewModel
 
                 var trenutniLim = lim with { Placements = [.. fiksni, .. slobodni] };
                 var relocateStart = System.Diagnostics.Stopwatch.GetTimestamp();
-                var rel = PartInHoleFiller.Relocate(trenutniLim, plan.Konture, plan.Kutovi, minMm, ploha);
-                NfpArrangeStats.AddRelocate(System.Diagnostics.Stopwatch.GetTimestamp() - relocateStart);
+                var rel = PartInHoleFiller.Relocate(trenutniLim, plan.Konture, CapHoleRotations(plan.Kutovi), minMm, ploha);
+                var relocateTicks = System.Diagnostics.Stopwatch.GetTimestamp() - relocateStart;
+                NfpArrangeStats.AddRelocate(relocateTicks);
+                Interlocked.Add(ref _relocateTicksPopuna, relocateTicks);
                 if (rel.PlacedTotal == 0)
                 {
                     break;

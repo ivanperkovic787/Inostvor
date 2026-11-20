@@ -140,9 +140,9 @@ public static class PartInHoleFiller
     /// Udubine imaju VLASTITI proračun (okvir domaćina je velik pa jedno područje troši tisuće pokušaja; zajednički limit bi
     /// komadu dopustio isprobati tek 1–2 područja): po komadu i ukupno po pozivu. Deterministično, bez mjerenja vremena.
     /// </summary>
-    private const int PocketPerPartLimit = 30_000;
+    private const int PocketPerPartLimit = 8_000;
 
-    private const int PocketTotalLimit = 400_000;
+    private const int PocketTotalLimit = 60_000;
 
     private const int MaxStepsPerAxis = 40;
 

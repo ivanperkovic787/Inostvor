@@ -109,9 +109,7 @@ public sealed partial class NestingViewModel
             }
         }
 
-        List<double> rotations = _job.NestingProfile.AllowedRotations.Count > 0
-            ? _job.NestingProfile.AllowedRotations.Select(r => (double)r).ToList()
-            : [0.0];
+        var rotations = HoleRotations();
         Aabb? usable = plate is { } p
             ? new Aabb(p.MinX + sheet.EdgeMarginMm, p.MinY + sheet.EdgeMarginMm, p.MaxX - sheet.EdgeMarginMm, p.MaxY - sheet.EdgeMarginMm)
             : null;
@@ -124,6 +122,31 @@ public sealed partial class NestingViewModel
 
         moved = result.PlacedTotal;
         return sheet with { Placements = result.Placements };
+    }
+
+    /// <summary>
+    /// Rotacije za smještaj u rupe i praznine: pretraga je skupa i raste s brojem rotacija, pa se uz više od dvije dopuštene
+    /// ograničava na dvije (0° i 180° kad su dopuštene, inače prve dvije). Glavni NFP raspored koristi sve odabrane rotacije.
+    /// </summary>
+    private List<double> HoleRotations()
+        => CapHoleRotations(_job.NestingProfile.AllowedRotations.Select(r => (double)r).ToList());
+
+    /// <inheritdoc cref="HoleRotations"/>
+    private static List<double> CapHoleRotations(IReadOnlyList<double> dopustene)
+    {
+        var allowed = dopustene.ToList();
+        if (allowed.Count == 0)
+        {
+            return [0.0];
+        }
+
+        if (allowed.Count <= 2)
+        {
+            return allowed;
+        }
+
+        var chosen = allowed.Where(r => r is 0.0 or 180.0).ToList();
+        return chosen.Count >= 2 ? chosen : allowed.Take(2).ToList();
     }
 
     private static string RelocatedSuffix(int moved)
@@ -174,9 +197,7 @@ public sealed partial class NestingViewModel
             return;
         }
 
-        List<double> rotations = _job.NestingProfile.AllowedRotations.Count > 0
-            ? _job.NestingProfile.AllowedRotations.Select(r => (double)r).ToList()
-            : [0.0];
+        var rotations = HoleRotations();
 
         Aabb? usable = OpenSheetBounds is { } plate
             ? new Aabb(

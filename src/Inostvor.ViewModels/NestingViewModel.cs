@@ -1773,7 +1773,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
             var lim = plan.Lim with { Placements = [.. plan.Ulaz.Fixed, .. trenutni.Placements] };
             var rel = PartInHoleFiller.Relocate(
-                lim, plan.Konture, rotacije, plan.URupeMinMm, plan.Ulaz.UsableSheetBounds, fiksniIds.Concat(zamrznuti).ToList());
+                lim, plan.Konture, CapHoleRotations(rotacije), plan.URupeMinMm, plan.Ulaz.UsableSheetBounds, fiksniIds.Concat(zamrznuti).ToList());
             if (rel.PlacedTotal == 0)
             {
                 break;
