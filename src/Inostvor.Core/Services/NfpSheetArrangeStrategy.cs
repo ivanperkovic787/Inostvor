@@ -441,7 +441,48 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
 
     /// <summary>Prvi valjani kandidat po (Y, X); <c>null</c> kad nema nijednog.</summary>
     private Point2? NajboljiKandidat(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
-        => UseBands ? NajboljiKandidatPoTrakama(ifp, nfpovi, stats) : NajboljiKandidatSvi(ifp, nfpovi, stats);
+    {
+        var prvi = UseBands ? NajboljiKandidatPoTrakama(ifp, nfpovi, stats) : NajboljiKandidatSvi(ifp, nfpovi, stats);
+        return prvi is { } t ? PoravnajUPojasu(t, ifp, nfpovi) : null;
+    }
+
+    /// <summary>
+    /// Širina Y-pojasa u kojem je Y „isti red". [mm] Zaobljeni kutovi NFP-a (razmak) dopuštaju položaj u zarezu između dva susjeda
+    /// nekoliko mikrometara ISPOD reda (izmjereno 0,006–0,016 mm), pa čisto (Y, X) pravilo bira taj položaj ispred početka reda
+    /// i ostavlja rupu veličine komada. Unutar pojasa pobjeđuje najmanji X.
+    /// </summary>
+    private const double RedPojas = 0.1;
+
+    /// <summary>
+    /// Među VALJANIM kandidatima s Y u [t.Y, t.Y + <see cref="RedPojas"/>] bira najmanji X (uz manji Y kod izjednačenja);
+    /// ako nijedan nije lijevo od <paramref name="t"/>, vraća <paramref name="t"/>.
+    /// </summary>
+    private Point2 PoravnajUPojasu(Point2 t, Aabb ifp, List<Nfp> nfpovi)
+    {
+        var rubTocke = new List<Point2>
+        {
+            new(ifp.MinX, ifp.MinY),
+            new(ifp.MaxX, ifp.MinY),
+            new(ifp.MaxX, ifp.MaxY),
+            new(ifp.MinX, ifp.MaxY),
+        };
+        var kLo = Kvant(t.Y);
+        var kHi = Kvant(t.Y + RedPojas) + 1;
+        var kandidati = KandidatiTraka(ifp, nfpovi, rubTocke, Bridovi(rubTocke), kLo, kHi);
+        var blokator = -1;
+        var najbolji = t;
+        foreach (var c in kandidati)
+        {
+            if (Kvant(c.X) >= Kvant(najbolji.X) || !Valjan(c, ifp, nfpovi, ref blokator, null))
+            {
+                continue;
+            }
+
+            najbolji = new Point2(Math.Clamp(c.X, ifp.MinX, ifp.MaxX), Math.Clamp(c.Y, ifp.MinY, ifp.MaxY));
+        }
+
+        return najbolji;
+    }
 
     private Point2? NajboljiKandidatPoTrakama(Aabb ifp, List<Nfp> nfpovi, NfpArrangeStats stats)
     {
