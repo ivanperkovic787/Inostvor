@@ -382,10 +382,13 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                 // Strogo manji (Y, X) — izjednačenje zadržava raniji kut u preferenciji.
                 // Iza zastavice (zadano isključeno) i SAMO za izdužene komade (omjer ≥ 3:1): niža GORNJA stranica ima prednost,
                 // pa komad leži uz X umjesto da uspravan strši; kod izjednačenja gornje stranice odlučuje isti (Y, X).
+                // Rotacije se uspoređuju po STVARNOM položaju okvira na limu (donji lijevi kut = t + sirovi.Min), ne po translaciji
+                // lokalnog okvira: okviri različitih rotacija nemaju isto ishodište pa je usporedba translacija pristrana
+                // (npr. 180° par uz hipotenuzu trokuta gubio je od 0° iako mu okvir počinje lijevo).
                 var bolji = najbolji is null
                     || (izduzen
                         ? ManjiRavno(t, sirovi, najbolji.Value.Polozaj, najbolji.Value.Sirovi)
-                        : Manji(t, najbolji.Value.Polozaj));
+                        : Manji(DonjiLijevi(t, sirovi), DonjiLijevi(najbolji.Value.Polozaj, najbolji.Value.Sirovi)));
                 if (bolji)
                 {
                     najbolji = (t, kut, sirovi);
@@ -1263,8 +1266,11 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     {
         var ga = Kvant(a.Y + okvirA.MaxY);
         var gb = Kvant(b.Y + okvirB.MaxY);
-        return ga != gb ? ga < gb : Manji(a, b);
+        return ga != gb ? ga < gb : Manji(DonjiLijevi(a, okvirA), DonjiLijevi(b, okvirB));
     }
+
+    /// <summary>Donji lijevi kut okvira komada postavljenog translacijom <paramref name="t"/>.</summary>
+    private static Point2 DonjiLijevi(Point2 t, Aabb sirovi) => new(t.X + sirovi.MinX, t.Y + sirovi.MinY);
 
     private static bool Manji(Point2 a, Point2 b)
     {
