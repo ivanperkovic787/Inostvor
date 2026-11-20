@@ -261,4 +261,133 @@ public sealed class PartInHoleFillerTests
         PartInHoleSettings.IsEnabled(profile).ShouldBeFalse();   // izvorni profil se ne mijenja
         Should.Throw<ArgumentOutOfRangeException>(() => PartInHoleSettings.WithMinSizeMm(profile, 0.0));
     }
+    private static Contour Polygon(int id, ContourKind kind, params (double X, double Y)[] pts)
+    {
+        var segs = new List<ISegment>();
+        for (var i = 0; i < pts.Length; i++)
+        {
+            var a = new Point2(pts[i].X, pts[i].Y);
+            var b = new Point2(pts[(i + 1) % pts.Length].X, pts[(i + 1) % pts.Length].Y);
+            segs.Add(new LineSeg(a, b));
+        }
+
+        return new Contour(id, new Polyline2(segs), "0", kind, false);
+    }
+
+    private static PartInHoleResult RunPocket(IReadOnlyList<Contour> hostContours, double candidateSize, int count, out Guid candidatePart)
+    {
+        var hostPart = Guid.NewGuid();
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0 };
+        var host = new Placement
+        {
+            PartId = hostPart,
+            SheetId = sheet.Id,
+            Position = new Point2(100, 100),
+            BoundingBox = new Aabb(100, 100, 200, 200),
+        };
+        candidatePart = Guid.NewGuid();
+        IReadOnlyList<Contour> small = [Square(1, 0, 0, candidateSize, ContourKind.Outer)];
+        return PartInHoleFiller.Fill(
+            sheet with { Placements = [host] },
+            new Dictionary<Guid, IReadOnlyList<Contour>> { [hostPart] = hostContours },
+            [new PartInHoleCandidate(candidatePart, small, count)],
+            [0.0, 90.0],
+            20.0,
+            new Aabb(10, 10, 490, 490));
+    }
+
+    [Fact]
+    public void Part_is_placed_into_the_pocket_of_a_U_shaped_host()
+    {
+        // „U": utor 50 x 70 otvoren prema gore (površina 65 % okvira) — nije rupa, ali je udubina.
+        IReadOnlyList<Contour> u =
+        [
+            Polygon(1, ContourKind.Outer, (0, 0), (100, 0), (100, 100), (75, 100), (75, 30), (25, 30), (25, 100), (0, 100)),
+        ];
+
+        var result = RunPocket(u, 20, 2, out var part);
+
+        result.PlacedTotal.ShouldBe(2);
+        var placed = result.Placements.Where(p => p.PartId == part).ToList();
+        placed.Count.ShouldBe(2);
+
+        // Unutar utora (x 125..175, y 130..200) uz razmak 5 od stijenki.
+        placed.ShouldAllBe(p => p.BoundingBox.MinX >= 130 - 1e-6 && p.BoundingBox.MaxX <= 170 + 1e-6 && p.BoundingBox.MinY >= 135 - 1e-6);
+
+        var host = new[] { u[0] };
+        var hostMetal = PlacedMetal.From(result.Placements.First(p => p.PartId != part), host);
+        var small = new[] { Square(1, 0, 0, 20, ContourKind.Outer) };
+        foreach (var p in placed)
+        {
+            var metal = PlacedMetal.From(p, small);
+            metal.Overlaps(hostMetal).ShouldBeFalse();
+            metal.MinimumDistance(hostMetal, 5.0).ShouldBeGreaterThanOrEqualTo(5.0 - 1e-6);
+        }
+    }
+
+    [Fact]
+    public void Compact_host_without_holes_gives_no_pocket()
+    {
+        IReadOnlyList<Contour> square = [Square(1, 0, 0, 100, ContourKind.Outer)];
+
+        var result = RunPocket(square, 20, 2, out _);
+
+        result.PlacedTotal.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Relocate_still_moves_a_part_that_lies_inside_the_bounding_box_of_a_concave_host()
+    {
+        // Okvir udubljenog komada obuhvaća komad, ali komad time NIJE „već u rupi": mora se premjestiti u pravu rupu.
+        var (sheet, _, small, _, contours) = RelocScene();
+        var uPart = Guid.NewGuid();
+        var u = new Placement
+        {
+            PartId = uPart,
+            SheetId = sheet.Id,
+            Position = new Point2(300, 300),
+            BoundingBox = new Aabb(300, 300, 400, 400),
+        };
+        contours[uPart] =
+        [
+            Polygon(1, ContourKind.Outer, (0, 0), (100, 0), (100, 100), (75, 100), (75, 30), (25, 30), (25, 100), (0, 100)),
+        ];
+        var inNotch = small with { Position = new Point2(335, 340), BoundingBox = new Aabb(335, 340, 355, 360) };
+        var scene = sheet with { Placements = [sheet.Placements[0], u, inNotch] };
+
+        var result = PartInHoleFiller.Relocate(scene, contours, [0.0, 90.0], 20.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(1);
+        result.MovedIds.ShouldBe([small.Id]);
+        new Aabb(125 - 1e-6, 125 - 1e-6, 175 + 1e-6, 175 + 1e-6)
+            .Contains(result.Placements.Single(p => p.Id == small.Id).BoundingBox).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Relocate_can_move_a_concave_part_itself_into_a_hole()
+    {
+        // Udubljen komad (omjer ispune 65 %) nije nepomičan domaćin: smije se premjestiti u rupu većeg komada.
+        var (sheet, _, _, _, contours) = RelocScene();
+        var uPart = Guid.NewGuid();
+        var u = new Placement
+        {
+            PartId = uPart,
+            SheetId = sheet.Id,
+            Position = new Point2(300, 300),
+            BoundingBox = new Aabb(300, 300, 340, 340),
+        };
+        contours[uPart] =
+        [
+            Polygon(1, ContourKind.Outer, (0, 0), (40, 0), (40, 40), (30, 40), (30, 12), (10, 12), (10, 40), (0, 40)),
+        ];
+        var scene = sheet with { Placements = [sheet.Placements[0], u] };
+
+        var result = PartInHoleFiller.Relocate(scene, contours, [0.0, 90.0], 20.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(1);
+        result.MovedIds.ShouldBe([u.Id]);
+        new Aabb(125 - 1e-6, 125 - 1e-6, 175 + 1e-6, 175 + 1e-6)
+            .Contains(result.Placements.Single(p => p.Id == u.Id).BoundingBox).ShouldBeTrue();
+        result.Placements.Count.ShouldBe(2);
+    }
 }

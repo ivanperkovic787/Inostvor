@@ -745,7 +745,8 @@ public sealed partial class JobViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(updated);
         ArgumentNullException.ThrowIfNull(description);
 
-        var same = updated.Settings.Count == NestingProfile.Settings.Count
+        var same = updated.AllowedRotations.SequenceEqual(NestingProfile.AllowedRotations)
+            && updated.Settings.Count == NestingProfile.Settings.Count
             && updated.Settings.All(kv => NestingProfile.Settings.TryGetValue(kv.Key, out var v) && string.Equals(v, kv.Value, StringComparison.Ordinal));
         if (same)
         {

@@ -377,6 +377,7 @@ public sealed partial class NestingViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(PartInHoleEnabled));   // ADR-049: profil se mogao vratiti Undo-om
+            RaiseRotationFlags();
             PlaceInHolesCommand.NotifyCanExecuteChanged();
         };
 

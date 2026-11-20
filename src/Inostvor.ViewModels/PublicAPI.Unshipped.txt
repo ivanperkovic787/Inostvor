@@ -864,6 +864,14 @@ Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.set -> void
 Inostvor.ViewModels.NestingViewModel.CanEditSheetSpacing.get -> bool
 Inostvor.ViewModels.NestingViewModel.CanPlaceInHoles() -> bool
+Inostvor.ViewModels.NestingViewModel.Rotation0.get -> bool
+Inostvor.ViewModels.NestingViewModel.Rotation0.set -> void
+Inostvor.ViewModels.NestingViewModel.Rotation90.get -> bool
+Inostvor.ViewModels.NestingViewModel.Rotation90.set -> void
+Inostvor.ViewModels.NestingViewModel.Rotation180.get -> bool
+Inostvor.ViewModels.NestingViewModel.Rotation180.set -> void
+Inostvor.ViewModels.NestingViewModel.Rotation270.get -> bool
+Inostvor.ViewModels.NestingViewModel.Rotation270.set -> void
 Inostvor.ViewModels.NestingViewModel.PartInHoleEnabled.get -> bool
 Inostvor.ViewModels.NestingViewModel.PartInHoleEnabled.set -> void
 Inostvor.ViewModels.NestingViewModel.PartInHoleMinSizeMm.get -> double

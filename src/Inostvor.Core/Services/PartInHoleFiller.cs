@@ -136,6 +136,14 @@ public static class PartInHoleFiller
 
     private const int RelocateTotalLimit = 150_000;
 
+    /// <summary>
+    /// Udubine imaju VLASTITI proračun (okvir domaćina je velik pa jedno područje troši tisuće pokušaja; zajednički limit bi
+    /// komadu dopustio isprobati tek 1–2 područja): po komadu i ukupno po pozivu. Deterministično, bez mjerenja vremena.
+    /// </summary>
+    private const int PocketPerPartLimit = 30_000;
+
+    private const int PocketTotalLimit = 400_000;
+
     private const int MaxStepsPerAxis = 40;
 
     /// <summary>Praznine: gornja granica provjera po komadu i ukupno po pozivu (deterministično, bez mjerenja vremena).</summary>
@@ -174,7 +182,7 @@ public static class PartInHoleFiller
         var inserted = new Dictionary<Guid, List<Placement>>();
         var placedByPart = new Dictionary<Guid, int>();
         var metals = new List<PlacedMetal>(sheet.Placements.Count + 8);
-        var holes = new List<(Guid HostId, Aabb Box)>();
+        var holes = new List<(Guid HostId, Region Region)>();
 
         foreach (var host in sheet.Placements)
         {
@@ -184,25 +192,16 @@ public static class PartInHoleFiller
             }
 
             metals.Add(PlacedMetal.From(host, contours));
-            var transform = new PlacementTransform(host);
-            foreach (var contour in contours)
+            foreach (var region in FreeRegions(new PlacementTransform(host), contours, spacing, minHoleMm))
             {
-                if (contour.Kind != ContourKind.Hole || contour.Polyline.Count == 0)
-                {
-                    continue;
-                }
-
-                var box = BoxOf(transform.Apply(contour));
-                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
-                {
-                    holes.Add((host.Id, box));
-                }
+                holes.Add((host.Id, region));
             }
         }
 
         // Najmanja rupa prva (tijesnije uklapanje); izjednačenje zadržava redoslijed rezanja domaćina.
-        var orderedHoles = holes.Select((h, i) => (h.HostId, h.Box, Index: i))
-            .OrderBy(h => h.Box.Width * h.Box.Height)
+        var orderedHoles = holes.Select((h, i) => (h.HostId, Box: h.Region.Box, h.Region.Pocket, h.Region.FreeArea, Index: i))
+            .OrderBy(h => h.Pocket)
+            .ThenBy(h => h.Box.Width * h.Box.Height)
             .ThenBy(h => h.Index)
             .ToList();
 
@@ -217,6 +216,7 @@ public static class PartInHoleFiller
         }
 
         var evaluations = 0;
+        var pocketEvaluations = 0;
         var gapEvaluations = 0;
         var exhausted = false;
         var total = 0;
@@ -232,19 +232,40 @@ public static class PartInHoleFiller
             }
 
             var placed = false;
+            var unitArea = OuterArea(unit.Contours);
             foreach (var hole in orderedHoles)
             {
-                var found = TryPlaceInHole(
-                    sheet, unit, hole.Box, rotations, spacing, usable, metals, MaxEvaluations, ref evaluations, out var hitBudget);
-                exhausted |= hitBudget;
-                if (found is null)
+                bool hitBudget;
+                (Placement Placement, PlacedMetal Metal)? found;
+                if (hole.Pocket)
                 {
-                    if (exhausted)
+                    // Udubina: vlastiti proračun, a komad veći od slobodne površine okvira ne može stati.
+                    if (pocketEvaluations >= PocketTotalLimit || unitArea > hole.FreeArea)
                     {
-                        break;
+                        continue;
                     }
 
-                    continue;
+                    found = TryPlaceInHole(
+                        sheet, unit, hole.Box, rotations, spacing, usable, metals, PocketTotalLimit, ref pocketEvaluations, out hitBudget);
+                    if (found is null)
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    found = TryPlaceInHole(
+                        sheet, unit, hole.Box, rotations, spacing, usable, metals, MaxEvaluations, ref evaluations, out hitBudget);
+                    exhausted |= hitBudget;
+                    if (found is null)
+                    {
+                        if (exhausted)
+                        {
+                            break;
+                        }
+
+                        continue;
+                    }
                 }
 
                 if (!inserted.TryGetValue(hole.HostId, out var list))
@@ -314,7 +335,7 @@ public static class PartInHoleFiller
 
         var spacing = Math.Max(0.0, sheet.PartSpacingMm);
         var metalOf = new Dictionary<Guid, PlacedMetal>();
-        var holes = new List<(Guid HostId, Aabb Box, int Index)>();
+        var holes = new List<(Guid HostId, Aabb Box, int Index, bool Pocket, double FreeArea)>();
         var hostsWithHoles = new HashSet<Guid>();
 
         foreach (var host in sheet.Placements)
@@ -325,31 +346,28 @@ public static class PartInHoleFiller
             }
 
             metalOf[host.Id] = PlacedMetal.From(host, contours);
-            var transform = new PlacementTransform(host);
-            foreach (var contour in contours)
+            foreach (var region in FreeRegions(new PlacementTransform(host), contours, spacing, minHoleMm))
             {
-                if (contour.Kind != ContourKind.Hole || contour.Polyline.Count == 0)
-                {
-                    continue;
-                }
+                holes.Add((host.Id, region.Box, holes.Count, region.Pocket, region.FreeArea));
 
-                var box = BoxOf(transform.Apply(contour));
-                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                // Domaćin prave rupe se NE premješta (komadi u njegovoj rupi režu se prije njega). Udubljeni komad se smije
+                // premještati: njegova udubina tada prestaje vrijediti (vidi preskakanje niže).
+                if (!region.Pocket)
                 {
-                    holes.Add((host.Id, box, holes.Count));
                     hostsWithHoles.Add(host.Id);
                 }
             }
         }
 
-        var orderedHoles = holes.OrderBy(h => h.Box.Width * h.Box.Height).ThenBy(h => h.Index).ToList();
+        // Prvo prave rupe (najmanja prva), tek onda udubine.
+        var orderedHoles = holes.OrderBy(h => h.Pocket).ThenBy(h => h.Box.Width * h.Box.Height).ThenBy(h => h.Index).ToList();
         var candidates = sheet.Placements
             .Where(p => !p.LockedByUser
                 && (immovableIds is null || !immovableIds.Contains(p.Id))
                 && p.Mirror == MirrorMode.None
                 && metalOf.ContainsKey(p.Id)
                 && !hostsWithHoles.Contains(p.Id)
-                && !holes.Any(h => h.HostId != p.Id && h.Box.Contains(metalOf[p.Id].Bounds)))
+                && !holes.Any(h => !h.Pocket && h.HostId != p.Id && h.Box.Contains(metalOf[p.Id].Bounds)))
             .OrderByDescending(p => metalOf[p.Id].Bounds.Width * metalOf[p.Id].Bounds.Height)
             .ToList();
 
@@ -357,6 +375,7 @@ public static class PartInHoleFiller
         var inserted = new Dictionary<Guid, List<Placement>>();
         var placedByPart = new Dictionary<Guid, int>();
         var evaluations = 0;
+        var pocketEvaluations = 0;
         var exhausted = false;
 
         foreach (var candidate in candidates)
@@ -367,24 +386,46 @@ public static class PartInHoleFiller
             }
 
             var unit = new PartInHoleCandidate(candidate.PartId, contoursByPart[candidate.PartId], 1);
+            var unitArea = OuterArea(unit.Contours);
             var perCandidate = 0;
+            var perCandidatePocket = 0;
+            var holesBudgetHit = false;
+            var pocketsBudgetHit = false;
             var others = metalOf.Where(kv => kv.Key != candidate.Id).Select(kv => kv.Value).ToList();
 
             foreach (var hole in orderedHoles)
             {
-                if (hole.HostId == candidate.Id)
+                if (hole.HostId == candidate.Id || (hole.Pocket && relocated.ContainsKey(hole.HostId)))
                 {
                     continue;
                 }
 
-                var found = TryPlaceInHole(
-                    sheet, unit, hole.Box, rotations, spacing, usable, others, RelocatePerPartLimit, ref perCandidate, out var hitBudget);
+                if (hole.Pocket
+                    ? pocketsBudgetHit || pocketEvaluations + perCandidatePocket >= PocketTotalLimit || unitArea > hole.FreeArea
+                    : holesBudgetHit)
+                {
+                    continue;
+                }
+
+                bool budgetHit;
+                var found = hole.Pocket
+                    ? TryPlaceInHole(
+                        sheet, unit, hole.Box, rotations, spacing, usable, others, PocketPerPartLimit, ref perCandidatePocket, out budgetHit)
+                    : TryPlaceInHole(
+                        sheet, unit, hole.Box, rotations, spacing, usable, others, RelocatePerPartLimit, ref perCandidate, out budgetHit);
                 if (found is null)
                 {
-                    if (hitBudget)
+                    if (budgetHit)
                     {
-                        // Ovom komadu je proračun potrošen; ostali komadi imaju vlastiti.
-                        break;
+                        // Ovom komadu je proračun (rupa odnosno udubina) potrošen; ostali komadi imaju vlastiti.
+                        if (hole.Pocket)
+                        {
+                            pocketsBudgetHit = true;
+                        }
+                        else
+                        {
+                            holesBudgetHit = true;
+                        }
                     }
 
                     continue;
@@ -404,20 +445,22 @@ public static class PartInHoleFiller
             }
 
             evaluations += perCandidate;
+            pocketEvaluations += perCandidatePocket;
             exhausted |= evaluations > RelocateTotalLimit;
         }
 
         var ordered = new List<Placement>(sheet.Placements.Count);
         foreach (var existing in sheet.Placements)
         {
-            if (relocated.ContainsKey(existing.Id))
-            {
-                continue;
-            }
-
+            // Komadi umetnuti u udubinu domaćina koji je poslije i sam premješten ostaju na mjestu starog domaćina.
             if (inserted.TryGetValue(existing.Id, out var before))
             {
                 ordered.AddRange(before);
+            }
+
+            if (relocated.ContainsKey(existing.Id))
+            {
+                continue;
             }
 
             ordered.Add(existing);
@@ -795,6 +838,105 @@ public static class PartInHoleFiller
         }
 
         return a.MinX < b.MinX - Eps;
+    }
+
+    /// <summary>
+    /// Najveći omjer površine vanjske konture i površine njezina okvira do kojeg se komad smatra UDUBLJENIM (potkova, „C", trokut).
+    /// Kvadrat/krug ga ne dostižu (1,0 odnosno 0,785), pa kompaktni komadi ne postaju „domaćini".
+    /// </summary>
+    private const double PocketMaxFillRatio = 0.7;
+
+    /// <summary>
+    /// Područja domaćina u koja se smije smjestiti manji komad: (1) svaka rupa (kontura tipa Hole) dovoljno široka nakon razmaka;
+    /// (2) UDUBINE — okvir vanjske konture izrazito udubljenog komada (potkova, slovo C, trokut). Udubina nije rupa i glavni
+    /// NFP slagač je ne vidi (prati samo vanjski obris zabranjenog područja), pa je ovdje obrađuje isti točni test preklapanja kao i
+    /// rupe: komad je valjan samo ako ne siječe nijedan postavljeni komad i drži razmak, pa je slobodan prostor unutar okvira udubina.
+    /// </summary>
+    private readonly record struct Region(Aabb Box, bool Pocket, double FreeArea);
+
+    private static IEnumerable<Region> FreeRegions(
+        PlacementTransform transform, IReadOnlyList<Contour> contours, double spacing, double minHoleMm)
+    {
+        Aabb? outerBox = null;
+        var outerArea = 0.0;
+        foreach (var contour in contours)
+        {
+            if (contour.Polyline.Count == 0)
+            {
+                continue;
+            }
+
+            if (contour.Kind == ContourKind.Hole)
+            {
+                var box = BoxOf(transform.Apply(contour));
+                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                {
+                    yield return new Region(box, false, 0.0);
+                }
+            }
+            else if (contour.Kind == ContourKind.Outer)
+            {
+                var box = BoxOf(transform.Apply(contour));
+                outerBox = outerBox is null ? box : outerBox.Value.Union(box);
+                outerArea += PolygonArea(contour);
+            }
+        }
+
+        if (outerBox is not { } ob)
+        {
+            yield break;
+        }
+
+        var boxArea = ob.Width * ob.Height;
+        if (boxArea <= Eps
+            || outerArea > PocketMaxFillRatio * boxArea
+            || boxArea - outerArea < minHoleMm * minHoleMm
+            || Math.Min(ob.Width, ob.Height) - (2.0 * spacing) < minHoleMm)
+        {
+            yield break;
+        }
+
+        yield return new Region(ob, true, boxArea - outerArea);
+    }
+
+    /// <summary>Površina vanjskih kontura komada (rotacija je ne mijenja) — gornja granica za brzo odbacivanje udubina.</summary>
+    private static double OuterArea(IReadOnlyList<Contour> contours)
+    {
+        var area = 0.0;
+        foreach (var contour in contours)
+        {
+            if (contour.Kind == ContourKind.Outer && contour.Polyline.Count > 0)
+            {
+                area += PolygonArea(contour);
+            }
+        }
+
+        return area;
+    }
+
+    /// <summary>Apsolutna površina zatvorene konture po vrhovima segmenata (luk se zamjenjuje tetivom — dovoljno za omjer ispune).</summary>
+    private static double PolygonArea(Contour contour)
+    {
+        var sum = 0.0;
+        Point2? first = null;
+        Point2? previous = null;
+        foreach (var vertex in contour.Polyline.Vertices)
+        {
+            first ??= vertex;
+            if (previous is { } p)
+            {
+                sum += (p.X * vertex.Y) - (vertex.X * p.Y);
+            }
+
+            previous = vertex;
+        }
+
+        if (first is { } f && previous is { } l)
+        {
+            sum += (l.X * f.Y) - (f.X * l.Y);
+        }
+
+        return Math.Abs(sum) / 2.0;
     }
 
     private static double AreaAtZero(IReadOnlyList<Contour> contours)
