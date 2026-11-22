@@ -62,7 +62,7 @@ internal static class AlignGroupDialog
             {
                 Content = content,
                 Width = width,
-                Height = height,
+                MinHeight = height, // ne fiksna visina: natpis u dva retka ("Središte vodoravno") inače je odrezan
                 HorizontalContentAlignment = HorizontalAlignment.Center,
             };
             button.Click += (_, _) =>
@@ -86,7 +86,7 @@ internal static class AlignGroupDialog
 
         for (var i = 0; i < 6; i++)
         {
-            var button = MakeButton(Modes[i].Mode, Modes[i].Label, 110, 64);
+            var button = MakeButton(Modes[i].Mode, Modes[i].Label, 110, 84);
             Grid.SetRow(button, i / 3);
             Grid.SetColumn(button, i % 3);
             grid.Children.Add(button);

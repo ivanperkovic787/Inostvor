@@ -14,7 +14,37 @@ public sealed partial class CadViewerViewModel
     private const int MaxGripEntities = 200;
     private const double GripPickPixels = 8.0;
 
-    private sealed record GripDrag(int EntityId, int Index, CadEntity Original, Point2 Start, double Threshold);
+    // Grip grupe: EntityId je negativan (-1 - indeks grupe), Members/Box opisuju grupu; Original je tada prvi član (nije se koristi).
+    private sealed record GripDrag(
+        int EntityId, int Index, CadEntity Original, Point2 Start, double Threshold,
+        IReadOnlyList<CadEntity>? Members = null, CadBounds? Box = null);
+
+    /// <summary>Grupe čiji su SVI članovi odabrani: okvir s 9 gripova umjesto gripova pojedinih članova.</summary>
+    private List<(IReadOnlyList<CadEntity> Members, CadBounds Box)> SelectedGroupBoxes()
+    {
+        var result = new List<(IReadOnlyList<CadEntity>, CadBounds)>();
+        if (_document is null || Groups.Count == 0)
+        {
+            return result;
+        }
+
+        var selected = _selection.Ids.ToHashSet();
+        foreach (var group in Groups.Snapshot())
+        {
+            if (group.Count < 2 || !group.All(selected.Contains))
+            {
+                continue;
+            }
+
+            var members = group.Select(id => _document.FindEntity(id)).OfType<CadEntity>().ToList();
+            if (members.Count == group.Count)
+            {
+                result.Add((members, CadGroupGrips.BoxOf(members)));
+            }
+        }
+
+        return result;
+    }
 
     private GripDrag? _gripDrag;
     private bool _gripMoved;
@@ -37,9 +67,24 @@ public sealed partial class CadViewerViewModel
             yield break;
         }
 
+        var boxes = SelectedGroupBoxes();
+        var inBoxes = new HashSet<int>();
+        for (var g = 0; g < boxes.Count; g++)
+        {
+            foreach (var member in boxes[g].Members)
+            {
+                _ = inBoxes.Add(member.Id);
+            }
+
+            for (var i = 0; i < CadGroupGrips.Count; i++)
+            {
+                yield return (-1 - g, i, CadGroupGrips.Position(boxes[g].Box, i));
+            }
+        }
+
         foreach (var id in _selection.Ids)
         {
-            if (_document.FindEntity(id) is not { } entity)
+            if (inBoxes.Contains(id) || _document.FindEntity(id) is not { } entity)
             {
                 continue;
             }
@@ -86,6 +131,22 @@ public sealed partial class CadViewerViewModel
             }
         }
 
+        if (best is { EntityId: < 0 } groupPick)
+        {
+            var boxes = SelectedGroupBoxes();
+            var g = -1 - groupPick.EntityId;
+            if (g >= 0 && g < boxes.Count)
+            {
+                _gripDrag = new GripDrag(groupPick.EntityId, groupPick.Index, boxes[g].Members[0], world, BandThresholdPixels * unit, boxes[g].Members, boxes[g].Box);
+                _gripMoved = false;
+                _gripSticky = false;
+                _gripHot = (groupPick.EntityId, groupPick.Index);
+                RaiseToolState();
+                PushScene(keepView: true);
+                return true;
+            }
+        }
+
         if (best is not { } pick || _document.FindEntity(pick.EntityId) is not { } entity)
         {
             if (_gripHot is not null)
@@ -123,7 +184,17 @@ public sealed partial class CadViewerViewModel
         _gripMoved = true;
         var target = ApplySnapToHover(world) ?? world; // grip reagira na osnap/ortho kao i točka naredbe
         var paths = new List<ScenePreviewPath>();
-        if (CadGrips.Stretch(drag.Original, drag.Index, new CadPoint(target.X, target.Y)) is { } stretched)
+        if (drag.Members is not null && drag.Box is { } box)
+        {
+            if (CadGroupGrips.Transform(drag.Members, box, drag.Index, new CadPoint(target.X, target.Y)) is { } groupResult)
+            {
+                foreach (var member in groupResult)
+                {
+                    SamplePreview(member, paths);
+                }
+            }
+        }
+        else if (CadGrips.Stretch(drag.Original, drag.Index, new CadPoint(target.X, target.Y)) is { } stretched)
         {
             SamplePreview(stretched, paths);
         }
@@ -141,7 +212,9 @@ public sealed partial class CadViewerViewModel
         }
 
         Log("> " + input);
-        var gripBase = CadGrips.GripPosition(drag.Original, drag.Index) is { } gp ? new Point2(gp.X, gp.Y) : drag.Start;
+        var gripBase = drag.Box is { } groupBox
+            ? new Point2(CadGroupGrips.Position(groupBox, drag.Index).X, CadGroupGrips.Position(groupBox, drag.Index).Y)
+            : CadGrips.GripPosition(drag.Original, drag.Index) is { } gp ? new Point2(gp.X, gp.Y) : drag.Start;
         if (!CadInquiry.TryParsePoint(input, gripBase, out var point))
         {
             Log("Neispravna točka. Unesite X,Y, @dX,dY ili @duljina<kut.");
@@ -182,6 +255,18 @@ public sealed partial class CadViewerViewModel
 
         _gripHot = null;
         var targetPoint = new CadPoint(target.X, target.Y);
+        if (drag.Members is not null && drag.Box is { } finalBox)
+        {
+            if (CadGroupGrips.Transform(drag.Members, finalBox, drag.Index, targetPoint) is { } changed
+                && drag.Members.All(m => _document.FindEntity(m.Id) is not null))
+            {
+                CommitToolEdit(new CadToolEdit([], [], [.. changed], "Grip grupe"), selectAdded: false);
+            }
+
+            PushScene(keepView: true);
+            return;
+        }
+
         var result = exact && CadGrips.PlaceByGrip(drag.Original, drag.Index, targetPoint) is { } placed
             ? placed
             : CadGrips.Stretch(drag.Original, drag.Index, targetPoint);

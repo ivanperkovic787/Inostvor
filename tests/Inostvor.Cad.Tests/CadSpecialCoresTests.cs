@@ -83,6 +83,50 @@ public sealed class CadSpecialCoresTests
     }
 
     [Fact]
+    public void GroupGrips_BoxHasNinePositions_CenterAndCorners()
+    {
+        var box = CadGroupGrips.BoxOf([Rect(1, 0, 0, 10, 10), Rect(2, 20, 0, 30, 20)]); // 0..30 × 0..20
+
+        CadGroupGrips.Count.ShouldBe(9);
+        CadGroupGrips.Position(box, 0).ShouldBe(new CadPoint(15, 10));
+        CadGroupGrips.Position(box, 1).ShouldBe(new CadPoint(0, 0));
+        CadGroupGrips.Position(box, 5).ShouldBe(new CadPoint(30, 20));
+        CadGroupGrips.Position(box, 8).ShouldBe(new CadPoint(0, 10));
+    }
+
+    [Fact]
+    public void GroupGrips_CenterMovesWholeGroup()
+    {
+        var a = Rect(1, 0, 0, 10, 10);
+        var b = Rect(2, 20, 0, 30, 10);
+        var box = CadGroupGrips.BoxOf([a, b]);
+
+        var moved = CadGroupGrips.Transform([a, b], box, 0, new CadPoint(115, 5)).ShouldNotBeNull();
+
+        var after = CadGroupGrips.BoxOf(moved);
+        after.MinX.ShouldBe(100, 1e-9);
+        after.MaxX.ShouldBe(130, 1e-9);
+        after.MinY.ShouldBe(0, 1e-9);
+    }
+
+    [Fact]
+    public void GroupGrips_CornerScalesUniformlyAboutOppositeCorner()
+    {
+        var a = Rect(1, 0, 0, 10, 10);
+        var b = Rect(2, 20, 0, 30, 10);
+        var box = CadGroupGrips.BoxOf([a, b]); // 0..30 × 0..10, grip 5 = gore-desno (30,10), sidro (0,0)
+
+        var scaled = CadGroupGrips.Transform([a, b], box, 5, new CadPoint(60, 20)).ShouldNotBeNull();
+
+        var after = CadGroupGrips.BoxOf(scaled);
+        after.MinX.ShouldBe(0, 1e-9);
+        after.MinY.ShouldBe(0, 1e-9);
+        after.MaxX.ShouldBe(60, 1e-9);
+        after.MaxY.ShouldBe(20, 1e-9);
+        CadGroupGrips.Transform([a, b], box, 5, new CadPoint(0, 0)).ShouldBeNull("razmjer nula nije valjan");
+    }
+
+    [Fact]
     public void Overkill_RemovesExactDuplicateAndMergesOverlappingLines()
     {
         var r = CadOverkill.Process([Line(1, 0, 0, 10, 0), Line(2, 10, 0, 0, 0), Line(3, 5, 0, 20, 0)]);
