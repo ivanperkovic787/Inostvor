@@ -642,6 +642,10 @@ Inostvor.ViewModels.SelectionBandState.Bounds.init -> void
 Inostvor.ViewModels.SelectionBandState.IsCrossing.get -> bool
 Inostvor.ViewModels.SelectionBandState.IsCrossing.init -> void
 Inostvor.ViewModels.NestingViewModel.PlacementsChanged -> System.EventHandler?
+Inostvor.ViewModels.NestingViewModel.IsPathVisible.get -> bool
+Inostvor.ViewModels.NestingViewModel.IsPathVisible.set -> void
+Inostvor.ViewModels.NestingViewModel.CanTogglePath.get -> bool
+Inostvor.ViewModels.NestingViewModel.PathToggleReason.get -> string!
 Inostvor.ViewModels.ViewportViewModel.SetSceneKeepingView(Inostvor.Rendering.Scene.RenderScene! scene) -> void
 Inostvor.ViewModels.ICanvasPointerHandler
 Inostvor.ViewModels.ICanvasPointerHandler.PointerPressed(Inostvor.Kernel.Primitives.Point2 world) -> bool
@@ -858,6 +862,13 @@ Inostvor.ViewModels.NestingViewModel.CanChangeArrangeStrategy.get -> bool
 Inostvor.ViewModels.JobViewModel.NestingProfileChanged -> System.EventHandler?
 Inostvor.ViewModels.JobViewModel.DocumentLoaded -> System.EventHandler?
 Inostvor.ViewModels.ProjectExplorerViewModel.DeleteCurrentPart() -> System.Threading.Tasks.Task?
+Inostvor.ViewModels.ProjectExplorerViewModel.ImportDrawingCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand?
+Inostvor.ViewModels.ProjectExplorerViewModel.AddShapeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand?
+Inostvor.ViewModels.ProjectExplorerViewModel.DeleteSelectedCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.ProjectExplorerViewModel.CanDelete.get -> bool
+Inostvor.ViewModels.ViewportViewModel.SelectionBounds.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.ViewModels.ViewportViewModel.SelectionBounds.set -> void
+Inostvor.ViewModels.MainViewModel.CloseJobCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginText.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingText.get -> string!
@@ -1560,6 +1571,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.TryActivateEditSession(System.Guid pa
 Inostvor.ViewModels.Cad.CadViewerViewModel.OpenPartForEditAsync(System.Guid partId, string! partName, string? sourceDxfPath, System.Func<Inostvor.Cad.CadDocument?>? fallbackDocument, bool convertsShape) -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.OfferSaveEditSessionsAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddDrawingToJobAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.AddSelectionToJobAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.JobViewModel.ReplaceOrConvertPartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int
 Inostvor.ViewModels.JobViewModel.AddPartCopyOf(Inostvor.ViewModels.PartItemViewModel! template, string! dxfPath, string! name) -> (Inostvor.ViewModels.PartItemViewModel! Item, bool IsNew)
 Inostvor.ViewModels.JobViewModel.AddDrawingParts(System.Collections.Generic.IReadOnlyList<string!>! filePaths) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>!

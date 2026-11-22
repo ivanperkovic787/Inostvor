@@ -1161,6 +1161,70 @@ public sealed partial class NestingViewModel : ObservableObject
 
         ExportSheetGCodeCommand.NotifyCanExecuteChanged();
         PreviewSheetGCodeCommand.NotifyCanExecuteChanged();
+        RecomputePathToggle();
+    }
+
+    private bool _isPathVisible = true;
+
+    /// <summary>Prekidač prikaza putanje na limu. Bez učinka dok je <see cref="CanTogglePath"/> false (putanja se tada ne crta).</summary>
+    public bool IsPathVisible
+    {
+        get => _isPathVisible;
+        set
+        {
+            if (SetProperty(ref _isPathVisible, value))
+            {
+                PlacementsChanged?.Invoke(this, EventArgs.Empty); // host ponovno crta scenu
+            }
+        }
+    }
+
+    private bool _canTogglePath;
+
+    /// <summary>
+    /// Prekidač je upotrebljiv samo kad su SVE pozicije na limu definirane kroz ISTU tehnologiju (i sve je ima).
+    /// Inače se putanja ne prikazuje, a gumb je zasivljen.
+    /// </summary>
+    public bool CanTogglePath
+    {
+        get => _canTogglePath;
+        private set => SetProperty(ref _canTogglePath, value);
+    }
+
+    private string _pathToggleReason = "";
+
+    /// <summary>Razlog zašto prekidač putanje nije dostupan (prazno kad jest).</summary>
+    public string PathToggleReason
+    {
+        get => _pathToggleReason;
+        private set => SetProperty(ref _pathToggleReason, value);
+    }
+
+    private void RecomputePathToggle()
+    {
+        var reason = "";
+        if (OpenSheet is not { } sheet || sheet.Placements.Count == 0)
+        {
+            reason = "Nema komada na limu.";
+        }
+        else
+        {
+            var parts = _job.Parts.ToDictionary(p => p.Part.Id, p => p.Part);
+            var used = sheet.Placements
+                .Select(p => parts.TryGetValue(p.PartId, out var part) ? part : null)
+                .ToList();
+            if (used.Exists(p => p is null || p.Technology is null))
+            {
+                reason = "Putanja se prikazuje tek kad sve pozicije na limu imaju tehnologiju.";
+            }
+            else if (used.Select(p => p!.TechnologyId).Distinct().Count() > 1)
+            {
+                reason = "Putanja se prikazuje samo kad sve pozicije na limu koriste istu tehnologiju.";
+            }
+        }
+
+        PathToggleReason = reason;
+        CanTogglePath = reason.Length == 0;
     }
 
     // ---- N4c: strategije redoslijeda rezanja komada --------------------------------------------------

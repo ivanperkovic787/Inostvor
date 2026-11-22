@@ -27,6 +27,9 @@ public sealed partial class ViewportViewModel : ObservableObject
     [ObservableProperty]
     private Point2? _issueMarker;
 
+    /// <summary>Gabarit odabranih objekata koje host zna (npr. komadi na limu); koristi ga Zoom Selected kad nema istaknute konture.</summary>
+    public Aabb? SelectionBounds { get; set; }
+
     public event EventHandler? RedrawRequested;
 
     /// <summary>Korisnik je promijenio pogled (zoom kotačićem ili pomak), za razliku od uklapanja pri otvaranju.</summary>
@@ -93,6 +96,13 @@ public sealed partial class ViewportViewModel : ObservableObject
         var contour = Scene.Contours.FirstOrDefault(c => c.Id == HighlightedContourId);
         if (contour is null)
         {
+            // Nesting lim: nema istaknute konture, ali host zna gabarit odabranih komada.
+            if (SelectionBounds is { } box)
+            {
+                Camera.ZoomExtents(box.Inflate(Math.Max(Math.Max(box.Width, box.Height) * 0.15, 5.0)));
+                RequestRedraw();
+            }
+
             return;
         }
 

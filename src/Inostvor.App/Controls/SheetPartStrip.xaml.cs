@@ -106,6 +106,20 @@ public sealed partial class SheetPartStrip : UserControl
         _nesting.PlaceOnOpenSheet(_nesting.OpenSheetParts[index]);
     }
 
+    /// <summary>Desni klik na pikogram: izbornik modula (Single Part, Uredi u CAD-u…). Klik/dvoklik i dalje slažu komade na lim.</summary>
+    private void OnTileRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: int index } element
+            || index < 0 || index >= _nesting.OpenSheetParts.Count)
+        {
+            return;
+        }
+
+        App.Services.GetRequiredService<ISelectionService>().SetActive(_nesting.OpenSheetParts[index].Item.Part);
+        PartModuleContextMenu.ShowFor(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
     private void Rebuild()
     {
         Parts.Clear();

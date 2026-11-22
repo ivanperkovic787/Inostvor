@@ -13,6 +13,22 @@ public sealed partial class MainWindow
         CadViewer.DrawingNamePrompt = AskDrawingNameAsync;
         CadViewer.EditSessionOpened += (_, _) => CadCanvas.RequestFit();
         CadMenuAddToJob.Click += OnCadAddToJobClick;
+        CadMenuAddSelectionToJob.Click += OnCadAddSelectionToJobClick;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se prijavljuje korisniku.")]
+    private async void OnCadAddSelectionToJobClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await CadViewer.AddSelectionToJobAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

@@ -408,6 +408,14 @@ public sealed partial class CanvasView : UserControl
             host.Simulation.RedrawRequested += OnHostRedrawRequested;
             host.Simulation.PropertyChanged += OnSimulationPropertyChanged;
             SyncTicker(host);
+
+            // Prekidač putanje postoji samo uz Nesting lim.
+            if (host is NestingSheetHost nesting)
+            {
+                nesting.Nesting.PropertyChanged += OnNestingPathPropertyChanged;
+            }
+
+            SyncPathToggle(host);
         }
 
         Bindings.Update(); // Context tek pristigao → osvježi x:Bind (komande/HUD/transport)
@@ -424,6 +432,44 @@ public sealed partial class CanvasView : UserControl
         host.Viewport.RedrawRequested -= OnHostRedrawRequested;
         host.Simulation.RedrawRequested -= OnHostRedrawRequested;
         host.Simulation.PropertyChanged -= OnSimulationPropertyChanged;
+        if (host is NestingSheetHost nesting)
+        {
+            nesting.Nesting.PropertyChanged -= OnNestingPathPropertyChanged;
+        }
+
+        PathToggle.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnNestingPathPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(NestingViewModel.IsPathVisible) or nameof(NestingViewModel.CanTogglePath)
+            or nameof(NestingViewModel.PathToggleReason) && Context is { } host)
+        {
+            SyncPathToggle(host);
+        }
+    }
+
+    private void SyncPathToggle(ICanvasHost host)
+    {
+        if (host is not NestingSheetHost nesting)
+        {
+            PathToggle.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var vm = nesting.Nesting;
+        PathToggle.Visibility = Visibility.Visible;
+        PathToggle.IsChecked = vm.IsPathVisible && vm.CanTogglePath;
+        PathToggle.IsEnabled = vm.CanTogglePath;
+        ToolTipService.SetToolTip(PathToggle, vm.CanTogglePath ? "Prikaži/sakrij putanju reza na limu" : vm.PathToggleReason);
+    }
+
+    private void OnPathToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (Context is NestingSheetHost nesting && nesting.Nesting.CanTogglePath)
+        {
+            nesting.Nesting.IsPathVisible = PathToggle.IsChecked == true;
+        }
     }
 
     // Stanje zadnjeg punog crtanja podloge: ako se pri novom zahtjevu promijenilo samo prolazno (gumena linija, osnap, gripovi…),

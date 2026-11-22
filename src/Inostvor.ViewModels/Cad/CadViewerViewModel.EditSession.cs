@@ -352,6 +352,86 @@ public sealed partial class CadViewerViewModel
     }
 
     /// <summary>
+    /// „Odabrano u JOB": odabrani objekti (npr. kontura s rupama) postaju NOVA JOB pozicija; korisnik je imenuje.
+    /// Izvorni crtež se ne mijenja. Bez odabira ili bez imena ne radi ništa.
+    /// </summary>
+    public async Task<bool> AddSelectionToJobAsync()
+    {
+        if (!SavingPossible || AddDrawingToJobHandler is not { } handler)
+        {
+            return false;
+        }
+
+        var source = _document!;
+        var picked = SelectedEntities();
+        if (picked.Length == 0)
+        {
+            await _messages!.ShowAsync("Odabrano u JOB", "Najprije odaberi konturu (i njezine rupe).").ConfigureAwait(true);
+            return false;
+        }
+
+        var asked = DrawingNamePrompt is { } ask ? await ask("Pozicija").ConfigureAwait(true) : "Pozicija";
+        if (string.IsNullOrWhiteSpace(asked))
+        {
+            return false;
+        }
+
+        var baseName = asked.Trim();
+        var copy = new CadDocument();
+        foreach (var layer in source.Layers)
+        {
+            copy.AddLayer(layer);
+        }
+
+        foreach (var style in source.DimStyles)
+        {
+            copy.AddDimStyle(style);
+        }
+
+        foreach (var block in source.BlockDefinitions)
+        {
+            copy.DefineBlock(block, fromFile: true);
+        }
+
+        if (source.SourceUnits is { } units && units is not (CadDrawingUnits.Other or CadDrawingUnits.Undeclared))
+        {
+            copy.SetSourceUnits(units);
+        }
+
+        foreach (var entity in picked)
+        {
+            copy.Add(entity);
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), "Inostvor", "cad-add", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, SafeFileName(baseName) + ".dxf");
+        IsSaving = true;
+        try
+        {
+            if (!await WriteCopyAsync(copy, path).ConfigureAwait(true))
+            {
+                TryDeleteDirectory(dir);
+                return false;
+            }
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+
+        try
+        {
+            await handler(path).ConfigureAwait(true);
+        }
+        finally
+        {
+            TryDeleteDirectory(dir);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// „Dodaj crtež u JOB": aktivni crtež (spremljen ili ne, i bez dodira izvorne datoteke) postaje NOVA JOB pozicija. Radi i kad je JOB
     /// potpuno prazan. Izvoz ne mijenja dokument, njegovu vezu s datotekom ni spremljenu reviziju.
     /// </summary>

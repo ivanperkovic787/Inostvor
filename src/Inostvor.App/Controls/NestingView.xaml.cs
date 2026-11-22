@@ -391,6 +391,19 @@ public sealed partial class NestingView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>Dvoklik na pikogram otvara poziciju u Single Partu (isti ulaz kao desni klik → Single Part).</summary>
+    private void OnTileDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (Resolve(sender) is not { } part)
+        {
+            return;
+        }
+
+        _selection.SetActive(part);
+        App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
+        e.Handled = true;
+    }
+
     /// <summary>
     /// N2a: „+ Dodaj lim". Indeks se razrješava SADA, nad aktualnim popisom grupa — ako se popis u
     /// međuvremenu promijenio (uvoz, promjena klasifikacije), grupa pod tim indeksom više ne mora postojati

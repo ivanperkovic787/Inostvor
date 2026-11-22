@@ -8,7 +8,7 @@
     <!-- Jedan predložak za obje liste — definirane i nedefinirane pločice razlikuju se ISKLJUČIVO
          sadržajem sličice (Geometry+Fill vs samo Geometry) i razlogom ispod, ne drugim predloškom. -->
     <DataTemplate x:Key="NestingTileTemplate" x:DataType="local:NestingTile">
-      <StackPanel Width="92" Margin="3" Tapped="OnTileTapped" RightTapped="OnTileRightTapped"
+      <StackPanel Width="92" Margin="3" Tapped="OnTileTapped" DoubleTapped="OnTileDoubleTapped" RightTapped="OnTileRightTapped"
                   ToolTipService.ToolTip="{x:Bind Tooltip}">
         <!-- BEZ crne podloge: galerija u Jobu stoji na tamnoj traci pa joj crni kvadrat pristaje, ali ovdje
              su pločice na svijetloj kartici — crna ploha guta sitnu geometriju i sličica postaje nečitka.

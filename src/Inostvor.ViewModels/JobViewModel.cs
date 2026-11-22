@@ -230,12 +230,24 @@ public sealed partial class JobViewModel : ObservableObject
             return;
         }
 
+        // Stroj nije odabran u dijalogu: ako sve ostale pozicije koriste ISTI stroj, preuzmi ga — inače nova pozicija
+        // (npr. izmijenjena u CADu) ostaje u „Nije za nesting · nema stroja" iako joj je sve drugo zadano.
+        var machine = classification.Machine;
+        if (machine is null)
+        {
+            var others = Parts.Except(items).Select(p => p.Machine).Where(m => m is not null).Distinct().ToList();
+            if (others.Count == 1)
+            {
+                machine = others[0];
+            }
+        }
+
         _suspendReprocess = true;
         try
         {
             foreach (var item in items)
             {
-                item.Machine = classification.Machine;
+                item.Machine = machine;
                 item.Material = classification.Material;
                 item.ThicknessMm = classification.ThicknessMm;
                 item.Quantity = classification.Quantity;

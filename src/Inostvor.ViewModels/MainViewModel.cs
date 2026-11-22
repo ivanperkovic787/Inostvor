@@ -530,6 +530,28 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         NewProjectCore();
     }
 
+    /// <summary>
+    /// Zatvori aktualni JOB: uvijek pita o spremanju (Spremi / Ne spremi / Odustani), pa ostavlja prazan projekt.
+    /// Nema paralelnih JOB-ova (zasad), pa „zatvoriti" znači vratiti se na prazno stanje u Job modu.
+    /// </summary>
+    [RelayCommand]
+    private async Task CloseJobAsync()
+    {
+        if (IsCadMode)
+        {
+            return; // CAD se napušta samo kroz BackFromCadAsync (zaštita nespremljenih izmjena)
+        }
+
+        if (!await ConfirmDiscardUnsavedAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        WorkspaceMode = WorkspaceMode.Job;
+        NewProjectCore();
+        StatusText = "JOB zatvoren.";
+    }
+
     private void NewProjectCore()
     {
         // Prazan projekt: resetiraj bazu (Id/naziv/putanja/izvori), Explorer (dijelovi/limovi),

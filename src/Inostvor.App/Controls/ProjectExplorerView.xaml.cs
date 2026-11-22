@@ -23,12 +23,22 @@ public sealed partial class ProjectExplorerView : UserControl
 
     public ProjectExplorerViewModel ViewModel { get; }
 
-    /// <summary>Okvir „Dodavanje pozicija" vidljiv je samo kad odabrani čvor ima komande.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Performance", "CA1822:Mark members as static",
-        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
-    public Microsoft.UI.Xaml.Visibility HasCommands(IReadOnlyList<ExplorerCommand>? commands)
-        => commands is { Count: > 0 } ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    // Naredbe se razrješavaju U TRENUTKU KLIKA (čvorovi i njihove komande se grade iznova), a ne vezivanjem pri izradi predloška.
+    private void OnImportClick(object sender, RoutedEventArgs e) => ViewModel.ImportDrawingCommand?.Execute(null);
+
+    private void OnShapeClick(object sender, RoutedEventArgs e) => ViewModel.AddShapeCommand?.Execute(null);
+
+    private void OnDeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.DeleteSelectedCommand.CanExecute(null))
+        {
+            ViewModel.DeleteSelectedCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Redak sekcije „Pozicije" nosi tri trajne ikone (import, predlošci, koš).</summary>
+    public static Visibility IsPositionsTitle(string title)
+        => string.Equals(title, "Pozicije", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
@@ -76,6 +86,23 @@ public sealed partial class ProjectExplorerView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Brzi dvoklik na poziciju otvara je u Single Partu (isto kao „Single Part" iz desnog klika): pozicija postaje aktivna
+    /// (Current, odabir se ne mijenja), pa se ulazi u Single Part mode. Dvoklik na sekciju ili lim ne radi ništa.
+    /// </summary>
+    private void OnNodeDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not IExplorerNode node
+            || node.Payload is not Part)
+        {
+            return;
+        }
+
+        ViewModel.SetActivePart(node);
+        App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
+        e.Handled = true;
+    }
+
     private void OnNodeCheckClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         // Kvačica NE piše izravno u čvor (OneWay); mijenja selekciju u SelectionService, a stablo se
@@ -83,37 +110,6 @@ public sealed partial class ProjectExplorerView : UserControl
         if (sender is FrameworkElement element && element.DataContext is IExplorerNode node)
         {
             ViewModel.ToggleNodeSelection(node);
-        }
-    }
-
-    /// <summary>
-    /// Puni padajući izbornik komande koja ima podkomande (npr. „Dodaj oblik" → kategorije → oblici).
-    /// MenuFlyout u WinUI nema ItemsSource, pa se gradi u code-behindu iz <see cref="ExplorerCommand.Items"/>.
-    /// </summary>
-    private void OnCommandMenuLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        if (sender is DropDownButton button && button.Flyout is null && button.DataContext is ExplorerCommand command)
-        {
-            var flyout = new MenuFlyout();
-            PopulateMenu(flyout.Items, command.Items);
-            button.Flyout = flyout;
-        }
-    }
-
-    private static void PopulateMenu(IList<MenuFlyoutItemBase> target, IReadOnlyList<ExplorerCommand> items)
-    {
-        foreach (var command in items)
-        {
-            if (command.HasItems)
-            {
-                var sub = new MenuFlyoutSubItem { Text = command.Title };
-                PopulateMenu(sub.Items, command.Items);
-                target.Add(sub);
-            }
-            else
-            {
-                target.Add(new MenuFlyoutItem { Text = command.Title, Command = command.Command });
-            }
         }
     }
 }

@@ -104,7 +104,11 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
     /// <c>null</c> dok lim nije otvoren ili nije spreman za G-kod. Tijekom povlačenja komada ostaje ZAMRZNUT
     /// (ViewModel ga preračunava tek na otpuštanju), pa gesta ostaje glatka.
     /// </summary>
-    public ToolpathProgram? LastToolpath => _nesting.SheetToolpath;
+    /// <summary>ViewModel lima (za prekidač putanje u CanvasView-u).</summary>
+    public NestingViewModel Nesting => _nesting;
+
+    public ToolpathProgram? LastToolpath
+        => _nesting is { IsPathVisible: true, CanTogglePath: true } ? _nesting.SheetToolpath : null;
 
     public IReadOnlyList<RuleLegendItem> RuleLegend => [];
 
@@ -170,7 +174,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
         // Nova putanja (preračun nakon rasporeda, redoslijeda, pomaka) → isti program ide i u simulaciju (Play,
         // Stop, klizač, brzina) i u bljesak praznog hoda. Instanca se uspoređuje referencom: putanja je zamrznuta
         // tijekom povlačenja komada, pa Rebuild na svaki pomak miša ne resetira simulaciju.
-        var toolpath = _nesting.SheetToolpath;
+        var toolpath = LastToolpath;
         if (!ReferenceEquals(toolpath, _seenToolpath))
         {
             _seenToolpath = toolpath;
@@ -205,6 +209,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
         var groups = new List<SceneFillGroup>();
         var problems = 0;
         var spacing = 0;
+        double selMinX = double.MaxValue, selMinY = double.MaxValue, selMaxX = double.MinValue, selMaxY = double.MinValue;
 
         foreach (var placed in _nesting.OpenSheetPlacements)
         {
@@ -221,6 +226,18 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
             // problem ni odabir je ne smiju zamijeniti: prije je komad sa sudarom postajao crven i gubio
             // identitet, što je značilo da boja mjestimično prestaje značiti „koja je ovo pozicija".
             var isSelected = _nesting.SelectedPlacementIds.Contains(placed.Placement.Id);
+            if (isSelected)
+            {
+                foreach (var c in placedContours)
+                {
+                    var b = c.Bounds;
+                    selMinX = Math.Min(selMinX, b.MinX);
+                    selMinY = Math.Min(selMinY, b.MinY);
+                    selMaxX = Math.Max(selMaxX, b.MaxX);
+                    selMaxY = Math.Max(selMaxY, b.MaxY);
+                }
+            }
+
             var fill = PartColor.For(placed.Item.Part.Id);
 
             // N2d nalaz (Ivan): problem i odabir su DVA NEZAVISNA stanja i moraju imati DVA kanala. Dok su
@@ -284,6 +301,11 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
                 spacing++;
             }
         }
+
+        // Zoom Selected na limu: gabarit odabranih komada (inače se uklapa cijeli lim ako ništa nije odabrano).
+        Viewport.SelectionBounds = selMinX <= selMaxX
+            ? new Aabb(selMinX, selMinY, selMaxX, selMaxY)
+            : null;
 
         _placedContours.Prune();   // obrisana pozicija / zamijenjen dio ne ostaju zadržani
 

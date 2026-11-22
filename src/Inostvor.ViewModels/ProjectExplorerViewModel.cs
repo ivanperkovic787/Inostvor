@@ -33,6 +33,61 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
         // preračuna. Kvačica NE piše izravno u čvor (OneWay + Click event → ToggleNodeSelection).
         _selection.Changed += (_, _) => RefreshFromSelection();
         RefreshFromSelection();
+
+        // Bilješka 10: tri naredbe trajno vidljive na panelu (import, predlošci, koš). Koš je zasivljen bez odabrane pozicije.
+        DeleteSelectedCommand = new AsyncRelayCommand(DeleteSelectedAsync, CanDeleteSelected);
+        _selection.Changed += (_, _) =>
+        {
+            DeleteSelectedCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanDelete));
+        };
+    }
+
+    /// <summary>Ima li odabrana (aktivna ili označena) pozicija koja se može obrisati — za stanje ikone koša.</summary>
+    public bool CanDelete => CanDeleteSelected();
+
+    /// <summary>Uvoz crteža (DXF/DWG): prva komanda sekcije „Pozicije", ili <c>null</c> bez sekcije.</summary>
+    public IRelayCommand? ImportDrawingCommand => PositionAddCommands().ElementAtOrDefault(0)?.Command;
+
+    /// <summary>Predlošci (katalog oblika): druga komanda sekcije „Pozicije", ili <c>null</c>.</summary>
+    public IRelayCommand? AddShapeCommand => PositionAddCommands().ElementAtOrDefault(1)?.Command;
+
+    /// <summary>Brisanje odabranih pozicija (ista potvrda i put kao Delete i kontekstni izbornik); zasivljeno kad nema odabrane pozicije.</summary>
+    public IAsyncRelayCommand DeleteSelectedCommand { get; }
+
+    private bool CanDeleteSelected() => _selection.Current is Part || _selection.SelectedItems.OfType<Part>().Any();
+
+    private async Task DeleteSelectedAsync()
+    {
+        if (DeleteCurrentPart() is { } task)
+        {
+            await task.ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Komande dodavanja: prva sekcija koja ih nosi (čvor bez payloada, bez komande Obriši).</summary>
+    private IReadOnlyList<ExplorerCommand> PositionAddCommands()
+    {
+        static IReadOnlyList<ExplorerCommand>? Find(IEnumerable<IExplorerNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Payload is null && node.Commands.Count > 0
+                    && node.Commands.All(c => c.Title != JobExplorerProvider.DeleteTitle))
+                {
+                    return node.Commands;
+                }
+
+                if (Find(node.Children) is { } inner)
+                {
+                    return inner;
+                }
+            }
+
+            return null;
+        }
+
+        return Find(RootNodes) ?? [];
     }
 
     /// <summary>
@@ -151,6 +206,12 @@ public sealed partial class ProjectExplorerViewModel : ObservableObject
     /// <returns>Zadatak komande (potvrda + brisanje), ili <c>null</c> kad nema odabranog dijela.</returns>
     public Task? DeleteCurrentPart()
     {
+        // Označena (kvačicom) pozicija bez aktivne: prva označena postaje aktivna pa se briše kao i kontekstnim izbornikom.
+        if (_selection.Current is not Part && _selection.SelectedItems.OfType<Part>().FirstOrDefault() is { } firstChecked)
+        {
+            _selection.SetActive(firstChecked);
+        }
+
         if (_selection.Current is not Part current
             || FindByPayload(RootNodes, current) is not { } node
             || node.Commands.FirstOrDefault(c => c.Title == JobExplorerProvider.DeleteTitle)?.Command is not IAsyncRelayCommand obrisi

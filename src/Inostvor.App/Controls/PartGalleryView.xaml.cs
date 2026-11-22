@@ -154,6 +154,27 @@ public sealed partial class PartGalleryView : UserControl
         _selection.SelectItem(clicked.Part); // običan klik: jedan dio
     }
 
+    /// <summary>Dvoklik na pikogram otvara poziciju u Single Partu (kao dvoklik u stablu).</summary>
+    private void OnTileDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not PartGalleryTile tile)
+        {
+            return;
+        }
+
+        var clicked = _job.Parts.FirstOrDefault(p => p.Part.Id == tile.PartId);
+        if (clicked is null)
+        {
+            return;
+        }
+
+        _selection.SetActive(clicked.Part);
+        Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Inostvor.ViewModels.MainViewModel>(App.Services)
+            .EnterSinglePartCommand.Execute(null);
+        e.Handled = true;
+    }
+
     /// <summary>
     /// ADR-037 kontekstni ruter (2·C-1): desni-klik na pločicu → dio postaje aktivan (Current, O2 —
     /// NE dira SelectedItems) pa se otvori izbornik modula (Single Part / Uredi·Nesting disabled).

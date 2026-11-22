@@ -1,5 +1,6 @@
 <UserControl
     x:Class="Inostvor.App.Controls.ProjectExplorerView"
+    x:Name="Root"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:expl="using:Inostvor.ViewModels.Explorer"
@@ -15,58 +16,19 @@
     <local:BadgeTooltipConverter x:Key="BadgeTip" />
   </UserControl.Resources>
 
-  <Grid RowSpacing="6">
+  <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <!-- Toolbar: komande odabranog čvora (ADR-013 rev.2 §11.5) -->
-    <Border Grid.Row="0" Margin="8,8,8,0" Padding="8,4,8,8" CornerRadius="6" BorderThickness="1"
-            Visibility="{x:Bind HasCommands(ViewModel.SelectedNode.Commands), Mode=OneWay}"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-    <StackPanel Spacing="4">
-    <TextBlock Text="Dodavanje pozicija" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-    <ItemsControl
-        ItemsSource="{x:Bind ViewModel.SelectedNode.Commands, Mode=OneWay}">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <StackPanel Orientation="Horizontal" Spacing="4" />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="expl:ExplorerCommand">
-          <Grid>
-            <!-- Obična komanda -->
-            <Button Command="{x:Bind Command}" Padding="6,2" Width="132" Height="48"
-                    Visibility="{x:Bind IsLeaf, Converter={StaticResource BoolToVis}}"
-                    ToolTipService.ToolTip="{x:Bind Title}">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" />
-                <TextBlock Text="{x:Bind Title}" FontSize="12" TextWrapping="Wrap" MaxLines="2" TextAlignment="Left" MaxWidth="92" />
-              </StackPanel>
-            </Button>
-            <!-- Komanda s podizbornikom (npr. „Dodaj oblik" → kategorije → oblici) -->
-            <DropDownButton Padding="6,2" Width="132" Height="48" HorizontalContentAlignment="Center"
-                    Visibility="{x:Bind HasItems, Converter={StaticResource BoolToVis}}"
-                    Loaded="OnCommandMenuLoaded"
-                    ToolTipService.ToolTip="{x:Bind Title}">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" />
-                <TextBlock Text="{x:Bind Title}" FontSize="12" TextWrapping="Wrap" MaxLines="2" TextAlignment="Left" MaxWidth="92" />
-              </StackPanel>
-            </DropDownButton>
-          </Grid>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-    </StackPanel>
-    </Border>
+    <!-- Bilješka 10: tri naredbe TRAJNO vidljive (ranije su se mijenjale ovisno o odabranom čvoru: „Dodaj" ili „Obriši").
+         Import crteža, predlošci (katalog oblika) i koš; koš je zasivljen dok nije odabrana pozicija. -->
+    <!-- Tri ikone sada stoje u retku sekcije „Pozicije" (vidi predložak čvora). -->
 
     <!-- Stablo projekta (Solution Explorer stil) -->
     <TreeView
         x:Name="Tree"
-        Grid.Row="1"
+        Grid.Row="0"
         ItemsSource="{x:Bind ViewModel.RootNodes}"
         SelectionMode="None"
         ItemInvoked="OnItemInvoked">
@@ -77,6 +39,7 @@
               IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
             <Border CornerRadius="3" Padding="4,1"
                     RightTapped="OnNodeRightTapped"
+                    DoubleTapped="OnNodeDoubleTapped"
                     Background="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToHighlight}}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <CheckBox MinWidth="0" Padding="0" VerticalAlignment="Center"
@@ -93,6 +56,23 @@
                           Visibility="{x:Bind Badge, Mode=OneWay, Converter={StaticResource BadgeVis}, ConverterParameter=invert}" />
                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center"
                            FontWeight="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToFontWeight}}" />
+                <!-- Bilješka 10: trajne ikone desno od natpisa „Pozicije" (import, predlošci, koš; koš zasivljen bez odabira). -->
+                <StackPanel Orientation="Horizontal" Spacing="2" Margin="8,0,0,0"
+                            Visibility="{x:Bind local:ProjectExplorerView.IsPositionsTitle(Title), Mode=OneWay}">
+                  <Button Click="OnImportClick" Width="30" Height="26" Padding="0"
+                          ToolTipService.ToolTip="Uvezi crtež (DXF/DWG)…">
+                    <FontIcon Glyph="&#xE8E5;" FontSize="13" />
+                  </Button>
+                  <Button Click="OnShapeClick" Width="30" Height="26" Padding="0"
+                          ToolTipService.ToolTip="Predlošci — dodaj oblik iz kataloga">
+                    <FontIcon Glyph="&#xE8A9;" FontSize="13" />
+                  </Button>
+                  <Button Click="OnDeleteClick" Width="30" Height="26" Padding="0"
+                          IsEnabled="{Binding ViewModel.CanDelete, ElementName=Root}"
+                          ToolTipService.ToolTip="Obriši odabranu poziciju">
+                    <FontIcon Glyph="&#xE74D;" FontSize="13" />
+                  </Button>
+                </StackPanel>
               </StackPanel>
             </Border>
           </TreeViewItem>

@@ -482,6 +482,7 @@ public sealed partial class MainWindow : Window
         // obrazloženje u MainWindow.xaml. Iste komande kao u Job traci, pa CanExecute sivi jednako.
         SinglePartUndoButton.Command = ViewModel.UndoCommand;
         SinglePartRedoButton.Command = ViewModel.RedoCommand;
+        SinglePartSaveButton.Command = ViewModel.SaveProjectCommand;
 
         // Grafičko izostavljanje kontura: desni KLIK na Single Part crtežu. Izbornik se gradi u kodu (bez XAML-a).
         SinglePartCanvas.ContextMenuRequested += OnSinglePartContextMenuRequested;
