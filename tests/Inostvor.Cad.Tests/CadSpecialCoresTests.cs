@@ -65,6 +65,24 @@ public sealed class CadSpecialCoresTests
     }
 
     [Fact]
+    public void Align_GroupAnchor_UsesBoundsOfWholeGroup_NotClickedMember()
+    {
+        // Sidro je grupa {1,2}: član 1 je 0..10, član 2 je 20..30 → obuhvat grupe 0..30, središte 15.
+        var a1 = Rect(1, 0, 0, 10, 10);
+        var a2 = Rect(2, 20, 0, 30, 10);
+        var b1 = Rect(3, 100, 0, 102, 2);
+        var b2 = Rect(4, 110, 0, 112, 2); // grupa {3,4}: obuhvat 100..112, središte 106
+        var g = new CadGroups();
+        g.Group([1, 2]);
+        g.Group([3, 4]);
+
+        var offsets = CadAlign.Offsets([b1, b2], a1, CadAlignMode.CenterX, g.Snapshot(), [a1, a2, b1, b2]);
+
+        offsets.Count.ShouldBe(2);
+        offsets.ShouldAllBe(o => Math.Abs(o.Dx - (15 - 106)) < 1e-9);
+    }
+
+    [Fact]
     public void Overkill_RemovesExactDuplicateAndMergesOverlappingLines()
     {
         var r = CadOverkill.Process([Line(1, 0, 0, 10, 0), Line(2, 10, 0, 0, 0), Line(3, 5, 0, 20, 0)]);

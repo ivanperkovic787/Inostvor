@@ -189,6 +189,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         // Zaštita JOB-a: CanExecute ovisi o modu, pa ga treba ponovno pitati pri svakom prijelazu.
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
+        EditSelectedPartInCadCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>C1 izrez 2: ulazak u CAD pregled — samo promjena moda, JOB state se ne dira.</summary>
@@ -275,7 +276,8 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             return;
         }
 
-        SetReturnToNestingSheet(false);
+        // Povratak vodi tamo odakle se došlo: iz Nestinga (Limovi) natrag u Nesting, ne u Job.
+        SetReturnToNestingSheet(WorkspaceMode == WorkspaceMode.Nesting);
         WorkspaceMode = WorkspaceMode.SinglePart;
     }
 
@@ -318,7 +320,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         }
 
         _selection.SetActive(target); // ADR-037 O2: Current=target; SelectedItems nepromijenjeni
-        SetReturnToNestingSheet(false);
+        SetReturnToNestingSheet(WorkspaceMode == WorkspaceMode.Nesting); // povratak tamo odakle se došlo (Limovi)
         WorkspaceMode = WorkspaceMode.SinglePart;
     }
 
@@ -1265,6 +1267,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             OnPropertyChanged(nameof(HasParts));
             EnterNestingModeCommand.NotifyCanExecuteChanged();
             EnterSinglePartModeCommand.NotifyCanExecuteChanged();
+            EditSelectedPartInCadCommand.NotifyCanExecuteChanged();
 
             // ADR-016: ako je PRIKAZANI dio maknut (obrisan), očisti selekciju i canvas — inače
             // ostaje „duh" (a reobrada bi ga ponovno prikazala). Klik na sekciju ga po ADR-015 ne dira.
@@ -1285,6 +1288,7 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
         // ADR-015: odabir dijela u Exploreru → canvas prikaže baš taj dio (selekcija → scena).
         _selection.Changed += (_, _) => ShowSelectedPart();
+        _selection.Changed += (_, _) => EditSelectedPartInCadCommand.NotifyCanExecuteChanged(); // „Uredi u CAD-u" zasivljen bez pozicije
         _selection.Changed += (_, _) => RefreshContourCutUi(); // ADR-024: REZATI/NE REZATI gumb prati dio
 
         // ADR-017: promjena dimenzije/tehnologije reobradi posao, ali NE mijenja selekciju —

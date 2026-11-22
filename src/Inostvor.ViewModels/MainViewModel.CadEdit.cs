@@ -24,8 +24,11 @@ public sealed partial class MainViewModel
         };
     }
 
+    /// <summary>Naredba je dostupna samo kad postoji jedna određena pozicija i nismo već u CAD modu (inače je zasivljena).</summary>
+    private bool CanEditSelectedPartInCad() => !IsCadMode && SelectedPartForCadEdit() is not null;
+
     /// <summary>Uredi u CAD-u: odabrana pozicija (desni klik na poziciju / JOB → Uredi).</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEditSelectedPartInCad))]
     private async Task EditSelectedPartInCadAsync()
     {
         if (SelectedPartForCadEdit() is { } part)

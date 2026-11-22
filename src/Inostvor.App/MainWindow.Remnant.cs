@@ -231,38 +231,66 @@ public sealed partial class MainWindow
                 IsChecked = current.IncludeCutInGCode,
             };
 
+            RemnantMode SelectedMode() => list.SelectedItem is ListViewItem { Tag: RemnantMode m } ? m : RemnantMode.None;
+
+            RemnantOptions CurrentOptions() => new()
+            {
+                OffsetMm = V(offset),
+                MinWidthMm = V(minWidth),
+                MinStripXMm = V(minX),
+                MinStripYMm = V(minY),
+                CornerRadiusMm = V(radius),
+                IncludeCutInGCode = include.IsChecked == true,
+                ManualPath = nesting.GetRemnantOptions().ManualPath,
+            };
+
+            // Interaktivni pretpregled: svaka promjena scenarija ili pravila odmah crta NEPRIMIJENJENU liniju na limu.
+            // Tek Primijeni je sprema; zatvaranje prozora bez Primijeni vraća prikaz na primijenjenu liniju.
+            var closingAfterApply = false;
+            void Preview()
+            {
+                if (!closingAfterApply)
+                {
+                    nesting.SetRemnantPreview(SelectedMode(), CurrentOptions());
+                }
+            }
+
+            list.SelectionChanged += (_, _) => Preview();
+            foreach (var box in new[] { offset, minWidth, minX, minY, radius })
+            {
+                box.ValueChanged += (_, _) => Preview();
+            }
+
+            var keepManualPick = false;
+            var window = new Window { Title = "Ostatak" };
+
             void Apply()
             {
-                var mode = list.SelectedItem is ListViewItem { Tag: RemnantMode m } ? m : RemnantMode.None;
-                var stored = nesting.GetRemnantOptions();
-                var options = new RemnantOptions
-                {
-                    OffsetMm = V(offset),
-                    MinWidthMm = V(minWidth),
-                    MinStripXMm = V(minX),
-                    MinStripYMm = V(minY),
-                    CornerRadiusMm = V(radius),
-                    IncludeCutInGCode = include.IsChecked == true,
-                    ManualPath = stored.ManualPath,
-                };
+                var mode = SelectedMode();
+                var options = CurrentOptions();
+                closingAfterApply = true;
 
                 if (mode == RemnantMode.Manual)
                 {
                     // Spremi pravila, pa čekaj klikove na limu; linija se postavlja tek na desni klik ili ESC.
+                    // Dijalog se zatvara, a unos linije ostaje aktivan (zatvaranje ga ovdje NE prekida).
                     nesting.ApplyRemnantSettings(nesting.GetRemnantMode(), options);
                     NestingSheetHost.BeginRemnantLinePick();
-                    return;
+                    keepManualPick = true;
+                }
+                else
+                {
+                    NestingSheetHost.CancelRemnantLinePick();
+                    nesting.ApplyRemnantSettings(mode, options);
                 }
 
-                NestingSheetHost.CancelRemnantLinePick();
-                nesting.ApplyRemnantSettings(mode, options);
+                window.Close();
             }
 
             var apply = new Button { Content = "Primijeni", HorizontalAlignment = HorizontalAlignment.Stretch };
             apply.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             apply.Click += (_, _) => Apply();
 
-            var window = new Window { Title = "Ostatak" };
             var close = new Button { Content = "Zatvori", HorizontalAlignment = HorizontalAlignment.Stretch };
             close.Click += (_, _) => window.Close();
 
@@ -297,7 +325,11 @@ public sealed partial class MainWindow
             window.Closed += (_, _) =>
             {
                 _remnantWindow = null;
-                NestingSheetHost.CancelRemnantLinePick();
+                nesting.ClearRemnantPreview();   // neprimijenjena linija nestaje; primijenjena ostaje
+                if (!keepManualPick)
+                {
+                    NestingSheetHost.CancelRemnantLinePick();
+                }
             };
             if (!_remnantCloseHooked)
             {

@@ -93,6 +93,7 @@ internal sealed class CadParamActionTool(
 internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Func<IReadOnlyList<IReadOnlyCollection<int>>> groups, CadAlignMode? preset = null) : CadSelectTool(preselected)
 {
     private CadEntity? _anchor;
+    private IReadOnlyList<CadEntity>? _documentEntities;
 
     public override string Name => "ALIGNGROUP";
 
@@ -118,6 +119,7 @@ internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Fu
         }
 
         _anchor = entity;
+        _documentEntities = [.. env.Document.Entities];
         CurrentPhase = Phase.Second;
         return preset is { } chosen ? Apply(chosen) : CadToolOutcome.Say(Inv($"  Sidro: {entity.TypeName} #{entity.Id}"));
     }
@@ -130,6 +132,7 @@ internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Fu
                 return base.Finish(env);
             case Phase.First:
                 _anchor = Items[^1];
+                _documentEntities = [.. env.Document.Entities];
                 CurrentPhase = Phase.Second;
                 return preset is { } chosenLast ? Apply(chosenLast) : CadToolOutcome.Say(Inv($"  Sidro: {_anchor.TypeName} #{_anchor.Id} (zadnji odabrani)"));
             default:
@@ -166,7 +169,7 @@ internal sealed class CadAlignGroupTool(IReadOnlyList<CadEntity> preselected, Fu
         }
 
         var moved = new List<CadEntity>();
-        foreach (var (entity, dx, dy) in CadAlign.Offsets(Items, _anchor, mode, groups()))
+        foreach (var (entity, dx, dy) in CadAlign.Offsets(Items, _anchor, mode, groups(), _documentEntities))
         {
             if (Math.Abs(dx) < 1e-12 && Math.Abs(dy) < 1e-12)
             {

@@ -47,16 +47,43 @@ public sealed partial class NestingViewModel
     };
 
     private RemnantPlan OpenSheetRemnantPlan()
+        => OpenSheet is { } open ? RemnantPlanFor(open.RemnantMode, RemnantOptionsOf(open)) : RemnantPlan.Empty;
+
+    private RemnantPlan RemnantPlanFor(RemnantMode mode, RemnantOptions options)
     {
-        if (OpenSheet is not { } open || OpenSheetBounds is not { } sheet
-            || (OpenSheetPlacements.Count == 0 && open.RemnantMode != RemnantMode.Manual))
+        if (OpenSheetBounds is not { } sheet
+            || (OpenSheetPlacements.Count == 0 && mode != RemnantMode.Manual))
         {
             return RemnantPlan.Empty;
         }
 
         return RemnantGeometry.Plan(
-            open.RemnantMode, sheet.Width, sheet.Height,
-            [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], RemnantOptionsOf(open));
+            mode, sheet.Width, sheet.Height,
+            [.. OpenSheetPlacements.Select(p => p.Placement.BoundingBox)], options);
+    }
+
+    // Neprimijenjeni pretpregled reza ostatka (dijalog „Ostatak" je otvoren): crta se na limu, ali se NE sprema,
+    // ne ulazi u povijest, G-kod ni izračun ostatka. Primijeni ga zamjenjuje stvarnom postavkom; zatvaranje briše.
+    private (RemnantMode Mode, RemnantOptions Options)? _remnantPreview;
+
+    /// <summary>Prikaži neprimijenjeni scenarij ostatka na limu (interaktivni pretpregled iz dijaloga).</summary>
+    public void SetRemnantPreview(RemnantMode mode, RemnantOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _remnantPreview = (mode, options);
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Ukloni pretpregled: lim opet prikazuje samo primijenjenu liniju.</summary>
+    public void ClearRemnantPreview()
+    {
+        if (_remnantPreview is null)
+        {
+            return;
+        }
+
+        _remnantPreview = null;
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Linije zadnjih rezova za koristan ostatak otvorenog lima (od ruba do ruba) ili <c>null</c> kad ostatka nema.</summary>
@@ -64,7 +91,9 @@ public sealed partial class NestingViewModel
     {
         get
         {
-            var plan = OpenSheetRemnantPlan();
+            var plan = _remnantPreview is { } preview
+                ? RemnantPlanFor(preview.Mode, preview.Options)
+                : OpenSheetRemnantPlan();
             return plan.CutLines.Count > 0 ? plan.CutLines : null;
         }
     }
@@ -89,6 +118,9 @@ public sealed partial class NestingViewModel
 
         static double NonNegative(double v) => double.IsFinite(v) ? Math.Max(0.0, v) : 0.0;
 
+        var hadPreview = _remnantPreview is not null;
+        _remnantPreview = null; // primijenjena postavka zamjenjuje pretpregled (stara linija nestaje, nova ostaje)
+
         var updated = sheet with
         {
             RemnantMode = mode,
@@ -103,6 +135,11 @@ public sealed partial class NestingViewModel
 
         if (updated == sheet)
         {
+            if (hadPreview)
+            {
+                PlacementsChanged?.Invoke(this, EventArgs.Empty); // pretpregled je isti kao primijenjeno: samo ponovno iscrtaj
+            }
+
             return;
         }
 

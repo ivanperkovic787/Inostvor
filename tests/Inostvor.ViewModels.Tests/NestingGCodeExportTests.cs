@@ -378,4 +378,42 @@ public sealed class NestingGCodeExportTests
 
         ProgramPostanDoPosta(h).Operations.Count.ShouldBe(brojKomada);
     }
+
+    [Fact]
+    public async Task Ostatak_Pretpregled_CrtaSeAliSeNeSpremaNiUGCode()
+    {
+        var h = Build();
+        PlaceAll(h.Nesting);
+        var brojKomada = h.Nesting.OpenSheetPlacements.Count;
+        var changed = 0;
+        h.Nesting.PlacementsChanged += (_, _) => changed++;
+
+        h.Nesting.SetRemnantPreview(RemnantMode.Vertical, Opcije(uGCode: true));
+
+        changed.ShouldBeGreaterThan(0);
+        h.Nesting.OpenSheetRemnantLines.ShouldNotBeNull("neprimijenjena linija se vidi na limu");
+        h.Nesting.GetRemnantMode().ShouldBe(RemnantMode.None, "pretpregled ne mijenja primijenjenu postavku");
+
+        await h.Nesting.ExportSheetGCodeCommand.ExecuteAsync(null);
+        ProgramPostanDoPosta(h).Operations.Count.ShouldBe(brojKomada, "pretpregled nije u G-codeu");
+
+        h.Nesting.ClearRemnantPreview();
+        h.Nesting.OpenSheetRemnantLines.ShouldBeNull("bez primjene linija nestaje");
+    }
+
+    [Fact]
+    public void Ostatak_Primjena_ZamjenjujePretpregled_StaraLinijaNestaje()
+    {
+        var h = Build();
+        PlaceAll(h.Nesting);
+
+        h.Nesting.ApplyRemnantSettings(RemnantMode.Vertical, Opcije(uGCode: true));
+        h.Nesting.SetRemnantPreview(RemnantMode.Horizontal, Opcije(uGCode: true));
+        h.Nesting.ApplyRemnantSettings(RemnantMode.Horizontal, Opcije(uGCode: true));
+        h.Nesting.ClearRemnantPreview();
+
+        h.Nesting.GetRemnantMode().ShouldBe(RemnantMode.Horizontal);
+        var linije = h.Nesting.OpenSheetRemnantLines.ShouldNotBeNull();
+        linije.ShouldHaveSingleItem();
+    }
 }

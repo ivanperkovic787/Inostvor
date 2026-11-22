@@ -903,6 +903,8 @@ Inostvor.ViewModels.NestingViewModel.GetRemnantMode() -> Inostvor.Core.Model.Pro
 Inostvor.ViewModels.NestingViewModel.GetRemnantOptions() -> Inostvor.Core.Services.RemnantOptions!
 Inostvor.ViewModels.NestingViewModel.CanEditRemnant.get -> bool
 Inostvor.ViewModels.NestingViewModel.ApplyRemnantSettings(Inostvor.Core.Model.Project.RemnantMode mode, Inostvor.Core.Services.RemnantOptions! options) -> void
+Inostvor.ViewModels.NestingViewModel.SetRemnantPreview(Inostvor.Core.Model.Project.RemnantMode mode, Inostvor.Core.Services.RemnantOptions! options) -> void
+Inostvor.ViewModels.NestingViewModel.ClearRemnantPreview() -> void
 Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!

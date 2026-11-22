@@ -427,12 +427,26 @@ public sealed class MainViewModelTests : IDisposable
         var (vm, part) = VmSOtvorenimLimom();
         vm.OpenSinglePartFor(part, fromSheet: true);
         vm.BackFromSinglePartCommand.Execute(null);
+        vm.BackToJobCommand.Execute(null);          // obični ulaz iz Joba (ne iz Nestinga)
 
         vm.EnterSinglePartCommand.Execute(null);   // drugi, obični ulaz briše povratak na lim
         vm.SinglePartBackTooltip.ShouldBe("Natrag na Job");
         vm.BackFromSinglePartCommand.Execute(null);
 
         vm.IsJobMode.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void SinglePartIzNestinga_NatragVracaUNesting_NeUJob()
+    {
+        var (vm, _) = VmSOtvorenimLimom();
+        vm.IsNestingMode.ShouldBeTrue();
+
+        vm.EnterSinglePartCommand.Execute(null);   // ulaz iz Nestinga (Limovi) bez „fromSheet"
+        vm.IsSinglePartMode.ShouldBeTrue();
+        vm.BackFromSinglePartCommand.Execute(null);
+
+        vm.IsNestingMode.ShouldBeTrue("povratak vodi tamo odakle se došlo, ne u Job");
     }
 
     [Fact]
