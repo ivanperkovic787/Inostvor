@@ -341,18 +341,59 @@ internal sealed class UiColorsPage : IOptionsPage
             Opacity = 0.75,
         });
         root.Children.Add(bgRow);
-        Content = root;
+
+        root.Children.Add(new TextBlock { Text = "Elementi prikaza", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) });
+        root.Children.Add(new TextBlock
+        {
+            Text = "Križić, GRID, okviri odabira, pregled naredbe i gripovi u CAD modeu. #RRGGBB ili #AARRGGBB; „Zadano“ vraća izvornu boju. Primjenjuje se odmah po „U redu“.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
+        foreach (var (key, name, defaultHex) in Services.CadUiColors.Elements)
+        {
+            var box = new TextBox { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9, Text = Services.CadUiColors.ElementHex(key) };
+            var swatch = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = OptionsDialog.ThemeBrush("DividerStrokeColorDefaultBrush") };
+            void Refresh()
+            {
+                if (Services.CadUiColors.TryParse(box.Text, out var c))
+                {
+                    swatch.Background = new SolidColorBrush(c);
+                }
+            }
+
+            box.TextChanged += (_, _) => Refresh();
+            Refresh();
+            var reset = new Button { Content = "Zadano", Padding = new Thickness(8, 2, 8, 2) };
+            var captured = defaultHex;
+            reset.Click += (_, _) => box.Text = captured;
+            var label = new TextBlock { Text = name, Width = 260, VerticalAlignment = VerticalAlignment.Center };
+            var elementRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            elementRow.Children.Add(label);
+            elementRow.Children.Add(box);
+            elementRow.Children.Add(swatch);
+            elementRow.Children.Add(reset);
+            root.Children.Add(elementRow);
+            _elementBoxes.Add((key, box));
+        }
+
+        Content = new ScrollViewer { Content = root, MaxHeight = 520, Padding = new Thickness(0, 0, 12, 0) };
     }
+
+    private readonly List<(string Key, TextBox Box)> _elementBoxes = [];
 
     public string Title { get; }
 
     public UIElement Content { get; }
 
     public string? Validate() => Services.CadUiColors.TryParse(_hex.Text, out _) && Services.CadUiColors.TryParse(_bgHex.Text, out _)
+        && _elementBoxes.All(e => Services.CadUiColors.TryParse(e.Box.Text, out _))
         ? null
         : "Boja mora biti u obliku #RRGGBB ili #AARRGGBB.";
 
-    public void Apply() => Services.CadUiColors.SaveAndApply(_hex.Text.Trim(), _bgHex.Text.Trim());
+    public void Apply() => Services.CadUiColors.SaveAndApply(
+        _hex.Text.Trim(),
+        _bgHex.Text.Trim(),
+        _elementBoxes.ToDictionary(e => e.Key, e => e.Box.Text.Trim(), StringComparer.Ordinal));
 
     private static int IndexOf(string hex)
     {

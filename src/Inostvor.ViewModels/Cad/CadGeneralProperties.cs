@@ -145,7 +145,7 @@ internal static class CadGeneralProperties
     internal static IReadOnlyList<string> ColorOptionsFor(IEnumerable<CadLayer> layers, IEnumerable<CadEntity>? entities = null)
         => [ByLayer, .. layers.Select(l => l.ColorIndex).Concat((entities ?? []).Select(e => e.Color)).Where(i => i is >= 1 and <= 255).Distinct().Select(i => i.ToString(CultureInfo.InvariantCulture))];
 
-    internal static IReadOnlyList<string> LinetypeOptions { get; } = [ByLayer, .. CadEntityStyle.Linetypes];
+    internal static IReadOnlyList<string> LinetypeOptions => [ByLayer, .. CadEntityStyle.AvailableLinetypes];
 
     internal static IReadOnlyList<string> LineweightOptions { get; } =
         [ByLayer, Default, .. CadEntityStyle.Lineweights.Select(LineweightText)];

@@ -23,6 +23,23 @@ Svaka stavka je prošla probu u razvoju. Na konačno ispeglanom Release buildu (
 - [ ] Lim u Nestingu: ikona oka lijevo od "Extents"; zasivljena dok sve pozicije na limu nemaju istu tehnologiju; tooltip daje razlog
 - [ ] "Selected" u Nestingu uklapa pogled na odabrane komade
 
+## Paket C
+
+- [ ] Ručno povlačenje komada: pri otpuštanju uz rub ili uz drugi komad skače na najbliži dopušteni položaj (margina ruba + razmak iz postavki lima); i grupa odabranih komada
+- [ ] Nestiranje: putanja je po defaultu skrivena; gumb "Kreiraj putanju" je zasivljen dok sve pozicije na limu nemaju istu tehnologiju, inače izradi i prikaže putanju; oko skriva/prikazuje
+- [ ] Single Part: oko lijevo od "Extents" skriva/prikazuje putanju (simulacija i G-kod ne ovise o njemu)
+- [ ] Ostatak: ručna linija (klikovi, desni klik/ESC završava) ulazi u G-kod kao zadnji rez kad je uključeno "rez u G-kodu" (već postojalo; provjeriti)
+
+## Paket D (CAD)
+
+- [ ] Naredba `ALI` / `ALIASEDIT` otvara Opcije na kartici Skraćenice
+- [ ] Opcije > Boje sučelja > "Elementi prikaza": križić, točke GRID-a, okvir odabira (Window/Crossing), preview, gripovi, aktivni grip mijenjaju boju odmah; "Zadano" vraća; preživi restart
+- [ ] `DS` / `DSETTINGS` / `SE` i desni klik na SNAP/GRID/ORTHO/POLAR otvaraju Postavke crtanja: razmak snapa X/Y, kut i bazna točka rešetke, Grid/Polar snap, razmak mreže, polarni prirast i dodatni kutovi; Primijeni = jedan korak Undo; neispravan unos ostavlja dijalog otvoren s porukom
+- [ ] GRID s drugim razmakom iscrtava točke na novom razmaku; SNAP hvata na točke rešetke; POLAR i ORTHO se međusobno isključuju
+- [ ] `QSELECT`: Primijeni na (cijeli crtež / trenutni odabir), vrsta objekta, svojstvo (sloj, boja, vrsta i debljina linije, površina, polumjer) + operator (=, <>, >, <, uzorak * ?) + vrijednost, Uključi/Isključi, Dodaj trenutnom odabiru
+- [ ] `SSS` / `SSSETTINGS`: izbor svojstava (boja, sloj, vrsta linije, debljina) pa `SELECTSIMILAR` podudara samo označena
+- [ ] `LT` / `LINETYPE`: upravitelj tipova linije; "Učitaj .lin…" uvozi (složeni tipovi i ugrađeni nazivi preskočeni s porukom); novi tip iz uzorka (npr. `12 -6 0 -6`); Obriši samo korisnički; tipovi su dostupni u slojevima, traci svojstava i izboru tipa linije; preživi restart; DXF spremanje zapisuje korisnički tip
+
 ## Otvoreno / nije riješeno
 
 - [ ] Bilješka 11: stavka "Nesting" u kontekstnom izborniku je zasivljena (čeka odluku)

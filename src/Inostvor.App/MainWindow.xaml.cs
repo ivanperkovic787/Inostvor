@@ -21,9 +21,13 @@ public sealed partial class MainWindow : Window
         CadViewer = App.Services.GetRequiredService<Inostvor.ViewModels.Cad.CadViewerViewModel>();
 
         InitializeComponent();
+        Inostvor.App.Services.CadLinetypeStore.Load(); // korisnički tipovi linije (.lin) prije gradnje traka
         Inostvor.App.Services.CadUiColors.LoadAndApply(); // akcentna boja ikona iz korisničkih postavki (zadano narančasta)
         CadCanvas.BackgroundRgb = Inostvor.App.Services.CadUiColors.BackgroundRgb;
         Inostvor.App.Services.CadUiColors.BackgroundChanged += rgb => CadCanvas.BackgroundRgb = rgb;
+        CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
+        Inostvor.App.Services.CadUiColors.ElementsChanged += () =>
+            CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
 
         // Klik na CAD gumb (traka, paleta crtanja/izmjene/kota) ne smije oteti fokus naredbenom retku.
         if (Content is FrameworkElement root)
@@ -213,10 +217,20 @@ public sealed partial class MainWindow : Window
                 case "OSNAP":
                     OnCadSnapSettings();
                     break;
+                case "DSETTINGS":
+                    OnCadDraftingSettings();
+                    break;
+                case "SSSETTINGS":
+                    OnSelectSimilarSettings();
+                    break;
+                case "LINETYPE":
+                    OpenLinetypeManager();
+                    break;
                 case "LAYER":
                     OpenLayerManager();
                     break;
-                case "OPTIONS":
+                case "OPTIONS" or "ALIASEDIT":
+                    // ALIASEDIT otvara isti dijalog kao OPTIONS; kartica „Skraćenice" je prva pa je odmah odabrana.
                     OpenOptions(Controls.OptionsMode.Cad);
                     break;
                 case "UNITS":
@@ -338,6 +352,16 @@ public sealed partial class MainWindow : Window
         CadGroupModify.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Modify);
         CadGroupDim.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Dim);
         CadGroupSpecial.Click += (_, _) => ShowCadToolGroup(CadToolGroup.Special);
+        // Desni klik na SNAP/GRID/ORTHO/POLAR otvara Drafting Settings (kao u AutoCAD-u).
+        foreach (var statusButton in new[] { CadSnapStatusButton, CadGridStatusButton, CadOrthoStatusButton, CadPolarStatusButton })
+        {
+            statusButton.RightTapped += (_, e) =>
+            {
+                e.Handled = true;
+                OnCadDraftingSettings();
+            };
+        }
+
         CadGridStatusButton.Click += (_, _) =>
         {
             CadViewer.ToggleGrid();
@@ -2193,6 +2217,209 @@ public sealed partial class MainWindow : Window
             }
 
             CadViewer.ApplySnapSettings(osnap.IsChecked == true, otrack.IsChecked == true, kinds);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    /// <summary>Postavke SELECTSIMILAR: koja svojstva moraju biti ista kao na odabranom objektu (vrsta objekta se podudara uvijek).</summary>
+    private async void OnSelectSimilarSettings()
+    {
+        try
+        {
+            var current = CadViewer.SelectSimilarSettings;
+            (string Name, Inostvor.ViewModels.Cad.CadSelectSimilarProperties Flag)[] rows =
+            [
+                ("Boja", Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Color),
+                ("Sloj", Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Layer),
+                ("Vrsta linije", Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Linetype),
+                ("Debljina linije", Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Lineweight),
+            ];
+            var panel = new StackPanel { Spacing = 2 };
+            panel.Children.Add(new TextBlock { Text = "Vrsta objekta mora se podudarati uvijek. Označena svojstva moraju biti ista kao na odabranom objektu.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            var boxes = new List<(CheckBox Box, Inostvor.ViewModels.Cad.CadSelectSimilarProperties Flag)>();
+            foreach (var (name, flag) in rows)
+            {
+                var box = new CheckBox { Content = name, IsChecked = current.HasFlag(flag) };
+                boxes.Add((box, flag));
+                panel.Children.Add(box);
+            }
+
+            var dialog = new ContentDialog
+            {
+                Title = "Postavke SELECTSIMILAR",
+                Content = panel,
+                PrimaryButtonText = "Primijeni",
+                CloseButtonText = "Odustani",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = ((FrameworkElement)Content).XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            var next = Inostvor.ViewModels.Cad.CadSelectSimilarProperties.None;
+            foreach (var (box, flag) in boxes)
+            {
+                if (box.IsChecked == true)
+                {
+                    next |= flag;
+                }
+            }
+
+            CadViewer.SelectSimilarSettings = next;
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportRecoveryFailure(ex);
+        }
+    }
+
+    private static readonly char[] AngleSeparators = [';', ' '];
+
+    /// <summary>Drafting Settings (DSETTINGS, desni klik na SNAP/GRID/ORTHO/POLAR): razmaci, kutovi i uključenost pomagala u jednom dijalogu.</summary>
+    private async void OnCadDraftingSettings()
+    {
+        try
+        {
+            var s = CadViewer.DraftingSettings;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+            static TextBox Box(double value) => new()
+            {
+                Text = value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture),
+                Width = 90,
+            };
+
+            static StackPanel Row(string label, params FrameworkElement[] items)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(new TextBlock { Text = label, Width = 170, VerticalAlignment = VerticalAlignment.Center });
+                foreach (var item in items)
+                {
+                    row.Children.Add(item);
+                }
+
+                return row;
+            }
+
+            static TextBlock Header(string text) => new()
+            {
+                Text = text,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Margin = new Thickness(0, 10, 0, 2),
+            };
+
+            var snapOn = new CheckBox { Content = "Snap uključen (F9)", IsChecked = s.SnapOn };
+            var snapX = Box(s.SnapX);
+            var snapY = Box(s.SnapY);
+            var snapAngle = Box(s.SnapAngleDegrees);
+            var baseX = Box(s.SnapBaseX);
+            var baseY = Box(s.SnapBaseY);
+            var snapGrid = new RadioButton { Content = "Snap na rešetku (Grid snap)", GroupName = "snapType", IsChecked = !s.PolarSnapType };
+            var snapPolar = new RadioButton { Content = "Polarni snap (razmak X duž polarnog kuta)", GroupName = "snapType", IsChecked = s.PolarSnapType };
+            var gridOn = new CheckBox { Content = "Mreža uključena (F7)", IsChecked = s.GridOn };
+            var gridStep = Box(s.GridStep);
+            var polarOn = new CheckBox { Content = "Polarno praćenje uključeno (F10)", IsChecked = s.PolarOn };
+            var increment = Box(s.PolarIncrementDegrees);
+            var additional = new TextBox
+            {
+                Text = string.Join("; ", s.PolarAdditionalAngles.Select(a => a.ToString("0.######", inv))),
+                Width = 220,
+                PlaceholderText = "npr. 15; 37.5 (najviše 10)",
+            };
+            var orthoOn = new CheckBox { Content = "Ortho uključen (F8) — isključuje polarno praćenje", IsChecked = s.OrthoOn };
+            var error = new TextBlock { Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.OrangeRed), TextWrapping = TextWrapping.Wrap };
+
+            var panel = new StackPanel { Spacing = 4, Width = 460 };
+            panel.Children.Add(Header("Snap"));
+            panel.Children.Add(snapOn);
+            panel.Children.Add(Row("Razmak snapa X / Y:", snapX, snapY));
+            panel.Children.Add(Row("Kut rešetke (°):", snapAngle));
+            panel.Children.Add(Row("Bazna točka X / Y:", baseX, baseY));
+            panel.Children.Add(snapGrid);
+            panel.Children.Add(snapPolar);
+            panel.Children.Add(Header("Mreža (Grid)"));
+            panel.Children.Add(gridOn);
+            panel.Children.Add(Row("Razmak mreže:", gridStep));
+            panel.Children.Add(Header("Polarno praćenje"));
+            panel.Children.Add(polarOn);
+            panel.Children.Add(Row("Polarni prirast (°):", increment));
+            panel.Children.Add(Row("Dodatni kutovi (°):", additional));
+            panel.Children.Add(orthoOn);
+            panel.Children.Add(error);
+
+            var dialog = new ContentDialog
+            {
+                Title = "Postavke crtanja (Drafting Settings)",
+                Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
+                PrimaryButtonText = "Primijeni",
+                CloseButtonText = "Odustani",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = ((FrameworkElement)Content).XamlRoot,
+            };
+
+            static bool TryNumber(TextBox box, out double value)
+                => double.TryParse(box.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!TryNumber(snapX, out var sx) || !TryNumber(snapY, out var sy) || !TryNumber(snapAngle, out var sa)
+                    || !TryNumber(baseX, out var bx) || !TryNumber(baseY, out var by) || !TryNumber(gridStep, out var gs)
+                    || !TryNumber(increment, out var inc))
+                {
+                    error.Text = "Svi brojčani unosi moraju biti brojevi.";
+                    args.Cancel = true;
+                    return;
+                }
+
+                var angles = new List<double>();
+                foreach (var part in additional.Text.Split(AngleSeparators, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!double.TryParse(part.Replace(',', '.'), System.Globalization.NumberStyles.Float, inv, out var angle) || !double.IsFinite(angle))
+                    {
+                        error.Text = "Dodatni kutovi: brojevi odvojeni znakom „;\".";
+                        args.Cancel = true;
+                        return;
+                    }
+
+                    angles.Add(angle);
+                }
+
+                var next = new Inostvor.ViewModels.Cad.CadDraftingSettings
+                {
+                    SnapOn = snapOn.IsChecked == true,
+                    SnapX = sx,
+                    SnapY = sy,
+                    SnapAngleDegrees = sa,
+                    SnapBaseX = bx,
+                    SnapBaseY = by,
+                    PolarSnapType = snapPolar.IsChecked == true,
+                    GridOn = gridOn.IsChecked == true,
+                    GridStep = gs,
+                    PolarOn = polarOn.IsChecked == true,
+                    PolarIncrementDegrees = inc,
+                    PolarAdditionalAngles = angles,
+                    OrthoOn = orthoOn.IsChecked == true,
+                };
+                if (!CadViewer.ApplyDraftingSettings(next))
+                {
+                    error.Text = "Neka vrijednost nije valjana: razmaci > 0, prirast 0,01–180°, najviše 10 dodatnih kutova.";
+                    args.Cancel = true;
+                    return;
+                }
+
+                CadSnapStatusButton.IsChecked = CadViewer.IsSnapOn;
+                CadGridStatusButton.IsChecked = CadViewer.IsGridOn;
+                CadPolarStatusButton.IsChecked = CadViewer.IsPolarOn;
+                CadOrthoStatusButton.IsChecked = CadViewer.IsOrthoOn;
+            };
+
+            await dialog.ShowAsync();
         }
         catch (Exception ex)
         {

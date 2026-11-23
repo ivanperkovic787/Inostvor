@@ -155,6 +155,17 @@ public sealed partial class CanvasView : UserControl
             view.Canvas.Invalidate();
         }));
 
+    /// <summary>Korisničke boje elemenata prikaza (GRID, okviri odabira, pregled, gripovi) i križića. CAD mode ih postavlja iz Opcija.</summary>
+    public void ApplyElementColors(Inostvor.Rendering.Skia.SceneElementColors? colors, Windows.UI.Color? crosshair)
+    {
+        _renderer.ElementColors = colors;
+        var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(crosshair ?? Windows.UI.Color.FromArgb(255, 0xEB, 0xEB, 0xEB));
+        CrossH.Stroke = brush;
+        CrossV.Stroke = brush;
+        PickBox.Stroke = brush;
+        Canvas.Invalidate();
+    }
+
     /// <summary>Boja podloge kao 0xRRGGBB; negativno = zadana podloga aplikacije. CAD mode ju postavlja iz Opcija (zadano crna).</summary>
     public int BackgroundRgb
     {
@@ -438,6 +449,21 @@ public sealed partial class CanvasView : UserControl
         }
 
         PathToggle.Visibility = Visibility.Collapsed;
+        CreatePathButton.Visibility = Visibility.Collapsed;
+    }
+
+    // Single Part: oko samo skriva crtanje putanje (simulacija i G-kod ostaju netaknuti). Statično kao i Kerf.
+    private static bool s_singlePartPathShown = true;
+
+    private static Inostvor.Core.Model.Toolpath.ToolpathProgram? PathOf(ICanvasHost host)
+        => host is SinglePartHost && !s_singlePartPathShown ? null : host.LastToolpath;
+
+    private void OnCreatePathClick(object sender, RoutedEventArgs e)
+    {
+        if (Context is NestingSheetHost nesting && nesting.Nesting.CreatePathCommand.CanExecute(null))
+        {
+            nesting.Nesting.CreatePathCommand.Execute(null);
+        }
     }
 
     private void OnNestingPathPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -451,13 +477,27 @@ public sealed partial class CanvasView : UserControl
 
     private void SyncPathToggle(ICanvasHost host)
     {
+        if (host is SinglePartHost)
+        {
+            CreatePathButton.Visibility = Visibility.Collapsed;
+            PathToggle.Visibility = Visibility.Visible;
+            PathToggle.IsEnabled = true;
+            PathToggle.IsChecked = s_singlePartPathShown;
+            ToolTipService.SetToolTip(PathToggle, "Prikaži/sakrij putanju reza");
+            return;
+        }
+
         if (host is not NestingSheetHost nesting)
         {
             PathToggle.Visibility = Visibility.Collapsed;
+            CreatePathButton.Visibility = Visibility.Collapsed;
             return;
         }
 
         var vm = nesting.Nesting;
+        CreatePathButton.Visibility = Visibility.Visible;
+        CreatePathButton.IsEnabled = vm.CanTogglePath;
+        ToolTipService.SetToolTip(CreatePathButton, vm.CanTogglePath ? "Izradi putanju reza lima i prikaži je" : vm.PathToggleReason);
         PathToggle.Visibility = Visibility.Visible;
         PathToggle.IsChecked = vm.IsPathVisible && vm.CanTogglePath;
         PathToggle.IsEnabled = vm.CanTogglePath;
@@ -466,6 +506,13 @@ public sealed partial class CanvasView : UserControl
 
     private void OnPathToggleClick(object sender, RoutedEventArgs e)
     {
+        if (Context is SinglePartHost)
+        {
+            s_singlePartPathShown = PathToggle.IsChecked == true;
+            Canvas.Invalidate();
+            return;
+        }
+
         if (Context is NestingSheetHost nesting && nesting.Nesting.CanTogglePath)
         {
             nesting.Nesting.IsPathVisible = PathToggle.IsChecked == true;
@@ -499,7 +546,7 @@ public sealed partial class CanvasView : UserControl
                 && camera.ViewportHeight == _paintedHeight
                 && viewport.HighlightedContourId == _paintedHighlight
                 && Nullable.Equals(viewport.IssueMarker, _paintedIssue)
-                && ReferenceEquals(host.LastToolpath, _paintedToolpath)
+                && ReferenceEquals(PathOf(host), _paintedToolpath)
                 && Equals(host.Simulation.CurrentState, _paintedSimulation)
                 && !_fitPending)
             {
@@ -592,7 +639,7 @@ public sealed partial class CanvasView : UserControl
         _renderer.Draw(
             e.Canvas, viewport.Camera, viewport.Scene,
             viewport.HighlightedContourId, viewport.IssueMarker,
-            host.LastToolpath, host.Simulation.CurrentState);
+            PathOf(host), host.Simulation.CurrentState);
 
         // ADR-020: viewport referenca (footprint + origin + dimenzije) — samo kad je uključena.
         // ADR-035 (2·C-3b1b): host.Reference je opcionalni override (Single Part: bbox dijela + nul-točka); null = default.
@@ -613,7 +660,7 @@ public sealed partial class CanvasView : UserControl
         _paintedHeight = viewport.Camera.ViewportHeight;
         _paintedHighlight = viewport.HighlightedContourId;
         _paintedIssue = viewport.IssueMarker;
-        _paintedToolpath = host.LastToolpath;
+        _paintedToolpath = PathOf(host);
         _paintedSimulation = host.Simulation.CurrentState;
 
         PlaceCrosshair(); // stanje odabira objekata moglo se promijeniti bez pomaka miša

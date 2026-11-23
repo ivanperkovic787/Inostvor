@@ -41,7 +41,39 @@ public static class CadLinetypeLibrary
         new("BorderX2", "Rub (2×) ____ ____ .", [24, 12, 24, 12, 0.5, 12]),
     ];
 
-    /// <summary>Definicija po nazivu (neovisno o velikim/malim slovima) ili <c>null</c>.</summary>
+    private static volatile IReadOnlyList<CadLinetypeDef> _userDefined = [];
+
+    /// <summary>Korisnički tipovi linije (uvezeni iz .lin ili dodani ručno); nikad ne sadrže naziv ugrađenog tipa.</summary>
+    public static IReadOnlyList<CadLinetypeDef> UserDefined => _userDefined;
+
+    /// <summary>Ugrađeni i korisnički tipovi linije (ugrađeni prvi).</summary>
+    public static IReadOnlyList<CadLinetypeDef> Available => [.. All, .. _userDefined];
+
+    /// <summary>Je li naziv ugrađeni tip linije (neovisno o velikim/malim slovima).</summary>
+    public static bool IsBuiltIn(string? name)
+        => All.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Zamjenjuje korisničke tipove linije. Preskaču se neispravni nazivi, nazivi ugrađenih tipova i duplikati (prvi pobjeđuje).
+    /// </summary>
+    public static void SetUserDefined(IEnumerable<CadLinetypeDef> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        var accepted = new List<CadLinetypeDef>();
+        foreach (var def in definitions)
+        {
+            if (CadLinetypeFile.IsValidName(def.Name) && !IsBuiltIn(def.Name)
+                && !accepted.Any(d => string.Equals(d.Name, def.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                accepted.Add(def);
+            }
+        }
+
+        _userDefined = accepted;
+    }
+
+    /// <summary>Definicija po nazivu (ugrađena ili korisnička, neovisno o velikim/malim slovima) ili <c>null</c>.</summary>
     public static CadLinetypeDef? Find(string? name)
-        => All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+        => All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? _userDefined.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
 }

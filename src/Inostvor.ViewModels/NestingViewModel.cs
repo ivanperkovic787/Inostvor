@@ -1164,7 +1164,20 @@ public sealed partial class NestingViewModel : ObservableObject
         RecomputePathToggle();
     }
 
-    private bool _isPathVisible = true;
+    // Paket C (bilješka 18): putanja je u Nestingu po defaultu SKRIVENA; prikaz je samo opcija (kao kerf).
+    private bool _isPathVisible;
+
+    /// <summary>
+    /// Naredba „Kreiraj putanju": preračuna putanju lima i prikaže je. Dostupna samo kad je prekidač dostupan
+    /// (sve pozicije na limu iste tehnologije).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanTogglePath))]
+    private void CreatePath()
+    {
+        RebuildSheetToolpath();
+        IsPathVisible = true;
+        PlacementsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Prekidač prikaza putanje na limu. Bez učinka dok je <see cref="CanTogglePath"/> false (putanja se tada ne crta).</summary>
     public bool IsPathVisible
@@ -1225,6 +1238,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
         PathToggleReason = reason;
         CanTogglePath = reason.Length == 0;
+        CreatePathCommand.NotifyCanExecuteChanged();
     }
 
     // ---- N4c: strategije redoslijeda rezanja komada --------------------------------------------------
@@ -3677,6 +3691,7 @@ public sealed partial class NestingViewModel : ObservableObject
         var wasBand = _bandActive;
         var wasDragging = _dragging;
         var band = SelectionBand;
+        var snapIds = _dragOrigins.Keys.ToHashSet();
 
         _dragging = false;
         _dragOrigins.Clear();
@@ -3691,6 +3706,14 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (wasDragging)
         {
+            // Paket C-3 (#177): povlačenje je slobodno, a pri otpuštanju se komad(i) hvata na najbliži dopušteni
+            // položaj (margina ruba lima + razmak među komadima lima). Bez dopuštenog položaja u dosegu ostaje
+            // gdje je otpušten i označava se kao i dosad.
+            if (SnapOnRelease)
+            {
+                SnapDraggedToAllowed(snapIds);
+            }
+
             // N4b: OVDJE je pomak potvrđen — pozicije su zapisane u raspored, pa se putanja lima preračunava
             // jednom, na kraju geste. Tijekom povlačenja je bila zamrznuta (vidi DragTo).
             RebuildPlacements();
@@ -3701,6 +3724,158 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         ResolveClick(world);
+    }
+
+    /// <summary>
+    /// Hvatanje na najbliži dopušteni položaj pri otpuštanju (margina ruba + razmak). Uključuje ga canvas host
+    /// (<c>NestingSheetHost</c>); zadano je isključeno da ViewModel bez hosta zadrži dosadašnje ponašanje
+    /// (testovi koji namjerno postavljaju komad na nevaljan položaj).
+    /// </summary>
+    public bool SnapOnRelease { get; set; }
+
+    /// <summary>Doseg traženja dopuštenog položaja pri otpuštanju, u mm.</summary>
+    private const double SnapSearchRadiusMm = 150.0;
+
+    /// <summary>
+    /// Paket C-3: pomakni povučene komade (kao grupu, jednim pomakom) na najbliži položaj koji poštuje marginu ruba
+    /// lima i razmak prema ostalim komadima lima. Nepromijenjen položaj ako je već dopušten ili ako dopuštenog
+    /// nema u dosegu (tada vrijedi dosadašnji dogovor: označava se, ne brani).
+    /// </summary>
+    private void SnapDraggedToAllowed(HashSet<Guid> ids)
+    {
+        if (ids.Count == 0 || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout
+            || OpenSheetBounds is not { } sheetBox)
+        {
+            return;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        var margin = Math.Max(0.0, sheet.EdgeMarginMm);
+        var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var usable = new Aabb(
+            sheetBox.MinX + margin, sheetBox.MinY + margin, sheetBox.MaxX - margin, sheetBox.MaxY - margin);
+
+        var movedPlacements = sheet.Placements.Where(p => ids.Contains(p.Id) && items.ContainsKey(p.PartId)).ToList();
+        if (movedPlacements.Count == 0 || usable.MaxX <= usable.MinX || usable.MaxY <= usable.MinY)
+        {
+            return;
+        }
+
+        var others = new List<PlacedMetal>();
+        foreach (var p in sheet.Placements)
+        {
+            if (!ids.Contains(p.Id) && items.TryGetValue(p.PartId, out var it))
+            {
+                others.Add(_metalCache.Get(p, it.PreviewScene.Contours));
+            }
+        }
+
+        PlacedMetal[] MetalsAt(double dx, double dy) => [.. movedPlacements.Select(p =>
+        {
+            var moved = p with
+            {
+                Position = new Point2(p.Position.X + dx, p.Position.Y + dy),
+                BoundingBox = new Aabb(
+                    p.BoundingBox.MinX + dx, p.BoundingBox.MinY + dy, p.BoundingBox.MaxX + dx, p.BoundingBox.MaxY + dy),
+            };
+            return PlacedMetal.From(moved, items[p.PartId].PreviewScene.Contours);
+        })];
+
+        bool Allowed(PlacedMetal[] metals)
+        {
+            foreach (var m in metals)
+            {
+                var b = m.Bounds;
+                if (b.MinX < usable.MinX - SpacingToleranceMm || b.MinY < usable.MinY - SpacingToleranceMm
+                    || b.MaxX > usable.MaxX + SpacingToleranceMm || b.MaxY > usable.MaxY + SpacingToleranceMm)
+                {
+                    return false;
+                }
+
+                var reach = b.Inflate(spacing + SpacingToleranceMm);
+                foreach (var o in others)
+                {
+                    if (!reach.Intersects(o.Bounds, 0.0))
+                    {
+                        continue;
+                    }
+
+                    if (m.Overlaps(o)
+                        || (spacing > SpacingToleranceMm
+                            && m.MinimumDistance(o, spacing) < spacing - SpacingToleranceMm))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        var current = MetalsAt(0.0, 0.0);
+        if (Allowed(current))
+        {
+            return;
+        }
+
+        // 1) Uvlačenje u korisnu plohu (margina ruba) — grupa kao cjelina.
+        var minX = current.Min(m => m.Bounds.MinX);
+        var minY = current.Min(m => m.Bounds.MinY);
+        var maxX = current.Max(m => m.Bounds.MaxX);
+        var maxY = current.Max(m => m.Bounds.MaxY);
+        var cx = maxX - minX > usable.MaxX - usable.MinX ? 0.0
+            : minX < usable.MinX ? usable.MinX - minX : maxX > usable.MaxX ? usable.MaxX - maxX : 0.0;
+        var cy = maxY - minY > usable.MaxY - usable.MinY ? 0.0
+            : minY < usable.MinY ? usable.MinY - minY : maxY > usable.MaxY ? usable.MaxY - maxY : 0.0;
+
+        double? bestDx = null, bestDy = null;
+        if ((cx != 0.0 || cy != 0.0) && Allowed(MetalsAt(cx, cy)))
+        {
+            bestDx = cx;
+            bestDy = cy;
+        }
+
+        // 2) Prstenovi oko (uvučenog) položaja: prvi dopušteni najbliži.
+        if (bestDx is null)
+        {
+            const int directions = 24;
+            for (var r = 1.0; r <= SnapSearchRadiusMm && bestDx is null; r += 1.0)
+            {
+                for (var i = 0; i < directions; i++)
+                {
+                    var angle = 2.0 * Math.PI * i / directions;
+                    var dx = cx + (r * Math.Cos(angle));
+                    var dy = cy + (r * Math.Sin(angle));
+                    if (Allowed(MetalsAt(dx, dy)))
+                    {
+                        bestDx = dx;
+                        bestDy = dy;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (bestDx is not { } fx || bestDy is not { } fy)
+        {
+            return;
+        }
+
+        var snapped = new List<Placement>(sheet.Placements.Count);
+        foreach (var p in sheet.Placements)
+        {
+            snapped.Add(ids.Contains(p.Id)
+                ? p with
+                {
+                    Position = new Point2(p.Position.X + fx, p.Position.Y + fy),
+                    BoundingBox = new Aabb(
+                        p.BoundingBox.MinX + fx, p.BoundingBox.MinY + fy, p.BoundingBox.MaxX + fx, p.BoundingBox.MaxY + fy),
+                }
+                : p);
+        }
+
+        ReplaceSheet(layout, sheet with { Placements = snapped }, countsChanged: false,
+            description: "Pomak pozicije", commitPath: false);
     }
 
     /// <summary>Zadržano radi kompatibilnosti poziva bez točke (zatvaranje lima, prekid geste).</summary>

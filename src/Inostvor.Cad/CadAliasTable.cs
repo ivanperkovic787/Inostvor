@@ -14,7 +14,7 @@ public sealed class CadAliasTable
     public static IReadOnlyList<string> Commands { get; } =
     [
         "LINE", "PLINE", "CIRCLE", "ARC", "RECT", "RECTP", "CIRCLEP", "POLYGON", "ELLIPSE", "SPLINE", "POINT", "XLINE", "RAY", "MOVE", "COPY", "ROTATE", "SCALE", "STRETCH", "MIRROR", "OFFSET", "TRIM", "EXTEND",
-        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ARRAY", "ALIGN", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "DDEDIT", "BLOCK", "INSERT", "WBLOCK", "WBLOCKP", "-BLOCK", "-INSERT", "-WBLOCK", "-ARRAY", "QSELECT", "HATCH", "HATCHEDIT", "COPYCLIP", "PASTECLIP", "ZOOM", "PAN", "OSNAP", "SNAP", "GRID", "ORTHO", "POLAR", "POLARANG", "POLARADDANG", "LAYER", "OPTIONS", "UNITS",
+        "FILLET", "CHAMFER", "ERASE", "EXPLODE", "PEDIT", "JOIN", "BREAK", "LENGTHEN", "ARRAY", "ALIGN", "DIVIDE", "MEASURE", "DONUT", "VTEXT", "TEXT", "MTEXT", "DDEDIT", "BLOCK", "INSERT", "WBLOCK", "WBLOCKP", "-BLOCK", "-INSERT", "-WBLOCK", "-ARRAY", "QSELECT", "HATCH", "HATCHEDIT", "COPYCLIP", "PASTECLIP", "ZOOM", "PAN", "OSNAP", "SNAP", "GRID", "ORTHO", "POLAR", "POLARANG", "POLARADDANG", "LAYER", "OPTIONS", "UNITS", "ALIASEDIT", "DSETTINGS", "SSSETTINGS", "LINETYPE",
         "DIST", "AREA", "LIST", "MASSPROP", "UNDO", "REDO",
         "DIMLINEAR", "DIMALIGNED", "DIMCONTINUE", "DIMBASELINE", "DIMRADIUS", "DIMDIAMETER", "DIMCENTER", "DIMANGULAR", "DIMORDINATE", "DIMARC",
         "DIMSTYLE", "DIMREGEN", "DIMBREAK", "DIMSCALE", "DIMLFAC", "DIMUPDATE",
@@ -56,6 +56,12 @@ public sealed class CadAliasTable
         ["SN"] = "SNAP",
         ["LA"] = "LAYER",
         ["OP"] = "OPTIONS",
+        ["ALI"] = "ALIASEDIT",
+        ["DS"] = "DSETTINGS",
+        ["SE"] = "DSETTINGS",
+        ["SSS"] = "SSSETTINGS",
+        ["LT"] = "LINETYPE",
+        ["LTYPE"] = "LINETYPE",
         ["UN"] = "UNITS",
         ["J"] = "JOIN",
         ["BR"] = "BREAK",

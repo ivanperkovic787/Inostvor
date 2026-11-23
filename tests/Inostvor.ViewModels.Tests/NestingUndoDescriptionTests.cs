@@ -301,6 +301,83 @@ public sealed class NestingUndoDescriptionTests : IDisposable
         _undo.UndoDescription.ShouldBe("Zaključavanje");
     }
 
+    /// <summary>Paket C-3: povlačenje jednog komada izvan lima + hvatanje pri otpuštanju je JEDAN korak; Undo/Redo ga vraćaju.</summary>
+    [Fact]
+    public void SnapNaOtpustanju_JedanKomad_UndoIRedo()
+    {
+        Create();
+        _nesting.SnapOnRelease = true;
+        SelectFirst();
+        var id = _nesting.OpenSheet!.Placements[0].Id;
+        var prije = _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position;
+        var c = _nesting.OpenSheetPlacements[0].Placement.BoundingBox.Center;
+
+        _nesting.BeginDrag(c);
+        var cilj = new Point2(c.X + 5000.0, c.Y);   // udesno preko ruba lima (komad je na lijevoj margini)
+        _nesting.DragTo(cilj);
+        _nesting.EndDrag(cilj);
+
+        var poslije = _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position;
+        poslije.ShouldNotBe(prije);
+        var box = _nesting.OpenSheetPlacements.Single(p => p.Placement.Id == id).Placement.BoundingBox;
+        box.MinX.ShouldBeGreaterThanOrEqualTo(_nesting.OpenSheet!.EdgeMarginMm - 0.11);
+        _undo.CanUndo.ShouldBeTrue();
+
+        _coordinator.Undo();
+        _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position.ShouldBe(prije);
+        _undo.CanUndo.ShouldBeFalse();
+
+        _coordinator.Redo();
+        _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position.ShouldBe(poslije);
+    }
+
+    /// <summary>Paket C-3: grupa odabranih komada hvata se kao cjelina (međusobni položaj očuvan); Undo/Redo vraćaju sve članove.</summary>
+    [Fact]
+    public void SnapNaOtpustanju_Grupa_ZadrzavaMedusobniPolozaj_UndoIRedo()
+    {
+        Create();
+        _nesting.SnapOnRelease = true;
+        var okvir = _nesting.OpenSheetBounds!.Value;
+        var from = new Point2(okvir.MinX - 5, okvir.MinY - 5);
+        var to = new Point2(okvir.MaxX + 5, okvir.MaxY + 5);
+        _nesting.BeginDrag(from, edgeTolerance: 0.0, bandThreshold: 0.1);
+        _nesting.DragTo(to);
+        _nesting.EndDrag(to);
+        _nesting.SelectedPlacementCount.ShouldBe(3);
+
+        var prije = _nesting.OpenSheet!.Placements.ToDictionary(p => p.Id, p => p.Position);
+        var ids = prije.Keys.ToList();
+        var c = _nesting.OpenSheetPlacements[0].Placement.BoundingBox.Center;
+        _nesting.BeginDrag(c);
+        var cilj = new Point2(c.X + 5000.0, c.Y);   // udesno preko ruba: grupa se uvlači na desnu marginu
+        _nesting.DragTo(cilj);
+        _nesting.EndDrag(cilj);
+
+        var poslije = _nesting.OpenSheet!.Placements.ToDictionary(p => p.Id, p => p.Position);
+        var d0 = new Point2(poslije[ids[0]].X - prije[ids[0]].X, poslije[ids[0]].Y - prije[ids[0]].Y);
+        d0.X.ShouldNotBe(0.0);
+        foreach (var id in ids)
+        {
+            (poslije[id].X - prije[id].X).ShouldBe(d0.X, 1e-9);
+            (poslije[id].Y - prije[id].Y).ShouldBe(d0.Y, 1e-9);
+        }
+
+        var margina = _nesting.OpenSheet!.EdgeMarginMm - 0.11;
+        _nesting.OpenSheetPlacements.ShouldAllBe(p => p.Placement.BoundingBox.MinX >= margina && p.Placement.BoundingBox.MinY >= margina);
+
+        _coordinator.Undo();
+        foreach (var id in ids)
+        {
+            _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position.ShouldBe(prije[id]);
+        }
+
+        _coordinator.Redo();
+        foreach (var id in ids)
+        {
+            _nesting.OpenSheet!.Placements.Single(p => p.Id == id).Position.ShouldBe(poslije[id]);
+        }
+    }
+
     /// <summary>
     /// N5.11 M5: „Rasporedi sve" je JEDAN imenovani korak koji obuhvaća i lim i traku — Undo vraća oboje.
     /// </summary>

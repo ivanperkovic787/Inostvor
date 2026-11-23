@@ -65,6 +65,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
     {
         ArgumentNullException.ThrowIfNull(nesting);
         _nesting = nesting;
+        _nesting.SnapOnRelease = true;   // Paket C-3: ručno povlačenje se hvata na dopušteni položaj pri otpuštanju
 
         _nesting.PropertyChanged += (_, e) =>
         {

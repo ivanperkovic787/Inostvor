@@ -642,6 +642,9 @@ Inostvor.ViewModels.SelectionBandState.Bounds.init -> void
 Inostvor.ViewModels.SelectionBandState.IsCrossing.get -> bool
 Inostvor.ViewModels.SelectionBandState.IsCrossing.init -> void
 Inostvor.ViewModels.NestingViewModel.PlacementsChanged -> System.EventHandler?
+Inostvor.ViewModels.NestingViewModel.CreatePathCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.SnapOnRelease.get -> bool
+Inostvor.ViewModels.NestingViewModel.SnapOnRelease.set -> void
 Inostvor.ViewModels.NestingViewModel.IsPathVisible.get -> bool
 Inostvor.ViewModels.NestingViewModel.IsPathVisible.set -> void
 Inostvor.ViewModels.NestingViewModel.CanTogglePath.get -> bool
@@ -1580,3 +1583,76 @@ Inostvor.ViewModels.MainViewModel.EditSelectedPartInCadCommand.get -> CommunityT
 Inostvor.ViewModels.Cad.CadViewerViewModel.EditSessionOpened -> System.EventHandler?
 Inostvor.ViewModels.Cad.CadViewerViewModel.DrawingNamePrompt.get -> System.Func<string!, System.Threading.Tasks.Task<string?>!>?
 Inostvor.ViewModels.Cad.CadViewerViewModel.DrawingNamePrompt.set -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings
+Inostvor.ViewModels.Cad.CadDraftingSettings.CadDraftingSettings() -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.GridOn.get -> bool
+Inostvor.ViewModels.Cad.CadDraftingSettings.GridOn.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.GridStep.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.GridStep.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.OrthoOn.get -> bool
+Inostvor.ViewModels.Cad.CadDraftingSettings.OrthoOn.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarAdditionalAngles.get -> System.Collections.Generic.IReadOnlyList<double>!
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarAdditionalAngles.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarIncrementDegrees.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarIncrementDegrees.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarOn.get -> bool
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarOn.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarSnapType.get -> bool
+Inostvor.ViewModels.Cad.CadDraftingSettings.PolarSnapType.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapAngleDegrees.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapAngleDegrees.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapBaseX.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapBaseX.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapBaseY.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapBaseY.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapOn.get -> bool
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapOn.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapX.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapX.init -> void
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapY.get -> double
+Inostvor.ViewModels.Cad.CadDraftingSettings.SnapY.init -> void
+Inostvor.ViewModels.Cad.CadViewerViewModel.ApplyDraftingSettings(Inostvor.ViewModels.Cad.CadDraftingSettings! s) -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.DraftingSettings.get -> Inostvor.ViewModels.Cad.CadDraftingSettings!
+Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.None = 0 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Layer = 1 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Color = 2 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Linetype = 3 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Lineweight = 4 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Area = 5 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectProperty.Radius = 6 -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectOperator.Equal = 0 -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectOperator.NotEqual = 1 -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectOperator.GreaterThan = 2 -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectOperator.LessThan = 3 -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectOperator.Wildcard = 4 -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectQuery
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.AppendToSelection.get -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.AppendToSelection.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.ApplyToCurrentSelection.get -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.ApplyToCurrentSelection.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.CadQuickSelectQuery() -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Exclude.get -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Exclude.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Matches(Inostvor.Cad.CadEntity! entity, Inostvor.Cad.CadLayer? layer) -> bool
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Operator.get -> Inostvor.ViewModels.Cad.CadQuickSelectOperator
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Operator.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Property.get -> Inostvor.ViewModels.Cad.CadQuickSelectProperty
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Property.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.TypeName.get -> string?
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.TypeName.init -> void
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Value.get -> string!
+Inostvor.ViewModels.Cad.CadQuickSelectQuery.Value.init -> void
+static Inostvor.ViewModels.Cad.CadQuickSelectQuery.WildcardMatch(string! text, string! pattern) -> bool
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties.None = 0 -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Color = 1 -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Layer = 2 -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Linetype = 4 -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadSelectSimilarProperties.Lineweight = 8 -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelect(Inostvor.ViewModels.Cad.CadQuickSelectQuery! query) -> int
+Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectTypesInSelection() -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectSimilarSettings.get -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
+Inostvor.ViewModels.Cad.CadViewerViewModel.SelectSimilarSettings.set -> void
+static Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectProperties(string? typeName) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadQuickSelectProperty>!

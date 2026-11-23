@@ -6,12 +6,15 @@ public static class CadEntityStyle
     /// <summary>Podržani tipovi linije (biblioteka <see cref="CadLinetypeLibrary"/>; jedini koje model zna zapisati u DXF).</summary>
     public static IReadOnlyList<string> Linetypes { get; } = [.. CadLinetypeLibrary.All.Select(d => d.Name)];
 
+    /// <summary>Ugrađeni i korisnički tipovi linije (korisnički dolaze iz .lin datoteke, vidi <see cref="CadLinetypeLibrary.SetUserDefined"/>).</summary>
+    public static IReadOnlyList<string> AvailableLinetypes => [.. CadLinetypeLibrary.Available.Select(d => d.Name)];
+
     /// <summary>Podržane debljine linije (stotinke mm); zadnja je „Default”.</summary>
     public static IReadOnlyList<int> Lineweights { get; } = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
 
     /// <summary>Kanonski naziv podržanog tipa linije (neovisno o velikim/malim slovima) ili <c>null</c> kad tip nije podržan.</summary>
     public static string? CanonicalLinetype(string? name)
-        => Linetypes.FirstOrDefault(l => string.Equals(l, name, StringComparison.OrdinalIgnoreCase));
+        => CadLinetypeLibrary.Find(name)?.Name;
 
     /// <summary>Kopija <paramref name="target"/> s bojom, tipom linije, mjerilom i debljinom izvora (sloj i geometrija se ne diraju).</summary>
     public static T CopyFrom<T>(T target, CadEntity source)

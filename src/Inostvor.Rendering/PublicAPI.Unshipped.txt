@@ -20,6 +20,22 @@ Inostvor.Rendering.Skia.SceneRenderer.Layers.get -> Inostvor.Rendering.ViewportL
 Inostvor.Rendering.Skia.SceneRenderer.Layers.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.get -> bool
 Inostvor.Rendering.Skia.SceneRenderer.ShowKerfWidth.set -> void
+Inostvor.Rendering.Skia.SceneElementColors
+Inostvor.Rendering.Skia.SceneElementColors.SceneElementColors() -> void
+Inostvor.Rendering.Skia.SceneElementColors.Grid.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.Grid.init -> void
+Inostvor.Rendering.Skia.SceneElementColors.SelectionWindow.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.SelectionWindow.init -> void
+Inostvor.Rendering.Skia.SceneElementColors.SelectionCrossing.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.SelectionCrossing.init -> void
+Inostvor.Rendering.Skia.SceneElementColors.Preview.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.Preview.init -> void
+Inostvor.Rendering.Skia.SceneElementColors.Grip.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.Grip.init -> void
+Inostvor.Rendering.Skia.SceneElementColors.GripHot.get -> int?
+Inostvor.Rendering.Skia.SceneElementColors.GripHot.init -> void
+Inostvor.Rendering.Skia.SceneRenderer.ElementColors.get -> Inostvor.Rendering.Skia.SceneElementColors?
+Inostvor.Rendering.Skia.SceneRenderer.ElementColors.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.get -> SkiaSharp.SKColor?
 Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.FillOverride.get -> SkiaSharp.SKColor?
@@ -168,3 +184,4 @@ Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.get -> bool
 Inostvor.Rendering.Scene.RenderScene.EmphasizeEmptyTravel.init -> void
 Inostvor.Rendering.Viewport.Camera2D.QuarterTurns.get -> int
 Inostvor.Rendering.Viewport.Camera2D.SetQuarterTurns(int quarterTurns) -> void
+static Inostvor.Rendering.Scene.LinetypePatternLibrary.SetUserPatterns(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, float[]!>>! user) -> void

@@ -368,73 +368,150 @@ internal static class CadBlockDialogs
 
     public static async Task<CadDialogAction> ShowQuickSelectAsync(XamlRoot root, CadViewerViewModel vm)
     {
-        const string any = "(sve)";
-        var type = new ComboBox { MinWidth = 220 };
-        type.Items.Add(any);
-        foreach (var t in vm.QuickSelectTypes())
-        {
-            type.Items.Add(t);
-        }
+        const string multiple = "(sve vrste)";
+        var hasSelection = vm.SelectedIdList().Count > 0;
 
-        type.SelectedIndex = 0;
-        var layer = new ComboBox { MinWidth = 220 };
-        layer.Items.Add(any);
-        var linetype = new ComboBox { MinWidth = 220 };
-        linetype.Items.Add(any);
-        var layers = vm.Document?.Layers ?? [];
-        foreach (var l in layers)
-        {
-            layer.Items.Add(l.Name);
-        }
-
-        foreach (var lt in layers.Select(l => l.Linetype).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            linetype.Items.Add(lt);
-        }
-
-        layer.SelectedIndex = 0;
-        linetype.SelectedIndex = 0;
-        var color = new ComboBox { IsEditable = true, MinWidth = 220, PlaceholderText = "(sve) ili ACI 1-255" };
-        foreach (var item in new[] { "(sve)", "1 crvena", "2 žuta", "3 zelena", "4 cijan", "5 plava", "6 magenta", "7 bijela/crna", "8 siva", "30 narančasta" })
-        {
-            color.Items.Add(item);
-        }
-
-        color.SelectedIndex = 0;
-        var minArea = new TextBox { PlaceholderText = "najmanja (prazno = bez)", MinWidth = 220 };
-        var maxArea = new TextBox { PlaceholderText = "najveća (prazno = bez)", MinWidth = 220 };
-        var op = new RadioButtons { SelectedIndex = 0 };
-        op.Items.Add("Jednako");
-        op.Items.Add("Nije jednako");
+        // Apply to: cijeli crtež ili trenutni odabir (kao AutoCAD).
+        var scope = new RadioButtons { SelectedIndex = 0 };
+        scope.Items.Add("Cijeli crtež");
+        scope.Items.Add("Trenutni odabir" + (hasSelection ? string.Empty : " (nema odabira)"));
+        var type = new ComboBox { MinWidth = 240 };
+        var property = new ComboBox { MinWidth = 240 };
+        var op = new ComboBox { MinWidth = 240 };
+        var value = new ComboBox { IsEditable = true, MinWidth = 240 };
+        var include = new RadioButtons { SelectedIndex = 0 };
+        include.Items.Add("Uključi u novi odabir");
+        include.Items.Add("Isključi iz novog odabira");
         var append = new CheckBox { Content = "Dodaj trenutnom odabiru" };
+
+        static string PropertyName(CadQuickSelectProperty p) => p switch
+        {
+            CadQuickSelectProperty.None => "(bez svojstva — sve)",
+            CadQuickSelectProperty.Layer => "Sloj",
+            CadQuickSelectProperty.Color => "Boja (ACI)",
+            CadQuickSelectProperty.Linetype => "Vrsta linije",
+            CadQuickSelectProperty.Lineweight => "Debljina linije (1/100 mm)",
+            CadQuickSelectProperty.Area => "Površina",
+            CadQuickSelectProperty.Radius => "Polumjer",
+            _ => p.ToString(),
+        };
+
+        void FillTypes()
+        {
+            type.Items.Clear();
+            type.Items.Add(multiple);
+            var names = scope.SelectedIndex == 1 ? vm.QuickSelectTypesInSelection() : vm.QuickSelectTypes();
+            foreach (var t in names)
+            {
+                type.Items.Add(t);
+            }
+
+            type.SelectedIndex = 0;
+        }
+
+        string? SelectedType() => type.SelectedItem is string s && s != multiple ? s : null;
+        CadQuickSelectProperty SelectedProperty()
+            => property.SelectedItem is ComboBoxItem { Tag: CadQuickSelectProperty p } ? p : CadQuickSelectProperty.None;
+
+        void FillProperties()
+        {
+            property.Items.Clear();
+            property.Items.Add(new ComboBoxItem { Content = PropertyName(CadQuickSelectProperty.None), Tag = CadQuickSelectProperty.None });
+            foreach (var p in CadViewerViewModel.QuickSelectProperties(SelectedType()))
+            {
+                property.Items.Add(new ComboBoxItem { Content = PropertyName(p), Tag = p });
+            }
+
+            property.SelectedIndex = 0;
+        }
+
+        void FillOperatorsAndValues()
+        {
+            var p = SelectedProperty();
+            op.Items.Clear();
+            value.Items.Clear();
+            op.IsEnabled = value.IsEnabled = p != CadQuickSelectProperty.None;
+            if (p == CadQuickSelectProperty.None)
+            {
+                return;
+            }
+
+            var isText = p is CadQuickSelectProperty.Layer or CadQuickSelectProperty.Linetype;
+            op.Items.Add(new ComboBoxItem { Content = "= Jednako", Tag = CadQuickSelectOperator.Equal });
+            op.Items.Add(new ComboBoxItem { Content = "<> Nije jednako", Tag = CadQuickSelectOperator.NotEqual });
+            if (isText)
+            {
+                op.Items.Add(new ComboBoxItem { Content = "Uzorak (* ?)", Tag = CadQuickSelectOperator.Wildcard });
+            }
+            else
+            {
+                op.Items.Add(new ComboBoxItem { Content = "> Veće od", Tag = CadQuickSelectOperator.GreaterThan });
+                op.Items.Add(new ComboBoxItem { Content = "< Manje od", Tag = CadQuickSelectOperator.LessThan });
+            }
+
+            op.SelectedIndex = 0;
+            var layers = vm.Document?.Layers ?? [];
+            IEnumerable<string> suggestions = p switch
+            {
+                CadQuickSelectProperty.Layer => layers.Select(l => l.Name),
+                CadQuickSelectProperty.Linetype => layers.Select(l => l.Linetype).Distinct(StringComparer.OrdinalIgnoreCase),
+                CadQuickSelectProperty.Color => ["1", "2", "3", "4", "5", "6", "7", "8", "30", "256"],
+                CadQuickSelectProperty.Lineweight => ["0", "13", "25", "50", "100"],
+                _ => [],
+            };
+            foreach (var item in suggestions)
+            {
+                value.Items.Add(item);
+            }
+
+            value.Text = string.Empty;
+        }
+
+        scope.SelectionChanged += (_, _) =>
+        {
+            FillTypes();
+            FillProperties();
+            FillOperatorsAndValues();
+        };
+        type.SelectionChanged += (_, _) =>
+        {
+            if (type.SelectedItem is not null)
+            {
+                FillProperties();
+                FillOperatorsAndValues();
+            }
+        };
+        property.SelectionChanged += (_, _) =>
+        {
+            if (property.SelectedItem is not null)
+            {
+                FillOperatorsAndValues();
+            }
+        };
+
+        FillTypes();
+        FillProperties();
+        FillOperatorsAndValues();
+
         var panel = Column();
+        panel.Children.Add(Row("Primijeni na", scope));
         panel.Children.Add(Row("Vrsta objekta", type));
-        panel.Children.Add(Row("Sloj", layer));
-        panel.Children.Add(Row("Boja", color));
-        panel.Children.Add(Row("Vrsta linije", linetype));
-        panel.Children.Add(Row("Površina od", minArea));
-        panel.Children.Add(Row("Površina do", maxArea));
+        panel.Children.Add(Row("Svojstvo", property));
         panel.Children.Add(Row("Operator", op));
+        panel.Children.Add(Row("Vrijednost", value));
+        panel.Children.Add(Row("Način primjene", include));
         panel.Children.Add(Row(string.Empty, append));
 
-        CadQuickSelectCriteria Criteria()
+        CadQuickSelectQuery Query() => new()
         {
-            static string? Pick(ComboBox box, string any) => box.SelectedItem is string s && s != any ? s : null;
-            var colorText = (color.SelectedItem as string ?? color.Text ?? string.Empty).Trim();
-            var colorDigits = new string([.. colorText.TakeWhile(char.IsDigit)]);
-            int? aci = int.TryParse(colorDigits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
-            static double? Number(TextBox box)
-                => double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
-            return new CadQuickSelectCriteria(
-                Pick(type, any),
-                Pick(layer, any),
-                aci,
-                Pick(linetype, any),
-                op.SelectedIndex == 1,
-                append.IsChecked == true ? CadQuickSelectMode.Append : CadQuickSelectMode.Replace,
-                Number(minArea),
-                Number(maxArea));
-        }
+            ApplyToCurrentSelection = scope.SelectedIndex == 1,
+            TypeName = SelectedType(),
+            Property = SelectedProperty(),
+            Operator = op.SelectedItem is ComboBoxItem { Tag: CadQuickSelectOperator o } ? o : CadQuickSelectOperator.Equal,
+            Value = value.SelectedItem as string ?? value.Text ?? string.Empty,
+            Exclude = include.SelectedIndex == 1,
+            AppendToSelection = append.IsChecked == true,
+        };
 
         return await ShowAsync(
             root,
@@ -444,7 +521,18 @@ internal static class CadBlockDialogs
             () => { },
             () =>
             {
-                var picked = vm.QuickSelect(Criteria());
+                var query = Query();
+                if (query.Property != CadQuickSelectProperty.None && string.IsNullOrWhiteSpace(query.Value))
+                {
+                    return "Upišite vrijednost svojstva.";
+                }
+
+                if (query.ApplyToCurrentSelection && !hasSelection)
+                {
+                    return "Nema trenutnog odabira. Odaberite „Cijeli crtež\".";
+                }
+
+                var picked = vm.QuickSelect(query);
                 return picked == 0 ? "Nijedan objekt ne odgovara kriteriju." : null;
             },
             null);

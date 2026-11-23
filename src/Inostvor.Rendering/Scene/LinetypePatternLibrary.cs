@@ -6,7 +6,7 @@ namespace Inostvor.Rendering.Scene;
 /// </summary>
 public static class LinetypePatternLibrary
 {
-    public static IReadOnlyDictionary<string, float[]> Patterns { get; } = new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, float[]> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Dashed"] = [12f, 6f],
         ["Dashed2"] = [6f, 3f],
@@ -33,4 +33,27 @@ public static class LinetypePatternLibrary
         ["Border2"] = [6f, 3f, 6f, 3f, 0.5f, 3f],
         ["BorderX2"] = [24f, 12f, 24f, 12f, 0.5f, 12f],
     };
+
+    private static volatile IReadOnlyDictionary<string, float[]> _all = BuiltIn;
+
+    /// <summary>Ugrađeni i korisnički uzorci (po nazivu, bez razlikovanja velikih i malih slova).</summary>
+    public static IReadOnlyDictionary<string, float[]> Patterns => _all;
+
+    /// <summary>
+    /// Zamjenjuje korisničke uzorke (naziv → crta/razmak). Nazivi ugrađenih tipova se ne mogu nadjačati; prazan uzorak se preskače.
+    /// </summary>
+    public static void SetUserPatterns(IEnumerable<KeyValuePair<string, float[]>> user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var merged = new Dictionary<string, float[]>(BuiltIn, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, pattern) in user)
+        {
+            if (pattern.Length > 0 && !BuiltIn.ContainsKey(name))
+            {
+                merged[name] = pattern;
+            }
+        }
+
+        _all = merged;
+    }
 }

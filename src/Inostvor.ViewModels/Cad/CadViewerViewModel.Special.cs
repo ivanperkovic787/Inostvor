@@ -154,9 +154,16 @@ public sealed partial class CadViewerViewModel
         }
 
         // Kriteriji (kao AutoCAD): vrsta objekta, sloj, boja, tip linije i debljina linije moraju se podudarati s nekim odabranim objektom.
-        var keys = picked.Select(e => (e.TypeName, e.Layer, e.Color, e.Linetype, e.Lineweight)).ToHashSet();
+        var settings = SelectSimilarSettings;
+        (string, string?, int?, string?, int?) Key(CadEntity e) => (
+            e.TypeName,
+            settings.HasFlag(CadSelectSimilarProperties.Layer) ? e.Layer : null,
+            settings.HasFlag(CadSelectSimilarProperties.Color) ? e.Color : null,
+            settings.HasFlag(CadSelectSimilarProperties.Linetype) ? e.Linetype : null,
+            settings.HasFlag(CadSelectSimilarProperties.Lineweight) ? e.Lineweight : null);
+        var keys = picked.Select(Key).ToHashSet();
         var similar = CadHitTester.PickAll(_document!)
-            .Where(e => keys.Contains((e.TypeName, e.Layer, e.Color, e.Linetype, e.Lineweight))).Select(e => e.Id);
+            .Where(e => keys.Contains(Key(e))).Select(e => e.Id);
         _selection.Set(Groups.Expand(similar));
         OnSelectionChanged();
         Log("Naredba: SELECTSIMILAR");

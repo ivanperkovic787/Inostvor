@@ -50,6 +50,7 @@ internal static class CadUiColors
 
         ApplyAccent(hex);
         LoadBackground();
+        LoadElements();
     }
 
     public static string CurrentAccentHex
@@ -129,13 +130,96 @@ internal static class CadUiColors
         }
     }
 
-    /// <summary>Sprema akcent i pozadinu CAD-a i primjenjuje ih.</summary>
+    /// <summary>Sprema akcent i pozadinu CAD-a (elementi prikaza ostaju kakvi jesu) i primjenjuje ih.</summary>
     public static void SaveAndApply(string accentHex, string backgroundHex)
+        => SaveAndApply(accentHex, backgroundHex, new Dictionary<string, string>(_elementHex, StringComparer.Ordinal));
+
+    /// <summary>Elementi prikaza čije boje korisnik može mijenjati (ključ, naziv, zadana boja #AARRGGBB).</summary>
+    public static IReadOnlyList<(string Key, string Name, string DefaultHex)> Elements { get; } =
+    [
+        ("crosshair", "Križić (crosshair)", "#FFEBEBEB"),
+        ("grid", "Točke GRID-a", "#FF6A6A6A"),
+        ("selWindow", "Okvir odabira — Window (puna linija)", "#FF7AC6FF"),
+        ("selCrossing", "Okvir odabira — Crossing (isprekidana)", "#FF7AC6FF"),
+        ("preview", "Pregled naredbe (preview)", "#FF5FE0FF"),
+        ("grip", "Gripovi", "#FF00FFFF"),
+        ("gripHot", "Aktivni grip", "#FFFF2020"),
+    ];
+
+    private static Dictionary<string, string> _elementHex = new(StringComparer.Ordinal);
+
+    /// <summary>Javlja da su se boje elemenata prikaza promijenile.</summary>
+    public static event Action? ElementsChanged;
+
+    /// <summary>Trenutna boja elementa (korisnička ili zadana) kao #AARRGGBB.</summary>
+    public static string ElementHex(string key)
+        => _elementHex.TryGetValue(key, out var hex) && TryParse(hex, out _)
+            ? hex
+            : Elements.First(e => e.Key == key).DefaultHex;
+
+    private static int? Rgb(string key) => TryParse(ElementHex(key), out var c) ? (c.R << 16) | (c.G << 8) | c.B : null;
+
+    /// <summary>Boje za renderer (zadane boje se prenose kao zadane vrijednosti).</summary>
+    public static Inostvor.Rendering.Skia.SceneElementColors SceneColors => new()
+    {
+        Grid = Rgb("grid"),
+        SelectionWindow = Rgb("selWindow"),
+        SelectionCrossing = Rgb("selCrossing"),
+        Preview = Rgb("preview"),
+        Grip = Rgb("grip"),
+        GripHot = Rgb("gripHot"),
+    };
+
+    /// <summary>Boja križića kao 0xRRGGBB.</summary>
+    public static Windows.UI.Color CrosshairColor => TryParse(ElementHex("crosshair"), out var c) ? c : Windows.UI.Color.FromArgb(255, 0xEB, 0xEB, 0xEB);
+
+    /// <summary>Učitava boje elemenata prikaza (nikad ne baca: oštećena datoteka = zadane boje).</summary>
+    public static void LoadElements()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            if (File.Exists(Path))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(Path));
+                foreach (var (key, _, _) in Elements)
+                {
+                    if (document.RootElement.TryGetProperty("el." + key, out var value) && value.GetString() is { } text && TryParse(text, out _))
+                    {
+                        map[key] = text;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            map.Clear();
+        }
+
+        _elementHex = map;
+    }
+
+    /// <summary>Sprema akcent, pozadinu i boje elemenata prikaza i primjenjuje ih.</summary>
+    public static void SaveAndApply(string accentHex, string backgroundHex, IReadOnlyDictionary<string, string> elements)
     {
         Directory.CreateDirectory(CadUserSettings.Directory);
-        File.WriteAllText(Path, JsonSerializer.Serialize(new Dictionary<string, string> { ["accent"] = accentHex, ["background"] = backgroundHex }));
+        var data = new Dictionary<string, string> { ["accent"] = accentHex, ["background"] = backgroundHex };
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, _, defaultHex) in Elements)
+        {
+            if (elements.TryGetValue(key, out var hex) && TryParse(hex, out _)
+                && !string.Equals(hex, defaultHex, StringComparison.OrdinalIgnoreCase))
+            {
+                map[key] = hex;
+                data["el." + key] = hex;
+            }
+        }
+
+        File.WriteAllText(Path, JsonSerializer.Serialize(data));
         ApplyAccent(accentHex);
         _backgroundHex = backgroundHex;
+        _elementHex = map;
         BackgroundChanged?.Invoke(BackgroundRgb);
+        ElementsChanged?.Invoke();
     }
 }

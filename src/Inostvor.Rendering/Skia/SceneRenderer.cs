@@ -455,6 +455,32 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     public SKColor? BackgroundOverride { get; set; }
 
+    private SceneElementColors? _elementColors;
+
+    /// <summary>
+    /// Korisničke boje elemenata prikaza (GRID, okviri odabira, pregled, gripovi). <c>null</c> ili pojedino polje
+    /// <c>null</c> = zadana boja.
+    /// </summary>
+    public SceneElementColors? ElementColors
+    {
+        get => _elementColors;
+        set
+        {
+            _elementColors = value;
+            _gridPaint.Color = ToSk(value?.Grid, new SKColor(0x6A, 0x6A, 0x6A));
+            var window = ToSk(value?.SelectionWindow, BandColor);
+            var crossing = ToSk(value?.SelectionCrossing, BandColor);
+            _bandWindowStroke.Color = window;
+            _bandCrossingStroke.Color = crossing;
+            _previewStroke.Color = ToSk(value?.Preview, new SKColor(0x5F, 0xE0, 0xFF));
+            _gripFill.Color = ToSk(value?.Grip, new SKColor(0x00, 0xFF, 0xFF));
+            _gripHotFill.Color = ToSk(value?.GripHot, new SKColor(0xFF, 0x20, 0x20));
+        }
+    }
+
+    private static SKColor ToSk(int? rgb, SKColor fallback)
+        => rgb is { } v ? new SKColor((byte)((v >> 16) & 0xFF), (byte)((v >> 8) & 0xFF), (byte)(v & 0xFF)) : fallback;
+
     /// <summary>
     /// Nesting N1: boja ispune POZICIJE (<see cref="PartColor"/>). Zadano (null) = neutralni teal, pa se
     /// canvas i galerija ne mijenjaju. Nesting ovime daje svakoj poziciji vlastitu boju, istu onu koju će

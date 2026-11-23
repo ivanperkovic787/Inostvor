@@ -258,6 +258,80 @@ public sealed partial class CadViewerViewModel
         });
     }
 
+    /// <summary>Trenutne postavke pomagala za dijalog „Drafting Settings".</summary>
+    public CadDraftingSettings DraftingSettings => new()
+    {
+        SnapOn = _snapGridOn,
+        SnapX = _snapX,
+        SnapY = _snapY,
+        SnapAngleDegrees = _snapAngle,
+        SnapBaseX = _snapBasePoint.X,
+        SnapBaseY = _snapBasePoint.Y,
+        PolarSnapType = _polarSnapType,
+        GridOn = _gridOn,
+        GridStep = _gridStep,
+        PolarOn = _polarOn,
+        PolarIncrementDegrees = _polarIncrement,
+        PolarAdditionalAngles = [.. _polarAdditional],
+        OrthoOn = _orthoOn,
+    };
+
+    /// <summary>
+    /// Primjenjuje sve postavke pomagala odjednom (jedan korak Undo/Redo-a). <c>false</c> = neka vrijednost nije valjana,
+    /// ništa nije promijenjeno (razlog je u naredbenom retku). POLAR i ORTHO se međusobno isključuju: POLAR ima prednost.
+    /// </summary>
+    public bool ApplyDraftingSettings(CadDraftingSettings s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (!(s.SnapX > 0) || !(s.SnapY > 0) || !double.IsFinite(s.SnapX) || !double.IsFinite(s.SnapY))
+        {
+            Log("SNAP: razmak mora biti veći od nule.");
+            return false;
+        }
+
+        if (!(s.GridStep > 0) || !double.IsFinite(s.GridStep))
+        {
+            Log("GRID: razmak mora biti veći od nule.");
+            return false;
+        }
+
+        if (!CadDrawingAids.IsValidPolarIncrement(s.PolarIncrementDegrees))
+        {
+            Log("POLAR: prirast mora biti od 0.01 do 180 stupnjeva.");
+            return false;
+        }
+
+        if (s.PolarAdditionalAngles.Count > CadDrawingAids.MaxAdditionalAngles || s.PolarAdditionalAngles.Any(a => !double.IsFinite(a)))
+        {
+            Log(string.Create(CultureInfo.InvariantCulture, $"POLAR: najviše {CadDrawingAids.MaxAdditionalAngles} dodatnih kutova."));
+            return false;
+        }
+
+        if (!double.IsFinite(s.SnapAngleDegrees) || !double.IsFinite(s.SnapBaseX) || !double.IsFinite(s.SnapBaseY))
+        {
+            Log("SNAP: neispravan kut ili bazna točka.");
+            return false;
+        }
+
+        return ChangeDrawingAids("Postavke pomagala crtanja", () =>
+        {
+            _snapGridOn = s.SnapOn;
+            _snapX = s.SnapX;
+            _snapY = s.SnapY;
+            _snapAngle = CadDrawingAids.Normalize(s.SnapAngleDegrees);
+            _snapBasePoint = new CadPoint(s.SnapBaseX, s.SnapBaseY);
+            _polarSnapType = s.PolarSnapType;
+            _gridOn = s.GridOn;
+            _gridStep = s.GridStep;
+            _polarIncrement = s.PolarIncrementDegrees;
+            _polarAdditional.Clear();
+            _polarAdditional.AddRange(s.PolarAdditionalAngles.Select(CadDrawingAids.Normalize).Distinct());
+            _polarOn = s.PolarOn;
+            _orthoOn = s.OrthoOn && !s.PolarOn;
+            return true;
+        });
+    }
+
     /// <summary>Vraća snap/polar/mrežu iz poništenog ili ponovljenog koraka.</summary>
     private void ApplyDrawingAids(CadViewSettings s)
     {
