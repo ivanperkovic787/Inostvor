@@ -39,6 +39,9 @@ Svaka stavka je prošla probu u razvoju. Na konačno ispeglanom Release buildu (
 - [ ] `QSELECT`: Primijeni na (cijeli crtež / trenutni odabir), vrsta objekta, svojstvo (sloj, boja, vrsta i debljina linije, površina, polumjer) + operator (=, <>, >, <, uzorak * ?) + vrijednost, Uključi/Isključi, Dodaj trenutnom odabiru
 - [ ] `SSS` / `SSSETTINGS`: izbor svojstava (boja, sloj, vrsta linije, debljina) pa `SELECTSIMILAR` podudara samo označena
 - [ ] `LT` / `LINETYPE`: upravitelj tipova linije; "Učitaj .lin…" uvozi (složeni tipovi i ugrađeni nazivi preskočeni s porukom); novi tip iz uzorka (npr. `12 -6 0 -6`); Obriši samo korisnički; tipovi su dostupni u slojevima, traci svojstava i izboru tipa linije; preživi restart; DXF spremanje zapisuje korisnički tip
+- [ ] Opcije > elementi prikaza i pozadina: gumb "Odaberi…" otvara paletu boja i upisuje hex
+- [ ] QSELECT > Boja: popis 1–256 s uzorkom boje uz svaki broj
+- [ ] POLAR + naredba (npr. LINE): kad pokazivač uhvati polarni kut, iscrtava se isprekidani polupravac od bazne točke pod tim kutom
 
 ## Otvoreno / nije riješeno
 

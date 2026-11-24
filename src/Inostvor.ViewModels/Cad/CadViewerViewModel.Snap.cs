@@ -654,6 +654,7 @@ public sealed partial class CadViewerViewModel
 
         _dwellPoint = null;
         _parallelDwell = null;
+        _polarGuide = null;
         if (_snapOverlay is not null)
         {
             _acquiredVersion++; // prisili ponovno crtanje: oznaka ne smije ostati nakon kraja naredbe
@@ -673,24 +674,52 @@ public sealed partial class CadViewerViewModel
         _dwellPoint = null;
         _parallelDwell = null;
         _lastPick = null;
+        _polarGuide = null;
+        _lastPolarGuide = null;
         _snapOverlay = null;
         return had;
     }
 
     // ---------------------------------------------------------------- prikaz (marker, tragovi, zahvaćene točke)
 
+    // Polarno praćenje: polupravac od bazne točke naredbe pod postignutim polarnim kutom (kao u AutoCAD-u). Ne ovisi o udaljenosti
+    // pokazivača, pa se scena ne crta ponovno dok se kut ne promijeni.
+    private SceneTrackLine? _polarGuide;
+    private SceneTrackLine? _lastPolarGuide;
+
+    private SceneTrackLine? ComputePolarGuide(SnapPick? pick, Point2? world)
+    {
+        if (pick is not null || !_polarOn || world is not { } w || !PointPromptActive || SnapBase is not { } o
+            || _tool is CadZoomTool or CadPanTool || !double.IsFinite(w.X) || !double.IsFinite(w.Y))
+        {
+            return null;
+        }
+
+        var origin = new CadPoint(o.X, o.Y);
+        if (CadDrawingAids.ConstrainPolar(origin, new CadPoint(w.X, w.Y), _polarIncrement, _polarAdditional, 0, out var angle) is null)
+        {
+            return null;
+        }
+
+        var scale = Viewport.Camera.Scale;
+        var length = 6000.0 / (scale > 0 && double.IsFinite(scale) ? scale : 1.0);
+        var rad = angle * Math.PI / 180.0;
+        return new SceneTrackLine(new Point2(o.X, o.Y), new Point2(o.X + (length * Math.Cos(rad)), o.Y + (length * Math.Sin(rad))));
+    }
+
     private void UpdateSnapOverlay(SnapPick? pick)
     {
-        if (pick == _lastPick && _acquiredVersion == _lastOverlayVersion)
+        if (pick == _lastPick && _acquiredVersion == _lastOverlayVersion && _polarGuide == _lastPolarGuide)
         {
             return;
         }
 
         _lastPick = pick;
         _lastOverlayVersion = _acquiredVersion;
+        _lastPolarGuide = _polarGuide;
 
         SceneSnapOverlay? overlay = null;
-        if (pick is not null || _acquired.Count > 0 || _parallelDirs.Count > 0)
+        if (pick is not null || _acquired.Count > 0 || _parallelDirs.Count > 0 || _polarGuide is not null)
         {
             var scale = Viewport.Camera.Scale;
             var length = TrackLengthPixels / (scale > 0 && double.IsFinite(scale) ? scale : 1.0);
@@ -711,6 +740,11 @@ public sealed partial class CadViewerViewModel
                 tracks.Add(new SceneTrackLine(
                     new Point2(g.Origin.X + (tail * g.Direction.X), g.Origin.Y + (tail * g.Direction.Y)),
                     new Point2(g.Origin.X + (length * g.Direction.X), g.Origin.Y + (length * g.Direction.Y))));
+            }
+
+            if (_polarGuide is { } polarGuide)
+            {
+                tracks.Add(polarGuide);
             }
 
             overlay = new SceneSnapOverlay(pick?.Point, pick?.Kind ?? string.Empty, [.. _acquired], tracks);
@@ -738,6 +772,7 @@ public sealed partial class CadViewerViewModel
         var pick = world is { } w ? ResolveSnap(w) : null;
         var s1 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         UpdateAcquisition(pick, world);
+        _polarGuide = ComputePolarGuide(pick, world);
         var s2 = trace ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         UpdateSnapOverlay(pick);
         if (trace)

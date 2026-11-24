@@ -326,6 +326,7 @@ internal sealed class UiColorsPage : IOptionsPage
         var bgRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         bgRow.Children.Add(_bgHex);
         bgRow.Children.Add(_bgSwatch);
+        bgRow.Children.Add(PickerButton(_bgHex));
         foreach (var (name, hex) in new[] { ("Crna", "#FF000000"), ("Tamno siva", "#FF1E1E1E"), ("Bijela", "#FFFFFFFF") })
         {
             var quick = new Button { Content = name, Padding = new Thickness(8, 2, 8, 2) };
@@ -371,6 +372,7 @@ internal sealed class UiColorsPage : IOptionsPage
             elementRow.Children.Add(label);
             elementRow.Children.Add(box);
             elementRow.Children.Add(swatch);
+            elementRow.Children.Add(PickerButton(box));
             elementRow.Children.Add(reset);
             root.Children.Add(elementRow);
             _elementBoxes.Add((key, box));
@@ -380,6 +382,34 @@ internal sealed class UiColorsPage : IOptionsPage
     }
 
     private readonly List<(string Key, TextBox Box)> _elementBoxes = [];
+
+    /// <summary>Gumb „Odaberi…" s paletom boja (ColorPicker); izbor upisuje #AARRGGBB u zadano polje.</summary>
+    private static Button PickerButton(TextBox box)
+    {
+        var picker = new ColorPicker { IsAlphaEnabled = false, IsHexInputVisible = true, IsMoreButtonVisible = false };
+        var button = new Button { Content = "Odaberi…", Padding = new Thickness(8, 2, 8, 2) };
+        var updating = false;
+        button.Flyout = new Flyout { Content = picker };
+        button.Click += (_, _) =>
+        {
+            updating = true;
+            if (Services.CadUiColors.TryParse(box.Text, out var current))
+            {
+                picker.Color = Windows.UI.Color.FromArgb(255, current.R, current.G, current.B);
+            }
+
+            updating = false;
+        };
+        picker.ColorChanged += (_, e) =>
+        {
+            if (!updating)
+            {
+                var c = e.NewColor;
+                box.Text = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#FF{c.R:X2}{c.G:X2}{c.B:X2}");
+            }
+        };
+        return button;
+    }
 
     public string Title { get; }
 

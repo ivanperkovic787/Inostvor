@@ -2066,6 +2066,15 @@
             </Border>
             <Border Background="Transparent"
                     ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}">
+              <Button Command="{x:Bind ViewModel.Nesting.PreviewSheetGCodeCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE7B3;" FontSize="14" />
+                  <TextBlock Text="Pregled G-koda" />
+                </StackPanel>
+              </Button>
+            </Border>
+            <Border Background="Transparent"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}">
               <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
                       Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">

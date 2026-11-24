@@ -379,6 +379,31 @@ internal static class CadBlockDialogs
         var property = new ComboBox { MinWidth = 240 };
         var op = new ComboBox { MinWidth = 240 };
         var value = new ComboBox { IsEditable = true, MinWidth = 240 };
+
+        // Boja (ACI): popis 1–256 s uzorkom boje uz svaki broj (256 = ByLayer, bez uzorka).
+        var colorValue = new ComboBox { MinWidth = 240, MaxDropDownHeight = 360, Visibility = Visibility.Collapsed };
+        for (var aci = 1; aci <= 256; aci++)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var rgb = aci <= 255 ? CadAci.ToRgb(aci) : 0u;
+            row.Children.Add(new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(3),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray),
+                Background = aci <= 255
+                    ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb))
+                    : null,
+            });
+            row.Children.Add(new TextBlock { Text = aci == 256 ? "256 (ByLayer)" : aci.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center });
+            colorValue.Items.Add(new ComboBoxItem { Tag = aci.ToString(CultureInfo.InvariantCulture), Content = row });
+        }
+
+        var valueHost = new Grid();
+        valueHost.Children.Add(value);
+        valueHost.Children.Add(colorValue);
         var include = new RadioButtons { SelectedIndex = 0 };
         include.Items.Add("Uključi u novi odabir");
         include.Items.Add("Isključi iz novog odabira");
@@ -430,7 +455,11 @@ internal static class CadBlockDialogs
             var p = SelectedProperty();
             op.Items.Clear();
             value.Items.Clear();
-            op.IsEnabled = value.IsEnabled = p != CadQuickSelectProperty.None;
+            op.IsEnabled = value.IsEnabled = colorValue.IsEnabled = p != CadQuickSelectProperty.None;
+            var isColor = p == CadQuickSelectProperty.Color;
+            colorValue.Visibility = isColor ? Visibility.Visible : Visibility.Collapsed;
+            value.Visibility = isColor ? Visibility.Collapsed : Visibility.Visible;
+            colorValue.SelectedIndex = -1;
             if (p == CadQuickSelectProperty.None)
             {
                 return;
@@ -455,7 +484,6 @@ internal static class CadBlockDialogs
             {
                 CadQuickSelectProperty.Layer => layers.Select(l => l.Name),
                 CadQuickSelectProperty.Linetype => layers.Select(l => l.Linetype).Distinct(StringComparer.OrdinalIgnoreCase),
-                CadQuickSelectProperty.Color => ["1", "2", "3", "4", "5", "6", "7", "8", "30", "256"],
                 CadQuickSelectProperty.Lineweight => ["0", "13", "25", "50", "100"],
                 _ => [],
             };
@@ -498,7 +526,7 @@ internal static class CadBlockDialogs
         panel.Children.Add(Row("Vrsta objekta", type));
         panel.Children.Add(Row("Svojstvo", property));
         panel.Children.Add(Row("Operator", op));
-        panel.Children.Add(Row("Vrijednost", value));
+        panel.Children.Add(Row("Vrijednost", valueHost));
         panel.Children.Add(Row("Način primjene", include));
         panel.Children.Add(Row(string.Empty, append));
 
@@ -508,7 +536,9 @@ internal static class CadBlockDialogs
             TypeName = SelectedType(),
             Property = SelectedProperty(),
             Operator = op.SelectedItem is ComboBoxItem { Tag: CadQuickSelectOperator o } ? o : CadQuickSelectOperator.Equal,
-            Value = value.SelectedItem as string ?? value.Text ?? string.Empty,
+            Value = SelectedProperty() == CadQuickSelectProperty.Color
+                ? (colorValue.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty
+                : value.SelectedItem as string ?? value.Text ?? string.Empty,
             Exclude = include.SelectedIndex == 1,
             AppendToSelection = append.IsChecked == true,
         };
