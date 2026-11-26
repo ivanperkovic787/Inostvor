@@ -335,6 +335,115 @@ public sealed partial class PartItemViewModel : ObservableObject
         Edit(_part with { ExcludedContourIds = next });
     }
 
+    /// <summary>
+    /// Namjena konture na razini POZICIJE (Properties): „Zadrži komad" kad nije ništa označeno, „Zadrži lim" ili
+    /// „Rez po liniji" kad su označene konture samo te vrste; <c>null</c> = pomiješano (obje vrste na istoj poziciji).
+    /// </summary>
+    public ContourPurpose? ContourPurposeValue
+    {
+        get
+        {
+            var hasSheet = _part.KeepSheetContourIds.Count > 0;
+            var hasLine = _part.CutOnLineContourIds.Count > 0;
+            if (hasSheet && hasLine)
+            {
+                return null;
+            }
+
+            return hasSheet ? ContourPurpose.KeepSheet : hasLine ? ContourPurpose.CutOnLine : ContourPurpose.KeepPiece;
+        }
+    }
+
+    /// <summary>Opcije birača namjene (isti redoslijed kao <see cref="ContourPurpose"/>).</summary>
+    public IReadOnlyList<string> ContourPurposeOptions { get; } = ["Zadrži komad", "Zadrži lim", "Rez po liniji"];
+
+    /// <summary>Pozicija ima izračunatu geometriju koju je moguće označiti.</summary>
+    public bool CanSetContourPurpose => _result is not null;
+
+    /// <summary>Indeks za ComboBox; −1 = pomiješano (obje vrste oznaka).</summary>
+    public int ContourPurposeIndex
+    {
+        get => ContourPurposeValue is { } purpose ? (int)purpose : -1;
+        set
+        {
+            if (value >= 0 && value <= (int)ContourPurpose.CutOnLine)
+            {
+                SetContourPurpose((ContourPurpose)value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Postavi namjenu na konture pozicije → JEDNA reobrada (Undo korak). „Zadrži lim" ide na vanjske konture koje
+    /// nisu otok u rupi druge konture; „Rez po liniji" na sve zatvorene konture; „Zadrži komad" briše sve oznake.
+    /// Pozicija bez izračunate geometrije nema što označiti → no-op.
+    /// </summary>
+    public void SetContourPurpose(ContourPurpose purpose)
+    {
+        if (_result is null || ContourPurposeValue == purpose)
+        {
+            return;
+        }
+
+        var contours = _result.Contours;
+        var holes = contours.Where(c => c.Kind == ContourKind.Hole).ToList();
+        IEnumerable<int> ids = purpose switch
+        {
+            ContourPurpose.KeepSheet => contours
+                .Where(c => c.Kind == ContourKind.Outer && !holes.Any(h => h.Bounds.Contains(c.Bounds)))
+                .Select(c => c.Id),
+            ContourPurpose.CutOnLine => contours.Where(c => c.Kind is ContourKind.Outer or ContourKind.Hole).Select(c => c.Id),
+            _ => contours.Select(c => c.Id),
+        };
+
+        var idList = ids.ToList();
+        if (purpose != ContourPurpose.KeepPiece && idList.Count == 0)
+        {
+            return;
+        }
+
+        // Namjena je isključiva za sve konture pozicije: nova vrsta zamjenjuje prethodnu (Zadrži komad = čisto stanje).
+        var cleared = _part.WithPurpose(contours.Select(c => c.Id), ContourPurpose.KeepPiece);
+        Edit(cleared.WithPurpose(idList, purpose));
+        OnPropertyChanged(nameof(ContourPurposeValue));
+        OnPropertyChanged(nameof(ContourPurposeIndex));
+    }
+
+    /// <summary>Strana lead-in/out pozicije (neovisna o namjeni i o strani kerfa); zadano <see cref="LeadSide.Auto"/>.</summary>
+    public LeadSide LeadSideValue => _part.LeadSide;
+
+    /// <summary>Opcije birača strane lead-in/out (isti redoslijed kao <see cref="LeadSide"/>).</summary>
+    public IReadOnlyList<string> LeadSideOptions { get; } = ["Automatski", "Unutra", "Izvana"];
+
+    /// <summary>Indeks za ComboBox.</summary>
+    public int LeadSideIndex
+    {
+        get => (int)_part.LeadSide;
+        set
+        {
+            if (value >= 0 && value <= (int)LeadSide.Outside)
+            {
+                SetLeadSide((LeadSide)value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Postavi stranu lead-in/out → JEDNA reobrada (Undo korak). Strana kerfa i namjena konture se NE mijenjaju;
+    /// ako na odabranoj strani nema prostora, CAM izostavlja lead uz nalaz (ne prebacuje ga na suprotnu stranu).
+    /// </summary>
+    public void SetLeadSide(LeadSide side)
+    {
+        if (_part.LeadSide == side)
+        {
+            return;
+        }
+
+        Edit(_part with { LeadSide = side });
+        OnPropertyChanged(nameof(LeadSideValue));
+        OnPropertyChanged(nameof(LeadSideIndex));
+    }
+
     [ObservableProperty]
     private int _quantity;
 
@@ -710,6 +819,9 @@ public sealed partial class PartItemViewModel : ObservableObject
         _previewScene = result is { Contours.Count: > 0 }
             // Izostavljene konture idu u preview (sličice, Nesting lim): iscrtkane, a rupa ispunjena metalom.
             ? new Rendering.Scene.RenderScene(result.Contours, [], [.. _part.ExcludedContourIds.Select(c => c.Value)])
+            {
+                KeepSheetContourIds = [.. _part.KeepSheetContourIds.Select(c => c.Value)],
+            }
             : Rendering.Scene.RenderScene.Empty;
         OnPropertyChanged(nameof(HasResult));
         OnPropertyChanged(nameof(Status));
@@ -738,6 +850,29 @@ public sealed partial class PartItemViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(updated);
         _part = updated;
+
+        // Polja klasifikacije su zasebno stanje prikaza (postavlja ih konstruktor); bez sinkronizacije Properties bi
+        // prikazivao stare/zadane vrijednosti (npr. prazan materijal, debljina 0) iako zapis dijela ima prave.
+        // Generirana svojstva se postavljaju pod _suppressEdit: obavijeste prikaz, a Edit() ne dira zapis niti okida reobradu.
+        var previous = _suppressEdit;
+        _suppressEdit = true;
+        try
+        {
+            Quantity = updated.Quantity;
+            ThicknessMm = updated.ThicknessMm;
+            Machine = updated.Machine;
+        }
+        finally
+        {
+            _suppressEdit = previous;
+        }
+
+        if (_material != updated.Material)
+        {
+            _material = updated.Material; // ručno svojstvo (guard protiv praznog upisa), pa se postavlja izravno
+            OnPropertyChanged(nameof(Material));
+            RaiseTechnologyChoicesChanged();
+        }
     }
 
     private void Edit(Part updated)

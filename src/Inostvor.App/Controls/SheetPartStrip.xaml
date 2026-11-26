@@ -9,7 +9,7 @@
        „8/0" = traženo / postavljeno; postavljeno se broji kroz SVE limove te grupe. -->
   <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-    <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
+    <ScrollViewer x:Name="StripScroll" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
                   Padding="10,8">
       <ItemsControl ItemsSource="{x:Bind Parts}">

@@ -262,6 +262,190 @@ public sealed class JobGeometryVersionTests : IDisposable
         SourceOf(job, second).ShouldBe(secondSource);
     }
 
+    // ---------------------------------------------------------------- namjena konture
+
+    [Fact]
+    public void Namjena_PostavljanjeJeJedanKorakPovijesti_UndoRedoVracaOznake()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var item = job.Parts.Single();
+        item.Part.KeepSheetContourIds.ShouldBeEmpty();
+        item.ContourPurposeValue.ShouldBe(ContourPurpose.KeepPiece);
+
+        item.SetContourPurpose(ContourPurpose.KeepSheet);
+
+        job.Parts.Single().Part.KeepSheetContourIds.Count.ShouldBe(1);
+        job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.KeepSheet);
+        _undo.CanUndo.ShouldBeTrue();
+
+        for (var cycle = 0; cycle < 2; cycle++)
+        {
+            _coordinator.Undo();
+            job.Parts.Single().Part.KeepSheetContourIds.ShouldBeEmpty();
+            job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.KeepPiece);
+            _undo.CanUndo.ShouldBeFalse(); // točno jedan korak
+
+            _coordinator.Redo();
+            job.Parts.Single().Part.KeepSheetContourIds.Count.ShouldBe(1);
+            job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.KeepSheet);
+        }
+    }
+
+    [Fact]
+    public void Namjena_ZamjenaVrste_JedinaAktivnaVrsta_RezPoLinijiMijenjaZadrziLim()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var item = job.Parts.Single();
+
+        item.SetContourPurpose(ContourPurpose.KeepSheet);
+        item.SetContourPurpose(ContourPurpose.CutOnLine);
+
+        var part = job.Parts.Single().Part;
+        part.KeepSheetContourIds.ShouldBeEmpty();
+        part.CutOnLineContourIds.Count.ShouldBe(1);
+        job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.CutOnLine);
+
+        job.Parts.Single().SetContourPurpose(ContourPurpose.KeepPiece);
+        job.Parts.Single().Part.CutOnLineContourIds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Namjena_SpremiIUcitaj_OznakeOstajuISuNaIstojKonturi()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var item = job.Parts.Single();
+        item.SetContourPurpose(ContourPurpose.KeepSheet);
+        var expectedId = job.Parts.Single().Part.KeepSheetContourIds.Single().Value;
+
+        var path = Path.Combine(_root, "namjena.ino");
+        var store = new ProjectStore([]);
+        await store.SaveAsync(Doc(job), path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        var part = loaded.Parts.Single();
+        part.KeepSheetContourIds.Single().Value.ShouldBe(expectedId);
+        part.CutOnLineContourIds.ShouldBeEmpty();
+        part.PurposeOf(expectedId).ShouldBe(ContourPurpose.KeepSheet);
+
+        // ponovno učitani JOB daje istu namjenu u modelu pogleda
+        var reloaded = Build();
+        reloaded.LoadDocument(loaded);
+        reloaded.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.KeepSheet);
+    }
+
+    [Fact]
+    public void Namjena_PropertiesNadSelekcijom_BatchJednaTransakcija_MixedKadSeRazlikuju()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var original = Path.Combine(_root, "Drugi.dxf");
+        File.WriteAllText(original, "SQ:50");
+        var second = job.AddDxfPart(original);
+        var first = job.Parts.First();
+        var selection = new SelectionPropertiesViewModel(job, [first, second]);
+
+        selection.CanSetContourPurpose.ShouldBeTrue();
+        selection.ContourPurposeIndex.ShouldBe(0);
+
+        selection.ContourPurposeIndex = (int)ContourPurpose.KeepSheet;
+
+        first.Part.KeepSheetContourIds.Count.ShouldBe(1);
+        second.Part.KeepSheetContourIds.Count.ShouldBe(1);
+        selection.ContourPurposeIndex.ShouldBe((int)ContourPurpose.KeepSheet);
+
+        second.SetContourPurpose(ContourPurpose.CutOnLine);
+        var mixed = new SelectionPropertiesViewModel(job, [first, second]);
+        mixed.ContourPurposeMixed.ShouldBeTrue();
+        mixed.ContourPurposeIndex.ShouldBe(-1);
+        first.Part.PurposeOf(first.Part.KeepSheetContourIds[0].Value).ShouldBe(ContourPurpose.KeepSheet); // prva netaknuta
+    }
+
+    [Fact]
+    public void Namjena_ZamjenaGeometrije_BrisaOznakeStareGeometrije()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var item = job.Parts.Single();
+        item.SetContourPurpose(ContourPurpose.KeepSheet);
+
+        job.ReplacePartGeometry(job.Parts.Single(), "Nosac.dxf", Bytes("SQ:200"));
+
+        job.Parts.Single().Part.KeepSheetContourIds.ShouldBeEmpty();
+        job.Parts.Single().Part.CutOnLineContourIds.ShouldBeEmpty();
+    }
+
+    // ---------------------------------------------------------------- strana lead-in/out
+
+    [Fact]
+    public void StranaLeada_PostavljanjeJeJedanKorak_UndoRedo_NeDiraNamjenu()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var item = job.Parts.Single();
+        item.SetContourPurpose(ContourPurpose.CutOnLine);
+        item.LeadSideValue.ShouldBe(LeadSide.Auto);
+
+        item.SetLeadSide(LeadSide.Inside);
+
+        job.Parts.Single().LeadSideValue.ShouldBe(LeadSide.Inside);
+        job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.CutOnLine); // neovisno o namjeni
+        job.Parts.Single().Part.CutOnLineContourIds.Count.ShouldBe(1);
+
+        _coordinator.Undo();
+        job.Parts.Single().LeadSideValue.ShouldBe(LeadSide.Auto);
+        job.Parts.Single().ContourPurposeValue.ShouldBe(ContourPurpose.CutOnLine);   // Undo je samo strana leada
+
+        _coordinator.Redo();
+        job.Parts.Single().LeadSideValue.ShouldBe(LeadSide.Inside);
+    }
+
+    [Fact]
+    public async Task StranaLeada_SpremiIUcitaj_Ostaje()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        job.Parts.Single().SetLeadSide(LeadSide.Outside);
+
+        var path = Path.Combine(_root, "strana_leada.ino");
+        var store = new ProjectStore([]);
+        await store.SaveAsync(Doc(job), path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.Parts.Single().LeadSide.ShouldBe(LeadSide.Outside);
+        var reloaded = Build();
+        reloaded.LoadDocument(loaded);
+        reloaded.Parts.Single().LeadSideValue.ShouldBe(LeadSide.Outside);
+        reloaded.Parts.Single().LeadSideIndex.ShouldBe((int)LeadSide.Outside);
+    }
+
+    [Fact]
+    public void StranaLeada_PropertiesNadSelekcijom_BatchIMixed()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var original = Path.Combine(_root, "Drugi.dxf");
+        File.WriteAllText(original, "SQ:50");
+        var second = job.AddDxfPart(original);
+        var first = job.Parts.First();
+        var selection = new SelectionPropertiesViewModel(job, [first, second]);
+
+        selection.LeadSideIndex.ShouldBe((int)LeadSide.Auto);
+
+        selection.LeadSideIndex = (int)LeadSide.Inside;
+
+        first.LeadSideValue.ShouldBe(LeadSide.Inside);
+        second.LeadSideValue.ShouldBe(LeadSide.Inside);
+
+        second.SetLeadSide(LeadSide.Outside);
+        var mixed = new SelectionPropertiesViewModel(job, [first, second]);
+        mixed.LeadSideMixed.ShouldBeTrue();
+        mixed.LeadSideIndex.ShouldBe(-1);
+        first.LeadSideValue.ShouldBe(LeadSide.Inside); // prva netaknuta
+    }
+
     // ---------------------------------------------------------------- D1 / O17
 
     [Fact]

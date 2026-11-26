@@ -132,6 +132,14 @@ public sealed record ManufacturingGrouping
             missing.Add("nema debljine");
         }
 
+        // „Zadrži lim": proizvod je lim s otvorom, a ne komad — nema smisla raspoređivati ga kao komad. NE briše se i
+        // NE mijenja geometriju: pozicija ostaje vidljiva u „Nije za nesting" s razlogom, a rezat će se (Single Part).
+        // „Rez po liniji" ostaje raspoređiv (nominalna geometrija je ista; razlika je samo u kerfu pri rezu).
+        if (part.KeepSheetContourIds.Count > 0)
+        {
+            missing.Add("namjena „Zadrži lim“ (rub lima, ne komad)");
+        }
+
         return string.Join(" · ", missing);
     }
 

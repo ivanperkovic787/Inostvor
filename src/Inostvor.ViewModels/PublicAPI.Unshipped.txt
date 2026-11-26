@@ -214,6 +214,19 @@ Inostvor.ViewModels.JobViewModel.BatchSetThickness(System.Collections.Generic.IR
 Inostvor.ViewModels.JobViewModel.BatchSetMachine(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Machines.MachineProfile? machine) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetQuantity(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, int quantity) -> void
 Inostvor.ViewModels.JobViewModel.BatchSetTechnology(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
+Inostvor.ViewModels.SinglePartViewModel.KeepSheetContourIds.get -> System.Collections.Generic.IReadOnlyList<int>!
+Inostvor.ViewModels.PartItemViewModel.ContourPurposeValue.get -> Inostvor.Core.Model.Project.ContourPurpose?
+Inostvor.ViewModels.PartItemViewModel.ContourPurposeOptions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.PartItemViewModel.CanSetContourPurpose.get -> bool
+Inostvor.ViewModels.PartItemViewModel.ContourPurposeIndex.get -> int
+Inostvor.ViewModels.PartItemViewModel.ContourPurposeIndex.set -> void
+Inostvor.ViewModels.PartItemViewModel.SetContourPurpose(Inostvor.Core.Model.Project.ContourPurpose purpose) -> void
+Inostvor.ViewModels.JobViewModel.BatchSetContourPurpose(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Project.ContourPurpose purpose) -> void
+Inostvor.ViewModels.SelectionPropertiesViewModel.ContourPurposeOptions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.SelectionPropertiesViewModel.CanSetContourPurpose.get -> bool
+Inostvor.ViewModels.SelectionPropertiesViewModel.ContourPurposeMixed.get -> bool
+Inostvor.ViewModels.SelectionPropertiesViewModel.ContourPurposeIndex.get -> int
+Inostvor.ViewModels.SelectionPropertiesViewModel.ContourPurposeIndex.set -> void
 Inostvor.ViewModels.SelectionPropertiesViewModel.CanSetTechnology.get -> bool
 Inostvor.ViewModels.SelectionPropertiesViewModel.TechnologyHint.get -> string!
 Inostvor.ViewModels.SelectionPropertiesViewModel.AvailableTechnologies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
@@ -971,6 +984,7 @@ Inostvor.ViewModels.PartItemViewModel.CheckSourceCommand.get -> CommunityToolkit
 Inostvor.ViewModels.JobViewModel.ReplacePartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int
 Inostvor.ViewModels.WorkspaceMode.Cad = 3 -> Inostvor.ViewModels.WorkspaceMode
 Inostvor.ViewModels.MainViewModel.IsCadMode.get -> bool
+Inostvor.ViewModels.Cad.CadViewerViewModel.IsVectorTextEditDirty.get -> bool
 Inostvor.ViewModels.MainViewModel.EnterCadModeCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.MainViewModel.BackFromCadCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.MainViewModel.ConfirmCloseAsync() -> System.Threading.Tasks.Task<bool>!
@@ -1656,3 +1670,13 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectTypesInSelection() -> Syst
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectSimilarSettings.get -> Inostvor.ViewModels.Cad.CadSelectSimilarProperties
 Inostvor.ViewModels.Cad.CadViewerViewModel.SelectSimilarSettings.set -> void
 static Inostvor.ViewModels.Cad.CadViewerViewModel.QuickSelectProperties(string? typeName) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.Cad.CadQuickSelectProperty>!
+Inostvor.ViewModels.PartItemViewModel.LeadSideValue.get -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.ViewModels.PartItemViewModel.LeadSideOptions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.PartItemViewModel.LeadSideIndex.get -> int
+Inostvor.ViewModels.PartItemViewModel.LeadSideIndex.set -> void
+Inostvor.ViewModels.PartItemViewModel.SetLeadSide(Inostvor.Core.Model.Project.LeadSide side) -> void
+Inostvor.ViewModels.JobViewModel.BatchSetLeadSide(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! targets, Inostvor.Core.Model.Project.LeadSide side) -> void
+Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideOptions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideMixed.get -> bool
+Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideIndex.get -> int
+Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideIndex.set -> void

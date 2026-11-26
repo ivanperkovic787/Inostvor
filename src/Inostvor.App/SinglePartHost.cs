@@ -27,6 +27,7 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
     // slaže iznova kad se promijeni SAMO odabir/okvir, bez ponovnog računanja dijela.
     private List<Contour> _sceneContours = [];
     private IReadOnlyList<int> _excludedIds = [];
+    private IReadOnlyList<int> _keepSheetIds = [];
     private Guid _scenePartId;
     private Aabb? _scenePartBounds;
 
@@ -61,6 +62,13 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
 
     public bool PointerPressed(Point2 world, bool ctrl)
     {
+        if (_zoomArmed)
+        {
+            _zoomStart = world;
+            _zoomCurrent = world;
+            return true;
+        }
+
         if (_panel.Current is null || _sceneContours.Count == 0)
         {
             return false;
@@ -70,9 +78,52 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
         return true;
     }
 
-    public void PointerMoved(Point2 world) => _panel.ContourSelection.Move(world);
+    public void PointerMoved(Point2 world)
+    {
+        if (_zoomStart is not null)
+        {
+            _zoomCurrent = world;
+            PushScene(keepView: true);
+            return;
+        }
 
-    public void PointerReleased(Point2 world) => _panel.ContourSelection.Release(world);
+        _panel.ContourSelection.Move(world);
+    }
+
+    public void PointerReleased(Point2 world)
+    {
+        if (_zoomStart is { } start)
+        {
+            _zoomStart = null;
+            _zoomArmed = false;
+            var box = Aabb.FromCorners(start, world);
+
+            // Premali pravokutnik (slučajan klik) ne zumira.
+            if (box.Width * Viewport.Camera.Scale >= 4 && box.Height * Viewport.Camera.Scale >= 4)
+            {
+                Viewport.Camera.ZoomExtents(box);
+            }
+
+            PushScene(keepView: true);
+            return;
+        }
+
+        _panel.ContourSelection.Release(world);
+    }
+
+    // Zoom window: „Selected" bez odabranih kontura naoružava jedno povlačenje pravokutnika koje zumira na detalj.
+    private bool _zoomArmed;
+    private Point2? _zoomStart;
+    private Point2 _zoomCurrent;
+
+    /// <summary>Poziva se klikom na „Selected": bez odabira sljedeće povlačenje mišem zumira na pravokutnik.</summary>
+    public void ArmZoomWindowIfNoSelection()
+    {
+        if (Viewport.SelectionBounds is null)
+        {
+            _zoomArmed = true;
+        }
+    }
 
     /// <summary>Delete nad Single Part canvasom nema značenja (izostavljanje ide kroz izbornik).</summary>
     public void DeleteRequested()
@@ -163,6 +214,7 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
             HudStage = string.Empty;
             _sceneContours = [];
             _excludedIds = [];
+            _keepSheetIds = [];
             _scenePartId = Guid.Empty;
             _scenePartBounds = null;
             _panel.ContourSelection.SetContours([]);
@@ -223,6 +275,7 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
         _scenePartBounds = partAabb;
         _sceneContours = contours;
         _excludedIds = vm.ExcludedContourIds;
+        _keepSheetIds = vm.KeepSheetContourIds;
 
         // Odabir zadržava samo Id-ove koji i dalje postoje (reobrada, Undo/Redo).
         _panel.ContourSelection.SetContours(partContours);
@@ -243,9 +296,24 @@ public sealed class SinglePartHost : ICanvasHost, ICanvasPointerHandler
         var selection = _panel.ContourSelection;
         var scene = new RenderScene(_sceneContours, [], _excludedIds)
         {
+            KeepSheetContourIds = _keepSheetIds,
             SelectedContourIds = [.. selection.SelectedIds],
-            SelectionRect = selection.Band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null,
+            SelectionRect = _zoomStart is { } zs
+                ? new SceneSelectionRect(Aabb.FromCorners(zs, _zoomCurrent), false)
+                : selection.Band is { } band ? new SceneSelectionRect(band.Bounds, band.IsCrossing) : null,
         };
+
+        // Zoom Selected: odabrane konture; bez odabira Selected naoružava zoom window (vidi ArmZoomWindowIfNoSelection).
+        Aabb? selected = null;
+        foreach (var contour in _sceneContours)
+        {
+            if (contour.Id != int.MinValue && scene.SelectedContourIds.Contains(contour.Id))
+            {
+                selected = selected is null ? contour.Bounds : selected.Value.Union(contour.Bounds);
+            }
+        }
+
+        Viewport.SelectionBounds = selected;
 
         if (keepView)
         {

@@ -313,7 +313,7 @@ internal static class CadBlockDialogs
         var start = NumberBox(state.StartNumber);
         var corner = new CheckBox { Content = "Svaki part počinje u (0,0) (donji lijevi kut)", IsChecked = state.OriginAtCorner };
         var count = new TextBlock { Text = ObjectsText(state.ObjectIds.Count) };
-        var addToJob = new CheckBox { Content = "Dodaj partove u otvoreni JOB (jedna klasifikacija za sve)", IsChecked = state.AddToJob };
+        var addToJob = new CheckBox { Content = "Dodaj partove u otvoreni JOB (jedna klasifikacija za sve). Mapa nije potrebna: ostavi je praznu pa sve pozicije idu izravno u JOB.", IsChecked = state.AddToJob };
 
         void Collect()
         {

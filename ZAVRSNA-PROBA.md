@@ -43,7 +43,31 @@ Svaka stavka je prošla probu u razvoju. Na konačno ispeglanom Release buildu (
 - [ ] QSELECT > Boja: popis 1–256 s uzorkom boje uz svaki broj
 - [ ] POLAR + naredba (npr. LINE): kad pokazivač uhvati polarni kut, iscrtava se isprekidani polupravac od bazne točke pod tim kutom
 
+## Paket E (JOB/CAD sučelje)
+
+- [ ] Povratak iz JOB-a u CAD: fokus je odmah u naredbenom retku (može se odmah tipkati naredbu)
+- [ ] `LINETYPE` se otvara kao zaseban pomičan prozor (povuci za naslov; crtež ostaje dostupan iza njega); drugi poziv samo ga dovodi naprijed
+- [ ] Svaka funkcija ima stavku izbornika: Uredi (QSELECT, SELECTSIMILAR, SSSETTINGS, EXPLODE, ARRAY, GROUP, UNGROUP, ALIGNGROUP), Umetni (BLOCK, INSERT, WBLOCK, WB+, TEXT, MTEXT, VTEXT, HATCH), Format (LAYER, LINETYPE, UNITS), Alati (DSETTINGS, OSNAP, ALIASEDIT); stavke se pokreću i vraćaju fokus u naredbeni redak
+- [ ] Nesting: umjesto dva velika gumba natpis „G-kod" + ikona oka (pregled bez snimanja) + ikona diskete (snimi); opis pri prelasku mišem
+- [ ] Zasivljene ikone u alatnim trakama i dalje pokazuju opis pri prelasku mišem
+- [ ] JOB / Nesting / Single Part: platno je crno; Opcije > Boje sučelja > „Boje JOB prikaza" mijenjaju pozadinu, ispunu i rub lima; „Zadano" vraća; preživi restart
+- [ ] Pozicije (JOB): nova ikona šestara otvara CAD
+- [ ] Opcije > Stil teksta: pregled uzorka teksta uživo mijenja font, veličinu, širinu i nagib dok se unosi
+- [ ] Vector Text (dvoklik na VTEXT): „Primijeni izmjene" je na dnu kartice i svijetli narančasto (podebljano) dok ima neprimijenjenih izmjena; nakon primjene nestaje isticanje
+- [ ] WB+: s kvačicom „Dodaj u JOB" mapa može ostati prazna; sve pozicije idu izravno u JOB (jedna klasifikacija)
+- [ ] Nesting s puno pozicija: vodoravna traka pomicanja ispod pozicija je debela, narančasta i stalno raširena (lako se hvata)
+
+## Paket E — dorade
+
+- [ ] Alati > Postavke object snapa i Postavke crtanja (i SSSETTINGS): nakon zatvaranja fokus je u naredbenom retku
+- [ ] Nesting G-kod: zjenica oka je narančasta, disketa je ista kao u CADu
+- [ ] Pozicije (JOB): ikona šestara je crna, samo luk u sredini narančast
+- [ ] Nesting alatna traka: natpisi grupa (Lim, Rezanje, Raspored, Slaganje) su iznad ikona, ikone unutar okvira grupe; nema vodoravnog scrolla
+
 ## Otvoreno / nije riješeno
+
+- [ ] „Dopuni rupe": provjeriti s `INOSTVOR_POCKET_REPORT=1` stane li još pozicija na lim (hollywood-2.ino)
+- [ ] Opcije > Prikaz: stupac „Zadano" je odrezan; odabir boja okolnih panela
 
 - [ ] Bilješka 11: stavka "Nesting" u kontekstnom izborniku je zasivljena (čeka odluku)
 - [ ] Oko za putanju u Single Partu (nije dodano, odluka otvorena)

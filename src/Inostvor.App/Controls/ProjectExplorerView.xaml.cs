@@ -28,6 +28,13 @@ public sealed partial class ProjectExplorerView : UserControl
 
     private void OnShapeClick(object sender, RoutedEventArgs e) => ViewModel.AddShapeCommand?.Execute(null);
 
+    /// <summary>Ikona šestara: prelazak u CAD (JOB ostaje otvoren).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "XAML obrađivač događaja mora biti instancni.")]
+    private void OnCadClick(object sender, RoutedEventArgs e)
+        => App.Services.GetRequiredService<MainViewModel>().EnterCadModeCommand.Execute(null);
+
     private void OnDeleteClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.DeleteSelectedCommand.CanExecute(null))

@@ -84,6 +84,7 @@ public sealed partial class SheetPartStrip : UserControl
     {
         _nesting = App.Services.GetRequiredService<MainViewModel>().Nesting;
         InitializeComponent();
+        ScrollBarStyler.MakeThick(StripScroll);
 
         _nesting.OpenSheetParts.CollectionChanged += (_, _) => Rebuild();
         Rebuild();

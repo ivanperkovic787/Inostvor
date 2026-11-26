@@ -166,6 +166,14 @@ public sealed partial class CanvasView : UserControl
         Canvas.Invalidate();
     }
 
+    /// <summary>JOB prikaz: pozadina platna te ispuna i rub lima (0xRRGGBB).</summary>
+    public void ApplyJobColors(int background, int sheetFill, int sheetEdge)
+    {
+        BackgroundRgb = background;
+        _renderer.SetSheetColors(sheetFill, sheetEdge);
+        Canvas.Invalidate();
+    }
+
     /// <summary>Boja podloge kao 0xRRGGBB; negativno = zadana podloga aplikacije. CAD mode ju postavlja iz Opcija (zadano crna).</summary>
     public int BackgroundRgb
     {
@@ -457,6 +465,14 @@ public sealed partial class CanvasView : UserControl
 
     private static Inostvor.Core.Model.Toolpath.ToolpathProgram? PathOf(ICanvasHost host)
         => host is SinglePartHost && !s_singlePartPathShown ? null : host.LastToolpath;
+
+    private void OnSelectedClick(object sender, RoutedEventArgs e)
+    {
+        if (Context is SinglePartHost singlePart)
+        {
+            singlePart.ArmZoomWindowIfNoSelection();
+        }
+    }
 
     private void OnCreatePathClick(object sender, RoutedEventArgs e)
     {

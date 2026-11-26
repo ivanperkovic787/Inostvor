@@ -58,7 +58,8 @@
               ToolTipService.ToolTip="Zoom Extents" />
       <Button Content="Selected" FontSize="12" Padding="8,2"
               Command="{x:Bind Context.Viewport.ZoomSelectedCommand, Mode=OneWay}"
-              ToolTipService.ToolTip="Zoom Selected" />
+              Click="OnSelectedClick"
+              ToolTipService.ToolTip="Zoom Selected (u Single Partu bez odabira: povuci pravokutnik za detalj)" />
 
       <!-- Nalaz 9.2: prikaz reza u stvarnoj širini kerfa. Gumb je OVDJE, a ne u alatnoj traci, iz dva
            razloga: CanvasView je dijeljeni seam (ADR-035 Inc 2·B) pa se isti gumb pojavljuje i u Jobu i u

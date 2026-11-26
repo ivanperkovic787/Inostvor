@@ -109,6 +109,11 @@ public sealed class JobCadEditTests : IDisposable
         copy.Part.Quantity.ShouldBe(5);
         copy.Part.Provenance.ShouldBeNull();
 
+        // Prikaz (Properties veže na ova svojstva) mora odgovarati zapisu, ne zadanim vrijednostima konstruktora.
+        copy.Material.ShouldBe("Inox");
+        copy.ThicknessMm.ShouldBe(3.0);
+        copy.Quantity.ShouldBe(5);
+
         original.Part.Id.ShouldBe(before.Id);
         original.Part.Source.DxfSourceId.ShouldBe(before.Source.DxfSourceId);
         original.Part.Name.ShouldBe("Nosac");

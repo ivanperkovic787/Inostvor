@@ -78,6 +78,19 @@
         <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
                    SpinButtonPlacementMode="Inline" />
 
+        <!-- Namjena konture: Zadrži komad (zadano) / Zadrži lim (rub lima, režu se unutarnje) / Rez po liniji (kerf 0). -->
+        <TextBlock Text="Namjena konture" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  IsEnabled="{x:Bind CanSetContourPurpose, Mode=OneWay}"
+                  ItemsSource="{x:Bind ContourPurposeOptions}"
+                  SelectedIndex="{x:Bind ContourPurposeIndex, Mode=TwoWay}" />
+
+        <!-- Strana lead-in/out: neovisna o namjeni i o strani kerfa. Zadano Automatski (prema klasifikaciji). -->
+        <TextBlock Text="Strana lead-in/out" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  ItemsSource="{x:Bind LeadSideOptions}"
+                  SelectedIndex="{x:Bind LeadSideIndex, Mode=TwoWay}" />
+
         <TextBlock Text="Materijal" Style="{ThemeResource CaptionTextBlockStyle}" />
         <!-- ADR-033 §6.1: materijal se BIRA iz poznatog skupa (materijali biblioteke tehnologija). NE-editable
              + SelectedItem (string value-equality) da se vrijednost prikaže na load/recycle (editable Text to ne radi). -->
@@ -381,6 +394,18 @@
         <TextBlock Text="Količina" Style="{ThemeResource CaptionTextBlockStyle}" />
         <NumberBox Value="{x:Bind QuantityValue, Mode=TwoWay}" Minimum="1" SmallChange="1"
                    PlaceholderText="— različito —" SpinButtonPlacementMode="Inline" />
+
+        <TextBlock Text="Namjena konture" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  IsEnabled="{x:Bind CanSetContourPurpose, Mode=OneWay}"
+                  ItemsSource="{x:Bind ContourPurposeOptions}"
+                  SelectedIndex="{x:Bind ContourPurposeIndex, Mode=TwoWay}" />
+
+        <!-- Strana lead-in/out: neovisna o namjeni i o strani kerfa. Zadano Automatski (prema klasifikaciji). -->
+        <TextBlock Text="Strana lead-in/out" Style="{ThemeResource CaptionTextBlockStyle}" />
+        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="— različito —"
+                  ItemsSource="{x:Bind LeadSideOptions}"
+                  SelectedIndex="{x:Bind LeadSideIndex, Mode=TwoWay}" />
       </StackPanel>
     </DataTemplate>
 

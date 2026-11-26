@@ -165,6 +165,73 @@ public sealed class SceneRendererFillTests
         Sample(bitmap, camera, new Point2(10, 50)).Red.ShouldBe((byte)0x1E);
     }
 
+    private static (RenderScene Scene, int PlateId) PlateWithFarSquares(bool keepSheet)
+    {
+        static LineSeg[] Square(double x, double y, double s) =>
+        [
+            new(new Point2(x, y), new Point2(x + s, y)),
+            new(new Point2(x + s, y), new Point2(x + s, y + s)),
+            new(new Point2(x + s, y + s), new Point2(x, y + s)),
+            new(new Point2(x, y + s), new Point2(x, y)),
+        ];
+
+        // Dva sitna kvadrata daleko lijevo/desno samo proširuju gabarit scene, da okvir „lima" stane u prikaz.
+        var entities = new[]
+        {
+            new ImportedEntity(Square(0, 0, 100), "0", "TEST", null),
+            new ImportedEntity(Square(-40, 0, 5), "0", "TEST", null),
+            new ImportedEntity(Square(135, 0, 5), "0", "TEST", null),
+        };
+        var contours = new ContourClassifier().Classify(
+            new ContourBuilder().Build(entities, ContourBuildSettings.Default).Contours);
+        var plate = contours.Single(c => c.Bounds.MaxX - c.Bounds.MinX > 50);
+        var scene = new RenderScene(contours, []) { KeepSheetContourIds = keepSheet ? [plate.Id] : [] };
+        return (scene, plate.Id);
+    }
+
+    private static (SKColor Inside, SKColor Outside) RenderPlate(bool keepSheet)
+    {
+        var (scene, _) = PlateWithFarSquares(keepSheet);
+        var camera = new Camera2D();
+        camera.SetViewportSize(200, 200);
+        camera.ZoomExtents(scene.Bounds);
+
+        using var bitmap = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bitmap))
+        using (var renderer = new SceneRenderer())
+        {
+            renderer.Draw(canvas, camera, scene, -1, null);
+        }
+
+        return (Sample(bitmap, camera, new Point2(50, 50)), Sample(bitmap, camera, new Point2(-10, 50)));
+    }
+
+    /// <summary>
+    /// „Zadrži lim": vanjska kontura je rub lima, a unutarnje se režu normalno — ispuna se NE mijenja (lim ispunjen,
+    /// ništa izvan konture se ne boji). Razlika je samo boja obruba.
+    /// </summary>
+    [Fact]
+    public void KeepSheet_IspunaNepromijenjena_NistaIzvanKonture()
+    {
+        var normal = RenderPlate(keepSheet: false);
+        var sheet = RenderPlate(keepSheet: true);
+
+        sheet.Inside.ShouldBe(normal.Inside);    // lim unutar ruba je i dalje ispunjen bojom komada
+        sheet.Outside.ShouldBe(normal.Outside);  // izvan konture je pozadina (nema okvira/inverzije)
+        sheet.Outside.Green.ShouldBeLessThan((byte)0x28);
+    }
+
+    [Fact]
+    public void RenderScene_KeepSheet_RazlikujeBazuIIsKeepSheetVrijedi()
+    {
+        var (a, id) = PlateWithFarSquares(keepSheet: true);
+        var (b, _) = PlateWithFarSquares(keepSheet: false);
+
+        a.IsKeepSheet(id).ShouldBeTrue();
+        b.IsKeepSheet(id).ShouldBeFalse();
+        a.SameBaseAs(b).ShouldBeFalse();
+    }
+
     private static SKColor Sample(SKBitmap bitmap, Camera2D camera, Point2 world)
     {
         var s = camera.WorldToScreen(world);

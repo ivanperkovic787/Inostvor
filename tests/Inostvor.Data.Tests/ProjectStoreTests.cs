@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Machines;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
@@ -420,6 +421,92 @@ public sealed class ProjectStoreTests : IDisposable
         var loaded = (await new ProjectStore([new PathRulesV1ToV2Migration(), new SheetNestingParametersV2ToV3Migration()]).LoadAsync(path)).Document;
 
         loaded.Parts.ShouldHaveSingleItem().RotationDegrees.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task RoundTrip_NamjenaKonture_OcuvanaPoPoziciji()
+    {
+        var dxf = WriteFakeDxf("namjena.dxf");
+        var doc = Document(dxf) with
+        {
+            Parts =
+            [
+                new Part
+                {
+                    Name = "Lim",
+                    Source = PartSource.FromShape("x", new Dictionary<string, double>()),
+                    KeepSheetContourIds = [new ContourId(0), new ContourId(4)],
+                    CutOnLineContourIds = [new ContourId(2)],
+                },
+                new Part { Name = "Komad", Source = PartSource.FromShape("y", new Dictionary<string, double>()) },
+            ],
+        };
+        var path = Path.Combine(_dir, "namjena.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        var lim = loaded.Parts.Single(p => p.Name == "Lim");
+        lim.KeepSheetContourIds.Select(c => c.Value).ShouldBe([0, 4]);
+        lim.CutOnLineContourIds.Select(c => c.Value).ShouldBe([2]);
+        lim.PurposeOf(0).ShouldBe(ContourPurpose.KeepSheet);
+        lim.PurposeOf(2).ShouldBe(ContourPurpose.CutOnLine);
+        lim.PurposeOf(1).ShouldBe(ContourPurpose.KeepPiece);
+
+        var komad = loaded.Parts.Single(p => p.Name == "Komad");
+        komad.KeepSheetContourIds.ShouldBeEmpty();
+        komad.CutOnLineContourIds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RoundTrip_StranaLeada_Ocuvana_StariJobJeAutomatski()
+    {
+        var dxf = WriteFakeDxf("strana.dxf");
+        var doc = Document(dxf) with
+        {
+            Parts =
+            [
+                new Part { Name = "Unutra", Source = PartSource.FromShape("x", new Dictionary<string, double>()), LeadSide = LeadSide.Inside },
+                new Part { Name = "Zadano", Source = PartSource.FromShape("y", new Dictionary<string, double>()) },
+            ],
+        };
+        var path = Path.Combine(_dir, "strana.ino");
+        var store = new ProjectStore([]);
+
+        await store.SaveAsync(doc, path);
+        var loaded = (await store.LoadAsync(path)).Document;
+
+        loaded.Parts.Single(p => p.Name == "Unutra").LeadSide.ShouldBe(LeadSide.Inside);
+        loaded.Parts.Single(p => p.Name == "Zadano").LeadSide.ShouldBe(LeadSide.Auto); // bez polja = Automatski
+    }
+
+    [Fact]
+    public async Task StariProjekt_BezNamjeneKonture_UcitaZadrziKomad()
+    {
+        // Kompatibilnost unatrag: JOB spremljen prije „Namjene konture" nema ni jedno od polja.
+        var path = Path.Combine(_dir, "bez_namjene.ino");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            await using (var w = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+            {
+                await w.WriteAsync("""{ "formatVersion": 3 }""");
+            }
+
+            await using (var w = new StreamWriter(zip.CreateEntry("project.json").Open()))
+            {
+                await w.WriteAsync("""
+                    { "Name": "Stari", "Parts": [ { "Name": "P", "Source": { "Kind": "Shape", "ShapeTemplateId": "x", "ShapeParameters": {} } } ] }
+                    """);
+            }
+        }
+
+        var loaded = (await new ProjectStore([]).LoadAsync(path)).Document;
+
+        var part = loaded.Parts.ShouldHaveSingleItem();
+        part.KeepSheetContourIds.ShouldBeEmpty();
+        part.CutOnLineContourIds.ShouldBeEmpty();
+        part.PurposeOf(0).ShouldBe(ContourPurpose.KeepPiece);
     }
 
     [Fact]

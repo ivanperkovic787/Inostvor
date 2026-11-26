@@ -68,10 +68,13 @@ internal sealed class ToolpathGenerator : IToolpathGenerator
             // Svi prstenovi ODJEDNOM: kad se offset raspadne (KERF_SPLITS), lead
             // svakog prstena mora se validirati protiv SVIH prstenova konture, jer
             // "izvan jednog" može biti "u materijalu drugog".
-            var rings = _kerf.Offset(contour, KerfFor(contour, technology), technology.OffsetTessellationTolerance);
+            // „Rez po liniji": kerf 0 za OVU konturu — i kompenzacija i lead-evaluacija (LeadPlacer čita KerfWidth iz
+            // tehnologije) vide nominalnu geometriju. Strana leada i smjer ostaju po klasifikaciji (vanjska: otpad vani).
+            var contourTechnology = contour.CutOnLine ? technology with { KerfWidth = 0.0 } : technology;
+            var rings = _kerf.Offset(contour, KerfFor(contour, contourTechnology), contourTechnology.OffsetTessellationTolerance);
             foreach (var ring in rings)
             {
-                var sequence = BuildSequence(contour, ring, rings, technology);
+                var sequence = BuildSequence(contour, ring, rings, contourTechnology);
                 if (sequence is not null)
                 {
                     sequences.Add(sequence);

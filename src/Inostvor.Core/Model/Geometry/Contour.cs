@@ -60,9 +60,27 @@ public sealed class Contour
 
     public int SegmentCount => Polyline.Count;
 
+    /// <summary>
+    /// Namjena „Rez po liniji": CAM reže po NOMINALNOJ geometriji (kerf 0), bez kompenzacije iz <see cref="Kind"/>.
+    /// Zadano <c>false</c>. Postavlja je samo CAM-ulaz (<c>ContourPurposeMapper</c>); klasifikacija i geometrija se ne mijenjaju.
+    /// </summary>
+    public bool CutOnLine { get; init; }
+
+    /// <summary>
+    /// Zadana strana lead-in/out za CAM. <see cref="Project.LeadSide.Auto"/> = prema klasifikaciji. Postavlja je samo CAM-ulaz
+    /// (<c>ContourPurposeMapper</c>); NE mijenja stranu kerfa, klasifikaciju ni geometriju.
+    /// </summary>
+    public Project.LeadSide LeadSide { get; init; }
+
     /// <summary>Nova instanca s drugom klasifikacijom.</summary>
-    public Contour WithKind(ContourKind kind) => new(Id, Polyline, Layer, kind, ClosedByTolerance);
+    public Contour WithKind(ContourKind kind) => new(Id, Polyline, Layer, kind, ClosedByTolerance) { CutOnLine = CutOnLine, LeadSide = LeadSide };
 
     /// <summary>Nova instanca s obrnutim smjerom obilaska (za normalizaciju orijentacije).</summary>
-    public Contour Reversed() => new(Id, Polyline.Reversed(), Layer, Kind, ClosedByTolerance);
+    public Contour Reversed() => new(Id, Polyline.Reversed(), Layer, Kind, ClosedByTolerance) { CutOnLine = CutOnLine, LeadSide = LeadSide };
+
+    /// <summary>Nova instanca označena (ili ne) za rez po nominalnoj liniji.</summary>
+    public Contour WithCutOnLine(bool cutOnLine) => new(Id, Polyline, Layer, Kind, ClosedByTolerance) { CutOnLine = cutOnLine, LeadSide = LeadSide };
+
+    /// <summary>Nova instanca sa zadanom stranom lead-in/out.</summary>
+    public Contour WithLeadSide(Project.LeadSide leadSide) => new(Id, Polyline, Layer, Kind, ClosedByTolerance) { CutOnLine = CutOnLine, LeadSide = leadSide };
 }

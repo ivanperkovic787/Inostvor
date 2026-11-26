@@ -76,6 +76,10 @@
         <MenuBarItem Title="Uredi">
           <MenuFlyoutItem Text="Uredi u CAD-u" Command="{x:Bind ViewModel.EditSelectedPartInCadCommand}" />
         </MenuBarItem>
+        <!-- Opcije: samo postavke JOB-a (boje sučelja JOB-a); CAD opcije ostaju u CAD izborniku Alati. -->
+        <MenuBarItem Title="Opcije">
+          <MenuFlyoutItem Text="Boje sučelja JOB-a…" Click="OnJobOptionsClick" />
+        </MenuBarItem>
       </MenuBar>
 
       <!-- Nalaz 10.7 (dio 2, PRIVREMENO): na uskom prozoru se traka prije jednostavno REZALA — zadnji gumbi
@@ -215,7 +219,7 @@
     </Grid>
 
     <!-- ======== Gornji dio: Explorer | Canvas | Properties ======== -->
-    <Grid Grid.Row="1"
+    <Grid Grid.Row="1" x:Name="JobMainGrid"
           Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="280" MinWidth="180" />
@@ -231,7 +235,7 @@
       <controls:PanelSplitter Grid.Column="1" Width="6" Orientation="Vertical" />
 
       <!-- Canvas: reusable seam (ADR-035 Inc 2·B). Job hosta CanvasView s Context=MainViewModel. -->
-      <controls:CanvasView Grid.Column="2" Context="{x:Bind ViewModel}" ShowReference="True" />
+      <controls:CanvasView Grid.Column="2" x:Name="JobCanvas" Context="{x:Bind ViewModel}" ShowReference="True" />
 
       <!-- Zatvori JOB: „x" u gornjem lijevom kutu crnog ekrana. -->
       <Button Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,8,0,0"
@@ -354,14 +358,42 @@
             <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="CadMenuSelectAll" Text="Odaberi sve" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
             <MenuFlyoutItem x:Name="CadMenuDelete" Text="Obriši (ERASE)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Tag="CMD:QSELECT" Text="Brzi odabir… (QSELECT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:SELECTSIMILAR" Text="Odaberi slično (SELECTSIMILAR)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:SSSETTINGS" Text="Postavke SELECTSIMILAR…" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Tag="CMD:EXPLODE" Text="Rastavi (EXPLODE)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:ARRAY" Text="Niz… (ARRAY)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:GROUP" Text="Grupiraj (GROUP)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:UNGROUP" Text="Razgrupiraj (UNGROUP)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:ALIGNGROUP" Text="Poravnaj grupu… (ALIGNGROUP)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
           </MenuBarItem>
           <MenuBarItem Title="Prikaz">
             <MenuFlyoutItem x:Name="CadMenuFit" Text="Uklopi cijeli crtež" IsEnabled="{x:Bind CadViewer.HasDocument, Mode=OneWay}" />
           </MenuBarItem>
-          <MenuBarItem Title="Umetni" IsEnabled="False" />
-          <MenuBarItem Title="Format" IsEnabled="False" />
+          <MenuBarItem Title="Umetni">
+            <MenuFlyoutItem Tag="CMD:BLOCK" Text="Blok… (BLOCK)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:INSERT" Text="Umetni blok… (INSERT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:WBLOCK" Text="Zapiši blok… (WBLOCK)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:WBLOCKP" Text="Dijelovi u datoteke / JOB… (WBLOCKP)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Tag="CMD:TEXT" Text="Tekst (TEXT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:MTEXT" Text="Višeredni tekst (MTEXT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:VTEXT" Text="Vektorski tekst (VTEXT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:HATCH" Text="Šrafura… (HATCH)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+          </MenuBarItem>
+          <MenuBarItem Title="Format">
+            <MenuFlyoutItem Tag="CMD:LAYER" Text="Slojevi… (LAYER)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:LINETYPE" Text="Tip linije… (LINETYPE)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:UNITS" Text="Jedinice… (UNITS)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+          </MenuBarItem>
           <MenuBarItem Title="Alati">
             <MenuFlyoutItem x:Name="CadMenuOptions" Text="Opcije…" />
+            <MenuFlyoutItem Tag="CMD:DSETTINGS" Text="Postavke crtanja… (SNAP, GRID, POLAR)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:OSNAP" Text="Postavke object snapa… (OSNAP)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+            <MenuFlyoutItem Tag="CMD:ALIASEDIT" Text="Skraćenice naredbi… (ALIASEDIT)" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
+
           </MenuBarItem>
           <MenuBarItem Title="Crtanje">
             <MenuFlyoutItem x:Name="CadMenuLine" Tag="LINE" Text="LINE — linija" IsEnabled="{x:Bind CadViewer.CanInquire, Mode=OneWay}" />
@@ -1218,10 +1250,6 @@
                          AcceptsReturn="True" TextWrapping="Wrap" Height="64" FontSize="14" MinHeight="0" Padding="8,6"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          PlaceholderText="Upišite tekst (više redaka: Enter)" />
-                <Button x:Name="CadVectorTextOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
-                        Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
-                        IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
-                        ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst" />
                 <Grid ColumnDefinitions="92,*" RowSpacing="4" ColumnSpacing="6">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -1319,6 +1347,13 @@
                 </Grid>
                 <Button x:Name="CadVectorTextToCurveButton" Content="Tekst na krivulji…" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
                         ToolTipService.ToolTip="Otvara zaseban prozor za tekst na krivulji (dužina, luk, kružnica, polilinija, elipsa, spline)" />
+                <!-- Na dnu kartice; kad ima neprimijenjenih izmjena, gumb se oboji narančasto i podebljava. -->
+                <Button x:Name="CadVectorTextOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,7" Margin="0,6,0,0"
+                        Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
+                        IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
+                        Background="{x:Bind ApplyButtonBrush(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
+                        FontWeight="{x:Bind ApplyButtonWeight(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
+                        ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst (svijetli narančasto kad ima neprimijenjenih izmjena)" />
               </StackPanel>
             </ScrollViewer>
             <!-- Desni rub: povlačenjem se kartica širi (260–800 px). -->
@@ -1349,10 +1384,6 @@
                          AcceptsReturn="True" TextWrapping="Wrap" Height="64" FontSize="14" MinHeight="0" Padding="8,6"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          PlaceholderText="Upišite tekst" />
-                <Button x:Name="CadVectorTextCurveOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
-                        Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
-                        IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
-                        ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst" />
                 <Grid ColumnDefinitions="92,*" RowSpacing="4" ColumnSpacing="6">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -1463,6 +1494,12 @@
                         Visibility="{x:Bind CadViewer.IsVectorTextCreating, Mode=OneWay}"
                         IsEnabled="{x:Bind CadViewer.VectorText.CurveSelected, Mode=OneWay}"
                         ToolTipService.ToolTip="Dostupno kad je krivulja odabrana" />
+                <Button x:Name="CadVectorTextCurveOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,7" Margin="0,6,0,0"
+                        Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
+                        IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
+                        Background="{x:Bind ApplyButtonBrush(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
+                        FontWeight="{x:Bind ApplyButtonWeight(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
+                        ToolTipService.ToolTip="Primijeni izmjene na odabrani tekst (svijetli narančasto kad ima neprimijenjenih izmjena)" />
               </StackPanel>
             </ScrollViewer>
             <Thumb x:Name="CadVectorTextCurveResizeThumb" Grid.RowSpan="2" Width="6" HorizontalAlignment="Right" Opacity="0"
@@ -1866,8 +1903,9 @@
                    otvoren, ne za ostale limove iste vrste. Dok je lim otvoren nema desnog panela, pa su svojstva
                    u kartici uz gumb s ikonom. -->
               <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <TextBlock Text="Lim" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Vertical" Spacing="0">
+                  <TextBlock Text="Lim" FontSize="10" HorizontalAlignment="Center" Margin="0,1,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button IsEnabled="{x:Bind ViewModel.Nesting.CanEditSheetSpacing, Mode=OneWay}"
                       ToolTipService.ToolTip="Svojstva OVOG lima: margina od ruba, razmak komada, iskoristivost. Ne vrijedi za ostale limove.">
                 <FontIcon Glyph="&#xE713;" FontSize="16" />
@@ -1927,6 +1965,7 @@
                   </Button>
                 </Border>
                 </StackPanel>
+                </StackPanel>
               </Border>
 
               <!-- Redoslijed rezanja: najviše jedna strategija pritisnuta. Klik = odmah primijeni (uz potvrdu);
@@ -1934,8 +1973,9 @@
               <AppBarSeparator />
               <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0"
                       Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasCutOrderStrategies)}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <TextBlock Text="Rezanje" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Vertical" Spacing="0">
+                  <TextBlock Text="Rezanje" FontSize="10" HorizontalAlignment="Center" Margin="0,1,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="2">
                 <Border Background="Transparent" ToolTipService.ToolTip="Redoslijed rezanja: red po red (primijeni na komade ovog lima, traži potvrdu)">
                   <ToggleButton Tag="row-by-row" Click="OnCutOrderStrategyClick" Width="38" Height="34" Padding="0"
                                 IsChecked="{x:Bind ViewModel.Nesting.CutOrderIsRowByRow, Mode=OneWay}">
@@ -1966,13 +2006,15 @@
                   </ToggleButton>
                 </Border>
                 </StackPanel>
+                </StackPanel>
               </Border>
 
               <!-- Raspored: način slaganja (redovi / NFP) + „Komad u rupi" uz njega — bitno za početak. -->
               <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0"
                       Visibility="{x:Bind controls:SheetFormat.When(ViewModel.Nesting.HasArrangeStrategies)}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <TextBlock Text="Raspored" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Vertical" Spacing="0">
+                  <TextBlock Text="Raspored" FontSize="10" HorizontalAlignment="Center" Margin="0,1,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="2">
                 <Border Background="Transparent" ToolTipService.ToolTip="Raspored: po redovima (brzo, pravokutni gabariti)">
                   <ToggleButton Tag="rows" Click="OnArrangeStrategyClick" Width="38" Height="34" Padding="0" IsEnabled="{x:Bind ViewModel.Nesting.CanChangeArrangeStrategy, Mode=OneWay}"
                                 IsChecked="{x:Bind ViewModel.Nesting.ArrangeIsRows, Mode=OneWay}">
@@ -2010,12 +2052,14 @@
                   </StackPanel>
                 </Border>
                 </StackPanel>
+                </StackPanel>
               </Border>
 
               <!-- Slaganje: naredbe nad limom/grupom; desno od njih dodatno ubacivanje u rupe. -->
               <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0,2,0">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <TextBlock Text="Slaganje" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Vertical" Spacing="0">
+                  <TextBlock Text="Slaganje" FontSize="10" HorizontalAlignment="Center" Margin="0,1,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="2">
                 <Border Background="Transparent" ToolTipService.ToolTip="POPUNI: preostale komade CIJELE grupe rasporedi na prazne pa na nove limove (zalihe redom kojim su upisane). Radi samo dok su limovi grupe prazni.">
                   <Button Command="{x:Bind ViewModel.Nesting.FillOpenGroupCommand}" Width="38" Height="34" Padding="0">
                     <FontIcon Glyph="&#xE8A9;" FontSize="16" />
@@ -2042,6 +2086,7 @@
                   </Button>
                 </Border>
                 </StackPanel>
+                </StackPanel>
               </Border>
 
               </StackPanel>
@@ -2064,23 +2109,25 @@
                 </Canvas></Viewbox>
               </Button>
             </Border>
-            <Border Background="Transparent"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}">
-              <Button Command="{x:Bind ViewModel.Nesting.PreviewSheetGCodeCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <FontIcon Glyph="&#xE7B3;" FontSize="14" />
-                  <TextBlock Text="Pregled G-koda" />
-                </StackPanel>
+            <TextBlock Text="G-kod" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,0" />
+            <Border Background="Transparent" ToolTipService.ToolTip="Pregled G-koda odabranog lima (bez snimanja)">
+              <Button Command="{x:Bind ViewModel.Nesting.PreviewSheetGCodeCommand}" Width="32" Height="32" Padding="0">
+                <Viewbox Width="22" Height="22">
+                  <Canvas Width="20" Height="20">
+                    <Path Data="M1,10 Q10,1 19,10 Q10,19 1,10 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                    <Ellipse Canvas.Left="6.5" Canvas.Top="6.5" Width="7" Height="7" Fill="{StaticResource CadAccentBrush}" />
+                  </Canvas>
+                </Viewbox>
               </Button>
             </Border>
-            <Border Background="Transparent"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.Nesting.ExportSheetGCodeBlockedReason, Mode=OneWay}">
-              <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}"
-                      Style="{ThemeResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <FontIcon Glyph="&#xE7B8;" FontSize="14" />
-                  <TextBlock Text="G-code" />
-                </StackPanel>
+            <Border Background="Transparent" ToolTipService.ToolTip="Snimi G-kod odabranog lima u datoteku">
+              <Button Command="{x:Bind ViewModel.Nesting.ExportSheetGCodeCommand}" Width="32" Height="32" Padding="0">
+                <Viewbox Width="22" Height="22">
+                  <Canvas Width="20" Height="20">
+                    <Path Data="M3,3 H14 L17,6 V17 H3 Z M6,3 V7 H12 V3" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                    <Path Data="M6,11 H14 V17 H6 Z" Fill="{StaticResource CadAccentBrush}" />
+                  </Canvas>
+                </Viewbox>
               </Button>
             </Border>
           </StackPanel>
@@ -2249,14 +2296,14 @@
     </Grid>
 
     <!-- ======== Galerija dijelova (ADR-019) ======== -->
-    <controls:PartGalleryView Grid.Row="2" MaxHeight="132"
+    <controls:PartGalleryView x:Name="JobGallery" Grid.Row="2" MaxHeight="132"
         Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}" />
 
     <controls:PanelSplitter Grid.Row="3" Height="6" Orientation="Horizontal"
         Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}" />
 
     <!-- ======== Output Console ======== -->
-    <Grid Grid.Row="4" Background="{ThemeResource LayerFillColorDefaultBrush}"
+    <Grid x:Name="JobConsole" Grid.Row="4" Background="{ThemeResource LayerFillColorDefaultBrush}"
           Visibility="{x:Bind BoolToVisibility(ViewModel.IsJobMode), Mode=OneWay}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />

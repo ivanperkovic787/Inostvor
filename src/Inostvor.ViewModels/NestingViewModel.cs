@@ -4389,7 +4389,7 @@ public sealed partial class NestingViewModel : ObservableObject
             return Unclassified.Count == 0
                 ? groups
                 : string.Create(CultureInfo.InvariantCulture,
-                    $"{groups} · {Unclassified.Count} {CroatianPlural.Of(Unclassified.Count, "pozicija", "pozicije", "pozicija")} bez klasifikacije");
+                    $"{groups} · {Unclassified.Count} {CroatianPlural.Of(Unclassified.Count, "pozicija", "pozicije", "pozicija")} nije za nesting");
         }
     }
 }

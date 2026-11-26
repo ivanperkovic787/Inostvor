@@ -38,6 +38,7 @@ Inostvor.Rendering.Skia.SceneRenderer.ElementColors.get -> Inostvor.Rendering.Sk
 Inostvor.Rendering.Skia.SceneRenderer.ElementColors.set -> void
 Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.get -> SkiaSharp.SKColor?
 Inostvor.Rendering.Skia.SceneRenderer.BackgroundOverride.set -> void
+Inostvor.Rendering.Skia.SceneRenderer.SetSheetColors(int? fill, int? edge) -> void
 Inostvor.Rendering.Skia.SceneRenderer.FillOverride.get -> SkiaSharp.SKColor?
 Inostvor.Rendering.Skia.SceneRenderer.FillOverride.set -> void
 Inostvor.Rendering.PartColor
@@ -81,6 +82,9 @@ Inostvor.Rendering.Scene.RenderScene.SelectionRect.init -> void
 Inostvor.Rendering.Scene.RenderScene.SelectedContourIds.get -> System.Collections.Generic.IReadOnlyCollection<int>!
 Inostvor.Rendering.Scene.RenderScene.SelectedContourIds.init -> void
 Inostvor.Rendering.Scene.RenderScene.IsContourSelected(int contourId) -> bool
+Inostvor.Rendering.Scene.RenderScene.KeepSheetContourIds.get -> System.Collections.Generic.IReadOnlyCollection<int>!
+Inostvor.Rendering.Scene.RenderScene.KeepSheetContourIds.init -> void
+Inostvor.Rendering.Scene.RenderScene.IsKeepSheet(int contourId) -> bool
 Inostvor.Rendering.Scene.RenderScene.ExcludedContours.get -> System.Collections.Generic.IReadOnlyCollection<Inostvor.Core.Model.Geometry.Contour!>!
 Inostvor.Rendering.Scene.RenderScene.ExcludedContours.init -> void
 Inostvor.Rendering.Scene.RenderScene.IsExcluded(Inostvor.Core.Model.Geometry.Contour! contour) -> bool

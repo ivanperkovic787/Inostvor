@@ -702,9 +702,19 @@ public sealed partial class CadViewerViewModel
         }
 
         var folder = state.Folder.Trim().Trim('"');
+        if (folder.Length == 0 && state.AddToJob)
+        {
+            // „Dodaj u JOB” bez mape: partovi idu izravno u JOB; datoteke ostaju u internoj mapi aplikacije (izvor pozicija), ne u korisnikovoj mapi.
+            folder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Inostvor",
+                "JobParts",
+                FormattableString.Invariant($"{DateTime.Now:yyyyMMdd-HHmmss}"));
+        }
+
         if (folder.Length == 0 || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
-            return "Odaberite ispravnu mapu.";
+            return "Odaberite ispravnu mapu (ili uključite „Dodaj u JOB” i ostavite mapu praznom).";
         }
 
         var name = state.BaseName.Trim();

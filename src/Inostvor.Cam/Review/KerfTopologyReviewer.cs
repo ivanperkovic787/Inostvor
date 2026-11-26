@@ -37,9 +37,9 @@ internal sealed class KerfTopologyReviewer : IManufacturingReviewer
         var findings = new List<ManufacturingFinding>();
         foreach (var contour in contours)
         {
-            if (contour.Kind == ContourKind.Open)
+            if (contour.Kind == ContourKind.Open || contour.CutOnLine)
             {
-                continue; // otvorene konture se režu po središnjici bez kerfa (M5)
+                continue; // otvorene konture i „Rez po liniji" režu se po nominalnoj liniji bez kerfa (M5)
             }
 
             var rings = _kerf.Offset(contour, technology.KerfWidth, technology.OffsetTessellationTolerance);

@@ -319,6 +319,14 @@ public sealed partial class JobViewModel : ObservableObject
         BatchApply(targets, t => t.ApplyTechnology(entry));
     }
 
+    /// <summary>Namjena konture nad selekcijom: JEDNA transakcija (jedna reobrada, jedan Undo korak).</summary>
+    public void BatchSetContourPurpose(IReadOnlyList<PartItemViewModel> targets, ContourPurpose purpose)
+        => BatchApply(targets, t => t.SetContourPurpose(purpose));
+
+    /// <summary>Strana lead-in/out za sve odabrane pozicije — jedan Undo korak (isti obrazac kao namjena).</summary>
+    public void BatchSetLeadSide(IReadOnlyList<PartItemViewModel> targets, LeadSide side)
+        => BatchApply(targets, t => t.SetLeadSide(side));
+
     /// <summary>ADR-036: batch Quantity nad selekcijom. Quantity NIJE u Technology lookup ključu (ADR-034) — ne dira tehnologiju.</summary>
     public void BatchSetQuantity(IReadOnlyList<PartItemViewModel> targets, int quantity)
         => BatchApply(targets, t => t.Quantity = quantity);
@@ -482,6 +490,8 @@ public sealed partial class JobViewModel : ObservableObject
         {
             Source = PartSource.FromDxf(version.Id),
             ExcludedContourIds = [],
+            KeepSheetContourIds = [], // Id-ovi kontura vrijede samo za staru geometriju
+            CutOnLineContourIds = [],
         });
         PruneDxfSources();
         _pendingEditDescription = "Zamjena geometrije";

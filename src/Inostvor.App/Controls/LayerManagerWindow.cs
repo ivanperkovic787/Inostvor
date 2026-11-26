@@ -30,6 +30,14 @@ internal sealed class LayerManagerWindow : Window
     private static extern uint GetDpiForWindow(nint hWnd);
 #pragma warning restore SYSLIB1054
 
+    /// <summary>Čini <paramref name="child"/> vlasnikom-podređenim prozoru <paramref name="owner"/> (ostaje iznad njega, bez stavke na traci zadataka).</summary>
+    internal static void SetOwner(Window child, Window owner)
+        => _ = SetWindowLongPtr(WinRT.Interop.WindowNative.GetWindowHandle(child), GwlpHwndParent, WinRT.Interop.WindowNative.GetWindowHandle(owner));
+
+    /// <summary>Faktor DPI-ja prozora (1,0 = 96 DPI).</summary>
+    internal static double DpiScale(Window window)
+        => Math.Max(1.0, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0);
+
     private static string[] Linetypes => [.. Inostvor.Cad.CadEntityStyle.AvailableLinetypes];
 
     private static readonly int[] Lineweights = [-3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];

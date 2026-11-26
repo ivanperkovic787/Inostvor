@@ -20,6 +20,7 @@ public sealed class SceneRenderer : IDisposable
     private static readonly SKColor OuterColor = new(0x4E, 0xC9, 0xB0);       // teal — vanjske
     private static readonly SKColor HoleColor = new(0x56, 0x9C, 0xD6);        // plava — rupe
     private static readonly SKColor OpenColor = new(0xD1, 0x9A, 0x66);        // narančasta — otvorene
+    private static readonly SKColor VirtualSheetOutlineColor = new(0x8C, 0x96, 0xA0); // neutralno sivo-plava — okvir lima, ne miješa se s pierce/lead
     private static readonly SKColor UnclassifiedColor = new(0x80, 0x80, 0x80);
     private static readonly SKColor HighlightColor = new(0xFF, 0xD7, 0x00);   // žuta — selekcija
     private static readonly SKColor ErrorMarkerColor = new(0xF4, 0x47, 0x47);
@@ -454,6 +455,13 @@ public sealed class SceneRenderer : IDisposable
     /// guta sitnu geometriju. Podloga se inače uvijek čisti, pa je bez ovoga bila zapečena u bitmap.
     /// </summary>
     public SKColor? BackgroundOverride { get; set; }
+
+    /// <summary>Korisničke boje lima (ispuna i rub), 0xRRGGBB. <c>null</c> = zadana boja.</summary>
+    public void SetSheetColors(int? fill, int? edge)
+    {
+        _sheetFill.Color = ToSk(fill, SheetFillColor);
+        _sheetEdge.Color = ToSk(edge, SheetEdgeColor);
+    }
 
     private SceneElementColors? _elementColors;
 
@@ -1110,7 +1118,7 @@ public sealed class SceneRenderer : IDisposable
 
         _stroke.Color = rgbFound
             ? new SKColor((byte)(layerRgb >> 16), (byte)(layerRgb >> 8), (byte)layerRgb)
-            : ColorFor(item.Contour.Kind);
+            : IsVirtualSheetOutline(item.Contour) || scene.IsKeepSheet(item.Contour.Id) ? VirtualSheetOutlineColor : ColorFor(item.Contour.Kind);
         var hundredths = 0;
         var weightFound = scene.ShowLineweights && unclassified
             && (scene.ContourLineweights.TryGetValue(item.Contour.Id, out hundredths)
@@ -1961,6 +1969,8 @@ public sealed class SceneRenderer : IDisposable
     private void DrawFillGroup(
         SKCanvas canvas, Camera2D camera, IReadOnlyList<Contour> contours, SKColor color, RenderScene? exclusions = null)
     {
+        // „Zadrži lim": vanjska kontura je rub lima (ne reže se), a unutarnje se režu normalno — ispuna je zato ista kao
+        // inače (lim ispunjen, rupe prozirne); razlika je samo u boji obruba (v. VirtualSheetOutlineColor).
         using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
         var any = false;
         foreach (var contour in contours)
@@ -2243,6 +2253,10 @@ public sealed class SceneRenderer : IDisposable
                 return 0;
         }
     }
+
+    /// <summary>Virtualni radni okvir lima (Single Part): Id int.MinValue, sloj „SHEET".</summary>
+    private static bool IsVirtualSheetOutline(Contour contour)
+        => contour.Id == int.MinValue && string.Equals(contour.Layer, "SHEET", StringComparison.Ordinal);
 
     private static SKColor ColorFor(ContourKind kind) => kind switch
     {

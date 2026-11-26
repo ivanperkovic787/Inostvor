@@ -118,6 +118,67 @@ public sealed class PartProcessor : IPartProcessor
             }
         }
 
+        // „Zadrži lim": CAM ulaz se mapira (vanjska kontura = rub lima, ne reže se; unutarnje se režu); geometrija i
+        // PartResult.Contours ostaju izvorni. Mapiranje je PRIJE cache-a: otisak sadrži KeepSheetContourIds.
+        if (part.KeepSheetContourIds.Count > 0 || part.CutOnLineContourIds.Count > 0 || part.LeadSide != LeadSide.Auto)
+        {
+            cuttable = ContourPurposeMapper.Apply(
+                cuttable, part.KeepSheetContourIds, part.CutOnLineContourIds, part.LeadSide,
+                out var ignoredKeepSheet, out var innerKept, out var ignoredOnLine);
+            foreach (var ignoredId in ignoredOnLine)
+            {
+                review.Add(new ManufacturingFinding(
+                    ValidationSeverity.Warning, "ONLINE_IGNORED",
+                    FormattableString.Invariant(
+                        $"Kontura #{ignoredId}: „Rez po liniji“ se ne primjenjuje — kontura nije u rezu. Reže se kao i inače."),
+                    ignoredId, null, []));
+            }
+
+            foreach (var ignoredId in ignoredKeepSheet)
+            {
+                review.Add(new ManufacturingFinding(
+                    ValidationSeverity.Warning, "KEEPSHEET_IGNORED",
+                    FormattableString.Invariant(
+                        $"Kontura #{ignoredId}: „Zadrži lim“ se ne primjenjuje — nije zatvorena vanjska kontura u rezu. Reže se kao i inače."),
+                    ignoredId, null, []));
+            }
+
+            var openingIds = new List<int>();
+            foreach (var (ownerId, inner) in innerKept.OrderBy(p => p.Key))
+            {
+                if (inner > 0)
+                {
+                    review.Add(new ManufacturingFinding(
+                        ValidationSeverity.Info, "KEEPSHEET_OUTER_SKIPPED",
+                        FormattableString.Invariant(
+                            $"Kontura #{ownerId} (Zadrži lim): rub lima se ne reže; {inner} unutarnjih kontura reže se normalno."),
+                        ownerId, null, []));
+                }
+                else
+                {
+                    openingIds.Add(ownerId);
+                }
+            }
+
+            // Jedan sažeti nalaz za sve otvore (npr. perforacija s 300+ kružnica), ne po jedan red po konturi.
+            if (openingIds.Count == 1)
+            {
+                review.Add(new ManufacturingFinding(
+                    ValidationSeverity.Info, "KEEPSHEET_AS_OPENING",
+                    FormattableString.Invariant(
+                        $"Kontura #{openingIds[0]} (Zadrži lim): nema unutarnjih kontura, pa se reže kao otvor u limu (kerf i lead s materijalne strane)."),
+                    openingIds[0], null, []));
+            }
+            else if (openingIds.Count > 1)
+            {
+                review.Add(new ManufacturingFinding(
+                    ValidationSeverity.Info, "KEEPSHEET_AS_OPENING",
+                    FormattableString.Invariant(
+                        $"Zadrži lim: {openingIds.Count} kontura nema unutarnjih kontura, pa se režu kao otvori u limu (kerf i lead s materijalne strane)."),
+                    openingIds[0], null, []));
+            }
+        }
+
         try
         {
             // ADR-035 Inc 1 (B2): skupi korak. Ako je Layer-1 cache dostupan, dohvati po PartProcessingFingerprint;

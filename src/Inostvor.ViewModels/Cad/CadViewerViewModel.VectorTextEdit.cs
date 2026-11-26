@@ -42,6 +42,19 @@ public sealed partial class CadViewerViewModel
     /// <summary>Kartica je otvorena za uređivanje postavljenog teksta (dvoklik).</summary>
     public bool IsVectorTextEditing => _vectorTextEdit is not null;
 
+    private string _vectorTextEditBaseline = string.Empty;
+
+    /// <summary>U kartici ima izmjena koje još nisu primijenjene na tekst (gumb „Primijeni izmjene” tada treba privući pažnju).</summary>
+    public bool IsVectorTextEditDirty => _vectorTextEdit is not null
+        && !string.Equals(VectorTextEditSignature(), _vectorTextEditBaseline, StringComparison.Ordinal);
+
+    private string VectorTextEditSignature()
+    {
+        var s = _vectorText;
+        return FormattableString.Invariant(
+            $"{s.Text}|{s.Family}|{s.Height}|{s.Spacing}|{s.ModeIndex}|{s.Alignment}|{s.Stretch}|{s.Margin}|{s.VerticalStretch}|{s.HorizontalStretch}|{s.Placement}|{s.Offset}|{s.OtherSide}|{s.AlignToCurve}|{_vectorTextEditCurve?.Id}");
+    }
+
     /// <summary>Kartica služi stvaranju novog teksta (ne uređivanju): tek tada se nude odabir krivulje i „Stvori”.</summary>
     public bool IsVectorTextCreating => _tool is CadVectorTextTool;
 
@@ -74,7 +87,10 @@ public sealed partial class CadViewerViewModel
         s.AlignToCurve = spec.AlignToCurve;
         s.Hint = "VTEXT Promjene se vide uživo; Enter ili „Primijeni izmjene” potvrđuje (Esc odustaje).";
         _vectorTextEdit = text;
+        _vectorTextEditCurve = null;
+        _vectorTextEditBaseline = VectorTextEditSignature();
         UpdateVectorTextEditPreview();
+        Raise(nameof(IsVectorTextEditDirty));
         Raise(nameof(IsVectorTextEditing));
         Raise(nameof(IsVectorTextCreating));
         Raise(nameof(IsVectorTextActive));
@@ -111,6 +127,7 @@ public sealed partial class CadViewerViewModel
             return;
         }
 
+        Raise(nameof(IsVectorTextEditDirty));
         var rebuilt = RebuildEditedVectorText(out var failure);
         _vectorText.Problem = rebuilt is null ? failure ?? string.Empty : string.Empty;
         List<ScenePreviewPath> paths = [];

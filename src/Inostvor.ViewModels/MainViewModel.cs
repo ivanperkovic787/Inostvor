@@ -1400,7 +1400,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
 
             // ADR-024: isključene konture prikazane PRIGUŠENO (NE REZATI) — geometrija ostaje.
             var excluded = part.ExcludedContourIds.Select(c => c.Value).ToList();
-            Viewport.SetScene(new RenderScene(result.Contours, issues, excluded));
+            Viewport.SetScene(new RenderScene(result.Contours, issues, excluded)
+            {
+                KeepSheetContourIds = [.. part.KeepSheetContourIds.Select(c => c.Value)],
+            });
             // Nalaz 7.3b (correctness, ne UX): putanja izračunata za PRIJAŠNJU klasifikaciju ne smije se ni
             // crtati ni izvesti. Promjena materijala/debljine ne uklanja snimku tehnologije, samo je čini
             // nekompatibilnom, pa je Job i dalje crtao rez za 2 mm na dijelu od 8 mm — a `CanExportGCode` čita

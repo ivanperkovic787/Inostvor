@@ -102,6 +102,63 @@ public sealed record Part
     public IReadOnlyList<ContourId> ExcludedContourIds { get; init; } = [];
 
     /// <summary>
+    /// Vanjske konture s namjenom „ZADRŽI LIM": unutarnji komad je otpad (slug), a koristan je lim oko konture.
+    /// U CAM-u se takva kontura reže kao RUPA (kerf s materijalne strane, ulaz u otpadu), a sve unutar nje se ne reže.
+    /// Zadano prazno = „Zadrži komad" za sve konture (postojeće ponašanje). Geometrija i klasifikacija se ne mijenjaju.
+    /// </summary>
+    public IReadOnlyList<ContourId> KeepSheetContourIds { get; init; } = [];
+
+    /// <summary>
+    /// Konture s namjenom „REZ PO LINIJI": CAM reže po nominalnoj geometriji (kerf 0, bez kompenzacije iz klasifikacije).
+    /// Zadano prazno. Uz <see cref="KeepSheetContourIds"/> čini cijeli model namjene; kontura je u NAJVIŠE jednoj od dvije
+    /// liste (ostalo = „Zadrži komad") — to jamči <see cref="WithPurpose"/>. Stariji JOB-ovi nemaju polje → prazno.
+    /// </summary>
+    public IReadOnlyList<ContourId> CutOnLineContourIds { get; init; } = [];
+
+    /// <summary>
+    /// Strana lead-in/out za SVE zatvorene konture ovog dijela. Zadano <see cref="Project.LeadSide.Auto"/> (prema klasifikaciji),
+    /// pa stariji JOB-ovi bez polja zadržavaju ponašanje. NEOVISNO o strani kerfa i o namjeni konture.
+    /// </summary>
+    public LeadSide LeadSide { get; init; } = LeadSide.Auto;
+
+    /// <summary>Namjena konture; sve što nije izričito označeno je „Zadrži komad".</summary>
+    public ContourPurpose PurposeOf(int contourId)
+    {
+        if (KeepSheetContourIds.Any(c => c.Value == contourId))
+        {
+            return ContourPurpose.KeepSheet;
+        }
+
+        return CutOnLineContourIds.Any(c => c.Value == contourId) ? ContourPurpose.CutOnLine : ContourPurpose.KeepPiece;
+    }
+
+    /// <summary>
+    /// Nova kopija dijela s postavljenom namjenom za zadane konture (ostale konture netaknute). Kontura nikad ne završi
+    /// u obje liste. Liste ostaju sortirane po Id-u (determinizam).
+    /// </summary>
+    public Part WithPurpose(IEnumerable<int> contourIds, ContourPurpose purpose)
+    {
+        ArgumentNullException.ThrowIfNull(contourIds);
+        var ids = contourIds.ToHashSet();
+        var keepSheet = KeepSheetContourIds.Where(c => !ids.Contains(c.Value)).Select(c => c.Value).ToHashSet();
+        var onLine = CutOnLineContourIds.Where(c => !ids.Contains(c.Value)).Select(c => c.Value).ToHashSet();
+        if (purpose == ContourPurpose.KeepSheet)
+        {
+            keepSheet.UnionWith(ids);
+        }
+        else if (purpose == ContourPurpose.CutOnLine)
+        {
+            onLine.UnionWith(ids);
+        }
+
+        return this with
+        {
+            KeepSheetContourIds = [.. keepSheet.OrderBy(v => v).Select(v => new ContourId(v))],
+            CutOnLineContourIds = [.. onLine.OrderBy(v => v).Select(v => new ContourId(v))],
+        };
+    }
+
+    /// <summary>
     /// Nalaz 7.5: otisak CAM-ulaza (<see cref="Abstractions.PartProcessingFingerprint"/>) ZA KOJI je operater
     /// izričito potvrdio da rezultat smije odstupati od DXF-a (rupe uže od kerfa nestaju, kerf ostavlja most).
     /// <c>null</c> = nije potvrđeno.

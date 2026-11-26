@@ -554,6 +554,28 @@ Inostvor.Core.Model.Project.Part.OriginOffset.get -> Inostvor.Kernel.Primitives.
 Inostvor.Core.Model.Project.Part.OriginOffset.init -> void
 Inostvor.Core.Model.Project.Part.ExcludedContourIds.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourId>!
 Inostvor.Core.Model.Project.Part.ExcludedContourIds.init -> void
+Inostvor.Core.Model.Project.Part.KeepSheetContourIds.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourId>!
+Inostvor.Core.Model.Project.Part.KeepSheetContourIds.init -> void
+Inostvor.Core.Model.Project.Part.CutOnLineContourIds.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Geometry.ContourId>!
+Inostvor.Core.Model.Project.Part.CutOnLineContourIds.init -> void
+Inostvor.Core.Model.Project.Part.PurposeOf(int contourId) -> Inostvor.Core.Model.Project.ContourPurpose
+Inostvor.Core.Model.Project.Part.WithPurpose(System.Collections.Generic.IEnumerable<int>! contourIds, Inostvor.Core.Model.Project.ContourPurpose purpose) -> Inostvor.Core.Model.Project.Part!
+Inostvor.Core.Model.Project.ContourPurpose
+Inostvor.Core.Model.Project.ContourPurpose.KeepPiece = 0 -> Inostvor.Core.Model.Project.ContourPurpose
+Inostvor.Core.Model.Project.ContourPurpose.KeepSheet = 1 -> Inostvor.Core.Model.Project.ContourPurpose
+Inostvor.Core.Model.Project.ContourPurpose.CutOnLine = 2 -> Inostvor.Core.Model.Project.ContourPurpose
+Inostvor.Core.Model.Geometry.Contour.CutOnLine.get -> bool
+Inostvor.Core.Model.Geometry.Contour.CutOnLine.init -> void
+Inostvor.Core.Model.Geometry.Contour.WithCutOnLine(bool cutOnLine) -> Inostvor.Core.Model.Geometry.Contour!
+Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Project.LeadSide.Auto = 0 -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Project.LeadSide.Inside = 1 -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Project.LeadSide.Outside = 2 -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Project.Part.LeadSide.get -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Project.Part.LeadSide.init -> void
+Inostvor.Core.Model.Geometry.Contour.LeadSide.get -> Inostvor.Core.Model.Project.LeadSide
+Inostvor.Core.Model.Geometry.Contour.LeadSide.init -> void
+Inostvor.Core.Model.Geometry.Contour.WithLeadSide(Inostvor.Core.Model.Project.LeadSide leadSide) -> Inostvor.Core.Model.Geometry.Contour!
 Inostvor.Core.Model.Project.Part.RotationDegrees.get -> double
 Inostvor.Core.Model.Project.Part.RotationDegrees.init -> void
 Inostvor.Core.Services.OriginAnchor

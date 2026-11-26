@@ -74,6 +74,37 @@ public sealed class PartFingerprintService : IPartFingerprintService
 
         builder.Append('\n');
 
+        // Namjena konture „Zadrži lim" mijenja putanju → u otisak (sortirano). Prazno = zadano; red se dodaje samo kad
+        // postoji, da otisci postojećih poslova ostanu NEPROMIJENJENI (cache i potvrde odstupanja ostaju valjani).
+        if (part.KeepSheetContourIds.Count > 0)
+        {
+            builder.Append("keepsheet=");
+            foreach (var id in part.KeepSheetContourIds.Select(c => c.Value).OrderBy(v => v))
+            {
+                builder.Append(id).Append(',');
+            }
+
+            builder.Append('\n');
+        }
+
+        // „Rez po liniji" (kerf 0 po konturi) mijenja putanju → u otisak, uz isto pravilo: red samo kad postoji.
+        // Strana lead-in/out mijenja položaj proboda → u otisak, red samo kad nije zadano (Auto = nepromijenjen otisak).
+        if (part.LeadSide != Model.Project.LeadSide.Auto)
+        {
+            builder.Append("leadside=").Append((int)part.LeadSide).Append('\n');
+        }
+
+        if (part.CutOnLineContourIds.Count > 0)
+        {
+            builder.Append("onlinecut=");
+            foreach (var id in part.CutOnLineContourIds.Select(c => c.Value).OrderBy(v => v))
+            {
+                builder.Append(id).Append(',');
+            }
+
+            builder.Append('\n');
+        }
+
         // ADR-016: bez tehnologije = geometrija-only otisak. Dodjela tehnologije mijenja otisak
         // → reprocess proizvede putanju; to je jedini mehanizam invalidacije CAM rezultata.
         builder.Append(part.Technology is null

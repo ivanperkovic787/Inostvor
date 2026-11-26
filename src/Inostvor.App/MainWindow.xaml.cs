@@ -25,6 +25,30 @@ public sealed partial class MainWindow : Window
         Inostvor.App.Services.CadUiColors.LoadAndApply(); // akcentna boja ikona iz korisničkih postavki (zadano narančasta)
         CadCanvas.BackgroundRgb = Inostvor.App.Services.CadUiColors.BackgroundRgb;
         Inostvor.App.Services.CadUiColors.BackgroundChanged += rgb => CadCanvas.BackgroundRgb = rgb;
+        void ApplyJobColors()
+        {
+            var bg = Inostvor.App.Services.CadUiColors.JobBackgroundRgb;
+            var fill = Inostvor.App.Services.CadUiColors.JobSheetFillRgb;
+            var edge = Inostvor.App.Services.CadUiColors.JobSheetEdgeRgb;
+            JobCanvas.ApplyJobColors(bg, fill, edge);
+            SinglePartCanvas.ApplyJobColors(bg, fill, edge);
+            NestingSheetCanvas.ApplyJobColors(bg, fill, edge);
+            ApplyPanel(JobToolbar, "toolbar");
+            ApplyPanel(JobMainGrid, "side");
+            ApplyPanel(JobConsole, "console");
+            var galleryColor = Inostvor.App.Services.CadUiColors.PanelColor("gallery", out var galleryDark);
+            JobGallery.ApplyBackground(galleryColor, galleryDark);
+        }
+
+        static void ApplyPanel(Panel panel, string key)
+        {
+            var color = Inostvor.App.Services.CadUiColors.PanelColor(key, out var dark);
+            panel.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(color);
+            panel.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        }
+
+        ApplyJobColors();
+        Inostvor.App.Services.CadUiColors.JobColorsChanged += ApplyJobColors;
         CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
         Inostvor.App.Services.CadUiColors.ElementsChanged += () =>
             CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
@@ -38,6 +62,9 @@ public sealed partial class MainWindow : Window
                 {
                     DisableFocusOnButtons(host);
                 }
+
+                // Zasivljeni gumbi moraju i dalje pokazivati opis (WinUI ga inače ne prikazuje nad onemogućenim gumbom).
+                Controls.DisabledTooltips.Apply(root);
             };
         }
 
@@ -464,6 +491,23 @@ public sealed partial class MainWindow : Window
 
         // Alati → Opcije (CAD izbornik) i desni klik na alatnu traku svakog moda otvaraju isti dijalog.
         CadMenuOptions.Click += (_, _) => OpenOptions(Controls.OptionsMode.Cad);
+
+        // Stavke izbornika s Tag="CMD:NAZIV" izvode naredbu kao da je upisana u naredbeni redak (isti put kao alias).
+        foreach (var menu in CadMenuBar.Items)
+        {
+            foreach (var entry in menu.Items.OfType<MenuFlyoutItem>())
+            {
+                if (entry.Tag is string tag && tag.StartsWith("CMD:", StringComparison.Ordinal))
+                {
+                    var command = tag[4..];
+                    entry.Click += (_, _) =>
+                    {
+                        CadViewer.RunCommandByName(command);
+                        FocusCadCommandLineDeferred();
+                    };
+                }
+            }
+        }
         CadToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.Cad);
         JobToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.Job);
         SinglePartToolbar.RightTapped += (toolbar, tapped) => OnToolbarRightTapped(toolbar, tapped, Controls.OptionsMode.SinglePart);
@@ -528,6 +572,12 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsCadMode && !CadViewer.HasDocument)
             {
                 CadCanvas.RequestFit();
+            }
+
+            // Povratak u CAD (iz JOB-a): fokus ide u naredbeni redak, kao pri promjeni kartice.
+            if (e.PropertyName == nameof(MainViewModel.WorkspaceMode) && ViewModel.IsCadMode && CadViewer.HasDocument)
+            {
+                FocusCadCommandLineDeferred();
             }
 
             // Povratak iz Single Parta na OTVORENI lim: canvas lima je bio skriven (0×0) — uklopi ga ponovno.
@@ -775,6 +825,21 @@ public sealed partial class MainWindow : Window
             ViewModel.ReportRecoveryFailure(ex);
         }
     }
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ApplyDirtyBrush = new(Windows.UI.Color.FromArgb(255, 0xFF, 0x9F, 0x1C));
+
+    /// <summary>„Primijeni izmjene” (VTEXT): narančasta pozadina dok u kartici ima neprimijenjenih izmjena, inače zadani izgled gumba.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public Microsoft.UI.Xaml.Media.Brush ApplyButtonBrush(bool dirty)
+        => dirty ? ApplyDirtyBrush : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ControlFillColorDefaultBrush"];
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
+    public Windows.UI.Text.FontWeight ApplyButtonWeight(bool dirty)
+        => dirty ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
 
     /// <summary>
     /// x:Bind funkcija: bool → Visibility (WinUI x:Bind nema implicitnu konverziju). NIJE static —
@@ -1908,6 +1973,8 @@ public sealed partial class MainWindow : Window
         ReturnFocusToCadCommandLine();
     });
 
+    private void OnJobOptionsClick(object sender, RoutedEventArgs e) => OpenOptions(Controls.OptionsMode.Job);
+
     private async void OpenOptions(Controls.OptionsMode mode)
     {
         try
@@ -1953,9 +2020,10 @@ public sealed partial class MainWindow : Window
         var has = CadViewer.HasDocument;
         for (var i = 1; i < CadMenuBar.Items.Count; i++)
         {
+            // „Alati" ostaje dostupan bez crteža (Opcije); njegove stavke koje trebaju crtež gase se same (CanInquire).
             if (CadMenuBar.Items[i].Items.Count > 0)
             {
-                CadMenuBar.Items[i].IsEnabled = has;
+                CadMenuBar.Items[i].IsEnabled = has || string.Equals(CadMenuBar.Items[i].Title, "Alati", StringComparison.Ordinal);
             }
         }
 
@@ -2145,6 +2213,12 @@ public sealed partial class MainWindow : Window
     /// <summary>Postavke object snapa: OSNAP/OTRACK i vrste snapa u jednom dijalogu (Shift + desni klik → Postavke…).</summary>
     private async void OnCadSnapSettings()
     {
+        await OnCadSnapSettingsCoreAsync();
+        FocusCadCommandLineDeferred(); // dijalog je zatvoren: tipkovnica se vraća u naredbeni redak
+    }
+
+    private async Task OnCadSnapSettingsCoreAsync()
+    {
         try
         {
             var osnap = new CheckBox { Content = "Uključi object snap (F3)", IsChecked = CadViewer.IsOsnapOn };
@@ -2227,6 +2301,12 @@ public sealed partial class MainWindow : Window
     /// <summary>Postavke SELECTSIMILAR: koja svojstva moraju biti ista kao na odabranom objektu (vrsta objekta se podudara uvijek).</summary>
     private async void OnSelectSimilarSettings()
     {
+        await OnSelectSimilarSettingsCoreAsync();
+        FocusCadCommandLineDeferred();
+    }
+
+    private async Task OnSelectSimilarSettingsCoreAsync()
+    {
         try
         {
             var current = CadViewer.SelectSimilarSettings;
@@ -2282,6 +2362,12 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Drafting Settings (DSETTINGS, desni klik na SNAP/GRID/ORTHO/POLAR): razmaci, kutovi i uključenost pomagala u jednom dijalogu.</summary>
     private async void OnCadDraftingSettings()
+    {
+        await OnCadDraftingSettingsCoreAsync();
+        FocusCadCommandLineDeferred();
+    }
+
+    private async Task OnCadDraftingSettingsCoreAsync()
     {
         try
         {

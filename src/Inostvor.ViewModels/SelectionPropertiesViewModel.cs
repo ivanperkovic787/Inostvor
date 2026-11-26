@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Inostvor.Core.Model.Library;
 using Inostvor.Core.Model.Machines;
+using Inostvor.Core.Model.Project;
 
 namespace Inostvor.ViewModels;
 
@@ -184,6 +185,59 @@ public sealed class SelectionPropertiesViewModel : ObservableObject
         }
     }
 
+    // ---- Namjena konture ---- (vrijedi samo za pozicije s izračunatom geometrijom; ostale se preskaču)
+
+    /// <summary>Opcije za birač (isti redoslijed kao u izborniku).</summary>
+    public IReadOnlyList<string> ContourPurposeOptions { get; } = ["Zadrži komad", "Zadrži lim", "Rez po liniji"];
+
+    /// <summary>Svaka odabrana pozicija ima geometriju koju je moguće označiti.</summary>
+    public bool CanSetContourPurpose => _selection.Count > 0 && _selection.All(p => p.HasResult);
+
+    public bool ContourPurposeMixed => !AllSame(p => p.ContourPurposeValue);
+
+    /// <summary>Indeks odabrane opcije za ComboBox; −1 = pomiješano.</summary>
+    public int ContourPurposeIndex
+    {
+        get => ContourPurposeMixed || _selection.Count == 0 || _selection[0].ContourPurposeValue is not { } purpose
+            ? -1
+            : (int)purpose;
+        set
+        {
+            if (value < 0 || value > (int)ContourPurpose.CutOnLine || !CanSetContourPurpose
+                || (!ContourPurposeMixed && value == ContourPurposeIndex)) // anti-petlja
+            {
+                return;
+            }
+
+            _job.BatchSetContourPurpose(_selection, (ContourPurpose)value);
+            RaiseAll();
+        }
+    }
+
+    // ---- Strana lead-in/out ---- (neovisna o namjeni konture i o strani kerfa)
+
+    /// <summary>Opcije za birač strane lead-in/out.</summary>
+    public IReadOnlyList<string> LeadSideOptions { get; } = ["Automatski", "Unutra", "Izvana"];
+
+    public bool LeadSideMixed => !AllSame(p => p.LeadSideValue);
+
+    /// <summary>Indeks odabrane opcije za ComboBox; −1 = pomiješano.</summary>
+    public int LeadSideIndex
+    {
+        get => LeadSideMixed || _selection.Count == 0 ? -1 : (int)_selection[0].LeadSideValue;
+        set
+        {
+            if (value < 0 || value > (int)LeadSide.Outside || _selection.Count == 0
+                || (!LeadSideMixed && value == LeadSideIndex)) // anti-petlja
+            {
+                return;
+            }
+
+            _job.BatchSetLeadSide(_selection, (LeadSide)value);
+            RaiseAll();
+        }
+    }
+
     private bool AllSame<T>(Func<PartItemViewModel, T> selector)
     {
         if (_selection.Count == 0)
@@ -222,5 +276,10 @@ public sealed class SelectionPropertiesViewModel : ObservableObject
         OnPropertyChanged(nameof(AvailableTechnologies));
         OnPropertyChanged(nameof(TechnologyMixed));
         OnPropertyChanged(nameof(TechnologyId));
+        OnPropertyChanged(nameof(CanSetContourPurpose));
+        OnPropertyChanged(nameof(ContourPurposeMixed));
+        OnPropertyChanged(nameof(ContourPurposeIndex));
+        OnPropertyChanged(nameof(LeadSideMixed));
+        OnPropertyChanged(nameof(LeadSideIndex));
     }
 }

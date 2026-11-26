@@ -51,6 +51,7 @@ internal static class CadUiColors
         ApplyAccent(hex);
         LoadBackground();
         LoadElements();
+        LoadJob();
     }
 
     public static string CurrentAccentHex
@@ -199,11 +200,133 @@ internal static class CadUiColors
         _elementHex = map;
     }
 
+    /// <summary>Boje JOB prikaza (ključ, naziv, zadana boja #AARRGGBB): pozadina platna i lim.</summary>
+    public static IReadOnlyList<(string Key, string Name, string DefaultHex)> JobElements { get; } =
+    [
+        ("background", "Pozadina platna", "#FF000000"),
+        ("sheetFill", "Ispuna lima", "#FF2D2D2D"),
+        ("sheetEdge", "Rub lima", "#FF555555"),
+        ("toolbar", "Gornja traka (izbornici i ikone)", "#FF34373C"),
+        ("side", "Bočni paneli (Pozicije, Properties)", "#FF2B2D31"),
+        ("gallery", "Galerija pozicija (pikogrami)", "#FF2B2D31"),
+        ("console", "Output konzola", "#FF26282C"),
+    ];
+
+    /// <summary>
+    /// Gotove teme: akcent ikona + sve boje JOB prikaza odjednom. Platno ostaje tamno u svim temama (kontura rezanja se najbolje vidi na tamnom).
+    /// Tema samo popuni polja u Opcijama; pojedinu boju je poslije moguće ručno promijeniti.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Accent, IReadOnlyDictionary<string, string> Job)> Themes { get; } =
+    [
+        ("Grafit (zadano)", "#FFFF9F1C", Theme("000000", "2D2D2D", "555555", "34373C", "2B2D31", "2B2D31", "26282C")),
+        ("Ponoćno plava", "#FFF5A04A", Theme("05070F", "1A2236", "3C4A70", "1F2A48", "151D33", "151D33", "111830")),
+        ("Topla svijetla", "#FFD9650F", Theme("14110E", "2E2822", "6A5E50", "EFE4D6", "F7F0E6", "F2E8DA", "E9DCCB")),
+        ("Hladna svijetla", "#FF2F6FDB", Theme("0D1117", "222A33", "55616F", "E6EBF1", "F3F6FA", "EAF0F6", "DDE5EE")),
+        ("Visoki kontrast", "#FFFFD400", Theme("000000", "1A1A1A", "FFFFFF", "000000", "000000", "000000", "000000")),
+        ("Šuma", "#FFF2A93B", Theme("060B08", "1C2A22", "4C6A58", "24362B", "1B2A21", "1B2A21", "16231B")),
+        ("Ljubičasti sumrak", "#FFFFB454", Theme("0A0712", "241B33", "5B4A80", "2E2342", "211A31", "211A31", "1A1428")),
+    ];
+
+    private static Dictionary<string, string> Theme(string background, string sheetFill, string sheetEdge, string toolbar, string side, string gallery, string console)
+        => new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["background"] = "#FF" + background,
+            ["sheetFill"] = "#FF" + sheetFill,
+            ["sheetEdge"] = "#FF" + sheetEdge,
+            ["toolbar"] = "#FF" + toolbar,
+            ["side"] = "#FF" + side,
+            ["gallery"] = "#FF" + gallery,
+            ["console"] = "#FF" + console,
+        };
+
+    /// <summary>Boja panela kao boja; <paramref name="dark"/> je istina kad je pozadina tamna (tekst i ikone postaju svijetli).</summary>
+    public static Windows.UI.Color PanelColor(string key, out bool dark)
+    {
+        if (!TryParse(JobHex(key), out var c))
+        {
+            c = Windows.UI.Color.FromArgb(255, 0x2B, 0x2D, 0x31);
+        }
+
+        dark = ((0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B)) < 140;
+        return c;
+    }
+
+    private static Dictionary<string, string> _jobHex = new(StringComparer.Ordinal);
+
+    /// <summary>Javlja da su se boje JOB prikaza promijenile.</summary>
+    public static event Action? JobColorsChanged;
+
+    /// <summary>Trenutna boja JOB elementa (korisnička ili zadana) kao #AARRGGBB.</summary>
+    public static string JobHex(string key)
+        => _jobHex.TryGetValue(key, out var hex) && TryParse(hex, out _)
+            ? hex
+            : JobElements.First(e => e.Key == key).DefaultHex;
+
+    private static int JobRgb(string key) => TryParse(JobHex(key), out var c) ? (c.R << 16) | (c.G << 8) | c.B : 0;
+
+    /// <summary>Pozadina JOB platna kao 0xRRGGBB (zadano crna).</summary>
+    public static int JobBackgroundRgb => JobRgb("background");
+
+    /// <summary>Ispuna lima kao 0xRRGGBB.</summary>
+    public static int JobSheetFillRgb => JobRgb("sheetFill");
+
+    /// <summary>Rub lima kao 0xRRGGBB.</summary>
+    public static int JobSheetEdgeRgb => JobRgb("sheetEdge");
+
+    /// <summary>Učitava boje JOB prikaza (nikad ne baca: oštećena datoteka = zadane boje).</summary>
+    public static void LoadJob()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            if (File.Exists(Path))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(Path));
+                foreach (var (key, _, _) in JobElements)
+                {
+                    if (document.RootElement.TryGetProperty("job." + key, out var value) && value.GetString() is { } text && TryParse(text, out _))
+                    {
+                        map[key] = text;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            map.Clear();
+        }
+
+        _jobHex = map;
+    }
+
+    /// <summary>Sprema boje JOB prikaza (ostale postavke ostaju) i primjenjuje ih.</summary>
+    public static void SaveJobAndApply(IReadOnlyDictionary<string, string> job)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, _, defaultHex) in JobElements)
+        {
+            if (job.TryGetValue(key, out var hex) && TryParse(hex, out _)
+                && !string.Equals(hex, defaultHex, StringComparison.OrdinalIgnoreCase))
+            {
+                map[key] = hex;
+            }
+        }
+
+        _jobHex = map;
+        SaveAndApply(CurrentAccentHex, CurrentBackgroundHex, new Dictionary<string, string>(_elementHex, StringComparer.Ordinal));
+        JobColorsChanged?.Invoke();
+    }
+
     /// <summary>Sprema akcent, pozadinu i boje elemenata prikaza i primjenjuje ih.</summary>
     public static void SaveAndApply(string accentHex, string backgroundHex, IReadOnlyDictionary<string, string> elements)
     {
         Directory.CreateDirectory(CadUserSettings.Directory);
         var data = new Dictionary<string, string> { ["accent"] = accentHex, ["background"] = backgroundHex };
+        foreach (var (key, hex) in _jobHex)
+        {
+            data["job." + key] = hex;
+        }
+
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, _, defaultHex) in Elements)
         {

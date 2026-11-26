@@ -75,6 +75,13 @@ public sealed partial class PartGalleryView : UserControl
     private static readonly Brush SelectedBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0x7F, 0x6E)); // označen: prigušeni teal
     private static readonly Brush UnselectedBrush = new SolidColorBrush(Colors.Transparent);
 
+    /// <summary>Boja pozadine galerije; tekst (nazivi, dimenzije) prati svijetlu/tamnu temu prema svjetlini boje.</summary>
+    internal void ApplyBackground(Color color, bool dark)
+    {
+        GalleryFrame.Background = new SolidColorBrush(color);
+        RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+    }
+
     private readonly JobViewModel _job;
     private readonly ISelectionService _selection;
 
@@ -83,6 +90,7 @@ public sealed partial class PartGalleryView : UserControl
         _job = App.Services.GetRequiredService<JobViewModel>();
         _selection = App.Services.GetRequiredService<ISelectionService>();
         InitializeComponent();
+        ScrollBarStyler.MakeThick(GalleryScroll);
 
         _job.Parts.CollectionChanged += (_, _) => Rebuild();
         _job.Reprocessed += (_, _) => Rebuild();

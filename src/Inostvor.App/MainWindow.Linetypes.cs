@@ -11,10 +11,18 @@ public sealed partial class MainWindow
 {
     private static readonly char[] PatternSeparators = [' ', ',', ';', '\t'];
 
-    private async void OpenLinetypeManager()
+    private Window? _linetypeWindow;
+
+    private void OpenLinetypeManager()
     {
         try
         {
+            if (_linetypeWindow is not null)
+            {
+                _linetypeWindow.Activate();
+                return;
+            }
+
             var user = new List<CadLinetypeDef>(CadLinetypeLibrary.UserDefined);
             var list = new ListView { Height = 280, SelectionMode = ListViewSelectionMode.Single };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.85 };
@@ -139,15 +147,16 @@ public sealed partial class MainWindow
             panel.Children.Add(status);
             Refill();
 
-            var dialog = new ContentDialog
-            {
-                Title = "Upravitelj tipova linije",
-                Content = panel,
-                CloseButtonText = "Zatvori",
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = ((FrameworkElement)Content).XamlRoot,
-            };
-            await dialog.ShowAsync();
+            // Pomičan prozor (ne modalni dijalog): ostaje iznad glavnog prozora, ali se može povući s puta i ne blokira crtež.
+            var window = new Window { Title = "Upravitelj tipova linije", Content = new ScrollViewer { Content = new Grid { Padding = new Thickness(12), Children = { panel } } } };
+            _linetypeWindow = window;
+            window.Closed += (_, _) => _linetypeWindow = null;
+            Controls.LayerManagerWindow.SetOwner(window, this);
+            var scale = Controls.LayerManagerWindow.DpiScale(window);
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(620 * scale), (int)(640 * scale)));
+            window.AppWindow.Move(new Windows.Graphics.PointInt32(
+                AppWindow.Position.X + (int)(80 * scale), AppWindow.Position.Y + (int)(120 * scale)));
+            window.Activate();
         }
         catch (Exception ex)
         {

@@ -86,11 +86,14 @@ internal sealed class LeadDiagnostics : ILeadDiagnostics
     private static ManufacturingFinding OmittedFinding(int contourId, int count, Point2? location, Contour? contour)
     {
         var where = count > 1 ? FormattableString.Invariant($" ({count} pierca)") : string.Empty;
+        var forced = contour is { LeadSide: not Core.Model.Project.LeadSide.Auto }
+            ? " Odabrana strana lead-in/out nema dovoljno prostora (lead se NE prebacuje na suprotnu stranu) — promijeni „Stranu lead-in/out“ ili skrati lead."
+            : string.Empty;
         return new ManufacturingFinding(
             ValidationSeverity.Warning,
             "LEAD_OMITTED",
             FormattableString.Invariant(
-                $"Lead izostavljen na konturi #{contourId}{Frame(contour)}{where}: otpad preuzak za lead — plamen probija NA REZU, moguća oštećenja ruba."),
+                $"Lead izostavljen na konturi #{contourId}{Frame(contour)}{where}: otpad preuzak za lead — plamen probija NA REZU, moguća oštećenja ruba.{forced}"),
             contourId,
             location,
             []);

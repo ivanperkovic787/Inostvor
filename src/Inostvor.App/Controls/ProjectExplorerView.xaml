@@ -72,6 +72,16 @@
                           ToolTipService.ToolTip="Obriši odabranu poziciju">
                     <FontIcon Glyph="&#xE74D;" FontSize="13" />
                   </Button>
+                  <Button Click="OnCadClick" Width="30" Height="26" Padding="0"
+                          ToolTipService.ToolTip="CAD — otvori CAD modul (crtanje i uređivanje)">
+                    <Viewbox Width="20" Height="20">
+                      <Canvas Width="20" Height="20">
+                        <Path Data="M10,5 L4,19 M10,5 L16,19 M10,5 V0.6" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <Ellipse Canvas.Left="7.9" Canvas.Top="2.9" Width="4.2" Height="4.2" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <Path Data="M3.4,11.8 A10,10 0 0 0 5.2,12.7 M8.2,13.4 A10,10 0 0 0 11.8,13.1 M14.8,11.65 A10,10 0 0 0 18.3,7.2" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                      </Canvas>
+                    </Viewbox>
+                  </Button>
                 </StackPanel>
               </StackPanel>
             </Border>

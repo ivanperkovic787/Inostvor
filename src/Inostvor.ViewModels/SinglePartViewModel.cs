@@ -157,6 +157,9 @@ public sealed partial class SinglePartViewModel : ObservableObject
     /// <summary>Konture izostavljene iz reza (ADR-024) — prikaz ih crta iscrtkano, a rupu ispunjava metalom.</summary>
     public IReadOnlyList<int> ExcludedContourIds => [.. _part.ExcludedContourIds.Select(c => c.Value)];
 
+    /// <summary>Konture s namjenom „Zadrži lim" — prikaz ih ne ispunjava kao komad (samo prikaz).</summary>
+    public IReadOnlyList<int> KeepSheetContourIds => [.. _part.KeepSheetContourIds.Select(c => c.Value)];
+
     [ObservableProperty] private bool _geometryOk;
     [ObservableProperty] private string _material = "";
     [ObservableProperty] private double _thicknessMm;

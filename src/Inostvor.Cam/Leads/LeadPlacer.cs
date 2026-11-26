@@ -27,7 +27,16 @@ internal static class LeadPlacer
         TechnologySettings technology,
         ILeadPolicy policy)
     {
-        var kind = contour.Kind;
+        // Strana leada je NEOVISNA o strani kerfa: kerf-prstenovi su već izračunani po klasifikaciji, a ovdje se samo
+        // bira na kojoj STRANI tih prstenova je probod/ulaz. „Unutra" se tretira kao rupa (slug unutar prstena), „Izvana"
+        // kao vanjska (otpad izvan prstena). Ako na odabranoj strani nema valjanog kandidata, lead se izostavlja (uz nalaz
+        // LEAD_OMITTED) — NIKAD se tiho ne prebacuje na suprotnu stranu.
+        var kind = contour.LeadSide switch
+        {
+            Core.Model.Project.LeadSide.Inside => ContourKind.Hole,
+            Core.Model.Project.LeadSide.Outside => ContourKind.Outer,
+            _ => contour.Kind,
+        };
         var feed = technology.FeedRate;
         var kerf = technology.KerfWidth;
         var isCcw = MathUtil.IsCcw(ring);

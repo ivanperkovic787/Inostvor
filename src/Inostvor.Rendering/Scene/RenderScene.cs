@@ -319,6 +319,7 @@ public sealed class RenderScene
         RemnantLines = source.RemnantLines;
         EmphasizeEmptyTravel = source.EmphasizeEmptyTravel;
         FillGroups = source.FillGroups;
+        KeepSheetContourIds = source.KeepSheetContourIds;
         _excludedContours.UnionWith(source._excludedContours);
     }
 
@@ -474,6 +475,16 @@ public sealed class RenderScene
     /// <summary>Kontura isključena iz reza (REZATI/NE REZATI) — crta se prigušeno.</summary>
     public bool IsExcluded(int contourId) => _excludedContourIds.Contains(contourId);
 
+    /// <summary>
+    /// Namjena „Zadrži lim" (samo prikaz): vanjske konture čija je UNUTRAŠNJOST otpad. Renderer ih ne ispunjava bojom
+    /// komada nego bojom otpada, a lim oko njih ispunjava okvirom. Prazno (zadano) = „Zadrži komad" kao dosad.
+    /// Geometrija i putanja se ne diraju.
+    /// </summary>
+    public IReadOnlyCollection<int> KeepSheetContourIds { get; init; } = [];
+
+    /// <summary>Je li kontura označena „Zadrži lim".</summary>
+    public bool IsKeepSheet(int contourId) => KeepSheetContourIds.Count > 0 && KeepSheetContourIds.Contains(contourId);
+
     private readonly HashSet<Contour> _excludedContours = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
@@ -546,6 +557,7 @@ public sealed class RenderScene
                     && RemnantLines.Count == other.RemnantLines.Count
                     && RemnantLines.Zip(other.RemnantLines, (a, b) => a.SequenceEqual(b)).All(x => x))
             && ReferenceEquals(FillGroups, other.FillGroups)
+            && ReferenceEquals(KeepSheetContourIds, other.KeepSheetContourIds)
             && ReferenceEquals(ContourFillPolygons, other.ContourFillPolygons)
             && ReferenceEquals(LayerColors, other.LayerColors)
             && ReferenceEquals(LayerLineweights, other.LayerLineweights)
