@@ -276,6 +276,12 @@ public sealed partial class NestingViewModel
             : rezultat.FilledSheets.Count > 0 ? rezultat.FilledSheets[0]
             : null;
 
+        // Nakon nestinga na više limova uvijek se prikazuje lim broj 1 grupe (ne nasumični novi/popunjeni lim).
+        if (prvi is not null)
+        {
+            prvi = FirstSheetOfGroup(prvi);
+        }
+
         // Lim se otvara odmah nakon osvježavanja, a OpenSheetById sam gradi traku i izvedeno stanje lima — pa Refresh to
         // preskače (prije se ista kolizijska/razmaci/gate obnova radila dvaput za isti raspored). Ako otvaranje ne uspije,
         // izvedeno stanje se gradi ovdje, kao i prije.
@@ -320,6 +326,7 @@ public sealed partial class NestingViewModel
         SetSelection(null);
         RebuildStrip();
         RebuildPlacements();
+        AnnounceSheetSeries();
         return true;
     }
 

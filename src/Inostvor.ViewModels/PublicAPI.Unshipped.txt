@@ -329,6 +329,8 @@ Inostvor.ViewModels.MainViewModel.HudName.set -> void
 Inostvor.ViewModels.MainViewModel.HudFootprint.get -> string!
 Inostvor.ViewModels.MainViewModel.HudFootprint.set -> void
 Inostvor.ViewModels.MainViewModel.ConfirmDiscardUnsavedAsync() -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.MainViewModel.OpenRecentProjectAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+Inostvor.ViewModels.MainViewModel.ProjectFileUsed -> System.EventHandler<string!>?
 Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.get -> string!
 Inostvor.ViewModels.MainViewModel.ExportGCodeBlockedReason.set -> void
 Inostvor.ViewModels.MainViewModel.ProjectDisplayName.get -> string!
@@ -1545,6 +1547,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.StartTemplate(System.Collections.Gene
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.get -> System.Func<string!, System.Threading.Tasks.Task<bool>!>?
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddToJobPrompt.set -> void
 Inostvor.ViewModels.NestingViewModel.SheetPositionLabel.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetSeriesOpened -> System.EventHandler?
 Inostvor.ViewModels.NestingViewModel.CanOpenPreviousSheet.get -> bool
 Inostvor.ViewModels.NestingViewModel.CanOpenNextSheet.get -> bool
 Inostvor.ViewModels.NestingViewModel.OpenPreviousSheet() -> bool
@@ -1590,6 +1593,7 @@ Inostvor.ViewModels.Cad.CadViewerViewModel.OfferSaveEditSessionsAsync() -> Syste
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddDrawingToJobAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.Cad.CadViewerViewModel.AddSelectionToJobAsync() -> System.Threading.Tasks.Task<bool>!
 Inostvor.ViewModels.JobViewModel.ReplaceOrConvertPartGeometry(Inostvor.ViewModels.PartItemViewModel! item, string! fileName, System.ReadOnlySpan<byte> dxfContent) -> int
+Inostvor.ViewModels.JobViewModel.PartGeometryReplaced -> System.EventHandler<System.Guid>?
 Inostvor.ViewModels.JobViewModel.AddPartCopyOf(Inostvor.ViewModels.PartItemViewModel! template, string! dxfPath, string! name) -> (Inostvor.ViewModels.PartItemViewModel! Item, bool IsNew)
 Inostvor.ViewModels.JobViewModel.AddDrawingParts(System.Collections.Generic.IReadOnlyList<string!>! filePaths) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>!
 Inostvor.ViewModels.MainViewModel.EditPartInCadAsync(System.Guid partId) -> System.Threading.Tasks.Task<bool>!

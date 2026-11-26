@@ -747,7 +747,7 @@ public sealed class JobGeometryVersionTests : IDisposable
     // ---------------------------------------------------------------- D3 nesting
 
     [Fact]
-    public void D3_ZamjenaVecimObrisom_PlacementOstaje_OkvirIzNoveGeometrije_IzvanLima()
+    public void D3_ZamjenaVecimObrisom_KomadKojiViseNeStane_SkinutSLimaUzUpozorenje()
     {
         var job = Build();
         LoadPart(job, "SQ:100");
@@ -764,10 +764,52 @@ public sealed class JobGeometryVersionTests : IDisposable
 
         job.ReplacePartGeometry(job.Parts.Single(), "Nosac.dxf", Bytes("SQ:800"));
 
-        nesting.OpenSheetPlacements.Count.ShouldBe(placedBefore); // bez automatskog preslagivanja
-        var placed = nesting.OpenSheetPlacements[0];
-        (placed.Placement.BoundingBox.MaxX - placed.Placement.BoundingBox.MinX).ShouldBe(800, 0.01);
-        placed.IsOutsideSheet.ShouldBeTrue();
-        placed.HasProblem.ShouldBeTrue();
+        // Nova geometrija ne stane na lim: komad se skida s lima, korisnik dobiva upozorenje i traženo preslagivanje.
+        nesting.OpenSheetPlacements.Count.ShouldBe(0);
+        job.RearrangeRequiredPieces.ShouldBe(placedBefore);
+        nesting.ArrangeStatus.ShouldContain("preslagivanje");
+    }
+
+    [Fact]
+    public void Uvoz_Klasifikacija_NePreuzimaStrojOstalihPozicija()
+    {
+        var job = Build();
+        var postojeci = LoadPart(job, "SQ:100");
+        var doc = Doc(job);
+        var novi = new Part { Name = "Novi", Source = postojeci.Source, Quantity = 1 };
+        job.LoadDocument(doc with { Parts = [.. doc.Parts, novi] });
+
+        var item = job.Parts.Single(p => p.Part.Id == novi.Id);
+        job.ClassifyImportedParts([item], new ImportClassification { Material = "Inox", ThicknessMm = 2.0, Quantity = 3 });
+
+        // Stroj se bira u dijalogu: bez izbora ostaje prazan, iako postojeća pozicija ima stroj.
+        item.Machine.ShouldBeNull();
+        item.Material.ShouldBe("Inox");
+        item.ThicknessMm.ShouldBe(2.0);
+        item.Quantity.ShouldBe(3);
+        job.Parts.Single(p => p.Part.Id == postojeci.Id).Machine.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void D3_ZamjenaManjimObrisom_KomadOstajeNaIstomMjestuSNovomGeometrijom()
+    {
+        var job = Build();
+        LoadPart(job, "SQ:100");
+        var nesting = new NestingViewModel(job);
+        nesting.OpenSheetFor(nesting.Groups[0], job.Sheets[0]);
+        foreach (var strip in nesting.OpenSheetParts.ToList())
+        {
+            nesting.PlaceOnOpenSheet(strip);
+        }
+
+        var positionsBefore = job.NestingLayout!.Sheets.SelectMany(s => s.Placements).Select(p => p.Position).ToList();
+        positionsBefore.Count.ShouldBeGreaterThan(0);
+
+        job.ReplacePartGeometry(job.Parts.Single(), "Nosac.dxf", Bytes("SQ:50"));
+
+        // Manja geometrija stane: komadi ostaju na istim mjestima, bez traženog preslagivanja.
+        job.NestingLayout!.Sheets.SelectMany(s => s.Placements).Select(p => p.Position).ToList().ShouldBe(positionsBefore);
+        job.RearrangeRequiredPieces.ShouldBe(0);
+        nesting.ArrangeStatus.ShouldNotContain("preslagivanje");
     }
 }

@@ -85,6 +85,10 @@ public sealed partial class SheetPartStrip : UserControl
         _nesting = App.Services.GetRequiredService<MainViewModel>().Nesting;
         InitializeComponent();
         ScrollBarStyler.MakeThick(StripScroll);
+        StripScroll.AddHandler(
+            UIElement.RightTappedEvent,
+            new Microsoft.UI.Xaml.Input.RightTappedEventHandler(OnTileRightTapped),
+            handledEventsToo: true);
 
         _nesting.OpenSheetParts.CollectionChanged += (_, _) => Rebuild();
         Rebuild();
@@ -110,7 +114,22 @@ public sealed partial class SheetPartStrip : UserControl
     /// <summary>Desni klik na pikogram: izbornik modula (Single Part, Uredi u CAD-u…). Klik/dvoklik i dalje slažu komade na lim.</summary>
     private void OnTileRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: int index } element
+        // Slušamo na cijeloj traci (handledEventsToo): zasivljen gumb (sve postavljeno) i Button općenito
+        // ne propuštaju RightTapped do pločice, pa je izbornik ranije izostajao. Pločica se traži uz vizualno stablo.
+        DependencyObject? node = e.OriginalSource as DependencyObject;
+        FrameworkElement? element = null;
+        while (node is not null)
+        {
+            if (node is FrameworkElement { Tag: int } fe && fe is StackPanel)
+            {
+                element = fe;
+                break;
+            }
+
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        if (element is not { Tag: int index }
             || index < 0 || index >= _nesting.OpenSheetParts.Count)
         {
             return;

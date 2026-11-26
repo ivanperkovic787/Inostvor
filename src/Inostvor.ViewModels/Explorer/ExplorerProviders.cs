@@ -30,12 +30,14 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
     private readonly IMessageService _messages;
     private readonly ISelectionService _selection;
     private readonly IShapeCatalogPicker _shapeCatalog;
+    private readonly IImportClassificationDialog? _importDialog;
 
     public JobExplorerProvider(
         JobViewModel job, IFilePickerService picker, IMessageService messages,
         ISelectionService selection, IShapeCatalogPicker shapeCatalog, IDxfImporter? importer = null,
-        IImportStatusSink? status = null)
+        IImportStatusSink? status = null, IImportClassificationDialog? importDialog = null)
     {
+        _importDialog = importDialog; // svaka nova pozicija pita stroj/materijal/debljinu/količinu
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(picker);
         ArgumentNullException.ThrowIfNull(messages);
@@ -111,10 +113,29 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
     {
         // ADR-017 Faza B: vizualni katalog (piktogrami po kategorijama) vraća Id odabranog oblika.
         var id = await _shapeCatalog.PickShapeAsync().ConfigureAwait(true);
-        if (!string.IsNullOrWhiteSpace(id))
+        if (string.IsNullOrWhiteSpace(id))
         {
-            AddShape(id);
+            return;
         }
+
+        // Nova pozicija iz kataloga pita klasifikaciju (kao i uvoz crteža); odustanak = pozicija se ne dodaje.
+        ImportClassification? classification = null;
+        if (_importDialog is not null)
+        {
+            classification = await _importDialog.AskAsync().ConfigureAwait(true);
+            if (classification is null)
+            {
+                return;
+            }
+        }
+
+        var item = _job.AddShapePart(id);
+        if (classification is not null)
+        {
+            _job.ClassifyImportedParts([item], classification);
+        }
+
+        _selection.SelectItem(item.Part); // prikaži novi dio na canvasu (ADR-015)
     }
 
     private async Task AddDxfAsync()
@@ -135,8 +156,24 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
             _status.ReportImported(imports);
         }
 
+        // Nova pozicija na bilo koji način pita klasifikaciju (stroj, materijal, debljina, količina); odustanak = ništa se ne uvozi.
+        ImportClassification? classification = null;
+        if (_importDialog is not null)
+        {
+            classification = await _importDialog.AskAsync().ConfigureAwait(true);
+            if (classification is null)
+            {
+                return;
+            }
+        }
+
         var before = _job.Parts.Count;
         var items = _job.AddDxfParts(paths);
+        if (items.Count > 0 && classification is not null)
+        {
+            _job.ClassifyImportedParts(items, classification);
+        }
+
         if (items.Count > 0)
         {
             _selection.SelectItem(items[^1].Part); // prikaži novi dio na canvasu (ADR-015)

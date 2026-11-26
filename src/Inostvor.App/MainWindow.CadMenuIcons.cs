@@ -67,7 +67,28 @@ public sealed partial class MainWindow
         ["FILE_PLOT"] = new(20, ["M5,7 V3 H15 V7 M5,14 H3 V7 H17 V14 H15 M5,11 H15 V17 H5 Z"], [], "M7.5,13 H12.5 V16"),
         ["FILE_BACK"] = new(20, ["M17,10 H4"], [], "M8.5,5 L4,10 L8.5,15"),
         ["ERASE"] = new(20, ["M4,6 H16 M8,6 V3.5 H12 V6 M5.5,6 L6.5,17 H13.5 L14.5,6"], [], "M8.5,9 V14 M11.5,9 V14"),
+
+        // JOB izbornik: isti stil (obris u boji teksta, narančasti detalj).
+        ["JOB_DRAWING"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [(7, 14.5)], "M7,14.5 L13,9.5"),
+        ["JOB_TEMPLATES"] = new(20, ["M2.5,3 H9 V9.5 H2.5 Z M11,3 H17.5 V9.5 H11 Z M2.5,11 H9 V17.5 H2.5 Z"], [], "M14.25,11 V17.5 M11,14.25 H17.5"),
+        ["JOB_CAD"] = new(20, ["M10,5 L4,18.5 M10,5 L16,18.5 M10,5 V1.5"], [(10, 5)], "M4.2,12.2 A9,9 0 0 0 15.8,12.2"),
+        ["JOB_CLOSE"] = new(20, ["M3,3 H17 V17 H3 Z"], [], "M7,7 L13,13 M13,7 L7,13"),
+        ["JOB_EXPORT"] = new(20, ["M3,9 V17 H17 V9 M6,6 H3 V9"], [], "M10,13 V2.5 M6.5,6 L10,2.5 L13.5,6"),
+        ["JOB_GCODE"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [], "M7,10 H13 M7,13 H11.5"),
+        ["JOB_GCODE_VIEW"] = new(20, ["M1.5,10 Q10,2 18.5,10 Q10,18 1.5,10 Z"], [(10, 10)], "M7.5,10 A2.5,2.5 0 1 0 12.5,10 A2.5,2.5 0 1 0 7.5,10"),
+        ["JOB_EDIT_CAD"] = new(20, ["M3,17 V13.5 L12.5,4 L16,7.5 L6.5,17 Z"], [], "M10.5,6 L14,9.5"),
+        ["JOB_OPTIONS"] = new(20, ["M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3"], [(10, 10)], "M10,3 V6 M10,14 V17 M3,10 H6 M14,10 H17"),
     };
+
+    private void InitializeJobMenuIcons()
+        => _ = ApplySvgIconsAsync(
+        [
+            (JobMenuNew, "FILE_NEW"), (JobMenuOpenProject, "FILE_OPEN"), (JobMenuOpenDrawing, "JOB_DRAWING"),
+            (JobMenuTemplates, "JOB_TEMPLATES"), (JobMenuCad, "JOB_CAD"), (JobMenuSave, "FILE_SAVE"),
+            (JobMenuSaveAs, "FILE_SAVEAS"), (JobMenuClose, "JOB_CLOSE"), (JobMenuExportParts, "JOB_EXPORT"),
+            (JobMenuExportGCode, "JOB_GCODE"), (JobMenuPreviewGCode, "JOB_GCODE_VIEW"),
+            (JobMenuEditInCad, "JOB_EDIT_CAD"), (JobMenuOptions, "JOB_OPTIONS"),
+        ]);
 
     private void InitializeCadMenuIcons()
     {
@@ -84,10 +105,10 @@ public sealed partial class MainWindow
         }
 
         _ = LoadCadMenuSvgIconsAsync();
+        InitializeJobMenuIcons();
     }
 
-#pragma warning disable CA1031 // ikona je kozmetika: neuspjeh ne smije srušiti sučelje
-    private async Task LoadCadMenuSvgIconsAsync()
+    private Task LoadCadMenuSvgIconsAsync()
     {
         (MenuFlyoutItem Item, string Key)[] map =
         [
@@ -101,7 +122,12 @@ public sealed partial class MainWindow
             (CadMenuNew, "FILE_NEW"), (CadMenuOpen, "FILE_OPEN"), (CadMenuSave, "FILE_SAVE"), (CadMenuSaveAs, "FILE_SAVEAS"), (CadMenuPlot, "FILE_PLOT"), (CadMenuBack, "FILE_BACK"),
             (CadMenuDimStyle, "DIMSTYLE"), (CadMenuDist, "DIST"), (CadMenuArea, "AREA"), (CadMenuList, "LIST"), (CadMenuMass, "MASS"),
         ];
+        return ApplySvgIconsAsync(map);
+    }
 
+#pragma warning disable CA1031 // ikona je kozmetika: neuspjeh ne smije srušiti sučelje
+    private static async Task ApplySvgIconsAsync((MenuFlyoutItem Item, string Key)[] map)
+    {
         var primary = Hex(OptionsDialog.ThemeBrush("TextFillColorPrimaryBrush"), "#E6E6E6");
         var accent = Hex(Application.Current.Resources["CadAccentBrush"] as Brush, "#F28C28");
         foreach (var (item, key) in map)

@@ -27,7 +27,9 @@ internal static class PartModuleContextMenu
         var editInCad = new MenuFlyoutItem { Text = "Uredi u CAD-u" };
         editInCad.Click += (_, _) => App.Services.GetRequiredService<MainViewModel>().EditSelectedPartInCadCommand.Execute(null);
         flyout.Items.Add(editInCad);
-        flyout.Items.Add(new MenuFlyoutItem { Text = "Nesting", IsEnabled = false });  // uskoro
+        var nesting = new MenuFlyoutItem { Text = "Nesting" };
+        nesting.Click += (_, _) => EnterNestingForCurrent();
+        flyout.Items.Add(nesting);
 
         // Brisanje je destruktivno, pa je odvojeno crtom od modula i ide UZ POTVRDU — isti obrazac i isti
         // put kao „Obriši" u stablu (JobViewModel.RemovePart), da brisanje iz galerije i iz stabla ne mogu
@@ -44,6 +46,27 @@ internal static class PartModuleContextMenu
     // već postavljena desnim klikom; mode ne dira Job state. (Do 2·C-2 je ovo biralo Single Part tab.)
     private static void EnterSinglePart()
         => App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
+
+    /// <summary>
+    /// „Nesting": ulaz u Nesting mode; ako je pozicija već na nekom limu, odmah se otvara prvi takav lim.
+    /// </summary>
+    private static void EnterNestingForCurrent()
+    {
+        var main = App.Services.GetRequiredService<MainViewModel>();
+        var current = App.Services.GetRequiredService<ISelectionService>().Current as Inostvor.Core.Model.Project.Part;
+        if (!main.EnterNestingModeCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        main.EnterNestingModeCommand.Execute(null);
+        if (current is not null
+            && App.Services.GetRequiredService<JobViewModel>().NestingLayout?.Sheets
+                .FirstOrDefault(s => s.Placements.Any(p => p.PartId == current.Id)) is { } sheet)
+        {
+            main.Nesting.OpenSheetById(sheet.Id);
+        }
+    }
 
     /// <summary>
     /// Briše dio na kojem je otvoren izbornik. Radi se nad <c>ISelectionService.Current</c>, koji je

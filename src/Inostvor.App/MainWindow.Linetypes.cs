@@ -136,7 +136,8 @@ public sealed partial class MainWindow
             panel.Children.Add(list);
             panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { import, delete } });
             panel.Children.Add(new TextBlock { Text = "Novi tip linije", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
-            panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { newName, newDescription, newPattern, add } });
+            panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { newName, newDescription } });
+            panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { newPattern, add } }); // Dodaj uvijek vidljiv (nije odrezan zdesna)
             panel.Children.Add(new TextBlock
             {
                 Text = "Uzorak kao u .lin datoteci: pozitivan broj = crta, negativan = razmak, 0 = točka (jedinice crteža pri LTSCALE 1).",

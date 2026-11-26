@@ -49,7 +49,12 @@ internal static class OptionsDialog
         {
             launch.Pending = null;
             var (dialog, host) = BuildDialog(xamlRoot, pages, selected, launch);
-            _ = await dialog.ShowAsync();
+            var result = await dialog.ShowAsync();
+            if (result != ContentDialogResult.Primary)
+            {
+                Services.CadUiColors.RevertPreview(); // Odustani: vrati teme/boje JOB-a koje su se gledale uživo
+            }
+
             host.Child = null; // sadržaj kartica se ponovno koristi u sljedećem dijalogu (nema dva roditelja)
             if (launch.Pending is not { } pending)
             {
@@ -202,10 +207,25 @@ internal sealed class TextStylePage : IOptionsPage
         _cad = cad;
         Title = "Stil teksta (Text Style)";
         _families = [.. cad.TextFontFamilies()];
-        foreach (var family in _families)
+        for (var i = 0; i < _families.Count; i++)
         {
-            _font.Items.Add(family.Length == 0 ? "Ugrađeni jednolinijski" : family);
+            var index = i;
+            var family = _families[i];
+            var item = new ComboBoxItem { Content = family.Length == 0 ? "Ugrađeni jednolinijski" : family };
+
+            // Živi preview pri listanju otvorenog popisa strelicama: čim stavka dobije fokus (plava crta), uzorak prikazuje taj font.
+            // Enter/klik potvrđuje (SelectionChanged), Esc zatvara popis i vraća uzorak na stvarno odabrani font.
+            item.GotFocus += (_, _) =>
+            {
+                if (_font.IsDropDownOpen)
+                {
+                    ShowFamilyPreview(index);
+                }
+            };
+            _font.Items.Add(item);
         }
+
+        _font.DropDownClosed += (_, _) => UpdatePreview();
 
         var s = cad.TextStyle;
         _font.SelectedIndex = Math.Max(0, _families.FindIndex(f => string.Equals(f, s.Family, StringComparison.OrdinalIgnoreCase)));
@@ -246,6 +266,12 @@ internal sealed class TextStylePage : IOptionsPage
 
     private readonly TextBlock _previewText = new() { Text = "Primjer teksta ŠĐČĆŽ 0123", Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), VerticalAlignment = VerticalAlignment.Center };
     private readonly Microsoft.UI.Xaml.Media.CompositeTransform _previewTransform = new();
+
+    private void ShowFamilyPreview(int index)
+    {
+        var family = index >= 0 && index < _families.Count ? _families[index] : string.Empty;
+        _previewText.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(family.Length == 0 ? "Consolas" : family);
+    }
 
     private void UpdatePreview()
     {
@@ -399,7 +425,7 @@ internal sealed class UiColorsPage : IOptionsPage
 
         foreach (var (key, name, defaultHex) in Services.CadUiColors.Elements.Where(_ => !_jobOnly))
         {
-            var box = new TextBox { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9, Text = Services.CadUiColors.ElementHex(key) };
+            var box = new TextBox { Width = 118, PlaceholderText = "#AARRGGBB", MaxLength = 9, Text = Services.CadUiColors.ElementHex(key) };
             var swatch = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = OptionsDialog.ThemeBrush("DividerStrokeColorDefaultBrush") };
             void Refresh()
             {
@@ -414,8 +440,8 @@ internal sealed class UiColorsPage : IOptionsPage
             var reset = new Button { Content = "Zadano", Padding = new Thickness(8, 2, 8, 2) };
             var captured = defaultHex;
             reset.Click += (_, _) => box.Text = captured;
-            var label = new TextBlock { Text = name, Width = 190, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-            var elementRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var label = new TextBlock { Text = name, Width = 150, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            var elementRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; // uže: stupac „Zadano" mora stati
             elementRow.Children.Add(label);
             elementRow.Children.Add(box);
             elementRow.Children.Add(swatch);
@@ -425,7 +451,8 @@ internal sealed class UiColorsPage : IOptionsPage
             _elementBoxes.Add((key, box));
         }
 
-        root.Children.Add(new TextBlock { Text = "Boje JOB prikaza", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) });
+        var jobColorsHeader = new TextBlock { Text = "Boje JOB prikaza", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) };
+        root.Children.Add(jobColorsHeader);
         root.Children.Add(new TextBlock
         {
             Text = "Platno JOB-a, Nestinga i Single Parta (zadano crno), lim na njemu te gornja traka i bočni paneli JOB-a (zadano grafit). #RRGGBB ili #AARRGGBB; „Zadano“ vraća izvornu boju. Primjenjuje se odmah po „U redu“.",
@@ -434,7 +461,7 @@ internal sealed class UiColorsPage : IOptionsPage
         });
         foreach (var (key, name, defaultHex) in Services.CadUiColors.JobElements)
         {
-            var box = new TextBox { Width = 130, PlaceholderText = "#AARRGGBB", MaxLength = 9, Text = Services.CadUiColors.JobHex(key) };
+            var box = new TextBox { Width = 118, PlaceholderText = "#AARRGGBB", MaxLength = 9, Text = Services.CadUiColors.JobHex(key) };
             var swatch = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = OptionsDialog.ThemeBrush("DividerStrokeColorDefaultBrush") };
             void RefreshJob()
             {
@@ -444,13 +471,17 @@ internal sealed class UiColorsPage : IOptionsPage
                 }
             }
 
-            box.TextChanged += (_, _) => RefreshJob();
+            box.TextChanged += (_, _) =>
+            {
+                RefreshJob();
+                PreviewJobColors(); // živi preview: vidi se odmah; „Odustani" vraća staro
+            };
             RefreshJob();
             var resetJob = new Button { Content = "Zadano", Padding = new Thickness(8, 2, 8, 2) };
             var capturedJob = defaultHex;
             resetJob.Click += (_, _) => box.Text = capturedJob;
-            var jobRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            jobRow.Children.Add(new TextBlock { Text = name, Width = 190, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            var jobRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            jobRow.Children.Add(new TextBlock { Text = name, Width = 150, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             jobRow.Children.Add(box);
             jobRow.Children.Add(swatch);
             jobRow.Children.Add(PickerButton(box));
@@ -485,7 +516,7 @@ internal sealed class UiColorsPage : IOptionsPage
         };
 
         var themeRow = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-        themeRow.Children.Add(new TextBlock { Text = "Tema sučelja", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
+        themeRow.Children.Add(new TextBlock { Text = "Tema JOB sučelja", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
         themeRow.Children.Add(new TextBlock
         {
             Text = "Jedan izbor postavlja akcent ikona i sve boje JOB-a (trake, paneli, galerija, konzola, platno, lim). Poslije možeš ručno promijeniti svaku boju; primjenjuje se po „U redu“.",
@@ -493,13 +524,28 @@ internal sealed class UiColorsPage : IOptionsPage
             Opacity = 0.75,
         });
         themeRow.Children.Add(themeBox);
-        root.Children.Insert(0, themeRow);
+        themeRow.Margin = new Thickness(0, 12, 0, 6);
+        root.Children.Insert(root.Children.IndexOf(jobColorsHeader), themeRow); // Tema JOB sučelja stoji uz „Boje JOB prikaza“ (CAD tema je buduća stavka)
 
         Content = new ScrollViewer { Content = root, MaxHeight = 520, Padding = new Thickness(0, 0, 12, 0) };
     }
 
     private readonly List<(string Key, TextBox Box)> _elementBoxes = [];
     private readonly List<(string Key, TextBox Box)> _jobBoxes = [];
+
+    /// <summary>Privremeno primijeni trenutno upisane boje JOB-a (i akcent) bez spremanja; neispravne vrijednosti se preskaču.</summary>
+    private void PreviewJobColors()
+    {
+        if (_jobBoxes.Count == 0)
+        {
+            return; // dijalog se još gradi
+        }
+
+        var job = _jobBoxes
+            .Where(e => Services.CadUiColors.TryParse(e.Box.Text, out _))
+            .ToDictionary(e => e.Key, e => e.Box.Text.Trim(), StringComparer.Ordinal);
+        Services.CadUiColors.PreviewJob(job, Services.CadUiColors.TryParse(_hex.Text, out _) ? _hex.Text.Trim() : null);
+    }
 
     /// <summary>Gumb „Odaberi…" s paletom boja (ColorPicker); izbor upisuje #AARRGGBB u zadano polje.</summary>
     private static Button PickerButton(TextBox box)

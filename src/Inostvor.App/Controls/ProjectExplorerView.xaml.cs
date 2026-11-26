@@ -19,9 +19,49 @@ public sealed partial class ProjectExplorerView : UserControl
     {
         ViewModel = App.Services.GetRequiredService<ProjectExplorerViewModel>();
         InitializeComponent();
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ProjectExplorerViewModel.CanDelete))
+            {
+                RefreshDeleteButtons();
+            }
+        };
     }
 
     public ProjectExplorerViewModel ViewModel { get; }
+
+    // Koš (ikona uz „Pozicije") živi u DataTemplateu pa ga prati kod: zasivljen bez odabrane/označene pozicije.
+    private readonly List<Button> _deleteButtons = [];
+
+    private void OnDeleteButtonLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button)
+        {
+            if (!_deleteButtons.Contains(button))
+            {
+                _deleteButtons.Add(button);
+            }
+
+            button.IsEnabled = ViewModel.CanDelete;
+        }
+    }
+
+    private void OnDeleteButtonUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button)
+        {
+            _deleteButtons.Remove(button);
+        }
+    }
+
+    private void RefreshDeleteButtons()
+    {
+        var enabled = ViewModel.CanDelete;
+        foreach (var button in _deleteButtons)
+        {
+            button.IsEnabled = enabled;
+        }
+    }
 
     // Naredbe se razrješavaju U TRENUTKU KLIKA (čvorovi i njihove komande se grade iznova), a ne vezivanjem pri izradi predloška.
     private void OnImportClick(object sender, RoutedEventArgs e) => ViewModel.ImportDrawingCommand?.Execute(null);

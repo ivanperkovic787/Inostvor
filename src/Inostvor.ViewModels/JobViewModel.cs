@@ -230,17 +230,8 @@ public sealed partial class JobViewModel : ObservableObject
             return;
         }
 
-        // Stroj nije odabran u dijalogu: ako sve ostale pozicije koriste ISTI stroj, preuzmi ga — inače nova pozicija
-        // (npr. izmijenjena u CADu) ostaje u „Nije za nesting · nema stroja" iako joj je sve drugo zadano.
+        // Bez tihog nasljeđivanja stroja od drugih pozicija: korisnik ga bira u dijalogu (ili kasnije grupno u stablu).
         var machine = classification.Machine;
-        if (machine is null)
-        {
-            var others = Parts.Except(items).Select(p => p.Machine).Where(m => m is not null).Distinct().ToList();
-            if (others.Count == 1)
-            {
-                machine = others[0];
-            }
-        }
 
         _suspendReprocess = true;
         try
@@ -510,8 +501,13 @@ public sealed partial class JobViewModel : ObservableObject
             throw;
         }
 
+        // Nesting uskladi komade te pozicije na limovima s novom geometrijom (ostaju na istom mjestu ili se skidaju uz upozorenje).
+        PartGeometryReplaced?.Invoke(this, item.Part.Id);
         return cleared;
     }
+
+    /// <summary>Geometrija pozicije je zamijenjena (npr. izmjena iz CAD-a) — nesting usklađuje njezine komade na limovima.</summary>
+    public event EventHandler<Guid>? PartGeometryReplaced;
 
     /// <summary>
     /// G4 (O18): provjerava izvorne datoteke svih DXF dijelova i postavlja oznaku. NIŠTA ne mijenja u poslu —

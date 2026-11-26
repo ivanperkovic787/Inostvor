@@ -363,6 +363,7 @@ public sealed partial class NestingViewModel : ObservableObject
         // `Reprocessed` se javlja NAKON što je `LoadDocument` gotov, pa je on nositelj završne obnove i ne
         // gejta se. Kolekcijske obavijesti se gejtaju: tijekom učitavanja opisuju međustanje, ne stvarnost.
         _job.Reprocessed += (_, _) => Refresh();          // promjena klasifikacije bilo gdje
+        _job.PartGeometryReplaced += (_, partId) => ReconcileAfterGeometryReplaced(partId);
         _job.Parts.CollectionChanged += (_, _) => RefreshUnlessLoading(); // uvoz/brisanje pozicije
         _job.Sheets.CollectionChanged += (_, _) => RefreshUnlessLoading();
 
@@ -577,8 +578,26 @@ public sealed partial class NestingViewModel : ObservableObject
 
     /// <summary>Limovi iste grupe (stroj, materijal, debljina) kao otvoreni, redom iz rasporeda — za strelice prethodni/sljedeći lim.</summary>
     private List<NestedSheet> SiblingSheets()
+        => OpenSheet is { } open ? SiblingSheetsOf(open) : [];
+
+    /// <summary>Izdignut kad se otvori lim iz serije od više limova iste grupe — UI tada kratko „zatreperi" oznakom „Lim 1 / x".</summary>
+    public event EventHandler? SheetSeriesOpened;
+
+    private void AnnounceSheetSeries()
     {
-        if (OpenSheet is not { } open || _job.NestingLayout is not { } layout)
+        if (SiblingSheets().Count > 1)
+        {
+            SheetSeriesOpened?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Prvi lim (redni broj 1) grupe kojoj pripada <paramref name="sheet"/>; sam lim ako je jedini.</summary>
+    private NestedSheet FirstSheetOfGroup(NestedSheet sheet)
+        => SiblingSheetsOf(sheet) is { Count: > 0 } siblings ? siblings[0] : sheet;
+
+    private List<NestedSheet> SiblingSheetsOf(NestedSheet open)
+    {
+        if (_job.NestingLayout is not { } layout)
         {
             return [];
         }
@@ -1025,6 +1044,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// </summary>
     private void RebuildSheetToolpath()
     {
+        _lastPathPierceCount = -1;
         if (OpenSheet is not { } sheet || _composer is null || _sheetReadiness is not { Ready: true })
         {
             SheetToolpath = null;
@@ -1033,6 +1053,7 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         var programs = _composer.Compose(new NestingLayout { Sheets = [sheet] }, CollectResults());
+        _lastPathPierceCount = programs.Count == 1 ? programs[0].Statistics.PierceCount : 0;
         // Gabarit reza se mjeri BEZ reza ostatka (on ide od ruba do ruba i svaki bi gabarit razvukao na cijeli lim).
         SheetCutBounds = programs.Count == 1 ? SheetToolpathBuilder.CutBounds(SheetToolpathBuilder.Flatten(programs[0])) : null;
         SheetToolpath = programs.Count == 1 ? SheetToolpathBuilder.Flatten(WithRemnantCut(programs[0])) : null;
@@ -1177,7 +1198,19 @@ public sealed partial class NestingViewModel : ObservableObject
         RebuildSheetToolpath();
         IsPathVisible = true;
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
+
+        // Vidljiva povratna informacija (ne samo uključen prikaz kao oko): što je stvoreno ili zašto nije.
+        ArrangeStatus = _lastPathPierceCount switch
+        {
+            > 0 => FormattableString.Invariant($"Putanja stvorena: {_lastPathPierceCount} probijanja."),
+            0 => "Putanja nije stvorena: na limu nema rezova.",
+            _ => string.IsNullOrEmpty(ExportSheetGCodeBlockedReason)
+                ? "Putanja nije stvorena."
+                : "Putanja nije stvorena: " + ExportSheetGCodeBlockedReason,
+        };
     }
+
+    private int _lastPathPierceCount = -1;
 
     /// <summary>Prekidač prikaza putanje na limu. Bez učinka dok je <see cref="CanTogglePath"/> false (putanja se tada ne crta).</summary>
     public bool IsPathVisible
@@ -1475,6 +1508,78 @@ public sealed partial class NestingViewModel : ObservableObject
     private readonly HashSet<Guid> _spacingEditedSheets = [];
 
     private int _layoutViolationCount;
+
+    /// <summary>
+    /// Geometrija pozicije je zamijenjena (izmjena iz CAD-a): komadi te pozicije na limovima ostaju na istom mjestu s NOVOM
+    /// geometrijom ako i dalje stanu (unutar lima i margine, bez preklapanja metala); inače se skidaju s lima, računaju se
+    /// u „potrebno preslagivanje" i korisnik dobiva upozorenje.
+    /// </summary>
+    private void ReconcileAfterGeometryReplaced(Guid partId)
+    {
+        if (_job.NestingLayout is not { } layout)
+        {
+            return;
+        }
+
+        var items = _job.Parts.ToDictionary(p => p.Part.Id);
+        if (!items.TryGetValue(partId, out var changed))
+        {
+            return;
+        }
+
+        var stocks = _job.Sheets.ToList();
+        var removed = 0;
+        var newSheets = new List<NestedSheet>(layout.Sheets.Count);
+        foreach (var sheet in layout.Sheets)
+        {
+            if (!sheet.Placements.Any(p => p.PartId == partId))
+            {
+                newSheets.Add(sheet);
+                continue;
+            }
+
+            Aabb? box = NestedSheetSize.Resolve(sheet, stocks) is { } size ? new Aabb(0, 0, size.Width, size.Height) : null;
+            var margin = Math.Max(0.0, sheet.EdgeMarginMm);
+            var metals = sheet.Placements
+                .Select(p => (Placement: p, Metal: items.TryGetValue(p.PartId, out var it) ? PlacedMetal.From(p, it.PreviewScene.Contours) : null))
+                .ToList();
+
+            var keep = new List<Placement>(metals.Count);
+            foreach (var (placement, metal) in metals)
+            {
+                if (placement.PartId != partId || metal is null)
+                {
+                    keep.Add(placement);
+                    continue;
+                }
+
+                var outside = OutsideUsableArea(box, margin, metal.Bounds) || (box is { } b && !b.Contains(metal.Bounds));
+                var overlaps = metals.Any(o => !ReferenceEquals(o.Placement, placement) && o.Metal is not null && o.Metal.Overlaps(metal));
+                if (outside || overlaps)
+                {
+                    removed++;
+                }
+                else
+                {
+                    keep.Add(placement);
+                }
+            }
+
+            newSheets.Add(keep.Count == sheet.Placements.Count ? sheet : sheet with { Placements = keep });
+        }
+
+        if (removed == 0)
+        {
+            return;
+        }
+
+        _job.RearrangeRequiredPieces += removed;
+        _job.NestingLayout = layout with { Sheets = newSheets };
+        Refresh();
+        ArrangeStatus = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Pozicija „{changed.Name}“ je promijenjena: {removed} komad(a) više ne stane na lim (preklapanje ili izlazak izvan lima) pa je skinuto s lima. Potrebno je preslagivanje.");
+    }
 
     /// <summary>Komad (okvir) je izvan korisne plohe = lim umanjen za marginu po strani (tolerancija τ). Margina ≤ τ → nema provjere.</summary>
     private static bool OutsideUsableArea(Aabb? sheetBox, double marginMm, Aabb box)
@@ -4213,11 +4318,13 @@ public sealed partial class NestingViewModel : ObservableObject
         if (materialized)
         {
             Refresh();
+            AnnounceSheetSeries();
             return;
         }
 
         RebuildStrip();
         RebuildPlacements();
+        AnnounceSheetSeries();
     }
 
     /// <summary>

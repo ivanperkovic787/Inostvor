@@ -21,15 +21,14 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="local:SheetStripTile">
             <StackPanel Width="84" Margin="0,0,8,0" ToolTipService.ToolTip="{x:Bind Tooltip}"
-                        RightTapped="OnTileRightTapped" Tag="{x:Bind Index}">
+                        Background="Transparent" Tag="{x:Bind Index}">
               <!-- N2b-2: klik stavlja JEDAN komad na lim (na prvo slobodno mjesto). Pomicanje je zatim
                    povlačenje na canvasu — nema drag-and-dropa između kontrola. -->
               <!-- Zasivljen kad je sve postavljeno: granica je ukupna količina posla, pa gumb to i pokazuje
                    prije klika, umjesto da klik tiho ne napravi ništa. -->
               <Button Width="64" Height="64" Padding="0" HorizontalAlignment="Center"
                       IsEnabled="{x:Bind CanPlace}"
-                      Click="OnPlaceClick" Tag="{x:Bind Index}"
-                      RightTapped="OnTileRightTapped">
+                      Click="OnPlaceClick" Tag="{x:Bind Index}">
                 <Image Source="{x:Bind Thumbnail}" Stretch="Uniform" Margin="5" />
               </Button>
               <TextBlock Text="{x:Bind Name}" FontSize="11" TextAlignment="Center"

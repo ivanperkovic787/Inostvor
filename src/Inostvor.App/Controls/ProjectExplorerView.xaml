@@ -67,11 +67,6 @@
                           ToolTipService.ToolTip="Predlošci — dodaj oblik iz kataloga">
                     <FontIcon Glyph="&#xE8A9;" FontSize="13" />
                   </Button>
-                  <Button Click="OnDeleteClick" Width="30" Height="26" Padding="0"
-                          IsEnabled="{Binding ViewModel.CanDelete, ElementName=Root}"
-                          ToolTipService.ToolTip="Obriši odabranu poziciju">
-                    <FontIcon Glyph="&#xE74D;" FontSize="13" />
-                  </Button>
                   <Button Click="OnCadClick" Width="30" Height="26" Padding="0"
                           ToolTipService.ToolTip="CAD — otvori CAD modul (crtanje i uređivanje)">
                     <Viewbox Width="20" Height="20">
@@ -81,6 +76,12 @@
                         <Path Data="M3.4,11.8 A10,10 0 0 0 5.2,12.7 M8.2,13.4 A10,10 0 0 0 11.8,13.1 M14.8,11.65 A10,10 0 0 0 18.3,7.2" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                       </Canvas>
                     </Viewbox>
+                  </Button>
+                  <!-- Koš je zadnja ikona; omogućenost postavlja kod (ElementName ne radi unutar DataTemplatea). -->
+                  <Button Click="OnDeleteClick" Width="30" Height="26" Padding="0"
+                          Loaded="OnDeleteButtonLoaded" Unloaded="OnDeleteButtonUnloaded"
+                          ToolTipService.ToolTip="Obriši odabranu poziciju (zasivljeno bez odabira)">
+                    <FontIcon Glyph="&#xE74D;" FontSize="13" />
                   </Button>
                 </StackPanel>
               </StackPanel>

@@ -55,30 +55,30 @@
       <!-- Redak 0: izbornici (JOB, Uredi). Redak 1: traka s ikonama (kao u CAD-u). -->
       <MenuBar Grid.Row="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" VerticalAlignment="Center">
         <MenuBarItem Title="JOB">
-          <MenuFlyoutItem Text="Novi projekt" Command="{x:Bind ViewModel.NewProjectCommand}" />
-          <MenuFlyoutItem Text="Otvori crtež (DXF/DWG)…" Command="{x:Bind ViewModel.OpenDxfCommand}" />
-          <MenuFlyoutItem Text="Otvori projekt (.ino)…" Command="{x:Bind ViewModel.OpenProjectFileCommand}" />
-          <MenuFlyoutItem Text="Spremi" Command="{x:Bind ViewModel.SaveProjectCommand}">
-            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74E;" /></MenuFlyoutItem.Icon>
-          </MenuFlyoutItem>
-          <MenuFlyoutItem Text="Spremi kao…" Command="{x:Bind ViewModel.SaveProjectAsCommand}">
-            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE792;" /></MenuFlyoutItem.Icon>
-          </MenuFlyoutItem>
-          <MenuFlyoutItem Text="Zatvori JOB" Command="{x:Bind ViewModel.CloseJobCommand}">
-            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE711;" /></MenuFlyoutItem.Icon>
-          </MenuFlyoutItem>
-          <MenuFlyoutItem Text="Izvezi odabrane pozicije (DXF/DWG)…" Click="OnExportPartsClick" />
+          <!-- Ikone postavlja kod (MainWindow.CadMenuIcons.cs): isti SVG stil kao u CAD-u (crno/narančasto). -->
+          <MenuFlyoutItem x:Name="JobMenuNew" Text="Novi projekt" Command="{x:Bind ViewModel.NewProjectCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuOpenProject" Text="Otvori projekt (.ino)…" Command="{x:Bind ViewModel.OpenProjectFileCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuOpenDrawing" Text="Otvori crtež (DXF/DWG)…" Command="{x:Bind ViewModel.OpenDxfCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuTemplates" Text="Predlošci (Templates)…" Click="OnJobMenuTemplatesClick" />
+          <MenuFlyoutItem x:Name="JobMenuCad" Text="CAD" Command="{x:Bind ViewModel.EnterCadModeCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuSave" Text="Spremi" Command="{x:Bind ViewModel.SaveProjectCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuSaveAs" Text="Spremi kao…" Command="{x:Bind ViewModel.SaveProjectAsCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuClose" Text="Zatvori JOB" Command="{x:Bind ViewModel.CloseJobCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuExportParts" Text="Izvezi odabrane pozicije (DXF/DWG)…" Click="OnExportPartsClick" />
           <MenuFlyoutSeparator />
-          <MenuFlyoutItem Text="Izvezi G-kod (odabrani dio)" Command="{x:Bind ViewModel.ExportGCodeCommand}" />
-          <MenuFlyoutItem Text="Pregledaj G-kod (vanjski editor)" Command="{x:Bind ViewModel.PreviewGCodeCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuExportGCode" Text="Izvezi G-kod (odabrani dio)" Command="{x:Bind ViewModel.ExportGCodeCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuPreviewGCode" Text="Pregledaj G-kod (vanjski editor)" Command="{x:Bind ViewModel.PreviewGCodeCommand}" />
+          <MenuFlyoutSeparator />
+          <!-- Nedavno: do 5 zadnjih .ino projekata (najnoviji prvi); stavke gradi kod pri otvaranju izbornika. -->
+          <MenuFlyoutSubItem x:Name="RecentMenu" Text="Nedavno" />
         </MenuBarItem>
         <!-- Uredi: geometrija odabrane pozicije u CAD-u (privremena kopija; JOB se mijenja tek izričitim spremanjem u JOB). -->
         <MenuBarItem Title="Uredi">
-          <MenuFlyoutItem Text="Uredi u CAD-u" Command="{x:Bind ViewModel.EditSelectedPartInCadCommand}" />
+          <MenuFlyoutItem x:Name="JobMenuEditInCad" Text="Uredi u CAD-u" Command="{x:Bind ViewModel.EditSelectedPartInCadCommand}" />
         </MenuBarItem>
         <!-- Opcije: samo postavke JOB-a (boje sučelja JOB-a); CAD opcije ostaju u CAD izborniku Alati. -->
         <MenuBarItem Title="Opcije">
-          <MenuFlyoutItem Text="Boje sučelja JOB-a…" Click="OnJobOptionsClick" />
+          <MenuFlyoutItem x:Name="JobMenuOptions" Text="Boje sučelja JOB-a…" Click="OnJobOptionsClick" />
         </MenuBarItem>
       </MenuBar>
 
@@ -104,9 +104,7 @@
       <Button Command="{x:Bind ViewModel.NewProjectCommand}" ToolTipService.ToolTip="Novi projekt">
         <FontIcon Glyph="&#xE8A5;" FontSize="14" />
       </Button>
-      <Button Command="{x:Bind ViewModel.OpenDxfCommand}" ToolTipService.ToolTip="Otvori crtež (DXF/DWG)…">
-        <FontIcon Glyph="&#xE8E5;" FontSize="14" />
-      </Button>
+      <!-- Import crteža (DXF/DWG) je uz „Pozicije" u stablu pa ga ovdje nema (izbornik JOB ga i dalje ima). -->
       <Button Command="{x:Bind ViewModel.OpenProjectFileCommand}" ToolTipService.ToolTip="Otvori projekt (.ino)…">
         <FontIcon Glyph="&#xE838;" FontSize="14" />
       </Button>
@@ -1262,6 +1260,7 @@
                 </Grid.RowDefinitions>
                   <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                          DropDownOpened="OnVectorTextFontDropDownOpened" DropDownClosed="OnVectorTextFontDropDownClosed"
                           ItemsSource="{x:Bind CadViewer.VectorText.VisibleFamilies, Mode=OneWay}"
                           SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
@@ -1397,6 +1396,7 @@
                 </Grid.RowDefinitions>
                   <TextBlock Grid.Row="0" Text="Font" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                 <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
+                          DropDownOpened="OnVectorTextFontDropDownOpened" DropDownClosed="OnVectorTextFontDropDownClosed"
                           ItemsSource="{x:Bind CadViewer.VectorText.VisibleFamilies, Mode=OneWay}"
                           SelectedItem="{x:Bind CadViewer.VectorText.Family, Mode=TwoWay}">
                   <ComboBox.ItemTemplate>
@@ -1805,7 +1805,7 @@
                   IsEnabled="{x:Bind ViewModel.Nesting.CanOpenPreviousSheet, Mode=OneWay}">
             <FontIcon Glyph="&#xE76B;" FontSize="14" />
           </Button>
-          <TextBlock Text="{x:Bind ViewModel.Nesting.SheetPositionLabel, Mode=OneWay}" VerticalAlignment="Center" MinWidth="60" TextAlignment="Center" />
+          <TextBlock x:Name="SheetPositionLabelText" Text="{x:Bind ViewModel.Nesting.SheetPositionLabel, Mode=OneWay}" VerticalAlignment="Center" MinWidth="60" TextAlignment="Center" />
           <Button x:Name="NestingNextSheetButton" ToolTipService.ToolTip="Sljedeći lim"
                   IsEnabled="{x:Bind ViewModel.Nesting.CanOpenNextSheet, Mode=OneWay}">
             <FontIcon Glyph="&#xE76C;" FontSize="14" />
@@ -1956,7 +1956,13 @@
               </Button>
                   <Border Background="Transparent" ToolTipService.ToolTip="OSTATAK: koristan ostatak lima (zadnji rez od ruba do ruba) — scenarij, razmak od komada, minimalne širine, zaobljenje kuta.">
                   <Button Click="OnRemnantClick" IsEnabled="{x:Bind ViewModel.Nesting.CanEditRemnant, Mode=OneWay}" Width="38" Height="34" Padding="0">
-                    <FontIcon Glyph="&#xE7A8;" FontSize="16" />
+                    <!-- Ikona ostatka lima: lim podijeljen na tri polja; bez ispune, linije reza narančaste, ostalo boja ikona. -->
+                    <Canvas Width="22" Height="16">
+                      <Rectangle Canvas.Left="1" Canvas.Top="1" Width="20" Height="14" StrokeThickness="1.4"
+                                 Stroke="{ThemeResource TextFillColorPrimaryBrush}" />
+                      <Line X1="7.7" Y1="0" X2="7.7" Y2="16" StrokeThickness="1.6" Stroke="#FFFF9F1C" />
+                      <Line X1="14.3" Y1="0" X2="14.3" Y2="16" StrokeThickness="1.6" Stroke="#FFFF9F1C" />
+                    </Canvas>
                   </Button>
                 </Border>
                 <Border Background="Transparent" ToolTipService.ToolTip="IZVJEŠTAJ: A4 izvještaj rezanja otvorenog lima (skica, pozicije, vrijeme, mase) — spremi PDF ili ispiši.">
@@ -2076,7 +2082,7 @@
                   </Button>
                 </Border>
                 <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Margin="4,6,2,6" />
-                <Border Background="Transparent" ToolTipService.ToolTip="Dopuni rupe: samo dodaj PREOSTALE komade iz trake u prazne rupe već postavljenih komada, bez preslaganja ostatka lima. Unutarnji komadi se režu prije komada u čijoj su rupi.">
+                <Border Background="Transparent" ToolTipService.ToolTip="Popuni rupe: već složene nezaključane komade premjesti u prazne rupe drugih komada, pa PREOSTALE komade iz trake dodaj u rupe i praznine. Ostatak lima se ne preslaže; Undo vraća. Unutarnji komadi se režu prije komada u čijoj su rupi.">
                   <Button Command="{x:Bind ViewModel.Nesting.PlaceInHolesCommand}" Width="38" Height="34" Padding="0">
                     <Viewbox Width="21" Height="21"><Canvas Width="19" Height="19">
                       <Ellipse Canvas.Left="1" Canvas.Top="1" Width="14" Height="14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.2" />

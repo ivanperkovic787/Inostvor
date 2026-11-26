@@ -299,9 +299,63 @@ internal static class CadUiColors
         _jobHex = map;
     }
 
+    private static Dictionary<string, string>? _jobHexBeforePreview;
+    private static string? _accentBeforePreview;
+
+    /// <summary>
+    /// ŽIVI PREVIEW (Opcije): privremeno primijeni boje JOB-a (i akcent, ako je zadan) BEZ spremanja. „U redu" potom sprema
+    /// (<see cref="SaveJobAndApply"/>), „Odustani" vraća staro (<see cref="RevertPreview"/>).
+    /// </summary>
+    public static void PreviewJob(IReadOnlyDictionary<string, string> job, string? accentHex)
+    {
+        if (_jobHexBeforePreview is null)
+        {
+            _jobHexBeforePreview = new Dictionary<string, string>(_jobHex, StringComparer.Ordinal);
+            _accentBeforePreview = CurrentAccentHex;
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, _, defaultHex) in JobElements)
+        {
+            if (job.TryGetValue(key, out var hex) && TryParse(hex, out _)
+                && !string.Equals(hex, defaultHex, StringComparison.OrdinalIgnoreCase))
+            {
+                map[key] = hex;
+            }
+        }
+
+        _jobHex = map;
+        if (accentHex is not null)
+        {
+            ApplyAccent(accentHex);
+        }
+
+        JobColorsChanged?.Invoke();
+    }
+
+    /// <summary>Poništava živi preview: vraća spremljene boje JOB-a i akcent. Bez učinka ako preview nije bio aktivan.</summary>
+    public static void RevertPreview()
+    {
+        if (_jobHexBeforePreview is null)
+        {
+            return;
+        }
+
+        _jobHex = _jobHexBeforePreview;
+        _jobHexBeforePreview = null;
+        if (_accentBeforePreview is not null)
+        {
+            ApplyAccent(_accentBeforePreview);
+            _accentBeforePreview = null;
+        }
+
+        JobColorsChanged?.Invoke();
+    }
+
     /// <summary>Sprema boje JOB prikaza (ostale postavke ostaju) i primjenjuje ih.</summary>
     public static void SaveJobAndApply(IReadOnlyDictionary<string, string> job)
     {
+        _jobHexBeforePreview = null; // preview postaje stvarno stanje
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, _, defaultHex) in JobElements)
         {

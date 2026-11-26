@@ -617,6 +617,58 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
         }
         ProjectDisplayName = Path.GetFileName(path); // 6.4: „Spremi kao" mijenja prikazano ime
         StatusText = FormattableString.Invariant($"Projekt spremljen: {Path.GetFileName(path)}");
+        ProjectFileUsed?.Invoke(this, path);
+    }
+
+    /// <summary>Projekt je otvoren iz datoteke ili spremljen u nju (osim autosavea) — za popis „Nedavno".</summary>
+    public event EventHandler<string>? ProjectFileUsed;
+
+    /// <summary>
+    /// Otvara projekt s popisa „Nedavno". Putanja se provjerava TEK OVDJE (pri kliku), u try/catch: datoteka na izvađenom
+    /// sticku ili nedostupnom mrežnom disku ne smije srušiti ni zablokirati aplikaciju. Vraća false kad se projekt nije
+    /// otvorio (nedostupan, otkazano ili greška) — pozivatelj ga tada izbacuje s popisa samo ako datoteka ne postoji.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "Nedostupna ili oštećena datoteka s popisa Nedavno ne smije srušiti aplikaciju; logira se i prijavljuje u status.")]
+    public async Task<bool> OpenRecentProjectAsync(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        bool exists;
+        try
+        {
+            exists = File.Exists(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Provjera nedavnog projekta nije uspjela: {Path}", path);
+            exists = false;
+        }
+
+        if (!exists)
+        {
+            StatusText = FormattableString.Invariant($"Projekt nije dostupan: {path}");
+            await _messages.ShowAsync("Nedavni projekt", FormattableString.Invariant($"Projekt nije dostupan (disk ili mapa ne postoji):\n{path}")).ConfigureAwait(true);
+            return false;
+        }
+
+        if (!await ConfirmDiscardUnsavedAsync().ConfigureAwait(true))
+        {
+            return true; // korisnik je odustao; datoteka postoji pa ostaje na popisu
+        }
+
+        try
+        {
+            await OpenProjectAsync(path).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Otvaranje nedavnog projekta nije uspjelo: {Path}", path);
+            StatusText = "Otvaranje projekta nije uspjelo.";
+            return true; // datoteka postoji (oštećena?) — ne izbacuje se s popisa automatski
+        }
     }
 
     [RelayCommand]
@@ -710,6 +762,10 @@ public sealed partial class MainViewModel : ObservableObject, IOperatorPauseStat
             : FormattableString.Invariant($"Projekt otvoren: {fileName} · izvor promijenjen ili nedostupan: {changedSources}");
         ProjectDisplayName = fileName; // 6.4
         _session.MarkClean();
+        if (path != _project.AutoSavePath)
+        {
+            ProjectFileUsed?.Invoke(this, path);
+        }
     }
 
     /// <summary>

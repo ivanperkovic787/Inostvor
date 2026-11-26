@@ -200,14 +200,18 @@ public sealed partial class NestingViewModel
     private static string RelocatedSuffix(int moved)
         => moved > 0 ? string.Create(CultureInfo.InvariantCulture, $" U rupe je premješteno: {moved}.") : string.Empty;
 
-    /// <summary>Naredba je dostupna kad je opcija uključena, lim otvoren i nema rasporeda u tijeku.</summary>
+    /// <summary>
+    /// Naredba je dostupna kad je lim otvoren, nema rasporeda u tijeku i ima što raditi: preostali komadi iz trake ILI
+    /// barem dva komada na limu (već složeni komadi mogu se premjestiti u rupe drugih komada).
+    /// </summary>
     public bool CanPlaceInHoles()
-        => !IsArranging && OpenSheet is not null && _job.NestingLayout is not null
-        && OpenSheetParts.Any(p => p.Placed < p.Required);
+        => !IsArranging && OpenSheet is { } sheet && _job.NestingLayout is not null
+        && (OpenSheetParts.Any(p => p.Placed < p.Required) || sheet.Placements.Count >= 2);
 
     /// <summary>
-    /// Smjesti preostale komade (iz trake lima) u rupe postavljenih komada. Nema promjene i nema koraka povijesti kad
-    /// ništa ne stane; poruka uvijek kaže što se dogodilo.
+    /// Popuni rupe: (1) već složene nezaključane komade premjesti u rupe drugih komada na limu, (2) preostale komade iz trake
+    /// smjesti u rupe i praznine. Sve je JEDAN korak povijesti (Undo vraća prijašnji lim); nema promjene kad ništa ne stane.
+    /// Poruka uvijek kaže što se dogodilo.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPlaceInHoles))]
     private void PlaceInHoles()
@@ -217,36 +221,17 @@ public sealed partial class NestingViewModel
             return;
         }
 
-        var remaining = OpenSheetParts.Where(p => p.Placed < p.Required).ToList();
-        if (remaining.Count == 0)
-        {
-            ArrangeStatus = "Nema preostalih komada za smještaj u rupe.";
-            return;
-        }
-
-        // Konture domaćina (komadi na limu) i kandidata (preostale pozicije).
         var items = _job.Parts.ToDictionary(p => p.Part.Id);
         var contours = new Dictionary<Guid, IReadOnlyList<Contour>>();
         foreach (var placement in sheet.Placements)
         {
-            if (items.TryGetValue(placement.PartId, out var host))
+            if (items.TryGetValue(placement.PartId, out var host) && host.HasGeometry)
             {
                 contours[placement.PartId] = host.PreviewScene.Contours;
             }
         }
 
-        var candidates = remaining
-            .Where(p => p.Item.HasGeometry)
-            .Select(p => new PartInHoleCandidate(p.Item.Part.Id, p.Item.PreviewScene.Contours, p.Required - p.Placed))
-            .ToList();
-        if (candidates.Count == 0)
-        {
-            ArrangeStatus = "Preostale pozicije nemaju geometriju za smještaj.";
-            return;
-        }
-
         var rotations = HoleRotations();
-
         Aabb? usable = OpenSheetBounds is { } plate
             ? new Aabb(
                 plate.MinX + sheet.EdgeMarginMm,
@@ -255,26 +240,63 @@ public sealed partial class NestingViewModel
                 plate.MaxY - sheet.EdgeMarginMm)
             : null;
 
-        // Rupe postavljenih komada I slobodne praznine između komada (i uz rub lima).
-        var result = PartInHoleFiller.Fill(sheet, contours, candidates, rotations, PartInHoleMinSizeMm, usable, includeGaps: true);
-        if (result.PlacedTotal == 0)
+        // 1. Već složeni komadi u rupe drugih komada (zaključani i zrcaljeni ostaju na mjestu).
+        var current = sheet;
+        var moved = 0;
+        if (current.Placements.Count >= 2)
         {
-            ArrangeStatus = result.BudgetExhausted
-                ? "Pretraga rupa i praznina je prekinuta na granici broja provjera; ništa nije smješteno."
-                : "Nijedan preostali komad ne stane ni u rupe ni u praznine između komada (uz razmak lima).";
+            var rel = PartInHoleFiller.Relocate(current, contours, rotations, PartInHoleMinSizeMm, usable);
+            if (rel.PlacedTotal > 0)
+            {
+                moved = rel.PlacedTotal;
+                current = current with { Placements = rel.Placements };
+            }
+        }
+
+        // 2. Preostali komadi iz trake u rupe i praznine (između komada i uz rub lima).
+        var remaining = OpenSheetParts.Where(p => p.Placed < p.Required && p.Item.HasGeometry).ToList();
+        var added = 0;
+        var gaps = 0;
+        var budget = false;
+        if (remaining.Count > 0)
+        {
+            var candidates = remaining
+                .Select(p => new PartInHoleCandidate(p.Item.Part.Id, p.Item.PreviewScene.Contours, p.Required - p.Placed))
+                .ToList();
+            foreach (var c in candidates)
+            {
+                contours[c.PartId] = c.Contours;
+            }
+
+            var result = PartInHoleFiller.Fill(current, contours, candidates, rotations, PartInHoleMinSizeMm, usable, includeGaps: true);
+            budget = result.BudgetExhausted;
+            if (result.PlacedTotal > 0)
+            {
+                added = result.PlacedTotal;
+                gaps = result.GapPlaced;
+                current = current with { Placements = result.Placements };
+            }
+        }
+
+        if (moved == 0 && added == 0)
+        {
+            ArrangeStatus = budget
+                ? "Pretraga rupa i praznina je prekinuta na granici broja provjera; ništa nije promijenjeno."
+                : remaining.Count > 0
+                    ? "Nijedan komad ne stane ni u rupe ni u praznine između komada (uz razmak lima). Ništa nije promijenjeno."
+                    : "Nijedan složeni komad ne stane u rupe drugih komada (uz razmak lima). Ništa nije promijenjeno.";
             return;
         }
 
         ReplaceSheet(
             layout,
-            sheet with { Placements = result.Placements },
-            countsChanged: true,
-            description: FormattableString.Invariant($"Komadi u rupama i prazninama ({result.PlacedTotal})"));
+            current,
+            countsChanged: added > 0,
+            description: FormattableString.Invariant($"Popuni rupe (premješteno {moved}, dodano {added})"));
 
-        var inHoles = result.PlacedTotal - result.GapPlaced;
         ArrangeStatus = string.Create(
             CultureInfo.InvariantCulture,
-            $"Smješteno: {result.PlacedTotal} (u rupe: {inHoles}, u praznine: {result.GapPlaced}). Komadi u rupama režu se prije komada u čijoj su rupi, komadi u prazninama na kraju.")
-            + (result.BudgetExhausted ? " Pretraga je stala na granici broja provjera; moguće je da je dio ostao." : string.Empty);
+            $"Premješteno u rupe: {moved}. Dodano iz trake: {added} (u rupe: {added - gaps}, u praznine: {gaps}). Komadi u rupama režu se prije komada u čijoj su rupi. Undo vraća prijašnji raspored.")
+            + (budget ? " Pretraga je stala na granici broja provjera; moguće je da je dio ostao." : string.Empty);
     }
 }

@@ -91,7 +91,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// CAD → JOB: primjena izmjene. Prepisivanje zamjenjuje geometriju iste pozicije (<c>Part.Id</c>, klasifikacija, tehnologija i količina
-    /// ostaju); nova pozicija preuzima klasifikaciju izvorne bez dijaloga. Oboje je JEDAN korak povijesti; potom se prelazi u JOB.
+    /// ostaju); nova pozicija pita klasifikaciju (dijalog) kao svaka nova pozicija. Oboje je JEDAN korak povijesti; potom se prelazi u JOB.
     /// </summary>
     private async Task<bool> CommitCadEditAsync(Guid partId, CadEditSaveChoice choice, string path, string name)
     {
@@ -117,8 +117,26 @@ public sealed partial class MainViewModel
             }
             else
             {
+                // Svaka nova pozicija pita klasifikaciju (stroj, materijal, debljina, količina); odustanak = ostaje u CAD-u.
+                ImportClassification? classification = null;
+                if (_importDialog is not null)
+                {
+                    classification = await _importDialog.AskAsync().ConfigureAwait(true);
+                    if (classification is null)
+                    {
+                        return false;
+                    }
+                }
+
                 (PartItemViewModel Item, bool IsNew) result = (item, false);
-                _undoCoordinator.Transaction(() => result = _job.AddPartCopyOf(item, path, name));
+                _undoCoordinator.Transaction(() =>
+                {
+                    result = _job.AddPartCopyOf(item, path, name);
+                    if (result.IsNew && classification is not null)
+                    {
+                        _job.ClassifyImportedParts([result.Item], classification);
+                    }
+                });
                 _selection.SelectItem(result.Item.Part);
                 StatusText = result.IsNew
                     ? $"Nova pozicija \"{name}\" dodana iz CAD-a."

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -71,6 +72,14 @@ public sealed partial class MainWindow : Window
         // C1 izrez 2: CAD gumbi se spajaju OVDJE (ne x:Bind) — isti razlog kao Single Part Undo/Redo.
         EnterCadButton.Command = ViewModel.EnterCadModeCommand;
         CadBackButton.Command = ViewModel.BackFromCadCommand;
+
+        // JOB > Nedavno: projekt se na popis stavlja kad se otvori/spremi; popis se crta iz pamćenih putanja (bez pristupa disku).
+        ViewModel.ProjectFileUsed += (_, path) =>
+        {
+            _recentProjects.Touch(path);
+            RebuildRecentMenu();
+        };
+        RebuildRecentMenu();
         // CAD se pri prelasku u JOB samo parkira (crtež, odabir, povijest i pogled ostaju); povratak zatiče ostavljeno stanje.
         // Nespremljene izmjene štiti zatvaranje prozora (ConfirmCloseAsync) i otvaranje drugog crteža u CAD-u.
         CadNewButton.Click += OnCadNewClick;
@@ -229,6 +238,7 @@ public sealed partial class MainWindow : Window
         BuildAlignGroupFlyout();
         NestingPrevSheetButton.Click += (_, _) => ViewModel.Nesting.OpenPreviousSheet();
         NestingNextSheetButton.Click += (_, _) => ViewModel.Nesting.OpenNextSheet();
+        ViewModel.Nesting.SheetSeriesOpened += (_, _) => BlinkSheetPositionLabel();
 
         // Kotiranje: DIMREGEN i DIMSTYLE nisu alati (nemaju stanje koraka) pa idu kroz naredbu; DIMSTYLE iz naredbenog retka
         // javlja VM događajem, a sučelje otvara upravitelj stilova.
@@ -1610,6 +1620,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Oznaka „Lim 1 / x" dvaput zatreperi (podebljano ↔ normalno) kad se otvori serija od više limova.</summary>
+    private void BlinkSheetPositionLabel()
+    {
+        var label = SheetPositionLabelText;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(170);
+        var step = 0;
+        timer.Tick += (t, _) =>
+        {
+            step++;
+            if (step > 4)
+            {
+                label.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+                t.Stop();
+                return;
+            }
+
+            label.FontWeight = step % 2 == 1 ? Microsoft.UI.Text.FontWeights.ExtraBold : Microsoft.UI.Text.FontWeights.Normal;
+        };
+        timer.Start();
+    }
+
     /// <summary>Flyout trokutića uz ALG: sva poravnanja s ikonama, zadnje birano na vrhu; klik odmah pokreće naredbu.</summary>
     private void BuildAlignGroupFlyout()
     {
@@ -1975,6 +2007,44 @@ public sealed partial class MainWindow : Window
 
     private void OnJobOptionsClick(object sender, RoutedEventArgs e) => OpenOptions(Controls.OptionsMode.Job);
 
+    /// <summary>JOB &gt; Predlošci: isti put kao ikona uz „Pozicije" (dodaj oblik iz kataloga).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "XAML obrađivač događaja mora biti instancni.")]
+    private void OnJobMenuTemplatesClick(object sender, RoutedEventArgs e)
+        => App.Services.GetRequiredService<Inostvor.ViewModels.ProjectExplorerViewModel>().AddShapeCommand?.Execute(null);
+
+    private readonly Inostvor.App.Services.RecentProjectsStore _recentProjects = new();
+
+    /// <summary>Gradi stavke „Nedavno" (do 5, najnoviji prvi). Datoteke se NE provjeravaju ovdje — to radi tek klik.</summary>
+    private void RebuildRecentMenu()
+    {
+        RecentMenu.Items.Clear();
+        if (_recentProjects.Items.Count == 0)
+        {
+            RecentMenu.Items.Add(new MenuFlyoutItem { Text = "(nema nedavnih projekata)", IsEnabled = false });
+            return;
+        }
+
+        foreach (var path in _recentProjects.Items)
+        {
+            var item = new MenuFlyoutItem { Text = System.IO.Path.GetFileName(path), Tag = path };
+            ToolTipService.SetToolTip(item, path);
+            item.Click += async (_, _) => await OpenRecentAsync(path);
+            RecentMenu.Items.Add(item);
+        }
+    }
+
+    private async Task OpenRecentAsync(string path)
+    {
+        var available = await ViewModel.OpenRecentProjectAsync(path);
+        if (!available)
+        {
+            _recentProjects.Remove(path); // nedostupan projekt (npr. izvađen stick) više se ne nudi
+            RebuildRecentMenu();
+        }
+    }
+
     private async void OpenOptions(Controls.OptionsMode mode)
     {
         try
@@ -2131,6 +2201,95 @@ public sealed partial class MainWindow : Window
 
         Apply();
         block.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Apply());
+        HookVectorTextFontPreview(block);
+    }
+
+    // ---- Živi preview fonta u VTEXT popisu: strelice pomiču plavu crtu → uzorak se mijenja; Enter/klik potvrđuje, Esc vraća ----
+    private ComboBox? _vtOpenFontCombo;
+    private string _vtFontOriginal = "";
+    private bool _vtFontConfirmed;
+    private DispatcherQueueTimer? _vtFontTimer;
+    private string? _vtFontPending;
+
+    private void HookVectorTextFontPreview(TextBlock block)
+    {
+        DependencyObject? node = block;
+        ComboBoxItem? item = null;
+        while (node is not null)
+        {
+            if (node is ComboBoxItem found)
+            {
+                item = found;
+                break;
+            }
+
+            node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node);
+        }
+
+        if (item is null)
+        {
+            return;
+        }
+
+        item.GotFocus += (_, _) =>
+        {
+            if (_vtOpenFontCombo is not null && block.Text is { Length: > 0 } name)
+            {
+                QueueVectorTextFontPreview(name);
+            }
+        };
+        item.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => _vtFontConfirmed = true), true);
+        item.AddHandler(
+            UIElement.KeyDownEvent,
+            new Microsoft.UI.Xaml.Input.KeyEventHandler((_, e) =>
+            {
+                if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space)
+                {
+                    _vtFontConfirmed = true;
+                }
+            }),
+            true);
+    }
+
+    private void QueueVectorTextFontPreview(string family)
+    {
+        _vtFontPending = family;
+        _vtFontTimer ??= CreateVectorTextFontTimer();
+        _vtFontTimer.Stop();
+        _vtFontTimer.Start(); // prigušivanje: pregled se računa tek kad se crta zaustavi (stotinjak fontova, držanje strelice)
+    }
+
+    private DispatcherQueueTimer CreateVectorTextFontTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(120);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (_vtFontPending is { } family && _vtOpenFontCombo is not null)
+            {
+                CadViewer.VectorText.Family = family;
+            }
+        };
+        return timer;
+    }
+
+    private void OnVectorTextFontDropDownOpened(object sender, object e)
+    {
+        _vtOpenFontCombo = sender as ComboBox;
+        _vtFontOriginal = CadViewer.VectorText.Family ?? "";
+        _vtFontConfirmed = false;
+    }
+
+    private void OnVectorTextFontDropDownClosed(object sender, object e)
+    {
+        _vtFontTimer?.Stop();
+        _vtFontPending = null;
+        _vtOpenFontCombo = null;
+        if (!_vtFontConfirmed && !string.Equals(CadViewer.VectorText.Family, _vtFontOriginal, StringComparison.Ordinal))
+        {
+            CadViewer.VectorText.Family = _vtFontOriginal; // Esc / klik izvan: vrati stari font
+        }
     }
 
     private void RenderCadCommandLog()

@@ -459,7 +459,7 @@ internal static class CadBlockDialogs
             var isColor = p == CadQuickSelectProperty.Color;
             colorValue.Visibility = isColor ? Visibility.Visible : Visibility.Collapsed;
             value.Visibility = isColor ? Visibility.Collapsed : Visibility.Visible;
-            colorValue.SelectedIndex = -1;
+            colorValue.SelectedIndex = isColor ? 0 : -1; // zadano ACI 1 → popis se otvara od broja 1, ne od sredine
             if (p == CadQuickSelectProperty.None)
             {
                 return;
