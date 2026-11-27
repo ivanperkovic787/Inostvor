@@ -25,7 +25,8 @@ internal static class PartModuleContextMenu
         singlePart.Click += (_, _) => EnterSinglePart();
         flyout.Items.Add(singlePart);
         var editInCad = new MenuFlyoutItem { Text = "Uredi u CAD-u" };
-        editInCad.Click += (_, _) => App.Services.GetRequiredService<MainViewModel>().EditSelectedPartInCadCommand.Execute(null);
+        // Desni klik postavlja Current na kliknutu poziciju: uređuje se UPRAVO ona, ne pozicija označena kvačicom u stablu.
+        editInCad.Click += (_, _) => EditCurrentInCadAsync();
         flyout.Items.Add(editInCad);
         var nesting = new MenuFlyoutItem { Text = "Nesting" };
         nesting.Click += (_, _) => EnterNestingForCurrent();
@@ -46,6 +47,26 @@ internal static class PartModuleContextMenu
     // već postavljena desnim klikom; mode ne dira Job state. (Do 2·C-2 je ovo biralo Single Part tab.)
     private static void EnterSinglePart()
         => App.Services.GetRequiredService<MainViewModel>().EnterSinglePartCommand.Execute(null);
+
+    /// <summary>„Uredi u CAD-u" nad pozicijom na kojoj je otvoren izbornik (Current).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private static async void EditCurrentInCadAsync()
+    {
+        try
+        {
+            if (App.Services.GetRequiredService<ISelectionService>().Current is Inostvor.Core.Model.Project.Part current)
+            {
+                await App.Services.GetRequiredService<MainViewModel>().EditPartInCadAsync(current.Id).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<MainViewModel>>()
+                .LogError(ex, "Uredi u CAD-u iz kontekstnog izbornika nije uspjelo.");
+        }
+    }
 
     /// <summary>
     /// „Nesting": ulaz u Nesting mode; ako je pozicija već na nekom limu, odmah se otvara prvi takav lim.

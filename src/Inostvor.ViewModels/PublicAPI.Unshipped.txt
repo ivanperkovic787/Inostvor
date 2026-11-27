@@ -658,6 +658,7 @@ Inostvor.ViewModels.SelectionBandState.IsCrossing.get -> bool
 Inostvor.ViewModels.SelectionBandState.IsCrossing.init -> void
 Inostvor.ViewModels.NestingViewModel.PlacementsChanged -> System.EventHandler?
 Inostvor.ViewModels.NestingViewModel.CreatePathCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
+Inostvor.ViewModels.NestingViewModel.CreatePathWith(string! strategyId) -> void
 Inostvor.ViewModels.NestingViewModel.SnapOnRelease.get -> bool
 Inostvor.ViewModels.NestingViewModel.SnapOnRelease.set -> void
 Inostvor.ViewModels.NestingViewModel.IsPathVisible.get -> bool

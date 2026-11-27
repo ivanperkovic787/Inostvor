@@ -476,11 +476,68 @@ public sealed partial class CanvasView : UserControl
 
     private void OnCreatePathClick(object sender, RoutedEventArgs e)
     {
-        if (Context is NestingSheetHost nesting && nesting.Nesting.CreatePathCommand.CanExecute(null))
+        if (Context is not NestingSheetHost nesting || !nesting.Nesting.CreatePathCommand.CanExecute(null))
         {
-            nesting.Nesting.CreatePathCommand.Execute(null);
+            return;
         }
+
+        // „Kojom metodom?" — tri ikone iste kao u grupi Rezanje; izbor primijeni redoslijed pa izradi putanju.
+        var vm = nesting.Nesting;
+        var flyout = new Flyout();
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = "Kojom metodom?", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        (string Id, string Tip, string IconXaml)[] methods =
+        [
+            ("row-by-row", "Red po red", CutOrderIconRows),
+            ("zig-zag", "Cik-cak", CutOrderIconZigZag),
+            ("nearest-neighbor", "Najbliža pozicija", CutOrderIconNearest),
+        ];
+        foreach (var (id, tip, iconXaml) in methods)
+        {
+            var button = new Button
+            {
+                Width = 44,
+                Height = 40,
+                Padding = new Thickness(0),
+                Content = (UIElement)Microsoft.UI.Xaml.Markup.XamlReader.Load(iconXaml),
+            };
+            ToolTipService.SetToolTip(button, tip);
+            var captured = id;
+            button.Click += (_, _) =>
+            {
+                flyout.Hide();
+                vm.CreatePathWith(captured);
+            };
+            row.Children.Add(button);
+        }
+
+        panel.Children.Add(row);
+        flyout.Content = panel;
+        flyout.ShowAt(CreatePathButton);
     }
+
+    private const string CutOrderIconNs = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"";
+
+    private const string CutOrderIconRows =
+        "<Viewbox " + CutOrderIconNs + " Width=\"20\" Height=\"20\"><Canvas Width=\"16\" Height=\"16\">"
+        + "<Path Data=\"M2,3 H13 M2,8 H13 M2,13 H13\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.3\" StrokeStartLineCap=\"Round\" />"
+        + "<Path Data=\"M11,1.2 L13.2,3 L11,4.8 M11,6.2 L13.2,8 L11,9.8 M11,11.2 L13.2,13 L11,14.8\" Stroke=\"#FFA73B\" StrokeThickness=\"1.5\" StrokeLineJoin=\"Round\" />"
+        + "</Canvas></Viewbox>";
+
+    private const string CutOrderIconZigZag =
+        "<Viewbox " + CutOrderIconNs + " Width=\"20\" Height=\"20\"><Canvas Width=\"16\" Height=\"16\">"
+        + "<Path Data=\"M2,13 H13 L2,8 H13 L2,3 H12\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.3\" StrokeLineJoin=\"Round\" />"
+        + "<Path Data=\"M10.6,1.2 L13,3 L10.6,4.8\" Stroke=\"#FFA73B\" StrokeThickness=\"1.6\" StrokeLineJoin=\"Round\" />"
+        + "</Canvas></Viewbox>";
+
+    private const string CutOrderIconNearest =
+        "<Viewbox " + CutOrderIconNs + " Width=\"20\" Height=\"20\"><Canvas Width=\"16\" Height=\"16\">"
+        + "<Path Data=\"M3.4,12 L8,4.8 L12.6,10\" Stroke=\"{ThemeResource TextFillColorPrimaryBrush}\" StrokeThickness=\"1.2\" StrokeDashArray=\"2 1.2\" />"
+        + "<Ellipse Canvas.Left=\"1.4\" Canvas.Top=\"10\" Width=\"4\" Height=\"4\" Fill=\"#FFA73B\" />"
+        + "<Ellipse Canvas.Left=\"6\" Canvas.Top=\"2.8\" Width=\"4\" Height=\"4\" Fill=\"#FFA73B\" />"
+        + "<Ellipse Canvas.Left=\"10.6\" Canvas.Top=\"8\" Width=\"4\" Height=\"4\" Fill=\"#FFA73B\" />"
+        + "</Canvas></Viewbox>";
 
     private void OnNestingPathPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

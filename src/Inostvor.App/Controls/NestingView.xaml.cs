@@ -336,6 +336,7 @@ public sealed partial class NestingView : UserControl
             return;
         }
 
+        e.Handled = true; // klik na pločicu ne smije stići do pozadine (ona poništava odabir)
         if (IsKeyDown(Windows.System.VirtualKey.Control))
         {
             var odabrani = _selection.SelectedItems.OfType<Part>().ToList();
@@ -368,6 +369,23 @@ public sealed partial class NestingView : UserControl
         }
 
         _selection.SelectItem(part);
+    }
+
+    /// <summary>
+    /// Klik u prazan prostor popisa: poništi odabir pozicija. Odabir je zajednički (ISelectionService), pa se kvačice
+    /// u stablu JOB-a i istaknute pločice gase zajedno — prije je odabir iz Nestinga ostajao u stablu.
+    /// </summary>
+    private void OnBackgroundTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (e.Handled || e.OriginalSource is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+        {
+            return;
+        }
+
+        if (_selection.SelectedItems.Count > 0 || _selection.Current is not null)
+        {
+            _selection.SelectItem(null);
+        }
     }
 
     private static bool IsKeyDown(Windows.System.VirtualKey key)

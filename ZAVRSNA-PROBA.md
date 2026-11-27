@@ -117,6 +117,14 @@ Napomene uz popravke
 - JOB izbornik (i Uredi, Opcije): iste SVG ikone kao CAD izbornik (obris u boji teksta, narančasti detalj).
 - „Popuni rupe“ sada prvo premješta već složene nezaključane komade u rupe drugih komada (bez obzira na prekidač „Komad u rupi“, koji je bio razlog da se to u Popuni nije događalo), pa dodaje preostale iz trake. Jedan korak Undo.
 
+## Primjedbe s druge probe (popravljeno u kodu; provjeriti)
+
+- [ ] Desni klik na poziciju (galerija, stablo, Nesting, traka ispod lima) > „Uredi u CAD-u" otvara KLIKNUTU poziciju, ne onu označenu u stablu
+- [ ] Nesting, popis pozicija: klik u prazno poništava odabir (i kvačice u stablu JOB-a)
+- [ ] Ikona ostatka lima po skici: obris lima, obris komada dolje lijevo, narančasti rez vodoravno pa okomito; bez ispune
+- [ ] Putanja na limu skrivena dok se ne klikne „Kreiraj putanju"; klik pita „Kojom metodom?" (red po red / cik-cak / najbliža), primijeni je (Undo) i ta ikona u grupi Rezanje ostaje istaknuta; otvaranje lima ističe metodu kojom je red složen
+- Otvoreno (veće stavke): slaganje istih pravokutnih pozicija u blok redova prije NFP-a; CAD tema (preseti pozadine i elemenata prikaza)
+
 ## Prije završne probe
 
 - [x] `dotnet build Inostvor.sln -c Release` zeleno, 0 upozorenja (stanje na 8fac0a0)

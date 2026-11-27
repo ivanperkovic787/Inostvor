@@ -32,7 +32,8 @@
   <!-- Nesting N1: pozicije grupirane po `Stroj · Materijal · Debljina`. Sličice nastaju OVDJE (App sloj),
        jer `ImageSource` je WinUI tip i nema što tražiti u ViewModelima — isti razlog i isti obrazac kao
        PartGalleryView/PartGalleryTile. -->
-  <ScrollViewer Padding="12">
+  <!-- Klik u prazno poništava odabir pozicija (i u stablu JOB-a, jer je odabir zajednički). -->
+  <ScrollViewer Padding="12" Background="Transparent" Tapped="OnBackgroundTapped">
     <StackPanel Spacing="14">
 
       <ItemsControl ItemsSource="{x:Bind Groups}">

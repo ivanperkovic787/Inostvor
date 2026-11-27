@@ -1212,6 +1212,26 @@ public sealed partial class NestingViewModel : ObservableObject
 
     private int _lastPathPierceCount = -1;
 
+    /// <summary>
+    /// „Kreiraj putanju" uz izbor metode redoslijeda (UI pita „Kojom metodom?"): primijeni metodu na komade otvorenog
+    /// lima (jedan korak povijesti; njezina ikona u grupi Rezanje ostaje istaknuta), pa izradi i prikaži putanju.
+    /// </summary>
+    public void CreatePathWith(string strategyId)
+    {
+        if (!CanTogglePath)
+        {
+            return;
+        }
+
+        if (OpenSheet is { Placements.Count: > 1 } && CutOrderStrategies.Any(s => IsId(s.Id, strategyId)))
+        {
+            SelectedCutOrderStrategyId = strategyId;
+            ApplyCutOrderStrategy(strategyId);
+        }
+
+        CreatePath();
+    }
+
     /// <summary>Prekidač prikaza putanje na limu. Bez učinka dok je <see cref="CanTogglePath"/> false (putanja se tada ne crta).</summary>
     public bool IsPathVisible
     {
@@ -1599,6 +1619,16 @@ public sealed partial class NestingViewModel : ObservableObject
         if (oldValue?.Id != newValue?.Id && !IsArranging)
         {
             ArrangeStatus = "";
+        }
+
+        if (oldValue?.Id != newValue?.Id)
+        {
+            // Putanja se na svakom limu prikazuje tek nakon „Kreiraj putanju" (prije je prikaz ostajao uključen s prošlog
+            // lima pa je putanja iskakala čim je tehnologija bila poznata). Rezanje pokazuje metodu kojom je red nastao.
+            IsPathVisible = false;
+            SelectedCutOrderStrategyId = AppliedCutOrderStrategyId;
+            OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
+            RaiseStrategyFlags();
         }
 
         RefreshSheetSpacing();
