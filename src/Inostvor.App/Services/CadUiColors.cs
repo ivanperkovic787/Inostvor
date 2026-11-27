@@ -145,7 +145,34 @@ internal static class CadUiColors
         ("preview", "Pregled naredbe (preview)", "#FF5FE0FF"),
         ("grip", "Gripovi", "#FF00FFFF"),
         ("gripHot", "Aktivni grip", "#FFFF2020"),
+        ("cadToolbar", "Trake CAD-a (izbornik, ikone, sloj, status)", DefaultCadToolbarHex),
+        ("cadSide", "Bočni paneli CAD-a (paleta, Svojstva, kartice)", DefaultCadSideHex),
+        ("cadConsole", "Naredbeni redak", DefaultCadConsoleHex),
     ];
+
+    /// <summary>Zadane boje okvira CAD-a: dok je vrijednost zadana, okvir ostaje u boji teme aplikacije (ne bojimo ga).</summary>
+    public const string DefaultCadToolbarHex = "#FFEFEFEF";
+
+    /// <inheritdoc cref="DefaultCadToolbarHex"/>
+    public const string DefaultCadSideHex = "#FFEFEFEF";
+
+    /// <inheritdoc cref="DefaultCadToolbarHex"/>
+    public const string DefaultCadConsoleHex = "#FF141414";
+
+    /// <summary>Boja okvira CAD-a ili <c>null</c> kad je zadana (ostaje boja teme); <paramref name="dark"/> = tamna pozadina.</summary>
+    public static Windows.UI.Color? CadChromeColor(string key, out bool dark)
+    {
+        dark = false;
+        var hex = ElementHex(key);
+        var def = Elements.First(e => e.Key == key).DefaultHex;
+        if (string.Equals(hex, def, StringComparison.OrdinalIgnoreCase) || !TryParse(hex, out var c))
+        {
+            return null;
+        }
+
+        dark = ((0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B)) < 140;
+        return c;
+    }
 
     private static Dictionary<string, string> _elementHex = new(StringComparer.Ordinal);
 
@@ -226,6 +253,37 @@ internal static class CadUiColors
         ("Šuma", "#FFF2A93B", Theme("060B08", "1C2A22", "4C6A58", "24362B", "1B2A21", "1B2A21", "16231B")),
         ("Ljubičasti sumrak", "#FFFFB454", Theme("0A0712", "241B33", "5B4A80", "2E2342", "211A31", "211A31", "1A1428")),
     ];
+
+    /// <summary>
+    /// Gotove CAD teme: pozadina CAD zaslona + boje elemenata prikaza (križić, GRID, okviri odabira, pregled, gripovi).
+    /// Tema samo popuni polja u Opcijama; primjenjuje se po „U redu".
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Background, IReadOnlyDictionary<string, string> Elements)> CadThemes { get; } =
+    [
+        ("Crna (zadano)", "#FF000000", CadTheme("EBEBEB", "6A6A6A", "7AC6FF", "7AC6FF", "5FE0FF", "00FFFF", "FF2020", "EFEFEF", "EFEFEF", "141414")),
+        ("AutoCAD tamno siva", "#FF212830", CadTheme("FFFFFF", "3C4654", "6FA8FF", "6FE08A", "FFD24A", "3D8BFF", "FF3B30", "2B3440", "343E4C", "1A2028")),
+        ("Ponoćno plava", "#FF0B1426", CadTheme("DDE6F5", "2E3D5C", "7AC6FF", "9BE37A", "5FE0FF", "4FB3FF", "FF5A4F", "1F2A48", "151D33", "0B1220")),
+        ("Bijela (papir)", "#FFFFFFFF", CadTheme("202020", "C8C8C8", "1E6FD9", "1E9E4A", "C25E00", "1E6FD9", "E02020", "F7F7F7", "FAFAFA", "202020")),
+        ("Visoki kontrast", "#FF000000", CadTheme("FFFFFF", "808080", "00FFFF", "00FF00", "FFFF00", "00FFFF", "FF0000", "000000", "000000", "000000")),
+        ("Zelena konzola", "#FF06100A", CadTheme("C8FFD0", "1F4A2A", "6CFF9A", "B8FF6C", "6CFFD8", "3CFF7A", "FF5A4F", "0E1F14", "0B1A10", "040A06")),
+    ];
+
+    private static Dictionary<string, string> CadTheme(
+        string crosshair, string grid, string selWindow, string selCrossing, string preview, string grip, string gripHot,
+        string toolbar, string side, string console)
+        => new(StringComparer.Ordinal)
+        {
+            ["cadToolbar"] = "#FF" + toolbar,
+            ["cadSide"] = "#FF" + side,
+            ["cadConsole"] = "#FF" + console,
+            ["crosshair"] = "#FF" + crosshair,
+            ["grid"] = "#FF" + grid,
+            ["selWindow"] = "#FF" + selWindow,
+            ["selCrossing"] = "#FF" + selCrossing,
+            ["preview"] = "#FF" + preview,
+            ["grip"] = "#FF" + grip,
+            ["gripHot"] = "#FF" + gripHot,
+        };
 
     private static Dictionary<string, string> Theme(string background, string sheetFill, string sheetEdge, string toolbar, string side, string gallery, string console)
         => new Dictionary<string, string>(StringComparer.Ordinal)
@@ -333,9 +391,54 @@ internal static class CadUiColors
         JobColorsChanged?.Invoke();
     }
 
-    /// <summary>Poništava živi preview: vraća spremljene boje JOB-a i akcent. Bez učinka ako preview nije bio aktivan.</summary>
+    private static string? _backgroundBeforePreview;
+    private static Dictionary<string, string>? _elementsBeforePreview;
+
+    /// <summary>
+    /// ŽIVI PREVIEW CAD teme (Opcije): privremeno primijeni pozadinu CAD-a i boje elemenata prikaza BEZ spremanja.
+    /// „U redu" sprema (<see cref="SaveAndApply(string, string, IReadOnlyDictionary{string, string})"/>), „Odustani" vraća staro.
+    /// </summary>
+    public static void PreviewCad(string? backgroundHex, IReadOnlyDictionary<string, string> elements)
+    {
+        if (_elementsBeforePreview is null)
+        {
+            _elementsBeforePreview = new Dictionary<string, string>(_elementHex, StringComparer.Ordinal);
+            _backgroundBeforePreview = _backgroundHex;
+        }
+
+        if (backgroundHex is not null && TryParse(backgroundHex, out _))
+        {
+            _backgroundHex = backgroundHex;
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, _, defaultHex) in Elements)
+        {
+            if (elements.TryGetValue(key, out var hex) && TryParse(hex, out _)
+                && !string.Equals(hex, defaultHex, StringComparison.OrdinalIgnoreCase))
+            {
+                map[key] = hex;
+            }
+        }
+
+        _elementHex = map;
+        BackgroundChanged?.Invoke(BackgroundRgb);
+        ElementsChanged?.Invoke();
+    }
+
+    /// <summary>Poništava živi preview: vraća spremljene boje JOB-a, akcent te pozadinu i elemente CAD-a. Bez učinka ako preview nije bio aktivan.</summary>
     public static void RevertPreview()
     {
+        if (_elementsBeforePreview is not null)
+        {
+            _elementHex = _elementsBeforePreview;
+            _backgroundHex = _backgroundBeforePreview ?? _backgroundHex;
+            _elementsBeforePreview = null;
+            _backgroundBeforePreview = null;
+            BackgroundChanged?.Invoke(BackgroundRgb);
+            ElementsChanged?.Invoke();
+        }
+
         if (_jobHexBeforePreview is null)
         {
             return;
@@ -374,6 +477,8 @@ internal static class CadUiColors
     /// <summary>Sprema akcent, pozadinu i boje elemenata prikaza i primjenjuje ih.</summary>
     public static void SaveAndApply(string accentHex, string backgroundHex, IReadOnlyDictionary<string, string> elements)
     {
+        _elementsBeforePreview = null; // CAD preview postaje stvarno stanje
+        _backgroundBeforePreview = null;
         Directory.CreateDirectory(CadUserSettings.Directory);
         var data = new Dictionary<string, string> { ["accent"] = accentHex, ["background"] = backgroundHex };
         foreach (var (key, hex) in _jobHex)

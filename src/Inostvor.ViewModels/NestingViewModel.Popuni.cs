@@ -494,7 +494,42 @@ public sealed partial class NestingViewModel
             {
                 var napredak = _dispatcher is null ? null : new NapredakPopune(this, generacija);
                 var izvor = Izvor(razmak);
-                var prvi = nfp.Fill(ulaz, izvor, napredak, token);
+
+                // Isti pravokutni komadi (≥ 4 kom) najprije u uredan blok redova uz donji rub; ostalo NFP slaže oko njih.
+                var blok = RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, plan.Kutovi);
+                SheetFillResult prvi;
+                if (blok.Count > 0)
+                {
+                    var uBloku = blok.GroupBy(b => b.PartId).ToDictionary(g => g.Key, g => g.Count());
+                    var ostaliKandidati = new List<Placement>(kandidati.Count);
+                    var preskoci = new Dictionary<Guid, int>(uBloku);
+                    foreach (var k in kandidati)
+                    {
+                        if (preskoci.TryGetValue(k.PartId, out var n) && n > 0)
+                        {
+                            preskoci[k.PartId] = n - 1;
+                            continue;
+                        }
+
+                        ostaliKandidati.Add(k);
+                    }
+
+                    var okviriBlok = new Dictionary<SheetArrangeOrientationKey, Aabb>(okviri);
+                    foreach (var b in blok)
+                    {
+                        okviriBlok[new SheetArrangeOrientationKey(b.Id, b.RotationDegrees)] = plan.Gabariti[(b.PartId, b.RotationDegrees)];
+                    }
+
+                    var ostatak = ostaliKandidati.Count == 0
+                        ? SheetFillResult.Create([], [])
+                        : nfp.Fill(ulaz with { Placements = ostaliKandidati, OrientedBounds = okviriBlok, Fixed = blok }, izvor, napredak, token);
+                    prvi = SheetFillResult.Create([.. blok, .. ostatak.Placements], ostatak.Remaining);
+                }
+                else
+                {
+                    prvi = nfp.Fill(ulaz, izvor, napredak, token);
+                }
+
                 return PartInHoleSettings.IsEnabled(plan.Profil)
                     ? DvoprolaznoURupe(lim, ploha, nfp, izvor, prvi, token)
                     : prvi;

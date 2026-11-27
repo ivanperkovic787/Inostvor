@@ -1213,6 +1213,8 @@ Inostvor.ViewModels.Cad.CadVectorTextSettings.SpacingPercent.get -> double
 Inostvor.ViewModels.Cad.CadVectorTextSettings.SpacingPercent.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Stretch.get -> bool
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Stretch.set -> void
+Inostvor.ViewModels.Cad.CadVectorTextSettings.KeepFrame.get -> bool
+Inostvor.ViewModels.Cad.CadVectorTextSettings.KeepFrame.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Offset.get -> double
 Inostvor.ViewModels.Cad.CadVectorTextSettings.Offset.set -> void
 Inostvor.ViewModels.Cad.CadVectorTextSettings.OtherSide.get -> bool

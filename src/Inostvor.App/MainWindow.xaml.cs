@@ -51,8 +51,12 @@ public sealed partial class MainWindow : Window
         ApplyJobColors();
         Inostvor.App.Services.CadUiColors.JobColorsChanged += ApplyJobColors;
         CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
+        ApplyCadChrome();
         Inostvor.App.Services.CadUiColors.ElementsChanged += () =>
+        {
             CadCanvas.ApplyElementColors(Inostvor.App.Services.CadUiColors.SceneColors, Inostvor.App.Services.CadUiColors.CrosshairColor);
+            ApplyCadChrome();
+        };
 
         // Klik na CAD gumb (traka, paleta crtanja/izmjene/kota) ne smije oteti fokus naredbenom retku.
         if (Content is FrameworkElement root)
@@ -850,6 +854,57 @@ public sealed partial class MainWindow : Window
         Justification = "Ne smije biti static — generirani x:Bind kod je zove instancno.")]
     public Windows.UI.Text.FontWeight ApplyButtonWeight(bool dirty)
         => dirty ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+
+    private readonly Dictionary<FrameworkElement, Microsoft.UI.Xaml.Media.Brush?> _cadChromeOriginal = new();
+
+    /// <summary>
+    /// CAD tema i okviri CAD-a: trake (izbornik, ikone, sloj, status), bočni paneli (paleta, Svojstva, kartice teksta) i naredbeni
+    /// redak. Zadana vrijednost = izvorna boja iz teme aplikacije; inače zadana boja + svijetli/tamni tekst prema pozadini.
+    /// </summary>
+    private void ApplyCadChrome()
+    {
+        void Paint(string key, params FrameworkElement[] targets)
+        {
+            var color = Inostvor.App.Services.CadUiColors.CadChromeColor(key, out var dark);
+            foreach (var target in targets)
+            {
+                if (!_cadChromeOriginal.ContainsKey(target))
+                {
+                    _cadChromeOriginal[target] = target switch
+                    {
+                        Panel p => p.Background,
+                        Border b => b.Background,
+                        Control c => c.Background,
+                        _ => null,
+                    };
+                }
+
+                var brush = color is { } c2 ? new Microsoft.UI.Xaml.Media.SolidColorBrush(c2) : _cadChromeOriginal[target];
+                switch (target)
+                {
+                    case Panel p:
+                        p.Background = brush;
+                        break;
+                    case Border b:
+                        b.Background = brush;
+                        break;
+                    case Control c:
+                        c.Background = brush;
+                        break;
+                }
+
+                target.RequestedTheme = color is null ? ElementTheme.Default : dark ? ElementTheme.Dark : ElementTheme.Light;
+            }
+        }
+
+        Paint("cadToolbar", CadMenuRow, CadToolbar, CadLayerBar, CadStatusBar);
+        Paint("cadSide", CadPaletteBar, CadPropsPanel, CadVectorTextCard, CadVectorTextCurveCard);
+        Paint("cadConsole", CadCommandBar);
+    }
+
+    /// <summary>Gumb na dnu kartice Vector Text: „U redu" za novi tekst, „Primijeni izmjene" pri uređivanju postojećeg.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "x:Bind funkcija.")]
+    public string VectorTextOkLabel(bool editing) => editing ? "Primijeni izmjene" : "U redu";
 
     /// <summary>
     /// x:Bind funkcija: bool → Visibility (WinUI x:Bind nema implicitnu konverziju). NIJE static —

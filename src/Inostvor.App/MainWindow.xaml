@@ -331,7 +331,7 @@
       </Grid.RowDefinitions>
 
       <!-- 0: tekstualni izbornik + naziv datoteke + Natrag na JOB -->
-      <Grid Grid.Row="0" Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <Grid x:Name="CadMenuRow" Grid.Row="0" Background="{ThemeResource LayerFillColorDefaultBrush}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -697,7 +697,7 @@
       <!-- 2: traka Object Properties (kao AutoCAD): sloj trenutni iz objekta, upravitelj slojeva, izbornik slojeva (žarulja, sunce/pahuljica,
            lokot, boja, naziv), prethodni sloj, boja, tip i debljina linije; na kraju prekidač prozora Svojstva. Izbornici boje/tipa/debljine
            pune se u kodu (MainWindow.CadObjectBar.cs). -->
-      <Border Grid.Row="2" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
+      <Border x:Name="CadLayerBar" Grid.Row="2" Padding="8,3" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
         <Grid>
           <Grid.ColumnDefinitions>
@@ -769,7 +769,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Padding="6,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
+        <Border x:Name="CadPaletteBar" Grid.Column="0" Padding="6,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
           <StackPanel Spacing="6" MinWidth="42">
             <!-- uska traka: gore ikone grupa (DRAW, MODIFY, DIMENSIONING, MECHANICAL SYMBOLS), ispod naredbe odabrane grupe jedna ispod druge -->
@@ -1152,7 +1152,7 @@
         </Grid>
 
         <!-- Properties: odabrani entitet, pogled, crtež; sloj odabranih objekata se mijenja izbornikom. Boja, tip i mjerilo linije te debljina nalaze se u odjeljku Općenito. -->
-        <Border Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
+        <Border x:Name="CadPropsPanel" Grid.Column="2" Width="250" Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
                 Visibility="{x:Bind BoolToVisibility(CadViewer.IsPropertiesVisible), Mode=OneWay}">
           <Grid RowDefinitions="Auto,Auto,Auto,*">
@@ -1318,7 +1318,11 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                  <CheckBox Grid.Row="3" Grid.Column="1" Content="Zadrži okvir na crtežu" FontSize="12" MinHeight="28"
+                            IsChecked="{x:Bind CadViewer.VectorText.KeepFrame, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Okvir ostaje kao zatvoreni pravokutnik (npr. pločica s centriranim tekstom); isključeno = okvir služi samo za smještaj teksta" />
                   <TextBlock Grid.Row="0" Text="Margina" FontSize="12" Opacity="0.75" VerticalAlignment="Center" />
                   <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,3" FontSize="12"
                             SelectedIndex="{x:Bind CadViewer.VectorText.MarginIndex, Mode=TwoWay}">
@@ -1347,8 +1351,9 @@
                 <Button x:Name="CadVectorTextToCurveButton" Content="Tekst na krivulji…" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,5"
                         ToolTipService.ToolTip="Otvara zaseban prozor za tekst na krivulji (dužina, luk, kružnica, polilinija, elipsa, spline)" />
                 <!-- Na dnu kartice; kad ima neprimijenjenih izmjena, gumb se oboji narančasto i podebljava. -->
-                <Button x:Name="CadVectorTextOkButton" Content="Primijeni izmjene" HorizontalAlignment="Stretch" MinHeight="0" Padding="8,7" Margin="0,6,0,0"
-                        Visibility="{x:Bind CadViewer.IsVectorTextEditing, Mode=OneWay}"
+                <!-- Novi tekst: „U redu" (prelazi na odabir položaja / okvira na crtežu). Uređivanje postojećeg: „Primijeni izmjene". -->
+                <Button x:Name="CadVectorTextOkButton" Content="{x:Bind VectorTextOkLabel(CadViewer.IsVectorTextEditing), Mode=OneWay}"
+                        HorizontalAlignment="Stretch" MinHeight="0" Padding="8,7" Margin="0,6,0,0"
                         IsEnabled="{x:Bind CadViewer.VectorText.HasText, Mode=OneWay}"
                         Background="{x:Bind ApplyButtonBrush(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
                         FontWeight="{x:Bind ApplyButtonWeight(CadViewer.IsVectorTextEditDirty), Mode=OneWay}"
@@ -1509,7 +1514,7 @@
       </Grid>
 
       <!-- 5: naredbeni redak u stilu AutoCAD-a — SAMO ČITANJE: zadnje tri linije povijesti naredbi (naredba, upit, rezultat) -->
-      <Border Grid.Row="5" Padding="10,4" MinHeight="58" Background="#FF141414"
+      <Border x:Name="CadCommandBar" Grid.Row="5" Padding="10,4" MinHeight="58" Background="#FF141414"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <Grid RowSpacing="4">
           <Grid.RowDefinitions>
@@ -1546,7 +1551,7 @@
 
       <!-- 6: statusna traka: koordinate pokazivača, prekidači (SNAP, GRID, ORTHO, POLAR, OSNAP, OTRACK, LWT), pa odabir i njegova svojstva.
            SNAP i POLAR zasad nisu podržani (sivi). -->
-      <Border Grid.Row="6" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <Border x:Name="CadStatusBar" Grid.Row="6" Padding="10,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
         <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="230" />

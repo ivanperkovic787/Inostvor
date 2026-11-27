@@ -123,7 +123,8 @@ Napomene uz popravke
 - [ ] Nesting, popis pozicija: klik u prazno poništava odabir (i kvačice u stablu JOB-a)
 - [ ] Ikona ostatka lima po skici: obris lima, obris komada dolje lijevo, narančasti rez vodoravno pa okomito; bez ispune
 - [ ] Putanja na limu skrivena dok se ne klikne „Kreiraj putanju"; klik pita „Kojom metodom?" (red po red / cik-cak / najbliža), primijeni je (Undo) i ta ikona u grupi Rezanje ostaje istaknuta; otvaranje lima ističe metodu kojom je red složen
-- Otvoreno (veće stavke): slaganje istih pravokutnih pozicija u blok redova prije NFP-a; CAD tema (preseti pozadine i elemenata prikaza)
+- [ ] Nesting (Popuni): iste pravokutne pozicije (≥ 4 kom, obris ≥ 95 % okvira) slažu se u uredan blok redova uz donji rub lima; ostale pozicije NFP slaže iznad/oko bloka i u rupe
+- [ ] Opcije > Prikaz > „Tema CAD sučelja": izbor teme popuni pozadinu CAD-a i boje elemenata prikaza; vrijedi po „U redu"
 
 ## Prije završne probe
 

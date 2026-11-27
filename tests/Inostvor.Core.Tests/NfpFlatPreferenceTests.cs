@@ -42,19 +42,19 @@ public sealed class NfpFlatPreferenceTests
         => NfpSheetArrangeStrategy.ParseFlat(vrijednost).ShouldBe(ocekivano);
 
     [Fact]
-    public void Prag_JeTriNaJedan() => NfpSheetArrangeStrategy.ElongatedRatio.ShouldBe(3.0);
+    public void Prag_JeJedanIPolNaJedan() => NfpSheetArrangeStrategy.ElongatedRatio.ShouldBe(1.5);
 
     [Fact]
-    public void JeIzduzen_TriNaJedan_Da()
+    public void JeIzduzen_JedanIPolNaJedan_Da()
     {
-        var (ulaz, id) = Ulaz(100.0, 300.0);
+        var (ulaz, id) = Ulaz(100.0, 150.0);
         NfpSheetArrangeStrategy.JeIzduzen(ulaz, id).ShouldBeTrue();
     }
 
     [Fact]
-    public void JeIzduzen_ManjeOdTriNaJedan_Ne()
+    public void JeIzduzen_ManjeOdJedanIPolNaJedan_Ne()
     {
-        var (ulaz, id) = Ulaz(100.0, 299.0);
+        var (ulaz, id) = Ulaz(100.0, 149.0);
         NfpSheetArrangeStrategy.JeIzduzen(ulaz, id).ShouldBeFalse();
     }
 

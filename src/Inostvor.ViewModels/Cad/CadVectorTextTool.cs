@@ -225,7 +225,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
                 _stage = Stage.BoxCorner2;
                 return CadToolOutcome.Nothing;
             case Stage.BoxCorner2:
-                return Commit(env, Box(env.Layer, point));
+                return Commit(env, Box(env.Layer, point), settings.KeepFrame ? FrameRectangle(env.Layer, _corner, point) : null);
             default:
                 return CadToolOutcome.Say("  VTEXT: točka se ovdje ne očekuje.");
         }
@@ -303,7 +303,28 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
         };
         // Razlog zašto pregleda nema (npr. tekst dulji od krivulje) vidi se u kartici, ne samo u naredbenom retku.
         settings.Problem = built.Object is null && _stage is Stage.CurveOptions or Stage.Main or Stage.Rotation or Stage.BoxCorner2 ? built.Failure ?? string.Empty : string.Empty;
+        if (_stage == Stage.BoxCorner2)
+        {
+            // Okvir se vidi dok se razvlači (crtkani pravokutnik od prvog kuta do pokazivača), s tekstom upisanim u njega.
+            var frame = BoxFrame(env.Layer, _corner, cursor);
+            return built.Object is { } boxed ? [.. frame, boxed] : frame;
+        }
+
         return built.Object is { } obj ? [obj] : [];
+    }
+
+    private static List<CadEntity> BoxFrame(string layer, Point2 a, Point2 b)
+    {
+        CadEntity Edge(double x1, double y1, double x2, double y2)
+            => new CadLine(0, layer, new CadPoint(x1, y1), new CadPoint(x2, y2)) { Linetype = "Dashed" };
+
+        return
+        [
+            Edge(a.X, a.Y, b.X, a.Y),
+            Edge(b.X, a.Y, b.X, b.Y),
+            Edge(b.X, b.Y, a.X, b.Y),
+            Edge(a.X, b.Y, a.X, a.Y),
+        ];
     }
 
     private void ApplyMode()
@@ -473,7 +494,7 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
             ? new Built(null, "Krivulja nije odabrana.")
             : Create(layer, Spec(CadVectorTextMode.Curve, curve: _curve), new CadPoint(0, 0), new CadPoint(1, 0), new CadPoint(0, 1));
 
-    private static CadToolOutcome Commit(CadToolEnv env, Built built)
+    private static CadToolOutcome Commit(CadToolEnv env, Built built, CadEntity? frame = null)
     {
         ArgumentNullException.ThrowIfNull(env);
         if (built.Object is not { } obj)
@@ -482,8 +503,27 @@ internal sealed class CadVectorTextTool(Func<ICadGlyphSource?> source, CadVector
         }
 
         var description = Inv($"VTEXT „{obj.Spec.Text.ReplaceLineEndings(" / ")}” ({obj.Contours.Count} kontura)");
-        return new CadToolOutcome(new CadToolEdit([], [obj], [], "Crtanje: " + description), "  " + description, End: true);
+        if (frame is not null)
+        {
+            description += " + okvir";
+        }
+
+        IReadOnlyList<CadEntity> added = frame is null ? [obj] : [frame, obj];
+        return new CadToolOutcome(new CadToolEdit([], added, [], "Crtanje: " + description), "  " + description, End: true);
     }
+
+    /// <summary>Okvir teksta kao zatvorena polilinija (ostaje na crtežu; reže se kao obris pločice).</summary>
+    private static CadPolyline FrameRectangle(string layer, Point2 a, Point2 b)
+        => new(
+            0,
+            layer,
+            [
+                new CadVertex(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), 0),
+                new CadVertex(Math.Max(a.X, b.X), Math.Min(a.Y, b.Y), 0),
+                new CadVertex(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), 0),
+                new CadVertex(Math.Min(a.X, b.X), Math.Max(a.Y, b.Y), 0),
+            ],
+            true);
 
     private ICadGlyphSource? Glyphs() => source();
 

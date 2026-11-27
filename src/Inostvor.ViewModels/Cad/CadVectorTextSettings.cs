@@ -105,7 +105,7 @@ public sealed class CadVectorTextSettings : ObservableObject
         {
             if (SetProperty(ref _favoritesOnly, value))
             {
-                OnPropertyChanged(nameof(VisibleFamilies));
+                RaiseVisibleFamilies();
             }
         }
     }
@@ -122,7 +122,7 @@ public sealed class CadVectorTextSettings : ObservableObject
         {
             if (SetProperty(ref _singleLineOnly, value))
             {
-                OnPropertyChanged(nameof(VisibleFamilies));
+                RaiseVisibleFamilies();
             }
         }
     }
@@ -135,7 +135,7 @@ public sealed class CadVectorTextSettings : ObservableObject
         {
             _singleLineProbe = value;
             _singleLineCache.Clear();
-            OnPropertyChanged(nameof(VisibleFamilies));
+            RaiseVisibleFamilies();
         }
     }
 
@@ -162,11 +162,21 @@ public sealed class CadVectorTextSettings : ObservableObject
             : [.. _families.Where(f => string.Equals(f, _family, StringComparison.Ordinal)
                 || ((!_favoritesOnly || _favorites.Contains(f)) && (!_singleLineOnly || IsSingleLineFamily(f))))];
 
+    /// <summary>
+    /// Novi popis fontova: padajući izbornik pri zamjeni popisa izgubi odabrani font i ne pita model ponovno, pa ostane prazan
+    /// (i otvara se po sredini popisa). Zato se uz popis uvijek ponovno javlja i trenutni font.
+    /// </summary>
+    private void RaiseVisibleFamilies()
+    {
+        OnPropertyChanged(nameof(VisibleFamilies));
+        OnPropertyChanged(nameof(Family));
+    }
+
     private void NotifyFavorites()
     {
         OnPropertyChanged(nameof(Favorites));
         OnPropertyChanged(nameof(IsFavorite));
-        OnPropertyChanged(nameof(VisibleFamilies));
+        RaiseVisibleFamilies();
     }
 
     /// <summary>Visina velikih slova u jedinicama crteža (> 0).</summary>
@@ -200,6 +210,15 @@ public sealed class CadVectorTextSettings : ObservableObject
     {
         get => _stretch;
         set => SetProperty(ref _stretch, value);
+    }
+
+    private bool _keepFrame = true;
+
+    /// <summary>Tekst u okviru: okvir ostaje na crtežu kao zatvoreni pravokutnik (npr. pločica s centriranim tekstom). Zadano uključeno.</summary>
+    public bool KeepFrame
+    {
+        get => _keepFrame;
+        set => SetProperty(ref _keepFrame, value);
     }
 
     /// <summary>Odmak od krivulje (Above/Below), ≥ 0.</summary>
@@ -331,7 +350,13 @@ public sealed class CadVectorTextSettings : ObservableObject
         {
             if (SetProperty(ref _families, value))
             {
-                OnPropertyChanged(nameof(VisibleFamilies));
+                // Prazan izbor fonta u kartici zbunjuje (izgleda kao da font nije odabran): pokaži zadani (Arial, inače prvi).
+                if (string.IsNullOrEmpty(_family) && value is { Count: > 0 })
+                {
+                    Family = value.FirstOrDefault(f => string.Equals(f, "Arial", StringComparison.OrdinalIgnoreCase)) ?? value[0];
+                }
+
+                RaiseVisibleFamilies();
             }
         }
     }

@@ -145,7 +145,9 @@ public sealed partial class NestingViewModel
             return allowed;
         }
 
-        var chosen = allowed.Where(r => r is 0.0 or 180.0).ToList();
+        // 0° i 90° (ne 0° i 180°): 180° daje isti otisak kao 0°, a bez 90° izduženi komadi u prazninama ne mogu leći
+        // (nalaz s probe: uspravni „ovali" iznad reda pločica umjesto položenih, veći škart lima).
+        var chosen = allowed.Where(r => r is 0.0 or 90.0).ToList();
         return chosen.Count >= 2 ? chosen : allowed.Take(2).ToList();
     }
 

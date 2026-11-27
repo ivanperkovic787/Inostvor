@@ -124,8 +124,22 @@ public sealed class NfpLayoutEquivalenceTests
     private static void ProvjeriPosao(JobSpec job)
     {
         var placements = Placements(job);
-        var clipper = Izvedi(job, placements, convolution: false);
-        var conv = Izvedi(job, placements, convolution: true);
+
+        // Test uspoređuje DVA NFP puta (Clipper i konvolucija), ne heuristiku izbora rotacije. Uz prag „ležećih" komada 1,5:1 posao 3 ima
+        // izjednačenja koja dva puta razrješavaju različito na razini µm, pa se ovdje usporedba radi uz isključenu prednost ležećeg položaja.
+        var flat = NfpSheetArrangeStrategy.FlatPreferenceOverride;
+        NfpSheetArrangeStrategy.FlatPreferenceOverride = false;
+        RunResult clipper;
+        RunResult conv;
+        try
+        {
+            clipper = Izvedi(job, placements, convolution: false);
+            conv = Izvedi(job, placements, convolution: true);
+        }
+        finally
+        {
+            NfpSheetArrangeStrategy.FlatPreferenceOverride = flat;
+        }
 
         clipper.Result.Outcome.ShouldBe(SheetArrangeOutcome.Success, "posao mora stati na lim, inače usporedba ništa ne dokazuje");
         conv.Result.Outcome.ShouldBe(SheetArrangeOutcome.Success, "konvolucijski put nije složio sve komade koje je Clipperov složio");

@@ -386,6 +386,8 @@ internal sealed class UiColorsPage : IOptionsPage
             {
                 _bgSwatch.Background = new SolidColorBrush(bg);
             }
+
+            PreviewCadColors(); // živi preview CAD-a; „Odustani" vraća staro
         };
         if (Services.CadUiColors.TryParse(_bgHex.Text, out var bgCurrent))
         {
@@ -405,6 +407,46 @@ internal sealed class UiColorsPage : IOptionsPage
 
         if (!_jobOnly)
         {
+            // Tema CAD sučelja: jedan izbor popuni pozadinu i sve elemente prikaza (vrijedi po „U redu").
+            root.Children.Add(new TextBlock { Text = "Tema CAD sučelja", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) });
+            root.Children.Add(new TextBlock
+            {
+                Text = "Jedan izbor postavlja pozadinu CAD zaslona i boje elemenata prikaza (križić, GRID, okviri odabira, pregled, gripovi). Poslije možeš ručno promijeniti svaku boju.",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.75,
+            });
+            var cadTheme = new ComboBox { MinWidth = 240, PlaceholderText = "Odaberi temu…" };
+            foreach (var theme in Services.CadUiColors.CadThemes)
+            {
+                // Strelice/miš po otvorenom popisu: tema se odmah vidi u CAD-u (bez upisa u polja); zatvaranje bez izbora vraća polja.
+                var item = new ComboBoxItem { Content = theme.Name };
+                var capturedTheme = theme;
+                item.GotFocus += (_, _) => Services.CadUiColors.PreviewCad(capturedTheme.Background, capturedTheme.Elements);
+                item.PointerEntered += (_, _) => Services.CadUiColors.PreviewCad(capturedTheme.Background, capturedTheme.Elements);
+                cadTheme.Items.Add(item);
+            }
+
+            cadTheme.DropDownClosed += (_, _) => PreviewCadColors();
+
+            cadTheme.SelectionChanged += (_, _) =>
+            {
+                if (cadTheme.SelectedIndex < 0)
+                {
+                    return;
+                }
+
+                var chosen = Services.CadUiColors.CadThemes[cadTheme.SelectedIndex];
+                _bgHex.Text = chosen.Background;
+                foreach (var (key, box) in _elementBoxes)
+                {
+                    if (chosen.Elements.TryGetValue(key, out var hex))
+                    {
+                        box.Text = hex;
+                    }
+                }
+            };
+            root.Children.Add(cadTheme);
+
             root.Children.Add(new TextBlock { Text = "Pozadina CAD zaslona", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 0) });
             root.Children.Add(new TextBlock
             {
@@ -435,7 +477,11 @@ internal sealed class UiColorsPage : IOptionsPage
                 }
             }
 
-            box.TextChanged += (_, _) => Refresh();
+            box.TextChanged += (_, _) =>
+            {
+                Refresh();
+                PreviewCadColors();
+            };
             Refresh();
             var reset = new Button { Content = "Zadano", Padding = new Thickness(8, 2, 8, 2) };
             var captured = defaultHex;
@@ -532,6 +578,20 @@ internal sealed class UiColorsPage : IOptionsPage
 
     private readonly List<(string Key, TextBox Box)> _elementBoxes = [];
     private readonly List<(string Key, TextBox Box)> _jobBoxes = [];
+
+    /// <summary>Privremeno primijeni upisanu pozadinu CAD-a i boje elemenata (samo CAD Opcije); neispravne vrijednosti se preskaču.</summary>
+    private void PreviewCadColors()
+    {
+        if (_jobOnly || _elementBoxes.Count < Services.CadUiColors.Elements.Count)
+        {
+            return; // JOB opcije ne diraju CAD, a dijalog se još gradi
+        }
+
+        var elements = _elementBoxes
+            .Where(e => Services.CadUiColors.TryParse(e.Box.Text, out _))
+            .ToDictionary(e => e.Key, e => e.Box.Text.Trim(), StringComparer.Ordinal);
+        Services.CadUiColors.PreviewCad(_bgHex.Text.Trim(), elements);
+    }
 
     /// <summary>Privremeno primijeni trenutno upisane boje JOB-a (i akcent) bez spremanja; neispravne vrijednosti se preskaču.</summary>
     private void PreviewJobColors()

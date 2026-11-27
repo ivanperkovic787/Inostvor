@@ -179,6 +179,11 @@ public sealed class CadVectorTextToolTests
         var b = Texts(vm).ShouldHaveSingleItem().Bounds;
         (b.MaxX - b.MinX).ShouldBe(6, Tol);
         b.MaxY.ShouldBe(10, Tol);
+
+        // Okvir ostaje na crtežu kao zatvoreni pravokutnik (zadano „Zadrži okvir").
+        var frame = vm.Document!.Entities.OfType<CadPolyline>().ShouldHaveSingleItem();
+        frame.Closed.ShouldBeTrue();
+        frame.Vertices.Count.ShouldBe(4);
     }
 
     [Fact]
