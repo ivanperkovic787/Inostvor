@@ -190,7 +190,8 @@ public sealed partial class NestingViewModel
                 var text = PartInHoleFiller.MeasureMissed(
                     sheet, contours, rotations, minMm, usable, id => names.TryGetValue(id, out var n) ? n : id.ToString("N")[..6]);
                 System.IO.File.AppendAllText(
-                    path, FormattableString.Invariant($"[{DateTime.Now:HH:mm:ss}]{Environment.NewLine}{text}{Environment.NewLine}"));
+                    path, FormattableString.Invariant($"[{DateTime.Now:HH:mm:ss}] lim {sheet.Id.ToString("N")[..6]}, komada {sheet.Placements.Count}{Environment.NewLine}{text}{Environment.NewLine}"),
+                    System.Text.Encoding.UTF8);
             }
             catch (Exception ex)
             {

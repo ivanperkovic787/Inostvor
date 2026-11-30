@@ -179,6 +179,7 @@ public static class PartInHoleFiller
         ArgumentNullException.ThrowIfNull(rotations);
 
         var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var innerSpacing = sheet.HoleSpacingMm;
         var inserted = new Dictionary<Guid, List<Placement>>();
         var placedByPart = new Dictionary<Guid, int>();
         var metals = new List<PlacedMetal>(sheet.Placements.Count + 8);
@@ -192,7 +193,7 @@ public static class PartInHoleFiller
             }
 
             metals.Add(PlacedMetal.From(host, contours));
-            foreach (var region in FreeRegions(new PlacementTransform(host), contours, spacing, minHoleMm))
+            foreach (var region in FreeRegions(new PlacementTransform(host), contours, innerSpacing, minHoleMm))
             {
                 holes.Add((host.Id, region));
             }
@@ -246,7 +247,7 @@ public static class PartInHoleFiller
                     }
 
                     found = TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, spacing, usable, metals, PocketTotalLimit, ref pocketEvaluations, out hitBudget);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, PocketTotalLimit, ref pocketEvaluations, out hitBudget);
                     if (found is null)
                     {
                         continue;
@@ -255,7 +256,7 @@ public static class PartInHoleFiller
                 else
                 {
                     found = TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, spacing, usable, metals, MaxEvaluations, ref evaluations, out hitBudget);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, MaxEvaluations, ref evaluations, out hitBudget);
                     exhausted |= hitBudget;
                     if (found is null)
                     {
@@ -318,7 +319,7 @@ public static class PartInHoleFiller
 
     /// <summary>
     /// Premješta VEĆ postavljene komade u rupe drugih komada (automatski dio „Komad u rupi"). Premještaju se samo komadi koji
-    /// nisu zaključani, nisu zrcaljeni, sami nemaju uporabivu rupu i već nisu u rupi. Najveći prvi; komad zadržava svoj
+    /// nisu zaključani, nisu zrcaljeni, u svojoj rupi nemaju drugi komad i već nisu u rupi. Najveći prvi; komad zadržava svoj
     /// <see cref="Placement.Id"/>. Ishod: <see cref="PartInHoleResult.PlacedTotal"/> = broj premještenih komada.
     /// </summary>
     public static PartInHoleResult Relocate(
@@ -334,8 +335,9 @@ public static class PartInHoleFiller
         ArgumentNullException.ThrowIfNull(rotations);
 
         var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var innerSpacing = sheet.HoleSpacingMm;
         var metalOf = new Dictionary<Guid, PlacedMetal>();
-        var holes = new List<(Guid HostId, Aabb Box, int Index, bool Pocket, double FreeArea)>();
+        var holes = new List<(Guid HostId, Aabb Box, int Index, bool Pocket, double FreeArea, bool Fresh)>();
         var hostsWithHoles = new HashSet<Guid>();
 
         foreach (var host in sheet.Placements)
@@ -346,16 +348,21 @@ public static class PartInHoleFiller
             }
 
             metalOf[host.Id] = PlacedMetal.From(host, contours);
-            foreach (var region in FreeRegions(new PlacementTransform(host), contours, spacing, minHoleMm))
+            foreach (var region in FreeRegions(new PlacementTransform(host), contours, innerSpacing, minHoleMm))
             {
-                holes.Add((host.Id, region.Box, holes.Count, region.Pocket, region.FreeArea));
+                holes.Add((host.Id, region.Box, holes.Count, region.Pocket, region.FreeArea, false));
 
-                // Domaćin prave rupe se NE premješta (komadi u njegovoj rupi režu se prije njega). Udubljeni komad se smije
-                // premještati: njegova udubina tada prestaje vrijediti (vidi preskakanje niže).
-                if (!region.Pocket)
-                {
-                    hostsWithHoles.Add(host.Id);
-                }
+            }
+        }
+
+        // Domaćin čija prava rupa VEĆ sadrži komad se NE premješta (komadi u njegovoj rupi režu se prije njega). Komad s
+        // PRAZNOM rupom (prirubnica, ušica…) smije u rupu drugog komada — inače okviri ostaju prazni čim svi sitni komadi
+        // imaju rupe (nalaz s probe). Rupe i udubine premještenog komada tada prestaju vrijediti (vidi preskakanje niže).
+        foreach (var hole in holes.Where(h => !h.Pocket))
+        {
+            if (metalOf.Any(kv => kv.Key != hole.HostId && hole.Box.Contains(kv.Value.Bounds)))
+            {
+                hostsWithHoles.Add(hole.HostId);
             }
         }
 
@@ -395,7 +402,7 @@ public static class PartInHoleFiller
 
             foreach (var hole in orderedHoles)
             {
-                if (hole.HostId == candidate.Id || (hole.Pocket && relocated.ContainsKey(hole.HostId)))
+                if (hole.HostId == candidate.Id || (!hole.Fresh && relocated.ContainsKey(hole.HostId)))
                 {
                     continue;
                 }
@@ -410,9 +417,9 @@ public static class PartInHoleFiller
                 bool budgetHit;
                 var found = hole.Pocket
                     ? TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, spacing, usable, others, PocketPerPartLimit, ref perCandidatePocket, out budgetHit)
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, PocketPerPartLimit, ref perCandidatePocket, out budgetHit)
                     : TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, spacing, usable, others, RelocatePerPartLimit, ref perCandidate, out budgetHit);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, RelocatePerPartLimit, ref perCandidate, out budgetHit);
                 if (found is null)
                 {
                     if (budgetHit)
@@ -441,6 +448,21 @@ public static class PartInHoleFiller
 
                 list.Add(moved);
                 placedByPart[candidate.PartId] = placedByPart.GetValueOrDefault(candidate.PartId) + 1;
+
+                // Premješteni komad nosi svoje rupe i udubine NA NOVO MJESTO: komadi koji slijede (manji) smiju u njih, a rupe na
+                // starom mjestu ostaju preskočene. Bez toga sitni komadi završe u većoj rupi domaćina (npr. okvira), a ne u
+                // tijesnoj rupi prirubnice koja je u istom prolazu preseljena.
+                var fresh = FreeRegions(new PlacementTransform(moved), unit.Contours, innerSpacing, minHoleMm).ToList();
+                if (fresh.Count > 0)
+                {
+                    foreach (var region in fresh)
+                    {
+                        holes.Add((candidate.Id, region.Box, holes.Count, region.Pocket, region.FreeArea, true));
+                    }
+
+                    orderedHoles = holes.OrderBy(h => h.Pocket).ThenBy(h => h.Box.Width * h.Box.Height).ThenBy(h => h.Index).ToList();
+                }
+
                 break;
             }
 
@@ -820,8 +842,17 @@ public static class PartInHoleFiller
 
         to = Math.Max(to, from);
         var span = to - from;
+        if (span <= Eps)
+        {
+            yield return from;
+            yield break;
+        }
+
         var step = Math.Max(1.0, size / 6.0);
-        var count = Math.Min(MaxStepsPerAxis, Math.Max(1, (int)Math.Ceiling(span / step)));
+
+        // Najmanje 2 podintervala: uz uzak prozor (komad gotovo ispunjava rupu) rubni položaji su zbog tesselacije kružnica
+        // često za djelić milimetra preblizu stijenki, a jedini valjan je SREDINA prozora (podloška Ø56 u rupi Ø75).
+        var count = Math.Min(MaxStepsPerAxis, Math.Max(2, (int)Math.Ceiling(span / step)));
         for (var i = 0; i < count; i++)
         {
             yield return from + (span * i / count);
@@ -878,6 +909,7 @@ public static class PartInHoleFiller
         string Name(Guid partId) => nameOf?.Invoke(partId) ?? partId.ToString("N")[..6];
         var inv = CultureInfo.InvariantCulture;
         var spacing = Math.Max(0.0, sheet.PartSpacingMm);
+        var innerSpacing = sheet.HoleSpacingMm;
         var metalOf = new Dictionary<Guid, PlacedMetal>();
         var areaOf = new Dictionary<Guid, double>();
         var regions = new List<(Guid HostId, Guid PartId, Aabb Box, bool Pocket, double Area)>();
@@ -902,14 +934,14 @@ public static class PartInHoleFiller
 
                 var moved = transform.Apply(contour);
                 var box = BoxOf(moved);
-                if (Math.Min(box.Width, box.Height) - (2.0 * spacing) >= minHoleMm)
+                if (Math.Min(box.Width, box.Height) - (2.0 * innerSpacing) >= minHoleMm)
                 {
                     regions.Add((host.Id, host.PartId, box, false, Math.Abs(PolygonArea(moved))));
                     hostsWithHoles.Add(host.Id);
                 }
             }
 
-            foreach (var region in FreeRegions(transform, contours, spacing, minHoleMm))
+            foreach (var region in FreeRegions(transform, contours, innerSpacing, minHoleMm))
             {
                 if (region.Pocket)
                 {
@@ -981,7 +1013,7 @@ public static class PartInHoleFiller
 
                 var pair = 0;
                 var found = TryPlaceInHole(
-                    sheet, unit, region.Box, rotations, spacing, usable, others, MeasurePerPairLimit, ref pair, out var hit);
+                    sheet, unit, region.Box, rotations, innerSpacing, usable, others, MeasurePerPairLimit, ref pair, out var hit);
                 evaluations += pair;
                 if (hit)
                 {

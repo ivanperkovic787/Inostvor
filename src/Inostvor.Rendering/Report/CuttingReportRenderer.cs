@@ -133,7 +133,7 @@ public static class CuttingReportRenderer
         var canvas = document.BeginPage(PageWidth, PageHeight);
         canvas.Clear(SKColors.White);
         var y = DrawHeaderCore(
-            canvas, f, "REKAPITULACIJA JOB-a", job.JobName,
+            canvas, f, "REKAPITULACIJA", job.JobName,
             $"Limova: {job.Sheets.Count.ToString(Inv)}   ·   Pozicija: {job.Positions.Count.ToString(Inv)}", job.PrintedAt, job.LogoImage);
 
         // Odgovor na glavno pitanje: je li sve složeno.
@@ -194,7 +194,8 @@ public static class CuttingReportRenderer
 
     private static float DrawGroupsTable(SKCanvas canvas, JobReport job, Fonts f, float y)
     {
-        float[] x = [Margin, Margin + 110f, Margin + 215f, Margin + 252f, Margin + 295f, Margin + 360f, Margin + 439f, Margin + 539f];
+        // Desno poravnati stupci (vrijeme, mase, iskoristivost) imaju vlastite desne rubove — natpisi se ne preklapaju.
+        float[] x = [Margin, Margin + 110f, Margin + 215f, Margin + 252f, Margin + 295f, Margin + 385f, Margin + 435f, Margin + 487f, Margin + 539f];
         using var bg = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(225, 230, 238) };
         using var black = Text(SKColors.Black);
         canvas.DrawRect(Margin, y, Content, 15f, bg);
@@ -203,9 +204,10 @@ public static class CuttingReportRenderer
         canvas.DrawText("Deb.", x[2], y + 11f, SKTextAlign.Left, f.Bold, black);
         canvas.DrawText("Limova", x[3], y + 11f, SKTextAlign.Left, f.Bold, black);
         canvas.DrawText("Komada", x[4], y + 11f, SKTextAlign.Left, f.Bold, black);
-        canvas.DrawText("Vrijeme", x[5] + 70f, y + 11f, SKTextAlign.Right, f.Bold, black);
-        canvas.DrawText("Masa poz.", x[6] + 70f, y + 11f, SKTextAlign.Right, f.Bold, black);
-        canvas.DrawText("Masa limova", x[7], y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Vrijeme", x[5], y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Masa poz.", x[6], y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Masa lim.", x[7], y + 11f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Iskor.", x[8], y + 11f, SKTextAlign.Right, f.Bold, black);
         y += 15f;
 
         var i = 0;
@@ -224,14 +226,95 @@ public static class CuttingReportRenderer
             canvas.DrawText(N(g.ThicknessMm), x[2], y + 10.5f, SKTextAlign.Left, f.Normal, black);
             canvas.DrawText(g.SheetCount.ToString(Inv), x[3], y + 10.5f, SKTextAlign.Left, f.Normal, black);
             canvas.DrawText($"{g.PlacedPieces.ToString(Inv)}/{g.RequiredPieces.ToString(Inv)}", x[4], y + 10.5f, SKTextAlign.Left, f.Bold, pieces);
-            canvas.DrawText(Duration(g.TimeSeconds), x[5] + 70f, y + 10.5f, SKTextAlign.Right, f.Normal, black);
-            canvas.DrawText(Kg(g.PartsMassKg), x[6] + 70f, y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            canvas.DrawText(Duration(g.TimeSeconds), x[5], y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            canvas.DrawText(Kg(g.PartsMassKg), x[6], y + 10.5f, SKTextAlign.Right, f.Normal, black);
             canvas.DrawText(Kg(g.SheetsMassKg), x[7], y + 10.5f, SKTextAlign.Right, f.Normal, black);
+            canvas.DrawText(
+                g.PartsMassKg is { } pm && g.SheetsMassKg is { } sm && sm > 0.0 ? N(100.0 * pm / sm) + " %" : "—",
+                x[8], y + 10.5f, SKTextAlign.Right, f.Normal, black);
             y += 14f;
             i++;
         }
 
+        // Ukupna iskoristivost SVIH limova: površinom (i brojem ponavljanja) ponderirana iskoristivost pojedinih limova.
+        if (TotalUtilization(job) is { } total)
+        {
+            using var line = new SKPaint { Style = SKPaintStyle.Stroke, Color = new SKColor(150, 160, 175), StrokeWidth = 0.8f };
+            canvas.DrawLine(Margin, y + 1f, Margin + Content, y + 1f, line);
+            var text = "Ukupna iskoristivost svih limova (" + job.Sheets.Sum(s => Math.Max(1, s.RepeatCount)).ToString(Inv) + "): "
+                + N(total.All) + " %"
+                + (total.WithoutRemnant is { } net ? "  ·  bez ostatka " + N(net) + " %" : string.Empty)
+                + "  ·  površina limova " + N(total.AreaM2) + " m²";
+            canvas.DrawText(text, Margin + 3f, y + 13f, SKTextAlign.Left, f.Bold, black);
+            y += 18f;
+        }
+
+        // Dimenzije potrebnih limova: A) 600x900x2  4 kom — isti format lima (š × v × debljina) zbraja se s ponavljanjima.
+        var formats = SheetFormats(job);
+        if (formats.Count > 0)
+        {
+            y += 4f;
+            canvas.DrawText("Dimenzije potrebnih limova:", Margin + 3f, y + 11f, SKTextAlign.Left, f.Bold, black);
+            y += 15f;
+            foreach (var line in formats)
+            {
+                canvas.DrawText(line, Margin + 12f, y + 10.5f, SKTextAlign.Left, f.Normal, black);
+                y += 13f;
+            }
+        }
+
         return y;
+    }
+
+    /// <summary>
+    /// Redovi „A) 600x900x2   4 kom": limovi grupirani po dimenziji i debljini, ponavljanja zbrojena, poredak po broju
+    /// komada silazno pa po površini. Prazno kad nema limova.
+    /// </summary>
+    internal static IReadOnlyList<string> SheetFormats(JobReport job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var groups = job.Sheets
+            .Where(s => s.SheetWidthMm > 0.0 && s.SheetHeightMm > 0.0)
+            .GroupBy(s => (W: Math.Round(s.SheetWidthMm, 1), H: Math.Round(s.SheetHeightMm, 1), T: Math.Round(s.ThicknessMm, 2)))
+            .Select(g => (g.Key.W, g.Key.H, g.Key.T, Count: g.Sum(s => Math.Max(1, s.RepeatCount))))
+            .OrderByDescending(g => g.Count)
+            .ThenByDescending(g => g.W * g.H)
+            .ToList();
+        var lines = new List<string>(groups.Count);
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var g = groups[i];
+            var label = i < 26 ? ((char)('A' + i)).ToString() : (i + 1).ToString(Inv);
+            lines.Add($"{label}) {N(g.W)}x{N(g.H)}x{N(g.T)}   {g.Count.ToString(Inv)} kom");
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Iskoristivost cijelog JOB-a: Σ(iskoristivost × površina × ponavljanja) / Σ(površina × ponavljanja). Bez ostatka: isto,
+    /// s iskoristivošću bez ostatka gdje lim ima ostatak (inače obična). <c>null</c> kad nema limova.
+    /// </summary>
+    internal static (double All, double? WithoutRemnant, double AreaM2)? TotalUtilization(JobReport job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        double area = 0.0, used = 0.0, usedNet = 0.0;
+        var anyRemnant = false;
+        foreach (var s in job.Sheets)
+        {
+            var a = s.SheetWidthMm * s.SheetHeightMm * Math.Max(1, s.RepeatCount);
+            if (a <= 0.0)
+            {
+                continue;
+            }
+
+            area += a;
+            used += s.UtilizationPercent * a;
+            usedNet += (s.UtilizationWithoutRemnantPercent ?? s.UtilizationPercent) * a;
+            anyRemnant |= s.UtilizationWithoutRemnantPercent is not null;
+        }
+
+        return area <= 0.0 ? null : (used / area, anyRemnant ? usedNet / area : null, area / 1.0e6);
     }
 
     private static readonly float[] PositionX = [Margin, Margin + 140f, Margin + 262f, Margin + 260f, Margin + 305f, Margin + 428f];
@@ -307,6 +390,91 @@ public static class CuttingReportRenderer
             canvas, f, "IZVJEŠTAJ REZANJA", r.JobName,
             $"{r.SheetLabel}   ·   Broj ponavljanja: {r.RepeatCount.ToString(Inv)}", r.PrintedAt, r.LogoImage);
 
+    /// <summary>Logotip INOSTVOR iz ugrađenog resursa (učita se jednom); <c>null</c> ako resursa nema.</summary>
+    private static readonly Lazy<SKImage?> ProgramLogo = new(() =>
+    {
+        using var stream = typeof(CuttingReportRenderer).Assembly.GetManifestResourceStream("Inostvor.Rendering.Report.inostvor-logo.png");
+        if (stream is null)
+        {
+            return null;
+        }
+
+        using var data = SKData.Create(stream);
+        return SKImage.FromEncodedData(data);
+    });
+
+    /// <summary>Je li ugrađeni logotip programa dostupan (za test).</summary>
+    internal static bool HasProgramLogo => ProgramLogo.Value is not null;
+
+    /// <summary>
+    /// Slika bez praznog ruba (potpuno prozirni ili gotovo bijeli pikseli, uz mali nadmetak od 1 %); <c>null</c> kad nema što
+    /// odrezati ili slika nema sadržaja. Omjer stranica rezultata je omjer stvarnog motiva.
+    /// </summary>
+    internal static SKImage? TrimmedToContent(SKImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        using var bitmap = SKBitmap.FromImage(image);
+        if (bitmap is null || bitmap.Width < 2 || bitmap.Height < 2)
+        {
+            return null;
+        }
+
+        int minX = bitmap.Width, minY = bitmap.Height, maxX = -1, maxY = -1;
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var c = bitmap.GetPixel(x, y);
+                var empty = c.Alpha < 12 || (c.Red > 247 && c.Green > 247 && c.Blue > 247);
+                if (empty)
+                {
+                    continue;
+                }
+
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+        }
+
+        if (maxX < minX || maxY < minY)
+        {
+            return null;
+        }
+
+        var padX = (int)Math.Ceiling(bitmap.Width * 0.01);
+        var padY = (int)Math.Ceiling(bitmap.Height * 0.01);
+        var left = Math.Max(0, minX - padX);
+        var top = Math.Max(0, minY - padY);
+        var right = Math.Min(bitmap.Width, maxX + 1 + padX);
+        var bottom = Math.Min(bitmap.Height, maxY + 1 + padY);
+        if (left == 0 && top == 0 && right == bitmap.Width && bottom == bitmap.Height)
+        {
+            return null;
+        }
+
+        return image.Subset(new SKRectI(left, top, right, bottom));
+    }
+
+    /// <summary>Smanjena kopija slike kojoj je dulja strana najviše <paramref name="maxSide"/> px; <c>null</c> kad nije potrebno.</summary>
+    internal static SKImage? Downscaled(SKImage image, int maxSide)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var longest = Math.Max(image.Width, image.Height);
+        if (longest <= maxSide)
+        {
+            return null;
+        }
+
+        var k = maxSide / (double)longest;
+        var info = new SKImageInfo(Math.Max(1, (int)Math.Round(image.Width * k)), Math.Max(1, (int)Math.Round(image.Height * k)));
+        using var surface = SKSurface.Create(info);
+        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.DrawImage(image, SKRect.Create(info.Width, info.Height), new SKSamplingOptions(SKCubicResampler.Mitchell));
+        return surface.Snapshot();
+    }
+
     private static float DrawHeaderCore(SKCanvas canvas, Fonts f, string title, string jobName, string subtitle, DateTime printedAt, byte[]? logoImage)
     {
         const float LogoW = 110f;
@@ -314,11 +482,23 @@ public static class CuttingReportRenderer
         using var frame = Stroke(new SKColor(120, 120, 120), 0.8f);
         var logo = new SKRect(Margin, Margin, Margin + LogoW, Margin + LogoH);
         canvas.DrawRect(logo, frame);
-        if (logoImage is { Length: > 0 } bytes && SKImage.FromEncodedData(bytes) is { } image)
+        if (logoImage is { Length: > 0 } bytes && SKImage.FromEncodedData(bytes) is { } original)
         {
-            using (image)
+            using (original)
+            using (var trimmed = TrimmedToContent(original))
             {
-                canvas.DrawImage(image, SKRect.Inflate(logo, -3f, -3f));
+                var image = trimmed ?? original;
+
+                // Bilo koje veličine i omjera: skalira se (i povećava i smanjuje) tako da cijela stane u okvir, omjer stranica
+                // ostaje, centrirano. Prazan (prozirni ili bijeli) rub slike se prije toga odreže, da motiv popuni okvir.
+                // Velika slika se prije upisa u PDF preračuna na najviše ~600 px po strani (manji PDF).
+                var box = SKRect.Inflate(logo, -3f, -3f);
+                var scale = Math.Min(box.Width / image.Width, box.Height / image.Height);
+                var w = image.Width * scale;
+                var h = image.Height * scale;
+                var dest = SKRect.Create(box.MidX - (w / 2f), box.MidY - (h / 2f), w, h);
+                using var smaller = Downscaled(image, 600);
+                canvas.DrawImage(smaller ?? image, dest, new SKSamplingOptions(SKCubicResampler.Mitchell));
             }
         }
         else
@@ -333,9 +513,20 @@ public static class CuttingReportRenderer
         canvas.DrawText($"JOB: {jobName}", x, Margin + 34f, SKTextAlign.Left, f.Bold, black);
         canvas.DrawText(subtitle, x, Margin + 48f, SKTextAlign.Left, f.Normal, black);
 
+        // Trajni logotip programa gore desno (korisnikov logotip je lijevo): zna se u kojem je programu izvještaj napravljen.
+        if (ProgramLogo.Value is { } brand)
+        {
+            const float BrandW = 120f;
+            var bh = BrandW * brand.Height / brand.Width;
+            canvas.DrawImage(
+                brand,
+                SKRect.Create(PageWidth - Margin - BrandW, Margin, BrandW, bh),
+                new SKSamplingOptions(SKCubicResampler.Mitchell));
+        }
+
         var printed = printedAt.ToString("dd.MM.yyyy HH:mm:ss", Inv);
-        canvas.DrawText("Ispis:", PageWidth - Margin, Margin + 34f, SKTextAlign.Right, f.Small, black);
-        canvas.DrawText(printed, PageWidth - Margin, Margin + 47f, SKTextAlign.Right, f.Bold, black);
+        canvas.DrawText("Ispis:", PageWidth - Margin, Margin + 39f, SKTextAlign.Right, f.Small, black);
+        canvas.DrawText(printed, PageWidth - Margin, Margin + 51f, SKTextAlign.Right, f.Bold, black);
 
         var bottom = Margin + LogoH + 8f;
         using var line = Stroke(SKColors.Black, 1.2f);

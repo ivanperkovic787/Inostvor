@@ -126,6 +126,55 @@ Napomene uz popravke
 - [ ] Nesting (Popuni): iste pravokutne pozicije (≥ 4 kom, obris ≥ 95 % okvira) slažu se u uredan blok redova uz donji rub lima; ostale pozicije NFP slaže iznad/oko bloka i u rupe
 - [ ] Opcije > Prikaz > „Tema CAD sučelja": izbor teme popuni pozadinu CAD-a i boje elemenata prikaza; vrijedi po „U redu"
 
+## Predlošci (novi katalog — provjeriti)
+
+- [ ] JOB > Predlošci (i ikona uz Pozicije, i TEMPLATE u CAD-u): lijevo grupe Pravokutne ploče, Profili, Trokuti/trapezi/rebra, Ušice, Spojnice i poluge, Krugovi i prstenovi, Prirubnice, Podloške, Razvoji, Moji predlošci, Ostalo (stari katalog); stari zupčanici/srca samo pod „Ostalo"
+- [ ] Traži po nazivu radi kroz sve grupe
+- [ ] Klik na oblik: dijalog s tri dijela — lijevo shema s kotama (b, h, d1…), sredina tablica mjera, desno živi pregled + gabarit; promjena mjere odmah mijenja shemu i pregled
+- [ ] Krivi unos (izvan granica, prazno, necijeli broj rupa) je crven, tooltip kaže granice, „U redu" zasivljen; poruka zašto (npr. „Rupa d1 izlazi preko ruba")
+- [ ] Pravokutna ploča: vrsta kuta sličicama (oštar/zaobljen/skošen/udubljen/pravokutni izrez); „Svaki kut posebno" sakrije skupne i pokaže T1..T4 / k1..k4
+- [ ] „← Katalog" vraća u katalog; ponovno otvaranje istog oblika nudi zadnje upisane mjere
+- [ ] „Naziv pozicije" iz dijaloga postaje naziv pozicije u stablu; nakon „U redu" slijedi klasifikacija (materijal, debljina i količina su zadnje upisani, stroj se bira)
+- [ ] „Spremi u Moje predloške" (naziv + podgrupa) — pojavi se u „Moji predlošci" s podgrupom ispod naziva
+- [ ] Moji predlošci: „Dodaj crtež (DXF/DWG) kao predložak…" → naziv/podgrupa → Spremi; odabir crteža dodaje poziciju (fiksna geometrija), u CAD-u ga postavlja kao TEMPLATE
+- [ ] Desni klik na ugrađeni oblik: „Sakrij iz kataloga"; „Prikaži skrivene" ga pokaže blijedo s „Vrati u katalog". Desni klik na moj predložak: „Obriši…" uz potvrdu
+- [ ] Desni klik na poziciju (galerija/stablo) > „Spremi kao moj predložak" (oblik s trenutnim mjerama ili kopija DXF-a)
+- [ ] „Otvori mapu predložaka" otvara `%LOCALAPPDATA%\Inostvor\predlosci` (templates.json + crtezi\) — kopiranjem mape prenosi se biblioteka
+- [ ] Prirubnica EN 1092-1: DN/PN iz tablice (npr. DN100 PN16 → D 220, K 180, 8 × Ø18); tablica provjerena iz EN 1092-1:2007, Tablice 11–15 (DN10–600, PN6–40; B1 za tip 01)
+- [ ] Razvoji (stožac, kvadrat–krug, segment koljena): probni komad od tankog lima prije serije (neutralne mjere)
+
+## Primjedbe na predloške i nesting (popravljeno u kodu; provjeriti)
+
+- [ ] Sužena ušica: novo polje c (ravni okomiti dio uz bazu), obostrano i jednostrano; kota c na shemi
+- [ ] Grupa se zove samo „Ostalo"; stari duplikati (krug, prsten, pravokutnik, slot, L/T/U/Z/H/I/križ, okrugle prirubnice s N rupa, ušice, poluge, trokuti, trapez…) se ne prikazuju, a stari projekti s njima i dalje rade
+- [ ] Profili: novi I i H profil (b, h, t1, t2, r); u „Profili" su samo stvarni profili (C, H, I, L, T, U, Z) — križ, latinski križ, češalj, stepenice i pravokutnici s utorom su u „Ostalo"
+- [ ] Opcije > JOB > „Nova pozicija": zadani stroj i materijal (ili „(zadnji korišten)"); dijalog klasifikacije ih nudi, debljina i količina su zadnje upisane (pamti se i nakon ponovnog pokretanja)
+- [ ] Kvadratna prirubnica: „Po obodu (x, ns)" — ns rupa po stranici; polja koja odabrani raspored ne koristi se skrivaju (i kod okvira, EN 1092 otvora, rebra, plašta, kutova ploče: r samo za zaobljen/udubljen, ds samo za skošen/izrez)
+- [ ] Grupa „Nedavno" na vrhu: zadnjih 20 oblika s mjerama (opis „300 × 150"), klik otvara te mjere; desni klik: Preimenuj, Spremi u Moje predloške, Ukloni iz Nedavno
+- [ ] Preimenovanje: Moji predlošci (Preimenuj, Premjesti u podgrupu), ugrađeni oblici (Preimenuj / Vrati izvorni naziv — pretraga nalazi oba)
+- [ ] Moji predlošci > „Dodaj crtež…": obrazac se pojavi odmah ispod gumba (više se ne gubi ispod rešetke), Spremi radi
+- [ ] Nesting Popuni: iste nepravokutne pozicije (rebra, ušice; uključen 180°) slažu se u parove „na preklop" (drugi zakrenut 180°) iznad bloka pravokutnika
+- [ ] Nesting: crvena traka gore desno dok god nešto nije složeno (npr. „Nije složeno: 1 kom — Razvoj plašta…: veći od lima 600 × 900 …"), tooltip s cijelim popisom; nestaje kad je sve složeno
+- [ ] Dodaj lim: količina zadano 0 („Količina *", ispod „* 0 = neograničena količina")
+
+## Primjedbe na primjedbe (popravljeno u kodu; provjeriti na templates_600x900.ino i templates_1000x2000.ino)
+
+- [ ] Ikona Predložaka (JOB > Predlošci, Pozicije, CAD > TEMPLATE): ploča s rupom i narančastim kotama a, b, d umjesto 4 kvadratića
+- [ ] Promjena teme (Opcije > boje traka svijetla/tamna): ikone izbornika JOB i CAD odmah mijenjaju boju obrisa i vide se na obje pozadine; kartice CAD crteža čitljive na obje
+- [ ] Rebro s izrezom za var: nema retka „v / Oblik izreza", ispod polja k dvije sličice (skošen 45° / lučni); skrivene kad je k = 0
+- [ ] Popuni: iste nepravokutne pozicije idu u NFP kao PAKET (dva komada „na preklop", trokuti hipotenuza uz hipotenuzu) i slažu se gdje ima mjesta; kad paket ne stane, razbija se i komadi idu pojedinačno na isti lim
+- [ ] Popuni s 0/90/180 bez 270: poruka savjetuje uključiti 270° (paketi tada mogu ležati i uspravno)
+- [ ] Komad u rupi: prirubnice i ušice (komadi s vlastitom praznom rupom) sada ulaze u rupe okvira — rupe okvira 63/64 više nisu prazne
+- [ ] Prelazak preko limova: komadi s kasnijih limova sele se u rupe i praznine ranijih; prazan lim se briše; poruka „N kom. preseljeno na raniji lim, M lim ušteđen"; na 1000 × 2000 na drugom limu ostaje samo plašt
+- [ ] Zadnji lim se nakon preseljenja zbija (manja iskorištena duljina, veći ostatak) — poruka „zadnji lim zbijen"
+- [ ] Undo vraća cijeli Popuni (uključujući preseljenje) jednim korakom
+
+## Otvoreno (odgođeno)
+
+- CAD teme: nakon otvaranja CAD-a zasivljene ikone trake se ne razlikuju dovoljno od aktivnih — doraditi kasnije
+- Nesting: džepovi I/H profila (prostor uz hrbat između pojasnica) koriste se samo kroz „Komad u rupi" kao udubine; namjerno uglavljivanje profila jedan u drugi (pomak za pola) nije napravljeno
+- Nesting: dodatni prolaz koji komade s vrha rasporeda spušta na niža slobodna mjesta (čeka .ino primjer)
+
 ## Prije završne probe
 
 - [x] `dotnet build Inostvor.sln -c Release` zeleno, 0 upozorenja (stanje na 8fac0a0)

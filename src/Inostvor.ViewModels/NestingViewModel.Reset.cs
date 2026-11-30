@@ -15,8 +15,12 @@ public sealed partial class NestingViewModel
 
     /// <summary>Nestani limovi grupe otvorenog lima (svi formati zalihe grupe).</summary>
     private List<NestedSheet> OpenGroupLayoutSheets()
+        => OpenSheetGroupKey is { } key ? GroupLayoutSheets(key) : [];
+
+    /// <summary>Nestani limovi zadane grupe (svi formati zalihe grupe).</summary>
+    private List<NestedSheet> GroupLayoutSheets(ManufacturingGroupKey key)
     {
-        if (OpenSheetGroupKey is not { } key || _job.NestingLayout is not { } layout)
+        if (_job.NestingLayout is not { } layout)
         {
             return [];
         }
@@ -28,18 +32,30 @@ public sealed partial class NestingViewModel
     /// <summary>Poništavanje je moguće kad je otvoren lim, ništa se ne raspoređuje i grupa ima nestanih limova.</summary>
     public bool CanResetGroupNesting() => !IsArranging && OpenGroupLayoutSheets().Count > 0;
 
+    /// <summary>Poništavanje nestinga zadane grupe (popis limova): moguće kad se ništa ne raspoređuje i grupa ima nestanih limova.</summary>
+    public bool CanResetGroupNesting(NestingGroupViewModel group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return !IsArranging && GroupLayoutSheets(group.Key).Count > 0;
+    }
+
     /// <summary>Za vezanje gumba u traci (obnavlja se uz traku limova i uz stanje raspoređivanja).</summary>
     public bool CanResetOpenGroup => CanResetGroupNesting();
 
     /// <summary>Upozorenje PRIJE poništavanja — stvarni opseg. <c>null</c> kad poništavanje nije moguće.</summary>
     public string? ResetGroupNestingWarning()
-    {
-        if (!CanResetGroupNesting())
-        {
-            return null;
-        }
+        => OpenSheetGroupKey is { } key && CanResetGroupNesting() ? ResetWarningFor(key) : null;
 
-        var limovi = OpenGroupLayoutSheets();
+    /// <inheritdoc cref="ResetGroupNestingWarning()"/>
+    public string? ResetGroupNestingWarning(NestingGroupViewModel group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return CanResetGroupNesting(group) ? ResetWarningFor(group.Key) : null;
+    }
+
+    private string ResetWarningFor(ManufacturingGroupKey key)
+    {
+        var limovi = GroupLayoutSheets(key);
         var komada = limovi.Sum(s => s.Placements.Count);
         var zakljucanih = limovi.Sum(s => s.Placements.Count(p => p.LockedByUser));
 
@@ -113,13 +129,23 @@ public sealed partial class NestingViewModel
 
     /// <summary>Uklanja sve nestane limove grupe otvorenog lima. Jedan korak povijesti.</summary>
     public bool ResetGroupNesting()
+        => OpenSheetGroupKey is { } key && CanResetGroupNesting() && ResetGroupCore(key);
+
+    /// <summary>Uklanja sve nestane limove zadane grupe (popis limova). Jedan korak povijesti.</summary>
+    public bool ResetGroupNesting(NestingGroupViewModel group)
     {
-        if (!CanResetGroupNesting() || _job.NestingLayout is not { } layout)
+        ArgumentNullException.ThrowIfNull(group);
+        return CanResetGroupNesting(group) && ResetGroupCore(group.Key);
+    }
+
+    private bool ResetGroupCore(ManufacturingGroupKey key)
+    {
+        if (_job.NestingLayout is not { } layout)
         {
             return false;
         }
 
-        var ids = OpenGroupLayoutSheets().Select(s => s.Id).ToHashSet();
+        var ids = GroupLayoutSheets(key).Select(s => s.Id).ToHashSet();
         _job.NestingLayout = layout with { Sheets = [.. layout.Sheets.Where(s => !ids.Contains(s.Id))] };
 
         _job.NotifyEditedWithoutReprocess("Poništi nesting grupe");

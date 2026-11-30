@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Inostvor.App.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -70,7 +69,8 @@ public sealed partial class MainWindow
 
         // JOB izbornik: isti stil (obris u boji teksta, narančasti detalj).
         ["JOB_DRAWING"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [(7, 14.5)], "M7,14.5 L13,9.5"),
-        ["JOB_TEMPLATES"] = new(20, ["M2.5,3 H9 V9.5 H2.5 Z M11,3 H17.5 V9.5 H11 Z M2.5,11 H9 V17.5 H2.5 Z"], [], "M14.25,11 V17.5 M11,14.25 H17.5"),
+        // Predlošci: ploča sa zaobljenim kutovima i rupom; narančaste kote a (dolje), b (desno) i d (kroz rupu).
+        ["JOB_TEMPLATES"] = new(20, ["M4.5,2.5 H12.5 A1.5,1.5 0 0 1 14,4 V12 A1.5,1.5 0 0 1 12.5,13.5 H4.5 A1.5,1.5 0 0 1 3,12 V4 A1.5,1.5 0 0 1 4.5,2.5 Z", "M6,8 A2.5,2.5 0 1 0 11,8 A2.5,2.5 0 1 0 6,8 Z"], [], "M3,17.5 H14 M3,16 V19 M14,16 V19 M17.5,2.5 V13.5 M16,2.5 H19 M16,13.5 H19 M6.4,10.1 L10.6,5.9"),
         ["JOB_CAD"] = new(20, ["M10,5 L4,18.5 M10,5 L16,18.5 M10,5 V1.5"], [(10, 5)], "M4.2,12.2 A9,9 0 0 0 15.8,12.2"),
         ["JOB_CLOSE"] = new(20, ["M3,3 H17 V17 H3 Z"], [], "M7,7 L13,13 M13,7 L7,13"),
         ["JOB_EXPORT"] = new(20, ["M3,9 V17 H17 V9 M6,6 H3 V9"], [], "M10,13 V2.5 M6.5,6 L10,2.5 L13.5,6"),
@@ -80,15 +80,24 @@ public sealed partial class MainWindow
         ["JOB_OPTIONS"] = new(20, ["M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3"], [(10, 10)], "M10,3 V6 M10,14 V17 M3,10 H6 M14,10 H17"),
     };
 
+    private (MenuFlyoutItem Item, string Key)[] _jobIconMap = [];
+    private (MenuFlyoutItem Item, string Key)[] _cadIconMap = [];
+
     private void InitializeJobMenuIcons()
-        => _ = ApplySvgIconsAsync(
+    {
+        _jobIconMap =
         [
             (JobMenuNew, "FILE_NEW"), (JobMenuOpenProject, "FILE_OPEN"), (JobMenuOpenDrawing, "JOB_DRAWING"),
             (JobMenuTemplates, "JOB_TEMPLATES"), (JobMenuCad, "JOB_CAD"), (JobMenuSave, "FILE_SAVE"),
             (JobMenuSaveAs, "FILE_SAVEAS"), (JobMenuClose, "JOB_CLOSE"), (JobMenuExportParts, "JOB_EXPORT"),
             (JobMenuExportGCode, "JOB_GCODE"), (JobMenuPreviewGCode, "JOB_GCODE_VIEW"),
             (JobMenuEditInCad, "JOB_EDIT_CAD"), (JobMenuOptions, "JOB_OPTIONS"),
-        ]);
+        ];
+
+        // Ikone su SVG s „upečenom" bojom: na svaku promjenu teme trake (svijetla/tamna pozadina) crtaju se ponovno.
+        _ = ApplySvgIconsAsync(_jobIconMap, JobToolbar);
+        JobToolbar.ActualThemeChanged += (_, _) => _ = ApplySvgIconsAsync(_jobIconMap, JobToolbar);
+    }
 
     private void InitializeCadMenuIcons()
     {
@@ -110,8 +119,9 @@ public sealed partial class MainWindow
 
     private Task LoadCadMenuSvgIconsAsync()
     {
-        (MenuFlyoutItem Item, string Key)[] map =
+        _cadIconMap =
         [
+            (CadMenuTemplate, "JOB_TEMPLATES"),
             (CadMenuLine, "LINE"), (CadMenuPline, "PLINE"), (CadMenuCircle, "CIRCLE"), (CadMenuArc, "ARC"), (CadMenuRect, "RECT"), (CadMenuEllipse, "ELLIPSE"), (CadMenuSpline, "SPLINE"), (CadMenuPoint, "POINT"),
             (CadMenuMove, "MOVE"), (CadMenuCopy, "COPY"), (CadMenuRotate, "ROTATE"), (CadMenuScale, "SCALE"), (CadMenuZoom, "ZOOM"),
             (CadMenuMirror, "MIRROR"), (CadMenuOffset, "OFFSET"), (CadMenuTrim, "TRIM"), (CadMenuMatchProp, "MATCHPROP"), (CadMenuProperties, "PROPERTIES"),
@@ -122,13 +132,21 @@ public sealed partial class MainWindow
             (CadMenuNew, "FILE_NEW"), (CadMenuOpen, "FILE_OPEN"), (CadMenuSave, "FILE_SAVE"), (CadMenuSaveAs, "FILE_SAVEAS"), (CadMenuPlot, "FILE_PLOT"), (CadMenuBack, "FILE_BACK"),
             (CadMenuDimStyle, "DIMSTYLE"), (CadMenuDist, "DIST"), (CadMenuArea, "AREA"), (CadMenuList, "LIST"), (CadMenuMass, "MASS"),
         ];
-        return ApplySvgIconsAsync(map);
+        CadMenuRow.ActualThemeChanged += (_, _) => _ = ApplySvgIconsAsync(_cadIconMap, CadMenuRow);
+        return ApplySvgIconsAsync(_cadIconMap, CadMenuRow);
     }
 
+    /// <summary>
+    /// Boja obrisa ikone prema STVARNOJ temi trake u kojoj je izbornik (trake JOB-a i CAD-a mogu imati vlastitu svijetlu/tamnu
+    /// pozadinu iz Opcija), a ne prema temi aplikacije — inače crni obrisi ostanu na tamnoj pozadini.
+    /// </summary>
+    internal static string IconPrimaryHex(FrameworkElement themeSource)
+        => themeSource.ActualTheme == ElementTheme.Dark ? "#F2F2F2" : "#1C1C1C";
+
 #pragma warning disable CA1031 // ikona je kozmetika: neuspjeh ne smije srušiti sučelje
-    private static async Task ApplySvgIconsAsync((MenuFlyoutItem Item, string Key)[] map)
+    private static async Task ApplySvgIconsAsync((MenuFlyoutItem Item, string Key)[] map, FrameworkElement themeSource)
     {
-        var primary = Hex(OptionsDialog.ThemeBrush("TextFillColorPrimaryBrush"), "#E6E6E6");
+        var primary = IconPrimaryHex(themeSource);
         var accent = Hex(Application.Current.Resources["CadAccentBrush"] as Brush, "#F28C28");
         foreach (var (item, key) in map)
         {

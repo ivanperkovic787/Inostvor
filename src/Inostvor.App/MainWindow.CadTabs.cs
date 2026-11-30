@@ -138,9 +138,14 @@ public sealed partial class MainWindow
 
             var isActive = ReferenceEquals(tab, active);
             title.Text = tab.IsDirty ? tab.Title + " *" : tab.Title;
-            title.Foreground = OptionsDialog.ThemeBrush(isActive ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+            // Boja teksta se nasljeđuje iz STVARNE teme trake (svijetla/tamna iz Opcija), a ne iz teme aplikacije;
+            // neaktivna kartica je samo prigušena, a podloga je neutralna siva koja se vidi na obje pozadine.
+            title.ClearValue(TextBlock.ForegroundProperty);
+            title.Opacity = isActive ? 1.0 : 0.72;
             title.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            item.Background = OptionsDialog.ThemeBrush(isActive ? "ControlFillColorDefaultBrush" : "ControlFillColorSecondaryBrush");
+            item.Background = new SolidColorBrush(isActive
+                ? Windows.UI.Color.FromArgb(0x38, 0x80, 0x80, 0x80)
+                : Windows.UI.Color.FromArgb(0x14, 0x80, 0x80, 0x80));
             item.BorderBrush = isActive
                 ? (Brush)Application.Current.Resources["CadAccentBrush"]
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent);

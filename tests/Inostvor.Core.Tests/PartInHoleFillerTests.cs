@@ -22,7 +22,7 @@ public sealed class PartInHoleFillerTests
     private static (NestedSheet Sheet, Placement Host, Guid HostPart, IReadOnlyList<Contour> HostContours) Scene(double holeSize)
     {
         var hostPart = Guid.NewGuid();
-        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0 };
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0, HoleSpacingPercent = 100.0 };
         var host = new Placement
         {
             PartId = hostPart,
@@ -106,7 +106,7 @@ public sealed class PartInHoleFillerTests
     private static PartInHoleResult RunGaps(bool includeGaps, double candidateSize, int count, out Placement host, out Guid candidatePart)
     {
         var hostPart = Guid.NewGuid();
-        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0 };
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0, HoleSpacingPercent = 100.0 };
         host = new Placement
         {
             PartId = hostPart,
@@ -202,6 +202,56 @@ public sealed class PartInHoleFillerTests
     }
 
     [Fact]
+    public void Relocate_moves_a_part_with_its_own_empty_hole_into_a_frame()
+    {
+        // Nalaz s probe: okviri su ostali prazni jer svi sitni komadi (prirubnice, ušice) imaju rupu, a komad s rupom se nije
+        // smio premjestiti. Komad čija je rupa PRAZNA sada smije u rupu okvira.
+        var (sheet, host, hostPart, hostContours) = Scene(60);
+        var flangePart = Guid.NewGuid();
+        var flange = new Placement
+        {
+            PartId = flangePart,
+            SheetId = sheet.Id,
+            Position = new Point2(300, 300),
+            BoundingBox = new Aabb(300, 300, 340, 340),
+        };
+        IReadOnlyList<Contour> flangeContours = [Square(1, 0, 0, 40, ContourKind.Outer), Square(2, 10, 10, 20, ContourKind.Hole)];
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>> { [hostPart] = hostContours, [flangePart] = flangeContours };
+
+        var result = PartInHoleFiller.Relocate(sheet with { Placements = [host, flange] }, contours, [0.0], 5.0, new Aabb(10, 10, 490, 490));
+
+        result.PlacedTotal.ShouldBe(1);
+        result.MovedIds.ShouldBe([flange.Id]);
+        result.Placements.Select(p => p.Id).ShouldBe([flange.Id, host.Id]);
+        new Aabb(125 - 1e-6, 125 - 1e-6, 175 + 1e-6, 175 + 1e-6).Contains(result.Placements[0].BoundingBox).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Relocate_does_not_move_a_host_whose_hole_already_holds_a_part()
+    {
+        // Veliki okvir (rupa 300) i mali okvir s komadom u svojoj rupi: mali okvir bi stao u veliki, ali nosi komad — ostaje.
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 1000, Height = 1000, PartSpacingMm = 5.0, HoleSpacingPercent = 100.0 };
+        var bigPart = Guid.NewGuid();
+        var smallFramePart = Guid.NewGuid();
+        var innerPart = Guid.NewGuid();
+        var big = new Placement { PartId = bigPart, SheetId = sheet.Id, Position = new Point2(20, 20), BoundingBox = new Aabb(20, 20, 420, 420) };
+        var smallFrame = new Placement { PartId = smallFramePart, SheetId = sheet.Id, Position = new Point2(500, 500), BoundingBox = new Aabb(500, 500, 600, 600) };
+        var inner = new Placement { PartId = innerPart, SheetId = sheet.Id, Position = new Point2(530, 530), BoundingBox = new Aabb(530, 530, 550, 550) };
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>>
+        {
+            [bigPart] = [Square(1, 0, 0, 400, ContourKind.Outer), Square(2, 50, 50, 300, ContourKind.Hole)],
+            [smallFramePart] = [Square(1, 0, 0, 100, ContourKind.Outer), Square(2, 20, 20, 60, ContourKind.Hole)],
+            [innerPart] = [Square(1, 0, 0, 20, ContourKind.Outer)],
+        };
+
+        var result = PartInHoleFiller.Relocate(
+            sheet with { Placements = [big, inner, smallFrame] }, contours, [0.0], 20.0, new Aabb(10, 10, 990, 990));
+
+        result.MovedIds.ShouldNotContain(smallFrame.Id);
+        result.Placements.Single(p => p.Id == smallFrame.Id).Position.ShouldBe(smallFrame.Position);
+    }
+
+    [Fact]
     public void Relocate_leaves_locked_parts_alone()
     {
         var (sheet, _, small, _, contours) = RelocScene(lockSmall: true);
@@ -277,7 +327,7 @@ public sealed class PartInHoleFillerTests
     private static PartInHoleResult RunPocket(IReadOnlyList<Contour> hostContours, double candidateSize, int count, out Guid candidatePart)
     {
         var hostPart = Guid.NewGuid();
-        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0 };
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 5.0, HoleSpacingPercent = 100.0 };
         var host = new Placement
         {
             PartId = hostPart,

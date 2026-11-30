@@ -44,7 +44,11 @@ public sealed class ImportClassificationDialog : IImportClassificationDialog
             .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var vm = new ImportClassificationViewModel(_machines.GetAll(), materials);
+        // Nudi se zadani stroj/materijal iz Opcija > JOB (ili zadnji korišten) te zadnja debljina i količina; sve se može promijeniti.
+        var machines = _machines.GetAll();
+        var offered = JobDefaults.OfferedMachineId is Guid id ? machines.FirstOrDefault(m => m.Id == id) : null;
+        var vm = new ImportClassificationViewModel(
+            machines, materials, offered, JobDefaults.OfferedMaterial, JobDefaults.LastThicknessMm, JobDefaults.LastQuantity);
         var dialog = new ContentDialog
         {
             Title = "Klasifikacija uvoza",
@@ -64,6 +68,13 @@ public sealed class ImportClassificationDialog : IImportClassificationDialog
         });
 
         var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary ? vm.ToClassification() : null;
+        if (result != ContentDialogResult.Primary)
+        {
+            return null;
+        }
+
+        var classification = vm.ToClassification();
+        JobDefaults.RememberLast(classification.Machine?.Id, classification.Material, classification.ThicknessMm, Math.Max(1, classification.Quantity));
+        return classification;
     }
 }

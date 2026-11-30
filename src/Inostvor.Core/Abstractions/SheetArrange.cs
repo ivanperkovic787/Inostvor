@@ -105,6 +105,13 @@ public sealed record SheetArrangeInput
     /// varijantu (dio, kut, zrcaljenje) u izvoru. Povreda je greška ugovora (<see cref="InvalidOperationException"/>).</para>
     /// </summary>
     public IReadOnlyList<Placement> Fixed { get; init; } = [];
+
+    /// <summary>
+    /// OPCIONALNI prioritet obrade po <see cref="Placement.PartId"/> (manji broj = ranije; dio bez unosa ide na kraj).
+    /// <c>null</c> (zadano) = uobičajeni FFD redoslijed (najveća stranica ↓). Služi za pokuse s drukčijim redoslijedom obrade
+    /// (koji komadi dijele lim); sve geometrijske i proizvodne provjere ostaju iste.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, int>? PartPriority { get; init; }
 }
 
 /// <summary>

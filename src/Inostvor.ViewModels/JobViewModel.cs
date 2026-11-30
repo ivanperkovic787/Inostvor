@@ -183,6 +183,23 @@ public sealed partial class JobViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Kao <see cref="AddDxfPart(string)"/>, ali NOVA pozicija dobiva zadani naziv (crtež iz „Mojih predložaka" — datoteka u
+    /// biblioteci ima tehničko ime). Postojeća pozicija istog sadržaja (dedup) zadržava svoj naziv.
+    /// </summary>
+    public PartItemViewModel AddDxfPart(string filePath, string? name)
+    {
+        var before = Parts.Count;
+        var item = AddDxfPartCore(filePath);
+        if (Parts.Count > before && !string.IsNullOrWhiteSpace(name))
+        {
+            item.ReplacePartRecord(item.Part with { Name = name.Trim() });
+        }
+
+        Reprocess();
+        return item;
+    }
+
+    /// <summary>
     /// BULK dodavanje više DXF-ova odjednom (višestruki odabir): svi se dodaju pa se posao
     /// reobradi JEDNOM na kraju (brzo — bez N reprocesa). Vraća dodane/postojeće dijelove
     /// (dedup po sadržaju/Sha256 vrijedi i ovdje).
@@ -582,6 +599,28 @@ public sealed partial class JobViewModel : ObservableObject
         return AddPart(new Part
         {
             Name = template.DisplayName,
+            Source = PartSource.FromShape(templateId, parameters),
+        });
+    }
+
+    /// <summary>
+    /// Dodaje dio iz kataloga s UPISANIM mjerama (dijalog predloška). Ključevi koji nedostaju uzimaju default, nepoznati
+    /// ključevi se ignoriraju; <paramref name="name"/> prazan → naziv oblika.
+    /// </summary>
+    public PartItemViewModel AddShapePart(string templateId, IReadOnlyDictionary<string, double> values, string? name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(templateId);
+        ArgumentNullException.ThrowIfNull(values);
+        var template = _shapeCatalog.Find(templateId)
+            ?? throw new InvalidOperationException(
+                FormattableString.Invariant($"Nepoznat oblik: '{templateId}'."));
+
+        var parameters = template.Parameters.ToDictionary(
+            p => p.Key, p => values.TryGetValue(p.Key, out var v) ? v : p.Default, StringComparer.Ordinal);
+
+        return AddPart(new Part
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? template.DisplayName : name.Trim(),
             Source = PartSource.FromShape(templateId, parameters),
         });
     }

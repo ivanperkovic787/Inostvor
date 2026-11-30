@@ -43,7 +43,15 @@ public sealed partial class MainViewModel
         return parts;
     }
 
-    /// <summary>Konture (linije/lukovi) u novi CAD dokument. Luk: CCW od početnog do završnog kuta (CW se zamijeni, ista krivulja).</summary>
+    /// <summary>
+    /// Konture pozicije u novi CAD dokument, u obliku koji čitaju i drugi programi za nesting (npr. Deepnest):
+    /// <list type="bullet">
+    /// <item>puna kružnica (jedan luk od 360°) → CIRCLE — prije je bila ARC s istim početnim i završnim kutom, koji drugi
+    /// programi čitaju kao luk duljine 0 (nalaz: Deepnest se na takvoj datoteci zablokira);</item>
+    /// <item>zatvorena kontura → JEDNA zatvorena LWPOLYLINE s izbočenjima (bulge) za lukove — nema spajanja linija po toleranciji;</item>
+    /// <item>otvorena kontura → linije i lukovi (luk: CCW od početnog do završnog kuta; CW se zamijeni, ista krivulja).</item>
+    /// </list>
+    /// </summary>
     internal static CadDocument ContoursToDocument(IReadOnlyList<Contour> contours)
     {
         ArgumentNullException.ThrowIfNull(contours);
@@ -52,6 +60,31 @@ public sealed partial class MainViewModel
         foreach (var contour in contours)
         {
             var polyline = contour.Polyline;
+            if (polyline.Count == 0)
+            {
+                continue;
+            }
+
+            if (polyline.Count == 1 && polyline[0] is ArcSeg { IsFullCircle: true } circle)
+            {
+                document.Add(new CadCircle(0, PartExportLayer, new CadPoint(circle.Center.X, circle.Center.Y), circle.Radius));
+                continue;
+            }
+
+            if (polyline.IsClosed && polyline.Count >= 2)
+            {
+                var vertices = new List<CadVertex>(polyline.Count);
+                for (var i = 0; i < polyline.Count; i++)
+                {
+                    var segment = polyline[i];
+                    var bulge = segment is ArcSeg arc ? Math.Tan(arc.SweepAngle / 4.0) : 0.0;
+                    vertices.Add(new CadVertex(segment.StartPoint.X, segment.StartPoint.Y, bulge));
+                }
+
+                document.Add(new CadPolyline(0, PartExportLayer, vertices, Closed: true));
+                continue;
+            }
+
             for (var i = 0; i < polyline.Count; i++)
             {
                 switch (polyline[i])

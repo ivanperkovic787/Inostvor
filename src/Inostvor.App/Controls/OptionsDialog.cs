@@ -1,6 +1,7 @@
 ﻿using Inostvor.App.Services;
 using Inostvor.Cad;
 using Inostvor.ViewModels.Cad;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -172,7 +173,7 @@ internal static class OptionsDialog
 
     private static IOptionsPage[] BuildPages(CadViewerViewModel cad, OptionsMode mode, LaunchState launch, Action? openLayers) =>
         mode == OptionsMode.Job
-            ? [new UiColorsPage(mode)] // JOB: samo boje sučelja JOB-a; ostale kartice su CAD opcije
+            ? [new JobDefaultsPage(), new UiColorsPage(mode)] // JOB: zadana nova pozicija i boje sučelja JOB-a; ostale kartice su CAD opcije
             : BuildCadPages(cad, mode, launch, openLayers);
 
     private static IOptionsPage[] BuildCadPages(CadViewerViewModel cad, OptionsMode mode, LaunchState launch, Action? openLayers) =>
@@ -1177,5 +1178,179 @@ internal sealed class SnapsPage : IOptionsPage
         }
 
         return grid;
+    }
+}
+
+/// <summary>
+/// Kartica „Nova pozicija" (JOB): zadani stroj i materijal koje dijalog klasifikacije nudi za svaku novu poziciju
+/// (predložak, uvoz DXF/DWG, „Dodaj u JOB" iz CAD-a). „(zadnji korišten)" = nudi se ono što je zadnji put potvrđeno.
+/// </summary>
+internal sealed class JobDefaultsPage : IOptionsPage
+{
+    private const string LastUsed = "(zadnji korišten)";
+
+    private readonly ComboBox _machine = new() { MinWidth = 320 };
+    private readonly ComboBox _material = new() { MinWidth = 320, IsEditable = true };
+    private readonly List<Guid?> _machineIds = [null];
+
+    public JobDefaultsPage()
+    {
+        Title = "Nova pozicija i izvještaj";
+        var machines = App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMachineProfileRepository>().GetAll();
+        var materials = App.Services.GetRequiredService<Inostvor.Core.Abstractions.ITechnologyRepository>().GetAll()
+            .Select(t => t.Material)
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _machine.Items.Add(LastUsed);
+        foreach (var m in machines)
+        {
+            _machine.Items.Add(m.Name);
+            _machineIds.Add(m.Id);
+        }
+
+        var current = JobDefaults.DefaultMachineId;
+        var index = current is null ? 0 : _machineIds.IndexOf(current);
+        _machine.SelectedIndex = Math.Max(0, index);
+
+        _material.Items.Add(LastUsed);
+        foreach (var m in materials)
+        {
+            _material.Items.Add(m);
+        }
+
+        // Spremljeni materijal: ako je na popisu, ODABERE se (Text uređivog ComboBoxa postavljen prije prikaza se ne vidi);
+        // inače se doda na popis (npr. materijal bez tehnologije) pa odabere.
+        var saved = JobDefaults.DefaultMaterial;
+        if (saved.Length == 0)
+        {
+            _material.SelectedIndex = 0;
+        }
+        else
+        {
+            var at = materials.FindIndex(m => string.Equals(m, saved, StringComparison.OrdinalIgnoreCase));
+            if (at < 0)
+            {
+                _material.Items.Add(saved);
+                _material.SelectedIndex = _material.Items.Count - 1;
+            }
+            else
+            {
+                _material.SelectedIndex = at + 1;
+            }
+        }
+
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(new TextBlock
+        {
+            Text = "Što dijalog klasifikacije nudi za svaku novu poziciju (predložak, uvoz crteža, „Dodaj u JOB“ iz CAD-a). Debljina i količina nude se kao zadnje upisane; sve se u dijalogu može promijeniti.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8,
+        });
+        body.Children.Add(new TextBlock { Text = "Zadani stroj" });
+        body.Children.Add(_machine);
+        body.Children.Add(new TextBlock { Text = "Zadani materijal" });
+        body.Children.Add(_material);
+        body.Children.Add(LogoSection());
+        Content = body;
+    }
+
+    /// <summary>
+    /// Logotip izvještaja (okvir „LOGO" u rekapitulaciji i izvještaju lima): Odaberi… (PNG/JPG) i Ukloni. Primjenjuje se odmah
+    /// (kopija slike u korisničku mapu), ne tek na „U redu".
+    /// </summary>
+    private static StackPanel LogoSection()
+    {
+        var panel = new StackPanel { Spacing = 6, Margin = new Thickness(0, 14, 0, 0) };
+        panel.Children.Add(new TextBlock { Text = "Logotip izvještaja", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Slika (PNG ili JPG) u okviru „LOGO“ gore lijevo u rekapitulaciji JOB-a i izvještaju lima. Najbolje izgleda položena slika (npr. 3 : 1).",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8,
+        });
+
+        var preview = new Image { Height = 60, MaxWidth = 220, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+        var status = new TextBlock { Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+        var remove = new Button { Content = "Ukloni" };
+
+        void Refresh()
+        {
+            var path = ReportLogo.CurrentPath;
+            preview.Source = path is null ? null : new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path)) { CreateOptions = Microsoft.UI.Xaml.Media.Imaging.BitmapCreateOptions.IgnoreImageCache };
+            preview.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+            status.Text = path is null ? "Nije postavljen — u izvještaju je prazan okvir „LOGO“." : "Postavljen.";
+            remove.IsEnabled = path is not null;
+        }
+
+        var choose = new Button { Content = "Odaberi sliku…" };
+        choose.Click += async (_, _) =>
+        {
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary };
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, App.MainWindowHandle);
+                picker.FileTypeFilter.Add(".png");
+                picker.FileTypeFilter.Add(".jpg");
+                picker.FileTypeFilter.Add(".jpeg");
+                if (await picker.PickSingleFileAsync() is { } file)
+                {
+                    ReportLogo.Set(file.Path);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            {
+                status.Text = "Logotip nije postavljen: " + ex.Message;
+                return;
+            }
+
+            Refresh();
+        };
+        remove.Click += (_, _) =>
+        {
+            try
+            {
+                ReportLogo.Remove();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                status.Text = "Logotip nije uklonjen: " + ex.Message;
+                return;
+            }
+
+            Refresh();
+        };
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(choose);
+        buttons.Children.Add(remove);
+        panel.Children.Add(buttons);
+        panel.Children.Add(preview);
+        panel.Children.Add(status);
+        Refresh();
+        return panel;
+    }
+
+    public string Title { get; }
+
+    public UIElement Content { get; }
+
+    public string? Validate() => null;
+
+    public void Apply()
+    {
+        var machineId = _machine.SelectedIndex > 0 && _machine.SelectedIndex < _machineIds.Count ? _machineIds[_machine.SelectedIndex] : null;
+        // Odabrana stavka popisa ima prednost; upisani tekst vrijedi samo kad ništa nije odabrano (ili se razlikuje od odabira).
+        var selected = _material.SelectedItem as string;
+        var typed = (_material.Text ?? "").Trim();
+        var text = typed.Length > 0 && !string.Equals(typed, selected, StringComparison.Ordinal) ? typed : (selected ?? "").Trim();
+        if (string.Equals(text, LastUsed, StringComparison.Ordinal))
+        {
+            text = "";
+        }
+
+        JobDefaults.SetDefaults(machineId, text);
     }
 }

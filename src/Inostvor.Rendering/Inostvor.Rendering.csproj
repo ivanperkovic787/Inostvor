@@ -13,4 +13,8 @@
   <ItemGroup>
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Trajni (nepromjenjivi) logotip programa gore desno u svim izvještajima. -->
+    <EmbeddedResource Include="Report\inostvor-logo.png" LogicalName="Inostvor.Rendering.Report.inostvor-logo.png" />
+  </ItemGroup>
 </Project>

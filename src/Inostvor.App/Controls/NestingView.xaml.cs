@@ -423,6 +423,49 @@ public sealed partial class NestingView : UserControl
     }
 
     /// <summary>
+    /// „Poništi nesting" grupe s popisa limova. Grupa se razrješava SADA po indeksu (kao kod „+ Dodaj lim"); ako je popis u
+    /// međuvremenu promijenjen ili grupa nema nestanih limova, ne radi se ništa. Traži potvrdu; Undo vraća.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void OnResetGroupNestingClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { Tag: int index })
+            {
+                return;
+            }
+
+            var groups = _main.Nesting.Groups;
+            if (index < 0 || index >= groups.Count)
+            {
+                return;
+            }
+
+            var group = groups[index];
+            var upozorenje = _main.Nesting.ResetGroupNestingWarning(group);
+            if (upozorenje is null)
+            {
+                return;
+            }
+
+            var potvrda = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>()
+                .ConfirmAsync("Poništi nesting grupe", upozorenje).ConfigureAwait(true);
+            if (potvrda)
+            {
+                _main.Nesting.ResetGroupNesting(group);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Poništavanje nestinga grupe nije uspjelo.");
+        }
+    }
+
+    /// <summary>
     /// N2a: „+ Dodaj lim". Indeks se razrješava SADA, nad aktualnim popisom grupa — ako se popis u
     /// međuvremenu promijenio (uvoz, promjena klasifikacije), grupa pod tim indeksom više ne mora postojati
     /// i tada se ne radi ništa, umjesto da se lim doda u krivu grupu.

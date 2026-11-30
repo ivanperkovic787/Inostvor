@@ -8,4 +8,10 @@ namespace Inostvor.Core.Abstractions;
 public interface IShapeCatalogPicker
 {
     Task<string?> PickShapeAsync();
+
+    /// <summary>
+    /// Novi katalog predložaka: odabir oblika PA unos mjera (shema s kotama, živi prikaz), ili odabir crteža iz „Mojih predložaka".
+    /// <c>null</c> = odustajanje.
+    /// </summary>
+    Task<ShapePick?> PickAsync();
 }

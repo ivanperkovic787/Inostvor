@@ -1176,7 +1176,7 @@ Inostvor.Core.Services.PlacedMetalCache.Prune() -> void
 Inostvor.Core.Services.PlacedMetalCache.TotalTreesBuilt.get -> long
 Inostvor.Core.Services.PlacedMetalCache.TreesBuiltCount.get -> long
 Inostvor.Core.Services.PlacementPairCache
-Inostvor.Core.Services.PlacementPairCache.Analyze(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PlacedMetal!>! metals, double spacingLimit, double spacingThreshold) -> (bool[]! Collides, bool[]! Spacing)
+Inostvor.Core.Services.PlacementPairCache.Analyze(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.PlacedMetal!>! metals, double spacingLimit, double spacingThreshold, double? nestedSpacingThreshold = null) -> (bool[]! Collides, bool[]! Spacing)
 Inostvor.Core.Services.PlacementPairCache.Clear() -> void
 Inostvor.Core.Services.PlacementPairCache.LastOverlapPairsComputed.get -> int
 Inostvor.Core.Services.PlacementPairCache.LastSpacingPairsComputed.get -> int
@@ -1207,6 +1207,8 @@ Inostvor.Core.Services.PreparedNfpSetBuilder.CreateProvider(Inostvor.Core.Abstra
 static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! prepared) -> void
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.init -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.PartPriority.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, int>?
+Inostvor.Core.Abstractions.SheetArrangeInput.PartPriority.init -> void
 Inostvor.Core.Abstractions.NfpVariantKey.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
 Inostvor.Core.Abstractions.NfpVariantKey.Mirror.init -> void
 Inostvor.Core.Abstractions.NestingGeometryKey.Mirror.get -> Inostvor.Core.Model.Project.MirrorMode
@@ -1401,3 +1403,51 @@ Inostvor.Core.Services.RemnantOptions.ManualPath.get -> System.Collections.Gener
 Inostvor.Core.Services.RemnantOptions.ManualPath.init -> void
 Inostvor.Core.Services.RemnantOptions.IncludeCutInGCode.get -> bool
 Inostvor.Core.Services.RemnantOptions.IncludeCutInGCode.init -> void
+Inostvor.Core.Abstractions.ShapeCategory.RectPlates = 10 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Triangles = 11 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Lugs = 12 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Links = 13 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Rings = 14 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Flanges = 15 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Washers = 16 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.Developments = 17 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeCategory.ShopProfiles = 18 -> Inostvor.Core.Abstractions.ShapeCategory
+Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimensionKind.Linear = 0 -> Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimensionKind.Diameter = 1 -> Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimensionKind.Radius = 2 -> Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimensionKind.Note = 3 -> Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimension
+Inostvor.Core.Abstractions.ShapeDimension.ShapeDimension() -> void
+Inostvor.Core.Abstractions.ShapeDimension.Kind.get -> Inostvor.Core.Abstractions.ShapeDimensionKind
+Inostvor.Core.Abstractions.ShapeDimension.Kind.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.X1.get -> double
+Inostvor.Core.Abstractions.ShapeDimension.X1.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.Y1.get -> double
+Inostvor.Core.Abstractions.ShapeDimension.Y1.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.X2.get -> double
+Inostvor.Core.Abstractions.ShapeDimension.X2.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.Y2.get -> double
+Inostvor.Core.Abstractions.ShapeDimension.Y2.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.Offset.get -> double
+Inostvor.Core.Abstractions.ShapeDimension.Offset.init -> void
+Inostvor.Core.Abstractions.ShapeDimension.Label.get -> string!
+Inostvor.Core.Abstractions.ShapeDimension.Label.init -> void
+Inostvor.Core.Abstractions.IShapeDimensioned
+Inostvor.Core.Abstractions.IShapeDimensioned.Dimensions(Inostvor.Core.Abstractions.ShapeParameterSet! values) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.ShapeDimension!>!
+Inostvor.Core.Abstractions.ShapePick
+Inostvor.Core.Abstractions.ShapePick.ShapePick() -> void
+Inostvor.Core.Abstractions.ShapePick.TemplateId.get -> string?
+Inostvor.Core.Abstractions.ShapePick.TemplateId.init -> void
+Inostvor.Core.Abstractions.ShapePick.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>?
+Inostvor.Core.Abstractions.ShapePick.Values.init -> void
+Inostvor.Core.Abstractions.ShapePick.DrawingPath.get -> string?
+Inostvor.Core.Abstractions.ShapePick.DrawingPath.init -> void
+Inostvor.Core.Abstractions.ShapePick.Name.get -> string?
+Inostvor.Core.Abstractions.ShapePick.Name.init -> void
+Inostvor.Core.Abstractions.IShapeCatalogPicker.PickAsync() -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.ShapePick?>!
+Inostvor.Core.Abstractions.IShapeParameterVisibility
+Inostvor.Core.Abstractions.IShapeParameterVisibility.IsParameterVisible(string! key, Inostvor.Core.Abstractions.ShapeParameterSet! values) -> bool
+Inostvor.Core.Model.Project.NestedSheet.HoleSpacingPercent.get -> double
+Inostvor.Core.Model.Project.NestedSheet.HoleSpacingPercent.init -> void
+Inostvor.Core.Model.Project.NestedSheet.HoleSpacingMm.get -> double

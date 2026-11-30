@@ -196,6 +196,10 @@ public sealed partial class NestingViewModel
         _popuniLim = 0;
         Volatile.Write(ref _uRupamaPopuna, 0);
         Volatile.Write(ref _relocateTicksPopuna, 0);
+        Volatile.Write(ref _naRanijiLimPopuna, 0);
+        Volatile.Write(ref _obrisanoLimovaPopuna, 0);
+        Volatile.Write(ref _zbijenZadnjiPopuna, 0);
+        _ispraznjeniPostojeci = [];
         var ukupnoMjerac = System.Diagnostics.Stopwatch.StartNew();
         IsArranging = true;
         _faza = FazaRasporeda.Trazenje;
@@ -266,7 +270,9 @@ public sealed partial class NestingViewModel
         {
             Sheets =
             [
-                .. raspored.Sheets.Select(s => popunjeni.TryGetValue(s.Id, out var f) ? f : s),
+                .. raspored.Sheets
+                    .Where(s => !_ispraznjeniPostojeci.Contains(s.Id))
+                    .Select(s => popunjeni.TryGetValue(s.Id, out var f) ? f : s),
                 .. rezultat.NewSheets,
             ],
         };
@@ -291,13 +297,14 @@ public sealed partial class NestingViewModel
             RebuildOpenSheetView();
         }
 
-        if (prvi is not null)
+        // Dijagnostika za SVE limove rezultata (ne samo prvi): komad koji nije stao u rupu mogao je ostati na bilo kojem limu.
+        foreach (var lim in rezultat.FilledSheets.Concat(rezultat.NewSheets))
         {
-            WritePocketReport(prvi, OpenSheet?.Id == prvi.Id ? OpenSheetBounds : null);
+            WritePocketReport(lim, OpenSheet?.Id == lim.Id ? OpenSheetBounds : null);
         }
 
         var premjestanjeS = Volatile.Read(ref _relocateTicksPopuna) / (double)System.Diagnostics.Stopwatch.Frequency;
-        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama)
+        ArrangeStatus = PorukaPopune(rezultat) + RelocatedSuffix(uRupama) + PrelazakSuffix() + SavjetKutova(plan)
             + string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $" Trajanje: {ukupnoMjerac.Elapsed.TotalSeconds:0.0} s (premještanje u rupe: {premjestanjeS:0.0} s).");
@@ -352,6 +359,16 @@ public sealed partial class NestingViewModel
 
     /// <summary>Ukupno trajanje (Stopwatch ticks) koraka „premjesti u rupe" u tekućem Popuni — za prikaz u poruci statusa.</summary>
     private long _relocateTicksPopuna;
+
+    /// <summary>Prelazak preko limova u tekućem Popuni: komadi preseljeni na raniji lim, obrisani limovi, zbijen zadnji lim.</summary>
+    private int _naRanijiLimPopuna;
+
+    private int _obrisanoLimovaPopuna;
+
+    /// <summary>Postojeći (prije prazni) limovi koje je Popuni napunio pa prelaskom preko limova opet ispraznio — brišu se.</summary>
+    private List<Guid> _ispraznjeniPostojeci = [];
+
+    private int _zbijenZadnjiPopuna;
 
     private sealed record RadPopune(FillOperationResult? Rezultat, Guid? NevaljaniDio);
 
@@ -423,6 +440,183 @@ public sealed partial class NestingViewModel
         Guid? nevaljan = null;
         var izvori = new Dictionary<double, INfpProvider>();
 
+        // Paketi (dva ista komada „na preklop" kao jedan sintetički komad za NFP) — po razmaku lima, jer pomak para ovisi o razmaku.
+        var paketiPoRazmaku = new Dictionary<double, Dictionary<Guid, PairBlocks.Package>>();
+        var gabaritiSvi = new Dictionary<(Guid PartId, double Kut), Aabb>(plan.Gabariti);
+
+        // „Domaćin prvi": komad s velikom rupom/udubinom (okvir, prsten) + komadi koji u njega stanu = jedan kruti blok za NFP.
+        // Cijeli Popuni se radi i s blokovima i bez njih; zadržava se bolji (nema pogoršanja).
+        // ZADANO ISKLJUČENO: na stvarnom poslu nije uštedio nijedan lim, a udvostručio je vrijeme izračuna.
+        // Uključuje se samo eksperimentalno: INOSTVOR_HOST_BLOCKS=1.
+        var blokoviUkljuceni = string.Equals(
+            Environment.GetEnvironmentVariable("INOSTVOR_HOST_BLOCKS"), "1", StringComparison.Ordinal);
+        var bezBlokova = !blokoviUkljuceni;
+        var blokovaUpotrijebljeno = 0;
+
+        // Pokus s drukčijim redoslijedom obrade (koji komadi dijele lim); null = uobičajeni FFD. Vidi ProbajRedoslijede.
+        IReadOnlyDictionary<Guid, int>? prioritet = null;
+        var blokoviPoRazmaku = new Dictionary<double, List<PairBlocks.HostBlock>>();
+        List<PairBlocks.HostBlock> bezBlokovaPrazno = [];
+
+        // DIJAGNOSTIKA (samo uz INOSTVOR_POCKET_REPORT=1): %TEMP%\inostvor-block-report.txt
+        void Dnevnik(string redak)
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("INOSTVOR_POCKET_REPORT"), "1", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            try
+            {
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(System.IO.Path.GetTempPath(), "inostvor-block-report.txt"),
+                    FormattableString.Invariant($"[{DateTime.Now:HH:mm:ss}] {redak}{Environment.NewLine}"),
+                    System.Text.Encoding.UTF8);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        string Oznaka(Guid partId)
+        {
+            var kut = plan.Kutovi.Count > 0 ? plan.Kutovi[0] : 0.0;
+            var okvir = plan.Gabariti.TryGetValue((partId, kut), out var b) ? $"{b.Width:0}x{b.Height:0}" : "?";
+            return $"{partId.ToString("N")[..6]}({okvir})";
+        }
+
+        double OkvirPovrsina(Guid partId)
+            => plan.Kutovi
+                .Where(k => plan.Gabariti.ContainsKey((partId, k)))
+                .Select(k => plan.Gabariti[(partId, k)])
+                .Select(b => b.Width * b.Height)
+                .DefaultIfEmpty(0.0)
+                .Min();
+
+        bool StaneNaBarJedanLim(Guid partId)
+            => plan.Zaliha.Any(z => KorisnaPloha(Predlozak(z), plan.Zaliha) is { } ploha
+                && SheetFit.FitsAlone(ploha, plan.Kutovi.Where(k => plan.Gabariti.ContainsKey((partId, k))).Select(k => plan.Gabariti[(partId, k)])));
+
+        List<PairBlocks.HostBlock> Blokovi(double razmak)
+        {
+            if (bezBlokova || plan.Strategija is not INfpSheetFillStrategy || !PartInHoleSettings.IsEnabled(plan.Profil))
+            {
+                return bezBlokovaPrazno;
+            }
+
+            if (blokoviPoRazmaku.TryGetValue(razmak, out var postojeci))
+            {
+                return postojeci;
+            }
+
+            var blokovi = new List<PairBlocks.HostBlock>();
+            var minMm = PartInHoleSettings.MinSizeMm(plan.Profil);
+            var rupeKutovi = CapHoleRotations(plan.Kutovi);
+            var postotak = plan.Nasljedi?.HoleSpacingPercent ?? new NestedSheet { SheetStockId = Guid.Empty }.HoleSpacingPercent;
+            var preostalo = plan.Preostalo.Where(r => r.Quantity > 0).ToDictionary(r => r.PartId, r => r.Quantity);
+
+            // Najveći domaćin prvi (najveće rupe); gosti koje je blok potrošio nisu dostupni sljedećim domaćinima.
+            foreach (var domacin in preostalo.Keys.OrderByDescending(OkvirPovrsina).ThenBy(k => k).ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!plan.Konture.ContainsKey(domacin) || !StaneNaBarJedanLim(domacin))
+                {
+                    Dnevnik($"domaćin {Oznaka(domacin)}: ne staje na lim ili nema geometriju — preskočen");
+                    continue;
+                }
+
+                // Isti domaćin može dobiti više vrsta blokova: kad gosti prvog bloka nestanu (npr. samo 4 komada tipa X za
+                // 6 prstenova), preostali domaćini dobivaju blok s gostima koji su ostali.
+                for (var iteracija = 0; iteracija < 3; iteracija++)
+                {
+                    var kolicina = preostalo[domacin];
+                    if (kolicina <= 0)
+                    {
+                        break;
+                    }
+
+                    var poBloku = preostalo
+                        .Where(p => p.Key != domacin && p.Value > 0)
+                        .ToDictionary(p => p.Key, p => (int)Math.Ceiling(p.Value / (double)kolicina));
+                    if (PairBlocks.TryHostBlock(domacin, plan.Konture, poBloku, rupeKutovi, plan.Kutovi, razmak, postotak, minMm) is not { } blok)
+                    {
+                        Dnevnik($"domaćin {Oznaka(domacin)} x{kolicina}: bez bloka");
+                        break;
+                    }
+
+                    var okviri = plan.Kutovi
+                        .Select(kut => (kut, okvir: PlacementOrientation.Bounds(
+                            new Placement { PartId = blok.BlockId, SheetId = Guid.Empty, RotationDegrees = kut }, blok.Hull)))
+                        .ToList();
+                    if (okviri.Any(o => o.okvir is null))
+                    {
+                        break;
+                    }
+
+                    var broj = kolicina;
+                    foreach (var (partId, n) in blok.GuestCounts)
+                    {
+                        broj = Math.Min(broj, preostalo.GetValueOrDefault(partId) / n);
+                    }
+
+                    Dnevnik($"domaćin {Oznaka(domacin)} x{kolicina}: gosti [{string.Join(", ", blok.Guests.Select(g => $"{Oznaka(g.PartId)}@{g.RotationDegrees:0}"))}], blokova {broj}");
+                    if (broj <= 0)
+                    {
+                        break;
+                    }
+
+                    foreach (var (kut, okvir) in okviri)
+                    {
+                        gabaritiSvi[(blok.BlockId, kut)] = okvir!.Value;
+                    }
+
+                    preostalo[domacin] -= broj;
+                    foreach (var (partId, n) in blok.GuestCounts)
+                    {
+                        preostalo[partId] -= broj * n;
+                    }
+
+                    blokovi.Add(blok);
+                }
+            }
+
+            blokoviPoRazmaku[razmak] = blokovi;
+            return blokovi;
+        }
+
+        Dictionary<Guid, PairBlocks.Package> Paketi(double razmak)
+        {
+            if (paketiPoRazmaku.TryGetValue(razmak, out var postojeci))
+            {
+                return postojeci;
+            }
+
+            var paketi = new Dictionary<Guid, PairBlocks.Package>();
+            foreach (var r in plan.Preostalo.Where(r => r.Quantity >= 2))
+            {
+                if (plan.Konture.TryGetValue(r.PartId, out var c)
+                    && PairBlocks.TryPackage(r.PartId, c, plan.Gabariti, plan.Kutovi, razmak) is { } paket)
+                {
+                    var okviriPaketa = plan.Kutovi
+                        .Select(kut => (kut, okvir: PlacementOrientation.Bounds(
+                            new Placement { PartId = paket.PackageId, SheetId = Guid.Empty, RotationDegrees = kut }, paket.Hull)))
+                        .ToList();
+                    if (okviriPaketa.All(o => o.okvir is not null))
+                    {
+                        foreach (var (kut, okvir) in okviriPaketa)
+                        {
+                            gabaritiSvi[(paket.PackageId, kut)] = okvir!.Value;
+                        }
+
+                        paketi[r.PartId] = paket;
+                    }
+                }
+            }
+
+            paketiPoRazmaku[razmak] = paketi;
+            return paketi;
+        }
+
         INfpProvider Izvor(double razmak)
         {
             if (izvori.TryGetValue(razmak, out var postojeci))
@@ -435,14 +629,42 @@ public sealed partial class NestingViewModel
                 SpacingBetweenPartsMm = razmak,
                 TessellationToleranceMm = NestingGeometryOptions.DefaultTessellationToleranceMm,
             };
-            var razrjesenje = _nfpBuilder!.ResolveVariants(
+            var paketi = Paketi(razmak);
+            var blokovi = Blokovi(razmak);
+            NfpVariantResolution Razrijesi() => _nfpBuilder!.ResolveVariants(
                 new NfpPreparationInput
                 {
-                    Parts = [.. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value })],
+                    Parts =
+                    [
+                        .. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value }),
+                        .. paketi.Values.Select(p => new NfpPartContours { PartId = p.PackageId, Contours = p.Hull }),
+                        .. blokovi.Select(b => new NfpPartContours { PartId = b.BlockId, Contours = b.Hull }),
+                    ],
                     RotationsDegrees = plan.Kutovi,
                     Options = opcije,
                 },
                 cancellationToken);
+            var razrjesenje = Razrijesi();
+
+            // Paket koji NFP ne može pripremiti jednostavno otpada (komadi idu pojedinačno) — nije greška ulaza.
+            var losiPaketi = paketi.Where(p => razrjesenje.UnresolvedPartIds.Contains(p.Value.PackageId)).Select(p => p.Key).ToList();
+            var losiBlokovi = blokovi.Where(b => razrjesenje.UnresolvedPartIds.Contains(b.BlockId)).ToList();
+            if (losiPaketi.Count > 0 || losiBlokovi.Count > 0)
+            {
+                foreach (var partId in losiPaketi)
+                {
+                    paketi.Remove(partId);
+                }
+
+                foreach (var blok in losiBlokovi)
+                {
+                    blokovi.Remove(blok);
+                    Dnevnik($"NFP odbio blok domaćina {Oznaka(blok.HostId)} (ljuska nepodobna) — blok uklonjen");
+                }
+
+                razrjesenje = Razrijesi();
+            }
+
             if (!razrjesenje.IsComplete)
             {
                 nevaljan = razrjesenje.UnresolvedPartIds[0];
@@ -451,17 +673,82 @@ public sealed partial class NestingViewModel
             }
 
             // N5.10: parovi na zahtjev; isti razmak → isti izvor i keš za sve limove (M1: različit razmak nikad ne dijeli).
-            var izvor = _nfpBuilder.CreateProvider(razrjesenje, opcije);
+            var izvor = _nfpBuilder!.CreateProvider(razrjesenje, opcije);
             izvori[razmak] = izvor;
             return izvor;
         }
 
+        double? granicaY = null;
+
+        // Zbijanje zadnjeg lima pokušava i BEZ paketa: ljuska para (npr. dvije okrugle prirubnice ukoso) zna ostaviti praznine
+        // koje pojedinačni komadi popune — zadrži se niži od dva rasporeda.
+        var bezPaketa = false;
+        var bezPaketaPrazno = new Dictionary<Guid, PairBlocks.Package>();
+        Dictionary<Guid, PairBlocks.Package> PaketiZa(double razmak) => bezPaketa ? bezPaketaPrazno : Paketi(razmak);
+
+        // „Rijetke" pozicije (I/H profili, otvoreni prsteni…: malo metala u velikom gabaritu) FFD stavlja rano jer im je gabarit
+        // velik, pa zauzmu lim koji bi gušće popunile druge pozicije (nalaz s probe). Kad na limu ionako sve ne stane, lim se
+        // složi još jednom BEZ rijetkih pozicija i zadrži se raspored s VIŠE metala; rijetke tada idu na sljedeći lim.
+        const double RijetkaGustoca = 0.4;
+        double Gustoca(Guid partId)
+        {
+            var okvir = plan.Kutovi
+                .Where(k => plan.Gabariti.ContainsKey((partId, k)))
+                .Select(k => plan.Gabariti[(partId, k)])
+                .Select(b => b.Width * b.Height)
+                .DefaultIfEmpty(0.0)
+                .Min();
+            return okvir <= 0.0 ? 1.0 : Povrsina(partId) / okvir;
+        }
+
         SheetFillResult Popuni(NestedSheet lim, IReadOnlyList<RemainingPart> trazeno, CancellationToken token)
         {
-            if (KorisnaPloha(lim, plan.Zaliha) is not { } ploha)
+            var prvi = PopuniJedan(lim, trazeno, token);
+            if (plan.Strategija is not INfpSheetFillStrategy || prvi.Remaining.All(r => r.Quantity <= 0))
+            {
+                return prvi;   // sve stane (npr. zadnji lim) — nema razloga ništa odgađati
+            }
+
+            var rijetke = trazeno.Where(t => Gustoca(t.PartId) < RijetkaGustoca).Select(t => t.PartId).ToHashSet();
+            if (rijetke.Count == 0 || !prvi.Placements.Any(p => rijetke.Contains(p.PartId)))
+            {
+                return prvi;
+            }
+
+            var guste = trazeno.Where(t => !rijetke.Contains(t.PartId)).ToList();
+            if (guste.Count == 0)
+            {
+                return prvi;
+            }
+
+            token.ThrowIfCancellationRequested();
+            var drugi = PopuniJedan(lim, guste, token);
+            double Metal(IEnumerable<Placement> placements) => placements.Sum(p => Povrsina(p.PartId));
+            if (Metal(drugi.Placements) <= Metal(prvi.Placements) * 1.02)
+            {
+                return prvi;
+            }
+
+            var ostatak = drugi.Remaining
+                .Concat(trazeno.Where(t => rijetke.Contains(t.PartId)))
+                .Where(r => r.Quantity > 0)
+                .GroupBy(r => r.PartId)
+                .Select(g => new RemainingPart(g.Key, g.Sum(r => r.Quantity)))
+                .ToList();
+            return SheetFillResult.Create(drugi.Placements, ostatak);
+        }
+
+        SheetFillResult PopuniJedan(NestedSheet lim, IReadOnlyList<RemainingPart> trazeno, CancellationToken token)
+        {
+            if (KorisnaPloha(lim, plan.Zaliha) is not { } punaPloha)
             {
                 return SheetFillResult.Create([], trazeno);
             }
+
+            // Zbijanje zadnjeg lima: privremeno niža ploha (gornja granica Y) — sve što stane, stane i na cijeli lim.
+            var ploha = granicaY is { } gy && gy < punaPloha.MaxY
+                ? new Aabb(punaPloha.MinX, punaPloha.MinY, punaPloha.MaxX, Math.Max(punaPloha.MinY + 1.0, gy))
+                : punaPloha;
 
             var kandidati = trazeno
                 .SelectMany(r => Enumerable.Range(0, r.Quantity).Select(_ => new Placement
@@ -496,39 +783,13 @@ public sealed partial class NestingViewModel
                 var izvor = Izvor(razmak);
 
                 // Isti pravokutni komadi (≥ 4 kom) najprije u uredan blok redova uz donji rub; ostalo NFP slaže oko njih.
-                var blok = RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, plan.Kutovi);
-                SheetFillResult prvi;
-                if (blok.Count > 0)
-                {
-                    var uBloku = blok.GroupBy(b => b.PartId).ToDictionary(g => g.Key, g => g.Count());
-                    var ostaliKandidati = new List<Placement>(kandidati.Count);
-                    var preskoci = new Dictionary<Guid, int>(uBloku);
-                    foreach (var k in kandidati)
-                    {
-                        if (preskoci.TryGetValue(k.PartId, out var n) && n > 0)
-                        {
-                            preskoci[k.PartId] = n - 1;
-                            continue;
-                        }
-
-                        ostaliKandidati.Add(k);
-                    }
-
-                    var okviriBlok = new Dictionary<SheetArrangeOrientationKey, Aabb>(okviri);
-                    foreach (var b in blok)
-                    {
-                        okviriBlok[new SheetArrangeOrientationKey(b.Id, b.RotationDegrees)] = plan.Gabariti[(b.PartId, b.RotationDegrees)];
-                    }
-
-                    var ostatak = ostaliKandidati.Count == 0
-                        ? SheetFillResult.Create([], [])
-                        : nfp.Fill(ulaz with { Placements = ostaliKandidati, OrientedBounds = okviriBlok, Fixed = blok }, izvor, napredak, token);
-                    prvi = SheetFillResult.Create([.. blok, .. ostatak.Placements], ostatak.Remaining);
-                }
-                else
-                {
-                    prvi = nfp.Fill(ulaz, izvor, napredak, token);
-                }
+                // Kad za lim postoje blokovi „domaćin + gosti", pravokutni blok se preskače: inače isti pravokutni komadi (npr.
+                // 12 ploča) popune lim prije NFP-a, domaćini nemaju gdje stati, a ploče više nisu dostupne kao gosti.
+                // Varijanta bez blokova (usporedba na kraju) zadržava pravokutni blok.
+                var blok = Blokovi(razmak).Count > 0
+                    ? new List<Placement>()
+                    : RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, plan.Kutovi);
+                var prvi = NfpSPaketima(lim, ploha, razmak, nfp, izvor, PaketiZa(razmak), trazeno, blok, napredak, token);
 
                 return PartInHoleSettings.IsEnabled(plan.Profil)
                     ? DvoprolaznoURupe(lim, ploha, nfp, izvor, prvi, token)
@@ -536,6 +797,187 @@ public sealed partial class NestingViewModel
             }
 
             return plan.Strategija.Fill(ulaz);
+        }
+
+        // Paketi: isti nepravokutni komadi (rebra, ušice, trokuti…) idu u NFP PO DVA kao jedan sintetički komad (konveksna ljuska
+        // para „na preklop"), pa NFP slaže pakete gdje god ima mjesta (ne samo u redove). Nakon slaganja svaki paket postaje dva
+        // prava komada. Paketi koji nisu stali RAZBIJAJU se: njihovi komadi idu pojedinačno u NFP oko već složenog, na ISTI lim,
+        // prije nego što se otvori novi.
+        SheetFillResult NfpSPaketima(
+            NestedSheet lim,
+            Aabb ploha,
+            double razmak,
+            INfpSheetFillStrategy nfp,
+            INfpProvider izvor,
+            Dictionary<Guid, PairBlocks.Package> paketi,
+            IReadOnlyList<RemainingPart> trazeno,
+            List<Placement> blok,
+            IProgress<SheetArrangeProgress>? napredak,
+            CancellationToken token)
+        {
+            Placement Kandidat(Guid partId) => new() { PartId = partId, SheetId = lim.Id, Position = new Point2(-1.0e6, -1.0e6) };
+
+            var paketPoId = paketi.Values.ToDictionary(p => p.PackageId);
+            var kandidati = new List<Placement>();
+
+            // „Domaćin prvi": blokovi (domaćin + gosti u njegovoj rupi) idu u NFP kao jedan komad; ostatak ide uobičajenim putem.
+            var blokoviLima = Blokovi(razmak);
+            var blokPoId = blokoviLima.ToDictionary(b => b.BlockId);
+            var kolicine = new Dictionary<Guid, int>();
+            foreach (var t in trazeno)
+            {
+                var slobodno = t.Quantity - blok.Count(b => b.PartId == t.PartId);
+                if (slobodno > 0)
+                {
+                    kolicine[t.PartId] = slobodno;
+                }
+            }
+
+            foreach (var b in blokoviLima)
+            {
+                var broj = kolicine.GetValueOrDefault(b.HostId);
+                foreach (var (partId, n) in b.GuestCounts)
+                {
+                    broj = Math.Min(broj, kolicine.GetValueOrDefault(partId) / n);
+                }
+
+                if (broj <= 0)
+                {
+                    continue;
+                }
+
+                kolicine[b.HostId] -= broj;
+                foreach (var (partId, n) in b.GuestCounts)
+                {
+                    kolicine[partId] -= broj * n;
+                }
+
+                kandidati.AddRange(Enumerable.Range(0, broj).Select(_ => Kandidat(b.BlockId)));
+                Interlocked.Add(ref blokovaUpotrijebljeno, broj);
+            }
+
+            foreach (var t in trazeno)
+            {
+                var kolicina = kolicine.GetValueOrDefault(t.PartId);
+                if (kolicina <= 0)
+                {
+                    continue;
+                }
+
+                if (paketi.TryGetValue(t.PartId, out var paket) && kolicina >= 2)
+                {
+                    kandidati.AddRange(Enumerable.Range(0, kolicina / 2).Select(_ => Kandidat(paket.PackageId)));
+                    kolicina %= 2;
+                }
+
+                kandidati.AddRange(Enumerable.Range(0, kolicina).Select(_ => Kandidat(t.PartId)));
+            }
+
+            Dictionary<SheetArrangeOrientationKey, Aabb> Okviri(IEnumerable<Placement> slobodni, IEnumerable<Placement> fiksni)
+            {
+                var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
+                foreach (var k in slobodni)
+                {
+                    foreach (var kut in plan.Kutovi)
+                    {
+                        okviri[new SheetArrangeOrientationKey(k.Id, kut)] = gabaritiSvi[(k.PartId, kut)];
+                    }
+                }
+
+                foreach (var f in fiksni)
+                {
+                    if (gabaritiSvi.TryGetValue((f.PartId, f.RotationDegrees), out var okvir))
+                    {
+                        okviri[new SheetArrangeOrientationKey(f.Id, f.RotationDegrees)] = okvir;
+                    }
+                }
+
+                return okviri;
+            }
+
+            SheetArrangeInput Ulaz(List<Placement> slobodni, List<Placement> fiksni) => new()
+            {
+                UsableSheetBounds = ploha,
+                SpacingBetweenPartsMm = razmak,
+                AllowedRotationsDegrees = plan.Kutovi,
+                Placements = slobodni,
+                OrientedBounds = Okviri(slobodni, fiksni),
+                Fixed = fiksni,
+                PartPriority = prioritet,
+            };
+
+            var prvi = kandidati.Count == 0
+                ? SheetFillResult.Create([], [])
+                : nfp.Fill(Ulaz(kandidati, blok), izvor, napredak, token);
+
+            if (blokPoId.Count > 0)
+            {
+                var slozeniBlokovi = prvi.Placements.Count(p => blokPoId.ContainsKey(p.PartId));
+                var kandidataBlokova = kandidati.Count(k => blokPoId.ContainsKey(k.PartId));
+                var neslozeni = prvi.Remaining.Where(r => blokPoId.ContainsKey(r.PartId)).Sum(r => r.Quantity);
+                Dnevnik($"lim {lim.Id.ToString("N")[..6]}: blokova kandidata {kandidataBlokova}, složeno {slozeniBlokovi}, nesloženo {neslozeni}");
+            }
+
+            // Paket → dva prava komada; nesloženi paket → dva pojedinačna komada.
+            var slozeno = new List<Placement>(blok);
+            var ostatak = new Dictionary<Guid, int>();
+            var razbijeno = false;
+            foreach (var p in prvi.Placements)
+            {
+                if (paketPoId.TryGetValue(p.PartId, out var paket))
+                {
+                    var (a, b) = PairBlocks.Expand(p, paket, plan.Konture[paket.PartId]);
+                    slozeno.Add(a);
+                    slozeno.Add(b);
+                }
+                else if (blokPoId.TryGetValue(p.PartId, out var domacinBlok))
+                {
+                    slozeno.AddRange(PairBlocks.ExpandBlock(p, domacinBlok, plan.Konture, out var vraceni));
+                    foreach (var gost in vraceni)
+                    {
+                        ostatak[gost.PartId] = ostatak.GetValueOrDefault(gost.PartId) + 1;
+                        razbijeno = true;
+                    }
+                }
+                else
+                {
+                    slozeno.Add(p);
+                }
+            }
+
+            foreach (var r in prvi.Remaining)
+            {
+                if (paketPoId.TryGetValue(r.PartId, out var paket))
+                {
+                    ostatak[paket.PartId] = ostatak.GetValueOrDefault(paket.PartId) + (2 * r.Quantity);
+                    razbijeno = true;
+                }
+                else if (blokPoId.TryGetValue(r.PartId, out var neslozenBlok))
+                {
+                    ostatak[neslozenBlok.HostId] = ostatak.GetValueOrDefault(neslozenBlok.HostId) + r.Quantity;
+                    foreach (var (partId, n) in neslozenBlok.GuestCounts)
+                    {
+                        ostatak[partId] = ostatak.GetValueOrDefault(partId) + (n * r.Quantity);
+                    }
+
+                    razbijeno = true;
+                }
+                else
+                {
+                    ostatak[r.PartId] = ostatak.GetValueOrDefault(r.PartId) + r.Quantity;
+                }
+            }
+
+            if (razbijeno && ostatak.Count > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                var pojedinacni = ostatak.SelectMany(o => Enumerable.Range(0, o.Value).Select(_ => Kandidat(o.Key))).ToList();
+                var drugi = nfp.Fill(Ulaz(pojedinacni, slozeno), izvor, null, token);
+                slozeno.AddRange(drugi.Placements);
+                ostatak = drugi.Remaining.Where(r => r.Quantity > 0).GroupBy(r => r.PartId).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
+            }
+
+            return SheetFillResult.Create(slozeno, [.. ostatak.Where(o => o.Value > 0).Select(o => new RemainingPart(o.Key, o.Value))]);
         }
 
         // ADR-049: „Komad u rupi" — prolaz 1 je običan NFP Popuni. Zatim se komadi premještaju u rupe domaćina, domaćini i
@@ -588,45 +1030,18 @@ public sealed partial class NestingViewModel
                     })))
                     .ToList();
 
-                var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
-                var moguce = true;
-                foreach (var k in kandidati)
-                {
-                    foreach (var kut in plan.Kutovi)
-                    {
-                        okviri[new SheetArrangeOrientationKey(k.Id, kut)] = plan.Gabariti[(k.PartId, kut)];
-                    }
-                }
-
-                foreach (var f in noviFiksni)
-                {
-                    if (!plan.Gabariti.TryGetValue((f.PartId, f.RotationDegrees), out var okvir))
-                    {
-                        moguce = false;
-                        break;
-                    }
-
-                    okviri[new SheetArrangeOrientationKey(f.Id, f.RotationDegrees)] = okvir;
-                }
-
-                if (!moguce)
+                if (noviFiksni.Any(f => !plan.Gabariti.ContainsKey((f.PartId, f.RotationDegrees))))
                 {
                     break;
                 }
 
-                var drugi = nfp.Fill(
-                    new SheetArrangeInput
-                    {
-                        UsableSheetBounds = ploha,
-                        SpacingBetweenPartsMm = razmak,
-                        AllowedRotationsDegrees = plan.Kutovi,
-                        Placements = kandidati,
-                        OrientedBounds = okviri,
-                        Fixed = noviFiksni,
-                    },
-                    izvor,
-                    null,
-                    token);
+                // Drugi prolaz također slaže u PAKETE (inače bi „Komad u rupi" rastavio parove trokuta u pojedinačne komade).
+                var trazenoDrugi = kandidati.Concat(noviFiksni)
+                    .GroupBy(p => p.PartId)
+                    .Select(g => new RemainingPart(g.Key, g.Count()))
+                    .ToList();
+                var drugiSve = NfpSPaketima(lim, ploha, razmak, nfp, izvor, PaketiZa(razmak), trazenoDrugi, [.. noviFiksni], null, token);
+                var drugi = SheetFillResult.Create([.. drugiSve.Placements.Skip(noviFiksni.Count)], drugiSve.Remaining);
 
                 if (noviFiksni.Count + drugi.Placements.Count < fiksni.Count + slobodni.Count)
                 {
@@ -648,6 +1063,162 @@ public sealed partial class NestingViewModel
             return SheetFillResult.Create([.. fiksni, .. slobodni], ostalo);
         }
 
+        // Prelazak preko limova (prioritet = ušteda materijala): komadi s KASNIJIH limova sele se u rupe i praznine RANIJIH
+        // (od zadnjeg lima prema prvom); lim koji ostane prazan se briše. Zatim se ZADNJI lim zbija — njegovi komadi se slažu
+        // ispočetka i novi raspored se prihvaća samo ako stane sve i zauzima manje (veći uporabivi ostatak).
+        var povrsine = new Dictionary<Guid, double>();
+        double Povrsina(Guid partId)
+        {
+            if (!povrsine.TryGetValue(partId, out var a))
+            {
+                a = plan.Konture.TryGetValue(partId, out var c)
+                    ? c.Where(k => k.Kind == ContourKind.Outer).Select(k => Math.Abs(Shoelace(k))).DefaultIfEmpty(0.0).Max()
+                      - c.Where(k => k.Kind == ContourKind.Hole).Sum(k => Math.Abs(Shoelace(k)))
+                    : 0.0;
+                povrsine[partId] = a;
+            }
+
+            return a;
+        }
+
+        FillOperationResult Konsolidiraj(FillOperationResult r, CancellationToken token)
+        {
+            var limovi = r.FilledSheets.Concat(r.NewSheets).ToList();
+            if (limovi.Count == 0 || plan.Strategija is not INfpSheetFillStrategy)
+            {
+                return r;
+            }
+
+            // Bez „Komad u rupi" rupe se ne koriste (prevelika minimalna rupa), samo praznine između komada.
+            var minMm = PartInHoleSettings.IsEnabled(plan.Profil) ? PartInHoleSettings.MinSizeMm(plan.Profil) : 1.0e9;
+            var promijenjeni = new HashSet<Guid>();
+            var nfp = (INfpSheetFillStrategy)plan.Strategija;
+
+            // Slobodan prostor ranijeg lima: NFP slaže komade kasnijeg lima OKO svih komada ranijeg (fiksni) — pouzdanije od
+            // pretrage praznina po rešetki, koja je na punom limu znala stati na granici provjera (nalaz s probe: 3 komada
+            // ostala na limu 2 iako je na limu 1 bilo mjesta).
+            IReadOnlyList<Placement> NfpOko(NestedSheet lim, IReadOnlyList<RemainingPart> trazeno)
+            {
+                token.ThrowIfCancellationRequested();
+                if (KorisnaPloha(lim, plan.Zaliha) is not { } ploha)
+                {
+                    return [];
+                }
+
+                if (lim.Placements.Any(f => f.Mirror != MirrorMode.None || !gabaritiSvi.ContainsKey((f.PartId, f.RotationDegrees))))
+                {
+                    return [];
+                }
+
+                // I ovdje u PAKETIMA (inače preseljeni trokuti stižu pojedinačno i ne leže hipotenuza uz hipotenuzu).
+                var razmak = Math.Max(0.0, lim.PartSpacingMm);
+                var sTrazenim = trazeno
+                    .Concat(lim.Placements.GroupBy(f => f.PartId).Select(g => new RemainingPart(g.Key, g.Count())))
+                    .GroupBy(r => r.PartId)
+                    .Select(g => new RemainingPart(g.Key, g.Sum(r => r.Quantity)))
+                    .ToList();
+                var fiksni = lim.Placements.ToList();
+                var oko = NfpSPaketima(lim, ploha, razmak, nfp, Izvor(razmak), PaketiZa(razmak), sTrazenim, fiksni, null, token);
+                return [.. oko.Placements.Skip(fiksni.Count)];
+            }
+
+            var premjesteno = CrossSheetMove.Run(
+                limovi, plan.Konture, CapHoleRotations(plan.Kutovi), minMm, l => KorisnaPloha(l, plan.Zaliha), Povrsina, promijenjeni, token, NfpOko);
+
+            var zadnji = limovi.FindLastIndex(l => l.Placements.Count > 0);
+            var zbijeno = false;
+            if (zadnji >= 0 && Zbij(limovi[zadnji], token) is { } zbijen)
+            {
+                limovi[zadnji] = zbijen;
+                zbijeno = true;
+            }
+
+            var obrisano = limovi.Count(l => l.Placements.Count == 0);
+            Interlocked.Add(ref _naRanijiLimPopuna, premjesteno);
+            Interlocked.Add(ref _obrisanoLimovaPopuna, obrisano);
+            if (zbijeno)
+            {
+                Interlocked.Exchange(ref _zbijenZadnjiPopuna, 1);
+            }
+
+            var poId = limovi.ToDictionary(l => l.Id);
+            _ispraznjeniPostojeci = [.. r.FilledSheets.Where(f => poId[f.Id].Placements.Count == 0).Select(f => f.Id)];
+            return r with
+            {
+                FilledSheets = [.. r.FilledSheets.Select(s => poId[s.Id]).Where(s => s.Placements.Count > 0)],
+                NewSheets = [.. r.NewSheets.Select(s => poId[s.Id]).Where(s => s.Placements.Count > 0)],
+            };
+        }
+
+        // Zbijanje zadnjeg lima: isti komadi ispočetka na sve nižoj plohi; null kad nije niže ili nešto ne stane.
+        NestedSheet? Zbij(NestedSheet lim, CancellationToken token)
+        {
+            if (lim.Placements.Any(p => p.LockedByUser || p.Mirror != MirrorMode.None))
+            {
+                return null;
+            }
+
+            if (KorisnaPloha(lim, plan.Zaliha) is not { } ploha || lim.Placements.Count == 0)
+            {
+                return null;
+            }
+
+            // Cilj: što NIŽI zauzeti dio lima = što veći ostatak gore. Bisekcija po gornjoj granici plohe: svaki pokušaj je
+            // cijeli Popuni (blokovi, paketi, NFP, rupe) na sniženoj plohi; prihvaća se najniži raspored u kojem stane SVE.
+            token.ThrowIfCancellationRequested();
+            var trazeno = lim.Placements.GroupBy(p => p.PartId).Select(g => new RemainingPart(g.Key, g.Count())).ToList();
+            static double Vrh(IEnumerable<Placement> placements) => placements.Max(p => p.BoundingBox.MaxY);
+            var najbolji = lim.Placements;
+            var hi = Vrh(najbolji);
+            var metal = trazeno.Sum(t => Povrsina(t.PartId) * t.Quantity);
+            var lo = Math.Min(hi, ploha.MinY + (metal / Math.Max(1.0, ploha.Width)));
+            var donja = lo;
+            try
+            {
+                foreach (var varijanta in new[] { false, true })
+                {
+                    bezPaketa = varijanta;
+
+                    // Varijanta bez paketa najprije bez granice (može odmah biti niža), pa bisekcija ispod dosad najboljeg vrha.
+                    if (varijanta)
+                    {
+                        granicaY = null;
+                        var slobodno = PopuniJedan(lim with { Placements = [] }, trazeno, token);
+                        if (slobodno.Remaining.All(r => r.Quantity <= 0) && slobodno.Placements.Count > 0 && Vrh(slobodno.Placements) < hi)
+                        {
+                            najbolji = slobodno.Placements;
+                            hi = Vrh(najbolji);
+                        }
+                    }
+
+                    lo = donja;
+                    for (var korak = 0; korak < 6 && hi - lo > 10.0; korak++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var sredina = (lo + hi) / 2.0;
+                        granicaY = sredina;
+                        var pokusaj = PopuniJedan(lim with { Placements = [] }, trazeno, token);
+                        if (pokusaj.Remaining.All(r => r.Quantity <= 0) && pokusaj.Placements.Count > 0)
+                        {
+                            najbolji = pokusaj.Placements;
+                            hi = Math.Min(sredina, Vrh(najbolji));
+                        }
+                        else
+                        {
+                            lo = sredina;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                granicaY = null;
+                bezPaketa = false;
+            }
+
+            return Vrh(najbolji) < Vrh(lim.Placements) - 1.0 ? lim with { Placements = najbolji } : null;
+        }
+
         bool StaneSam(NestedSheet lim, Guid partId)
             => KorisnaPloha(lim, plan.Zaliha) is { } ploha
             && SheetFit.FitsAlone(ploha, plan.Kutovi.Select(kut => plan.Gabariti[(partId, kut)]));
@@ -667,6 +1238,7 @@ public sealed partial class NestingViewModel
                     EdgeMarginSource = n.EdgeMarginSource,
                     PartSpacingMm = n.PartSpacingMm,
                     PartSpacingSource = n.PartSpacingSource,
+                    HoleSpacingPercent = n.HoleSpacingPercent,
                 }
                 : osnova;
         }
@@ -674,10 +1246,276 @@ public sealed partial class NestingViewModel
         try
         {
             var limNapredak = _dispatcher is null ? null : new NapredakLima(this, generacija);
-            var rezultat = SheetFillPlanner.Plan(
-                plan.Grupa, plan.Raspored, plan.Zaliha, plan.Preostalo, Predlozak, Popuni, StaneSam,
-                progress: limNapredak, cancellationToken: cancellationToken);
-            return new RadPopune(rezultat, null);
+
+            FillOperationResult Pokreni(bool sBlokovima)
+            {
+                bezBlokova = !sBlokovima || !blokoviUkljuceni;
+                Volatile.Write(ref _uRupamaPopuna, 0);
+                Volatile.Write(ref _relocateTicksPopuna, 0);
+                Volatile.Write(ref _naRanijiLimPopuna, 0);
+                Volatile.Write(ref _obrisanoLimovaPopuna, 0);
+                Volatile.Write(ref _zbijenZadnjiPopuna, 0);
+                _ispraznjeniPostojeci = [];
+                try
+                {
+                    var r = SheetFillPlanner.Plan(
+                        plan.Grupa, plan.Raspored, plan.Zaliha, plan.Preostalo, Predlozak, Popuni, StaneSam,
+                        progress: limNapredak, cancellationToken: cancellationToken);
+                    return Konsolidiraj(r, cancellationToken);
+                }
+                finally
+                {
+                    bezBlokova = !blokoviUkljuceni;
+                }
+            }
+
+            // DIJAGNOSTIKA (samo uz INOSTVOR_POCKET_REPORT=1, ne mijenja raspored): koliko bi komada s RANIJIH limova još stalo u
+            // rupe i udubine (prstenovi, okviri) svakog kasnijeg lima. Prijenos ide samo kasniji→raniji, pa ove rupe ostaju prazne.
+            void DijagnostikaRupa(FillOperationResult r)
+            {
+                if (!string.Equals(Environment.GetEnvironmentVariable("INOSTVOR_POCKET_REPORT"), "1", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var limovi = r.FilledSheets.Concat(r.NewSheets).Where(s => s.Placements.Count > 0).ToList();
+                var minMm = PartInHoleSettings.MinSizeMm(plan.Profil);
+                for (var k = 1; k < limovi.Count; k++)
+                {
+                    if (KorisnaPloha(limovi[k], plan.Zaliha) is not { } ploha)
+                    {
+                        continue;
+                    }
+
+                    var ranije = limovi.Take(k)
+                        .SelectMany(s => s.Placements)
+                        .Where(p => !p.LockedByUser && p.Mirror == MirrorMode.None && plan.Konture.ContainsKey(p.PartId))
+                        .GroupBy(p => p.PartId)
+                        .Select(g => new PartInHoleCandidate(g.Key, plan.Konture[g.Key], g.Count()))
+                        .ToList();
+                    var sonda = PartInHoleFiller.Fill(limovi[k], plan.Konture, ranije, CapHoleRotations(plan.Kutovi), minMm, ploha);
+                    var popis = string.Join(", ", sonda.PlacedByPart.Where(e => e.Value > 0).Select(e => $"{Oznaka(e.Key)}×{e.Value}"));
+                    Dnevnik($"rupe lim {k + 1}: iz ranijih limova bi stalo {sonda.PlacedTotal} kom"
+                        + (sonda.BudgetExhausted ? " (proračun iscrpljen)" : string.Empty)
+                        + (popis.Length > 0 ? $" — {popis}" : string.Empty));
+                }
+            }
+
+            // DIJAGNOSTIKA 2 (isti uvjet): svaki domaćin ZASEBNO, prazne rupe/udubine; koliko komada stane (a) svih gostiju, najveći
+            // prvi, (b) samo malih (površina ≤ 10 % okvira domaćina). Pokazuje što bi bilo kad bi male komade dobio prsten, a ne prirubnica.
+            void DijagnostikaDomacina(FillOperationResult r)
+            {
+                if (!string.Equals(Environment.GetEnvironmentVariable("INOSTVOR_POCKET_REPORT"), "1", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var limovi = r.FilledSheets.Concat(r.NewSheets).Where(s => s.Placements.Count > 0).ToList();
+                if (limovi.Count == 0)
+                {
+                    return;
+                }
+
+                var dostupno = limovi.SelectMany(s => s.Placements).GroupBy(p => p.PartId).ToDictionary(g => g.Key, g => g.Count());
+                var minMm = PartInHoleSettings.MinSizeMm(plan.Profil);
+                var rotacije = CapHoleRotations(plan.Kutovi);
+                foreach (var domacinId in dostupno.Keys)
+                {
+                    if (!plan.Konture.TryGetValue(domacinId, out var domacinKonture))
+                    {
+                        continue;
+                    }
+
+                    var okvir = OkvirPovrsina(domacinId);
+                    foreach (var samoMali in new[] { false, true })
+                    {
+                        var kandidati = dostupno
+                            .Where(a => a.Key != domacinId && plan.Konture.ContainsKey(a.Key) && (!samoMali || Povrsina(a.Key) <= 0.10 * okvir))
+                            .Select(a => new PartInHoleCandidate(a.Key, plan.Konture[a.Key], a.Value))
+                            .ToList();
+                        if (kandidati.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        var domacin = new Placement { PartId = domacinId, SheetId = Guid.Empty, Position = default };
+                        var lim = limovi[0] with { Placements = [domacin] };
+                        var sonda = PartInHoleFiller.Fill(
+                            lim,
+                            new Dictionary<Guid, IReadOnlyList<Contour>> { [domacinId] = domacinKonture },
+                            kandidati,
+                            rotacije,
+                            minMm,
+                            null);
+                        if (sonda.PlacedTotal == 0)
+                        {
+                            continue;
+                        }
+
+                        var popis = string.Join(", ", sonda.PlacedByPart.Where(e => e.Value > 0).Select(e => $"{Oznaka(e.Key)}×{e.Value}"));
+                        Dnevnik($"domaćin {Oznaka(domacinId)} ({(samoMali ? "samo mali" : "svi gosti")}): {sonda.PlacedTotal} kom — {popis}");
+                    }
+                }
+            }
+
+            // POKUS REDOSLIJEDA (samo uz INOSTVOR_ORDER_TRIES=1): ako je limova više nego što daje donja granica po površini, isprobava
+            // se nekoliko drukčijih redoslijeda obrade (koji komadi dijele lim) i zadržava najbolji (manje neslaganih, manje limova,
+            // niži zadnji lim). Strože od običnog FFD-a samo ako je STROGO bolji, pa nema pogoršanja; trošak je jedan Popuni po varijanti.
+            FillOperationResult ProbajRedoslijede(FillOperationResult osnovniPk)
+            {
+                if (!string.Equals(Environment.GetEnvironmentVariable("INOSTVOR_ORDER_TRIES"), "1", StringComparison.Ordinal))
+                {
+                    return osnovniPk;
+                }
+
+                var limoviPk = osnovniPk.FilledSheets.Concat(osnovniPk.NewSheets).Where(s => s.Placements.Count > 0).ToList();
+                if (limoviPk.Count < 2 || KorisnaPloha(limoviPk[0], plan.Zaliha) is not { } plohaPk)
+                {
+                    return osnovniPk;
+                }
+
+                var povrsinaPk = limoviPk.SelectMany(s => s.Placements).Sum(pl => Povrsina(pl.PartId));
+                var donjaGranica = (int)Math.Ceiling(povrsinaPk / (plohaPk.Width * plohaPk.Height));
+                if (limoviPk.Count <= donjaGranica)
+                {
+                    Dnevnik($"redoslijed: {limoviPk.Count} limova, donja granica po površini {donjaGranica} — bez pokusa");
+                    return osnovniPk;
+                }
+
+                Action Snimka()
+                {
+                    var rupe = Volatile.Read(ref _uRupamaPopuna);
+                    var ticks = Volatile.Read(ref _relocateTicksPopuna);
+                    var naRanije = Volatile.Read(ref _naRanijiLimPopuna);
+                    var obrisano = Volatile.Read(ref _obrisanoLimovaPopuna);
+                    var zbijen = Volatile.Read(ref _zbijenZadnjiPopuna);
+                    var ispraznjeni = _ispraznjeniPostojeci;
+                    return () =>
+                    {
+                        Volatile.Write(ref _uRupamaPopuna, rupe);
+                        Volatile.Write(ref _relocateTicksPopuna, ticks);
+                        Volatile.Write(ref _naRanijiLimPopuna, naRanije);
+                        Volatile.Write(ref _obrisanoLimovaPopuna, obrisano);
+                        Volatile.Write(ref _zbijenZadnjiPopuna, zbijen);
+                        _ispraznjeniPostojeci = ispraznjeni;
+                    };
+                }
+
+                double Nezgrapnost(Guid id) => Povrsina(id) > 1.0 ? OkvirPovrsina(id) / Povrsina(id) : 1.0;
+
+                var dijelovi = limoviPk.SelectMany(s => s.Placements).Select(pl => pl.PartId).Distinct().ToList();
+                var varijante = new (string Naziv, List<Guid> Redoslijed)[]
+                {
+                    ("okvir↓", dijelovi.OrderByDescending(OkvirPovrsina).ThenBy(id => id).ToList()),
+                    ("neto↓", dijelovi.OrderByDescending(Povrsina).ThenBy(id => id).ToList()),
+                    ("nezgrapni↓", dijelovi.OrderByDescending(Nezgrapnost).ThenByDescending(OkvirPovrsina).ThenBy(id => id).ToList()),
+                    ("pravilni↓", dijelovi.OrderBy(Nezgrapnost).ThenByDescending(OkvirPovrsina).ThenBy(id => id).ToList()),
+                };
+
+                var najbolji = osnovniPk;
+                var najboljaMjera = Mjera(osnovniPk);
+                var vrati = Snimka();
+                var najboljiNaziv = "FFD";
+                Dnevnik($"redoslijed: FFD {najboljaMjera}, donja granica {donjaGranica}");
+                foreach (var (naziv, redoslijed) in varijante)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var rang = new Dictionary<Guid, int>();
+                    foreach (var id in redoslijed)
+                    {
+                        rang[id] = rang.Count;
+                    }
+
+                    foreach (var paketi in paketiPoRazmaku.Values)
+                    {
+                        foreach (var par in paketi)
+                        {
+                            if (rang.TryGetValue(par.Key, out var vrijednost))
+                            {
+                                rang[par.Value.PackageId] = vrijednost;
+                            }
+                        }
+                    }
+
+                    FillOperationResult rezPk;
+                    prioritet = rang;
+                    try
+                    {
+                        rezPk = Pokreni(false);
+                    }
+                    finally
+                    {
+                        prioritet = null;
+                    }
+
+                    var mjera = Mjera(rezPk);
+                    Dnevnik($"redoslijed {naziv}: {mjera}");
+                    var bolje = mjera.Neslozeno != najboljaMjera.Neslozeno
+                        ? mjera.Neslozeno < najboljaMjera.Neslozeno
+                        : mjera.Limova != najboljaMjera.Limova
+                            ? mjera.Limova < najboljaMjera.Limova
+                            : mjera.Vrh < najboljaMjera.Vrh - 1.0;
+                    if (bolje)
+                    {
+                        najbolji = rezPk;
+                        najboljaMjera = mjera;
+                        najboljiNaziv = naziv;
+                        vrati = Snimka();
+                    }
+                }
+
+                vrati();
+                Dnevnik($"redoslijed: odabran {najboljiNaziv} {najboljaMjera}");
+                return najbolji;
+            }
+
+            // Blokovi „domaćin + gosti" i obični raspored: zadržava se bolji (manje neslaganih, manje limova, niži zadnji lim).
+            var rezBlokovi = Pokreni(true);
+            if (Volatile.Read(ref blokovaUpotrijebljeno) == 0)
+            {
+                DijagnostikaRupa(rezBlokovi);
+                DijagnostikaDomacina(rezBlokovi);
+                Dnevnik("nijedan blok nije bio kandidat — običan raspored");
+                return new RadPopune(ProbajRedoslijede(rezBlokovi), null);
+            }
+
+            var snimka = (
+                Rupe: Volatile.Read(ref _uRupamaPopuna),
+                Ticks: Volatile.Read(ref _relocateTicksPopuna),
+                NaRanije: Volatile.Read(ref _naRanijiLimPopuna),
+                Obrisano: Volatile.Read(ref _obrisanoLimovaPopuna),
+                Zbijen: Volatile.Read(ref _zbijenZadnjiPopuna),
+                Ispraznjeni: _ispraznjeniPostojeci);
+            cancellationToken.ThrowIfCancellationRequested();
+            var rezObicni = Pokreni(false);
+
+            static (int Neslozeno, int Limova, double Vrh) Mjera(FillOperationResult rez)
+            {
+                var popunjeni = rez.FilledSheets.Concat(rez.NewSheets).Where(s => s.Placements.Count > 0).ToList();
+                var vrh = popunjeni.Count == 0 ? 0.0 : popunjeni[^1].Placements.Max(p => p.BoundingBox.MaxY);
+                return (rez.Remaining.Count, popunjeni.Count, vrh);
+            }
+
+            var mb = Mjera(rezBlokovi);
+            var mo = Mjera(rezObicni);
+            Dnevnik($"usporedba: blokovi {mb}, obično {mo}, kandidata bloka {Volatile.Read(ref blokovaUpotrijebljeno)}");
+            var blokoviBolji = mb.Neslozeno != mo.Neslozeno
+                ? mb.Neslozeno < mo.Neslozeno
+                : mb.Limova != mo.Limova
+                    ? mb.Limova < mo.Limova
+                    : mb.Vrh <= mo.Vrh + 1.0;
+            if (blokoviBolji)
+            {
+                Volatile.Write(ref _uRupamaPopuna, snimka.Rupe);
+                Volatile.Write(ref _relocateTicksPopuna, snimka.Ticks);
+                Volatile.Write(ref _naRanijiLimPopuna, snimka.NaRanije);
+                Volatile.Write(ref _obrisanoLimovaPopuna, snimka.Obrisano);
+                Volatile.Write(ref _zbijenZadnjiPopuna, snimka.Zbijen);
+                _ispraznjeniPostojeci = snimka.Ispraznjeni;
+                return new RadPopune(rezBlokovi, null);
+            }
+
+            return new RadPopune(rezObicni, null);
         }
         catch (OperationCanceledException) when (nevaljan is not null && !operaterToken.IsCancellationRequested)
         {
@@ -772,6 +1610,68 @@ public sealed partial class NestingViewModel
         }
 
         return false;
+    }
+
+    /// <summary>Poruka prelaska preko limova (prazno kad se ništa nije dogodilo).</summary>
+    private string PrelazakSuffix()
+    {
+        var preseljeno = Volatile.Read(ref _naRanijiLimPopuna);
+        var obrisano = Volatile.Read(ref _obrisanoLimovaPopuna);
+        var dijelovi = new List<string>(3);
+        if (preseljeno > 0)
+        {
+            dijelovi.Add(string.Create(CultureInfo.InvariantCulture, $"{preseljeno} kom. preseljeno na raniji lim"));
+        }
+
+        if (obrisano > 0)
+        {
+            dijelovi.Add(string.Create(CultureInfo.InvariantCulture, $"{obrisano} {CroatianPlural.Of(obrisano, "lim ušteđen", "lima ušteđena", "limova ušteđeno")}"));
+        }
+
+        if (Volatile.Read(ref _zbijenZadnjiPopuna) == 1)
+        {
+            dijelovi.Add("zadnji lim zbijen");
+        }
+
+        return dijelovi.Count == 0 ? "" : " (" + string.Join(", ", dijelovi) + ").";
+    }
+
+    /// <summary>
+    /// Savjet za kutove: paketi istih nepravokutnih komada (par „na preklop") traže da uz svaki dopušteni kut bude dopušten i
+    /// kut + 180°. Kad toga nema, a ima takvih komada, predloži uključivanje kutova (ne uključuje se samo — smjer valjanja).
+    /// </summary>
+    private static string SavjetKutova(PlanPopune plan)
+    {
+        if (PairBlocks.ClosedUnderHalfTurn(plan.Kutovi)
+            || !plan.Preostalo.Any(r => r.Quantity >= 2 && plan.Konture.TryGetValue(r.PartId, out var c) && !RectangularBlocks.IsRectangular(c)))
+        {
+            return "";
+        }
+
+        // Nedostaje upravo „k + 180°" za svaki uključeni k (npr. 0/90/180 → samo 270°).
+        static double Norm(double d) => ((d % 360.0) + 360.0) % 360.0;
+        var nedostaju = plan.Kutovi
+            .Select(k => Norm(k + 180.0))
+            .Where(k => !plan.Kutovi.Any(o => Math.Abs(Norm(o) - k) < 1e-6))
+            .Distinct()
+            .OrderBy(k => k)
+            .Select(k => k.ToString("0.#", CultureInfo.InvariantCulture) + "°")
+            .ToList();
+        return nedostaju.Count == 0
+            ? ""
+            : " Savjet: uključi i " + string.Join(" i ", nedostaju)
+                + " — isti komadi (npr. trokuti) tada se slažu u parove „na preklop” i mogu ležati u svim smjerovima.";
+    }
+
+    private static double Shoelace(Contour contour)
+    {
+        var sum = 0.0;
+        foreach (var s in contour.Polyline)
+        {
+            sum += (s.StartPoint.X * s.EndPoint.Y) - (s.EndPoint.X * s.StartPoint.Y);
+        }
+
+        return sum / 2.0;
     }
 
     private string NazivDijela(Guid partId)

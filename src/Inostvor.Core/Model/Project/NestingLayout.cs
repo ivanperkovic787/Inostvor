@@ -138,6 +138,15 @@ public sealed record NestedSheet
     /// <summary>N6.0: izvor <see cref="PartSpacingMm"/>.</summary>
     public NestingValueSource PartSpacingSource { get; init; } = NestingValueSource.Fallback;
 
+    /// <summary>
+    /// Razmak komada UNUTAR rupe ili udubine domaćina kao postotak <see cref="PartSpacingMm"/> (zadano 90 %; prioritet je ušteda
+    /// materijala, a unutarnji komad se reže prije domaćina). Razmak u prazninama između komada ostaje pun. [%, 0..100]
+    /// </summary>
+    public double HoleSpacingPercent { get; init; } = 90.0;
+
+    /// <summary>Stvarni razmak unutar rupe/udubine [mm] = <see cref="PartSpacingMm"/> × <see cref="HoleSpacingPercent"/>.</summary>
+    public double HoleSpacingMm => Math.Max(0.0, PartSpacingMm) * Math.Clamp(double.IsFinite(HoleSpacingPercent) ? HoleSpacingPercent : 100.0, 0.0, 100.0) / 100.0;
+
     /// <summary>Scenarij linije korisnog ostatka (zadnji rez od ruba do ruba lima). Zadano: nema ostatka.</summary>
     public RemnantMode RemnantMode { get; init; } = RemnantMode.None;
 

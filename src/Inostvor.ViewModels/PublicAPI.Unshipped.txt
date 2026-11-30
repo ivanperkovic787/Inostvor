@@ -136,6 +136,73 @@ Inostvor.ViewModels.ShapeCatalogViewModel
 Inostvor.ViewModels.ShapeCatalogViewModel.ShapeCatalogViewModel(Inostvor.Core.Abstractions.IShapeTemplateCatalog! catalog, Inostvor.Core.Abstractions.IGeometryPipeline! pipeline) -> void
 Inostvor.ViewModels.ShapeCatalogViewModel.Entries.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.ShapeCatalogEntry!>!
 static Inostvor.ViewModels.ShapeCatalogViewModel.CategoryLabel(Inostvor.Core.Abstractions.ShapeCategory category) -> string!
+Inostvor.ViewModels.ShapeCatalogEntry.Group.get -> string!
+Inostvor.ViewModels.ShapeCatalogEntry.Group.init -> void
+Inostvor.ViewModels.ShapeCatalogEntry.GroupOrder.get -> int
+Inostvor.ViewModels.ShapeCatalogEntry.GroupOrder.init -> void
+Inostvor.ViewModels.ShapeCatalogEntry.IsLegacy.get -> bool
+Inostvor.ViewModels.ShapeCatalogEntry.IsLegacy.init -> void
+Inostvor.ViewModels.ShapeCatalogEntry.HasSchematic.get -> bool
+Inostvor.ViewModels.ShapeCatalogEntry.HasSchematic.init -> void
+const Inostvor.ViewModels.ShapeCatalogViewModel.LegacyGroup = "Ostalo" -> string!
+Inostvor.ViewModels.ShapeCatalogEntry.IsSuperseded.get -> bool
+Inostvor.ViewModels.ShapeCatalogEntry.IsSuperseded.init -> void
+static Inostvor.ViewModels.ShapeCatalogViewModel.IsSupersededId(string! id) -> bool
+static Inostvor.ViewModels.ShapeCatalogViewModel.GroupFor(Inostvor.Core.Abstractions.IShapeTemplate! template) -> string!
+const Inostvor.ViewModels.ShapeCatalogViewModel.UserGroup = "Moji predlošci" -> string!
+Inostvor.ViewModels.ShapeCatalogViewModel.Catalog.get -> Inostvor.Core.Abstractions.IShapeTemplateCatalog!
+static Inostvor.ViewModels.ShapeCatalogViewModel.ShopGroups.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Inostvor.ViewModels.ShapeCatalogViewModel.IsLegacyCategory(Inostvor.Core.Abstractions.ShapeCategory category) -> bool
+static Inostvor.ViewModels.ShapeCatalogViewModel.GroupLabel(Inostvor.Core.Abstractions.ShapeCategory category) -> string!
+static Inostvor.ViewModels.ShapeCatalogViewModel.GroupOrder(Inostvor.Core.Abstractions.ShapeCategory category) -> int
+Inostvor.ViewModels.ShapeCatalogViewModel.Preview(Inostvor.Core.Abstractions.IShapeTemplate! template, Inostvor.Core.Abstractions.ShapeParameterSet! values) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.ViewModels.ShapeCatalogViewModel.Scene(System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Import.ImportedEntity!>! entities) -> Inostvor.Rendering.Scene.RenderScene!
+Inostvor.ViewModels.UserTemplateKind
+Inostvor.ViewModels.UserTemplateKind.Shape = 0 -> Inostvor.ViewModels.UserTemplateKind
+Inostvor.ViewModels.UserTemplateKind.Drawing = 1 -> Inostvor.ViewModels.UserTemplateKind
+Inostvor.ViewModels.UserTemplate
+Inostvor.ViewModels.UserTemplate.UserTemplate() -> void
+Inostvor.ViewModels.UserTemplate.Id.get -> string!
+Inostvor.ViewModels.UserTemplate.Id.init -> void
+Inostvor.ViewModels.UserTemplate.Name.get -> string!
+Inostvor.ViewModels.UserTemplate.Name.init -> void
+Inostvor.ViewModels.UserTemplate.Group.get -> string!
+Inostvor.ViewModels.UserTemplate.Group.init -> void
+Inostvor.ViewModels.UserTemplate.Kind.get -> Inostvor.ViewModels.UserTemplateKind
+Inostvor.ViewModels.UserTemplate.Kind.init -> void
+Inostvor.ViewModels.UserTemplate.TemplateId.get -> string?
+Inostvor.ViewModels.UserTemplate.TemplateId.init -> void
+Inostvor.ViewModels.UserTemplate.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>?
+Inostvor.ViewModels.UserTemplate.Values.init -> void
+Inostvor.ViewModels.UserTemplate.DrawingFile.get -> string?
+Inostvor.ViewModels.UserTemplate.DrawingFile.init -> void
+Inostvor.ViewModels.UserTemplateStore
+const Inostvor.ViewModels.UserTemplateStore.DefaultGroup = "Općenito" -> string!
+Inostvor.ViewModels.UserTemplateStore.UserTemplateStore(string! directory) -> void
+Inostvor.ViewModels.UserTemplateStore.Directory.get -> string!
+Inostvor.ViewModels.UserTemplateStore.DrawingsDirectory.get -> string!
+Inostvor.ViewModels.UserTemplateStore.Templates.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.UserTemplate!>!
+Inostvor.ViewModels.UserTemplateStore.HiddenIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Inostvor.ViewModels.UserTemplateStore.Groups.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Inostvor.ViewModels.UserTemplateStore.GroupOf(Inostvor.ViewModels.UserTemplate! template) -> string!
+Inostvor.ViewModels.UserTemplateStore.IsHidden(string! templateId) -> bool
+Inostvor.ViewModels.UserTemplateStore.Hide(string! templateId) -> void
+Inostvor.ViewModels.UserTemplateStore.Unhide(string! templateId) -> void
+Inostvor.ViewModels.UserTemplateStore.AddShape(string! name, string? group, string! templateId, System.Collections.Generic.IReadOnlyDictionary<string!, double>! values) -> Inostvor.ViewModels.UserTemplate!
+Inostvor.ViewModels.UserTemplateStore.AddDrawing(string! name, string? group, string! sourcePath) -> Inostvor.ViewModels.UserTemplate!
+Inostvor.ViewModels.UserTemplateStore.Remove(string! id) -> bool
+Inostvor.ViewModels.UserTemplateStore.Find(string! id) -> Inostvor.ViewModels.UserTemplate?
+Inostvor.ViewModels.UserTemplateStore.DrawingPath(Inostvor.ViewModels.UserTemplate! template) -> string?
+Inostvor.ViewModels.UserTemplateStore.LastValues(string! templateId) -> System.Collections.Generic.IReadOnlyDictionary<string!, double>?
+Inostvor.ViewModels.UserTemplateStore.RememberValues(string! templateId, System.Collections.Generic.IReadOnlyDictionary<string!, double>! values) -> void
+const Inostvor.ViewModels.UserTemplateStore.RecentCapacity = 20 -> int
+Inostvor.ViewModels.UserTemplateStore.Recent.get -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.UserTemplate!>!
+Inostvor.ViewModels.UserTemplateStore.AliasOf(string! templateId) -> string?
+Inostvor.ViewModels.UserTemplateStore.SetAlias(string! templateId, string? name) -> void
+Inostvor.ViewModels.UserTemplateStore.Rename(string! id, string! name) -> bool
+Inostvor.ViewModels.UserTemplateStore.MoveToGroup(string! id, string? group) -> bool
+Inostvor.ViewModels.UserTemplateStore.AddRecent(string! name, string? templateId, System.Collections.Generic.IReadOnlyDictionary<string!, double>? values, string? drawingFile) -> Inostvor.ViewModels.UserTemplate!
+Inostvor.ViewModels.UserTemplateStore.RemoveRecent(string! id) -> bool
 Inostvor.ViewModels.PartItemViewModel.Id.get -> System.Guid
 Inostvor.ViewModels.PartItemViewModel.Part.get -> Inostvor.Core.Model.Project.Part!
 Inostvor.ViewModels.PartItemViewModel.Name.get -> string!
@@ -196,8 +263,10 @@ Inostvor.ViewModels.JobViewModel.DxfSources.get -> System.Collections.Generic.IR
 Inostvor.ViewModels.JobViewModel.ShapeTemplates.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.IShapeTemplate!>!
 Inostvor.ViewModels.JobViewModel.Technologies.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Library.TechnologyEntry!>!
 Inostvor.ViewModels.JobViewModel.AddDxfPart(string! filePath) -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.JobViewModel.AddDxfPart(string! filePath, string? name) -> Inostvor.ViewModels.PartItemViewModel!
 Inostvor.ViewModels.JobViewModel.AddDxfParts(System.Collections.Generic.IReadOnlyList<string!>! filePaths) -> System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>!
 Inostvor.ViewModels.JobViewModel.AddShapePart(string! templateId) -> Inostvor.ViewModels.PartItemViewModel!
+Inostvor.ViewModels.JobViewModel.AddShapePart(string! templateId, System.Collections.Generic.IReadOnlyDictionary<string!, double>! values, string? name) -> Inostvor.ViewModels.PartItemViewModel!
 Inostvor.ViewModels.JobViewModel.RemovePart(Inostvor.ViewModels.PartItemViewModel! item) -> void
 Inostvor.ViewModels.JobViewModel.RemoveParts(System.Collections.Generic.IReadOnlyList<Inostvor.ViewModels.PartItemViewModel!>! items) -> void
 Inostvor.ViewModels.JobViewModel.ApplyTechnology(Inostvor.ViewModels.PartItemViewModel! item, Inostvor.Core.Model.Library.TechnologyEntry! entry) -> void
@@ -938,7 +1007,7 @@ Inostvor.ViewModels.NestingViewModel.ClearRemnantPreview() -> void
 Inostvor.ViewModels.NestingViewModel.SheetSpacingLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetEdgeMarginSourceText.get -> string!
 Inostvor.ViewModels.NestingViewModel.SheetPartSpacingSourceText.get -> string!
-Inostvor.ViewModels.NestingViewModel.SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm) -> void
+Inostvor.ViewModels.NestingViewModel.SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm, double? holeSpacingPercent = null) -> void
 Inostvor.ViewModels.NestingViewModel.ApplySheetSpacingCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.ResetSheetSpacingToTechnologyCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.BeginSheetSpacingEdit() -> void
@@ -1566,6 +1635,9 @@ Inostvor.ViewModels.NestingViewModel.CanResetGroupNesting() -> bool
 Inostvor.ViewModels.NestingViewModel.CanResetOpenGroup.get -> bool
 Inostvor.ViewModels.NestingViewModel.ResetGroupNestingWarning() -> string?
 Inostvor.ViewModels.NestingViewModel.ResetGroupNesting() -> bool
+Inostvor.ViewModels.NestingViewModel.ResetGroupNesting(Inostvor.ViewModels.NestingGroupViewModel! group) -> bool
+Inostvor.ViewModels.NestingViewModel.ResetGroupNestingWarning(Inostvor.ViewModels.NestingGroupViewModel! group) -> string?
+Inostvor.ViewModels.NestingViewModel.CanResetGroupNesting(Inostvor.ViewModels.NestingGroupViewModel! group) -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.get -> bool
 Inostvor.ViewModels.Cad.CadViewerViewModel.CommandLineExpanded.set -> void
 Inostvor.ViewModels.NestingViewModel.PositionHint.get -> string!
@@ -1687,3 +1759,9 @@ Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideOptions.get -> System.C
 Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideMixed.get -> bool
 Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideIndex.get -> int
 Inostvor.ViewModels.SelectionPropertiesViewModel.LeadSideIndex.set -> void
+Inostvor.ViewModels.NestingViewModel.UnplacedWarning.get -> string!
+Inostvor.ViewModels.NestingViewModel.UnplacedDetails.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetHoleSpacingText.get -> string!
+Inostvor.ViewModels.NestingViewModel.SheetHoleSpacingText.set -> void
+Inostvor.ViewModels.NestingViewModel.SheetApplyToAll.get -> bool
+Inostvor.ViewModels.NestingViewModel.SheetApplyToAll.set -> void

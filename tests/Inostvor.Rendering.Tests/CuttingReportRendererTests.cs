@@ -1,6 +1,7 @@
 using System.Text;
 using Inostvor.Rendering.Report;
 using Shouldly;
+using SkiaSharp;
 using Xunit;
 
 namespace Inostvor.Rendering.Tests;
@@ -141,4 +142,44 @@ public sealed class CuttingReportRendererTests
         Pdf(Report(0, masses: false)).Length.ShouldBeGreaterThan(500);
         Pdf(Report(2, masses: false)).Length.ShouldBeGreaterThan(500);
     }
+
+    [Fact]
+    public void UkupnaIskoristivost_PonderiranaPovrsinomIPonavljanjem()
+    {
+        var job = new JobReport
+        {
+            Sheets =
+            [
+                new CuttingReport { SheetWidthMm = 1000, SheetHeightMm = 2000, RepeatCount = 1, UtilizationPercent = 80 },
+                new CuttingReport { SheetWidthMm = 1000, SheetHeightMm = 1000, RepeatCount = 2, UtilizationPercent = 40, UtilizationWithoutRemnantPercent = 60 },
+            ],
+        };
+
+        var total = CuttingReportRenderer.TotalUtilization(job).ShouldNotBeNull();
+
+        total.All.ShouldBe(60.0, 1e-9);              // (80·2 + 40·2) / 4
+        total.WithoutRemnant!.Value.ShouldBe(70.0, 1e-9);  // (80·2 + 60·2) / 4
+        total.AreaM2.ShouldBe(4.0, 1e-9);
+        CuttingReportRenderer.TotalUtilization(new JobReport()).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Logo_VelikaSlikaSeSmanjujeUzOmjer_MalaOstaje()
+    {
+        using (var surface = SKSurface.Create(new SKImageInfo(2000, 500)))
+        using (var big = surface.Snapshot())
+        using (var smaller = CuttingReportRenderer.Downscaled(big, 600))
+        {
+            smaller.ShouldNotBeNull();
+            smaller.Width.ShouldBe(600);
+            smaller.Height.ShouldBe(150);
+        }
+
+        using var small = SKSurface.Create(new SKImageInfo(300, 100));
+        using var image = small.Snapshot();
+        CuttingReportRenderer.Downscaled(image, 600).ShouldBeNull();
+    }
+
+    [Fact]
+    public void LogoPrograma_UgradjenUIzvjestaj() => CuttingReportRenderer.HasProgramLogo.ShouldBeTrue();
 }

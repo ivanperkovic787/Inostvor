@@ -41,6 +41,100 @@ public enum ShapeCategory
 
     /// <summary>Nosači, ušice i poluge.</summary>
     Brackets = 9,
+
+    // ---- Novi katalog (radionički oblici, mjere kao Lantek: b, h, d1, r, ds…) ----
+
+    /// <summary>Pravokutne ploče (vrste kuta, rupe, utori, izrezi, okviri).</summary>
+    RectPlates = 10,
+
+    /// <summary>Trokuti, trapezi i rebra.</summary>
+    Triangles = 11,
+
+    /// <summary>Ušice za dizanje i zavarivanje.</summary>
+    Lugs = 12,
+
+    /// <summary>Spojnice, poluge i ovali.</summary>
+    Links = 13,
+
+    /// <summary>Krugovi, prstenovi i segmenti.</summary>
+    Rings = 14,
+
+    /// <summary>Prirubnice (slobodne i po EN 1092-1).</summary>
+    Flanges = 15,
+
+    /// <summary>Podloške po normi.</summary>
+    Washers = 16,
+
+    /// <summary>Razvoji (konus, prijelaz kvadrat–krug, segment koljena).</summary>
+    Developments = 17,
+
+    /// <summary>Profili za rezanje iz lima (L, T, U, križ, Z) — novi katalog.</summary>
+    ShopProfiles = 18,
+}
+
+/// <summary>Vrsta kote na shemi oblika (dijalog predloška).</summary>
+public enum ShapeDimensionKind
+{
+    /// <summary>Linearna kota od (X1,Y1) do (X2,Y2), odmaknuta okomito za <see cref="ShapeDimension.Offset"/>.</summary>
+    Linear = 0,
+
+    /// <summary>Promjer: središte (X1,Y1), točka na kružnici (X2,Y2).</summary>
+    Diameter = 1,
+
+    /// <summary>Radijus: središte (X1,Y1), točka na luku (X2,Y2).</summary>
+    Radius = 2,
+
+    /// <summary>Samo oznaka (npr. kut ili broj rupa) na položaju (X1,Y1).</summary>
+    Note = 3,
+}
+
+/// <summary>
+/// Jedna kota na shemi oblika: geometrija u koordinatama GENERIRANOG oblika (isti okvir kao <see cref="IShapeTemplate.Generate"/>)
+/// i oznaka parametra (npr. „b", „d1"). UI je crta kao tehničku kotu sa strelicama.
+/// </summary>
+public sealed class ShapeDimension
+{
+    public ShapeDimensionKind Kind { get; init; }
+
+    public double X1 { get; init; }
+
+    public double Y1 { get; init; }
+
+    public double X2 { get; init; }
+
+    public double Y2 { get; init; }
+
+    /// <summary>Okomiti odmak linearne kote od mjerene dužine (pozitivno = lijevo od smjera 1→2).</summary>
+    public double Offset { get; init; }
+
+    public string Label { get; init; } = "";
+}
+
+/// <summary>Oblik koji zna nacrtati vlastitu shemu s kotama (oznake = ključevi parametara).</summary>
+public interface IShapeDimensioned
+{
+    IReadOnlyList<ShapeDimension> Dimensions(ShapeParameterSet values);
+}
+
+/// <summary>Oblik koji zna koja su polja potrebna uz trenutne vrijednosti (UI skriva nepotrebna).</summary>
+public interface IShapeParameterVisibility
+{
+    bool IsParameterVisible(string key, ShapeParameterSet values);
+}
+
+/// <summary>
+/// Ishod odabira u katalogu predložaka: ILI parametarski oblik (<see cref="TemplateId"/> + upisane <see cref="Values"/>), ILI
+/// crtež iz „Mojih predložaka" (<see cref="DrawingPath"/>). <see cref="Name"/> je predloženi naziv pozicije.
+/// </summary>
+public sealed class ShapePick
+{
+    public string? TemplateId { get; init; }
+
+    public IReadOnlyDictionary<string, double>? Values { get; init; }
+
+    public string? DrawingPath { get; init; }
+
+    public string? Name { get; init; }
 }
 
 /// <summary>

@@ -29,7 +29,11 @@ public sealed class SheetProgramComposer : ISheetProgramComposer
         foreach (var sheet in layout.Sheets)
         {
             var operations = new List<ISheetOperation>();
-            foreach (var placement in sheet.Placements)
+
+            // Sigurnosno pravilo: komad u rupi drugog komada reže se PRIJE tog komada (inače otpadni komad lima
+            // s gostima padne). Vrijedi za svaku strategiju redoslijeda.
+            var ordered = GuestsBeforeHosts.Apply(sheet.Placements, byPart);
+            foreach (var placement in ordered)
             {
                 if (!byPart.TryGetValue(placement.PartId, out var result))
                 {
@@ -50,7 +54,7 @@ public sealed class SheetProgramComposer : ISheetProgramComposer
             programs.Add(new SheetProgram
             {
                 SheetId = sheet.Id,
-                Placements = sheet.Placements,
+                Placements = ordered,
                 Operations = operations,
 
                 // C: nul-točka se SAMO PRENOSI iz rasporeda. Composer je ne tumači i ne primjenjuje —

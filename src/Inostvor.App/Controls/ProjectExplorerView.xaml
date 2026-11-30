@@ -65,7 +65,13 @@
                   </Button>
                   <Button Click="OnShapeClick" Width="30" Height="26" Padding="0"
                           ToolTipService.ToolTip="Predlošci — dodaj oblik iz kataloga">
-                    <FontIcon Glyph="&#xE8A9;" FontSize="13" />
+                    <!-- Kotirana ploča s rupom (a dolje, b desno, d kroz rupu) — ista ikona kao JOB > Predlošci. -->
+                    <Viewbox Width="18" Height="18">
+                      <Canvas Width="20" Height="20">
+                        <Path Data="M4.5,2.5 H12.5 A1.5,1.5 0 0 1 14,4 V12 A1.5,1.5 0 0 1 12.5,13.5 H4.5 A1.5,1.5 0 0 1 3,12 V4 A1.5,1.5 0 0 1 4.5,2.5 Z M6,8 A2.5,2.5 0 1 0 11,8 A2.5,2.5 0 1 0 6,8 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                        <Path Data="M3,17.5 H14 M3,16 V19 M14,16 V19 M17.5,2.5 V13.5 M16,2.5 H19 M16,13.5 H19 M6.4,10.1 L10.6,5.9" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                      </Canvas>
+                    </Viewbox>
                   </Button>
                   <Button Click="OnCadClick" Width="30" Height="26" Padding="0"
                           ToolTipService.ToolTip="CAD — otvori CAD modul (crtanje i uređivanje)">

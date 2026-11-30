@@ -47,6 +47,11 @@
         x:Name="ViewButtons"
         Orientation="Horizontal" Spacing="4"
         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+      <!-- Nesting: stalna crvena traka dok god nešto nije složeno na limove grupe (razlog po poziciji, popis u tooltipu). -->
+      <Border x:Name="UnplacedBanner" Visibility="Collapsed" Background="#C62828" CornerRadius="3" Padding="8,2" MaxWidth="560"
+              VerticalAlignment="Center">
+        <TextBlock x:Name="UnplacedText" Foreground="White" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+      </Border>
       <!-- Prekidač prikaza putanje na limu (samo Nesting): zasivljen dok sve pozicije na limu nemaju istu tehnologiju. -->
       <Button x:Name="CreatePathButton" Content="Kreiraj putanju" Visibility="Collapsed" FontSize="12" Padding="8,2"
               Click="OnCreatePathClick" />

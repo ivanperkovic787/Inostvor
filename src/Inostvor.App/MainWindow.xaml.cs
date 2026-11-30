@@ -631,6 +631,27 @@ public sealed partial class MainWindow : Window
             _nestingSheetOpen = open;
         };
 
+        // Poruke nestinga (Popuni, Presloži, Rasporedi sve… — ishod, trajanje, preseljenja) se zapisuju i u OUTPUT CONSOLE,
+        // jer skočni status nestane s idućom radnjom. Napredak („lim 2 - komad 14 / 40") se NE zapisuje: samo poruka
+        // nakon što operacija završi, i samo kad se promijeni.
+        var zadnjaZapisana = "";
+        ViewModel.Nesting.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(NestingViewModel.ArrangeStatus) or nameof(NestingViewModel.IsArranging)))
+            {
+                return;
+            }
+
+            var tekst = ViewModel.Nesting.ArrangeStatus;
+            if (ViewModel.Nesting.IsArranging || string.IsNullOrWhiteSpace(tekst) || tekst == zadnjaZapisana)
+            {
+                return;
+            }
+
+            zadnjaZapisana = tekst;
+            Console.Receive(new Inostvor.ViewModels.Messages.LogMessage(DateTimeOffset.Now, "NEST", tekst));
+        };
+
         // N2c: klik na RUB lima traži svojstva. ViewModel ne zna za prozore — samo javi da je zatraženo,
         // a App sloj odluči čime će pitati. Isti obrazac kao ostali dijalozi u ovom prozoru.
         ViewModel.Nesting.SheetPropertiesRequested += OnSheetPropertiesRequested;
@@ -856,6 +877,20 @@ public sealed partial class MainWindow : Window
         => dirty ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
 
     private readonly Dictionary<FrameworkElement, Microsoft.UI.Xaml.Media.Brush?> _cadChromeOriginal = new();
+
+    /// <summary>Kopiraj: svi retci OUTPUT CONSOLE (vrijeme, razina, tekst) u međuspremnik.</summary>
+    private void OnConsoleCopyClick(object sender, RoutedEventArgs e)
+    {
+        var tekst = string.Join(
+            Environment.NewLine,
+            Console.Lines.Select(l => l.Timestamp + " " + l.Level + " " + l.Text));
+        var paket = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        paket.SetText(tekst);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(paket);
+        ViewModel.StatusText = Console.Lines.Count == 0
+            ? "Konzola je prazna."
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Kopirano {Console.Lines.Count} redaka konzole u međuspremnik.");
+    }
 
     /// <summary>
     /// CAD tema i okviri CAD-a: trake (izbornik, ikone, sloj, status), bočni paneli (paleta, Svojstva, kartice teksta) i naredbeni
@@ -1626,26 +1661,38 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var root = ((FrameworkElement)Content).XamlRoot;
-            var id = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeCatalogPicker>().PickShapeAsync();
-            if (id is null)
+            // Novi katalog: oblik + mjere (shema s kotama) ILI vlastiti crtež iz „Mojih predložaka" (fiksna geometrija).
+            var pick = await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeCatalogPicker>().PickAsync();
+            if (pick is null)
             {
                 return;
             }
 
-            var template = App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeTemplateCatalog>().Find(id);
+            if (!string.IsNullOrWhiteSpace(pick.DrawingPath))
+            {
+                var imported = App.Services.GetRequiredService<Inostvor.Core.Abstractions.IDxfImporter>().Import(pick.DrawingPath);
+                if (!imported.Success || imported.Entities.Count == 0)
+                {
+                    return;
+                }
+
+                CadViewer.StartTemplate(imported.Entities, pick.Name ?? "Predložak");
+                CadCommandInput.Focus(FocusState.Programmatic);
+                return;
+            }
+
+            var template = pick.TemplateId is null
+                ? null
+                : App.Services.GetRequiredService<Inostvor.Core.Abstractions.IShapeTemplateCatalog>().Find(pick.TemplateId);
             if (template is null)
             {
                 return;
             }
 
-            var values = await Controls.TemplateParametersDialog.ShowAsync(root, template);
-            if (values is null)
-            {
-                return;
-            }
-
-            CadViewer.StartTemplate(template.Generate(values), template.DisplayName);
+            var values = pick.Values is { } v
+                ? new Inostvor.Core.Abstractions.ShapeParameterSet(v)
+                : Inostvor.Core.Abstractions.ShapeParameterSet.FromDefaults(template.Parameters);
+            CadViewer.StartTemplate(template.Generate(values), pick.Name ?? template.DisplayName);
             CadCommandInput.Focus(FocusState.Programmatic);
         }
         catch (Exception ex)

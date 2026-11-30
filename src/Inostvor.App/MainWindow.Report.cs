@@ -15,20 +15,8 @@ public sealed partial class MainWindow
 {
     private bool _reportOpen;
 
-    /// <summary>Logotip za okvir izvještaja: <c>logo.png</c> ili <c>logo.jpg</c> uz program (nema ga = prazan okvir „LOGO").</summary>
-    private static byte[]? LoadReportLogo()
-    {
-        foreach (var name in new[] { "logo.png", "logo.jpg" })
-        {
-            var path = Path.Combine(AppContext.BaseDirectory, name);
-            if (File.Exists(path))
-            {
-                return File.ReadAllBytes(path);
-            }
-        }
-
-        return null;
-    }
+    /// <summary>Logotip za okvir izvještaja: korisnički iz Opcija (JOB), inače <c>logo.png</c>/<c>logo.jpg</c> uz program.</summary>
+    private static byte[]? LoadReportLogo() => Inostvor.App.Services.ReportLogo.Load();
 
     private static void DeleteQuietly(string path)
     {

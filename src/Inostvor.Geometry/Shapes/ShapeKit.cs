@@ -256,6 +256,13 @@ internal static class Kit
     /// <summary>Pomiče sve entitete tako da donji-lijevi kut omotnice bude u (0, 0).</summary>
     public static IReadOnlyList<ImportedEntity> Normalize(IReadOnlyList<ImportedEntity> entities)
     {
+        var (dx, dy) = MinCorner(entities);
+        return Shift(entities, dx, dy);
+    }
+
+    /// <summary>Donji-lijevi kut omotnice svih segmenata ((0, 0) ako nema segmenata).</summary>
+    public static (double X, double Y) MinCorner(IReadOnlyList<ImportedEntity> entities)
+    {
         Aabb? box = null;
         foreach (var e in entities)
         {
@@ -265,12 +272,12 @@ internal static class Kit
             }
         }
 
-        if (box is null)
-        {
-            return entities;
-        }
+        return box is null ? (0.0, 0.0) : (box.Value.MinX, box.Value.MinY);
+    }
 
-        double dx = box.Value.MinX, dy = box.Value.MinY;
+    /// <summary>Pomiče entitete za (−dx, −dy).</summary>
+    public static IReadOnlyList<ImportedEntity> Shift(IReadOnlyList<ImportedEntity> entities, double dx, double dy)
+    {
         if (Math.Abs(dx) < Tolerance.Geometric && Math.Abs(dy) < Tolerance.Geometric)
         {
             return entities;

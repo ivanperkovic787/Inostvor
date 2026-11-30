@@ -31,6 +31,9 @@ internal static class PartModuleContextMenu
         var nesting = new MenuFlyoutItem { Text = "Nesting" };
         nesting.Click += (_, _) => EnterNestingForCurrent();
         flyout.Items.Add(nesting);
+        var saveTemplate = new MenuFlyoutItem { Text = "Spremi kao moj predložak" };
+        saveTemplate.Click += (_, _) => SaveCurrentAsTemplateAsync();
+        flyout.Items.Add(saveTemplate);
 
         // Brisanje je destruktivno, pa je odvojeno crtom od modula i ide UZ POTVRDU — isti obrazac i isti
         // put kao „Obriši" u stablu (JobViewModel.RemovePart), da brisanje iz galerije i iz stabla ne mogu
@@ -65,6 +68,51 @@ internal static class PartModuleContextMenu
         {
             App.Services.GetRequiredService<ILogger<MainViewModel>>()
                 .LogError(ex, "Uredi u CAD-u iz kontekstnog izbornika nije uspjelo.");
+        }
+    }
+
+    /// <summary>
+    /// „Spremi kao moj predložak": oblik iz kataloga sprema se s TRENUTNIM mjerama, DXF/DWG pozicija kao vlastiti crtež
+    /// (kopija datoteke u biblioteku). Završava u „Moji predlošci / Općenito".
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private static async void SaveCurrentAsTemplateAsync()
+    {
+        try
+        {
+            if (App.Services.GetRequiredService<ISelectionService>().Current is not Inostvor.Core.Model.Project.Part current)
+            {
+                return;
+            }
+
+            var store = App.Services.GetRequiredService<UserTemplateStore>();
+            var messages = App.Services.GetRequiredService<IMessageService>();
+            var name = string.IsNullOrWhiteSpace(current.Name) ? "Predložak" : current.Name;
+            if (current.Source.Kind == Inostvor.Core.Model.Project.PartSourceKind.Shape)
+            {
+                store.AddShape(name, null, current.Source.ShapeTemplateId, current.Source.ShapeParameters);
+            }
+            else
+            {
+                var source = App.Services.GetRequiredService<JobViewModel>().DxfSources
+                    .FirstOrDefault(s => s.Id == current.Source.DxfSourceId);
+                if (source is null || !File.Exists(source.SourcePath))
+                {
+                    await messages.ShowAsync("Moji predlošci", "Crtež ove pozicije nije pronađen na disku.").ConfigureAwait(true);
+                    return;
+                }
+
+                store.AddDrawing(name, null, source.SourcePath);
+            }
+
+            await messages.ShowAsync("Moji predlošci", $"„{name}\" je spremljen u Moje predloške ({UserTemplateStore.DefaultGroup}).").ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<MainViewModel>>()
+                .LogError(ex, "Spremanje pozicije kao predloška nije uspjelo.");
         }
     }
 

@@ -1,4 +1,5 @@
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Model.Validation;
@@ -147,6 +148,74 @@ public sealed class SheetProgramComposerTests
 
         var opMove = sp.Operations.ShouldHaveSingleItem().Toolpath.Sequences.ShouldHaveSingleItem().Moves.ShouldHaveSingleItem();
         opMove.Rule.ShouldBe(tag);   // tag preživio kompoziciju + rotaciju/translaciju
+    }
+
+    private static Contour Square(int id, ContourKind kind, double x0, double y0, double x1, double y1)
+    {
+        var p = new[] { new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1) };
+        ISegment[] segments = [.. p.Select((pt, i) => new LineSeg(pt, p[(i + 1) % 4]))];
+        return new Contour(id, new Polyline2(segments, 0.01), "0", kind, closedByTolerance: false);
+    }
+
+    [Fact]
+    public void Compose_KomadURupiDrugogKomada_RezeSePrijeDomacina()
+    {
+        // Okvir 100×100 s rupom 20..80 i mali komad 40..60 unutar te rupe. Domaćin je u rasporedu PRVI
+        // (veliki komadi idu prvi), ali se mora rezati ZADNJI: inače njegov unutarnji rez odvoji otpadni lim s
+        // gostom, koji tada padne.
+        var frameId = Guid.NewGuid();
+        var guestId = Guid.NewGuid();
+        var sheetId = Guid.NewGuid();
+        var frame = new Placement { PartId = frameId, SheetId = sheetId };
+        var guest = new Placement { PartId = guestId, SheetId = sheetId };
+        var sheet = new NestedSheet
+        {
+            Id = sheetId, SheetStockId = Guid.NewGuid(), Width = 1000.0, Height = 1000.0, Placements = [frame, guest],
+        };
+        var layout = new NestingLayout { Sheets = [sheet] };
+
+        var frameResult = Result(frameId, (0.0, 100.0)) with
+        {
+            Contours = [Square(1, ContourKind.Outer, 0, 0, 100, 100), Square(2, ContourKind.Hole, 20, 20, 80, 80)],
+        };
+        var guestResult = Result(guestId, (0.0, 100.0)) with
+        {
+            Contours = [Square(1, ContourKind.Outer, 40, 40, 60, 60)],
+        };
+
+        var sp = new SheetProgramComposer(new IdentityTransform()).Compose(layout, [frameResult, guestResult]).ShouldHaveSingleItem();
+
+        sp.Operations.Cast<PlacementOperation>().Select(o => o.PlacementId).ToList()
+            .ShouldBe([guest.Id, frame.Id]);
+        sp.Placements.Select(p => p.Id).ToList().ShouldBe([guest.Id, frame.Id]);
+    }
+
+    [Fact]
+    public void Compose_KomadVanRupe_RedoslijedSeNeMijenja()
+    {
+        var frameId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var sheetId = Guid.NewGuid();
+        var frame = new Placement { PartId = frameId, SheetId = sheetId };
+        var other = new Placement { PartId = otherId, SheetId = sheetId };
+        var sheet = new NestedSheet
+        {
+            Id = sheetId, SheetStockId = Guid.NewGuid(), Width = 1000.0, Height = 1000.0, Placements = [frame, other],
+        };
+
+        var frameResult = Result(frameId, (0.0, 100.0)) with
+        {
+            Contours = [Square(1, ContourKind.Outer, 0, 0, 100, 100), Square(2, ContourKind.Hole, 20, 20, 80, 80)],
+        };
+        var otherResult = Result(otherId, (0.0, 100.0)) with
+        {
+            Contours = [Square(1, ContourKind.Outer, 200, 200, 220, 220)],   // izvan okvira
+        };
+
+        var sp = new SheetProgramComposer(new IdentityTransform())
+            .Compose(new NestingLayout { Sheets = [sheet] }, [frameResult, otherResult]).ShouldHaveSingleItem();
+
+        sp.Placements.Select(p => p.Id).ToList().ShouldBe([frame.Id, other.Id]);
     }
 
     [Fact]

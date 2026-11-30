@@ -78,7 +78,7 @@
         </MenuBarItem>
         <!-- Opcije: samo postavke JOB-a (boje sučelja JOB-a); CAD opcije ostaju u CAD izborniku Alati. -->
         <MenuBarItem Title="Opcije">
-          <MenuFlyoutItem x:Name="JobMenuOptions" Text="Boje sučelja JOB-a…" Click="OnJobOptionsClick" />
+          <MenuFlyoutItem x:Name="JobMenuOptions" Text="Opcije JOB-a…" Click="OnJobOptionsClick" ToolTipService.ToolTip="Nova pozicija (zadani stroj i materijal), logotip izvještaja, boje sučelja JOB-a" />
         </MenuBarItem>
       </MenuBar>
 
@@ -1943,6 +1943,14 @@
                       <TextBlock Text="{x:Bind ViewModel.Nesting.SheetPartSpacingSourceText, Mode=OneWay}" FontSize="11"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+                      <TextBlock Text="Razmak u rupi (% razmaka)" FontSize="12" Margin="0,4,0,0"
+                                 ToolTipService.ToolTip="Razmak komada unutar rupe ili udubine drugog komada, kao postotak razmaka komada (100 = pun razmak). Manje = bolje iskorištenje materijala." />
+                      <TextBox Text="{x:Bind ViewModel.Nesting.SheetHoleSpacingText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                               KeyDown="OnSheetSpacingKeyDown" />
+
+                      <CheckBox Content="Za sve limove isto" Margin="0,6,0,0"
+                                IsChecked="{x:Bind ViewModel.Nesting.SheetApplyToAll, Mode=TwoWay}"
+                                ToolTipService.ToolTip="Margina, razmak i razmak u rupi vrijede za sve limove; novi lim preuzima postavljeno pravilo" />
                       <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Content="Primijeni"
                               Command="{x:Bind ViewModel.Nesting.ApplySheetSpacingCommand}"
                               ToolTipService.ToolTip="Postavi upisane vrijednosti za ovaj lim (Enter)" />
@@ -2328,14 +2336,21 @@
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <TextBlock
             Grid.Column="0" VerticalAlignment="Center"
             Style="{ThemeResource CaptionTextBlockStyle}"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Text="OUTPUT CONSOLE" />
+        <!-- Cijeli sadržaj konzole u međuspremnik (npr. poruke nestinga s trajanjem, za prijavu problema). -->
         <Button
-            Grid.Column="1" Padding="8,2"
+            Grid.Column="1" Padding="8,2" Margin="0,0,6,0"
+            Click="OnConsoleCopyClick"
+            ToolTipService.ToolTip="Kopiraj sve retke konzole u međuspremnik"
+            Content="Kopiraj" FontSize="12" />
+        <Button
+            Grid.Column="2" Padding="8,2"
             Command="{x:Bind Console.ClearCommand}"
             Content="Očisti" FontSize="12" />
       </Grid>
@@ -2353,7 +2368,7 @@
         </ListView.ItemContainerStyle>
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="vm:LogLine">
-            <TextBlock FontFamily="Consolas" FontSize="12" TextWrapping="NoWrap">
+            <TextBlock FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True">
               <Run Text="{x:Bind Timestamp}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
               <Run Text="{x:Bind Level}" />
               <Run Text="{x:Bind Text}" />

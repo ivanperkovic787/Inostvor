@@ -13,7 +13,7 @@ public sealed class PartExportTests
         => new(id, new Polyline2(segments), "0", ContourKind.Outer, true);
 
     [Fact]
-    public void Lines_and_arcs_become_cad_lines_and_arcs()
+    public void Closed_contour_becomes_one_closed_polyline_and_full_circle_a_circle()
     {
         var square = Of(
             0,
@@ -25,9 +25,33 @@ public sealed class PartExportTests
 
         var document = MainViewModel.ContoursToDocument([square, circle]);
 
-        document.Entities.OfType<CadLine>().Count().ShouldBe(4);
-        document.Entities.OfType<CadArc>().Count().ShouldBe(1);
+        // Deepnest i slični programi: zatvoreni obris kao JEDNA zatvorena polilinija, rupa kao CIRCLE (ne ARC 0°→0°).
+        var outline = document.Entities.OfType<CadPolyline>().ShouldHaveSingleItem();
+        outline.Closed.ShouldBeTrue();
+        outline.Vertices.Count.ShouldBe(4);
+        outline.Vertices.ShouldAllBe(v => v.Bulge == 0.0);
+        var hole = document.Entities.OfType<CadCircle>().ShouldHaveSingleItem();
+        hole.Radius.ShouldBe(2.0);
+        hole.Center.X.ShouldBe(5.0);
+        document.Entities.OfType<CadArc>().ShouldBeEmpty();
+        document.Entities.OfType<CadLine>().ShouldBeEmpty();
         document.Entities.ShouldAllBe(e => e.Layer == MainViewModel.PartExportLayer);
+    }
+
+    [Fact]
+    public void Arc_in_a_closed_contour_becomes_a_bulge()
+    {
+        // Pola kruga (CCW, 180°) zatvoren promjerom: izbočenje tan(π/4) = 1.
+        var half = Of(
+            0,
+            new ArcSeg(new Point2(0, 0), 5, 0, Math.PI),
+            new LineSeg(new Point2(-5, 0), new Point2(5, 0)));
+
+        var outline = MainViewModel.ContoursToDocument([half]).Entities.OfType<CadPolyline>().ShouldHaveSingleItem();
+
+        outline.Closed.ShouldBeTrue();
+        outline.Vertices[0].Bulge.ShouldBe(1.0, 1e-9);
+        outline.Vertices[1].Bulge.ShouldBe(0.0);
     }
 
     [Fact]

@@ -45,6 +45,12 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IShapeTemplate>(template);
         }
 
+        // Novi radionički katalog (shop.*): Lantek oznake mjera + shema s kotama (IShapeDimensioned).
+        foreach (var template in ShopShapes.Create())
+        {
+            services.AddSingleton<IShapeTemplate>(template);
+        }
+
         services.AddSingleton<IShapeTemplateCatalog, ShapeTemplateCatalog>();
 
         return services;

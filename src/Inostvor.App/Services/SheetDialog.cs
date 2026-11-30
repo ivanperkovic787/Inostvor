@@ -25,7 +25,7 @@ public sealed class SheetDialog : ISheetDialog
     }
 
     public Task<SheetDefinition?> AskAsync(string material, double thicknessMm)
-        => ShowAsync("Dodaj lim", "Dodaj", material, thicknessMm, 2000, 1000, 1);
+        => ShowAsync("Dodaj lim", "Dodaj", material, thicknessMm, 2000, 1000, 0); // 0 = neograničeno (zadano)
 
     /// <summary>
     /// N2c: ista forma, popunjena vrijednostima postojeće zalihe. Promjena ovdje vrijedi za SVU količinu te
@@ -57,7 +57,7 @@ public sealed class SheetDialog : ISheetDialog
 
         var width = NumberBox("Širina (mm)", initialWidth);
         var height = NumberBox("Visina (mm)", initialHeight);
-        var quantity = NumberBox("Količina", initialQuantity);
+        var quantity = NumberBox("Količina *", initialQuantity);
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 280 };
         panel.Children.Add(new TextBlock
@@ -75,6 +75,13 @@ public sealed class SheetDialog : ISheetDialog
         panel.Children.Add(width.Container);
         panel.Children.Add(height.Container);
         panel.Children.Add(quantity.Container);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "* 0 = neograničena količina (složit će se onoliko limova koliko treba)",
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+        });
 
         var dialog = new ContentDialog
         {

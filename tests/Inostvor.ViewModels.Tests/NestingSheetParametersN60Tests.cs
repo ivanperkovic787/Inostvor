@@ -282,6 +282,7 @@ public sealed class NestingSheetParametersN60Tests
     public void DvaLimaIsteZalihe_SvakiKoristiSvojeVrijednosti()
     {
         var (nesting, stock) = BuildDvaStroja();
+        nesting.SheetApplyToAll = false;   // ovaj test provjerava vrijednosti PO LIMU (kvačica „Za sve limove isto" isključena)
 
         nesting.OpenSheetFor(nesting.Groups[0], stock);
         nesting.SetOpenSheetSpacing(40.0, 5.0);

@@ -111,9 +111,9 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
 
     private async Task AddShapeFromCatalogAsync()
     {
-        // ADR-017 Faza B: vizualni katalog (piktogrami po kategorijama) vraća Id odabranog oblika.
-        var id = await _shapeCatalog.PickShapeAsync().ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(id))
+        // Novi katalog predložaka: odabir oblika + mjere (shema s kotama), ili crtež iz „Mojih predložaka".
+        var pick = await _shapeCatalog.PickAsync().ConfigureAwait(true);
+        if (pick is null || (string.IsNullOrWhiteSpace(pick.TemplateId) && string.IsNullOrWhiteSpace(pick.DrawingPath)))
         {
             return;
         }
@@ -129,7 +129,11 @@ internal sealed class JobExplorerProvider : IExplorerNodeProvider
             }
         }
 
-        var item = _job.AddShapePart(id);
+        var item = !string.IsNullOrWhiteSpace(pick.DrawingPath)
+            ? _job.AddDxfPart(pick.DrawingPath, pick.Name)
+            : pick.Values is { } values
+                ? _job.AddShapePart(pick.TemplateId!, values, pick.Name)
+                : _job.AddShapePart(pick.TemplateId!);
         if (classification is not null)
         {
             _job.ClassifyImportedParts([item], classification);

@@ -19,6 +19,7 @@ public sealed class PlacementPairCache
     private HashSet<(int, int)> _prevSpacing = [];
     private double _prevLimit = double.NaN;
     private double _prevThreshold = double.NaN;
+    private double _prevNested = double.NaN;
 
     /// <summary>Koliko je parova za koliziju izračunato u zadnjem <see cref="Analyze"/> (za mjerenje i testove).</summary>
     public int LastOverlapPairsComputed { get; private set; }
@@ -35,13 +36,17 @@ public sealed class PlacementPairCache
         _prevSpacing = [];
         _prevLimit = double.NaN;
         _prevThreshold = double.NaN;
+        _prevNested = double.NaN;
     }
 
     /// <summary>
     /// Označi komade u koliziji i komade s povredom razmaka. <paramref name="spacingLimit"/> &lt;= 0 isključuje provjeru razmaka;
     /// inače je par povreda ako nema koliziju, okviri su bliži od limita i <c>MinimumDistance(b, limit) &lt; spacingThreshold</c>.
+    /// Za par u kojem gabarit jednog komada leži unutar gabarita drugog (komad u rupi) vrijedi
+    /// <paramref name="nestedSpacingThreshold"/> (ako je zadan), najviše <paramref name="spacingThreshold"/>.
     /// </summary>
-    public (bool[] Collides, bool[] Spacing) Analyze(IReadOnlyList<PlacedMetal> metals, double spacingLimit, double spacingThreshold)
+    public (bool[] Collides, bool[] Spacing) Analyze(
+        IReadOnlyList<PlacedMetal> metals, double spacingLimit, double spacingThreshold, double? nestedSpacingThreshold = null)
     {
         ArgumentNullException.ThrowIfNull(metals);
         var n = metals.Count;
@@ -145,7 +150,8 @@ public sealed class PlacementPairCache
         var spacingOn = spacingLimit > 0.0;
         if (spacingOn)
         {
-            var carry = usable && _prevLimit.Equals(spacingLimit) && _prevThreshold.Equals(spacingThreshold);
+            var carry = usable && _prevLimit.Equals(spacingLimit) && _prevThreshold.Equals(spacingThreshold)
+                && _prevNested.Equals(nestedSpacingThreshold ?? double.NaN);
             if (carry)
             {
                 foreach (var (a, b) in _prevSpacing)
@@ -167,7 +173,11 @@ public sealed class PlacementPairCache
                     return;
                 }
 
-                if (a.MinimumDistance(b, spacingLimit) < spacingThreshold)
+                var prag = nestedSpacingThreshold is { } ugnijezden
+                    && (a.Bounds.Contains(b.Bounds) || b.Bounds.Contains(a.Bounds))
+                    ? Math.Min(ugnijezden, spacingThreshold)
+                    : spacingThreshold;
+                if (a.MinimumDistance(b, spacingLimit) < prag)
                 {
                     spacingSet.Add((i, j));
                 }
@@ -221,6 +231,7 @@ public sealed class PlacementPairCache
         _prevSpacing = spacingSet;
         _prevLimit = spacingOn ? spacingLimit : double.NaN;
         _prevThreshold = spacingOn ? spacingThreshold : double.NaN;
+        _prevNested = nestedSpacingThreshold ?? double.NaN;
         return (collides, spacing);
     }
 }

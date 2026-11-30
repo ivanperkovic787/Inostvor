@@ -458,6 +458,7 @@ public sealed partial class CanvasView : UserControl
 
         PathToggle.Visibility = Visibility.Collapsed;
         CreatePathButton.Visibility = Visibility.Collapsed;
+        UnplacedBanner.Visibility = Visibility.Collapsed;
     }
 
     // Single Part: oko samo skriva crtanje putanje (simulacija i G-kod ostaju netaknuti). Statično kao i Kerf.
@@ -542,7 +543,7 @@ public sealed partial class CanvasView : UserControl
     private void OnNestingPathPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(NestingViewModel.IsPathVisible) or nameof(NestingViewModel.CanTogglePath)
-            or nameof(NestingViewModel.PathToggleReason) && Context is { } host)
+            or nameof(NestingViewModel.PathToggleReason) or nameof(NestingViewModel.UnplacedWarning) && Context is { } host)
         {
             SyncPathToggle(host);
         }
@@ -550,6 +551,7 @@ public sealed partial class CanvasView : UserControl
 
     private void SyncPathToggle(ICanvasHost host)
     {
+        UnplacedBanner.Visibility = Visibility.Collapsed;
         if (host is SinglePartHost)
         {
             CreatePathButton.Visibility = Visibility.Collapsed;
@@ -568,6 +570,13 @@ public sealed partial class CanvasView : UserControl
         }
 
         var vm = nesting.Nesting;
+        if (vm.UnplacedWarning.Length > 0)
+        {
+            UnplacedBanner.Visibility = Visibility.Visible;
+            UnplacedText.Text = vm.UnplacedWarning;
+            ToolTipService.SetToolTip(UnplacedBanner, vm.UnplacedDetails);
+        }
+
         CreatePathButton.Visibility = Visibility.Visible;
         CreatePathButton.IsEnabled = vm.CanTogglePath;
         ToolTipService.SetToolTip(CreatePathButton, vm.CanTogglePath ? "Izradi putanju reza lima i prikaži je" : vm.PathToggleReason);

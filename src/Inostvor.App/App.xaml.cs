@@ -27,6 +27,10 @@ public partial class App : Application
     private IHost? _host;
     private MainWindow? _window;
 
+    /// <summary>Ručka glavnog prozora (za birače datoteka iz dijaloga); 0 dok prozor ne postoji.</summary>
+    internal static nint MainWindowHandle
+        => ((App)Current)._window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
+
     public App()
     {
         InitializeComponent();
@@ -158,9 +162,14 @@ public partial class App : Application
         // ADR-017 Faza B: vizualni katalog oblika (piktogrami). ViewModel gradi preview scene iz
         // Generate(Default); picker ih renderira u sličice i prikaže dijalog.
         builder.Services.AddTransient<ShapeCatalogViewModel>();
+        // „Moji predlošci" + skriveni ugrađeni oblici + zadnje mjere: jedna mapa (prenosi se kopiranjem).
+        builder.Services.AddSingleton(new UserTemplateStore(Path.Combine(CadUserSettings.Directory, "predlosci")));
         builder.Services.AddSingleton<IShapeCatalogPicker>(sp => new ShapeCatalogPicker(
             () => sp.GetRequiredService<ShapeCatalogViewModel>(),
-            () => ((App)Current)._window?.Content?.XamlRoot));
+            () => ((App)Current)._window?.Content?.XamlRoot,
+            sp.GetRequiredService<UserTemplateStore>(),
+            () => sp.GetService<IFilePickerService>(),
+            () => sp.GetService<IDxfImporter>()));
 
         // ADR-033 korak 4: dijalog klasifikacije uvoza (Stroj/Materijal/Debljina/Količina).
         builder.Services.AddSingleton<IImportClassificationDialog>(sp => new ImportClassificationDialog(

@@ -1921,15 +1921,35 @@ public sealed partial class NestingViewModel : ObservableObject
         CancellationToken cancellationToken)
     {
         var producent = _nfpBuilder!;
-        var ulaz = new NfpPreparationInput
-        {
-            Parts = [.. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value })],
-            RotationsDegrees = plan.Ulaz.AllowedRotationsDegrees,
-            Options = plan.Opcije,
-            AdditionalVariants = plan.DodatneVarijante,
-        };
 
-        var razrjesenje = producent.ResolveVariants(ulaz, cancellationToken);
+        // Paketi (dva ista nepravokutna komada „na preklop") ulaze u NFP kao sintetički komadi — isto kao u Popuni.
+        var paketi = PaketiZaRaspored(plan);
+        NfpVariantResolution Razrijesi() => producent.ResolveVariants(
+            new NfpPreparationInput
+            {
+                Parts =
+                [
+                    .. plan.Konture.Select(k => new NfpPartContours { PartId = k.Key, Contours = k.Value }),
+                    .. paketi.Values.Select(p => new NfpPartContours { PartId = p.PackageId, Contours = p.Hull }),
+                ],
+                RotationsDegrees = plan.Ulaz.AllowedRotationsDegrees,
+                Options = plan.Opcije,
+                AdditionalVariants = plan.DodatneVarijante,
+            },
+            cancellationToken);
+
+        var razrjesenje = Razrijesi();
+        var losiPaketi = paketi.Where(p => razrjesenje.UnresolvedPartIds.Contains(p.Value.PackageId)).Select(p => p.Key).ToList();
+        if (losiPaketi.Count > 0)
+        {
+            foreach (var partId in losiPaketi)
+            {
+                paketi.Remove(partId);
+            }
+
+            razrjesenje = Razrijesi();
+        }
+
         if (!razrjesenje.IsComplete)
         {
             return RadRasporeda.NijeRijeseno(razrjesenje);   // 0 NFP parova
@@ -1946,17 +1966,129 @@ public sealed partial class NestingViewModel : ObservableObject
         Volatile.Write(ref _uRupamaRaspored, 0);
         Volatile.Write(ref _rasporedRelocateTicks, 0);
         var mjerac = System.Diagnostics.Stopwatch.StartNew();
-        var prvi = strategija.Arrange(plan.Ulaz, izvor, napredak, cancellationToken);
+        var prvi = RasporediSPaketima(strategija, plan, paketi, izvor, napredak, cancellationToken);
 
         // NoChange = komadi su već točno gdje bi ih prolaz 1 stavio; „Komad u rupi" ih svejedno smije premjestiti.
         var osnova = prvi.Outcome == SheetArrangeOutcome.NoChange && plan.URupe
             ? SheetArrangeResult.Success(plan.Ulaz.Placements)
             : prvi;
         var gotov = plan.URupe && osnova.Outcome == SheetArrangeOutcome.Success
-            ? DvoprolaznoURupe(strategija, plan, izvor, osnova, prvi, cancellationToken)
+            ? DvoprolaznoURupe(strategija, plan, paketi, izvor, osnova, prvi, cancellationToken)
             : prvi;
         Volatile.Write(ref _rasporedTicks, mjerac.ElapsedTicks);
         return RadRasporeda.Gotov(gotov);
+    }
+
+    /// <summary>Paketi za „Presloži lim" / „Rasporedi sve": pozicije s barem dva nezrcaljena kandidata (vidi <see cref="PairBlocks"/>).</summary>
+    private static Dictionary<Guid, PairBlocks.Package> PaketiZaRaspored(PlanRasporeda plan)
+    {
+        var paketi = new Dictionary<Guid, PairBlocks.Package>();
+        var kutovi = plan.Ulaz.AllowedRotationsDegrees;
+        if (!PairBlocks.ClosedUnderHalfTurn(kutovi))
+        {
+            return paketi;
+        }
+
+        foreach (var g in plan.Ulaz.Placements.GroupBy(p => p.PartId))
+        {
+            if (g.Count() < 2 || g.Any(p => p.Mirror != MirrorMode.None) || !plan.Konture.TryGetValue(g.Key, out var konture))
+            {
+                continue;
+            }
+
+            var gabariti = new Dictionary<(Guid PartId, double Kut), Aabb>();
+            foreach (var kut in kutovi)
+            {
+                if (PlacementOrientation.Bounds(new Placement { PartId = g.Key, SheetId = Guid.Empty, RotationDegrees = kut }, konture) is { } b)
+                {
+                    gabariti[(g.Key, kut)] = b;
+                }
+            }
+
+            if (PairBlocks.TryPackage(g.Key, konture, gabariti, kutovi, plan.Ulaz.SpacingBetweenPartsMm) is { } paket)
+            {
+                paketi[g.Key] = paket;
+            }
+        }
+
+        return paketi;
+    }
+
+    /// <summary>
+    /// Raspored s paketima: parovi kandidata iste pozicije postaju jedan paket (ljuska para), NFP slaže pakete i pojedinačne
+    /// komade, a svaki paket se zatim raspakira u svoja DVA kandidata (zadržavaju svoj <see cref="Placement.Id"/>). Ako s
+    /// paketima ne stane sve, raspored se ponavlja bez paketa (paketi se razbijaju) — nikad lošije od dosadašnjeg.
+    /// </summary>
+    private static SheetArrangeResult RasporediSPaketima(
+        INfpSheetArrangeStrategy strategija,
+        PlanRasporeda plan,
+        Dictionary<Guid, PairBlocks.Package> paketi,
+        INfpProvider izvor,
+        IProgress<SheetArrangeProgress>? napredak,
+        CancellationToken token)
+    {
+        if (paketi.Count == 0)
+        {
+            return strategija.Arrange(plan.Ulaz, izvor, napredak, token);
+        }
+
+        var kutovi = plan.Ulaz.AllowedRotationsDegrees;
+        var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>(plan.Ulaz.OrientedBounds);
+        var parovi = new Dictionary<Guid, (Placement A, Placement B, PairBlocks.Package Paket)>();
+        var kandidati = new List<Placement>(plan.Ulaz.Placements.Count);
+        foreach (var g in plan.Ulaz.Placements.GroupBy(p => p.PartId))
+        {
+            var lista = g.ToList();
+            if (!paketi.TryGetValue(g.Key, out var paket))
+            {
+                kandidati.AddRange(lista);
+                continue;
+            }
+
+            var i = 0;
+            for (; i + 1 < lista.Count; i += 2)
+            {
+                var k = new Placement { PartId = paket.PackageId, SheetId = lista[i].SheetId, Position = lista[i].Position };
+                foreach (var kut in kutovi)
+                {
+                    if (PlacementOrientation.Bounds(new Placement { PartId = paket.PackageId, SheetId = Guid.Empty, RotationDegrees = kut }, paket.Hull) is { } b)
+                    {
+                        okviri[new SheetArrangeOrientationKey(k.Id, kut)] = b;
+                    }
+                }
+
+                parovi[k.Id] = (lista[i], lista[i + 1], paket);
+                kandidati.Add(k);
+            }
+
+            if (i < lista.Count)
+            {
+                kandidati.Add(lista[i]);
+            }
+        }
+
+        var sPaketima = strategija.Arrange(plan.Ulaz with { Placements = kandidati, OrientedBounds = okviri }, izvor, napredak, token);
+        if (sPaketima.Outcome != SheetArrangeOutcome.Success)
+        {
+            token.ThrowIfCancellationRequested();
+            return strategija.Arrange(plan.Ulaz, izvor, napredak, token);
+        }
+
+        var rezultat = new List<Placement>(plan.Ulaz.Placements.Count);
+        foreach (var p in sPaketima.Placements)
+        {
+            if (!parovi.TryGetValue(p.Id, out var par))
+            {
+                rezultat.Add(p);
+                continue;
+            }
+
+            var (a, b) = PairBlocks.Expand(p, par.Paket, plan.Konture[par.Paket.PartId]);
+            rezultat.Add(par.A with { Position = a.Position, RotationDegrees = a.RotationDegrees, Mirror = a.Mirror, BoundingBox = a.BoundingBox });
+            rezultat.Add(par.B with { Position = b.Position, RotationDegrees = b.RotationDegrees, Mirror = b.Mirror, BoundingBox = b.BoundingBox });
+        }
+
+        return SheetArrangeResult.Success(rezultat);
     }
 
     private int _uRupamaRaspored;
@@ -1988,6 +2120,7 @@ public sealed partial class NestingViewModel : ObservableObject
     private SheetArrangeResult DvoprolaznoURupe(
         INfpSheetArrangeStrategy strategija,
         PlanRasporeda plan,
+        Dictionary<Guid, PairBlocks.Package> paketi,
         INfpProvider izvor,
         SheetArrangeResult prvi,
         SheetArrangeResult original,
@@ -2035,8 +2168,11 @@ public sealed partial class NestingViewModel : ObservableObject
             }
             else
             {
-                drugi = strategija.Arrange(
-                    plan.Ulaz with { Placements = slobodni, Fixed = fiksniSada },
+                // I drugi prolaz slaže u pakete (parovi trokuta ostaju parovi).
+                drugi = RasporediSPaketima(
+                    strategija,
+                    plan with { Ulaz = plan.Ulaz with { Placements = slobodni, Fixed = fiksniSada } },
+                    paketi,
                     izvor,
                     null,
                     token);
@@ -2523,10 +2659,14 @@ public sealed partial class NestingViewModel : ObservableObject
             // Unutarnji komad se reže prije komada u čijoj je rupi.
             novaPloca = novaPloca with { Placements = [.. PartInHoleFiller.InnerBeforeHost(novaPloca, plan.Konture)] };
         }
+
+        // Prazni limovi iste grupe (npr. lim s kojeg su obrisani svi komadi) nestaju s rasporedom — inače brojač „2/2"
+        // pokazuje lim na kojem nema ničega. Raspoređivani lim ostaje uvijek.
+        layout = BezPraznihLimova(layout, sheet.Id, out var uklonjeniLimovi);
         ReplaceSheet(
             layout,
             novaPloca,
-            countsChanged: plan.Novi.Count > 0,
+            countsChanged: plan.Novi.Count > 0 || uklonjeniLimovi > 0,
             description: plan.Opseg switch
             {
                 OpsegRasporeda.Odabrano => "Raspored odabranih",
@@ -2944,6 +3084,17 @@ public sealed partial class NestingViewModel : ObservableObject
     [ObservableProperty]
     private string _sheetPartSpacingText = "";
 
+    /// <summary>Razmak unutar rupe/udubine kao postotak razmaka komada (0 do 100).</summary>
+    [ObservableProperty]
+    private string _sheetHoleSpacingText = "";
+
+    /// <summary>
+    /// Kvačica „Za sve limove isto": promjena margine, razmaka i razmaka u rupi vrijedi za SVE limove rasporeda (jedan korak
+    /// povijesti), a novi lim pri otvaranju preuzima ručno postavljeno pravilo. Isključeno = samo otvoreni lim.
+    /// </summary>
+    [ObservableProperty]
+    private bool _sheetApplyToAll = true;
+
     /// <summary>Uređivanje traži otvoren lim i da raspored ne traje.</summary>
     public bool CanEditSheetSpacing => OpenSheet is not null && !IsArranging;
 
@@ -2998,7 +3149,7 @@ public sealed partial class NestingViewModel : ObservableObject
     /// <para>M5: komadi se NE pomiču — obnova samo preračuna S1 (amber) s novim razmakom. Novi razmak ulazi u
     /// sljedeći raspored / ručni smještaj; NFP ključ nosi razmak, pa se keš različitih razmaka nikad ne miješa.</para>
     /// </summary>
-    public void SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm)
+    public void SetOpenSheetSpacing(double edgeMarginMm, double partSpacingMm, double? holeSpacingPercent = null)
     {
         if (!CanEditSheetSpacing || OpenSheet is not { } sheet || _job.NestingLayout is not { } layout)
         {
@@ -3011,15 +3162,22 @@ public sealed partial class NestingViewModel : ObservableObject
             return;
         }
 
+        if (holeSpacingPercent is { } postotak && (!double.IsFinite(postotak) || postotak < 0.0 || postotak > 100.0))
+        {
+            RefreshSheetSpacing();
+            return;
+        }
+
         var updated = sheet with
         {
+            HoleSpacingPercent = holeSpacingPercent ?? sheet.HoleSpacingPercent,
             EdgeMarginMm = edgeMarginMm,
             EdgeMarginSource = edgeMarginMm == sheet.EdgeMarginMm ? sheet.EdgeMarginSource : NestingValueSource.Manual,
             PartSpacingMm = partSpacingMm,
             PartSpacingSource = partSpacingMm == sheet.PartSpacingMm ? sheet.PartSpacingSource : NestingValueSource.Manual,
         };
 
-        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima");
+        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima", SheetApplyToAll);
     }
 
     /// <summary>Primijeni upisane vrijednosti bez zatvaranja flyouta (gumb Primijeni ili Enter).</summary>
@@ -3043,7 +3201,8 @@ public sealed partial class NestingViewModel : ObservableObject
             && TryParseCoordinate(SheetEdgeMarginText, out var margina)
             && TryParseCoordinate(SheetPartSpacingText, out var razmak))
         {
-            SetOpenSheetSpacing(margina, razmak);
+            double? postotakRupe = TryParseCoordinate(SheetHoleSpacingText, out var p) ? p : null;
+            SetOpenSheetSpacing(margina, razmak, postotakRupe);
         }
 
         RefreshSheetSpacing();
@@ -3066,18 +3225,37 @@ public sealed partial class NestingViewModel : ObservableObject
         }
 
         var updated = SheetNestingDefaults.Apply(sheet, _job.Technologies, key.Material, key.ThicknessMm, _job.NestingProfile);
-        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima (tehnologija)");
+        ApplySheetSpacing(layout, sheet, updated, "Margina i razmak lima (tehnologija)", false);
     }
 
-    private void ApplySheetSpacing(NestingLayout layout, NestedSheet sheet, NestedSheet updated, string description)
+    private static NestedSheet SaPravilom(NestedSheet target, NestedSheet rule) => target with
     {
-        if (updated.EdgeMarginMm == sheet.EdgeMarginMm
+        EdgeMarginMm = rule.EdgeMarginMm,
+        EdgeMarginSource = rule.EdgeMarginSource,
+        PartSpacingMm = rule.PartSpacingMm,
+        PartSpacingSource = rule.PartSpacingSource,
+        HoleSpacingPercent = rule.HoleSpacingPercent,
+    };
+
+    private void ApplySheetSpacing(NestingLayout layout, NestedSheet sheet, NestedSheet updated, string description, bool toAll)
+    {
+        var drugiRazlicito = toAll && layout.Sheets.Any(s => s.Id != sheet.Id
+            && (s.EdgeMarginMm != updated.EdgeMarginMm || s.PartSpacingMm != updated.PartSpacingMm
+                || s.HoleSpacingPercent != updated.HoleSpacingPercent));
+        if (!drugiRazlicito
+            && updated.EdgeMarginMm == sheet.EdgeMarginMm
             && updated.EdgeMarginSource == sheet.EdgeMarginSource
             && updated.PartSpacingMm == sheet.PartSpacingMm
-            && updated.PartSpacingSource == sheet.PartSpacingSource)
+            && updated.PartSpacingSource == sheet.PartSpacingSource
+            && updated.HoleSpacingPercent == sheet.HoleSpacingPercent)
         {
             RefreshSheetSpacing();   // ništa novo → nema koraka povijesti
             return;
+        }
+
+        if (toAll)
+        {
+            layout = layout with { Sheets = [.. layout.Sheets.Select(s => s.Id == sheet.Id ? s : SaPravilom(s, updated))] };
         }
 
         // `countsChanged: false` — broj komada se ne mijenja; obnova preračuna S1 s razmakom LIMA (M5: bez pomaka).
@@ -3105,11 +3283,13 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             SheetEdgeMarginText = s.EdgeMarginMm.ToString("0.###", CultureInfo.InvariantCulture);
             SheetPartSpacingText = s.PartSpacingMm.ToString("0.###", CultureInfo.InvariantCulture);
+            SheetHoleSpacingText = s.HoleSpacingPercent.ToString("0.###", CultureInfo.InvariantCulture);
         }
         else
         {
             SheetEdgeMarginText = "";
             SheetPartSpacingText = "";
+            SheetHoleSpacingText = "";
         }
 
         OnPropertyChanged(nameof(SheetSpacingLabel));
@@ -3419,6 +3599,23 @@ public sealed partial class NestingViewModel : ObservableObject
     /// (odluka Ivana): jedna gesta zna mijenjati više stvari odjednom, a `ReplaceSheet` vidi samo rezultat —
     /// iz njega se namjera ne da rekonstruirati. Ovdje se opis samo prenosi.
     /// </param>
+    /// <summary>Raspored bez PRAZNIH limova grupe otvorenog lima (osim <paramref name="zadrzi"/>).</summary>
+    private NestingLayout BezPraznihLimova(NestingLayout layout, Guid zadrzi, out int uklonjeno)
+    {
+        uklonjeno = 0;
+        if (OpenSheetGroupKey is not { } key)
+        {
+            return layout;
+        }
+
+        var zalihe = MatchingSheets(key).Select(s => s.Id).ToHashSet();
+        var ostaju = layout.Sheets
+            .Where(s => s.Id == zadrzi || s.Placements.Count > 0 || s.MachineId != key.MachineId || !zalihe.Contains(s.SheetStockId))
+            .ToList();
+        uklonjeno = layout.Sheets.Count - ostaju.Count;
+        return uklonjeno == 0 ? layout : layout with { Sheets = ostaju };
+    }
+
     private void ReplaceSheet(
         NestingLayout layout, NestedSheet updated, bool countsChanged, string description, bool commitPath = true)
     {
@@ -3529,7 +3726,8 @@ public sealed partial class NestingViewModel : ObservableObject
         var (collides, spacing) = _pairCache.Analyze(
             corrected.ConvertAll(c => c.Metal),
             razmak > SpacingToleranceMm ? razmak : 0.0,
-            razmak - SpacingToleranceMm);
+            razmak - SpacingToleranceMm,
+            sheet.HoleSpacingMm - SpacingToleranceMm);
 
         // S1: POVREDA RAZMAKA — samo parovi BEZ kolizije (crveno ima prednost) čiji su okviri bliži od S; točna
         // udaljenost zasićena na S. Povreda ⇔ d < S − τ (τ = 0,1 mm: NFP rasporedi sami odstupaju do 0,083 mm ispod S,
@@ -3935,9 +4133,11 @@ public sealed partial class NestingViewModel : ObservableObject
                         continue;
                     }
 
+                    // Komad unutar gabarita drugog (u rupi): vrijedi razmak u rupi; inače puni razmak lima.
+                    var najmanjiRazmak = b.Contains(o.Bounds) || o.Bounds.Contains(b) ? sheet.HoleSpacingMm : spacing;
                     if (m.Overlaps(o)
                         || (spacing > SpacingToleranceMm
-                            && m.MinimumDistance(o, spacing) < spacing - SpacingToleranceMm))
+                            && m.MinimumDistance(o, spacing) < najmanjiRazmak - SpacingToleranceMm))
                     {
                         return false;
                     }
@@ -4335,6 +4535,14 @@ public sealed partial class NestingViewModel : ObservableObject
                 group.Key.ThicknessMm,
                 _job.NestingProfile);
 
+            // „Za sve limove isto": novi lim preuzima pravilo koje je operater ručno postavio na postojećem limu.
+            if (SheetApplyToAll
+                && layout.Sheets.FirstOrDefault(s => s.EdgeMarginSource == NestingValueSource.Manual
+                    || s.PartSpacingSource == NestingValueSource.Manual) is { } pravilo)
+            {
+                existing = SaPravilom(existing, pravilo);
+            }
+
             _job.NestingLayout = layout with { Sheets = [.. layout.Sheets, existing] };
         }
 
@@ -4400,12 +4608,14 @@ public sealed partial class NestingViewModel : ObservableObject
 
         if (OpenSheetGroupKey is not { } key)
         {
+            SetUnplaced("", "");
             return;
         }
 
         var group = Groups.FirstOrDefault(g => g.Key == key);
         if (group is null)
         {
+            SetUnplaced("", "");
             return;
         }
 
@@ -4435,6 +4645,8 @@ public sealed partial class NestingViewModel : ObservableObject
             });
         }
 
+        UpdateUnplacedWarning(group, key);
+
         // N5.11 M5: preostale količine su se možda promijenile.
         OnPropertyChanged(nameof(CanArrangeAll));
         ArrangeAllCommand.NotifyCanExecuteChanged();
@@ -4442,6 +4654,86 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // N6.1 §13: raspored se mogao promijeniti (Popuni, Undo, novi lim) — traka limova grupe prati.
         RebuildSheetTabs();
+    }
+
+    /// <summary>
+    /// Kratka crvena poruka (gore desno na limu) dok god neka pozicija grupe otvorenog lima nije složena do kraja;
+    /// prazno = sve je složeno. Prva pozicija s razlogom + „(+N drugih)".
+    /// </summary>
+    public string UnplacedWarning { get; private set; } = "";
+
+    /// <summary>Cijeli popis nesloženih pozicija s razlogom (tooltip crvene poruke).</summary>
+    public string UnplacedDetails { get; private set; } = "";
+
+    private void SetUnplaced(string warning, string details)
+    {
+        if (string.Equals(warning, UnplacedWarning, StringComparison.Ordinal) && string.Equals(details, UnplacedDetails, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        UnplacedWarning = warning;
+        UnplacedDetails = details;
+        OnPropertyChanged(nameof(UnplacedDetails));
+        OnPropertyChanged(nameof(UnplacedWarning));
+    }
+
+    /// <summary>
+    /// Razlog po poziciji: nema lima tog materijala/debljine, komad veći od svakog lima (i zakrenut), stane samo zakrenut,
+    /// potrošena ograničena količina limova, ili jednostavno još nije složeno (Presloži/Popuni).
+    /// </summary>
+    private void UpdateUnplacedWarning(NestingGroupViewModel group, ManufacturingGroupKey key)
+    {
+        var lines = new List<string>();
+        foreach (var strip in OpenSheetParts.Where(p => p.Required > p.Placed))
+        {
+            var missing = strip.Required - strip.Placed;
+            var name = strip.Item.Name;
+            string reason;
+            if (group.Sheets.Count == 0)
+            {
+                reason = string.Create(CultureInfo.InvariantCulture, $"nema lima {key.Material} {key.ThicknessMm:0.##} mm — dodaj lim");
+            }
+            else if (!strip.Item.HasGeometry)
+            {
+                reason = "pozicija nema geometriju";
+            }
+            else
+            {
+                var b = strip.Item.PreviewScene.Bounds;
+                double w = b.Width, h = b.Height;
+                bool Fits(SheetStock s, double a, double c) => a <= s.Width + 1e-6 && c <= s.Height + 1e-6;
+                var straight = group.Sheets.Any(s => Fits(s, w, h));
+                var rotated = group.Sheets.Any(s => Fits(s, h, w));
+                var biggest = group.Sheets.OrderByDescending(s => s.Width * s.Height).First();
+                var limited = group.Sheets.All(s => s.Quantity > 0)
+                    && group.Sheets.All(s => (_job.NestingLayout?.Sheets ?? []).Count(n => n.SheetStockId == s.Id && n.MachineId == key.MachineId) >= s.Quantity);
+                reason = !straight && !rotated
+                    ? string.Create(CultureInfo.InvariantCulture, $"veći od lima {biggest.Width:0.#} × {biggest.Height:0.#} (komad {w:0.#} × {h:0.#} mm)")
+                    : !straight
+                        ? "stane samo zakrenut za 90° (uključi 90°)"
+                        : limited
+                            ? "nema više limova (sve količine potrošene) — povećaj količinu ili dodaj lim"
+                            : "nije složeno — Presloži ili Popuni";
+            }
+
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"{missing} kom — {name}: {reason}"));
+        }
+
+        if (lines.Count == 0)
+        {
+            SetUnplaced("", "");
+            return;
+        }
+
+        var total = OpenSheetParts.Sum(p => Math.Max(0, p.Required - p.Placed));
+        var head = string.Create(CultureInfo.InvariantCulture, $"Nije složeno: {lines[0]}");
+        if (lines.Count > 1)
+        {
+            head += string.Create(CultureInfo.InvariantCulture, $" (+{lines.Count - 1} drugih, ukupno {total} kom)");
+        }
+
+        SetUnplaced(head, "Nije složeno na limove:" + Environment.NewLine + string.Join(Environment.NewLine, lines));
     }
 
     /// <summary>

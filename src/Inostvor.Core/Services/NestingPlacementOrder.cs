@@ -28,7 +28,10 @@ internal static class NestingPlacementOrder
     public static List<Placement> Ffd(SheetArrangeInput input)
         => [.. input.Placements
             .Select(p => (Placement: p, Max: MaxStranica(input, p.Id), Min: MinStranica(input, p.Id)))
-            .OrderByDescending(k => k.Max)
+            .OrderBy(k => input.PartPriority is { } prioritet && prioritet.TryGetValue(k.Placement.PartId, out var rang)
+                ? rang
+                : input.PartPriority is null ? 0 : int.MaxValue)
+            .ThenByDescending(k => k.Max)
             .ThenByDescending(k => k.Min)
             .ThenBy(k => k.Placement.PartId)
             .ThenBy(k => k.Placement.Id)

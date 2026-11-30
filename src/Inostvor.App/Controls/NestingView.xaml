@@ -80,6 +80,20 @@
                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
 
                 <!-- N2b-1: limovi grupe kao klikabilni čipovi — klik otvara canvas tog lima. -->
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                <!-- PONIŠTI NESTING ove grupe: lijevo od lima br. 1 (traži potvrdu, Undo vraća). -->
+                <Border Background="Transparent" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
+                  <Button Click="OnResetGroupNestingClick" Tag="{x:Bind GroupId}" Width="40" Height="32" Padding="0">
+                    <Viewbox Width="24" Height="24"><Canvas Width="16" Height="16">
+                      <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                      <Rectangle Canvas.Left="3" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                      <Ellipse Canvas.Left="7.6" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
+                      <Path Data="M3,12 L4.6,8.4 L6.2,12 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" StrokeLineJoin="Round" />
+                      <Path Data="M1.5,2.5 L14.5,13.5 M14.5,2.5 L1.5,13.5" Stroke="#E53935" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Canvas></Viewbox>
+                  </Button>
+                </Border>
                 <ItemsControl ItemsSource="{x:Bind Sheets}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -111,6 +125,7 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </StackPanel>
                 <ItemsControl ItemsSource="{x:Bind Parts}"
                               ItemTemplate="{StaticResource NestingTileTemplate}">
                   <ItemsControl.ItemsPanel>
