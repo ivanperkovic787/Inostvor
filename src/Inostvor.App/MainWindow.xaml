@@ -146,7 +146,8 @@
       </Button>
       <AppBarSeparator />
       <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. Redoslijed: Single Part, Nesting, CAD. -->
-      <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}"
+      <!-- Tri ulazna gumba (Single Part, Nesting, CAD): ISTA veličina, 2× veća od ostalih gumba u traci; sadržaj je crtež, ne ikona fonta. -->
+      <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}" Width="96" Height="64" Padding="0"
               ToolTipService.ToolTip="Otvori Single Part. Ako je označena točno jedna pozicija — otvara odmah nju; inače ponudi izbor otvorenih pozicija. (Brzi put: desni klik na poziciju → Single Part.)">
         <Button.Resources>
           <SolidColorBrush x:Key="ButtonBackground" Color="#B5483E" />
@@ -156,13 +157,13 @@
           <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
           <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
         </Button.Resources>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE7C4;" FontSize="14" />
-          <TextBlock Text="Single Part" />
-        </StackPanel>
+        <!-- „1" fonta sa serifom na bazi (Times New Roman). TrimToBaseline: donji rub teksta = bazna linija, pa je
+             ista donja baza kod sva tri gumba (isti donji razmak). -->
+        <TextBlock Text="1" FontFamily="Verdana" FontWeight="Bold" FontSize="48" TextLineBounds="Tight"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <!-- Nesting N1: ulaz u Nesting mode. NE traži odabranu poziciju — nesting je operacija nad CIJELIM poslom. -->
-      <Button Command="{x:Bind ViewModel.EnterNestingModeCommand}"
+      <Button Command="{x:Bind ViewModel.EnterNestingModeCommand}" Width="96" Height="64" Padding="0"
               ToolTipService.ToolTip="Otvori Nesting — pozicije grupirane po stroju, materijalu i debljini.">
         <Button.Resources>
           <SolidColorBrush x:Key="ButtonBackground" Color="#F2F2F2" />
@@ -172,14 +173,16 @@
           <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#202020" />
           <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#202020" />
         </Button.Resources>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE80A;" FontSize="14" />
-          <TextBlock Text="Nesting" />
-        </StackPanel>
+        <!-- Veliko „n" i malo „est" na istoj bazi (isti TextBlock, pa se poravnavaju po baznoj liniji). -->
+        <!-- Tight = okvir teksta od visine velikih slova do bazne linije; „n" je niže od velikih slova, pa gornji Margin spušta
+             vidljivi „n" na sredinu (pola razlike visine velikog slova i x-visine). -->
+        <TextBlock FontFamily="Verdana" TextLineBounds="Tight" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,10">
+          <Run Text="n" FontSize="48" /><Run Text="est" FontSize="20" />
+        </TextBlock>
       </Button>
       <!-- C1 izrez 2: CAD pregled (samo citanje). Ne dira JOB. Naredba se spaja iz code-behinda (vidi napomenu
            uz Single Part Undo/Redo: x:Bind komandi unutar ovih Gridova je ranije rusio CanvasView.Attach). -->
-      <Button x:Name="EnterCadButton"
+      <Button x:Name="EnterCadButton" Width="96" Height="64" Padding="0"
               ToolTipService.ToolTip="Otvori CAD — crtanje i uređivanje DXF crteža bez veze s poslom.">
         <Button.Resources>
           <SolidColorBrush x:Key="ButtonBackground" Color="#3568B8" />
@@ -189,9 +192,16 @@
           <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
           <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
         </Button.Resources>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <FontIcon Glyph="&#xE70F;" FontSize="14" />
-          <TextBlock Text="CAD" />
+        <!-- Šestar (bijeli potezi + narančasti luk, kao u panelu Pozicije) bez pozadine, a ispod natpis CAD. -->
+        <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Viewbox Width="34" Height="34" HorizontalAlignment="Center">
+            <Canvas Width="20" Height="20">
+              <Path Data="M10,5 L4,19 M10,5 L16,19 M10,5 V0.6" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              <Ellipse Canvas.Left="7.9" Canvas.Top="2.9" Width="4.2" Height="4.2" Fill="#FFFFFF" />
+              <Path Data="M3.4,11.8 A10,10 0 0 0 5.2,12.7 M8.2,13.4 A10,10 0 0 0 11.8,13.1 M14.8,11.65 A10,10 0 0 0 18.3,7.2" Stroke="#FF9F1C" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="CAD" FontFamily="Verdana" FontSize="14" FontWeight="Bold" TextLineBounds="Tight" HorizontalAlignment="Center" />
         </StackPanel>
       </Button>
       <AppBarSeparator />

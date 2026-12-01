@@ -103,14 +103,14 @@ internal static class ShopTriangles
 
         yield return Shop.S(
             "tri.rib",
-            "Rebro s izrezom za var",
+            "Rebro s izrezom za zavar",
             C,
             [
                 Shop.Len("b", "Baza", 150),
                 Shop.Len("h", "Visina", 150),
                 Shop.Opt("b1", "Ravni vrh (gore)", 20),
                 Shop.Opt("c", "Ravni kraj (na bazi)", 0),
-                Shop.Opt("k", "Izrez za var u kutu", 15),
+                Shop.Opt("k", "Izrez za zavar u kutu", 15),
                 Shop.Choice("v", "Oblik izreza", ClipKinds),
                 Shop.Opt("d1", "Rupa za olakšanje", 0, group: Shop.GHoles),
                 Shop.Len("x", "Rupa od okomitog ruba", 45, 0.5, group: Shop.GHoles),
@@ -139,7 +139,7 @@ internal static class ShopTriangles
 
                 if (p["k"] >= Math.Min(b, h) / 2)
                 {
-                    return "Izrez za var k je prevelik.";
+                    return "Izrez za zavar k je prevelik.";
                 }
 
                 if (p["d1"] > 0)

@@ -440,4 +440,61 @@ public sealed class PartInHoleFillerTests
             .Contains(result.Placements.Single(p => p.Id == u.Id).BoundingBox).ShouldBeTrue();
         result.Placements.Count.ShouldBe(2);
     }
+
+    // ---- Razmak: 90 % samo prema domaćinu, prema ostalim komadima puni razmak lima -----------------------------
+
+    /// <summary>
+    /// Domaćin u obliku slova C na (100,100), 100×100 (udubina prema desno, ispuna 52 %), komad 62×20 koji u udubini stane samo
+    /// uz desni rub (x 129..191). Susjed 40×40 izvan gabarita domaćina, <paramref name="neighbourX"/> je njegov lijevi rub.
+    /// Razmak lima 10, razmak u rupi 90 % = 9.
+    /// </summary>
+    private static PartInHoleResult RunPocketWithNeighbour(double neighbourX)
+    {
+        var hostPart = Guid.NewGuid();
+        var neighbourPart = Guid.NewGuid();
+        var sheet = new NestedSheet { SheetStockId = Guid.NewGuid(), Width = 500, Height = 500, PartSpacingMm = 10.0, HoleSpacingPercent = 90.0 };
+        var host = new Placement
+        {
+            PartId = hostPart,
+            SheetId = sheet.Id,
+            Position = new Point2(100, 100),
+            BoundingBox = new Aabb(100, 100, 200, 200),
+        };
+        var neighbour = new Placement
+        {
+            PartId = neighbourPart,
+            SheetId = sheet.Id,
+            Position = new Point2(neighbourX, 130),
+            BoundingBox = new Aabb(neighbourX, 130, neighbourX + 40, 170),
+        };
+        var contours = new Dictionary<Guid, IReadOnlyList<Contour>>
+        {
+            [hostPart] = [Polygon(1, ContourKind.Outer, (0, 0), (100, 0), (100, 20), (20, 20), (20, 80), (100, 80), (100, 100), (0, 100))],
+            [neighbourPart] = [Square(1, 0, 0, 40, ContourKind.Outer)],
+        };
+        var guest = Guid.NewGuid();
+        IReadOnlyList<Contour> guestContours = [Polygon(1, ContourKind.Outer, (0, 0), (62, 0), (62, 20), (0, 20))];
+
+        return PartInHoleFiller.Fill(
+            sheet with { Placements = [host, neighbour] },
+            contours,
+            [new PartInHoleCandidate(guest, guestContours, 1)],
+            [0.0],
+            20.0,
+            new Aabb(10, 10, 490, 490));
+    }
+
+    [Fact]
+    public void Guest_in_pocket_keeps_full_spacing_from_a_neighbour_outside_the_host()
+    {
+        // Susjed 9 mm od gosta: prije je prolazilo (razmak u rupi 9 vrijedio je prema SVIM komadima), sad treba puni razmak 10.
+        RunPocketWithNeighbour(neighbourX: 200.0).PlacedTotal.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Guest_in_pocket_is_placed_when_the_neighbour_is_far_enough()
+    {
+        // Susjed 19 mm od gosta: puni razmak je zadovoljen, a prema domaćinu i dalje vrijedi 9 mm.
+        RunPocketWithNeighbour(neighbourX: 210.0).PlacedTotal.ShouldBe(1);
+    }
 }

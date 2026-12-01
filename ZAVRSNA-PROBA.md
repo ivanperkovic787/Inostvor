@@ -161,7 +161,7 @@ Napomene uz popravke
 
 - [ ] Ikona Predložaka (JOB > Predlošci, Pozicije, CAD > TEMPLATE): ploča s rupom i narančastim kotama a, b, d umjesto 4 kvadratića
 - [ ] Promjena teme (Opcije > boje traka svijetla/tamna): ikone izbornika JOB i CAD odmah mijenjaju boju obrisa i vide se na obje pozadine; kartice CAD crteža čitljive na obje
-- [ ] Rebro s izrezom za var: nema retka „v / Oblik izreza", ispod polja k dvije sličice (skošen 45° / lučni); skrivene kad je k = 0
+- [ ] Rebro s izrezom za zavar: nema retka „v / Oblik izreza", ispod polja k dvije sličice (skošen 45° / lučni); skrivene kad je k = 0
 - [ ] Popuni: iste nepravokutne pozicije idu u NFP kao PAKET (dva komada „na preklop", trokuti hipotenuza uz hipotenuzu) i slažu se gdje ima mjesta; kad paket ne stane, razbija se i komadi idu pojedinačno na isti lim
 - [ ] Popuni s 0/90/180 bez 270: poruka savjetuje uključiti 270° (paketi tada mogu ležati i uspravno)
 - [ ] Komad u rupi: prirubnice i ušice (komadi s vlastitom praznom rupom) sada ulaze u rupe okvira — rupe okvira 63/64 više nisu prazne

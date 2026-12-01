@@ -319,7 +319,7 @@ internal static class TemplateValuesDialog
     private static bool IsClipChoice(IReadOnlyList<string> choices)
         => choices.Count == 2 && choices[0] == "Skošen" && choices[1] == "Lučni";
 
-    /// <summary>Izrez za var u kutu: skošen 45° ili lučni (kut dolje lijevo, kao na shemi rebra).</summary>
+    /// <summary>Izrez za zavar u kutu: skošen 45° ili lučni (kut dolje lijevo, kao na shemi rebra).</summary>
     private static Canvas ClipIcon(int type)
     {
         var pts = new PointCollection();
@@ -345,7 +345,7 @@ internal static class TemplateValuesDialog
     }
 
     /// <summary>
-    /// Izbor sličicama (vrsta kuta: oštar, zaobljen, skošen, udubljen, pravokutni izrez; oblik izreza za var: skošen, lučni).
+    /// Izbor sličicama (vrsta kuta: oštar, zaobljen, skošen, udubljen, pravokutni izrez; oblik izreza za zavar: skošen, lučni).
     /// </summary>
     private static StackPanel IconPicker(ShapeParameterDefinition def, IReadOnlyList<string> choices, Dictionary<string, double> values, Action changed, Func<int, Canvas> icon)
     {
