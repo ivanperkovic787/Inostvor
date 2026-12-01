@@ -1187,6 +1187,11 @@ public sealed partial class NestingViewModel
             var lo = Math.Min(hi, ploha.MinY + (metal / Math.Max(1.0, ploha.Width)));
             var donja = lo;
             var bezBlokovaPrije = bezBlokova;
+
+            // Vremenski proračun zbijanja: svaki pokušaj je cijeli Popuni, a na velikim limovima (stotinjak komada) traje
+            // desetak sekundi i najčešće ne spusti vrh ni za centimetar. Kad se proračun potroši, ne započinje se novi pokušaj.
+            const double ProracunZbijanjaSek = 4.0;
+            var satZbijanja = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 foreach (var varijanta in new[] { false, true })
@@ -1194,6 +1199,11 @@ public sealed partial class NestingViewModel
                     bezPaketa = varijanta;
 
                     // Varijanta bez paketa najprije bez granice (može odmah biti niža), pa bisekcija ispod dosad najboljeg vrha.
+                    if (varijanta && satZbijanja.Elapsed.TotalSeconds > ProracunZbijanjaSek)
+                    {
+                        break;
+                    }
+
                     if (varijanta)
                     {
                         granicaY = null;
@@ -1206,7 +1216,7 @@ public sealed partial class NestingViewModel
                     }
 
                     lo = donja;
-                    for (var korak = 0; korak < 6 && hi - lo > 10.0; korak++)
+                    for (var korak = 0; korak < 6 && hi - lo > 10.0 && satZbijanja.Elapsed.TotalSeconds <= ProracunZbijanjaSek; korak++)
                     {
                         token.ThrowIfCancellationRequested();
                         var sredina = (lo + hi) / 2.0;
@@ -1288,7 +1298,7 @@ public sealed partial class NestingViewModel
                         for (var j = 1; j <= 6; j++)
                         {
                             var podjela = ploha.MinX + (j * sirina) + ((j - 1) * razmakZ);
-                            if (podjela + razmakZ + 1.0 >= ploha.MaxX || sat.Elapsed.TotalSeconds > 2.0)
+                            if (podjela + razmakZ + 1.0 >= ploha.MaxX || sat.Elapsed.TotalSeconds > 2.0 || satZbijanja.Elapsed.TotalSeconds > ProracunZbijanjaSek)
                             {
                                 break;
                             }
