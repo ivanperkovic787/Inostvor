@@ -301,6 +301,69 @@ public sealed class NestingSheetParametersN60Tests
         nesting.OpenSheet!.EdgeMarginMm.ShouldBe(40.0, "prvi lim zadržava svoju vrijednost");
     }
 
+    /// <summary>Kvačica „Za sve limove isto": margina, razmak i postotak rupe prenose se na SVE limove, jednim korakom.</summary>
+    [Fact]
+    public void ZaSveLimoveIsto_PrenosiMarginuRazmakIPostotakRupeNaDrugiLim()
+    {
+        var (nesting, stock) = BuildDvaStroja();
+        nesting.SheetApplyToAll = true;
+
+        nesting.OpenSheetFor(nesting.Groups[0], stock);
+        nesting.OpenSheetFor(nesting.Groups[1], stock);
+        var drugiLim = nesting.OpenSheet!.Id;
+        nesting.OpenSheetFor(nesting.Groups[0], stock);
+        nesting.OpenSheet!.Id.ShouldNotBe(drugiLim, "preduvjet: dva različita lima");
+
+        nesting.SetOpenSheetSpacing(40.0, 7.0, 60.0);
+
+        nesting.OpenSheetFor(nesting.Groups[1], stock);
+        nesting.OpenSheet!.Id.ShouldBe(drugiLim);
+        nesting.OpenSheet.EdgeMarginMm.ShouldBe(40.0);
+        nesting.OpenSheet.PartSpacingMm.ShouldBe(7.0);
+        nesting.OpenSheet.HoleSpacingPercent.ShouldBe(60.0);
+    }
+
+    // ---- Razmak unutar rupe (postotak razmaka komada) ------------------------------------------------------
+
+    [Fact]
+    public void PostotakRupe_Zadano90_PrikazujeSeUPoljuFlyouta()
+    {
+        var nesting = Build(NestingProfile.Default, [], postavi: false);
+
+        nesting.OpenSheet!.HoleSpacingPercent.ShouldBe(90.0);
+        nesting.BeginSheetSpacingEdit();
+        nesting.SheetHoleSpacingText.ShouldBe("90");
+    }
+
+    [Fact]
+    public void PostotakRupe_ValjanUnos_Primjenjuje()
+    {
+        var nesting = Build(NestingProfile.Default, [], postavi: false);
+
+        nesting.SetOpenSheetSpacing(20.0, 5.0, 70.0);
+
+        nesting.OpenSheet!.HoleSpacingPercent.ShouldBe(70.0);
+        nesting.OpenSheet.HoleSpacingMm.ShouldBe(3.5, 1e-9);
+        nesting.SheetHoleSpacingText.ShouldBe("70");
+    }
+
+    [Theory]
+    [InlineData(120.0)]
+    [InlineData(-1.0)]
+    [InlineData(double.NaN)]
+    public void PostotakRupe_NevaljanUnos_LimNetaknut(double postotak)
+    {
+        var nesting = Build(NestingProfile.Default, [], postavi: false, out var job);
+        var promjena = 0;
+        job.NestingLayoutChanged += (_, _) => promjena++;
+
+        nesting.SetOpenSheetSpacing(20.0, 5.0, postotak);
+
+        promjena.ShouldBe(0);
+        nesting.OpenSheet!.HoleSpacingPercent.ShouldBe(90.0);
+        nesting.SheetHoleSpacingText.ShouldBe("90", "invarijanta: polje se vraća na stvarno stanje lima");
+    }
+
     // ---- Odluka A: flyout je privremeni editor, lim je autoritet ------------------------------------------
 
     [Fact]
