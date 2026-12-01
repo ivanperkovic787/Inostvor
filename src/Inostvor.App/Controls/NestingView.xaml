@@ -84,8 +84,9 @@
                 <!-- PONIŠTI NESTING ove grupe: lijevo od lima br. 1 (traži potvrdu, Undo vraća). -->
                 <Border Background="Transparent" VerticalAlignment="Center"
                         ToolTipService.ToolTip="PONIŠTI NESTING: ukloni sve rasporedene limove ove grupe (materijal + debljina) i vrati sve komade među neraspoređene, pa počni ispočetka (Popuni). Traži potvrdu, Undo vraća.">
-                  <Button Click="OnResetGroupNestingClick" Tag="{x:Bind GroupId}" Width="40" Height="32" Padding="0">
-                    <Viewbox Width="24" Height="24"><Canvas Width="16" Height="16">
+                  <Button Click="OnResetGroupNestingClick" Tag="{x:Bind GroupId}" IsEnabled="{x:Bind HasSheets}"
+                          Width="40" Height="32" Padding="0">
+                    <Viewbox Width="24" Height="24" Opacity="{x:Bind ResetIconOpacity}"><Canvas Width="16" Height="16">
                       <Rectangle Canvas.Left="1" Canvas.Top="2" Width="14" Height="12" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
                       <Rectangle Canvas.Left="3" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />
                       <Ellipse Canvas.Left="7.6" Canvas.Top="3.8" Width="3.2" Height="3.2" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.0" />

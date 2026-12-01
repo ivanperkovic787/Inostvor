@@ -129,6 +129,12 @@ public sealed class NestingGroupTile
         Parts = parts;
     }
 
+    /// <summary>Grupa ima nestanih limova — gumb „Poništi nesting" je inače zasivljen (nema što poništiti).</summary>
+    public bool HasSheets => Sheets.Count > 0;
+
+    /// <summary>Ikona gumba ima ugrađene boje, pa je onemogućeno stanje gumba ne prigušuje — prigušuje se izričito.</summary>
+    public double ResetIconOpacity => HasSheets ? 1.0 : 0.3;
+
     /// <summary>
     /// A1: „Raspored traži 3 lima, na zalihi 1" — prazno kad je zaliha dostatna. Stoji uz „Zaliha …", jer
     /// ondje operater i odlučuje hoće li dodati lim ili maknuti komade.

@@ -230,7 +230,7 @@ public static class CuttingReportRenderer
             canvas.DrawText(Kg(g.PartsMassKg), x[6], y + 10.5f, SKTextAlign.Right, f.Normal, black);
             canvas.DrawText(Kg(g.SheetsMassKg), x[7], y + 10.5f, SKTextAlign.Right, f.Normal, black);
             canvas.DrawText(
-                g.PartsMassKg is { } pm && g.SheetsMassKg is { } sm && sm > 0.0 ? N(100.0 * pm / sm) + " %" : "—",
+                g.PartsMassKg is { } pm && g.SheetsMassKg is { } sm && sm > 0.0 ? N(100.0 * pm / sm, "0.0") + " %" : "—",
                 x[8], y + 10.5f, SKTextAlign.Right, f.Normal, black);
             y += 14f;
             i++;
@@ -242,8 +242,8 @@ public static class CuttingReportRenderer
             using var line = new SKPaint { Style = SKPaintStyle.Stroke, Color = new SKColor(150, 160, 175), StrokeWidth = 0.8f };
             canvas.DrawLine(Margin, y + 1f, Margin + Content, y + 1f, line);
             var text = "Ukupna iskoristivost svih limova (" + job.Sheets.Sum(s => Math.Max(1, s.RepeatCount)).ToString(Inv) + "): "
-                + N(total.All) + " %"
-                + (total.WithoutRemnant is { } net ? "  ·  bez ostatka " + N(net) + " %" : string.Empty)
+                + N(total.All, "0.0") + " %"
+                + (total.WithoutRemnant is { } net ? "  ·  bez ostatka " + N(net, "0.0") + " %" : string.Empty)
                 + "  ·  površina limova " + N(total.AreaM2) + " m²";
             canvas.DrawText(text, Margin + 3f, y + 13f, SKTextAlign.Left, f.Bold, black);
             y += 18f;
@@ -543,8 +543,8 @@ public static class CuttingReportRenderer
             ("Stroj", r.Machine),
             ("Tehnologija", string.IsNullOrWhiteSpace(r.Technology) ? "—" : r.Technology),
             ("Pozicija na limu", r.Parts.Count.ToString(Inv)),
-            ("Iskoristivost", N(r.UtilizationPercent) + " %"
-                + (r.UtilizationWithoutRemnantPercent is { } net ? $" (bez ostatka {N(net)} %)" : string.Empty)),
+            ("Iskoristivost", N(r.UtilizationPercent, "0.0") + " %"
+                + (r.UtilizationWithoutRemnantPercent is { } net ? $" (bez ostatka {N(net, "0.0")} %)" : string.Empty)),
         };
 
         var repeat = Math.Max(1, r.RepeatCount);

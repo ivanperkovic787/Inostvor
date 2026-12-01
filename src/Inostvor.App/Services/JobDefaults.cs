@@ -33,11 +33,29 @@ internal static class JobDefaults
     /// <summary>Materijal koji se nudi: zadani, inače zadnji korišten.</summary>
     public static string OfferedMaterial => DefaultMaterial.Length > 0 ? DefaultMaterial : LastMaterial;
 
+    /// <summary>Zadana širina novog lima (mm); neispravno/nepostavljeno = 2000.</summary>
+    public static double DefaultSheetWidthMm => Load().SheetWidthMm is > 0 and var w && double.IsFinite(w) ? w : 2000;
+
+    /// <summary>Zadana visina novog lima (mm); neispravno/nepostavljeno = 1000.</summary>
+    public static double DefaultSheetHeightMm => Load().SheetHeightMm is > 0 and var h && double.IsFinite(h) ? h : 1000;
+
+    /// <summary>Zadani broj limova (0 = neograničeno).</summary>
+    public static int DefaultSheetQuantity => Math.Max(0, Load().SheetQuantity);
+
     public static void SetDefaults(Guid? machineId, string? material)
     {
         var d = Load();
         d.DefaultMachineId = machineId;
         d.DefaultMaterial = material?.Trim() ?? "";
+        Save(d);
+    }
+
+    public static void SetSheetDefaults(double widthMm, double heightMm, int quantity)
+    {
+        var d = Load();
+        d.SheetWidthMm = widthMm > 0 && double.IsFinite(widthMm) ? widthMm : 2000;
+        d.SheetHeightMm = heightMm > 0 && double.IsFinite(heightMm) ? heightMm : 1000;
+        d.SheetQuantity = Math.Max(0, quantity);
         Save(d);
     }
 
@@ -98,5 +116,11 @@ internal static class JobDefaults
         public double LastThicknessMm { get; set; } = 2.0;
 
         public int LastQuantity { get; set; } = 1;
+
+        public double SheetWidthMm { get; set; } = 2000;
+
+        public double SheetHeightMm { get; set; } = 1000;
+
+        public int SheetQuantity { get; set; }
     }
 }

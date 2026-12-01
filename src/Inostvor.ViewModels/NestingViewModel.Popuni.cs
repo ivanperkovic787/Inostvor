@@ -680,6 +680,11 @@ public sealed partial class NestingViewModel
 
         double? granicaY = null;
 
+        // Samo za mješovito zbijanje zadnjeg lima: privremeno suženi kutovi i okomit komad plohe (lijevo/desno od podjele).
+        IReadOnlyList<double>? kutoviZbij = null;
+        Aabb? obrezZbij = null;
+        IReadOnlyList<double> Kutovi() => kutoviZbij ?? plan.Kutovi;
+
         // Zbijanje zadnjeg lima pokušava i BEZ paketa: ljuska para (npr. dvije okrugle prirubnice ukoso) zna ostaviti praznine
         // koje pojedinačni komadi popune — zadrži se niži od dva rasporeda.
         var bezPaketa = false;
@@ -749,6 +754,14 @@ public sealed partial class NestingViewModel
             var ploha = granicaY is { } gy && gy < punaPloha.MaxY
                 ? new Aabb(punaPloha.MinX, punaPloha.MinY, punaPloha.MaxX, Math.Max(punaPloha.MinY + 1.0, gy))
                 : punaPloha;
+            if (obrezZbij is { } obrez)
+            {
+                ploha = new Aabb(Math.Max(ploha.MinX, obrez.MinX), ploha.MinY, Math.Min(ploha.MaxX, obrez.MaxX), ploha.MaxY);
+                if (ploha.MaxX - ploha.MinX < 1.0)
+                {
+                    return SheetFillResult.Create([], trazeno);
+                }
+            }
 
             var kandidati = trazeno
                 .SelectMany(r => Enumerable.Range(0, r.Quantity).Select(_ => new Placement
@@ -758,10 +771,10 @@ public sealed partial class NestingViewModel
                     Position = new Point2(-1.0e6, -1.0e6),
                 }))
                 .ToList();
-            var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>(kandidati.Count * plan.Kutovi.Count);
+            var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>(kandidati.Count * Kutovi().Count);
             foreach (var k in kandidati)
             {
-                foreach (var kut in plan.Kutovi)
+                foreach (var kut in Kutovi())
                 {
                     okviri[new SheetArrangeOrientationKey(k.Id, kut)] = plan.Gabariti[(k.PartId, kut)];
                 }
@@ -772,7 +785,7 @@ public sealed partial class NestingViewModel
             {
                 UsableSheetBounds = ploha,
                 SpacingBetweenPartsMm = razmak,
-                AllowedRotationsDegrees = plan.Kutovi,
+                AllowedRotationsDegrees = Kutovi(),
                 Placements = kandidati,
                 OrientedBounds = okviri,
             };
@@ -788,7 +801,7 @@ public sealed partial class NestingViewModel
                 // Varijanta bez blokova (usporedba na kraju) zadržava pravokutni blok.
                 var blok = Blokovi(razmak).Count > 0
                     ? new List<Placement>()
-                    : RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, plan.Kutovi);
+                    : RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, Kutovi());
                 var prvi = NfpSPaketima(lim, ploha, razmak, nfp, izvor, PaketiZa(razmak), trazeno, blok, napredak, token);
 
                 return PartInHoleSettings.IsEnabled(plan.Profil)
@@ -878,7 +891,7 @@ public sealed partial class NestingViewModel
                 var okviri = new Dictionary<SheetArrangeOrientationKey, Aabb>();
                 foreach (var k in slobodni)
                 {
-                    foreach (var kut in plan.Kutovi)
+                    foreach (var kut in Kutovi())
                     {
                         okviri[new SheetArrangeOrientationKey(k.Id, kut)] = gabaritiSvi[(k.PartId, kut)];
                     }
@@ -899,7 +912,7 @@ public sealed partial class NestingViewModel
             {
                 UsableSheetBounds = ploha,
                 SpacingBetweenPartsMm = razmak,
-                AllowedRotationsDegrees = plan.Kutovi,
+                AllowedRotationsDegrees = Kutovi(),
                 Placements = slobodni,
                 OrientedBounds = Okviri(slobodni, fiksni),
                 Fixed = fiksni,
@@ -1173,6 +1186,7 @@ public sealed partial class NestingViewModel
             var metal = trazeno.Sum(t => Povrsina(t.PartId) * t.Quantity);
             var lo = Math.Min(hi, ploha.MinY + (metal / Math.Max(1.0, ploha.Width)));
             var donja = lo;
+            var bezBlokovaPrije = bezBlokova;
             try
             {
                 foreach (var varijanta in new[] { false, true })
@@ -1209,11 +1223,109 @@ public sealed partial class NestingViewModel
                         }
                     }
                 }
+
+                // Mješoviti raspored: lim se okomito dijeli u dva dijela; lijevi se puni samo kutom A, desni ostatkom samo kutom B
+                // (A i B su međusobno za 90°). Pohlepni raspoređivač sam ne miješa orijentacije, a tako se često dobije niži vrh.
+                // Samo za manje zadnje limove (≤ 24 komada) i uz vremenski proračun, da veliki poslovi ne bi sporili.
+                var razmakZ = Math.Max(0.0, lim.PartSpacingMm);
+                static double N360(double k) => (((k % 360.0) + 360.0) % 360.0);
+                var parovi = lim.Placements.Count > 24
+                    ? new List<(double A, double B)>()
+                    : plan.Kutovi
+                        .Where(a => N360(a) < 180.0)
+                        .Select(a => (A: a, B: plan.Kutovi.Cast<double?>().FirstOrDefault(b => Math.Abs(N360(b!.Value) - N360(a + 90.0)) < 1e-6)))
+                        .Where(p => p.B is not null)
+                        .Select(p => (p.A, B: p.B!.Value))
+                        .ToList();
+
+                List<Placement>? Mjesovito(double strop, double podjela, double kutA, double kutB)
+                {
+                    token.ThrowIfCancellationRequested();
+                    granicaY = strop;
+                    bezPaketa = true;
+                    bezBlokova = true;
+                    try
+                    {
+                        kutoviZbij = [kutA];
+                        obrezZbij = new Aabb(ploha.MinX, ploha.MinY, podjela, ploha.MaxY);
+                        var lijevo = PopuniJedan(lim with { Placements = [] }, trazeno, token);
+                        var zaDesno = lijevo.Remaining.Where(r => r.Quantity > 0).ToList();
+                        if (lijevo.Placements.Count == 0 || zaDesno.Count == 0)
+                        {
+                            return null;   // jednorodni rasporedi su već pokriveni običnom bisekcijom
+                        }
+
+                        kutoviZbij = [kutB];
+                        obrezZbij = new Aabb(podjela + razmakZ, ploha.MinY, ploha.MaxX, ploha.MaxY);
+                        var desno = PopuniJedan(lim with { Placements = [] }, zaDesno, token);
+                        if (desno.Remaining.Any(r => r.Quantity > 0))
+                        {
+                            return null;
+                        }
+
+                        var sve = new List<Placement>(lijevo.Placements);
+                        sve.AddRange(desno.Placements);
+                        return sve;
+                    }
+                    finally
+                    {
+                        kutoviZbij = null;
+                        obrezZbij = null;
+                    }
+                }
+
+                var sat = System.Diagnostics.Stopwatch.StartNew();
+                foreach (var (kutA, kutB) in parovi)
+                {
+                    var sirine = trazeno
+                        .Where(t => plan.Gabariti.ContainsKey((t.PartId, kutA)))
+                        .Select(t => Math.Round(plan.Gabariti[(t.PartId, kutA)].Width, 1))
+                        .Distinct()
+                        .Take(3)
+                        .ToList();
+                    foreach (var sirina in sirine)
+                    {
+                        for (var j = 1; j <= 6; j++)
+                        {
+                            var podjela = ploha.MinX + (j * sirina) + ((j - 1) * razmakZ);
+                            if (podjela + razmakZ + 1.0 >= ploha.MaxX || sat.Elapsed.TotalSeconds > 2.0)
+                            {
+                                break;
+                            }
+
+                            var strop = hi - 1.0;
+                            if (strop <= donja || Mjesovito(strop, podjela, kutA, kutB) is not { } prviMjesoviti)
+                            {
+                                continue;
+                            }
+
+                            najbolji = prviMjesoviti;
+                            hi = Math.Min(strop, Vrh(najbolji));
+                            var niski = donja;
+                            for (var korak = 0; korak < 5 && hi - niski > 10.0; korak++)
+                            {
+                                var sredina = (niski + hi) / 2.0;
+                                if (Mjesovito(sredina, podjela, kutA, kutB) is { } bolji)
+                                {
+                                    najbolji = bolji;
+                                    hi = Math.Min(sredina, Vrh(najbolji));
+                                }
+                                else
+                                {
+                                    niski = sredina;
+                                }
+                            }
+                        }
+                    }
+                }
             }
             finally
             {
                 granicaY = null;
                 bezPaketa = false;
+                kutoviZbij = null;
+                obrezZbij = null;
+                bezBlokova = bezBlokovaPrije;
             }
 
             return Vrh(najbolji) < Vrh(lim.Placements) - 1.0 ? lim with { Placements = najbolji } : null;

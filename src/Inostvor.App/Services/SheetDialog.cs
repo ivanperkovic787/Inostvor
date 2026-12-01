@@ -25,7 +25,7 @@ public sealed class SheetDialog : ISheetDialog
     }
 
     public Task<SheetDefinition?> AskAsync(string material, double thicknessMm)
-        => ShowAsync("Dodaj lim", "Dodaj", material, thicknessMm, 2000, 1000, 0); // 0 = neograničeno (zadano)
+        => ShowAsync("Dodaj lim", "Dodaj", material, thicknessMm, JobDefaults.DefaultSheetWidthMm, JobDefaults.DefaultSheetHeightMm, JobDefaults.DefaultSheetQuantity); // količina 0 = neograničeno
 
     /// <summary>
     /// N2c: ista forma, popunjena vrijednostima postojeće zalihe. Promjena ovdje vrijedi za SVU količinu te

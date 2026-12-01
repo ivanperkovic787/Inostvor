@@ -1253,9 +1253,22 @@ internal sealed class JobDefaultsPage : IOptionsPage
         body.Children.Add(_machine);
         body.Children.Add(new TextBlock { Text = "Zadani materijal" });
         body.Children.Add(_material);
+        body.Children.Add(new TextBlock { Text = "Zadani novi lim („+ Dodaj lim“)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0) });
+        _sheetW = new NumberBox { Header = "Širina (mm)", Minimum = 1, Maximum = 100000, Value = JobDefaults.DefaultSheetWidthMm, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, SmallChange = 100, Width = 160 };
+        _sheetH = new NumberBox { Header = "Visina (mm)", Minimum = 1, Maximum = 100000, Value = JobDefaults.DefaultSheetHeightMm, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, SmallChange = 100, Width = 160 };
+        _sheetQ = new NumberBox { Header = "Broj limova (0 = neograničeno)", Minimum = 0, Maximum = 100000, Value = JobDefaults.DefaultSheetQuantity, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, SmallChange = 1, Width = 200 };
+        var sheetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        sheetRow.Children.Add(_sheetW);
+        sheetRow.Children.Add(_sheetH);
+        sheetRow.Children.Add(_sheetQ);
+        body.Children.Add(sheetRow);
         body.Children.Add(LogoSection());
         Content = body;
     }
+
+    private readonly NumberBox _sheetW;
+    private readonly NumberBox _sheetH;
+    private readonly NumberBox _sheetQ;
 
     /// <summary>
     /// Logotip izvještaja (okvir „LOGO" u rekapitulaciji i izvještaju lima): Odaberi… (PNG/JPG) i Ukloni. Primjenjuje se odmah
@@ -1352,5 +1365,9 @@ internal sealed class JobDefaultsPage : IOptionsPage
         }
 
         JobDefaults.SetDefaults(machineId, text);
+        JobDefaults.SetSheetDefaults(
+            double.IsNaN(_sheetW.Value) ? 2000 : _sheetW.Value,
+            double.IsNaN(_sheetH.Value) ? 1000 : _sheetH.Value,
+            double.IsNaN(_sheetQ.Value) ? 0 : (int)Math.Round(_sheetQ.Value));
     }
 }
