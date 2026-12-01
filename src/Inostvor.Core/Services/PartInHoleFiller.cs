@@ -247,7 +247,7 @@ public static class PartInHoleFiller
                     }
 
                     found = TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, PocketTotalLimit, ref pocketEvaluations, out hitBudget);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, PocketTotalLimit, ref pocketEvaluations, out hitBudget, spacing);
                     if (found is null)
                     {
                         continue;
@@ -256,7 +256,7 @@ public static class PartInHoleFiller
                 else
                 {
                     found = TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, MaxEvaluations, ref evaluations, out hitBudget);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, metals, MaxEvaluations, ref evaluations, out hitBudget, spacing);
                     exhausted |= hitBudget;
                     if (found is null)
                     {
@@ -417,9 +417,9 @@ public static class PartInHoleFiller
                 bool budgetHit;
                 var found = hole.Pocket
                     ? TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, PocketPerPartLimit, ref perCandidatePocket, out budgetHit)
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, PocketPerPartLimit, ref perCandidatePocket, out budgetHit, spacing)
                     : TryPlaceInHole(
-                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, RelocatePerPartLimit, ref perCandidate, out budgetHit);
+                        sheet, unit, hole.Box, rotations, innerSpacing, usable, others, RelocatePerPartLimit, ref perCandidate, out budgetHit, spacing);
                 if (found is null)
                 {
                     if (budgetHit)
@@ -708,7 +708,8 @@ public static class PartInHoleFiller
         List<PlacedMetal> metals,
         int limit,
         ref int evaluations,
-        out bool hitBudget)
+        out bool hitBudget,
+        double? outerSpacing = null)
     {
         hitBudget = false;
         var ax0 = hole.MinX + spacing;
@@ -732,7 +733,7 @@ public static class PartInHoleFiller
             }
 
             // Prvi valjani po (Y, X) za ovu rotaciju; između rotacija pobjeđuje manji (Y, X), izjednačenje raniji kut.
-            var found = FirstValid(probe, unit, box, (ax0, ay0, ax1, ay1), spacing, usable, metals, limit, ref evaluations, out var budget);
+            var found = FirstValid(probe, unit, box, (ax0, ay0, ax1, ay1), spacing, usable, metals, limit, ref evaluations, out var budget, outerSpacing);
             if (found is { } hit && (best is null || Smaller(hit.Placement.BoundingBox, best.Value.Placement.BoundingBox)))
             {
                 best = hit;
@@ -758,7 +759,8 @@ public static class PartInHoleFiller
         List<PlacedMetal> metals,
         int limit,
         ref int evaluations,
-        out bool hitBudget)
+        out bool hitBudget,
+        double? outerSpacing = null)
     {
         hitBudget = false;
         foreach (var y in Steps(area.Y0, area.Y1 - box.Height, box.Height))
@@ -773,7 +775,7 @@ public static class PartInHoleFiller
 
                 var placement = MoveToKnownBounds(probe, box, new Point2(x, y));
                 var metal = PlacedMetal.From(placement, unit.Contours);
-                if (IsValid(metal, usable, spacing, metals))
+                if (IsValid(metal, usable, spacing, metals, outerSpacing))
                 {
                     return (placement, metal);
                 }
@@ -800,7 +802,12 @@ public static class PartInHoleFiller
         };
     }
 
-    private static bool IsValid(PlacedMetal candidate, Aabb? usable, double spacing, List<PlacedMetal> metals)
+    /// <summary>
+    /// <paramref name="spacing"/> = razmak prema komadu čiji je gabarit u odnosu „unutar" (rupa/udubina domaćina); prema SVIM
+    /// ostalim komadima vrijedi <paramref name="outerSpacing"/> (puni razmak lima) kad je zadan. Isto pravilo koristi i oznaka
+    /// povrede razmaka (S1), pa komad u rupi više ne završi 9 mm od susjeda izvan domaćina (S1 ga tada označi narančastim).
+    /// </summary>
+    private static bool IsValid(PlacedMetal candidate, Aabb? usable, double spacing, List<PlacedMetal> metals, double? outerSpacing = null)
     {
         if (usable is { } plot && !plot.Contains(candidate.Bounds))
         {
@@ -810,10 +817,12 @@ public static class PartInHoleFiller
         var cb = candidate.Bounds;
         foreach (var other in metals)
         {
-            // Brzo odbacivanje: gabariti dalji od razmaka ne mogu ni sjeći ni biti preblizu.
             var ob = other.Bounds;
-            if (ob.MinX > cb.MaxX + spacing || ob.MaxX < cb.MinX - spacing
-                || ob.MinY > cb.MaxY + spacing || ob.MaxY < cb.MinY - spacing)
+            var need = outerSpacing is { } outer && !(ob.Contains(cb) || cb.Contains(ob)) ? Math.Max(outer, spacing) : spacing;
+
+            // Brzo odbacivanje: gabariti dalji od razmaka ne mogu ni sjeći ni biti preblizu.
+            if (ob.MinX > cb.MaxX + need || ob.MaxX < cb.MinX - need
+                || ob.MinY > cb.MaxY + need || ob.MaxY < cb.MinY - need)
             {
                 continue;
             }
@@ -823,7 +832,7 @@ public static class PartInHoleFiller
                 return false;
             }
 
-            if (spacing > 0.0 && candidate.MinimumDistance(other, spacing) < spacing - Eps)
+            if (need > 0.0 && candidate.MinimumDistance(other, need) < need - Eps)
             {
                 return false;
             }
@@ -1013,7 +1022,7 @@ public static class PartInHoleFiller
 
                 var pair = 0;
                 var found = TryPlaceInHole(
-                    sheet, unit, region.Box, rotations, innerSpacing, usable, others, MeasurePerPairLimit, ref pair, out var hit);
+                    sheet, unit, region.Box, rotations, innerSpacing, usable, others, MeasurePerPairLimit, ref pair, out var hit, spacing);
                 evaluations += pair;
                 if (hit)
                 {

@@ -172,8 +172,8 @@ Napomene uz popravke
 ## Nesting: zadani lim, miješano zbijanje, brzina (commitovi 6ada310, 5295916, 4979b99; provjeriti)
 
 - [ ] Opcije > JOB > „Nova pozicija i izvještaj" > „Zadani novi lim" (širina, visina, količina; 0 = neograničeno): „+ Dodaj lim" nudi te vrijednosti; pamte se nakon ponovnog pokretanja
-- [ ] Zbijanje zadnjeg lima smije mijenjati orijentaciju komada (0°/90°): 7 komada na limu 600 × 900 daje rez ≈ 470 mm (bilo ≈ 570 mm); poruka „zadnji lim zbijen"
-- [ ] Gumb zbijanja je zasivljen kad nema limova; iskoristivost u izvještaju s jednom decimalom
+- [ ] Zbijanje zadnjeg lima smije mijenjati orijentaciju komada (0°/90°): 7 komada na limu 600 × 900 daje rez ≈ 470 mm (bilo ≈ 570 mm). Poruka „zadnji lim zbijen" pojavljuje se u toastu samo kad je zbijanje stvarno skratilo lim (ne mora se pojaviti ako je Popuni već dao zbijen raspored)
+- [ ] Zbijanje nema vlastiti gumb: radi se automatski na kraju „Popuni". Ikona „Resetiraj raspored grupe" (zaglavlje grupe u popisu limova) je zasivljena dok grupa nema limova; iskoristivost u izvještaju je s jednom decimalom
 - [ ] Brzina u Release buildu (`dotnet run --project src\Inostvor.App -c Release --no-build --no-launch-profile`; Debug nije mjerodavan): hollywood-2 ≈ 15 s i ≈ 791 mm (bilo 79 s / 859 mm); zbijanje zadnjeg lima ima ograničenje 4 s
 - [ ] Izduženi komadi (omjer stranica ≥ 3:1) preferiraju nižu gornju stranicu; blok jednakih pravokutnika prije NFP-a je isključen (uključuje ga `INOSTVOR_RECT_BLOCK=1`) — provjeriti i na poslu s više istih ploča (npr. 12 kom): usporediti rez i vrijeme s uključenim i isključenim blokom
 - [ ] Razmak unutar rupe/udubine = postotak razmaka komada (zadano 90 %, polje u flyoutu lima, raspon 0–100 %); „Za sve limove isto" prenosi marginu, razmak i postotak na sve limove
