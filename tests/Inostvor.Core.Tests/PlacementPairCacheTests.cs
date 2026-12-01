@@ -306,6 +306,66 @@ public sealed class PlacementPairCacheTests
         }
     }
 
+    // ---- komad u rupi: manji prag razmaka (nestedSpacingThreshold) -----------------------------------------------
+
+    /// <summary>Prsten (vanjski r=50, rupa r=30) i kvadrat 40×40 u sredini rupe: razmak do ruba rupe je ≈ 1,72 mm.</summary>
+    private static List<PlacedMetal> PrstenIKomadURupi()
+    {
+        var s = new Scena();
+        var prsten = Guid.NewGuid();
+        var kvadrat = Guid.NewGuid();
+        s.Geom[prsten] = Prsten();
+        s.Geom[kvadrat] = Pravokutnik(40, 40);
+        s.Poz.Add(new Placement { PartId = prsten, SheetId = Lim, Position = new Point2(0, 0) });
+        s.Poz.Add(new Placement { PartId = kvadrat, SheetId = Lim, Position = new Point2(30, 30) });
+        return s.Metali();
+    }
+
+    [Fact]
+    public void KomadURupi_BezNestedPraga_PunPragOznacavaPovredu()
+    {
+        var m = PrstenIKomadURupi();
+        var (c, sp) = new PlacementPairCache().Analyze(m, 5.0, 4.9);
+
+        c.ShouldAllBe(x => !x);
+        sp.ShouldAllBe(x => x);
+    }
+
+    [Fact]
+    public void KomadURupi_ManjiNestedPrag_NemaPovrede()
+    {
+        var m = PrstenIKomadURupi();
+        var (c, sp) = new PlacementPairCache().Analyze(m, 5.0, 4.9, nestedSpacingThreshold: 1.0);
+
+        c.ShouldAllBe(x => !x);
+        sp.ShouldAllBe(x => !x);
+    }
+
+    [Fact]
+    public void KomadURupi_NestedPragVeciOdPunog_VrijediManji()
+    {
+        var m = PrstenIKomadURupi();
+        var (_, sp) = new PlacementPairCache().Analyze(m, 5.0, 1.0, nestedSpacingThreshold: 10.0);
+
+        sp.ShouldAllBe(x => !x);
+    }
+
+    [Fact]
+    public void PromjenaNestedPraga_PonovnoRacunaIBezPrijenosaStarogRezultata()
+    {
+        var m = PrstenIKomadURupi();
+        var cache = new PlacementPairCache();
+
+        cache.Analyze(m, 5.0, 4.9).Spacing.ShouldAllBe(x => x);
+
+        var (_, nested) = cache.Analyze(m, 5.0, 4.9, nestedSpacingThreshold: 1.0);
+        nested.ShouldAllBe(x => !x);
+        cache.LastSpacingPairsComputed.ShouldBe(1, "prag se promijenio: parovi se računaju iznova, ne prenose");
+
+        var (_, natrag) = cache.Analyze(m, 5.0, 4.9);
+        natrag.ShouldAllBe(x => x);
+    }
+
     // ---- pomoćno ------------------------------------------------------------------------------------------------
 
     private static List<Contour> Pravokutnik(double w, double h)
