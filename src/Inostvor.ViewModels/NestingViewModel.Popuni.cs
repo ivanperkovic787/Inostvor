@@ -451,6 +451,8 @@ public sealed partial class NestingViewModel
         var blokoviUkljuceni = string.Equals(
             Environment.GetEnvironmentVariable("INOSTVOR_HOST_BLOCKS"), "1", StringComparison.Ordinal);
         var bezBlokova = !blokoviUkljuceni;
+        var pravokutniBlokUkljucen = string.Equals(
+            Environment.GetEnvironmentVariable("INOSTVOR_RECT_BLOCK"), "1", StringComparison.Ordinal);
         var blokovaUpotrijebljeno = 0;
 
         // Pokus s drukčijim redoslijedom obrade (koji komadi dijele lim); null = uobičajeni FFD. Vidi ProbajRedoslijede.
@@ -799,7 +801,9 @@ public sealed partial class NestingViewModel
                 // Kad za lim postoje blokovi „domaćin + gosti", pravokutni blok se preskače: inače isti pravokutni komadi (npr.
                 // 12 ploča) popune lim prije NFP-a, domaćini nemaju gdje stati, a ploče više nisu dostupne kao gosti.
                 // Varijanta bez blokova (usporedba na kraju) zadržava pravokutni blok.
-                var blok = Blokovi(razmak).Count > 0
+                // ZADANO ISKLJUČENO (mjereno na hollywood-2: s blokom 859 mm, bez njega 830 mm, uz prag izduženosti 3:1 791 mm,
+                // a vrijeme isto ili kraće); INOSTVOR_RECT_BLOCK=1 ga ponovno uključuje.
+                var blok = Blokovi(razmak).Count > 0 || !pravokutniBlokUkljucen
                     ? new List<Placement>()
                     : RectangularBlocks.Build(lim.Id, ploha, razmak, trazeno, plan.Konture, plan.Gabariti, Kutovi());
                 var prvi = NfpSPaketima(lim, ploha, razmak, nfp, izvor, PaketiZa(razmak), trazeno, blok, napredak, token);

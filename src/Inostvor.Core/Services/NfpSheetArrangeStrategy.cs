@@ -1226,10 +1226,11 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
     }
 
     /// <summary>Najmanji omjer dulje i kraće stranice okvira da se komad smatra IZDUŽENIM (3:1, odluka Ivana — ne manje).</summary>
-    internal const double ElongatedRatio = 1.5; // bilo 3:1 — „ovali" 2:1 ostajali uspravni i dizali gornji rub rasporeda (nalaz s probe)
+    // Pokus s 1,5:1 (27.11.) pogoršao je hollywood-2 (816 → 859 mm); 3:1 zajedno s isključenim pravokutnim blokom daje 791 mm.
+    internal const double ElongatedRatio = 3.0;
 
     /// <summary>
-    /// Izduženi komadi (≥ 1,5:1) preferiraju nižu gornju stranicu, pa leže uz X umjesto da uspravni strše. ZADANO UKLJUČENO
+    /// Izduženi komadi (≥ 3:1) preferiraju nižu gornju stranicu, pa leže uz X umjesto da uspravni strše. ZADANO UKLJUČENO
     /// (mjereno na stvarnim poslovima 52kom i veliki: gabarit 53,9 % → 36,5 % odnosno 37,1 %, iskoristivost i broj limova isti);
     /// <c>INOSTVOR_NFP_FLAT=0</c> ručno vraća raniji (Y, X) izbor.
     /// </summary>
