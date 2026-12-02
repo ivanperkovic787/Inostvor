@@ -61,7 +61,13 @@
                             Visibility="{x:Bind local:ProjectExplorerView.IsPositionsTitle(Title), Mode=OneWay}">
                   <Button Click="OnImportClick" Width="30" Height="26" Padding="0"
                           ToolTipService.ToolTip="Uvezi crtež (DXF/DWG)…">
-                    <FontIcon Glyph="&#xE8E5;" FontSize="13" />
+                    <!-- Uvoz crteža: list sa strelicom koja ulazi u list (isti oblik kao JOB_DRAWING u izborniku). -->
+                    <Viewbox Width="16" Height="16">
+                      <Canvas Width="20" Height="20">
+                        <Path Data="M3,12 V3 H17 V17 H8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                        <Path Data="M3,17 L10.5,9.5 M10.5,14 V9.5 H6" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                      </Canvas>
+                    </Viewbox>
                   </Button>
                   <Button Click="OnShapeClick" Width="30" Height="26" Padding="0"
                           ToolTipService.ToolTip="Predlošci — dodaj oblik iz kataloga">

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
-            Content = new FontIcon { Glyph = "", FontSize = 11, Foreground = (Brush)Application.Current.Resources["CadAccentBrush"] },
+            Content = new FontIcon { Glyph = "", FontSize = 14, Foreground = (Brush)Application.Current.Resources["CadAccentBrush"] },
         };
         ToolTipService.SetToolTip(button, "Novi crtež");
         button.Click += (_, _) =>
@@ -80,15 +80,15 @@ public sealed partial class MainWindow
         };
         var close = new Button
         {
-            Width = 18,
-            Height = 18,
+            Width = 22,
+            Height = 22,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
             Margin = new Thickness(4, 0, 0, 0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
-            Content = new FontIcon { Glyph = "", FontSize = 9 },
+            Content = new FontIcon { Glyph = "", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Bold }, // X mora biti jasno vidljiv na tamnoj traci
         };
         ToolTipService.SetToolTip(close, "Zatvori crtež");
         close.Click += async (_, _) => await CloseCadTabAsync(tab).ConfigureAwait(true);
@@ -122,6 +122,7 @@ public sealed partial class MainWindow
         };
         item.PointerReleased += (_, _) => FocusCadCommandLineDeferred(); // klik na karticu: fokus se uzima tek nakon što je sustav obradio klik
         tab.PropertyChanged += (_, _) => RefreshCadTabStrip();
+        item.ActualThemeChanged += (_, _) => RefreshCadTabStrip(); // nijansa crvenog X-a prati temu trake
         return item;
     }
 
@@ -143,6 +144,15 @@ public sealed partial class MainWindow
             title.ClearValue(TextBlock.ForegroundProperty);
             title.Opacity = isActive ? 1.0 : 0.72;
             title.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            // X za zatvaranje je crven; nijansa prati STVARNU temu trake radi kontrasta (svijetla pozadina: tamnija crvena,
+            // tamna pozadina: svjetlija crvena; oba oko 5:1 prema pozadini kartice).
+            if (row.Children.Count > 1 && row.Children[1] is Button { Content: FontIcon closeIcon })
+            {
+                closeIcon.Foreground = new SolidColorBrush(item.ActualTheme == ElementTheme.Light
+                    ? Windows.UI.Color.FromArgb(0xFF, 0xC6, 0x28, 0x28)
+                    : Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x52, 0x52));
+            }
+
             item.Background = new SolidColorBrush(isActive
                 ? Windows.UI.Color.FromArgb(0x38, 0x80, 0x80, 0x80)
                 : Windows.UI.Color.FromArgb(0x14, 0x80, 0x80, 0x80));

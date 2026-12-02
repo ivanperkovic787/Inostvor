@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         ["LIST"] = new(16, ["M5.25,3.5 H14.75 M5.25,8 H14.75 M5.25,12.5 H14.75"], [(2.8, 3.5), (2.8, 8), (2.8, 12.5)]),
         ["MASS"] = new(16, ["M3,8 A5,5 0 1 0 13,8 A5,5 0 1 0 3,8"], [], "M8,0.8 V15.2 M0.8,8 H15.2"),
         ["FILE_NEW"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [], "M10,10 V15 M7.5,12.5 H12.5"),
-        ["FILE_OPEN"] = new(20, ["M3,12 V3 H17 V17 H8"], [], "M3,17 L10.5,9.5 M10.5,14 V9.5 H6"),
+        ["FILE_OPEN"] = new(20, ["M2,16 V4 H8 L10,6 H16 V9"], [], "M2,16 L5,9.5 H19 L16,16 Z"),
         ["FILE_SAVE"] = new(20, ["M3,3 H14 L17,6 V17 H3 Z M6,3 V7 H12 V3"], [], "M6,11 H14 V17 H6 Z"),
         ["FILE_SAVEAS"] = new(20, ["M2,2 H10 L13,5 V8 M2,2 V15 H8 M5,2 V6 H9"], [], "M9,18 L10,14 L16,8 L18.5,10.5 L12.5,16.5 Z M14.5,9.5 L17,12"),
         ["FILE_PLOT"] = new(20, ["M5,7 V3 H15 V7 M5,14 H3 V7 H17 V14 H15 M5,11 H15 V17 H5 Z"], [], "M7.5,13 H12.5 V16"),
@@ -68,12 +68,14 @@ public sealed partial class MainWindow
         ["ERASE"] = new(20, ["M4,6 H16 M8,6 V3.5 H12 V6 M5.5,6 L6.5,17 H13.5 L14.5,6"], [], "M8.5,9 V14 M11.5,9 V14"),
 
         // JOB izbornik: isti stil (obris u boji teksta, narančasti detalj).
-        ["JOB_DRAWING"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [(7, 14.5)], "M7,14.5 L13,9.5"),
+        // UVOZ crteža: list sa strelicom koja ULAZI u list (isti oblik svugdje: izbornik, traka, panel Pozicije).
+        ["JOB_DRAWING"] = new(20, ["M3,12 V3 H17 V17 H8"], [], "M3,17 L10.5,9.5 M10.5,14 V9.5 H6"),
         // Predlošci: ploča sa zaobljenim kutovima i rupom; narančaste kote a (dolje), b (desno) i d (kroz rupu).
         ["JOB_TEMPLATES"] = new(20, ["M4.5,2.5 H12.5 A1.5,1.5 0 0 1 14,4 V12 A1.5,1.5 0 0 1 12.5,13.5 H4.5 A1.5,1.5 0 0 1 3,12 V4 A1.5,1.5 0 0 1 4.5,2.5 Z", "M6,8 A2.5,2.5 0 1 0 11,8 A2.5,2.5 0 1 0 6,8 Z"], [], "M3,17.5 H14 M3,16 V19 M14,16 V19 M17.5,2.5 V13.5 M16,2.5 H19 M16,13.5 H19 M6.4,10.1 L10.6,5.9"),
         ["JOB_CAD"] = new(20, ["M10,5 L4,18.5 M10,5 L16,18.5 M10,5 V1.5"], [(10, 5)], "M4.2,12.2 A9,9 0 0 0 15.8,12.2"),
         ["JOB_CLOSE"] = new(20, ["M3,3 H17 V17 H3 Z"], [], "M7,7 L13,13 M13,7 L7,13"),
-        ["JOB_EXPORT"] = new(20, ["M3,9 V17 H17 V9 M6,6 H3 V9"], [], "M10,13 V2.5 M6.5,6 L10,2.5 L13.5,6"),
+        // IZVOZ crteža: list sa strelicom koja IZLAZI iz lista.
+        ["JOB_EXPORT"] = new(20, ["M3,2.5 H10 L13,5.5 V17.5 H3 Z M10,2.5 V5.5 H13"], [], "M8,11 H18 M14.5,7.5 L18,11 L14.5,14.5"),
         ["JOB_GCODE"] = new(20, ["M4,2.5 H12 L16,6.5 V17.5 H4 Z M12,2.5 V6.5 H16"], [], "M7,10 H13 M7,13 H11.5"),
         ["JOB_GCODE_VIEW"] = new(20, ["M1.5,10 Q10,2 18.5,10 Q10,18 1.5,10 Z"], [(10, 10)], "M7.5,10 A2.5,2.5 0 1 0 12.5,10 A2.5,2.5 0 1 0 7.5,10"),
         ["JOB_EDIT_CAD"] = new(20, ["M3,17 V13.5 L12.5,4 L16,7.5 L6.5,17 Z"], [], "M10.5,6 L14,9.5"),
