@@ -9,6 +9,32 @@
 
   <Grid KeyDown="OnRootKeyDown">
     <Grid.Resources>
+      <!-- Ikone Poništi / Ponovi / Spremi u stilu CAD-a: obris u boji teksta + narančasti detalj (20×20, crtaju se u Viewboxu).
+           Gumb ima Content="·" samo da ContentTemplate bude primijenjen; zasivljen gumb se stišava kroz OnIconButtonEnabledChanged. -->
+      <DataTemplate x:Key="IconUndoTemplate">
+        <Viewbox Width="18" Height="18">
+          <Canvas Width="20" Height="20">
+            <Path Data="M5,8 H11 A4,4 0 0 1 11,16 H7" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Path Data="M8,4.5 L4.5,8 L8,11.5" Stroke="#FF9F1C" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          </Canvas>
+        </Viewbox>
+      </DataTemplate>
+      <DataTemplate x:Key="IconRedoTemplate">
+        <Viewbox Width="18" Height="18">
+          <Canvas Width="20" Height="20">
+            <Path Data="M15,8 H9 A4,4 0 0 0 9,16 H13" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Path Data="M12,4.5 L15.5,8 L12,11.5" Stroke="#FF9F1C" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          </Canvas>
+        </Viewbox>
+      </DataTemplate>
+      <DataTemplate x:Key="IconSaveTemplate">
+        <Viewbox Width="18" Height="18">
+          <Canvas Width="20" Height="20">
+            <Path Data="M3,3 H14 L17,6 V17 H3 Z M6,3 V7 H12 V3" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Path Data="M6,11 H14 V17 H6 Z" Stroke="#FF9F1C" StrokeThickness="1.6" StrokeLineJoin="Round" />
+          </Canvas>
+        </Viewbox>
+      </DataTemplate>
       <!-- Stavka kontekstnog izbornika nad limom: obični Button (jer `Flyout` ostaje otvoren na klik), ali
            ravan i rastegnut, s tekstom lijevo — da niz gumba čita kao izbornik, a ne kao paleta gumba. -->
       <Style x:Key="PlacementMenuButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -53,7 +79,7 @@
       </Grid.RowDefinitions>
 
       <!-- Redak 0: izbornici (JOB, Uredi). Redak 1: traka s ikonama (kao u CAD-u). -->
-      <MenuBar Grid.Row="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" VerticalAlignment="Center">
+      <MenuBar Grid.Row="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" VerticalAlignment="Center" Canvas.ZIndex="1">
         <MenuBarItem Title="JOB">
           <!-- Ikone postavlja kod (MainWindow.CadMenuIcons.cs): isti SVG stil kao u CAD-u (crno/narančasto). -->
           <MenuFlyoutItem x:Name="JobMenuNew" Text="Novi projekt" Command="{x:Bind ViewModel.NewProjectCommand}" />
@@ -87,8 +113,10 @@
            CommandBar overflowa: kod CAM-a je predvidljiv položaj kontrole važniji od toga da se sama seli u
            „…" izbornik. Visina trake se ne mijenja, okomito pomicanje je isključeno.
            Konačan izgled trake ostaje otvorena tema — ovo je robusno ponašanje, ne dizajnerska odluka. -->
+      <!-- Margin top −32: red je visok kao veliki gumbi (64), a mali gumbi (32) stoje na dnu; gornjih 32 px velikih gumba
+           ulazi u redak izbornika (desno od izbornika je prazno), pa nema praznine između izbornika i malih gumba. -->
       <ScrollViewer
-          Grid.Row="1" Grid.Column="0"
+          Grid.Row="1" Grid.Column="0" Margin="0,-32,0,0"
           HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
           VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
         <ScrollViewer.Resources>
@@ -100,6 +128,12 @@
           <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#F59E0B" />
         </ScrollViewer.Resources>
         <StackPanel Orientation="Horizontal" Spacing="4">
+      <StackPanel.Resources>
+        <!-- Mali gumbi stoje na DONJEM rubu trake, pa im je donja baza ista kao kod tri velika ulazna gumba. -->
+        <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+          <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+      </StackPanel.Resources>
       <!-- Bilješka 6a: traka s ikonama za naredbe JOB izbornika (ispod izbornika). Isti Commandi kao u izborniku. -->
       <Button Command="{x:Bind ViewModel.NewProjectCommand}" ToolTipService.ToolTip="Novi projekt">
         <FontIcon Glyph="&#xE8A5;" FontSize="14" />
@@ -131,7 +165,7 @@
           Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Center" Margin="2,0,2,0"
           Foreground="{ThemeResource SystemFillColorCautionBrush}"
           Opacity="{x:Bind WarnOpacity(ViewModel.ExportGCodeBlockedReason), Mode=OneWay}" />
-      <AppBarSeparator />
+      <Border Width="8" />
       <Button Click="OnOpenTechnologyLibrary" ToolTipService.ToolTip="Biblioteka tehnologija (materijali, kerf, feed, visine…)">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <FontIcon Glyph="&#xE8F1;" FontSize="14" />
@@ -144,7 +178,7 @@
           <TextBlock Text="Path Rules" />
         </StackPanel>
       </Button>
-      <AppBarSeparator />
+      <Border Width="8" />
       <!-- ADR-037 §5: glavni ulaz u Single Part mode. 1 označena pozicija → odmah; 0 ili >1 → picker. Redoslijed: Single Part, Nesting, CAD. -->
       <!-- Tri ulazna gumba (Single Part, Nesting, CAD): ISTA veličina, 2× veća od ostalih gumba u traci; sadržaj je crtež, ne ikona fonta. -->
       <Button Command="{x:Bind ViewModel.EnterSinglePartModeCommand}" Width="96" Height="64" Padding="0"
@@ -204,7 +238,7 @@
           <TextBlock Text="CAD" FontFamily="Verdana" FontSize="14" FontWeight="Bold" TextLineBounds="Tight" HorizontalAlignment="Center" />
         </StackPanel>
       </Button>
-      <AppBarSeparator />
+      <Border Width="8" />
       <Button Command="{x:Bind ViewModel.UndoCommand}"
               ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
         <FontIcon Glyph="&#xE7A7;" FontSize="14" />
@@ -283,16 +317,16 @@
              tijekom MainWindow-ovog inicijalnog binding prolaza). Uzrok nije utvrđen; bisekcijom je potvrđeno
              da su te dvije veze okidač. Spajanje iz code-behinda ne dira generirani binding graf. -->
         <AppBarSeparator />
-        <Button x:Name="SinglePartUndoButton" ToolTipService.ToolTip="Poništi (Ctrl+Z)">
-          <FontIcon Glyph="&#xE7A7;" FontSize="14" />
-        </Button>
-        <Button x:Name="SinglePartRedoButton" ToolTipService.ToolTip="Ponovi (Ctrl+Y)">
-          <FontIcon Glyph="&#xE7A6;" FontSize="14" />
-        </Button>
+        <Button x:Name="SinglePartUndoButton" ToolTipService.ToolTip="Poništi (Ctrl+Z)"
+                Content="·" ContentTemplate="{StaticResource IconUndoTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
+        <Button x:Name="SinglePartRedoButton" ToolTipService.ToolTip="Ponovi (Ctrl+Y)"
+                Content="·" ContentTemplate="{StaticResource IconRedoTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
         <!-- Bilješka 2: spremanje aktualnog JOB-a i iz Single Parta (komanda se spaja iz code-behinda, vidi gore). -->
-        <Button x:Name="SinglePartSaveButton" ToolTipService.ToolTip="Spremi JOB">
-          <FontIcon Glyph="&#xE74E;" FontSize="14" />
-        </Button>
+        <Button x:Name="SinglePartSaveButton" ToolTipService.ToolTip="Spremi JOB"
+                Content="·" ContentTemplate="{StaticResource IconSaveTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
         <AppBarSeparator />
         <TextBlock Text="Single Part" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
         <TextBlock Text="{x:Bind SinglePartHost.HudName, Mode=OneWay}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" />
@@ -1649,17 +1683,17 @@
              (Visibility vezan na IsJobMode), pa je Undo dosad bio dostupan samo preko Ctrl+Z — a sve
              poništive radnje nad limom rade se upravo ovdje. Tooltip imenuje radnju iz stvarne povijesti. -->
         <Button Command="{x:Bind ViewModel.UndoCommand}"
-                ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
-          <FontIcon Glyph="&#xE10E;" FontSize="14" />
-        </Button>
+                ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}"
+                Content="·" ContentTemplate="{StaticResource IconUndoTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
         <Button Command="{x:Bind ViewModel.RedoCommand}"
-                ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}">
-          <FontIcon Glyph="&#xE10D;" FontSize="14" />
-        </Button>
+                ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}"
+                Content="·" ContentTemplate="{StaticResource IconRedoTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
         <!-- Bilješka 2: spremanje aktualnog JOB-a i iz Nestinga. -->
-        <Button Command="{x:Bind ViewModel.SaveProjectCommand}" ToolTipService.ToolTip="Spremi JOB">
-          <FontIcon Glyph="&#xE74E;" FontSize="14" />
-        </Button>
+        <Button Command="{x:Bind ViewModel.SaveProjectCommand}" ToolTipService.ToolTip="Spremi JOB"
+                Content="·" ContentTemplate="{StaticResource IconSaveTemplate}"
+                Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
       </StackPanel>
 
       <!-- N2b-1 (varijanta A): popis grupa i canvas lima su ALTERNATIVE, ne susjedi. Slaganje traži prostor,
@@ -1835,17 +1869,17 @@
                    treba mjesto za gumbe. -->
               <!-- Vidi komentar uz ↶ ↷ na traci popisa grupa. -->
               <Button Command="{x:Bind ViewModel.UndoCommand}"
-                      ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}">
-                <FontIcon Glyph="&#xE10E;" FontSize="14" />
-              </Button>
+                      ToolTipService.ToolTip="{x:Bind ViewModel.UndoTooltip, Mode=OneWay}"
+                      Content="·" ContentTemplate="{StaticResource IconUndoTemplate}"
+                      Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
               <Button Command="{x:Bind ViewModel.RedoCommand}"
-                      ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}">
-                <FontIcon Glyph="&#xE10D;" FontSize="14" />
-              </Button>
+                      ToolTipService.ToolTip="{x:Bind ViewModel.RedoTooltip, Mode=OneWay}"
+                      Content="·" ContentTemplate="{StaticResource IconRedoTemplate}"
+                      Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
               <!-- Bilješka 2: spremanje aktualnog JOB-a i s lima. -->
-              <Button Command="{x:Bind ViewModel.SaveProjectCommand}" ToolTipService.ToolTip="Spremi JOB">
-                <FontIcon Glyph="&#xE74E;" FontSize="14" />
-              </Button>
+              <Button Command="{x:Bind ViewModel.SaveProjectCommand}" ToolTipService.ToolTip="Spremi JOB"
+                      Content="·" ContentTemplate="{StaticResource IconSaveTemplate}"
+                      Loaded="OnIconButtonEnabledChanged" IsEnabledChanged="OnIconButtonEnabledChanged" />
 
               <!-- OPERACIJE NAD KOMADOM SU S TRAKE UKLONJENE (odluka Ivana) i žive isključivo u kontekstnom
                    izborniku desnog klika: rotacije, zrcaljenja, redoslijed i uklanjanje. Traka je nosila osam

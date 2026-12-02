@@ -2887,6 +2887,18 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Ikone Poništi/Ponovi/Spremi su crteži (ne font), pa zasivljen gumb stišavamo ručno.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance", "CA1822:Mark members as static",
+        Justification = "XAML obrađivač događaja mora biti instancni.")]
+    private void OnIconButtonEnabledChanged(object sender, object e)
+    {
+        if (sender is Button button)
+        {
+            button.Opacity = button.IsEnabled ? 1.0 : 0.45;
+        }
+    }
+
     private void OnRootKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Escape && NestingSheetHost.IsPickingRemnant)
