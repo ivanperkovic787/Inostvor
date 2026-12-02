@@ -21,6 +21,14 @@ coverage*.xml
 *.nupkg
 packages/
 
+# Artefakti mjerenja i logovi (već praćene datoteke ostaju praćene)
+artifacts/*
+!artifacts/phaseCadB/
+artifacts/phaseCadB/*.log
+
+# Osobne bilješke
+INOSTVOR-popis-biljeski.docx
+
 # OS
 Thumbs.db
 .DS_Store

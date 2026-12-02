@@ -189,4 +189,4 @@ Napomene uz popravke
 - [x] `dotnet build Inostvor.sln -c Release` zeleno, 0 upozorenja (stanje na 8fac0a0)
 - [x] gate zelen (6191/6191 na 8fac0a0; 6438/6438 na 2ba9566)
 - [x] commit po imenima datoteka (8fac0a0)
-- [ ] Ponoviti build + gate na zadnjem commitu neposredno prije probe
+- [x] Ponoviti build + gate na zadnjem commitu neposredno prije probe (2b571fb: 0 upozorenja, 6440/6440)
