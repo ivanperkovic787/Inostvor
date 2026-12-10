@@ -44,6 +44,74 @@ public static partial class CadCorners
         }
     }
 
+    /// <summary>
+    /// FILLET s R = 0 nad polilinijom: svaki luk između dvije dužine (zaobljenje) zamjenjuje se oštrim kutom u sjecištu
+    /// susjednih dužina. Lukovi uz drugi luk ili na kraju otvorene polilinije ostaju. <paramref name="count"/> je broj uklonjenih lukova.
+    /// </summary>
+    internal static CadCornerResult SharpenPolyline(CadPolyline polyline, out int count)
+    {
+        count = 0;
+        var v = polyline.Vertices.ToList();
+        var closed = polyline.Closed;
+        bool again;
+        do
+        {
+            again = false;
+            var n = v.Count;
+            var segments = closed ? n : n - 1;
+            for (var i = 0; i < segments && n > (closed ? 3 : 2); i++)
+            {
+                if (Math.Abs(v[i].Bulge) <= 1e-12)
+                {
+                    continue;
+                }
+
+                if (!closed && (i == 0 || i == segments - 1))
+                {
+                    continue;   // luk na kraju otvorene polilinije nema dvije susjedne dužine
+                }
+
+                var prev = (i - 1 + n) % n;
+                var nextSeg = (i + 1) % n;
+                if (Math.Abs(v[prev].Bulge) > 1e-12 || Math.Abs(v[nextSeg].Bulge) > 1e-12)
+                {
+                    continue;
+                }
+
+                var a0 = new CadPoint(v[prev].X, v[prev].Y);
+                var a1 = new CadPoint(v[i].X, v[i].Y);
+                var b0 = new CadPoint(v[(i + 1) % n].X, v[(i + 1) % n].Y);
+                var b1 = new CadPoint(v[(i + 2) % n].X, v[(i + 2) % n].Y);
+                var d1x = a1.X - a0.X;
+                var d1y = a1.Y - a0.Y;
+                var d2x = b1.X - b0.X;
+                var d2y = b1.Y - b0.Y;
+                var cross = (d1x * d2y) - (d1y * d2x);
+                if (Math.Abs(cross) < 1e-12 * Math.Max(1, Math.Abs(d1x * d2x) + Math.Abs(d1y * d2y)))
+                {
+                    continue;
+                }
+
+                var t = (((b0.X - a0.X) * d2y) - ((b0.Y - a0.Y) * d2x)) / cross;
+                var corner = new CadPoint(a0.X + (t * d1x), a0.Y + (t * d1y));
+                var start = v[i];
+                v[i] = new CadVertex(corner.X, corner.Y, 0, start.StartWidth, start.EndWidth);
+                v.RemoveAt((i + 1) % n);
+                count++;
+                again = true;
+                break;
+            }
+        }
+        while (again);
+
+        if (count == 0)
+        {
+            return CadCornerResult.Fail("Polilinija nema zaobljenja koja se mogu ukloniti.");
+        }
+
+        return new CadCornerResult(true, null, [CadEntityStyle.CopyFrom(new CadPolyline(polyline.Id, polyline.Layer, v, closed), polyline)], []);
+    }
+
     private static CadCornerResult FilletZero(CadEntity first, CadPoint pickFirst, CadEntity second, CadPoint pickSecond, bool trim)
     {
         if (first.Id != 0 && first.Id == second.Id)

@@ -64,6 +64,37 @@ public static partial class CadOffset
             sign = (((side.X - ns.P0.X) * -dy) + ((side.Y - ns.P0.Y) * dx)) >= 0 ? 1.0 : -1.0;
         }
 
+        // Luk koji bi odmakom prema unutra nestao (odmak ≥ polumjera) postaje oštar kut (r = 0), a ne greška:
+        // zaobljenje se uklanja, a susjedne dužine se spajaju u sjecištu. Ponavlja se dok ima takvih lukova.
+        for (var i = 0; i < m; i++)
+        {
+            if (!segs[i].IsArc || !((sign > 0) == segs[i].Ccw ? segs[i].Radius - distance <= Eps : false))
+            {
+                continue;
+            }
+
+            var prevIndex = p.Closed ? (i - 1 + m) % m : i - 1;
+            var nextIndex = p.Closed ? (i + 1) % m : i + 1;
+            if (prevIndex < 0 || nextIndex >= m || segs[prevIndex].IsArc || segs[nextIndex].IsArc || prevIndex == nextIndex)
+            {
+                break;   // luk na kraju otvorene polilinije ili uz drugi luk: ostaje stara greška
+            }
+
+            var corners = Cross(segs[prevIndex], segs[nextIndex]);
+            if (corners.Count == 0)
+            {
+                break;
+            }
+
+            var corner = corners[0];
+            var list = p.Vertices.ToList();
+            var start = list[i];
+            list[i] = new CadVertex(corner.X, corner.Y, 0, start.StartWidth, start.EndWidth);
+            list.RemoveAt((i + 1) % n);
+            var reduced = CadEntityStyle.CopyFrom(new CadPolyline(p.Id, p.Layer, list, p.Closed), p);
+            return OffsetPolylineArcs(reduced, side, distance, out reason);
+        }
+
         var shifted = new Seg[m];
         for (var i = 0; i < m; i++)
         {

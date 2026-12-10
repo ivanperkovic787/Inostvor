@@ -259,7 +259,38 @@ internal sealed class CadCornerTool(bool chamfer, CadCornerSettings settings) : 
                 settings.Trim)
             : CadCorners.FilletLines(first, Cp(_firstClick), entity, Cp(click), sharp ? 0 : settings.FilletRadius, settings.Trim);
         var what = chamfer ? "CHAMFER" : "FILLET";
+        if (!chamfer && result.Success && (sharp || settings.FilletRadius <= 1e-9) && first is CadLine la && entity is CadLine lb)
+        {
+            // R = 0 među dvije dužine koje spaja postojeće zaobljenje: luk se briše (dužine su već produžene do sjecišta).
+            var arcs = env.Document.Entities.OfType<CadArc>()
+                .Where(a => TouchesBoth(a, la, lb))
+                .Select(a => a.Id)
+                .ToList();
+            if (arcs.Count > 0)
+            {
+                _made++;
+                var description = Inv($"{what}: #{first.Id} i #{entity.Id} (zaobljenje uklonjeno)");
+                return new CadToolOutcome(new CadToolEdit(arcs, result.Add, result.Replace, description), "  " + description, End: !_multiple);
+            }
+        }
+
         return Apply(result, Inv($"{what}: #{first.Id} i #{entity.Id}"));
+    }
+
+    private static bool TouchesBoth(CadArc arc, CadLine a, CadLine b)
+    {
+        static CadPoint At(CadArc c, double deg)
+        {
+            var r = deg * Math.PI / 180.0;
+            return new CadPoint(c.Center.X + (c.Radius * Math.Cos(r)), c.Center.Y + (c.Radius * Math.Sin(r)));
+        }
+
+        static bool Near(CadPoint p, CadPoint q) => Math.Abs(p.X - q.X) < 1e-4 && Math.Abs(p.Y - q.Y) < 1e-4;
+
+        var e0 = At(arc, arc.StartAngle);
+        var e1 = At(arc, arc.EndAngle);
+        bool On(CadPoint p, CadLine l) => Near(p, l.Start) || Near(p, l.End);
+        return (On(e0, a) && On(e1, b)) || (On(e0, b) && On(e1, a));
     }
 
     private CadToolOutcome PickPolyline(CadEntity entity)

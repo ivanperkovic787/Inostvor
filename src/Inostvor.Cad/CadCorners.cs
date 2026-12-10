@@ -247,9 +247,15 @@ public static partial class CadCorners
     {
         ArgumentNullException.ThrowIfNull(polyline);
         count = 0;
-        if (!double.IsFinite(radius) || radius <= Eps)
+        if (double.IsFinite(radius) && radius <= Eps && radius >= 0)
         {
-            return CadCornerResult.Fail("Polumjer mora biti veći od nule za zaobljenje polilinije.");
+            // R = 0: sva zaobljenja (lukovi među dužinama) nestaju, vrhovi postaju oštri.
+            return SharpenPolyline(polyline, out count);
+        }
+
+        if (!double.IsFinite(radius) || radius < 0)
+        {
+            return CadCornerResult.Fail("Polumjer ne smije biti negativan.");
         }
 
         if (polyline.Vertices.Any(vertex => Math.Abs(vertex.Bulge) > 1e-12))
