@@ -38,6 +38,12 @@ public sealed class RemnantPlan
 
     /// <summary>Linije reza (1 ili 2). Prazno = nema ostatka.</summary>
     public IReadOnlyList<IReadOnlyList<Point2>> CutLines { get; init; } = [];
+
+    /// <summary>
+    /// Najmanji pravokutnik koji obuhvaća cijeli ostatak (max širina × max visina), bez obzira je li rez stepenast ili kosi.
+    /// Koordinate lima. <c>null</c> kad nema ostatka. Služi za DXF ostatka koji se dalje koristi kao pravokutni lim.
+    /// </summary>
+    public Aabb? Bounds { get; init; }
 }
 
 /// <summary>
@@ -194,6 +200,7 @@ public static class RemnantGeometry
         };
 
         var area = 0.0;
+        Aabb? bounds = null;
         var lines = new List<IReadOnlyList<Point2>>();
         foreach (var run in runs)
         {
@@ -249,10 +256,12 @@ public static class RemnantGeometry
             }
 
             area += Math.Abs(twice) / 2.0;
+            var polygonBox = Aabb.FromPoints(polygon);
+            bounds = bounds is { } known ? known.Union(polygonBox) : polygonBox;
         }
 
         return lines.Count > 0 && area > 0.0
-            ? new RemnantPlan { AreaMm2 = area, CutLines = lines }
+            ? new RemnantPlan { AreaMm2 = area, CutLines = lines, Bounds = bounds }
             : RemnantPlan.Empty;
     }
 
@@ -365,7 +374,21 @@ public static class RemnantGeometry
                 break;
         }
 
-        return area > 0.0 ? new RemnantPlan { AreaMm2 = area, CutLines = lines } : RemnantPlan.Empty;
+        return area > 0.0
+            ? new RemnantPlan { AreaMm2 = area, CutLines = lines, Bounds = BoundsOfRemnant(lines, width, height) }
+            : RemnantPlan.Empty;
+    }
+
+    /// <summary>
+    /// Obuhvatni pravokutnik ostatka za načine s ravnim rezovima: ostatak je uvijek strana s gornjim desnim kutom lima,
+    /// pa mu je gornji desni kut kut lima, a donji lijevi najmanje X i Y svih točaka linija reza.
+    /// </summary>
+    private static Aabb BoundsOfRemnant(IReadOnlyList<IReadOnlyList<Point2>> lines, double width, double height)
+    {
+        var points = lines.SelectMany(l => l).ToList();
+        var minX = Math.Clamp(points.Min(p => p.X), 0.0, width);
+        var minY = Math.Clamp(points.Min(p => p.Y), 0.0, height);
+        return new Aabb(minX, minY, width, height);
     }
 
     /// <summary>Zaobljenje svih unutarnjih (pravokutnih) kutova lomljene crte lukom radijusa <paramref name="radius"/>.</summary>

@@ -37,7 +37,10 @@ public sealed partial class MainWindow
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Design", "CA1031:Do not catch general exception types",
         Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se logira i javlja korisniku.")]
-    private async void OnReportClick(object sender, RoutedEventArgs e)
+    private void OnReportClick(object sender, RoutedEventArgs e) => _ = ShowReportDialogAsync();
+
+    /// <summary>Dijalog „Izvještaj rezanja" (Spremi PDF / Ispiši); isti put iz izbornika i s ekrana Limovi.</summary>
+    internal async Task ShowReportDialogAsync()
     {
         if (_reportOpen)
         {
@@ -45,13 +48,12 @@ public sealed partial class MainWindow
         }
 
         _reportOpen = true;
+        Inostvor.App.Controls.CursorBlanker.EnsureVisible();   // strelica miša ostaje vidljiva u dijalogu i pickeru za spremanje
         try
         {
             var nesting = ViewModel.Nesting;
-            if (nesting.BuildCuttingReport(ViewModel.ProjectDisplayName, DateTime.Now) is null)
-            {
-                return;
-            }
+            // Bez otvorenog lima (npr. još nema rasporeda) i dalje je moguć izvještaj cijelog JOB-a (rekapitulacija pozicija).
+            var hasOpenSheet = nesting.BuildCuttingReport(ViewModel.ProjectDisplayName, DateTime.Now) is not null;
 
             var scope = new RadioButtons
             {
@@ -97,8 +99,18 @@ public sealed partial class MainWindow
                 return;
             }
 
+            if (!hasOpenSheet && scope.SelectedIndex == 1)
+            {
+                await App.Services.GetRequiredService<Inostvor.Core.Abstractions.IMessageService>()
+                    .ShowAsync("Izvještaj rezanja", "Nijedan lim nije otvoren; odaberite izvještaj cijelog JOB-a.");
+                return;
+            }
+
             var count = double.IsFinite(repeat.Value) ? (int)Math.Max(1, Math.Round(repeat.Value)) : 1;
-            nesting.SetOpenSheetRepeatCount(count);
+            if (hasOpenSheet)
+            {
+                nesting.SetOpenSheetRepeatCount(count);
+            }
 
             // Izvještaj se gradi TEK sada (vrijeme ispisa = trenutak klika; broj ponavljanja već je upisan u lim). Gradnja radi na UI dretvi
             // jer privremeno otvara limove; crtanje u PDF ide u pozadinu.
@@ -126,6 +138,7 @@ public sealed partial class MainWindow
 
             if (result == ContentDialogResult.Primary)
             {
+                Inostvor.App.Controls.CursorBlanker.EnsureVisible();
                 var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = suggested };
                 picker.FileTypeChoices.Add("PDF", new List<string> { ".pdf" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));

@@ -20,9 +20,9 @@ public static class SheetFormat
         => string.Create(CultureInfo.InvariantCulture, $"{material} · {thicknessMm:0.#} mm");
 
     /// <summary>„2000 × 1000 mm (2 kom)", ili neograničena zaliha.</summary>
-    public static string Detail(double width, double height, int quantity)
+    public static string Detail(double width, double height, int quantity, bool isRemnant = false)
     {
-        var size = string.Create(CultureInfo.InvariantCulture, $"{width:0.#} × {height:0.#} mm");
+        var size = string.Create(CultureInfo.InvariantCulture, $"{(isRemnant ? "Ostatak " : "")}{width:0.#} × {height:0.#} mm");
 
         return quantity <= 0
             ? string.Create(CultureInfo.InvariantCulture, $"{size} (neograničeno)")

@@ -49,6 +49,21 @@ internal static class CursorBlanker
         }
     }
 
+    /// <summary>
+    /// Bezuvjetno vraća strelicu prije dijaloga/pickera: uz zamijenjeni pokazivač (<see cref="Release"/>) i brojač <c>ShowCursor</c> te niti
+    /// dovodi na ≥ 0. Brojač je po niti, a CAD crtež ga spušta na −1; ako se prijelaz u JOB/Nesting dogodi bez događaja „pokazivač je izašao",
+    /// picker (otvoren na istoj niti) ostaje bez strelice čak i kad je sistemski pokazivač već vraćen.
+    /// </summary>
+    public static void EnsureVisible()
+    {
+        Release();
+        var count = ShowCursor(true);
+        while (count < 0)
+        {
+            count = ShowCursor(true);
+        }
+    }
+
     /// <summary>Pri pokretanju: vraća sistemske pokazivače za slučaj da je prethodni proces pao dok je strelica bila skrivena.</summary>
     public static void Heal() => SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, 0);
 
@@ -56,6 +71,10 @@ internal static class CursorBlanker
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr CreateCursor(IntPtr hInst, int xHot, int yHot, int width, int height, byte[] andPlane, byte[] xorPlane);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int ShowCursor([MarshalAs(UnmanagedType.Bool)] bool show);
 
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

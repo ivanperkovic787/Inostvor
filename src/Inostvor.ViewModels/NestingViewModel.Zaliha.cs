@@ -76,6 +76,126 @@ public sealed partial class NestingViewModel
         return true;
     }
 
+    /// <summary>Upozorenje PRIJE višestrukog brisanja zaliha. <c>null</c> kad nijedna zaliha ne postoji.</summary>
+    public string? SheetStocksRemovalWarning(IReadOnlyCollection<Guid> stockIds)
+    {
+        var zalihe = _job.Sheets.Where(s => stockIds.Contains(s.Id)).ToList();
+        if (IsArranging || zalihe.Count == 0)
+        {
+            return null;
+        }
+
+        var ids = zalihe.Select(s => s.Id).ToHashSet();
+        var limovi = (_job.NestingLayout?.Sheets ?? []).Where(s => ids.Contains(s.SheetStockId)).ToList();
+        var komada = limovi.Sum(s => s.Placements.Count);
+        var popis = string.Join("\n", zalihe.Select(z => string.Create(CultureInfo.InvariantCulture,
+            $"• {(z.IsRemnant ? "Ostatak " : "")}{z.Width:0.#} × {z.Height:0.#} mm ({(z.Quantity <= 0 ? "neograničeno" : z.Quantity + " kom")})")));
+
+        var poruka = string.Create(CultureInfo.InvariantCulture, $"Obrisati odabrane zalihe ({zalihe.Count})?\n{popis}");
+        if (limovi.Count > 0)
+        {
+            poruka += string.Create(CultureInfo.InvariantCulture,
+                $"\nUklonit će se {limovi.Count} {CroatianPlural.Of(limovi.Count, "nestani lim", "nestana lima", "nestanih limova")} s {komada} komada.")
+                + (komada > 0 ? "\nKomadi se vraćaju među neraspoređene." : "");
+        }
+
+        return poruka;
+    }
+
+    /// <summary>
+    /// Prioritet punjenja: zalihe se pune redom kojim stoje u popisu (POPUNI). Pomiče zalihu za jedno mjesto prema početku
+    /// (<paramref name="delta"/> &lt; 0, puni se ranije) ili kraju (&gt; 0) među zalihama ISTE grupe (materijal, debljina).
+    /// </summary>
+    public bool CanMoveSheetStock(Guid stockId, int delta)
+    {
+        if (IsArranging || delta == 0)
+        {
+            return false;
+        }
+
+        return SusjedniIndeks(stockId, delta) >= 0;
+    }
+
+    /// <summary>Vidi <see cref="CanMoveSheetStock"/>; jedan korak povijesti „Prioritet punjenja".</summary>
+    public bool MoveSheetStock(Guid stockId, int delta)
+    {
+        if (!CanMoveSheetStock(stockId, delta))
+        {
+            return false;
+        }
+
+        var a = _job.Sheets.ToList().FindIndex(s => s.Id == stockId);
+        var b = SusjedniIndeks(stockId, delta);
+        _job.Sheets.Move(a, b);   // Move (ne zamjena): nikad dvije iste zalihe u popisu, pa pretplatnici ne dobiju duplikat ključa
+        _job.NotifyEditedWithoutReprocess("Prioritet punjenja");
+        Refresh();
+        return true;
+    }
+
+    /// <summary>Indeks najbliže zalihe iste grupe u smjeru <paramref name="delta"/>; −1 kad je nema.</summary>
+    private int SusjedniIndeks(Guid stockId, int delta)
+    {
+        var lista = _job.Sheets;
+        var i = -1;
+        for (var k = 0; k < lista.Count; k++)
+        {
+            if (lista[k].Id == stockId)
+            {
+                i = k;
+                break;
+            }
+        }
+
+        if (i < 0)
+        {
+            return -1;
+        }
+
+        var korak = delta < 0 ? -1 : 1;
+        for (var k = i + korak; k >= 0 && k < lista.Count; k += korak)
+        {
+            if (lista[k].Material == lista[i].Material
+                && Math.Abs(lista[k].ThicknessMm - lista[i].ThicknessMm) < 1e-9)
+            {
+                return k;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Briše više zaliha i njihove nestane limove kao JEDAN korak povijesti.</summary>
+    public bool RemoveSheetStocks(IReadOnlyCollection<Guid> stockIds)
+    {
+        if (IsArranging)
+        {
+            return false;
+        }
+
+        var ids = _job.Sheets.Where(s => stockIds.Contains(s.Id)).Select(s => s.Id).ToHashSet();
+        if (ids.Count == 0)
+        {
+            return false;
+        }
+
+        if (_job.NestingLayout is { } raspored && raspored.Sheets.Any(s => ids.Contains(s.SheetStockId)))
+        {
+            _job.NestingLayout = raspored with { Sheets = [.. raspored.Sheets.Where(s => !ids.Contains(s.SheetStockId))] };
+        }
+
+        for (var i = _job.Sheets.Count - 1; i >= 0; i--)
+        {
+            if (ids.Contains(_job.Sheets[i].Id))
+            {
+                _job.Sheets.RemoveAt(i);
+            }
+        }
+
+        _job.NotifyEditedWithoutReprocess("Obriši zalihe");
+        Refresh();
+        return true;
+    }
+
     // ---- Ukloni lim iz rasporeda --------------------------------------------------------------------
 
     /// <summary>Uklanjanje je moguće kad lim postoji u rasporedu i ništa se ne raspoređuje.</summary>

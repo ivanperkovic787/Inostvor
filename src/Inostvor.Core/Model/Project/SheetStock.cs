@@ -29,4 +29,19 @@ public sealed record SheetStock
 
     /// <summary>Koliko takvih limova imamo na raspolaganju (0 = neograničeno).</summary>
     public int Quantity { get; init; } = 1;
+
+    /// <summary>Lim je uvezen kao ostatak (DXF <c>ostatak_ŠxVxdebljina</c>): u popisu se zove „Ostatak".</summary>
+    public bool IsRemnant { get; init; }
+
+    /// <summary>
+    /// Izrezi ostatka (rupe od prije izrezanih pozicija) u koordinatama lima: svaki je zatvoren poligon kao ravni niz
+    /// x0, y0, x1, y1, … Nepomični su i vidljivi na limu; prazno kod običnog lima.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<double>> Cutouts { get; init; } = [];
+
+    /// <summary>
+    /// Stvarni obris ostatka kad nije pravokutnik (npr. stepeničasti rez): zatvoren poligon x0, y0, x1, y1, … u koordinatama lima.
+    /// Prazno = pravokutni lim. Iznutra je metal, izvan obrisa (unutar gabarita) materijala nema.
+    /// </summary>
+    public IReadOnlyList<double> Outline { get; init; } = [];
 }

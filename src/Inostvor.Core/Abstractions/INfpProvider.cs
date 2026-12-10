@@ -44,4 +44,13 @@ public interface INfpProvider
     /// </summary>
     IReadOnlyList<NfpRegion> GetForbiddenTranslations(
         IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ostatak lima: zabranjene translacije pomične varijante oko NEPOMIČNIH prepreka (rupe prije izrezanih komada,
+    /// prazno područje izvan stepeničastog obrisa). Prepreke su poligoni u koordinatama lima (već napuhani za pola razmaka);
+    /// regija svake je u istom koordinatnom sustavu translacije kao i kod komada, bez pomaka. Zadano: nema prepreka.
+    /// </summary>
+    IReadOnlyList<NfpRegion> GetObstacleForbiddenTranslations(
+        NfpVariantKey moving, IReadOnlyList<NestingPolygon> obstacles, CancellationToken cancellationToken)
+        => [];
 }

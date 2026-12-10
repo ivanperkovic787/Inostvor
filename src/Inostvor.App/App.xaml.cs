@@ -28,6 +28,8 @@ public partial class App : Application
     private MainWindow? _window;
 
     /// <summary>Ručka glavnog prozora (za birače datoteka iz dijaloga); 0 dok prozor ne postoji.</summary>
+    internal static MainWindow? MainWindowInstance => ((App)Current)._window;
+
     internal static nint MainWindowHandle
         => ((App)Current)._window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
 

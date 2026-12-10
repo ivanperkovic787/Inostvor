@@ -629,6 +629,12 @@ Inostvor.Core.Model.Project.SheetStock
 Inostvor.Core.Model.Project.SheetStock.Height.get -> double
 Inostvor.Core.Model.Project.SheetStock.Height.init -> void
 Inostvor.Core.Model.Project.SheetStock.Id.get -> System.Guid
+Inostvor.Core.Model.Project.SheetStock.Cutouts.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<double>!>!
+Inostvor.Core.Model.Project.SheetStock.Cutouts.init -> void
+Inostvor.Core.Model.Project.SheetStock.Outline.get -> System.Collections.Generic.IReadOnlyList<double>!
+Inostvor.Core.Model.Project.SheetStock.Outline.init -> void
+Inostvor.Core.Model.Project.SheetStock.IsRemnant.get -> bool
+Inostvor.Core.Model.Project.SheetStock.IsRemnant.init -> void
 Inostvor.Core.Model.Project.SheetStock.Id.init -> void
 Inostvor.Core.Model.Project.SheetStock.Material.get -> string!
 Inostvor.Core.Model.Project.SheetStock.Material.init -> void
@@ -1205,6 +1211,10 @@ Inostvor.Core.Abstractions.INfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstra
 Inostvor.Core.Services.NfpSheetArrangeStrategy.Arrange(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! provider, System.IProgress<Inostvor.Core.Abstractions.SheetArrangeProgress>? progress, System.Threading.CancellationToken cancellationToken) -> Inostvor.Core.Abstractions.SheetArrangeResult!
 Inostvor.Core.Services.PreparedNfpSetBuilder.CreateProvider(Inostvor.Core.Abstractions.NfpVariantResolution! resolution, Inostvor.Core.Abstractions.NestingGeometryOptions! expectedOptions) -> Inostvor.Core.Abstractions.INfpProvider!
 static Inostvor.Core.Services.NfpArrangeContract.EnsureValid(Inostvor.Core.Abstractions.SheetArrangeInput! input, Inostvor.Core.Abstractions.INfpProvider! prepared) -> void
+Inostvor.Core.Abstractions.SheetArrangeInput.Obstacles.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NestingPolygon!>!
+Inostvor.Core.Abstractions.SheetArrangeInput.Obstacles.init -> void
+Inostvor.Core.Abstractions.INfpProvider.GetObstacleForbiddenTranslations(Inostvor.Core.Abstractions.NfpVariantKey moving, System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NestingPolygon!>! obstacles, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NfpRegion!>!
+Inostvor.Core.Services.PreparedNfpSetBuilder.ResolveObstacles(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>! polygons, Inostvor.Core.Abstractions.NestingGeometryOptions! options) -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Abstractions.NestingPolygon!>!
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Model.Project.Placement!>!
 Inostvor.Core.Abstractions.SheetArrangeInput.Fixed.init -> void
 Inostvor.Core.Abstractions.SheetArrangeInput.PartPriority.get -> System.Collections.Generic.IReadOnlyDictionary<System.Guid, int>?
@@ -1277,6 +1287,8 @@ Inostvor.Core.Services.RemnantPlan.AreaMm2.get -> double
 Inostvor.Core.Services.RemnantPlan.AreaMm2.init -> void
 Inostvor.Core.Services.RemnantPlan.CutLines.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>!>!
 Inostvor.Core.Services.RemnantPlan.CutLines.init -> void
+Inostvor.Core.Services.RemnantPlan.Bounds.get -> Inostvor.Kernel.Primitives.Aabb?
+Inostvor.Core.Services.RemnantPlan.Bounds.init -> void
 static Inostvor.Core.Services.RemnantPlan.Empty.get -> Inostvor.Core.Services.RemnantPlan!
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.get -> double?
 Inostvor.Core.Model.Library.TechnologyEntry.EdgeMarginMm.init -> void
@@ -1395,6 +1407,8 @@ const Inostvor.Core.Model.Import.ImportWarningCodes.RegionUnsupported = "REGION_
 Inostvor.Core.Model.Project.RemnantMode.Manual = 7 -> Inostvor.Core.Model.Project.RemnantMode
 Inostvor.Core.Model.Project.NestedSheet.RemnantPath.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Kernel.Primitives.Point2>?
 Inostvor.Core.Model.Project.NestedSheet.RemnantPath.init -> void
+Inostvor.Core.Model.Project.NestedSheet.PathCreated.get -> bool
+Inostvor.Core.Model.Project.NestedSheet.PathCreated.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RepeatCount.get -> int
 Inostvor.Core.Model.Project.NestedSheet.RepeatCount.init -> void
 Inostvor.Core.Model.Project.NestedSheet.RemnantCutInGCode.get -> bool

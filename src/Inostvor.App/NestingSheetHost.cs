@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Inostvor.Core.Model.Geometry;
+using Inostvor.Core.Model.Project;
 using Inostvor.Core.Model.Toolpath;
 using Inostvor.Core.Services;
 using Inostvor.Kernel.Primitives;
@@ -56,6 +57,67 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
     /// <summary>Stabilne postavljene konture po poziciji (korak 1); vlasnik je ovaj host, odbacivo.</summary>
     private readonly PlacedContourCache _placedContours = new();
 
+    private static readonly SKColor RemnantEdgeColor = new(0xFF, 0x9F, 0x1C);
+    private SheetStock? _remnantContoursOf;
+    private (List<Contour> Outline, List<Contour> Cutouts) _remnantContours = ([], []);
+
+    /// <summary>Konture obrisa i izreza ostatka; izgrađuju se jednom po zalihi (scena se obnavlja pri svakom pomaku miša).</summary>
+    private (List<Contour> Outline, List<Contour> Cutouts) RemnantContours(SheetStock stock)
+    {
+        if (ReferenceEquals(_remnantContoursOf, stock))
+        {
+            return _remnantContours;
+        }
+
+        static Contour? Build(IReadOnlyList<double> flat, int id)
+        {
+            if (flat.Count < 6)
+            {
+                return null;
+            }
+
+            var points = new List<Inostvor.Kernel.Primitives.Point2>(flat.Count / 2);
+            for (var i = 0; i + 1 < flat.Count; i += 2)
+            {
+                points.Add(new Inostvor.Kernel.Primitives.Point2(flat[i], flat[i + 1]));
+            }
+
+            var segments = new List<Inostvor.Kernel.Primitives.ISegment>(points.Count);
+            for (var i = 0; i < points.Count; i++)
+            {
+                var a = points[i];
+                var b = points[(i + 1) % points.Count];
+                if (a.DistanceTo(b) > 1e-9)
+                {
+                    segments.Add(new Inostvor.Kernel.Primitives.LineSeg(a, b));
+                }
+            }
+
+            return segments.Count < 3
+                ? null
+                : new Contour(id, new Inostvor.Kernel.Primitives.Polyline2(segments), "REMNANT", ContourKind.Outer, false);
+        }
+
+        var outline = new List<Contour>();
+        if (Build(stock.Outline, -1) is { } edge)
+        {
+            outline.Add(edge);
+        }
+
+        var cutouts = new List<Contour>();
+        for (var i = 0; i < stock.Cutouts.Count; i++)
+        {
+            if (Build(stock.Cutouts[i], -2 - i) is { } cut)
+            {
+                cutouts.Add(cut);
+            }
+        }
+
+        _remnantContoursOf = stock;
+        _remnantContours = (outline, cutouts);
+        return _remnantContours;
+    }
+
     // Bljesak praznog hoda: putanja je preračunata (nova instanca) → prijelazi među komadima nakratko jače svijetle.
     private ToolpathProgram? _seenToolpath;
     private bool _flashEmptyTravel;
@@ -109,7 +171,7 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
     public NestingViewModel Nesting => _nesting;
 
     public ToolpathProgram? LastToolpath
-        => _nesting is { IsPathVisible: true, CanTogglePath: true } ? _nesting.SheetToolpath : null;
+        => _nesting is { IsPathVisible: true, CanTogglePath: true, OpenSheetPathCreated: true } ? _nesting.SheetToolpath : null;
 
     public IReadOnlyList<RuleLegendItem> RuleLegend => [];
 
@@ -300,6 +362,21 @@ public sealed class NestingSheetHost : ICanvasHost, ICanvasPointerHandler, ICanv
             if (placed.HasSpacingViolation)
             {
                 spacing++;
+            }
+        }
+
+        // Ostatak lima: stvarni (npr. stepeničasti) obris i izrezi od prije izrezanih pozicija. Nepomični su i nisu dio rasporeda.
+        if (_nesting.OpenSheetStock is { IsRemnant: true } remnantStock)
+        {
+            var (outlineContours, cutoutContours) = RemnantContours(remnantStock);
+            if (cutoutContours.Count > 0)
+            {
+                groups.Insert(0, new SceneFillGroup(cutoutContours, new SKColor(0x6E, 0x6E, 0x78, 0xB4), new SKColor(0xB0, 0xB0, 0xB8), 1.5f));
+            }
+
+            if (outlineContours.Count > 0)
+            {
+                groups.Insert(0, new SceneFillGroup(outlineContours, new SKColor(0, 0, 0, 0), RemnantEdgeColor, 2.5f));
             }
         }
 

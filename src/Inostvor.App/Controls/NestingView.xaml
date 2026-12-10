@@ -62,6 +62,19 @@
                              Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                   <Button Content="+ Dodaj lim" FontSize="12" Padding="10,3"
                           Click="OnAddSheetClick" Tag="{x:Bind GroupId}" />
+                  <!-- Uvoz ostatka lima: DXF (npr. snimljen iz Nestinga) → +1 kom lima tih dimenzija u zalihu grupe. -->
+                  <Button FontSize="12" Padding="10,3" Click="OnAddRemnantSheetClick" Tag="{x:Bind GroupId}"
+                          ToolTipService.ToolTip="Uvezi ostatak lima iz DXF-a: dimenzije postaju novi lim u zalihi ove grupe">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Viewbox Width="18" Height="18">
+                        <Canvas Width="20" Height="20">
+                          <Path Data="M8,17 V11 H13 V6 H18 V17 Z" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                          <Path Data="M1,11 H8 M4.8,7.8 L8,11 L4.8,14.2" Stroke="{StaticResource CadAccentBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                        </Canvas>
+                      </Viewbox>
+                      <TextBlock Text="+ Dodaj ostatak lima" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                 </StackPanel>
 
                 <!-- A1: raspored iznad zalihe. NALAZ, ne greška - ništa nije obrisano ni blokirano, operater
@@ -80,6 +93,11 @@
                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
 
                 <!-- N2b-1: limovi grupe kao klikabilni čipovi — klik otvara canvas tog lima. -->
+                <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="6">
                 <!-- PONIŠTI NESTING ove grupe: lijevo od lima br. 1 (traži potvrdu, Undo vraća). -->
                 <Border Background="Transparent" VerticalAlignment="Center"
@@ -127,6 +145,15 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 </StackPanel>
+                <!-- Nest report: A4 izvještaj cijelog JOB-a (rekapitulacija + svi limovi), krajnje desno u redu limova. -->
+                <Button Grid.Column="1" Click="OnJobReportClick" VerticalAlignment="Center" Padding="10,3" FontSize="12"
+                        ToolTipService.ToolTip="Nest report: A4 izvještaj cijelog JOB-a (jesu li sve pozicije složene + svi limovi) — spremi PDF">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE9F9;" FontSize="14" />
+                    <TextBlock Text="Nest report" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                </Grid>
                 <ItemsControl ItemsSource="{x:Bind Parts}"
                               ItemTemplate="{StaticResource NestingTileTemplate}">
                   <ItemsControl.ItemsPanel>

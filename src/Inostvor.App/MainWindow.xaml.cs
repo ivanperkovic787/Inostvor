@@ -1408,6 +1408,13 @@ public sealed partial class MainWindow : Window
     private void OnSheetSpacingFlyoutClosing(FlyoutBase sender, FlyoutBaseClosingEventArgs args)
         => ViewModel.Nesting.CommitSheetSpacingEdit();
 
+    /// <summary>
+    /// „Primijeni" zatvara okvir. Zatvaranje je odgođeno za nakon naredbe (WinUI nakon Click izvršava Command), pa
+    /// se vrijednosti primijene prije zatvaranja; Closing ih potom samo potvrdi.
+    /// </summary>
+    private void OnSheetSpacingApplyClick(object sender, RoutedEventArgs e)
+        => DispatcherQueue.TryEnqueue(() => SheetSpacingFlyout.Hide());
+
     /// <summary>N6.0: Enter u polju margine / razmaka primjenjuje vrijednosti (isti obrazac kao A2.2).</summary>
     private void OnSheetSpacingKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {

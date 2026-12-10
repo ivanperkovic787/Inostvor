@@ -450,6 +450,22 @@ public sealed class NestingFillGroupTests
     }
 
     [Fact]
+    public async Task ZaSveLimoveIsto_NoviLimoviIzPopuniPreuzimajuRucnoPostavljeneVrijednosti()
+    {
+        var zaliha = Zaliha(300, 300, kolicina: 0);
+        var h = Harness.Build([zaliha], ("Mali", 100, 100, 12));
+        h.Nesting.SheetApplyToAll = true;
+        h.Nesting.OpenSheetFor(h.Nesting.Groups[0], zaliha);   // jedan prazan lim, operater mu mijenja vrijednosti
+        h.Nesting.SetOpenSheetSpacing(0.0, 5.0, 50.0);
+
+        await h.Nesting.FillGroupAsync(h.Nesting.Groups[0], CancellationToken.None);
+
+        var limovi = h.Job.NestingLayout!.Sheets;
+        limovi.Count.ShouldBeGreaterThan(1, "preduvjet: Popuni je stvorio nove limove");
+        limovi.ShouldAllBe(l => l.EdgeMarginMm == 0.0 && l.PartSpacingMm == 5.0 && l.HoleSpacingPercent == 50.0);
+    }
+
+    [Fact]
     public async Task TrakaLimova_PratiRaspored_NakonVracanja()
     {
         var h = Harness.Build([Zaliha(300, 300, kolicina: 0)], ("Mali", 100, 100, 8));
@@ -462,6 +478,54 @@ public sealed class NestingFillGroupTests
         h.Nesting.OpenGroupSheets.ShouldBeEmpty();
         h.Nesting.HasOpenGroupSheets.ShouldBeFalse();
     }
+
+    // ---- Optimizacija: lokalno preslagivanje zadnja dva lima ----------------------------------------
+
+    [Fact]
+    public async Task Optimizacija_ZadnjaDvaLima_PrviNepromijenjeni_KomadiOcuvani_NikadViseLimova()
+    {
+        (string, double, double, int)[] dijelovi = [("A", 200, 200, 2), ("B", 150, 150, 2), ("C", 120, 120, 2), ("D", 60, 60, 3)];
+
+        var osnovni = Harness.Build([Zaliha(300, 300, kolicina: 0)], dijelovi);
+        (await osnovni.Nesting.FillGroupAsync(osnovni.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.AllPlaced);
+        var prije = osnovni.Job.NestingLayout!.Sheets;
+
+        var optimiziran = Harness.Build([Zaliha(300, 300, kolicina: 0)], dijelovi);
+        optimiziran.Nesting.FillOptimize = true;
+        (await optimiziran.Nesting.FillGroupAsync(optimiziran.Nesting.Groups[0], CancellationToken.None)).ShouldBe(FillGroupOutcome.AllPlaced);
+        var poslije = optimiziran.Job.NestingLayout!.Sheets;
+
+        poslije.Count.ShouldBeLessThanOrEqualTo(prije.Count, "optimizacija nikad ne povećava broj limova");
+        poslije.Sum(l => l.Placements.Count).ShouldBe(prije.Sum(l => l.Placements.Count), "svi komadi ostaju raspoređeni");
+        for (var i = 0; i < poslije.Count - 2; i++)
+        {
+            Pozicije(poslije[i]).ShouldBe(
+                Pozicije(prije[i]),
+                $"lim {i + 1} izvan zadnja dva mora ostati nepromijenjen");
+        }
+
+        optimiziran.Nesting.ArrangeStatus.ShouldContain("Optimizacija");
+    }
+
+    [Fact]
+    public async Task Optimizacija_NaDonjojGranici_NistaSeNeMijenja()
+    {
+        var osnovni = Harness.Build([Zaliha(300, 300, kolicina: 0)], ("A", 100, 100, 8));
+        await osnovni.Nesting.FillGroupAsync(osnovni.Nesting.Groups[0], CancellationToken.None);
+        var prije = osnovni.Job.NestingLayout!.Sheets;
+
+        var optimiziran = Harness.Build([Zaliha(300, 300, kolicina: 0)], ("A", 100, 100, 8));
+        optimiziran.Nesting.FillOptimize = true;
+        await optimiziran.Nesting.FillGroupAsync(optimiziran.Nesting.Groups[0], CancellationToken.None);
+        var poslije = optimiziran.Job.NestingLayout!.Sheets;
+
+        poslije.Count.ShouldBe(prije.Count);
+        poslije.Select(Pozicije).ShouldBe(prije.Select(Pozicije));
+    }
+
+    /// <summary>Sortirane pozicije lima (PartId se razlikuje među harnessima, a poredak unutar lima nije bitan).</summary>
+    private static List<(double X, double Y)> Pozicije(NestedSheet lim)
+        => [.. lim.Placements.Select(p => (p.Position.X, p.Position.Y)).OrderBy(t => t.X).ThenBy(t => t.Y)];
 
     // ---- Harness -------------------------------------------------------------------------------------
 

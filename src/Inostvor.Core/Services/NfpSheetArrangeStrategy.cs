@@ -354,6 +354,15 @@ public sealed class NfpSheetArrangeStrategy : INfpSheetArrangeStrategy, INfpShee
                     nfpovi.Add(Nfp.Pomaknut(regije[i], postavljeni[i].Polozaj));
                 }
 
+                // Ostatak lima: prepreke su nepomične u koordinatama lima, pa im je NFP već na mjestu (bez pomaka).
+                if (input.Obstacles.Count > 0)
+                {
+                    foreach (var regija in nfp.GetObstacleForbiddenTranslations(pomicni, input.Obstacles, cancellationToken))
+                    {
+                        nfpovi.Add(Nfp.Pomaknut(regija, new Point2(0.0, 0.0)));
+                    }
+                }
+
                 stats.NfpTicks += System.Diagnostics.Stopwatch.GetTimestamp() - nfpStart;
                 stats.Evaluations++;
                 stats.Nfps += nfpovi.Count;

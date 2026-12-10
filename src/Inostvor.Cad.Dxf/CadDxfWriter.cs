@@ -74,6 +74,12 @@ public static class CadDxfWriter
                     return splineError;
                 }
 
+                // R2000/R2004: bez zaglavnih varijabli iz 2007+ (Lantek i slični ih odbijaju kao InvalidHeaderData).
+                if (version is CadDxfVersion.R2000 or CadDxfVersion.R2004 && DxfHeaderSanitizer.Patch(temp) is { } headerError)
+                {
+                    return headerError;
+                }
+
                 // Pogled pri spremanju (VPORT *Active): AutoCAD i naš čitač otvaraju crtež u istom pogledu.
                 if (doc.SavedView is { IsValid: true } view)
                 {

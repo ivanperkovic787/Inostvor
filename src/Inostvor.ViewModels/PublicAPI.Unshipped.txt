@@ -865,6 +865,13 @@ Inostvor.ViewModels.NestingViewModel.ArrangeAllOnOpenSheet() -> Inostvor.Core.Ab
 Inostvor.ViewModels.NestingViewModel.ArrangeAllOnOpenSheetAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
 Inostvor.ViewModels.NestingViewModel.ArrangeAllCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.ArrangeAllCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.NestingViewModel.CanArrangeRemaining.get -> bool
+Inostvor.ViewModels.NestingViewModel.OpenSheetPathCreated.get -> bool
+Inostvor.ViewModels.NestingViewModel.ArrangeRemainingOnOpenSheetAsync(System.Collections.Generic.IReadOnlyCollection<System.Guid>? onlyParts, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.Core.Abstractions.SheetArrangeOperationOutcome>!
+Inostvor.ViewModels.NestingViewModel.ArrangeRemainingCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
+Inostvor.ViewModels.NestingViewModel.ArrangeRemainingCancelCommand.get -> System.Windows.Input.ICommand!
+Inostvor.ViewModels.NestingViewModel.CanMoveSheetStock(System.Guid stockId, int delta) -> bool
+Inostvor.ViewModels.NestingViewModel.MoveSheetStock(System.Guid stockId, int delta) -> bool
 Inostvor.ViewModels.NestingViewModel.IsArranging.get -> bool
 Inostvor.ViewModels.NestingViewModel.IsArranging.set -> void
 Inostvor.ViewModels.NestingViewModel.ArrangeStatus.get -> string!
@@ -892,6 +899,14 @@ Inostvor.ViewModels.NestingViewModel.SetWorkRotation(int degrees) -> void
 Inostvor.ViewModels.NestingViewModel.WorkOriginAnchors.get -> System.Collections.Generic.IReadOnlyList<Inostvor.Core.Services.OriginAnchor>!
 Inostvor.ViewModels.NestingViewModel.WorkOriginLabel.get -> string!
 Inostvor.ViewModels.NestingViewModel.CanSetWorkOrigin.get -> bool
+Inostvor.ViewModels.NestingViewModel.CanSaveSheetDrawing.get -> bool
+Inostvor.ViewModels.NestingViewModel.AddRemnantSheet(Inostvor.ViewModels.NestingGroupViewModel! group, double width, double height, bool isRemnant, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<double>!>? cutouts = null, System.Collections.Generic.IReadOnlyList<double>? outline = null) -> void
+static Inostvor.ViewModels.SheetCutouts.OutlineFromDocument(Inostvor.Cad.CadDocument! document) -> System.Collections.Generic.IReadOnlyList<double>!
+static Inostvor.ViewModels.SheetCutouts.FromDocument(Inostvor.Cad.CadDocument! document) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<double>!>!
+Inostvor.ViewModels.SheetCutouts
+Inostvor.ViewModels.NestingViewModel.CanSaveRemnantDrawing.get -> bool
+Inostvor.ViewModels.NestingViewModel.BuildSheetDrawing() -> (string! Name, Inostvor.Cad.CadDocument! Document)?
+Inostvor.ViewModels.NestingViewModel.BuildRemnantDrawing() -> (string! Name, Inostvor.Cad.CadDocument! Document)?
 Inostvor.ViewModels.NestingViewModel.SetWorkOriginAnchor(Inostvor.Core.Services.OriginAnchor anchor) -> void
 Inostvor.ViewModels.NestingViewModel.ResetWorkOriginCommand.get -> CommunityToolkit.Mvvm.Input.IRelayCommand!
 Inostvor.ViewModels.NestingViewModel.SelectedWorkOriginAnchor.get -> Inostvor.Core.Services.OriginAnchor?
@@ -1028,6 +1043,8 @@ Inostvor.ViewModels.NestingViewModel.RemoveNestedSheet(System.Guid sheetId) -> b
 Inostvor.ViewModels.NestingViewModel.NestedSheetRemovalWarning(System.Guid sheetId) -> string?
 Inostvor.ViewModels.NestingViewModel.SheetNumberInGroup(System.Guid sheetId) -> int
 Inostvor.ViewModels.NestingViewModel.RemoveSheetStock(System.Guid stockId) -> bool
+Inostvor.ViewModels.NestingViewModel.RemoveSheetStocks(System.Collections.Generic.IReadOnlyCollection<System.Guid>! stockIds) -> bool
+Inostvor.ViewModels.NestingViewModel.SheetStocksRemovalWarning(System.Collections.Generic.IReadOnlyCollection<System.Guid>! stockIds) -> string?
 Inostvor.ViewModels.NestingViewModel.SheetStockRemovalWarning(System.Guid stockId) -> string?
 Inostvor.ViewModels.NestingViewModel.FillGroupAsync(Inostvor.ViewModels.NestingGroupViewModel! group, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Inostvor.ViewModels.FillGroupOutcome>!
 Inostvor.ViewModels.NestingViewModel.OpenSheetById(System.Guid sheetId) -> bool
@@ -1043,6 +1060,8 @@ Inostvor.ViewModels.NestingSheetTab.IsActive.get -> bool
 Inostvor.ViewModels.NestingSheetTab.NumberText.get -> string!
 Inostvor.ViewModels.NestingViewModel.OpenGroupSheets.get -> System.Collections.ObjectModel.ObservableCollection<Inostvor.ViewModels.NestingSheetTab!>!
 Inostvor.ViewModels.NestingViewModel.HasOpenGroupSheets.get -> bool
+Inostvor.ViewModels.NestingViewModel.FillOptimize.get -> bool
+Inostvor.ViewModels.NestingViewModel.FillOptimize.set -> void
 Inostvor.ViewModels.NestingViewModel.CanFillOpenGroup() -> bool
 Inostvor.ViewModels.NestingViewModel.FillOpenGroupCommand.get -> CommunityToolkit.Mvvm.Input.IAsyncRelayCommand!
 Inostvor.ViewModels.NestingViewModel.FillOpenGroupCancelCommand.get -> System.Windows.Input.ICommand!

@@ -548,13 +548,15 @@ public static class CuttingReportRenderer
         };
 
         var repeat = Math.Max(1, r.RepeatCount);
+        var hasPath = r.TotalTimeSeconds is not null;
+        const string None = "—";
         var right = new List<(string, string)>
         {
-            ("Vrijeme (1 lim)", Duration(r.TotalTimeSeconds)),
-            ("Vrijeme (" + repeat.ToString(Inv) + "×)", Duration(r.TotalTimeSeconds is { } t ? t * repeat : null)),
-            ("Probijanja", r.PierceCount.ToString(Inv) + (repeat > 1 ? $" ({(r.PierceCount * repeat).ToString(Inv)} ukupno)" : string.Empty)),
-            ("Duljina reza", N(r.CutLengthMm / 1000.0, "0.00") + " m"),
-            ("Prazan hod", N(r.EmptyTravelMm / 1000.0, "0.00") + " m (svi brzi hodovi " + N(r.RapidLengthMm / 1000.0, "0.00") + " m)"),
+            ("Vrijeme (1 lim)", hasPath ? Duration(r.TotalTimeSeconds) : None),
+            ("Vrijeme (" + repeat.ToString(Inv) + "×)", hasPath ? Duration(r.TotalTimeSeconds is { } t ? t * repeat : null) : None),
+            ("Probijanja", hasPath ? r.PierceCount.ToString(Inv) + (repeat > 1 ? $" ({(r.PierceCount * repeat).ToString(Inv)} ukupno)" : string.Empty) : None),
+            ("Duljina reza", hasPath ? N(r.CutLengthMm / 1000.0, "0.00") + " m" : None),
+            ("Prazan hod", hasPath ? N(r.EmptyTravelMm / 1000.0, "0.00") + " m (svi brzi hodovi " + N(r.RapidLengthMm / 1000.0, "0.00") + " m)" : None),
             ("Mase", $"pozicije {Kg(r.PartsMassKg)} · ostatak {Kg(r.RemnantMassKg)} · otpad {Kg(r.ScrapMassKg)} · lim {Kg(r.SheetMassKg)}"),
         };
 
@@ -570,7 +572,17 @@ public static class CuttingReportRenderer
             canvas.DrawText(Clip(right[i].Item2, f.Bold, colW - 100f), Margin + colW + 90f, rowY, SKTextAlign.Left, f.Bold, valuePaint);
         }
 
-        return y + 10f + (left.Count * 13.5f) + 4f;
+        var end = y + 10f + (left.Count * 13.5f) + 4f;
+        if (!hasPath)
+        {
+            using var warn = Text(new SKColor(200, 0, 0));
+            canvas.DrawText(
+                "UPOZORENJE: putanja nije kreirana (Kreiraj putanju) — vrijeme, probijanja i hodovi nisu izračunati.",
+                Margin, end + 8f, SKTextAlign.Left, f.Bold, warn);
+            end += 14f;
+        }
+
+        return end;
     }
 
     private static string Clip(string text, SKFont font, float maxWidth)

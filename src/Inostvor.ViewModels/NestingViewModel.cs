@@ -1196,6 +1196,13 @@ public sealed partial class NestingViewModel : ObservableObject
     private void CreatePath()
     {
         RebuildSheetToolpath();
+        if (OpenSheet is { PathCreated: false } created && SheetToolpath is not null
+            && _job.NestingLayout is { } lay)
+        {
+            // Snima se u JOB (samo zastavica); izvještaj prikazuje probijanja/hodove/vrijeme samo za limove s izrađenom putanjom.
+            ReplaceSheet(lay, created with { PathCreated = true }, countsChanged: false, description: "Kreiraj putanju");
+        }
+
         IsPathVisible = true;
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
 
@@ -1211,6 +1218,9 @@ public sealed partial class NestingViewModel : ObservableObject
     }
 
     private int _lastPathPierceCount = -1;
+
+    /// <summary>Za otvoreni lim je zadan „Kreiraj putanju" (putanja se tek tada crta i ulazi u izvještaj).</summary>
+    public bool OpenSheetPathCreated => OpenSheet is { PathCreated: true };
 
     /// <summary>
     /// „Kreiraj putanju" uz izbor metode redoslijeda (UI pita „Kojom metodom?"): primijeni metodu na komade otvorenog
@@ -1359,6 +1369,11 @@ public sealed partial class NestingViewModel : ObservableObject
     private async Task ArrangeAllAsync(CancellationToken cancellationToken)
         => await ArrangeAllOnOpenSheetAsync(cancellationToken).ConfigureAwait(true);
 
+    /// <summary>„Rasporedi preostale": svi komadi na limu ostaju na mjestu, slažu se samo preostale količine.</summary>
+    [RelayCommand(CanExecute = nameof(CanArrangeRemaining), IncludeCancelCommand = true)]
+    private async Task ArrangeRemainingAsync(CancellationToken cancellationToken)
+        => await ArrangeRemainingOnOpenSheetAsync(null, cancellationToken).ConfigureAwait(true);
+
     /// <summary>
     /// N5.11 M4: „Rasporedi odabrano" — kandidati = odabrani ∩ nezaključani, fiksni = svi ostali. Isti tok kao
     /// „Presloži lim" (priprema, provjera fiksnih prije mutacije, sve ili ništa, jedan korak povijesti).
@@ -1481,9 +1496,11 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanArrangeOpenSheet));
         OnPropertyChanged(nameof(CanArrangeSelection));
         OnPropertyChanged(nameof(CanArrangeAll));
+        OnPropertyChanged(nameof(CanArrangeRemaining));
         AutoArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCommand.NotifyCanExecuteChanged();
         ArrangeAllCommand.NotifyCanExecuteChanged();
+        ArrangeRemainingCommand.NotifyCanExecuteChanged();
         CancelArrangeCommand.NotifyCanExecuteChanged();
 
         // N6.0: margina / razmak se ne mijenjaju dok raspored traje (plan je već sastavljen s njima).
@@ -1625,7 +1642,8 @@ public sealed partial class NestingViewModel : ObservableObject
         {
             // Putanja se na svakom limu prikazuje tek nakon „Kreiraj putanju" (prije je prikaz ostajao uključen s prošlog
             // lima pa je putanja iskakala čim je tehnologija bila poznata). Rezanje pokazuje metodu kojom je red nastao.
-            IsPathVisible = false;
+            // Oko ostaje uključeno za sve limove; putanja se crta samo na limovima gdje je „Kreiraj putanju" zadan
+            // (tako se odmah vidi koji lim nema putanju).
             SelectedCutOrderStrategyId = AppliedCutOrderStrategyId;
             OnPropertyChanged(nameof(AppliedCutOrderStrategyId));
             RaiseStrategyFlags();
@@ -1675,6 +1693,30 @@ public sealed partial class NestingViewModel : ObservableObject
 
         /// <summary>„Rasporedi sve" (M5, odluka b): kandidati = svi nezaključani + novi za preostale količine.</summary>
         Sve,
+
+        /// <summary>
+        /// „Rasporedi preostale": kandidati = SAMO novi komadi preostalih količina (opcionalno samo odabrane vrste pozicija);
+        /// svi komadi koji su već na limu ostaju na mjestu kao zaključani.
+        /// </summary>
+        Preostalo,
+    }
+
+    /// <summary>Vrste pozicija (Part.Id) koje „Rasporedi preostale" smije slagati; <c>null</c> = sve vrste s manjkom.</summary>
+    private HashSet<Guid>? _samoVrste;
+
+    /// <summary>„Rasporedi preostale" je moguć kad lim ima manjak (barem jednu preostalu količinu u traci).</summary>
+    public bool CanArrangeRemaining
+        => _arrange is not null && !IsArranging && OpenSheet is not null && OpenSheetParts.Any(p => p.Required > p.Placed);
+
+    /// <summary>
+    /// Rasporedi preostale količine OKO komada koji su već na limu (oni se ne diraju). <paramref name="onlyParts"/> ≠ <c>null</c>
+    /// ograničava slaganje na te vrste pozicija — ostale ostaju za kasnije (u rupe i ostatak lima).
+    /// </summary>
+    public Task<SheetArrangeOperationOutcome> ArrangeRemainingOnOpenSheetAsync(
+        IReadOnlyCollection<Guid>? onlyParts, CancellationToken cancellationToken)
+    {
+        _samoVrste = onlyParts is { Count: > 0 } ? [.. onlyParts] : null;
+        return RasporediAsync(OpsegRasporeda.Preostalo, cancellationToken);
     }
 
     /// <summary>
@@ -1959,6 +2001,12 @@ public sealed partial class NestingViewModel : ObservableObject
         // 52 DXF-a 24,5 % parova, isti rezultat). Kompatibilnost razmaka/tolerancije i potpunost razrješenja provjerava
         // izvor na JEDNOM mjestu (`CreateProvider`), prije ijednog izračuna.
         var izvor = producent.CreateProvider(razrjesenje, plan.Opcije);
+
+        // Ostatak lima: rupe i prazno područje izvan obrisa su nepomične prepreke (isti obris/razmak kao komadi).
+        if (plan.Prepreke is { Count: > 0 } prepreke)
+        {
+            plan = plan with { Ulaz = plan.Ulaz with { Obstacles = producent.ResolveObstacles(prepreke, plan.Opcije) } };
+        }
 
         // S pozadinske dretve UI se dira SAMO kroz dispatcher; bez njega (headless) faza i napredak se ne javljaju.
         _dispatcher?.Enqueue(() => UdjiUTrazenje(generacija));
@@ -2293,7 +2341,8 @@ public sealed partial class NestingViewModel : ObservableObject
         OpsegRasporeda Opseg,
         IReadOnlyList<Placement> Novi,
         bool URupe = false,
-        double URupeMinMm = 20.0);
+        double URupeMinMm = 20.0,
+        IReadOnlyList<IReadOnlyList<Point2>>? Prepreke = null);
 
     /// <summary>Naziv dijela komada (novog ili već na limu) za poruku operateru; <c>null</c> ako se ne može razriješiti.</summary>
     private string? NazivPozicije(PlanRasporeda plan, Guid? placementId)
@@ -2341,8 +2390,10 @@ public sealed partial class NestingViewModel : ObservableObject
         // N5.11 M5: NOVI komadi za preostale količine — postoje samo u ulazu raspoređivača; upisuju se tek uz uspjeh.
         // Privremeni položaj je DALEKO izvan svakog lima: raspoređivači ga ne koriste (slažu iz gabarita), a rezultat
         // se tako nikad ne može slučajno poklopiti s ulazom i pasti u „NoChange" (što bi izgubilo nove komade).
-        var novi = opseg == OpsegRasporeda.Sve
+        var vrste = opseg == OpsegRasporeda.Preostalo ? _samoVrste : null;
+        var novi = opseg is OpsegRasporeda.Sve or OpsegRasporeda.Preostalo
             ? Manjak()
+                .Where(m => vrste is null || vrste.Contains(m.Key))
                 .SelectMany(m => Enumerable.Range(0, m.Value).Select(_ => new Placement
                 {
                     PartId = m.Key,
@@ -2361,7 +2412,12 @@ public sealed partial class NestingViewModel : ObservableObject
         // kandidati = odabrani ∩ nezaključani, fiksni = svi ostali. Odabir se snima SADA — tijekom rada se smije
         // mijenjati. Oba popisa čuvaju poredak lima. Bez zaključanih je „Presloži lim" isti kao prije.
         var odabrani = opseg == OpsegRasporeda.Odabrano ? new HashSet<Guid>(_selected) : null;
-        bool JeKandidat(Placement p) => !p.LockedByUser && (odabrani is null || odabrani.Contains(p.Id));
+        var noviIds = novi.Select(n => n.Id).ToHashSet();
+
+        // „Preostalo": postojeći komadi su SVI fiksni (kao zaključani); kandidati su samo novi komadi preostalih količina.
+        bool JeKandidat(Placement p)
+            => noviIds.Contains(p.Id)
+            || (opseg != OpsegRasporeda.Preostalo && !p.LockedByUser && (odabrani is null || odabrani.Contains(p.Id)));
 
         var kandidati = sheet.Placements.Where(JeKandidat).Concat(novi).ToList();
         var fiksni = sheet.Placements.Where(p => !JeKandidat(p)).ToList();
@@ -2469,7 +2525,10 @@ public sealed partial class NestingViewModel : ObservableObject
             SheetArrangeOperationOutcome.NoChange,
             new PlanRasporeda(
                 sheet, strategija, ulaz, opcije, konture, DodatneVarijante(kandidati, fiksni, rotations), opseg, novi,
-                PartInHoleSettings.IsEnabled(profile), PartInHoleSettings.MinSizeMm(profile)));
+                PartInHoleSettings.IsEnabled(profile), PartInHoleSettings.MinSizeMm(profile),
+                _job.Sheets.FirstOrDefault(z => z.Id == sheet.SheetStockId) is { IsRemnant: true } ostatak
+                    ? RemnantObstacles.For(ostatak)
+                    : null));
     }
 
     /// <summary>
@@ -2671,12 +2730,21 @@ public sealed partial class NestingViewModel : ObservableObject
             {
                 OpsegRasporeda.Odabrano => "Raspored odabranih",
                 OpsegRasporeda.Sve => "Rasporedi sve",
+                OpsegRasporeda.Preostalo => "Rasporedi preostale",
                 _ => "Automatski raspored lima",
             });
 
         WritePocketReport(novaPloca, OpenSheet?.Id == sheet.Id ? OpenSheetBounds : null);
 
         var naMjestu = sheet.Placements.Count + plan.Novi.Count - kandidati.Count;
+        if (plan.Opseg == OpsegRasporeda.Preostalo)
+        {
+            ArrangeStatus = FormattableString.Invariant(
+                $"Raspoređeno preostalo: {plan.Novi.Count} novih komada, {naMjestu} ostaje na mjestu.")
+                + RelocatedSuffix(uRupama) + (plan.Strategija is INfpSheetArrangeStrategy ? TrajanjeRasporedaSuffix() : string.Empty);
+            return SheetArrangeOperationOutcome.Success;
+        }
+
         if (plan.Opseg == OpsegRasporeda.Sve)
         {
             ArrangeStatus = FormattableString.Invariant(
@@ -3527,7 +3595,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // N5.11 M5: „Rasporedi sve" ovisi o zaključanosti i o preostalim količinama.
         OnPropertyChanged(nameof(CanArrangeAll));
+        OnPropertyChanged(nameof(CanArrangeRemaining));
         ArrangeAllCommand.NotifyCanExecuteChanged();
+        ArrangeRemainingCommand.NotifyCanExecuteChanged();
 
         // A2.2: polja pokazuju STVARNU poziciju, pa se osvježavaju zajedno sa svime ostalim izvedenim.
         OnPropertyChanged(nameof(CanApplyPosition));
@@ -3539,6 +3609,10 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSetWorkOrigin));
         OnPropertyChanged(nameof(WorkOriginAnchors));
         ResetWorkOriginCommand.NotifyCanExecuteChanged();
+
+        // DXF lima/ostatka: ovisi o tome ima li otvoreni lim postavljenih pozicija.
+        OnPropertyChanged(nameof(CanSaveSheetDrawing));
+        OnPropertyChanged(nameof(CanSaveRemnantDrawing));
     }
 
     /// <summary>
@@ -3619,6 +3693,14 @@ public sealed partial class NestingViewModel : ObservableObject
     private void ReplaceSheet(
         NestingLayout layout, NestedSheet updated, bool countsChanged, string description, bool commitPath = true)
     {
+        // Promjena rasporeda komada poništava izrađenu putanju (bila bi zastarjela).
+        if (updated.PathCreated
+            && layout.Sheets.FirstOrDefault(s => s.Id == updated.Id) is { } before
+            && !ReferenceEquals(before.Placements, updated.Placements))
+        {
+            updated = updated with { PathCreated = false };
+        }
+
         _job.NestingLayout = layout with
         {
             Sheets = [.. layout.Sheets.Select(s => s.Id == updated.Id ? updated : s)],
@@ -3796,9 +3878,11 @@ public sealed partial class NestingViewModel : ObservableObject
         OnPropertyChanged(nameof(CanArrangeOpenSheet));
         OnPropertyChanged(nameof(CanArrangeSelection));
         OnPropertyChanged(nameof(CanArrangeAll));
+        OnPropertyChanged(nameof(CanArrangeRemaining));
         AutoArrangeCommand.NotifyCanExecuteChanged();
         ArrangeSelectionCommand.NotifyCanExecuteChanged();
         ArrangeAllCommand.NotifyCanExecuteChanged();
+        ArrangeRemainingCommand.NotifyCanExecuteChanged();
 
         PlacementsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -4537,8 +4621,7 @@ public sealed partial class NestingViewModel : ObservableObject
 
             // „Za sve limove isto": novi lim preuzima pravilo koje je operater ručno postavio na postojećem limu.
             if (SheetApplyToAll
-                && layout.Sheets.FirstOrDefault(s => s.EdgeMarginSource == NestingValueSource.Manual
-                    || s.PartSpacingSource == NestingValueSource.Manual) is { } pravilo)
+                && layout.Sheets.FirstOrDefault(JeRucnoPravilo) is { } pravilo)
             {
                 existing = SaPravilom(existing, pravilo);
             }
@@ -4649,7 +4732,9 @@ public sealed partial class NestingViewModel : ObservableObject
 
         // N5.11 M5: preostale količine su se možda promijenile.
         OnPropertyChanged(nameof(CanArrangeAll));
+        OnPropertyChanged(nameof(CanArrangeRemaining));
         ArrangeAllCommand.NotifyCanExecuteChanged();
+        ArrangeRemainingCommand.NotifyCanExecuteChanged();
         PlaceInHolesCommand.NotifyCanExecuteChanged();   // ADR-049
 
         // N6.1 §13: raspored se mogao promijeniti (Popuni, Undo, novi lim) — traka limova grupe prati.
@@ -4767,6 +4852,32 @@ public sealed partial class NestingViewModel : ObservableObject
             return;
         }
 
+        AddSheetStock(group, definition.Width, definition.Height, definition.Quantity, "Dodaj lim", isRemnant: false);
+    }
+
+    /// <summary>
+    /// Uvoz iz DXF-a ostatka lima: <paramref name="isRemnant"/> = false (naziv samo ŠxVxdebljina) je obična zaliha, +1 kom
+    /// (spaja se s istim dimenzijama); true (naziv nosi i postotak, lim s rupama) je zaseban lim „Ostatak" koji se nikad ne spaja.
+    /// </summary>
+    public void AddRemnantSheet(
+        NestingGroupViewModel group, double width, double height, bool isRemnant,
+        IReadOnlyList<IReadOnlyList<double>>? cutouts = null, IReadOnlyList<double>? outline = null)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        if (!(width > 0.0) || !(height > 0.0))
+        {
+            return;
+        }
+
+        AddSheetStock(group, Math.Round(width, 1), Math.Round(height, 1), 1, "Dodaj ostatak lima", isRemnant || outline is { Count: > 0 }, cutouts, outline);
+    }
+
+    private void AddSheetStock(
+        NestingGroupViewModel group, double width, double height, int quantity, string historyStep, bool isRemnant,
+        IReadOnlyList<IReadOnlyList<double>>? cutouts = null, IReadOnlyList<double>? outline = null)
+    {
+        var definition = (Width: width, Height: height, Quantity: quantity);
+
         // SPAJANJE ISTIH DIMENZIJA: lim istog materijala, debljine i dimenzija nije novi lim nego još komada
         // POSTOJEĆEG. Bez ovoga bi zaliha rasla u duple retke („2000 × 1000 · 1 kom" dvaput) koje operater
         // mora zbrajati pogledom. Identitet zaliha (`Id`) se ČUVA — materijalizirani `NestedSheet` iz N2b-1
@@ -4775,9 +4886,11 @@ public sealed partial class NestingViewModel : ObservableObject
             string.Equals(s.Material.Trim(), group.Material, StringComparison.Ordinal)
             && s.ThicknessMm.Equals(group.ThicknessMm)
             && s.Width.Equals(definition.Width)
-            && s.Height.Equals(definition.Height));
+            && s.Height.Equals(definition.Height)
+            && !s.IsRemnant);
 
-        if (existingIndex >= 0)
+        // Ostatak (lim s rupama) nikad se ne spaja sa zalihom: uvijek je zaseban lim.
+        if (existingIndex >= 0 && !isRemnant)
         {
             var existing = _job.Sheets[existingIndex];
 
@@ -4787,7 +4900,7 @@ public sealed partial class NestingViewModel : ObservableObject
                 : existing.Quantity + definition.Quantity;
 
             _job.Sheets[existingIndex] = existing with { Quantity = merged };
-            _job.NotifyEditedWithoutReprocess("Dodaj lim");
+            _job.NotifyEditedWithoutReprocess(historyStep);
             return;
         }
 
@@ -4798,11 +4911,14 @@ public sealed partial class NestingViewModel : ObservableObject
             Width = definition.Width,
             Height = definition.Height,
             Quantity = definition.Quantity,
+            IsRemnant = isRemnant,
+            Cutouts = cutouts ?? [],
+            Outline = outline ?? [],
         });
 
         // N6.1: vlastiti korak povijesti. Bez njega bi snimka „prije" sljedećeg koraka (npr. Obriši zalihu) bila
         // stanje BEZ ovog lima, pa bi Undo te izmjene tiho izgubio i dodani lim.
-        _job.NotifyEditedWithoutReprocess("Dodaj lim");
+        _job.NotifyEditedWithoutReprocess(historyStep);
     }
 
     private bool CanAddSheet(NestingGroupViewModel? group) => group is not null && _sheetDialog is not null;

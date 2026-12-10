@@ -107,6 +107,12 @@ public sealed record SheetArrangeInput
     public IReadOnlyList<Placement> Fixed { get; init; } = [];
 
     /// <summary>
+    /// Ostatak lima: NEPOMIČNE prepreke (rupe od prije izrezanih komada, prazno područje izvan stepeničastog obrisa) —
+    /// poligoni u koordinatama lima, već napuhani za pola razmaka. Samo NFP raspoređivač ih poštuje; zadano prazno.
+    /// </summary>
+    public IReadOnlyList<NestingPolygon> Obstacles { get; init; } = [];
+
+    /// <summary>
     /// OPCIONALNI prioritet obrade po <see cref="Placement.PartId"/> (manji broj = ranije; dio bez unosa ide na kraj).
     /// <c>null</c> (zadano) = uobičajeni FFD redoslijed (najveća stranica ↓). Služi za pokuse s drukčijim redoslijedom obrade
     /// (koji komadi dijele lim); sve geometrijske i proizvodne provjere ostaju iste.

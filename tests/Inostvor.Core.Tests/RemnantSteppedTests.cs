@@ -40,6 +40,19 @@ public sealed class RemnantSteppedTests
     }
 
     [Fact]
+    public void Stepenice_Bounds_JeNajmanjiPravokutnikSMaxSirinomIVisinom()
+    {
+        var plan = Plan(800, new Aabb(0, 0, 300, 400), new Aabb(0, 0, 600, 200));
+
+        plan.Bounds.ShouldNotBeNull();
+        var b = plan.Bounds.Value;
+        b.MinX.ShouldBe(0, 1e-9);
+        b.MinY.ShouldBe(0, 1e-9);
+        b.MaxX.ShouldBe(W, 1e-9);
+        b.MaxY.ShouldBe(800, 1e-9);
+    }
+
+    [Fact]
     public void KomadNaGornjemIDesnomRubu_LinijaNeIdeUzRub()
     {
         // Uski komad uz lijevi i gornji rub (visina 2000), široki komad do desnog ruba (odmak 10 → rub lima).

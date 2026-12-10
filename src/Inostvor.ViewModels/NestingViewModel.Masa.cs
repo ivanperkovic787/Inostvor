@@ -241,7 +241,8 @@ public sealed partial class NestingViewModel
         double? scrap = partsMass is { } pm && sheetMass is { } sm ? Math.Max(0.0, sm - pm - (remnantMass ?? 0.0)) : null;
         var usable = sheetArea - remnantArea;
 
-        var program = SheetToolpath;
+        // Putanja se u izvještaj uključuje samo ako je za ovaj lim izričito izrađena („Kreiraj putanju").
+        var program = sheet.PathCreated ? SheetToolpath : null;
         var between = program?.Rapids.Where(r => r.Kind == Inostvor.Core.Model.Toolpath.RapidKind.BetweenParts).Sum(r => r.Length) ?? 0.0;
         var matching = TechnologyProfileLookup.Find(_job.Technologies, key.Material, key.ThicknessMm);
         var technology = matching.Count > 0 ? matching[0] : null;

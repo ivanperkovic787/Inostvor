@@ -176,6 +176,9 @@ public sealed record NestedSheet
 
     /// <summary>Broj ponavljanja ovog lima (koliko se puta isti program reže). Samo za izvještaj; zadano 1.</summary>
     public int RepeatCount { get; init; } = 1;
+
+    /// <summary>Korisnik je zadao „Kreiraj putanju" za ovaj lim (snima se u JOB; geometrija putanje se ponovno izračuna). Briše se kad se raspored lima promijeni.</summary>
+    public bool PathCreated { get; init; }
 }
 
 /// <summary>Oblik linije zadnjeg reza kojim se odvaja koristan ostatak lima.</summary>

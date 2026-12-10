@@ -1,4 +1,5 @@
 using Inostvor.Core.Abstractions;
+using Inostvor.Core.Model.Geometry;
 using Inostvor.Core.Model.Project;
 using Inostvor.Kernel.Primitives;
 
@@ -212,6 +213,52 @@ public sealed class PreparedNfpSetBuilder
     /// <para><b>Jedino mjesto provjera</b>: nepotpuno razrješenje i razmak/tolerancija različiti od očekivanih su
     /// greška ugovora (<see cref="InvalidOperationException"/>), prije ijednog izračuna.</para>
     /// </summary>
+    /// <summary>
+    /// Ostatak lima: poligoni prepreka (koordinate lima) → napuhani <see cref="NestingPolygon"/>-i istim putem kao obrisi komada
+    /// (pola razmaka, isti otisak/ključ). Prepreka koja se ne može razriješiti (degenerirana) se ispušta.
+    /// </summary>
+    public IReadOnlyList<NestingPolygon> ResolveObstacles(
+        IReadOnlyList<IReadOnlyList<Point2>> polygons, NestingGeometryOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(polygons);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var rezultat = new List<NestingPolygon>(polygons.Count);
+        for (var i = 0; i < polygons.Count; i++)
+        {
+            var tocke = polygons[i];
+            if (tocke.Count < 3)
+            {
+                continue;
+            }
+
+            var segmenti = new List<ISegment>(tocke.Count);
+            for (var k = 0; k < tocke.Count; k++)
+            {
+                var a = tocke[k];
+                var b = tocke[(k + 1) % tocke.Count];
+                if (a.DistanceTo(b) > 1e-9)
+                {
+                    segmenti.Add(new LineSeg(a, b));
+                }
+            }
+
+            if (segmenti.Count < 3)
+            {
+                continue;
+            }
+
+            var kontura = new Contour(-1 - i, new Polyline2(segmenti), "REMNANT", ContourKind.Outer, false);
+            var ishod = _geometry.FromContours(Guid.Empty, [kontura], 0.0, options);
+            if (ishod.Polygon is { } poligon)
+            {
+                rezultat.Add(poligon);
+            }
+        }
+
+        return rezultat;
+    }
+
     public INfpProvider CreateProvider(NfpVariantResolution resolution, NestingGeometryOptions expectedOptions)
     {
         ArgumentNullException.ThrowIfNull(resolution);

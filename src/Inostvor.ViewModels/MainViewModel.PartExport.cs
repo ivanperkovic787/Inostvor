@@ -57,6 +57,17 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(contours);
 
         var document = new CadDocument();
+        AddContours(document, contours, PartExportLayer);
+        return document;
+    }
+
+    /// <summary>Isti zapis kontura kao <see cref="ContoursToDocument"/>, ali u postojeći dokument i na zadani sloj (DXF lima i ostatka).</summary>
+    internal static void AddContours(CadDocument document, IReadOnlyList<Contour> contours, string layer)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(contours);
+        ArgumentNullException.ThrowIfNull(layer);
+
         foreach (var contour in contours)
         {
             var polyline = contour.Polyline;
@@ -67,7 +78,7 @@ public sealed partial class MainViewModel
 
             if (polyline.Count == 1 && polyline[0] is ArcSeg { IsFullCircle: true } circle)
             {
-                document.Add(new CadCircle(0, PartExportLayer, new CadPoint(circle.Center.X, circle.Center.Y), circle.Radius));
+                document.Add(new CadCircle(0, layer, new CadPoint(circle.Center.X, circle.Center.Y), circle.Radius));
                 continue;
             }
 
@@ -81,34 +92,41 @@ public sealed partial class MainViewModel
                     vertices.Add(new CadVertex(segment.StartPoint.X, segment.StartPoint.Y, bulge));
                 }
 
-                document.Add(new CadPolyline(0, PartExportLayer, vertices, Closed: true));
+                document.Add(new CadPolyline(0, layer, vertices, Closed: true));
                 continue;
             }
 
             for (var i = 0; i < polyline.Count; i++)
             {
-                switch (polyline[i])
-                {
-                    case ArcSeg arc:
-                        var start = MathUtil.RadToDeg(arc.StartAngle);
-                        var end = MathUtil.RadToDeg(arc.EndAngle);
-                        var center = new CadPoint(arc.Center.X, arc.Center.Y);
-                        document.Add(arc.IsCcw
-                            ? new CadArc(0, PartExportLayer, center, arc.Radius, start, end)
-                            : new CadArc(0, PartExportLayer, center, arc.Radius, end, start));
-                        break;
-                    default:
-                        var segment = polyline[i];
-                        document.Add(new CadLine(
-                            0,
-                            PartExportLayer,
-                            new CadPoint(segment.StartPoint.X, segment.StartPoint.Y),
-                            new CadPoint(segment.EndPoint.X, segment.EndPoint.Y)));
-                        break;
-                }
+                AddSegment(document, polyline[i], layer);
             }
         }
+    }
 
-        return document;
+    /// <summary>Jedan segment (linija ili luk) kao CAD entitet: luk je uvijek CCW od početnog do završnog kuta (CW se zamijeni, ista krivulja).</summary>
+    internal static void AddSegment(CadDocument document, ISegment segment, string layer)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(segment);
+        ArgumentNullException.ThrowIfNull(layer);
+
+        switch (segment)
+        {
+            case ArcSeg arc:
+                var start = MathUtil.RadToDeg(arc.StartAngle);
+                var end = MathUtil.RadToDeg(arc.EndAngle);
+                var center = new CadPoint(arc.Center.X, arc.Center.Y);
+                document.Add(arc.IsCcw
+                    ? new CadArc(0, layer, center, arc.Radius, start, end)
+                    : new CadArc(0, layer, center, arc.Radius, end, start));
+                break;
+            default:
+                document.Add(new CadLine(
+                    0,
+                    layer,
+                    new CadPoint(segment.StartPoint.X, segment.StartPoint.Y),
+                    new CadPoint(segment.EndPoint.X, segment.EndPoint.Y)));
+                break;
+        }
     }
 }

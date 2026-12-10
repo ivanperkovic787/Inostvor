@@ -85,6 +85,31 @@ internal sealed class LazyNfpProvider : INfpProvider
         return region;
     }
 
+    public IReadOnlyList<NfpRegion> GetObstacleForbiddenTranslations(
+        NfpVariantKey moving, IReadOnlyList<NestingPolygon> obstacles, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(obstacles);
+        if (obstacles.Count == 0)
+        {
+            return [];
+        }
+
+        if (!_resolution.Polygons.TryGetValue(moving, out var pomicni))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Varijanta {moving.PartId} pod {moving.RotationDegrees} stupnjeva nije u razrješenju."));
+        }
+
+        var rezultat = new NfpRegion[obstacles.Count];
+        for (var i = 0; i < obstacles.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            rezultat[i] = _collision.GetForbiddenTranslations(obstacles[i], pomicni, cancellationToken);
+        }
+
+        return rezultat;
+    }
+
     public IReadOnlyList<NfpRegion> GetForbiddenTranslations(
         IReadOnlyList<NfpVariantKey> stationary, NfpVariantKey moving, CancellationToken cancellationToken)
     {

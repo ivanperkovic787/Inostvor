@@ -210,8 +210,19 @@ public sealed partial class NestingView : UserControl
         _main.Nesting.Groups.CollectionChanged += (_, _) => Rebuild();
         _main.Nesting.Unclassified.CollectionChanged += (_, _) => Rebuild();
         _selection.Changed += (_, _) => UpdateSelection();
+        KeyDown += OnViewKeyDown;
 
         Rebuild();
+    }
+
+    /// <summary>Delete briše odabrane čipove zaliha (isto što i desni klik → Obriši, uz potvrdu).</summary>
+    private void OnViewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Delete && _selectedChips.Count > 0)
+        {
+            e.Handled = true;
+            RemoveSelectedStocks();
+        }
     }
 
     public ObservableCollection<NestingGroupTile> Groups { get; } = [];
@@ -222,6 +233,8 @@ public sealed partial class NestingView : UserControl
 
     private void Rebuild()
     {
+        _selectedChips.Clear();   // čipovi se grade ispočetka — stari odabir (i obrubi) više ne postoje
+        _lastChipButton = null;
         Groups.Clear();
         for (var i = 0; i < _main.Nesting.Groups.Count; i++)
         {
@@ -265,7 +278,7 @@ public sealed partial class NestingView : UserControl
         var redni = 0;   // redni broj lima kroz CIJELU grupu (1, 2, 3, …), ne po zalihi
         foreach (var stock in group.Sheets)
         {
-            var label = SheetFormat.Detail(stock.Width, stock.Height, stock.Quantity);
+            var label = SheetFormat.Detail(stock.Width, stock.Height, stock.Quantity, stock.IsRemnant);
             var vlastiti = limovi.Where(l => l.MachineId == group.Key.MachineId && l.SheetStockId == stock.Id).ToList();
             if (vlastiti.Count == 0)
             {
@@ -506,6 +519,103 @@ public sealed partial class NestingView : UserControl
         }
     }
 
+    /// <summary>Uvoz ostatka lima: odabere DXF/DWG, uzme najmanji okvir crteža i doda ga kao 1 kom lima u zalihu grupe.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void event handler: neuhvaćena iznimka ruši proces; greška se logira i javlja korisniku.")]
+    private async void OnAddRemnantSheetClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not FrameworkElement { Tag: int index })
+            {
+                return;
+            }
+
+            var groups = _main.Nesting.Groups;
+            if (index < 0 || index >= groups.Count)
+            {
+                return;
+            }
+
+            // Više datoteka odjednom (Shift/Ctrl); svaka je jedan ostatak.
+            var paths = await App.Services.GetRequiredService<IFilePickerService>().PickOpenFilesAsync([".dxf", ".dwg"]);
+            if (paths.Count == 0)
+            {
+                return;
+            }
+
+            var messages = App.Services.GetRequiredService<IMessageService>();
+            var loader = App.Services.GetRequiredService<Inostvor.Cad.ICadDocumentLoader>();
+            var problems = new List<string>();
+            var imported = 0;
+            var stepped = 0;
+            var holes = 0;
+
+            static double Num(string s) => double.Parse(s.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+
+            foreach (var path in paths)
+            {
+                var fileName = Path.GetFileName(path);
+
+                // ostatak_ŠxVxdebljina → obična zaliha (+1 kom); ostatak_ŠxVxdebljina_x% → lim s rupama, zaseban „Ostatak".
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    Path.GetFileNameWithoutExtension(path),
+                    @"^ostatak_(\d+(?:[.,]\d+)?)x(\d+(?:[.,]\d+)?)x(\d+(?:[.,]\d+)?)(_\d+%)?$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                if (!match.Success)
+                {
+                    problems.Add($"{fileName}: naziv mora biti ostatak_ŠxVxdebljina ili ostatak_ŠxVxdebljina_x%");
+                    continue;
+                }
+
+                // Grupe se mogu obnoviti nakon svakog dodavanja, pa se grupa svaki put uzima iznova po indeksu.
+                var current = _main.Nesting.Groups;
+                if (index >= current.Count)
+                {
+                    problems.Add($"{fileName}: grupa više ne postoji");
+                    continue;
+                }
+
+                var group = current[index];
+                if (Math.Abs(Num(match.Groups[3].Value) - group.ThicknessMm) > 0.01)
+                {
+                    problems.Add($"{fileName}: debljina {match.Groups[3].Value} mm ne odgovara grupi ({group.ThicknessMm:0.##} mm)");
+                    continue;
+                }
+
+                var loaded = await Task.Run(() => loader.Load(path)).ConfigureAwait(true);
+                if (loaded.Document is null)
+                {
+                    problems.Add($"{fileName}: {loaded.Error ?? "datoteka se ne može učitati"}");
+                    continue;
+                }
+
+                // Stepeničasti ostatak (obris nije pravokutnik) i lim s rupama nikad se ne spajaju sa zalihom: čuvaju obris i izreze.
+                var withHoles = match.Groups[4].Success;
+                var cutouts = withHoles ? Inostvor.ViewModels.SheetCutouts.FromDocument(loaded.Document) : null;
+                var outline = Inostvor.ViewModels.SheetCutouts.OutlineFromDocument(loaded.Document);
+                _main.Nesting.AddRemnantSheet(group, Num(match.Groups[1].Value), Num(match.Groups[2].Value), withHoles, cutouts, outline);
+                imported++;
+                stepped += outline.Count > 0 ? 1 : 0;
+                holes += withHoles ? 1 : 0;
+            }
+
+            _main.StatusText = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Uvezeno ostataka: {imported} (stepeničastih: {stepped}, s rupama: {holes})");
+            if (problems.Count > 0)
+            {
+                await messages.ShowAsync("Dodaj ostatak lima", "Neke datoteke nisu uvezene:\n" + string.Join("\n", problems));
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Uvoz ostatka lima nije uspio.");
+        }
+    }
+
     /// <summary>
     /// N2b-1 (varijanta A): klik na lim otvara njegov canvas U KONTEKSTU GRUPE iz koje je kliknut. I grupa i
     /// zaliha razrješavaju se SADA, nad aktualnim stanjem — čip drži samo indeks i Id, pa ako se popis u
@@ -513,9 +623,191 @@ public sealed partial class NestingView : UserControl
     /// </summary>
     private void OnSheetChipClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: NestingSheetChip chip })
+        if (sender is not Button { DataContext: NestingSheetChip chip } button)
         {
+            return;
+        }
+
+        static bool Down(Windows.System.VirtualKey key)
+            => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        var ctrl = Down(Windows.System.VirtualKey.Control);
+        var shift = Down(Windows.System.VirtualKey.Shift);
+        if (!ctrl && !shift)
+        {
+            ClearChipSelection();
             OpenChip(chip);
+            return;
+        }
+
+        // Ctrl: dodaj/makni lim; Shift: raspon od zadnjeg odabranog do ovog (u istoj grupi).
+        if (shift && _lastChipButton is { } last && ReferenceEquals(ItemsHost(last), ItemsHost(button)) && ItemsHost(button) is { } host)
+        {
+            var from = IndexOf(host, last);
+            var to = IndexOf(host, button);
+            for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+            {
+                if (host.ContainerFromIndex(i) is { } presenter && FindButton(presenter) is { DataContext: NestingSheetChip c } b)
+                {
+                    SelectChip(b, c, true);
+                }
+            }
+        }
+        else
+        {
+            SelectChip(button, chip, !_selectedChips.ContainsKey(chip.StockId));
+        }
+
+        _lastChipButton = button;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz događaja: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void OnJobReportClick(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWindowInstance is { } window)
+        {
+            // Isti dijalog kao Izvještaj iz izbornika: Spremi PDF ili Ispiši, cijeli JOB ili otvoreni lim.
+            await window.ShowReportDialogAsync().ConfigureAwait(true);
+            return;
+        }
+
+        try
+        {
+            var name = _main.ProjectDisplayName;
+            var job = _main.Nesting.BuildJobReport(name, DateTime.Now, Inostvor.App.Services.ReportLogo.Load());
+            var picker = new Windows.Storage.Pickers.FileSavePicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name} - izvjestaj JOB"),
+            };
+            picker.FileTypeChoices.Add("PDF", [".pdf"]);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, App.MainWindowHandle);
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            var path = file.Path;
+            await Task.Run(() =>
+            {
+                using var stream = File.Create(path);
+                Inostvor.Rendering.Report.CuttingReportRenderer.WritePdf(stream, job);
+            });
+            _main.StatusText = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Spremljeno: {path}");
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Nest report nije uspio.");
+        }
+    }
+
+    private readonly Dictionary<Guid, Button> _selectedChips = [];
+    private Button? _lastChipButton;
+
+    private static ItemsControl? ItemsHost(DependencyObject element)
+    {
+        for (var p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element); p is not null; p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(p))
+        {
+            if (p is ContentPresenter presenter)
+            {
+                return ItemsControl.ItemsControlFromItemContainer(presenter);
+            }
+        }
+
+        return null;
+    }
+
+    private static int IndexOf(ItemsControl host, Button button)
+    {
+        for (var p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(button); p is not null; p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(p))
+        {
+            if (p is ContentPresenter presenter)
+            {
+                return host.IndexFromContainer(presenter);
+            }
+        }
+
+        return -1;
+    }
+
+    private static Button? FindButton(DependencyObject root)
+    {
+        if (root is Button b)
+        {
+            return b;
+        }
+
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            if (FindButton(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private void SelectChip(Button button, NestingSheetChip chip, bool selected)
+    {
+        if (selected)
+        {
+            _selectedChips[chip.StockId] = button;
+            button.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            button.BorderThickness = new Thickness(2);
+        }
+        else
+        {
+            _selectedChips.Remove(chip.StockId);
+            button.ClearValue(Control.BorderBrushProperty);
+            button.ClearValue(Control.BorderThicknessProperty);
+        }
+    }
+
+    private void ClearChipSelection()
+    {
+        foreach (var b in _selectedChips.Values)
+        {
+            b.ClearValue(Control.BorderBrushProperty);
+            b.ClearValue(Control.BorderThicknessProperty);
+        }
+
+        _selectedChips.Clear();
+        _lastChipButton = null;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design", "CA1031:Do not catch general exception types",
+        Justification = "async void iz izbornika: neuhvaćena iznimka ruši proces; greška se logira.")]
+    private async void RemoveSelectedStocks()
+    {
+        try
+        {
+            var ids = _selectedChips.Keys.ToList();
+            var upozorenje = _main.Nesting.SheetStocksRemovalWarning(ids);
+            if (upozorenje is null)
+            {
+                return;
+            }
+
+            var potvrda = await App.Services.GetRequiredService<IMessageService>()
+                .ConfirmAsync("Obriši zalihe", upozorenje).ConfigureAwait(true);
+            if (potvrda)
+            {
+                ClearChipSelection();
+                _main.Nesting.RemoveSheetStocks(ids);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<NestingView>>()
+                .LogError(ex, "Višestruko brisanje zaliha nije uspjelo.");
         }
     }
 
@@ -526,6 +818,22 @@ public sealed partial class NestingView : UserControl
     {
         if (sender is not FrameworkElement { DataContext: NestingSheetChip chip } element)
         {
+            return;
+        }
+
+        // Odabrano vi\u0161e \u010Dipova: desni klik na jedan od njih bri\u0161e sve odabrane zalihe.
+        if (_selectedChips.Count > 1 && _selectedChips.ContainsKey(chip.StockId))
+        {
+            var viseStavki = new MenuFlyoutItem
+            {
+                Text = $"Obri\u0161i odabrane zalihe ({_selectedChips.Count})\u2026",
+                Icon = new FontIcon { Glyph = "\uE74D" },
+            };
+            viseStavki.Click += (_, _) => RemoveSelectedStocks();
+            var visestruki = new MenuFlyout();
+            visestruki.Items.Add(viseStavki);
+            visestruki.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
             return;
         }
 
@@ -556,6 +864,25 @@ public sealed partial class NestingView : UserControl
             ukloni.Click += (_, _) => RemoveSheet(sheetId);
             izbornik.Items.Add(ukloni);
         }
+
+        // Prioritet punjenja: Popuni puni zalihe redom kojim stoje u popisu.
+        var ranije = new MenuFlyoutItem
+        {
+            Text = "Puni ranije (prioritet)",
+            Icon = new FontIcon { Glyph = "" },
+            IsEnabled = _main.Nesting.CanMoveSheetStock(chip.StockId, -1),
+        };
+        ranije.Click += (_, _) => _main.Nesting.MoveSheetStock(chip.StockId, -1);
+        var kasnije = new MenuFlyoutItem
+        {
+            Text = "Puni kasnije",
+            Icon = new FontIcon { Glyph = "" },
+            IsEnabled = _main.Nesting.CanMoveSheetStock(chip.StockId, 1),
+        };
+        kasnije.Click += (_, _) => _main.Nesting.MoveSheetStock(chip.StockId, 1);
+        izbornik.Items.Add(ranije);
+        izbornik.Items.Add(kasnije);
+        izbornik.Items.Add(new MenuFlyoutSeparator());
 
         izbornik.Items.Add(obrisi);
         izbornik.ShowAt(element, e.GetPosition(element));
